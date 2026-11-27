@@ -1,6 +1,6 @@
 # Milestone F312: Tidier commit messages, with the owner as author and true co-authors
 
-> **State:** idea · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-11-26.
 
 ## Notes
@@ -8,3 +8,17 @@ Looking at how commits are made, i'd like to tidy a bit the commit messages. why
   .softfield/developer.md                    +1 -1
   factory_dashboard/templates/projects.html  +23 -4
   tests/factory_dashboard/test_projects.py   +83 -0 -- on github there's a lot of softfield runner co-authored. sometimes it's claude, sometimes it's the runner and sometimes it's my local agent? i wonder how to make the co-author more accurate and also when i do commits with claude it attributes them to claude and they have a whole github profile and everything, but softfield runner doesn't so it's just a non-clikcable grey profile co authored with me. all of it should stay co-authored with me, i just wonder how to make more accurate and interesting
+
+## What we know (2026-11-26, from `git log` and the code)
+- `F124-PAUSE-ONE-PROJECT-FROM-THE-PROJECTS signed off by the owner` is `runner/owner.py` upper-casing the card's full key; every other subject uses the short key (`F312 planted by the owner`, `runner/requests.py`).
+- The grey profile on GitHub is the commit's **author**: `Softfield runner <runner@softfield.invalid>` and `Softfield local model <local-model@softfield.invalid>` (`runner/gitops.py`) are no GitHub accounts, and the owner is only the committer. No runner commit carries a `Co-Authored-By:` trailer today.
+- So it is wrong both ways: the owner's own acts (planted, approved) are authored by "Softfield runner"; Claude's headless work (lead tickets, reviews, names) is authored by the owner with only `Agent: claude-headless`, so GitHub shows no Claude; Copilot's checkpoint is "Softfield runner".
+- GitHub links a co-author by email: `Claude <noreply@anthropic.com>` is the Claude profile (what Claude Code adds in a terminal). Copilot's own commits use `198982749+Copilot@users.noreply.github.com` ([GitHub changelog](https://github.blog/changelog/2026-03-20-trace-any-copilot-coding-agent-commit-to-its-session-logs), [discuss.python.org](https://discuss.python.org/t/cla-bot-and-ai-agents/106635)). A local model has no account anywhere, so it stays grey whatever we write.
+- Readers of old subjects: `ACCEPTED_00` in `runner/setup.py` and `_last_round` in `runner/milestone.py` grep the log for exact subjects; `parse_trailers` and the `Task:`/`Agent:` trailers are what everything else reads.
+
+## Decisions
+- **D1 Subjects.** At most 50 characters where it can, never over 72, cut at a word with no "…". No "by the owner", "by the lead", "(by Claude)" or "standing in for Claude": the author and co-author say who. Card keys short and upper-case (`F124 signed off`, `F312 planted`, `F305 plan approved`, `ADR 55 accepted`, `F311 named`, `F310 merged into F267`, `checkpoint after f199-04-map-taps`, `review F305 round 1`).
+- **D2 A ticket's merge.** Subject `F305: temp files in memory` (the card key, then the ticket's slug as words); the full id stays in the `Task:` trailer, which is what the review and `softfield commits` read. Body wrapped at 72: the ticket's goal, one line on how it went (attempts, model and gate minutes, tokens), and `Spec:`. No `Changed:` list (git has it) and no `Defined by:` line.
+- **D3 Who.** The owner is the author of every commit. Whoever else did the work is a `Co-Authored-By:` trailer from the agent that ran the job (`[agents]` in the machine's toml): harness `claude` → `Claude <Model> <noreply@anthropic.com>` (`Claude Opus`); `copilot` → `Copilot <198982749+Copilot@users.noreply.github.com>`; anything else → `<model> (local or cloud) <agent-id@softfield.invalid>`. An agent may set `co_author = "Name <email>"` to override. The runner's bookkeeping and the owner's requests get no co-author. The `Agent:`, `Task:`, `Model:`, `Attempts:` trailers stay as they are.
+- **Builds on** `runner/messages.py` and `with_trailers` in `runner/gitops.py`; **makes removable** `LOCAL_MODEL_AUTHOR` and `RUNNER_AUTHOR` as commit authors (f312-03 removes them, keeping a runner identity only where git has none configured).
+- Old history is never rewritten; the readers of old subjects accept both forms.
