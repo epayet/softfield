@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F314 mock-up: Copilot's month shows its pace</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --fail: #ec5458; --good: #5fd17a; --sonnet: #ffc48a;
+    --ink: var(--fg); --surface: var(--bay); --warn-ink: var(--hazard);
+    --ghost: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255,255,255,.07) 5px 7px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 800px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 10px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; }
+  @media (min-width: 860px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: repeat(2, 390px); align-items: start; }
+    .versions > [hidden] { display: block !important; }
+  }
+  [hidden] { display: none !important; }
+  .phone { width: 390px; max-width: 100%; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }   /* what this card changes */
+  .note { display: block; color: var(--good); font: 11px var(--mono); margin: 6px 0 0; }
+  .legend-note { color: var(--ink-2); font-size: 13px; margin: 12px 0 0; max-width: 390px; }
+  .example-head { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2);
+    margin: 16px 0 4px; padding: 3px 8px; background: var(--plate); border: 1px solid var(--rule); display: inline-block; }
+
+  /* ---- copied from dashboard.css: the panel, the meter, the post, the plate, the lever ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; }
+  .meter { height: 12px; background: var(--floor); border: 1px solid var(--rule); position: relative; margin-bottom: 6px; }
+  .meter > span { position: absolute; inset: 1px auto 1px 1px; max-width: 100%; }
+  .meter > .mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); outline: 1px solid var(--surface); z-index: 1; }
+  .meter > .ahead { background: var(--ghost), var(--plate); box-shadow: inset 0 0 0 1px var(--rule); }
+  .meter > .under-mark { background: var(--good); }
+  .meter > .past-mark { background: var(--hazard); }
+  .meter > .nearly-out { background: var(--fail); }
+  .meter > .pace { inset: -6px auto -6px 1px; width: 0; border-left: 2px dashed var(--hazard); background: none; z-index: 2; }
+  .meter > .pace::before { content: ""; position: absolute; top: -1px; left: -2px; width: 8px; height: 6px;
+    background: var(--hazard); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  .meter > .over-pace { background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
+  .stop-plate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 6px;
+    padding: 5px 10px 6px 16px; background: var(--plate); border: 1px solid var(--rule); position: relative; font-size: 13px; }
+  .stop-plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+    background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
+  .stop-plate b { font: 700 12px var(--display); text-transform: uppercase; letter-spacing: .1em; color: var(--hazard); }
+  .stop-plate small { color: var(--ink-2); flex-basis: 100%; }
+  .until { color: var(--hazard); font-family: var(--mono); }
+  .lever { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px 0 6px;
+    border: 1px solid transparent; background: none; color: var(--ink-2); cursor: pointer;
+    font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+  .lever .lamp { width: 7px; height: 7px; background: var(--grid); box-shadow: inset 0 0 0 1px var(--rule); }
+  .lever .slot { position: relative; width: 44px; height: 22px; background: var(--plate); border: 1px solid var(--rule); box-shadow: inset 0 2px 3px rgba(0,0,0,.35); }
+  .lever .knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: linear-gradient(var(--ink-2), var(--muted)); border: 1px solid var(--rule); }
+  .allow .line small { color: var(--muted); }
+  .allow .cards-on { color: var(--ink-2); }
+  .allow .cards-on b { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--fg); }
+  .allow .cards-on a { color: var(--sonnet); text-decoration: none; }
+  .swatch { display: inline-block; width: 12px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+  .swatch.pace { width: 0; height: 14px; border-left: 2px dashed var(--hazard); margin: 0 9px 0 4px; vertical-align: -3px; }
+  .swatch.over-pace { background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
+  .swatch.ahead { background: var(--ghost), var(--plate); box-shadow: inset 0 0 0 1px var(--rule); }
+
+  /* ---- the phone rules (dashboard.css, @media (max-width: 639px), F254), scoped to .phone ---- */
+  .phone#allowance, .phone #allowance { padding: 4px 14px; }
+  .phone .allow { display: flex; flex-direction: column; gap: 0; margin-bottom: 8px; }
+  .phone .allow > div { min-width: 0; flex: none; padding: 6px 0; border-bottom: 1px solid var(--grid); }
+  .phone .allow > div:last-child { border-bottom: 0; }
+  .phone .allow > [id^="allow-"] { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; }
+  .phone .allow > [id^="allow-"] > * { grid-column: 1 / -1; }
+  .phone .allow > [id^="allow-"] > .line:first-child { display: contents; }
+  .phone .allow > [id^="allow-"] .reading { grid-column: 1; grid-row: 1; display: flex; justify-content: space-between;
+    gap: 0 6px; font-size: 12px; white-space: nowrap; margin: 0; padding: 0; align-self: flex-start; }
+  .phone .allow > [id^="allow-"] > .meter { grid-column: 1; grid-row: 2; height: 8px; margin: 3px 0 0; }
+  .phone .allow > [id^="allow-"] .lever { grid-column: 2; grid-row: 1 / 3; white-space: normal; line-height: 1.15; }
+  .phone .allow > [id^="allow-"] > .line:not(:first-child) { display: block; margin: 3px 0 0; line-height: 1.4; font-size: 12px; }
+  .phone .allow > [id^="allow-"] > .line small + small::before { content: " · "; color: var(--rule); }
+  .phone .allow > [id^="allow-"] > .line .rate { display: block; font: 12px var(--mono); }
+  .phone .allow > [id^="allow-"] > .line .rate.out { color: var(--warn-ink); }
+  .phone .allow > [id^="allow-"] > .line .rate::before { content: none; }
+  .phone .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 12px var(--mono); color: var(--ink-2); margin: 6px 0 0; }
+  .phone .legend summary { color: var(--sonnet); flex-basis: 100%; cursor: pointer; }
+  .phone .cards-on { font-size: 12px; }
+  .agent { font-weight: 600; }
+
+  /* ---- new in Proposed: Copilot's over-pace line, a small hazard word, no plate (D3) ---- */
+  .phone .allow > [id^="allow-"] > .line .held-line { display: block; color: var(--ink-2); }
+  .phone .allow > [id^="allow-"] > .line .held-line::before { content: none; }
+  .held-line b { font: 700 11px var(--display); text-transform: uppercase; letter-spacing: .1em; color: var(--hazard); margin-right: 4px; }
+</style>
+</head>
+<body>
+<h1>F314: Copilot's month shows its pace</h1>
+<p class="lede">The Overview's Agent allowance at 390 px, with today's readings (26 Nov, Claude read at 16:00, Copilot at 13:00).
+Copilot's month already has a pace line in the runner: under it, Copilot may read a finished milestone while Claude is out (a pre-review, ADR 51); standing in for a checkpoint it may use the whole month. Today the page draws none of it. On a wide screen the same marks appear in Copilot's column.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- Today: copied from factory_dashboard/templates/_partials/allowance.html, with the phone rules of dashboard.css -->
+<div data-version="today" hidden>
+  <h3>Today</h3>
+  <section id="allowance" class="panel phone">
+    <div class="allow">
+      <div id="allow-claude-five_hour">
+        <div class="line">
+          <span class="reading"><span class="agent">Claude</span> <span>5-hour window: 0%</span></span>
+          <button type="button" class="lever" role="switch" aria-checked="false">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></button>
+        </div>
+        <div class="meter"><span class="under-mark" style="width:0%"></span><span class="mark" style="left:75%"></span></div>
+        <div class="line"><small>resets at 20:50</small><small>read at 16:00</small><small>lead tickets go last from here</small></div>
+      </div>
+      <div id="allow-claude-seven_day">
+        <div class="line">
+          <span class="reading"><span class="agent">Claude</span> <span>week: 88%</span></span>
+          <button type="button" class="lever" role="switch" aria-checked="false">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></button>
+        </div>
+        <div class="meter"><span class="ahead" style="width:100%"></span><span class="past-mark" style="width:88%"></span><span class="over-pace" style="left:calc(40% + 1px);width:48%"></span><span class="pace" style="left:40%"></span><span class="mark" style="left:70%"></span></div>
+        <div class="line"><small>resets on Nov 30 16:00</small><small>read at 16:00</small><small>lead tickets go last from here</small><small class="rate out">at this rate: out 01:49, 3 days 14 h before the reset</small></div>
+        <div class="stop-plate"><b>Over pace</b><span>developers first; the lead takes over when nothing else can run</span><small>planning, reviews and the fast lane go on · today's pace 40%</small></div>
+      </div>
+      <div id="reserve-cards" class="line cards-on"><b>Fast lane:</b> <a>F279, The queue: the whole factory's line on one page, in the runner's order</a></div>
+      <div id="allow-copilot-month">
+        <div class="line"><span class="reading"><span class="agent">Copilot</span> <span>month: 13%</span></span></div>
+        <div class="meter"><span class="under-mark" style="width:13%"></span></div>
+        <div class="line"><small>resets on Dec 1 00:00</small><small>read at 13:00</small></div>
+      </div>
+    </div>
+    <details class="legend"><summary>How to read the allowance</summary>
+      <span><i class="swatch pace"></i>dashed yellow post: today's pace; under it, lead tickets keep the board's order</span>
+      <span><i class="swatch over-pace"></i>striped: used beyond today's pace; lead tickets go after developers until the post catches up</span>
+      <span><i class="swatch ahead"></i>hatched: where the meter will be at the reset, at this rate</span>
+    </details>
+  </section>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <h3>Proposed</h3>
+  <section id="allowance" class="panel phone">
+    <div class="allow">
+      <div id="allow-claude-five_hour">
+        <div class="line">
+          <span class="reading"><span class="agent">Claude</span> <span>5-hour window: 0%</span></span>
+          <button type="button" class="lever" role="switch" aria-checked="false">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></button>
+        </div>
+        <div class="meter"><span class="under-mark" style="width:0%"></span><span class="mark" style="left:75%"></span></div>
+        <div class="line"><small>resets at 20:50</small><small>read at 16:00</small><small>lead tickets go last from here</small></div>
+      </div>
+      <div id="allow-claude-seven_day">
+        <div class="line">
+          <span class="reading"><span class="agent">Claude</span> <span>week: 88%</span></span>
+          <button type="button" class="lever" role="switch" aria-checked="false">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></button>
+        </div>
+        <div class="meter"><span class="ahead" style="width:100%"></span><span class="past-mark" style="width:88%"></span><span class="over-pace" style="left:calc(40% + 1px);width:48%"></span><span class="pace" style="left:40%"></span><span class="mark" style="left:70%"></span></div>
+        <div class="line"><small>resets on Nov 30 16:00</small><small>read at 16:00</small><small>lead tickets go last from here</small><small class="rate out">at this rate: out 01:49, 3 days 14 h before the reset</small></div>
+        <div class="stop-plate"><b>Over pace</b><span>developers first; the lead takes over when nothing else can run</span><small>planning, reviews and the fast lane go on · today's pace 40%</small></div>
+      </div>
+      <div id="reserve-cards" class="line cards-on"><b>Fast lane:</b> <a>F279, The queue: the whole factory's line on one page, in the runner's order</a></div>
+      <div id="allow-copilot-month">
+        <div class="line"><span class="reading"><span class="agent">Copilot</span> <span>month: 13%</span></span></div>
+        <div class="meter new"><span class="ahead" style="width:16%"></span><span class="under-mark" style="width:13%"></span><span class="pace" style="left:100%"></span></div>
+        <div class="line"><small>resets on Dec 1 00:00</small><small>read at 13:00</small><small class="new">on pace · today's 100%</small><small class="rate new">at this rate: lasts to the reset, about 16% by then</small></div>
+        <span class="note">the post, the hatched ghost and "at this rate", as on Claude's week. This late in the month the post has reached the end (the pace line runs a few days ahead).</span>
+      </div>
+    </div>
+    <details class="legend" open><summary>How to read the allowance</summary>
+      <span class="new"><i class="swatch pace"></i>dashed yellow post: today's pace; on Claude's week, under it lead tickets keep the board's order; on Copilot's month, under it Copilot may read a finished milestone while Claude is out</span>
+      <span class="new"><i class="swatch over-pace"></i>striped: used beyond today's pace; on Claude's week, lead tickets go after developers until the post catches up; on Copilot's month, no milestone reading until it does (standing in for a checkpoint goes on)</span>
+      <span><i class="swatch ahead"></i>hatched: where the meter will be at the reset, at this rate</span>
+    </details>
+  </section>
+
+  <div class="example-head">The same meter on 10 Nov at 12:00 · that day's reading</div>
+  <section class="panel phone">
+    <div class="allow">
+      <div id="allow-copilot-month-10nov">
+        <div class="line"><span class="reading"><span class="agent">Copilot</span> <span>month: 5%</span></span></div>
+        <div class="meter new"><span class="ahead" style="width:18%"></span><span class="under-mark" style="width:5%"></span><span class="pace" style="left:46%"></span></div>
+        <div class="line"><small>resets on Dec 1 00:00</small><small>read on Nov 9 23:11</small><small class="new">on pace · today's 46%</small><small class="rate new">at this rate: lasts to the reset, about 18% by then</small></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="example-head">If it ever went over its pace, on 10 Nov at 12:00 · example numbers, never happened</div>
+  <section class="panel phone">
+    <div class="allow">
+      <div id="allow-copilot-month-over">
+        <div class="line"><span class="reading"><span class="agent">Copilot</span> <span>month: 60%</span></span></div>
+        <div class="meter new"><span class="ahead" style="width:100%"></span><span class="under-mark" style="width:60%"></span><span class="over-pace" style="left:calc(46% + 1px);width:14%"></span><span class="pace" style="left:46%"></span></div>
+        <div class="line"><small>resets on Dec 1 00:00</small><small>read at 12:00</small><small class="held-line new"><b>Over pace</b>no milestone reading until about <span class="until">Sat 14 Nov 17:00</span>; it still stands in for Claude's checkpoints</small><small class="rate out">at this rate: out Mon 20:00, 14 days 4 h before the reset</small></div>
+        <span class="note">one line, not a plate: Copilot holds back no ticket, and the phone keeps F254's height</span>
+      </div>
+    </div>
+  </section>
+
+  <p class="legend-note"><span class="new">Dashed green</span> marks what changes. Claude's meters, the plates, the levers and the Fast lane stay as they are. In its last 10% (from 28 Nov) the month has no post, as Claude's week in its last hours, and the line says "last days: Copilot may use the whole month".</p>
+</div>
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
