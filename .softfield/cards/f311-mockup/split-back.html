@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F311 mock-up: split a merge back out</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --good: #5fd17a;
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 20px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  a { color: var(--fg); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin-top: 12px; }
+  .version { flex: 1 1 390px; max-width: 520px; min-width: 0; }
+  .version > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0 0 6px; color: var(--hazard); }
+  .new { outline: 2px dashed var(--good); outline-offset: 3px; position: relative; }
+  .gone { outline: 2px dashed var(--muted); outline-offset: 3px; opacity: .55; }
+  .mark { display: block; font: 600 11px var(--mono); color: var(--good); margin: 4px 0 0; }
+  .gone + .mark, .mark.gone-note { color: var(--muted); }
+  [hidden] { display: none !important; }
+  /* wide screen: the versions side by side; the switch picks one on a phone */
+  @media (min-width: 900px) { .versions > .version[data-version] { display: block !important; } .switch { display: none; } }
+
+  /* ---- the thread page as drawn (dashboard.css, "Thread page") ---- */
+  .page { display: flex; flex-direction: column; gap: 12px; }
+  .card-head { background: var(--bay); border: 1px solid var(--rule); border-left: 6px solid var(--hazard); padding: 12px 16px; display: flex; flex-direction: column; }
+  .card-head h2 { margin: 0; font: 700 21px/1.2 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+  .merged-into, .merged-here, .tap { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; color: var(--fg); }
+  .aside { font-size: 12.5px; color: var(--muted); }
+  .row-of { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  #merged-on { border-left: 3px solid var(--hazard); gap: 10px; }
+  .merged-on-card { display: flex; flex-direction: column; gap: 6px; }
+  .merged-on-card > p { margin: 0; font-size: 14px; color: var(--ink-2); }
+  .message { background: var(--plate); border: 1px solid var(--rule); padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .message.lead-message { background: var(--bay); border-color: var(--opus); }
+  .stamp { font: 600 12px var(--mono); color: var(--muted); }
+  .stamp.lead { color: var(--opus); }
+  .stamp.owner { color: var(--hazard); }
+  .said { margin: 0; }
+  .point { background: var(--plate); border: 1px solid var(--rule); padding: 10px 12px; display: flex; gap: 10px; align-items: baseline; }
+  .point > b { font: 700 13px var(--mono); color: var(--muted); min-width: 22px; }
+  .point > div { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+  .point .answer { font-size: 14px; color: var(--ink-2); }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--hazard); min-height: 32px; display: flex; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; cursor: pointer; }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .pill.asked { border: 1px dashed var(--hazard); padding: 4px 8px; font-size: 12.5px; align-self: flex-start; color: var(--hazard); }
+
+  /* ---- proposed: the split plate (themed; ornament in hazard and rules only) ---- */
+  .split { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--rule);
+    background: var(--plate); position: relative; }
+  .split::before, .split::after { content: ""; position: absolute; width: 8px; height: 8px; border: solid var(--ink-2); }
+  .split::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .split::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .split .btn.plain { border-color: var(--hazard); color: var(--hazard); gap: 8px; padding-left: 0; clip-path: var(--notch); }
+  .split .btn.plain i { width: 14px; align-self: stretch; background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, transparent 4px 8px); }
+  .split .aside { flex: 1 1 180px; }
+  .head-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .head-line .btn { min-height: 36px; font-size: 12px; padding: 0 12px 0 0; }
+</style>
+</head>
+<body>
+<h1>F311: split a merge back out</h1>
+<p class="lede">The two pages of the merge from the owner's note: F307 (the factory's memory) was merged into F180 ("How does one mould their taste in the factory") on 2026-11-26. Top: F307's page, the card merged away. Bottom: F180's page, the card kept. Dashed green: what this card adds. Dashed grey: what goes.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+  <button type="button" data-show="pressed" aria-pressed="false">Proposed, pressed</button>
+</div>
+
+<h3>/planning/f307 · the card merged away</h3>
+<div class="versions">
+
+  <!-- Today: copied from factory_dashboard/templates/thread.html (#card, the lead's merge point, #merged-on) -->
+  <section class="version" data-version="today" hidden>
+    <h2>Today</h2>
+    <div class="page">
+      <header class="card-head">
+        <h2>On a regular project using claufe regularly Claude updates…</h2>
+        <a class="merged-into" href="#">Merged into F180, The factory's memory: what it learns, where it keeps it, how you shape it · 2026-11-26</a>
+      </header>
+      <article class="message lead-message">
+        <span class="stamp lead">The lead · 2026-11-26 01:03</span>
+        <div class="point"><b>1</b><div>
+          <b>This repeats F180, How does one mould their taste in the factory</b>
+          <span class="answer">Your note says it yourself: this question about memory leads into your idea of managing and influencing engineering taste…</span>
+          <span class="fold">Comment…</span>
+        </div></div>
+      </article>
+      <div id="merged-on" class="panel">
+        <div class="merged-on-card">
+          <p>Merged into F180, The factory's memory: what it learns, where it keeps it, how you shape it: the conversation and its plans are there.</p>
+          <a class="tap" href="#">F180, The factory's memory: what it learns, where it keeps it, how you shape it · 2026-11-26</a>
+        </div>
+      </div>
+      <p class="aside">No box to send with: a comment written on point 1 goes nowhere.</p>
+    </div>
+  </section>
+
+  <!-- Proposed -->
+  <section class="version" data-version="proposed">
+    <h2>Proposed</h2>
+    <div class="page">
+      <header class="card-head">
+        <h2>On a regular project using claufe regularly Claude updates…</h2>
+        <a class="merged-into" href="#">Merged into F180, The factory's memory: what it learns, where it keeps it, how you shape it · 2026-11-26</a>
+      </header>
+      <article class="message lead-message">
+        <span class="stamp lead">The lead · 2026-11-26 01:03</span>
+        <div class="point"><b>1</b><div>
+          <b>This repeats F180, How does one mould their taste in the factory</b>
+          <span class="answer">Your note says it yourself: this question about memory leads into your idea of managing and influencing engineering taste…</span>
+          <span class="fold gone">Comment…</span><span class="mark gone-note">gone: nothing could send it</span>
+        </div></div>
+      </article>
+      <div id="merged-on" class="panel">
+        <div class="merged-on-card">
+          <p>Merged into F180, The factory's memory: what it learns, where it keeps it, how you shape it: the conversation and its plans are there.</p>
+          <a class="tap" href="#">F180, The factory's memory: what it learns, where it keeps it, how you shape it · 2026-11-26</a>
+          <div class="split new">
+            <button type="button" class="btn plain"><i></i>Not a repeat: split it back</button>
+            <span class="aside">Brings F307 back as its own card, at the runner's next pick</span>
+          </div>
+          <span class="mark">new: undoes the merge, no Claude job</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Proposed, pressed -->
+  <section class="version" data-version="pressed" hidden>
+    <h2>Proposed, pressed</h2>
+    <div class="page">
+      <header class="card-head">
+        <h2>On a regular project using claufe regularly Claude updates…</h2>
+        <a class="merged-into" href="#">Merged into F180, The factory's memory: what it learns, where it keeps it, how you shape it · 2026-11-26</a>
+      </header>
+      <div id="merged-on" class="panel">
+        <div class="merged-on-card">
+          <p>Merged into F180, The factory's memory: what it learns, where it keeps it, how you shape it: the conversation and its plans are there.</p>
+          <a class="tap" href="#">F180, The factory's memory: what it learns, where it keeps it, how you shape it · 2026-11-26</a>
+          <span class="pill asked new">Splitting back at the runner's next pick</span>
+          <span class="mark">at once, dashed: on its way</span>
+        </div>
+      </div>
+      <p class="aside">At the pick: F307's card is back on the board, this thread opens again with "Split back out of F180: this is its own card again", and the box to write on is back.</p>
+    </div>
+  </section>
+</div>
+
+<h3>/planning/f180 · the card kept</h3>
+<div class="versions">
+  <section class="version" data-version="today" hidden>
+    <h2>Today</h2>
+    <header class="card-head">
+      <h2>The factory's memory: what it learns, where it keeps it, how you shape it</h2>
+      <a class="merged-here" href="#">Merged here: F307, On a regular project using claufe regularly Claude updates… · 2026-11-26</a>
+    </header>
+  </section>
+  <section class="version" data-version="proposed">
+    <h2>Proposed</h2>
+    <header class="card-head">
+      <h2>The factory's memory: what it learns, where it keeps it, how you shape it</h2>
+      <div class="head-line">
+        <a class="merged-here" href="#">Merged here: F307, On a regular project using claufe regularly Claude updates… · 2026-11-26</a>
+        <span class="split new"><button type="button" class="btn plain"><i></i>Split it back</button></span>
+      </div>
+      <span class="mark">new: the same request, from the kept card</span>
+    </header>
+  </section>
+  <section class="version" data-version="pressed" hidden>
+    <h2>Proposed, pressed</h2>
+    <header class="card-head">
+      <h2>The factory's memory: what it learns, where it keeps it, how you shape it</h2>
+      <div class="head-line">
+        <a class="merged-here" href="#">Merged here: F307, On a regular project using claufe regularly Claude updates… · 2026-11-26</a>
+        <span class="pill asked new">Splitting back at the runner's next pick</span>
+      </div>
+      <span class="mark">F180 has drafts on its plan branch, so the lead is queued here to check they still fit</span>
+    </header>
+  </section>
+</div>
+
+<script>
+function wireSwitch() {
+  var buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () {
+      buttons.forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      document.querySelectorAll("[data-version]").forEach(function (v) {
+        v.hidden = v.getAttribute("data-version") !== b.getAttribute("data-show");
+      });
+    });
+  });
+}
+wireSwitch();
+</script>
+</body>
+</html>
