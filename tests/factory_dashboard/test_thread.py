@@ -1440,6 +1440,22 @@ def test_pressing_plant_without_edit_first_stores_the_leads_words(page, planning
     assert [p["text"] for p in _plants(db_path)] == [f"{_IDEA} From F28's review."]
 
 
+def test_edit_first_on_one_plate_leaves_its_neighbour_as_it_was(page, planning, db_path, serve):
+    """A review has several plates (F290's has two): Edit first opens only its own, and the
+    neighbour's Plant still sends the lead's words."""
+    other = "Reviews: every finding names its file."
+    _sheet(db_path, "f28", f"{_WHAT_NEXT}    > {other}\n")
+    _open(page, serve(), "/planning/f28")
+    page.click("#idea-f28-1 [data-edit]")
+    page.locator("#idea-f28-1 textarea").fill("Changed words.")
+    assert page.locator("#idea-f28-2 textarea").is_hidden()
+    assert page.locator("#idea-f28-2 q[data-view]").is_visible()
+    with page.expect_response("**/requests"):
+        page.locator("#idea-f28-2").get_by_role("button", name="Plant", exact=True).click()
+    assert [p["text"] for p in _plants(db_path)] == [f"{other} From F28's review."]
+    assert page.locator("#idea-f28-1 textarea").input_value() == "Changed words."
+
+
 def test_a_planted_plate_shows_no_edit_first(planning, db_path, serve):
     """A planted plate shows none of the edit controls."""
     _sheet(db_path, "f28")
