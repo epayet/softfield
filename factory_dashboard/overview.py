@@ -822,11 +822,14 @@ def _agent_allowances(
         else:
             status = None
         # F61 D5: Claude's two windows only, and only on a fresh reading (D3)
+        # F314 D2: Copilot's month too, on the same fresh-reading rule.
         rate = None
         if agent_label == "Claude" and status is None and value and read_at and resets:
             rate = _rate_line(
                 value, read_at, resets, FIVE_HOUR if wkey == "five_hour" else WEEK, now
             )
+        elif agent_label == "Copilot" and status is None and value and read_at and resets:
+            rate = _rate_line(value, read_at, resets, allowance.MONTH, now)
         rows.append(
             WindowAllowance(
                 label=agent_label,
@@ -1017,6 +1020,57 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> Claude
     return ClaudePace(pace, row)
 
 
+def copilot_pace(conn: sqlite3.Connection, now: datetime) -> WeekPace | None:
+    """Copilot's month pace as the runner decides it: the windows from the latest readings
+    and refusals with their rests, the pace line, and ``allowance.answer`` / ``lead_goes_at``
+    for every answer, so the page can't disagree with the pick."""
+    readings = metrics.latest_readings(conn, "copilot-")
+    refusals = metrics.refusals(conn, "copilot-")
+    windows = [waits._rested(w, refusals, now) for w in waits._windows_from(readings, now)]
+    month = next((w for w in windows if w.name == "month"), None)
+    if month is None:
+        return None
+    if allowance.resting(month, now):
+        return None
+    if allowance.in_sweep(month, now):
+        ends = month.resets_at
+        capacity = month.capacity or 1.0
+        used = month.used / capacity
+        return WeekPace(
+            "last",
+            None,
+            used,
+            "",
+            _day_time(ends) if ends else None,
+            full=used >= 1.0 - allowance.EPS,
+        )
+    ans = allowance.answer("copilot", [month], 0.0, now)
+    if not ans.ok:
+        goes = allowance.lead_goes_at(month, 0.0, now)
+        line = allowance.pace_line(month, now)
+        capacity = month.capacity or 1.0
+        return WeekPace(
+            "over",
+            min(line / capacity, 1.0) if line is not None else None,
+            month.used / capacity,
+            f"{line / capacity:.0%}" if line is not None else "",
+            _day_time(goes) if goes else None,
+        )
+    line = allowance.pace_line(month, now)
+    if line is None:
+        return WeekPace("on", None, month.used / (month.capacity or 1.0), "", None)
+    capacity = month.capacity or 1.0
+    at_limit = month.used >= month.capacity - allowance.EPS if month.capacity else False
+    return WeekPace(
+        "on",
+        min(line / capacity, 1.0),
+        month.used / capacity,
+        f"{line / capacity:.0%}",
+        None,
+        limit=at_limit,
+    )
+
+
 def dispatch_windows(windows: list[allowance.Window], reserves: Collection[str]) -> Any:
     """The runner's `Windows` for what `waits._held_at_the_limit` reads."""
     from runner import dispatch
@@ -1199,10 +1253,12 @@ def _live_context(
             if p.name not in shelved or j.kind in ("Planning", "Plant")
         ],
         # Claude's allowance and its reserve switches, below Now (f8-06)
+        # Copilot's month pace (f314-01)
         "allowance": agent_allowances(conn, now),
         "switches": reserve_switches(conn, project, now),
         "reserve_cards": own.reserve_cards,  # named under them (F172 D6)
         "pace": pace.week,  # the week meter's post and plate (f9-29)
+        "copilot_pace": copilot_pace(conn, now),
         "lead_holds": pace.row,  # what a held lead ticket's row says
         "plan": _queue_plan(conn),
     }
