@@ -341,8 +341,22 @@ def test_a_crashed_app_with_a_live_fix_card_shows_the_card_key_title_and_state(
     assert "ready" in html
     assert f'href="/planning/m7?project={APP}"' in html
     assert "Plant and ask the lead to fix it" not in html
+    # the mock-up keeps Run and Logs beside the card: the app is still down
+    assert f'hx-post="/projects/{APP}/run"' in html
+    assert f'href="/projects/{APP}/logs"' in html
     needs_you = _section(html, "projects-needs-you")
     assert APP not in needs_you
+
+
+def test_a_crashed_app_whose_fix_card_is_done_shows_the_button_again(db_path, tmp_path, docker):
+    """The fix card is done and the app still crashes: the button and the Needs you line are
+    back (D2)."""
+    client = _fix_asked_client(db_path, tmp_path, card_state="done")
+    docker.ps = _crashed()
+    html = client.get("/projects").text
+    assert "You asked the lead" not in html
+    assert "Plant and ask the lead to fix it" in html
+    assert APP in _section(html, "projects-needs-you")
 
 
 def test_a_crashed_app_with_an_open_fix_plant_shows_on_its_way_and_no_fix_button(
