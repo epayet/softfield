@@ -26,3 +26,12 @@ The picture to build is `.softfield/cards/f314-mockup/copilot-pace.html`, Propos
 - the legend's post and stripe lines say what each means on Claude's week and on Copilot's month, as the mock-up words them
 - `allowance_bar` no longer tests for `Claude`/`seven_day`: it draws the pace it is given; Claude's meters on `/` and `/planning` look as before
 - the listed `tests:` pass, and fail without the change
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: stopped)
+attempts: 3
+tokens: 4824031
+logs: .softfield/var/runs/20261130-224112/f314-02-copilot-post-on-the-meter
+```
