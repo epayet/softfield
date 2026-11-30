@@ -63,7 +63,7 @@ from runner.agents import (
 from runner.config import Config, read_protected
 from runner.developer_job import _log_running, _prompt, _read_blocked
 from runner.gates import NO_CHANGES, GateContext, GateResult, parse_blocked, run_gates
-from runner.gitops import RUNNER_AUTHOR, Git, with_trailers
+from runner.gitops import Git, with_trailers
 from runner.local_model import empty_cause, is_local, warmup
 from runner.rating_store import BENCH, rate_bench, starting_ratings
 from runner.report import SessionReport
@@ -191,9 +191,7 @@ def _clone(cfg: Config, work: Path, at: str, tickets: dict[str, str], message: s
         (work / rel).write_text(text, encoding="utf-8")
     git.run("add", "-A")
     message = with_trailers(message, agent=RUNNER_AGENT)
-    git.run(
-        "commit", "-q", "--no-verify", "--allow-empty", "-m", message, "--author", RUNNER_AUTHOR
-    )
+    git.run("commit", "-q", "--no-verify", "--allow-empty", "-m", message)
     return git.head()
 
 
@@ -363,7 +361,7 @@ def _attempts(
             _attempt_end(s, agent.id, what, run, note)
             _finish_attempt(s, job_id, run, "failed", note=note)
             return BenchResult(ticket, agent.id, WOULD_ESCALATE, attempt)
-        git.commit_all(with_trailers(f"bench {ticket} attempt {attempt}", agent=agent.id))
+        git.commit_all(with_trailers(f"bench {ticket} attempt {attempt}", by=agent, agent=agent.id))
         if git.changed_files(base):
             results = run_gates(GateContext(work, git, task, base, protected, s.cfg.gate_timeout))
         else:

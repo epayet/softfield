@@ -1116,10 +1116,11 @@ def test_a_plant_request_writes_and_commits_an_idea_card_with_the_owners_words(r
     assert "## Notes\nTwo at once?\nMaybe.\n" in doc
     assert milestone.card("f7-parallel-planners", doc) == milestone.Card("idea", "factory")
     assert "**Priority:**" not in doc
-    # one commit by the runner, of the card alone
+    # one commit, of the card alone, the owner's: authored by the git user, no co-author (F312 D3)
     assert git(repo, "rev-parse", "HEAD~1").strip() == head
     assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted"
-    assert git(repo, "log", "-1", "--format=%an").strip() == "Softfield runner"
+    assert git(repo, "log", "-1", "--format=%an").strip() == "Test"
+    assert "Co-Authored-By" not in git(repo, "log", "-1", "--format=%B")
     changed = git(repo, "show", "--name-only", "--format=", "HEAD").split()
     assert changed == [".softfield/cards/f7-parallel-planners.md"]
     assert git(repo, "status", "--porcelain").strip() == "M coucou/thing.py"

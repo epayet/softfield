@@ -40,8 +40,6 @@ from runner.claude import Progress, backoff_seconds
 from runner.config import Config, read_protected
 from runner.gitops import (
     LOCAL_MODEL_AGENT,
-    LOCAL_MODEL_AUTHOR,
-    RUNNER_AUTHOR,
     Git,
     GitError,
     with_trailers,
@@ -151,16 +149,23 @@ def with_progress[T](
     return value
 
 
-def runner_commit(s: "Session", message: str) -> bool:
-    """The runner's own bookkeeping (task moves, reports), attributed to it (ADR 00 A4)."""
-    return s.git.commit_all(with_trailers(message, agent=RUNNER_AGENT), author=RUNNER_AUTHOR)
+def runner_commit(s: "Session", message: str, by: Agent | None = None) -> bool:
+    """The runner's own commit (task moves, reports), `Agent: runner` (ADR 00 A4); one that
+    holds an agent's work (a stand-in's checkpoint) is co-authored ``by`` it (F312 D3)."""
+    return s.git.commit_all(with_trailers(message, by=by, agent=RUNNER_AGENT))
 
 
-def local_wip_commit(s: "Session", message: str) -> bool:
-    """The model's work on its task branch; squashed away on merge, kept on escalation."""
-    return s.git.commit_all(
-        with_trailers(message, agent=LOCAL_MODEL_AGENT), author=LOCAL_MODEL_AUTHOR
-    )
+def local_wip_commit(s: "Session", message: str, agent: str) -> bool:
+    """The developer ``agent``'s work on its task branch; squashed away on merge, kept on
+    escalation."""
+    return s.git.commit_all(with_trailers(message, by=s.agent(agent), agent=LOCAL_MODEL_AGENT))
+
+
+def claude_commit(s: "Session", message: str, agent: str | None = None, **trailers: str) -> bool:
+    """A lead job's work, `Agent: claude-headless`, co-authored by ``agent`` (an id), else by the
+    agent the last lead job ran on (F312 D3)."""
+    by = s.agent(agent) if agent is not None else s.last_agent
+    return s.git.commit_all(with_trailers(message, by=by, agent=CLAUDE_HEADLESS_AGENT, **trailers))
 
 
 @dataclass
@@ -183,6 +188,7 @@ class Session:
     # Jobs so far per (ticket, role group): the next job's `attempt` and its log's number.
     job_numbers: dict[tuple[str | None, str], int] = field(default_factory=dict)
     last_job_id: int | None = None  # the last Claude job's row, for its findings
+    last_agent: Agent | None = None  # the agent the last lead job ran on: its commits' co-author
     # The milestone whose review stops after this round, while its fixes run: no round reads them
     last_round: str | None = None
     ticket_started: float = 0.0  # `clock()` when the current ticket started, for the console
@@ -214,6 +220,10 @@ class Session:
     def tasks_dir(self, name: str) -> Path:
         return self.repo / ".softfield" / "tasks" / name
 
+    def agent(self, agent_id: str) -> Agent | None:
+        """The `[agents]` entry ``agent_id`` names; None for one no longer declared."""
+        return self.cfg.agents.get(agent_id)
+
     def log(self, message: str) -> None:
         """One console line (`runner.console`); an empty one is a blank line."""
         print(f"[{local_clock():%H:%M:%S}] {message}" if message else "", flush=True)
@@ -226,7 +236,7 @@ def open_session(cfg: Config, command: str | None = "run") -> Session:
     state_path = cfg.runs_dir / "state.json"
     state = load_state(state_path)
     cut_off = state.in_flight
-    recovered = _recover(git, state, state_path) if cut_off is not None else ""
+    recovered = _recover(git, state, state_path, cfg.agents) if cut_off is not None else ""
     # A ticket no longer parks at the week's reserve (ADR 44 item 6): an older run's entry goes,
     # and `_start_run` its desk item.
     # Nor at the 5-hour mark (ADR 50 items 3 and 4): the same.
@@ -330,14 +340,16 @@ def _free_branch(git: Git, name: str) -> str:
     return candidate
 
 
-def _recover(git: Git, state: State, state_path: Path) -> str:
+def _recover(git: Git, state: State, state_path: Path, agents: Mapping[str, Agent]) -> str:
     """Put away what an interrupted job left: its changes committed to its branch (or to
-    ``interrupted/…`` when it ran on main), main checked out clean. A Claude job keeps its
-    session id for its next run; a local attempt counts as timed out, unless it had finished:
-    then its gates run again. Returns the console line that says what was recovered."""
+    ``interrupted/…`` when it ran on main), main checked out clean, co-authored by the job's
+    agent among ``agents``. A Claude job keeps its session id for its next run; a local attempt
+    counts as timed out, unless it had finished: then its gates run again. Returns the console
+    line that says what was recovered."""
     job = state.in_flight or {}
     kind, ticket, branch = str(job["kind"]), job.get("ticket"), str(job["branch"])
     agent = str(job.get("agent") or RUNNER_AGENT)
+    by = agents.get(agent)
     name = ticket or job.get("subject") or kind
     target: str | None = branch
     if branch == MAIN:
@@ -364,8 +376,7 @@ def _recover(git: Git, state: State, state_path: Path) -> str:
             f"{done} (formatted)",
         )
         kept = finished or git.commit_all(
-            with_trailers(f"{done} (interrupted)", agent=LOCAL_MODEL_AGENT),
-            author=LOCAL_MODEL_AUTHOR,
+            with_trailers(f"{done} (interrupted)", by=by, agent=LOCAL_MODEL_AGENT)
         )
         if finished:
             state.regate[str(ticket)] = {
@@ -380,7 +391,7 @@ def _recover(git: Git, state: State, state_path: Path) -> str:
     else:
         what = f"{kind} {name}"
         message = WIP_INTERRUPTED.format(name=ticket or kind)
-        kept = git.commit_all(with_trailers(message, agent=CLAUDE_HEADLESS_AGENT))
+        kept = git.commit_all(with_trailers(message, by=by, agent=CLAUDE_HEADLESS_AGENT))
         session = str(job.get("session_id") or "")
         # off main, its branch holds the work even with nothing left to commit (a lead ticket
         # stopped during its check-all: the runner had committed it)
@@ -1081,7 +1092,7 @@ def _park(
         kept = _free_branch(s.git, f"parked/{job.role}-{name}")
         s.git.run("checkout", "-q", "-b", kept)
     if kept:
-        s.git.commit_all(with_trailers(f"wip {name} (parked)", agent=CLAUDE_HEADLESS_AGENT))
+        claude_commit(s, f"wip {name} (parked)", agent)
     if kept and kept != branch:
         s.git.checkout(MAIN)
     entry = {"session_id": session or "", "branch": kept}
@@ -1427,6 +1438,7 @@ def call_claude(
     number = next_number(s, ticket, job.role)
     runner, reason = routed or first_agent(s, job.role)
     adapter, agent = adapter_for(runner.harness), runner.id
+    s.last_agent = runner  # its work's co-author (`claude_commit`)
     what = job.role if ticket or subject == job.role else f"{job.role} {subject}"
     started = clock()
     s.log(console.start(agent, what))
@@ -1744,12 +1756,10 @@ def _catch_up(s: Session, branch: str) -> bool:
     """Check out ``branch`` with main merged in, so it holds the latest tickets and code (a
     direction's repair, a requeue, other merges). False, back on main, if they clash."""
     s.git.checkout(branch)
-    name, email = RUNNER_AUTHOR.removesuffix(">").split(" <")
     message = with_trailers(f"runner: merge {MAIN} into {branch}", agent=RUNNER_AGENT)
     try:
         s.git.run(
-            *("-c", f"user.name={name}", "-c", f"user.email={email}"),
-            *("merge", "-q", "--no-verify", "--no-edit", "-m", message, MAIN),
+            *s.git.identity(), *("merge", "-q", "--no-verify", "--no-edit", "-m", message, MAIN)
         )
     except GitError:
         s.git.run("merge", "--abort", check=False)

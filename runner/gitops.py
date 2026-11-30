@@ -5,11 +5,20 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-# Who made a commit (ADR 00 A4). Every automated commit carries an ``Agent:`` trailer;
-# the local model's and the runner's also get their own author, so `git log` shows them.
+from runner.agents import Agent
+
+# Who made a commit (ADR 00 A4, F312 D3). Every automated commit carries an ``Agent:`` trailer
+# and is authored by the repo's git user, the owner; the agent that did the work, if any, is a
+# ``Co-Authored-By:`` trailer (`co_author`).
 LOCAL_MODEL_AGENT = "local-model"
-LOCAL_MODEL_AUTHOR = "Softfield local model <local-model@softfield.invalid>"
-RUNNER_AUTHOR = "Softfield runner <runner@softfield.invalid>"
+CO_AUTHOR = "Co-Authored-By"
+# The profiles GitHub links a co-author to, by email (F312 "What we know")
+CLAUDE_EMAIL = "noreply@anthropic.com"
+COPILOT_CO_AUTHOR = "Copilot <198982749+Copilot@users.noreply.github.com>"
+# Only where git has no identity configured (a fresh clone, a test's repo): never an author
+# the runner picks over the owner's
+FALLBACK_NAME, FALLBACK_EMAIL = "Softfield runner", "runner@softfield.invalid"
+FALLBACK_IDENTITY = ("-c", f"user.name={FALLBACK_NAME}", "-c", f"user.email={FALLBACK_EMAIL}")
 
 NOT_CODE_DIRS = ("tests/", "docs/", ".softfield/")
 
@@ -30,9 +39,30 @@ class AgentCommit:
     size: int
 
 
-def with_trailers(message: str, **trailers: str) -> str:
-    """Append git trailers (``Agent: runner``) after a blank line."""
+def co_author(agent: Agent) -> str:
+    """The ``Name <email>`` an agent's work is co-authored by (F312 D3): its own ``co_author``
+    if set; Claude and Copilot as GitHub knows them; any other model by its name, local or cloud
+    (no account anywhere, so no profile)."""
+    if agent.co_author:
+        return agent.co_author
+    if agent.harness == "claude":
+        name = agent.model.removeprefix("claude-").replace("-", " ").title()
+        return f"Claude {name} <{CLAUDE_EMAIL}>"
+    if agent.harness == "copilot":
+        return COPILOT_CO_AUTHOR
+    from runner.local_model import is_local  # it imports much of the runner
+
+    where = "local" if is_local(agent) else "cloud"
+    model = agent.model.split("/", 1)[-1]  # without its provider (`lmstudio/`, `ollama/`)
+    return f"{model} ({where}) <{agent.id}@softfield.invalid>"
+
+
+def with_trailers(message: str, by: Agent | None = None, **trailers: str) -> str:
+    """Append git trailers (``Agent: runner``) after a blank line; ``by``, the agent that did
+    the work, adds its ``Co-Authored-By:`` line last."""
     lines = [f"{key.replace('_', '-').capitalize()}: {value}" for key, value in trailers.items()]
+    if by is not None:
+        lines.append(f"{CO_AUTHOR}: {co_author(by)}")
     return message.rstrip() + "\n\n" + "\n".join(lines)
 
 
@@ -52,10 +82,6 @@ def _legacy_attempts(body: str) -> str:
     return match[1] if match else "?"
 
 
-def _author(author: str | None) -> tuple[str, ...]:
-    return ("--author", author) if author else ()
-
-
 class Git:
     def __init__(self, repo: Path) -> None:
         self.repo = repo
@@ -67,6 +93,14 @@ class Git:
         if check and proc.returncode != 0:
             raise GitError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
         return proc.stdout
+
+    def identity(self) -> tuple[str, ...]:
+        """``-c`` options for a commit or merge: none when git has an identity here (the
+        owner's, who authors every commit, F312 D3), else ``FALLBACK_IDENTITY``."""
+        known = subprocess.run(
+            ["git", "var", "GIT_COMMITTER_IDENT"], cwd=self.repo, capture_output=True, check=False
+        )
+        return () if known.returncode == 0 else FALLBACK_IDENTITY
 
     def current_branch(self) -> str:
         return self.run("rev-parse", "--abbrev-ref", "HEAD").strip()
@@ -85,7 +119,7 @@ class Git:
     def checkout(self, name: str) -> None:
         self.run("checkout", "-q", name)
 
-    def commit_all(self, message: str, author: str | None = None) -> bool:
+    def commit_all(self, message: str) -> bool:
         """Stage everything and commit. Returns False if there was nothing to commit.
 
         The runner's commits skip the pre-commit hook (ADR 12 item 15): a wip commit holds a
@@ -94,7 +128,7 @@ class Git:
         self.run("add", "-A")
         if self.run("diff", "--cached", "--name-only").strip() == "":
             return False
-        self.run("commit", "-q", "--no-verify", "-m", message, *_author(author))
+        self.run("commit", "-q", "--no-verify", "-m", message)
         return True
 
     def staged_files(self) -> list[str]:
@@ -124,15 +158,16 @@ class Git:
         )
         return proc.returncode == 0
 
-    def squash_merge(self, branch: str, into: str, message: str, author: str | None = None) -> str:
+    def squash_merge(self, branch: str, into: str, message: str) -> str:
         """Squash ``branch`` into ``into`` as one commit and return its sha."""
         self.checkout(into)
         self.run("merge", "-q", "--squash", branch)
-        self.run("commit", "-q", "--no-verify", "-m", message, *_author(author))
+        self.run("commit", "-q", "--no-verify", "-m", message)
         return self.head()
 
     def local_model_commits(self, base: str) -> list["AgentCommit"]:
-        """Commits the local model made since ``base``, oldest first (ADR 00 A4).
+        """Commits the local model made since ``base``, oldest first (ADR 00 A4). Its author is
+        the commit's co-author when it has one (F312 D3), else its git author.
 
         Before A4, merges carried no trailer; their body said "Implemented by the local model".
         """
@@ -155,7 +190,7 @@ class Git:
             commits.append(
                 AgentCommit(
                     sha=sha,
-                    author=author,
+                    author=trailers.get(CO_AUTHOR, author),
                     task=trailers.get("Task") or subject.split(":", 1)[0],
                     attempts=trailers.get("Attempts", _legacy_attempts(body)),
                     size=self.commit_size(sha),

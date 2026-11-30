@@ -11,7 +11,7 @@ from runner import config, dispatch, look, metrics, notify, order, planner, prom
 from runner import setup as project_setup
 from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec
 from runner.config import Config
-from runner.gitops import RUNNER_AUTHOR, Git, GitError, with_trailers
+from runner.gitops import Git, GitError, with_trailers
 from runner.session import (
     CHECK_TICKETS,
     CLAUDE_HEADLESS_AGENT,
@@ -25,6 +25,7 @@ from runner.session import (
     _has_branch,
     _record,
     _rel,
+    claude_commit,
     first_agent,
     waiting_rows,
 )
@@ -55,8 +56,7 @@ def catch_up_plan(git: Git, branch: str, card: str) -> bool:
     as it was, on any other clash."""
     git.checkout(branch)
     doc = milestone_file(git.repo, "cards", full_key(git.repo, card))
-    name, email = RUNNER_AUTHOR.removesuffix(">").split(" <")
-    who = ("-c", f"user.name={name}", "-c", f"user.email={email}")
+    who = git.identity()
     message = with_trailers(f"runner: merge {MAIN} into {branch}", agent=RUNNER_AGENT)
     try:
         git.run(*who, "-c", "merge.conflictStyle=diff3", "merge", "-q", "--no-verify",
@@ -143,12 +143,12 @@ def _rebuild(git: Git, branch: str) -> str:
         for sha, _, subject in (line.partition("\x1f") for line in log.splitlines())
         if subject != F139_MOVE
     ]
-    name, email = RUNNER_AUTHOR.removesuffix(">").split(" <")
+    who = git.identity()
     git.run("checkout", "-q", "--detach", MAIN)
     for sha in commits:
         try:
             git.run(
-                *("-c", f"user.name={name}", "-c", f"user.email={email}"),
+                *who,
                 *("-c", "merge.directoryRenames=true"),
                 *("cherry-pick", "--allow-empty", "--keep-redundant-commits", "-X", "theirs", sha),
             )
@@ -182,9 +182,7 @@ def _commit_drafts(s: Session, thread: str, branch: str, subject: str, new: bool
         dropped = ", ".join(path for _, path in stray)
         s.report.notes.append(f"The planner's {subject} changed {dropped}, outside its drafts.")
     pages: dict[str, str] = {}
-    if s.git.commit_all(
-        with_trailers(f"planner {planner.thread_name(thread)} drafts", agent=CLAUDE_HEADLESS_AGENT)
-    ):
+    if claude_commit(s, f"planner {planner.thread_name(thread)} drafts"):
         # -z: paths unquoted; --no-renames: a moved mock-up is added at its new path
         changed = s.git.run(
             "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", "HEAD~1", "HEAD"
@@ -210,7 +208,9 @@ def _auto_merge(s: Session, reply: planner.Reply, thread: str) -> planner.Reply:
     for proposal in reply.proposals:
         if proposal.get("kind") == planner.MERGE:
             try:
-                refused = auto_merge(s.repo, s.db, s.project_id, session.now(), proposal, thread)
+                refused = auto_merge(
+                    s.repo, s.db, s.project_id, session.now(), proposal, thread, s.last_agent
+                )
             except Exception as exc:  # a merge never stops the run: the owner can approve it
                 refused = f"{type(exc).__name__}: {exc}"
             if refused is None:
@@ -337,7 +337,7 @@ def _name_card(s: Session, thread: str, title: str) -> None:
     path.write_text(doc, encoding="utf-8")
     try:
         s.git.run("add", "--", rel)
-        message = with_trailers(f"{name} named", agent=CLAUDE_HEADLESS_AGENT)
+        message = with_trailers(f"{name} named", by=s.last_agent, agent=CLAUDE_HEADLESS_AGENT)
         s.git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
     except GitError as exc:  # a name never stops the run: the card keeps its heading
         s.git.run("reset", "-q", "--", rel, check=False)
@@ -652,10 +652,7 @@ def _left_on_main(s: Session, subject: str) -> None:
             s.report.notes.append(f"The setup's {subject} left main: back on it.")
             s.git.checkout(MAIN)
         if not s.git.is_clean():
-            message = with_trailers(
-                "setup: what the lead left uncommitted", agent=CLAUDE_HEADLESS_AGENT
-            )
-            s.git.commit_all(message)
+            claude_commit(s, "setup: what the lead left uncommitted")
             s.report.notes.append(f"The setup's {subject} left work uncommitted: committed.")
     except GitError as exc:
         s.report.notes.append(f"The setup's {subject} left its folder unsettled: {exc}.")

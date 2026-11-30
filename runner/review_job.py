@@ -17,14 +17,13 @@ from runner.agents import GIT_READ_COMMANDS, Agent, JobResult, JobSpec, adapter_
 from runner.config import read_protected
 from runner.developer_job import _log_running, block
 from runner.gates import is_test_file
-from runner.gitops import Git, with_trailers
+from runner.gitops import Git
 from runner.lead_job import _repair_ticket, _written_tickets
 from runner.report import TaskRecord
 from runner.review import Finding, ReviewFileError, parse_checkpoint
 from runner.session import (
     CHECK_TICKETS,
     CHECKPOINT,
-    CLAUDE_HEADLESS_AGENT,
     Parked,
     Session,
     _merges,
@@ -40,6 +39,7 @@ from runner.session import (
     _unpark_row,
     candidates,
     checkpoint_reason,
+    claude_commit,
     enqueue,
     find_row,
     job_key,
@@ -336,12 +336,7 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
         if s.last_job_id is not None:
             prefix = f"{milestone}-C{s.last_job_id}-"
             record_findings(s, milestone, findings, routed.agent.id, prefix, by_ticket=True)
-    s.git.commit_all(
-        with_trailers(
-            "checkpoint after " + ", ".join(m.split()[0] for m in merged),
-            agent=CLAUDE_HEADLESS_AGENT,
-        )
-    )
+    claude_commit(s, "checkpoint after " + ", ".join(m.split()[0] for m in merged), routed.agent.id)
     for ticket, problems in broken.items():
         block(s, ticket, "the checkpoint wrote it failing pre-flight: " + "; ".join(problems))
     shadow_checkpoint(s, milestone, merged, out)
@@ -528,7 +523,9 @@ def stand_in_checkpoint(s: Session, milestone: str, merged: list[str], hold: "Ho
         f"Checkpoint by {agent.id}: {len(findings)} findings; fix tickets: {tickets}."
     )
     runner_commit(
-        s, "checkpoint after " + ", ".join(m.split()[0] for m in merged) + f" (by {agent.id})"
+        s,
+        "checkpoint after " + ", ".join(m.split()[0] for m in merged) + f" (by {agent.id})",
+        by=agent,
     )
     for path in written:
         record_ticket(s, path)
@@ -604,7 +601,7 @@ def pre_review(s: Session, milestone: str) -> bool:
         f"Pre-review of {milestone} by {agent.id}: {len(findings)} findings;"
         f" fix tickets: {tickets_text}."
     )
-    runner_commit(s, f"pre-review of {milestone} (by {agent.id}, while Claude is out)")
+    runner_commit(s, f"pre-review of {milestone} (by {agent.id}, while Claude is out)", by=agent)
     for path in written:
         record_ticket(s, path)
     return True

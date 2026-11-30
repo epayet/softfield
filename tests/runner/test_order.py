@@ -146,7 +146,9 @@ def test_the_move_writes_the_numbers_order_and_removes_them_in_one_commit(repo):
     changed = git(repo, "show", "--name-only", "--format=", "HEAD").split()
     cards = [f".softfield/cards/{key}-card.md" for key in ("f7", "f8", "f9")]
     assert sorted(changed) == sorted([ORDER, *cards])
-    assert git(repo, "log", "-1", "--format=%an").strip() == "Softfield runner"
+    # F312 D3: the owner's git user, and no co-author
+    assert git(repo, "log", "-1", "--format=%an").strip() == "Test"
+    assert "Co-Authored-By" not in git(repo, "log", "-1", "--format=%B")
     assert git(repo, "status", "--porcelain") == ""
     assert _pick_order(repo) == ["f9-01-a", BUG, "f7-01-a", "f8-01-a"]
     assert requests.move_to_list(repo) == []  # once

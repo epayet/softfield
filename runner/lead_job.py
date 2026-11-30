@@ -40,6 +40,7 @@ from runner.session import (
     _rel,
     _set_in_flight,
     candidates,
+    claude_commit,
     job_key,
     record_ticket,
     runner_commit,
@@ -202,7 +203,7 @@ def _settle_lead_task(
     ``lead`` is the agent that did it (ADR 32 item 4). Unless it's the ``last`` attempt, a
     failed check-all leaves it for the next agent's: False, and nothing settled."""
     branch = f"task/{task.id}"
-    s.git.commit_all(with_trailers(f"wip {task.id} (lead)", agent=CLAUDE_HEADLESS_AGENT))
+    claude_commit(s, f"wip {task.id} (lead)", lead)
     if not s.git.changed_files(MAIN):  # an interrupted run's commit counts too
         s.git.checkout(MAIN)
         rec.result = "stopped"
@@ -222,7 +223,9 @@ def _settle_lead_task(
     rec.commit = s.git.squash_merge(
         branch,
         MAIN,
-        with_trailers(messages.lead_message(task), agent=CLAUDE_HEADLESS_AGENT, task=task.id),
+        with_trailers(
+            messages.lead_message(task), by=s.agent(lead), agent=CLAUDE_HEADLESS_AGENT, task=task.id
+        ),
     )
     target = s.tasks_dir("done") / task.path.name
     s.git.move(task.path, target)
@@ -403,9 +406,7 @@ def _settle_escalation(
     if not outcome and on == MAIN and not _only_docs_and_tasks(s):
         kept = f"escalation/{task.id}"
         s.git.run("checkout", "-q", "-B", kept)
-        s.git.commit_all(
-            with_trailers(f"escalation {task.id}: no decision", agent=CLAUDE_HEADLESS_AGENT)
-        )
+        claude_commit(s, f"escalation {task.id}: no decision")
         s.git.checkout(MAIN)
         block(s, escalated, f"the escalation ended with no decision; its work is on {kept}")
         return
@@ -416,9 +417,7 @@ def _settle_escalation(
     if not _only_docs_and_tasks(s) and not _check_all(s, None, logs, "check-all.txt"):
         branch = f"escalation/{task.id}"
         s.git.run("checkout", "-q", "-B", branch)
-        s.git.commit_all(
-            with_trailers(f"escalation {task.id}: failed check-all", agent=CLAUDE_HEADLESS_AGENT)
-        )
+        claude_commit(s, f"escalation {task.id}: failed check-all")
         s.git.checkout(MAIN)
         block(s, escalated, f"the escalation's work failed check-all; it is on {branch}")
         return
@@ -449,13 +448,7 @@ def _settle_escalation(
         s.report.notes.append(f"Escalation {task.id} ({outcome}): " + notes.read_text().strip())
     # Only an implemented ticket merges here, so only its commit is found by `Task:`
     task_trailer = {"task": task.id} if outcome == "implemented" else {}
-    s.git.commit_all(
-        with_trailers(
-            f"escalation {task.id}: {outcome or 'no decision'}",
-            agent=CLAUDE_HEADLESS_AGENT,
-            **task_trailer,
-        )
-    )
+    claude_commit(s, f"escalation {task.id}: {outcome or 'no decision'}", **task_trailer)
     if problems:
         block(s, escalated, "the requeued ticket fails pre-flight: " + "; ".join(problems))
         return
@@ -478,12 +471,7 @@ def _finish_branch(
     if on == MAIN:  # "finish" without checking the branch out: its edits stay off main
         on = f"escalation/{task.id}"
         s.git.run("checkout", "-q", "-B", on)
-    s.git.commit_all(
-        with_trailers(
-            f"escalation {task.id}: {outcome or 'no decision'}",
-            agent=CLAUDE_HEADLESS_AGENT,
-        )
-    )
+    claude_commit(s, f"escalation {task.id}: {outcome or 'no decision'}")
     why = ""
     if outcome != "finish" or on != branch:
         why = f"the escalation answered {outcome or 'nothing'} on {on}, not finish on {branch}"
@@ -500,6 +488,7 @@ def _finish_branch(
         MAIN,
         with_trailers(
             messages.finish_message(task),
+            by=s.last_agent,
             agent=CLAUDE_HEADLESS_AGENT,
             developer=LOCAL_MODEL_AGENT,
             task=task.id,

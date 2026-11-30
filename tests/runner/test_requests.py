@@ -864,6 +864,8 @@ def test_approving_a_plan_merges_its_drafts_queues_its_tickets_and_readies_the_c
     # one commit on main, by the owner's request; the branch is gone, its drafts merged
     assert git(repo, "rev-parse", "HEAD~1") == head
     assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved"
+    assert git(repo, "log", "-1", "--format=%an").strip() == "Test"  # the owner's (F312 D3)
+    assert "Co-Authored-By" not in git(repo, "log", "-1", "--format=%B")
     assert git(repo, "status", "--porcelain") == ""
     assert git(repo, "branch", "--list", "plan/f7") == ""
     assert _apply(repo) == []  # finished once
@@ -2261,7 +2263,8 @@ def test_a_reorder_writes_the_list_alone_in_one_commit_and_the_pick_follows(repo
     # one commit by the runner, of the list alone: no card or ticket carries a number
     assert git(repo, "rev-parse", "HEAD~1") == head
     assert git(repo, "log", "-1", "--format=%s").strip() == "the board's order"
-    assert git(repo, "log", "-1", "--format=%an").strip() == "Softfield runner"
+    assert git(repo, "log", "-1", "--format=%an").strip() == "Test"  # the owner's (F312 D3)
+    assert "Co-Authored-By" not in git(repo, "log", "-1", "--format=%B")
     assert _changed(repo) == [ORDER]
     assert (repo / ORDER).read_text() == "f8\nf9\nf7\n"  # F222 D1: the list, as sent
     assert _docs(repo) == docs

@@ -38,6 +38,7 @@ class Agent:
     model: str  # as the harness names it
     rating: int  # 1–10, the lead's estimate until results move it (ADR 15 item 9)
     windows: tuple[WindowSeed, ...] = ()
+    co_author: str = ""  # `Name <email>` for its commits' co-author line; "": `gitops.co_author`
 
 
 @dataclass(frozen=True)

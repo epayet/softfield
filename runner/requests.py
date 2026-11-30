@@ -35,8 +35,9 @@ from runner import (
     setup,
     stacks,
 )
+from runner.agents import Agent
 from runner.config import project_name
-from runner.gitops import RUNNER_AUTHOR, Git, GitError, with_trailers
+from runner.gitops import Git, GitError, with_trailers
 from runner.state import State
 from runner.tasks import (
     BUGS,
@@ -638,11 +639,13 @@ def auto_merge(
     now: datetime,
     proposal: Mapping[str, object],
     thread: str | None = None,
+    by: Agent | None = None,
 ) -> str | None:
     """F49 D1, D2: a planner reply's ``merge``, applied by the runner straight after the job,
-    in one commit on main by the lead. None when it is applied (or its duplicate is gone
-    already); otherwise why not, main unchanged, and the proposal waits for the owner. The
-    lead then carries on on the kept card (f49-03), unless ``thread``, the reply's, is it."""
+    in one commit on main by the lead, co-authored ``by`` the agent the job ran on. None when it
+    is applied (or its duplicate is gone already); otherwise why not, main unchanged, and the
+    proposal waits for the owner. The lead then carries on on the kept card (f49-03), unless
+    ``thread``, the reply's, is it."""
     try:
         duplicate, kept = planner.merge_cards(proposal)
     except planner.PlannerError as exc:
@@ -660,7 +663,7 @@ def auto_merge(
             repo, conn, project_id, now, duplicate, kept, by="lead", summary=_summary(proposal)
         )
         message = f"{name} merged into {planner.thread_name(kept)}"
-        git.commit_all(with_trailers(message, agent=session.CLAUDE_HEADLESS_AGENT))
+        git.commit_all(with_trailers(message, by=by, agent=session.CLAUDE_HEADLESS_AGENT))
     except planner.PlannerError as exc:
         _undo(git, None if moved is None else moved.made)
         return str(exc)
@@ -1178,7 +1181,7 @@ def _accept_adr(
                 _renumber_mentions(git, draft, target, number, new)
             git.run("checkout", session.MAIN, "--", target)
             message = f"runner: ADR {new} accepted on {session.MAIN}"
-            git.commit_all(with_trailers(message, agent="runner"), author=RUNNER_AUTHOR)
+            git.commit_all(with_trailers(message, agent="runner"))
         finally:
             git.checkout(session.MAIN)
         result = f"accepted {target}"
@@ -1321,7 +1324,7 @@ def _plant(
     try:
         git.run("add", "--", rel)
         message = with_trailers(f"{key.upper()} planted", agent="runner")
-        git.run("commit", "-q", "--no-verify", "-m", message, "--author", RUNNER_AUTHOR, "--", rel)
+        git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
     except GitError:
         git.run("reset", "-q", "--", rel, check=False)
         path.unlink(missing_ok=True)
@@ -1368,7 +1371,7 @@ def _drop_seed(
     try:
         git.run("rm", "-q", "--", rel)
         message = with_trailers(f"{name} removed", agent="runner")
-        git.run("commit", "-q", "--no-verify", "-m", message, "--author", RUNNER_AUTHOR, "--", rel)
+        git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
     except GitError:
         git.run("reset", "-q", "--", rel, check=False)
         git.run("checkout", "-q", "--", rel, check=False)
@@ -1568,9 +1571,7 @@ def _commit_files(git: Git, texts: Mapping[Path, str], message: str) -> None:
     try:
         git.run("add", "--", *rels)
         message = with_trailers(message, agent="runner")
-        git.run(
-            "commit", "-q", "--no-verify", "-m", message, "--author", RUNNER_AUTHOR, "--", *rels
-        )
+        git.run("commit", "-q", "--no-verify", "-m", message, "--", *rels)
     except GitError:
         git.run("reset", "-q", "--", *rels, check=False)
         for path, was in before.items():
@@ -2420,7 +2421,7 @@ def _reject(
     try:
         git.run("rm", "-q", "--", rel)
         message = with_trailers(f"{name} rejected", agent="runner")
-        git.run("commit", "-q", "--no-verify", "-m", message, "--author", RUNNER_AUTHOR, "--", rel)
+        git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
     except GitError:
         git.run("reset", "-q", "--", rel, check=False)
         git.run("checkout", "-q", "--", rel, check=False)

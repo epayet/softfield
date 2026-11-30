@@ -2,6 +2,7 @@
 ``.softfield/project.toml`` over it, table by table (ADR 30 item 3)."""
 
 import os
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -24,6 +25,8 @@ PROJECT_MD = Path(".softfield") / "project.md"  # the rules that hold for this p
 HOME = Path(__file__).resolve().parents[1]
 INSTRUCTIONS = Path(__file__).resolve().parent / "instructions"
 PROTECTED = Path(".softfield") / "protected-paths.txt"
+# An agent's own co-author line (F312 D3), as a commit trailer takes it: one line, name and email
+_CO_AUTHOR_RE = re.compile(r"[^<>\n]+ <[^<>@\s]+@[^<>@\s]+>")
 
 
 class ConfigError(ValueError):
@@ -94,12 +97,17 @@ def _agent(agent_id: str, table: dict[str, Any]) -> Agent:
     rating = table.get("rating")
     if not isinstance(rating, int) or isinstance(rating, bool) or not 1 <= rating <= 10:
         raise ConfigError(f"[agents.{agent_id}] rating must be one number from 1 to 10")
+    co_author = table.get("co_author", "")
+    if not isinstance(co_author, str) or (co_author and not _CO_AUTHOR_RE.fullmatch(co_author)):
+        raise ConfigError(f'[agents.{agent_id}] co_author must read "Name <email>"')
     try:
         windows = tuple(
             WindowSeed(str(w["name"]), float(w["capacity"]) if "capacity" in w else None)
             for w in table.get("windows", [])
         )
-        return Agent(agent_id, str(table["harness"]), str(table["model"]), rating, windows)
+        return Agent(
+            agent_id, str(table["harness"]), str(table["model"]), rating, windows, co_author
+        )
     except (KeyError, TypeError, ValueError) as exc:
         raise ConfigError(
             f"[agents.{agent_id}] needs harness and model, and windows of name and capacity ({exc})"

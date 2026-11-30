@@ -44,7 +44,6 @@ from runner.gates import (
 )
 from runner.gitops import (
     LOCAL_MODEL_AGENT,
-    LOCAL_MODEL_AUTHOR,
     GitError,
     with_trailers,
 )
@@ -61,7 +60,6 @@ from runner.local_model import (
 from runner.rating_store import current_ratings, rate_finished
 from runner.report import TaskRecord
 from runner.session import (
-    CLAUDE_HEADLESS_AGENT,
     DIRECTION,
     FIVE_HOUR_KIND,
     MAIN,
@@ -86,6 +84,7 @@ from runner.session import (
     _tokens_out,
     attempt_progress,
     candidates,
+    claude_commit,
     doing,
     enqueue,
     find_row,
@@ -318,9 +317,7 @@ def give_direction(s: Session, task: Task, rec: TaskRecord, logs: Path) -> tuple
             task.path.write_text(original, encoding="utf-8")
             s.log(f"direction {task.id}: repair dropped, pre-flight: {'; '.join(problems)}")
             return task, direction
-        s.git.commit_all(
-            with_trailers(f"direction {task.id}: ticket repaired", agent=CLAUDE_HEADLESS_AGENT)
-        )
+        claude_commit(s, f"direction {task.id}: ticket repaired")
         task = repaired
         record_ticket(s, task.path, "running")
     return task, direction
@@ -563,7 +560,7 @@ def _regate(
     started = time.monotonic()
     if changed := s.git.changed_files(MAIN):
         if autoformat(s.repo, changed, s.cfg.gate_timeout):
-            local_wip_commit(s, f"wip {task.id} attempt {attempt} (formatted)")
+            local_wip_commit(s, f"wip {task.id} attempt {attempt} (formatted)", entry["agent"])
         context = GateContext(s.repo, s.git, task, MAIN, protected, s.cfg.gate_timeout)
         with doing(s, f"gates · {task.id}"):
             results = run_gates(context)
@@ -734,11 +731,11 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
                 finish("failed", note=f"BLOCKED: {category}")
                 rec.blocked = category
                 rec.result = "blocked"
-                local_wip_commit(s, f"wip {task.id} attempt {attempt} (blocked)")
+                local_wip_commit(s, f"wip {task.id} attempt {attempt} (blocked)", agent)
                 _finish_escalation(s, task, rec, f"BLOCKED: {category}", logs, blocked_text)
                 return rec
 
-        edited = local_wip_commit(s, f"wip {task.id} attempt {attempt}")
+        edited = local_wip_commit(s, f"wip {task.id} attempt {attempt}", agent)
         if run.timed_out and not edited:  # its work so far is judged unusable (ADR 15 item 7)
             pending = "timeout"
         started = time.monotonic()
@@ -748,7 +745,7 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
         elif changed := s.git.changed_files(MAIN):
             # Formatting alone never costs an attempt (ADR 17 item 2).
             if autoformat(s.repo, changed, s.cfg.gate_timeout):
-                local_wip_commit(s, f"wip {task.id} attempt {attempt} (formatted)")
+                local_wip_commit(s, f"wip {task.id} attempt {attempt} (formatted)", agent)
             context = GateContext(s.repo, s.git, task, MAIN, protected, s.cfg.gate_timeout)
             with doing(s, f"gates · {task.id}"):
                 results = run_gates(context)
@@ -822,12 +819,12 @@ def _merge(s: Session, task: Task, rec: TaskRecord, agent: str) -> None:
         MAIN,
         with_trailers(
             messages.merge_message(task, rec),
+            by=developer,
             agent=LOCAL_MODEL_AGENT if local else agent,
             task=task.id,
             model=model,
             attempts=str(rec.attempts),
         ),
-        author=LOCAL_MODEL_AUTHOR if local else None,
     )
     target = s.tasks_dir("done") / task.path.name
     s.git.move(task.path, target)

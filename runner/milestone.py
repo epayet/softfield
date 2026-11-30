@@ -16,7 +16,7 @@ from runner import console, dispatch, look, metrics, prompts, router, shots, sta
 from runner.agents import ANY, CHECK_COMMANDS, GIT_READ_COMMANDS, JobSpec
 from runner.config import Config, project_checks, read_protected
 from runner.gates import GateResult
-from runner.gitops import Git, GitError, parse_trailers, with_trailers
+from runner.gitops import Git, GitError, parse_trailers
 from runner.loop import (
     NO_E2E,
     run_e2e,
@@ -36,7 +36,6 @@ from runner.review import (
 from runner.review_job import record_findings, review_reason
 from runner.session import (
     CHECK_TICKETS,
-    CLAUDE_HEADLESS_AGENT,
     MAIN,
     REVIEW,
     RUNNER_AGENT,
@@ -45,6 +44,7 @@ from runner.session import (
     Session,
     _record,
     call_claude,
+    claude_commit,
     clock,
     close_session,
     enqueue,
@@ -861,18 +861,11 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
         except ReviewFileError as exc:
             stop = f"review output unusable: {exc}"
             # its edits are the review's, not the session report's (F97's went in db8dcf40)
-            s.git.commit_all(
-                with_trailers(
-                    f"{_round_subject(milestone, round_no)}, its findings unread",
-                    agent=CLAUDE_HEADLESS_AGENT,
-                )
-            )
+            claude_commit(s, f"{_round_subject(milestone, round_no)}, its findings unread")
             break
         record_findings(s, milestone, round_.findings, cfg.agent_for(job.role).id)
         _record_judging(s, milestone, round_)
-        s.git.commit_all(
-            with_trailers(_round_subject(milestone, round_no), agent=CLAUDE_HEADLESS_AGENT)
-        )
+        claude_commit(s, _round_subject(milestone, round_no))
         seen.update(update_seen(seen, round_))
         count = sum(f.holds_review for f in round_.findings)
         previous = rounds[-1] if rounds else None

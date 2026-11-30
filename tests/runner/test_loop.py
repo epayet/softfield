@@ -163,15 +163,22 @@ def test_task_merges_on_first_attempt(repo, fake_model):
     assert "task/m1-01-thing" not in git(repo, "branch")
     assert list((repo / ".softfield" / "sessions").glob("*.md"))
     assert git(repo, "status", "--porcelain") == ""
-    # Who did what is visible in the log (ADR 00 A4).
+    # Who did what is visible in the log (ADR 00 A4): the owner authors every commit, the
+    # model that did the work is its co-author (F312 D3)
     merge = report.tasks[0].commit
-    assert git(repo, "log", "-1", "--format=%an", merge).strip() == "Softfield local model"
-    assert "Agent: local-model\nTask: m1-01-thing\nModel: m\nAttempts: 1" in git(
-        repo, "log", "-1", "--format=%B", merge
+    assert git(repo, "log", "-1", "--format=%an", merge).strip() == "Test"
+    assert (
+        git(repo, "log", "-1", "--format=%B", merge)
+        .rstrip()
+        .endswith(
+            "Agent: local-model\nTask: m1-01-thing\nModel: m\nAttempts: 1\n"
+            "Co-Authored-By: m (local) <local-m@softfield.invalid>"
+        )
     )
-    assert git(repo, "log", "-1", "--format=%an%n%B").startswith(
-        "Softfield runner\nrunner: session"
-    )
+    # the runner's bookkeeping: the owner's, with no co-author
+    report_commit = git(repo, "log", "-1", "--format=%an%n%B")
+    assert report_commit.startswith("Test\nrunner: session")
+    assert "Co-Authored-By" not in report_commit
     # The session report is a summary (f1-06); the commits are on the run's dashboard page.
     session = next((repo / ".softfield" / "sessions").glob("*.md")).read_text()
     assert "`m1-01-thing`" in session and "/runs/" in session
@@ -936,7 +943,10 @@ def test_an_attempt_with_an_undefined_name_still_fails_ruff(repo, fake_model, ru
     assert "F821" in next(repo.glob(".softfield/var/runs/*/m1-01-thing/gates-3.txt")).read_text()
     # The formatting went into each attempt, as its developer's work.
     log = git(repo, "log", "--format=%an|%s%n%b", "task/m1-01-thing")
-    assert "Softfield local model|wip m1-01-thing attempt 1 (formatted)\nAgent: local-model" in log
+    assert (
+        "Test|wip m1-01-thing attempt 1 (formatted)\nAgent: local-model\n"
+        "Co-Authored-By: m (local) <local-m@softfield.invalid>"
+    ) in log
 
 
 def test_formatting_never_touches_a_file_the_branch_did_not_change(repo, fake_model):
@@ -3008,7 +3018,12 @@ def test_a_lead_ticket_runs_on_the_agent_its_difficulty_routes_to(
     [job] = [j for j in _rows(repo, "jobs") if j["role"] == "lead-ticket"]
     assert job["agent"] == agent and f"difficulty {difficulty}" in str(job["routing_reason"])
     assert f"✔ [{agent}] m1-01-lead merged" in capsys.readouterr().out
-    assert "Agent: claude-headless" in git(repo, "log", "-1", "--format=%B", report.tasks[0].commit)
+    merge = git(repo, "log", "-1", "--format=%an%n%B", report.tasks[0].commit)
+    assert "Agent: claude-headless" in merge
+    # F312 D3: authored by the owner, co-authored by the agent that ran it
+    name = model.capitalize()
+    assert merge.startswith("Test\n")
+    assert merge.rstrip().endswith(f"Co-Authored-By: Claude {name} <noreply@anthropic.com>")
 
 
 def test_an_interrupted_lead_ticket_resumes_on_the_agent_whose_session_it_was(
@@ -6033,6 +6048,13 @@ def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_a
     assert "checkpoint after m1-01-thing, m1-02-thing (by copilot-auto)" in subjects
     assert not [s for s in subjects if "standing in for" in s or "(by Claude)" in s]
     assert not [n for n in report.notes if "standing in for" in n]
+    # F312 D3: the stand-in's checkpoint is co-authored by the agent that ran it
+    log = git(repo, "log", "--format=%an%n%s%n%b%x00").split("\0")
+    stand_in = next(c for c in log if "(by copilot-auto)" in c)
+    assert stand_in.lstrip().startswith("Test\n")
+    assert stand_in.rstrip().endswith(
+        "Co-Authored-By: Copilot <198982749+Copilot@users.noreply.github.com>"
+    )
 
 
 def test_the_dry_run_names_a_pre_review_as_next_when_nothing_else_runs(capsys):

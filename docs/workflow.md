@@ -127,15 +127,18 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 
 ## Who made each commit
 
-[ADR 00 A4](../.softfield/adr/00-initial.md): every automated commit says who made it.
+[ADR 00 A4](../.softfield/adr/00-initial.md): every automated commit says who made it. F312 D3: the owner (the repo's git user) authors every commit; the agent that did the work is a `Co-Authored-By:` trailer, so GitHub shows Claude and Copilot with their profiles.
 
-| Made by | Author | Trailer |
-|---|---|---|
-| Local model (merges and task-branch WIP) | `<Project> local model` | `Agent: local-model`, plus `Task:`, `Model:`, `Attempts:` on merges |
-| Runner bookkeeping | `<Project> runner` | `Agent: runner` |
-| Headless Claude (lead tickets, directions, checkpoints, escalations, reviews) | owner | `Agent: claude-headless` (plus `Task:` on a lead ticket's merge and an `implemented` escalation's commit, and `Developer:`, `Task:`, `Model:` on a finished branch's merge) |
-| Interactive Claude | owner | `Co-Authored-By: Claude …` |
-| Owner (including `runner signoff`, `accept`, `reject`) | owner | none |
+| Made by | Author | Co-author | Trailer |
+|---|---|---|---|
+| A developer (merges and task-branch WIP) | owner | the agent that ran it | `Agent: local-model` (a local model) or its id, plus `Task:`, `Model:`, `Attempts:` on merges |
+| Runner bookkeeping (task moves, session reports, verdicts, merging main into a branch) | owner | none | `Agent: runner` |
+| A lead job (lead tickets, directions, escalations, finishes, checkpoints, reviews, planner drafts and names) | owner | the agent that ran it | `Agent: claude-headless` (plus `Task:` on a lead ticket's merge and an `implemented` escalation's commit, and `Developer:`, `Task:`, `Model:` on a finished branch's merge) |
+| A stand-in's checkpoint or pre-review (Copilot) | owner | the agent that ran it | `Agent: runner` |
+| Interactive Claude | owner | `Claude …` | none |
+| Owner's requests (planted, plan approved, signed off, the board's order, `accept`, `reject`) | owner | none | `Agent: runner` from the dashboard, none from a terminal |
+
+An agent's co-author line comes from its `[agents]` entry: harness `claude` is `Claude <Model> <noreply@anthropic.com>` (`Claude Opus`), `copilot` is `Copilot <198982749+Copilot@users.noreply.github.com>`, and any other is `<model> (local) <agent-id@softfield.invalid>`, `(cloud)` when its model isn't LM Studio's (no account, so a grey profile). `co_author = "Name <email>"` on the entry overrides it. Only where git has no identity configured (a fresh clone) does a commit fall back to `Softfield runner <runner@softfield.invalid>`.
 
 Subjects are short and plain (F312 D1): card keys short and upper-case (`F124 signed off`, `F312 planted`, `ADR 55 accepted`, `review F305 round 1`), and never "by the owner", "by the lead" or "(by Claude)", since the author and trailers say who; a stand-in names itself only (`checkpoint after … (by copilot-auto)`). Code reading old subjects (ADR 00's acceptance, a review's last round) accepts both forms, as history is never rewritten.
 

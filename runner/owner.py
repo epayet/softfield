@@ -18,7 +18,7 @@ import yaml
 from runner import metrics, notify
 from runner.config import project_name
 from runner.developer_job import BLOCKED_KIND, blocked_text
-from runner.gitops import RUNNER_AUTHOR, Git, with_trailers
+from runner.gitops import Git, with_trailers
 from runner.milestone import WAITS, footer_fields, signed_off, signoff_sections
 from runner.state import State
 from runner.tasks import (
@@ -298,9 +298,7 @@ def record_verdict(repo: Path, text: str) -> Path | None:
         return None
     with reports[-1].open("a", encoding="utf-8") as fh:
         fh.write(f"\n## Verdict\n\n```\n{text}```\n")
-    Git(repo).commit_all(
-        with_trailers("runner: milestone verdict", agent="runner"), author=RUNNER_AUTHOR
-    )
+    Git(repo).commit_all(with_trailers("runner: milestone verdict", agent="runner"))
     return reports[-1]
 
 
