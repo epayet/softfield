@@ -1,4 +1,4 @@
-# Milestone F321: I want to be able to plant and accept plan without asking…
+# Milestone F321: Plant and build: the lead plans it and approves it on its own
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-11-30.
