@@ -702,7 +702,8 @@ def test_each_allowance_row_shows_its_own_reading_and_reset(allowance_client):
         " lead tickets go last from here",
         "claude-seven_day": "Claude week: 20% resets on Oct 9 12:00 read at 12:00"
         " lead tickets go last from here",
-        "copilot-month": "Copilot month: 2% resets on Nov 1 12:00 read at 12:00",
+        "copilot-month": "Copilot month: 2% resets on Nov 1 12:00 read at 12:00"
+        " on pace · today's 14%",
     }
     assert found["claude-seven_day"] != week
 
@@ -1701,6 +1702,83 @@ def test_overview_context_carries_copilot_pace(db_path):
         assert raw.state == expected.state  # type: ignore[attr-defined, union-attr]
     finally:
         conn2.close()
+
+
+def _copilot_row(html: str) -> str:
+    """Copilot's month row alone, up to the next row or the panel's end."""
+    found = re.search(
+        r'<div id="allow-copilot-month">(.*?)(?=<div id="allow-|<details class="legend")',
+        html,
+        re.S,
+    )
+    assert found, "no Copilot month row"
+    return found[1]
+
+
+def _words(html: str) -> str:
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+def test_on_pace_copilots_month_shows_its_post_and_on_pace(db_path):
+    """F314 D4: 30% used, 20 days left: the post at the month's pace line (48%)."""
+    html = copilot_pace_client(db_path, 0.30, timedelta(days=20)).get("/").text
+    row = _copilot_row(html)
+    assert 'class="pace" style="left:48%"' in meter(html, "copilot-month")
+    assert "over-pace" not in row and "stop-plate" not in row
+    assert "on pace · today's 48%" in _words(row)
+
+
+def test_over_pace_copilots_month_is_striped_with_one_line_and_no_plate(db_path):
+    """F314 D3: 98% used at a 48% pace line: the stripe from the post to the fill, one line
+    with the time the month's pace catches up, and no plate (Copilot holds back no ticket)."""
+    from factory_dashboard.overview import copilot_pace
+
+    client = copilot_pace_client(db_path, 0.98, timedelta(days=20))
+    conn = metrics.open_db(db_path)
+    try:
+        pace = copilot_pace(conn, NOW)
+    finally:
+        conn.close()
+    assert pace is not None and pace.state == "over" and pace.until
+    html = client.get("/").text
+    row = _copilot_row(html)
+    bar = meter(html, "copilot-month")
+    assert 'class="pace" style="left:48%"' in bar
+    assert 'class="over-pace" style="left:calc(48% + 1px);width:50%"' in bar
+    line = re.search(r'<small class="held-line">(.*?)</small>', row, re.S)
+    assert line, "no Over pace line"
+    assert " ".join(unescape(re.sub(r"<[^>]+>", "", line[1])).split()) == (
+        f"Over pace: no milestone reading until about {pace.until};"
+        " it still stands in for Claude's checkpoints"
+    )
+    assert "stop-plate" not in row
+    assert "on pace" not in _words(row)
+
+
+def test_in_its_last_days_copilots_month_has_no_post_and_says_so(db_path):
+    """F314 D3: in the month's last 10%, no post, no stripe, no plate, and the last-days line."""
+    html = copilot_pace_client(db_path, 0.90, timedelta(days=2, hours=12)).get("/").text
+    row = _copilot_row(html)
+    assert 'class="pace"' not in row and "over-pace" not in row and "stop-plate" not in row
+    assert "last days: Copilot may use the whole month" in _words(row)
+
+
+def test_copilots_month_shows_at_this_rate(db_path):
+    """F314 D2: "at this rate" under Copilot's month, as under Claude's meters."""
+    html = copilot_pace_client(db_path, 0.30, timedelta(days=20)).get("/").text
+    rate = re.search(r'<small class="rate[^"]*">(.*?)</small>', _copilot_row(html), re.S)
+    assert rate, "no rate line under Copilot's month"
+    assert _words(rate[1]).startswith("at this rate: ")
+
+
+def test_claudes_post_stays_on_its_week_only(db_path):
+    """F314 D4: the macro draws the pace it is given: Claude's week keeps its post, its 5-hour
+    window and Copilot's month (no reading) get none, and Claude's week has no Copilot line."""
+    html = pace_client(db_path, 0.65, timedelta(days=4, hours=16)).get("/").text
+    assert 'class="pace" style="left:33%"' in meter(html, "claude-seven_day")
+    assert 'class="pace"' not in meter(html, "claude-five_hour")
+    assert "no milestone reading" not in _meter(html)
+    assert "stop-plate" in _meter(html)
 
 
 def test_floor_heading_has_no_refreshes(client):
@@ -3672,8 +3750,20 @@ def test_allowance_legend_names_bar_mark(allowance_client):
     )
     assert mark_line in legend_text
     # ADR 50 item 2: the post and the stripes order lead tickets, they don't stop them
-    assert "today's pace; under it, lead tickets keep the board's order" in legend_text
+    assert (
+        "today's pace; on Claude's week, under it lead tickets keep the board's order"
+        in legend_text
+    )
     assert "lead tickets go after developers until the post catches up" in legend_text
+    # F314 D5: what the post and the stripe mean on Copilot's month
+    assert (
+        "on Copilot's month, under it Copilot may read a finished milestone while Claude is out"
+        in legend_text
+    )
+    assert (
+        "on Copilot's month, no milestone reading until it does"
+        " (standing in for a checkpoint goes on)"
+    ) in legend_text
     assert "start only under it" not in legend_text and "wait until the post" not in legend_text
 
 

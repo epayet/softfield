@@ -8,7 +8,7 @@
     {% for a in allowance %}
     {% set no_data = a.value is none %}
     {% set used = a.value or 0 %}
-    {% set wp = pace if a.label == "Claude" and a.window == "seven_day" and not no_data else none %}
+    {% set wp = pace if a.label == "Claude" and a.window == "seven_day" and not no_data else (copilot_pace if a.label == "Copilot" and a.window == "month" and not no_data else none) %}
     <div id="allow-{{ a.label | lower }}-{{ a.window }}">
       <div class="line">
         {# F254: the name and the reading, one cell beside the lever on a phone #}
@@ -25,7 +25,7 @@
           hx-on::before-request="this.classList.add('on-its-way'); this.disabled = true"{{ ' disabled' if sw.asked }}>keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></button>
         {% endif %}
       </div>
-      {{ ab.allowance_bar(a, pace) }}
+      {{ ab.allowance_bar(a, wp) }}
       <div class="line">
         {% if a.reset_label %}
         <small>{{ a.reset_label }}</small>
@@ -41,6 +41,12 @@
         {% if wp and wp.state == "on" %}
         <small>on pace · today's {{ wp.pace }}</small>
         {% endif %}
+        {% if wp and wp.state == "over" and a.label == "Copilot" %}
+        <small class="held-line"><b>Over pace:</b> no milestone reading until about <span class="until">{{ wp.until }}</span>; it still stands in for Claude's checkpoints</small>
+        {% endif %}
+        {% if wp and wp.state == "last" and a.label == "Copilot" %}
+        <small>last days: Copilot may use the whole month</small>
+        {% endif %}
         {% if sw and sw.until %}
         <small class="until">on until {{ sw.until }}</small>
         {% endif %}
@@ -48,7 +54,7 @@
         <small class="rate{{ ' out' if a.rate_out }}">{{ a.rate }}</small>
         {% endif %}
       </div>
-      {{ ab.pace_plate(wp) }}
+      {% if a.label == "Claude" %}{{ ab.pace_plate(wp) }}{% endif %}
     </div>
     {# once, under Claude's last meter: the cards in the fast lane (F172 D6, D8), and on their way (F192 D4) #}
     {% if reserve_cards and a.label == "Claude" and (loop.nextitem is none or loop.nextitem.label != "Claude") %}
@@ -63,8 +69,8 @@
     <span><i class="swatch past-mark"></i>yellow: past the mark</span>
     <span><i class="swatch nearly-out"></i>red: above 95%</span>
     <span>the mark: past it, lead tickets go after developers, planning and reviews; only 100% makes them wait</span>
-    <span><i class="swatch pace"></i>dashed yellow post: today's pace; under it, lead tickets keep the board's order</span>
-    <span><i class="swatch over-pace"></i>striped: used beyond today's pace; lead tickets go after developers until the post catches up</span>
+    <span><i class="swatch pace"></i>dashed yellow post: today's pace; on Claude's week, under it lead tickets keep the board's order; on Copilot's month, under it Copilot may read a finished milestone while Claude is out</span>
+    <span><i class="swatch over-pace"></i>striped: used beyond today's pace; on Claude's week, lead tickets go after developers until the post catches up; on Copilot's month, no milestone reading until it does (standing in for a checkpoint goes on)</span>
     <span><i class="swatch ahead"></i>hatched: where the meter will be at the reset, at this rate</span>
     <span><span class="lever mini" aria-hidden="true" style="min-height:0"><span class="slot"><span class="knob"></span></span></span>
       keep board order: lead tickets keep the board's order past the mark; on lasts 24 hours, then turns itself off</span>

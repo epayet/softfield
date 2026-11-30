@@ -8,7 +8,7 @@
    {# The fill and the post are rounded once each; the stripe reuses both so it ends where the fill does (f266 D1). #}
    {% set rfill = (used * 100) | round(0) | int %}
    <span class="{{ fill }}" style="width:{{ rfill }}%"></span>
-   {% set wp = pace if a.label == "Claude" and a.window == "seven_day" and not no_data else none %}
+   {% set wp = pace if not no_data else none %}
    {% set rpost = (wp.post * 100) | round(0) | int if wp and wp.post is not none else 0 %}
    {% if wp and wp.state == "over" %}
    <span class="over-pace" style="left:calc({{ rpost }}% + 1px);width:{{ rfill - rpost }}%"></span>

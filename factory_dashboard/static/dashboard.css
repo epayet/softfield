@@ -411,6 +411,9 @@ span.proj::after, a.proj::after { bottom: -1px; right: -1px; border-width: 0 1px
 .stop-plate b { font: 700 12px var(--display); text-transform: uppercase; letter-spacing: .1em; color: var(--hazard); }
 .stop-plate small { color: var(--ink-2); flex-basis: 100%; }
 .held { color: var(--hazard); font-family: var(--mono); font-size: 12.5px; }
+/* F314 D3: Copilot over its pace, one line under the meter, no plate */
+#allowance .line .held-line { flex-basis: 100%; color: var(--ink-2); }
+#allowance .held-line b { font: 700 11px var(--display); letter-spacing: .1em; color: var(--hazard); margin-right: 4px; }
 #allowance .legend { margin: 0 0 10px; }
 .allow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 8px; }
 .allow > div { min-width: 180px; flex: 1 1 180px; }
@@ -451,6 +454,8 @@ span.proj::after, a.proj::after { bottom: -1px; right: -1px; border-width: 0 1px
     color: var(--ink-2); margin: 6px 0 0; }
    #allowance .line { font-size: 12px; }
    #allowance .line small { color: var(--muted); }
+  #allowance .allow > [id^="allow-"] > .line .held-line { display: block; color: var(--ink-2); }
+  #allowance .allow > [id^="allow-"] > .line .held-line::before { content: none; }
   }
 .running-card { display: grid; gap: 8px; }
 .running-card + .running-card { border-top: 1px solid var(--grid); padding-top: 10px; margin-top: 10px; }
