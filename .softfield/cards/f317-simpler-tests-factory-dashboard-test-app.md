@@ -1,4 +1,4 @@
-# Milestone F317: Simpler: tests/factory_dashboard/test_app.py repeats the…
+# Milestone F317: Shared open_page helper for the dashboard's browser tests
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-11-28.
