@@ -139,6 +139,8 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 
 Subjects are short and plain (F312 D1): card keys short and upper-case (`F124 signed off`, `F312 planted`, `ADR 55 accepted`, `review F305 round 1`), and never "by the owner", "by the lead" or "(by Claude)", since the author and trailers say who; a stand-in names itself only (`checkpoint after … (by copilot-auto)`). Code reading old subjects (ADR 00's acceptance, a review's last round) accepts both forms, as history is never rewritten.
 
+A ticket's merge (F312 D2) is `F305: temp files in memory` (the card key, then the ticket's slug as words, cut at a word within 72), then the goal, one line on how it went (attempts, earlier gate failures, model and gate minutes, tokens) and `Spec:`, wrapped at 72; no list of changed files (git has it), and the full id stays in the `Task:` trailer.
+
 `softfield commits --milestone N` lists the local model's commits since `mN-start`. Milestone reports include that list.
 
 ## Bench

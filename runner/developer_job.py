@@ -811,19 +811,17 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
 def _merge(s: Session, task: Task, rec: TaskRecord, agent: str) -> None:
     """Merge the work of ``agent``, the developer whose attempt passed."""
     branch = f"task/{task.id}"
-    changes = s.git.numstat(MAIN)
     changed = s.git.changed_files(MAIN)
     rec.outside_files = outside_allowed(changed, (*task.files, *task.tests))
     rec.changed_tests = [f for f in changed if is_test_file(f) and s.git.exists_at(MAIN, f)]
     developer = s.cfg.agents[agent]
     local = is_local(developer)
     model = s.cfg.lm_model if local else developer.model
-    by = "the local model" if local else agent
     rec.commit = s.git.squash_merge(
         branch,
         MAIN,
         with_trailers(
-            messages.merge_message(task, rec, model, changes, by=by),
+            messages.merge_message(task, rec),
             agent=LOCAL_MODEL_AGENT if local else agent,
             task=task.id,
             model=model,

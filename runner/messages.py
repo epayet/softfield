@@ -3,16 +3,17 @@
 Plain functions: the loop passes in what happened, these only format it.
 """
 
-from collections.abc import Sequence
+import re
+import textwrap
 
 from runner.report import SessionReport, TaskRecord
 from runner.tasks import Task
 
 SUBJECT_MAX = 72
+BODY_WIDTH = 72
 DETAIL_LINES = 12
 
-# (path, added, removed); None for binary files
-FileChange = tuple[str, int | None, int | None]
+_TICKET_ID_RE = re.compile(r"([a-z]+\d*)-\d+-(.+)")
 
 
 def _duration(seconds: float) -> str:
@@ -20,66 +21,54 @@ def _duration(seconds: float) -> str:
 
 
 def _subject(text: str) -> str:
+    """At most 72 characters, cut at a word with no "…" (F312 D1)."""
     text = " ".join(text.split())
-    return text if len(text) <= SUBJECT_MAX else text[: SUBJECT_MAX - 1].rstrip() + "…"
+    if len(text) <= SUBJECT_MAX:
+        return text
+    word = re.match(r"(.*)[ -]", text[: SUBJECT_MAX + 1])  # a ticket id's words are hyphenated
+    cut = word.group(1).rstrip(" ,;:-") if word else ""
+    return cut if len(cut) > SUBJECT_MAX // 2 else text[:SUBJECT_MAX]
 
 
-def _changes(changes: Sequence[FileChange]) -> list[str]:
-    width = max((len(path) for path, _, _ in changes), default=0)
-    lines = []
-    for path, added, removed in changes:
-        counts = "(binary)" if added is None or removed is None else f"+{added} -{removed}"
-        lines.append(f"  {path.ljust(width)}  {counts}")
-    return lines
+def _wrap(text: str) -> str:
+    return textwrap.fill(" ".join(text.split()), BODY_WIDTH, break_on_hyphens=False)
 
 
-def merge_message(
-    task: Task,
-    rec: TaskRecord,
-    model: str,
-    changes: Sequence[FileChange],
-    *,
-    by: str = "the local model",
-) -> str:
-    """The squash-merge of a task a developer (``by``, on ``model``) finished."""
+def ticket_subject(task_id: str) -> str:
+    """``F305: temp files in memory`` for ``f305-02-temp-files-in-memory`` (F312 D2): the
+    card key upper-case, then the slug as words; the full id is in the ``Task:`` trailer."""
+    match = _TICKET_ID_RE.fullmatch(task_id)
+    if match is None:
+        return _subject(task_id)
+    return _subject(f"{match.group(1).upper()}: {match.group(2).replace('-', ' ')}")
+
+
+def _spec(task: Task) -> str:
+    return f"Spec: .softfield/tasks/done/{task.path.name}"
+
+
+def lead_message(task: Task) -> str:
+    """The squash-merge of a lead ticket: its subject and its goal."""
+    return "\n\n".join([ticket_subject(task.id), _wrap(task.goal)])
+
+
+def merge_message(task: Task, rec: TaskRecord) -> str:
+    """The squash-merge of a task a developer finished; its trailers say who and on what."""
     attempts = f"{rec.attempts} attempt{'s' if rec.attempts != 1 else ''}"
     failures = (
         f"; earlier gate failures: {', '.join(rec.gate_failures)}" if rec.gate_failures else ""
     )
-    lines = [
-        _subject(f"{task.id}: {task.goal}"),
-        "",
-        task.goal,
-        "",
-        f"Implemented by {by} ({model}) via the runner in {attempts}{failures}.",
-        f"Model {_duration(rec.model_s)}, gates {_duration(rec.gates_s)};"
-        f" {rec.tokens_in:,} tokens in / {rec.tokens_out:,} out.",
-        "",
-        "Changed:",
-        *_changes(changes),
-        "",
-        "Defined by: " + ", ".join(task.tests) + " (all gates green)",
-        f"Spec: .softfield/tasks/done/{task.path.name}",
-    ]
-    return "\n".join(lines)
+    went = (
+        f"{attempts}{failures}; model {_duration(rec.model_s)}, gates {_duration(rec.gates_s)};"
+        f" {rec.tokens_in:,} tokens in / {rec.tokens_out:,} out."
+    )
+    return "\n\n".join([ticket_subject(task.id), _wrap(task.goal), _wrap(went), _spec(task)])
 
 
-def finish_message(task: Task, model: str, changes: Sequence[FileChange]) -> str:
+def finish_message(task: Task) -> str:
     """The squash-merge of a developer's branch the lead finished after an escalation."""
-    lines = [
-        _subject(f"{task.id}: {task.goal}"),
-        "",
-        task.goal,
-        "",
-        f"Started by the local model ({model}) via the runner; finished by the lead on its"
-        " branch after an escalation (check-all green).",
-        "",
-        "Changed:",
-        *_changes(changes),
-        "",
-        f"Spec: .softfield/tasks/done/{task.path.name}",
-    ]
-    return "\n".join(lines)
+    went = "Started by a developer; finished by the lead after an escalation."
+    return "\n\n".join([ticket_subject(task.id), _wrap(task.goal), went, _spec(task)])
 
 
 def done_message(task_id: str, rec: TaskRecord) -> str:

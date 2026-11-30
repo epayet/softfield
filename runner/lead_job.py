@@ -222,7 +222,7 @@ def _settle_lead_task(
     rec.commit = s.git.squash_merge(
         branch,
         MAIN,
-        with_trailers(f"{task.id}: {task.goal}", agent=CLAUDE_HEADLESS_AGENT, task=task.id),
+        with_trailers(messages.lead_message(task), agent=CLAUDE_HEADLESS_AGENT, task=task.id),
     )
     target = s.tasks_dir("done") / task.path.name
     s.git.move(task.path, target)
@@ -495,12 +495,11 @@ def _finish_branch(
         s.git.checkout(MAIN)
         block(s, escalated, f"{why}; its work is on {on}")
         return
-    changes = s.git.numstat(MAIN)
     commit = s.git.squash_merge(
         branch,
         MAIN,
         with_trailers(
-            messages.finish_message(task, s.cfg.lm_model, changes),
+            messages.finish_message(task),
             agent=CLAUDE_HEADLESS_AGENT,
             developer=LOCAL_MODEL_AGENT,
             task=task.id,

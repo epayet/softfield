@@ -39,6 +39,7 @@ from runner.agents import Agent, JobResult, JobSpec, Reading, Refusal
 from runner.claude import ClaudeJob, LoginExpired, TransientError, UsageLimited
 from runner.config import Config
 from runner.gates import GateResult
+from runner.gitops import Git
 from runner.local_model import STOP_REPEATING, OpencodeRun, StreamFacts, TokenTotals
 from runner.report import SessionReport, TaskRecord
 from runner.state import State, load_state, save_state
@@ -175,8 +176,11 @@ def test_task_merges_on_first_attempt(repo, fake_model):
     session = next((repo / ".softfield" / "sessions").glob("*.md")).read_text()
     assert "`m1-01-thing`" in session and "/runs/" in session
     body = git(repo, "log", "-1", "--format=%B", merge)
-    assert "Changed:\n  coucou/thing.py  +1 -1" in body
-    assert "Defined by: tests/unit/test_thing.py" in body
+    assert body.startswith("M1: thing\n\nMake the thing work.\n\n1 attempt; model ")  # F312 D2
+    assert "Changed:" not in body and "Defined by:" not in body
+    assert "Spec: .softfield/tasks/done/m1-01-thing.md" in body
+    [found] = Git(repo).local_model_commits(f"{merge}~1")  # `softfield commits` reads trailers
+    assert (found.sha, found.task, found.attempts) == (merge, "m1-01-thing", "1")
     done = git(repo, "log", "--format=%s", "--grep=^runner: m1-01-thing done")
     assert done.strip() == f"runner: m1-01-thing done, merged as {merge[:9]}"
 
@@ -1205,7 +1209,9 @@ def test_a_lead_ticket_runs_headless_and_merges_when_check_all_passes(
     assert calls == ["m1-01-lead"]
     assert "return 42" in (repo / "coucou" / "thing.py").read_text()
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-lead.md").exists()
-    assert "Agent: claude-headless" in git(repo, "log", "-1", "--format=%B", report.tasks[0].commit)
+    message = git(repo, "log", "-1", "--format=%B", report.tasks[0].commit)
+    assert "Agent: claude-headless" in message
+    assert message.startswith("M1: lead\n\nMake the thing work.\n\n")  # F312 D2
 
 
 def test_a_lead_tickets_commands_join_its_tools(repo, fake_model, fake_lead, monkeypatch):
@@ -2306,9 +2312,10 @@ def test_an_escalation_can_finish_the_work_on_the_branch(repo, fake_model, fake_
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
     assert not (repo / ".softfield" / "tasks" / "escalated" / "m1-01-thing.md").exists()
     assert "task/m1-01-thing" not in git(repo, "branch")
-    merge = git(repo, "log", "--format=%H", "--grep=^m1-01-thing: ").split()[0]
+    merge = git(repo, "log", "--format=%H", "--grep=^M1: thing$").split()[0]
     body = git(repo, "log", "-1", "--format=%B", merge)
     assert "Agent: claude-headless" in body and "Developer: local-model" in body
+    assert "Changed:" not in body  # F312 D2
     assert "Task: m1-01-thing" in body
     rows = {t["ticket"]: t for t in _rows(repo, "tickets")}
     assert (rows["m1-01-thing"]["state"], rows["m1-01-thing"]["merged_by"]) == (
@@ -4350,8 +4357,7 @@ def test_a_failed_attempt_steps_up_to_sonnet_which_builds_on_the_branch(
     [ticket] = _rows(repo, "tickets")
     assert ticket["merged_by"] == "claude-sonnet"
     message = git(repo, "log", "-1", "--format=%B", task.commit)
-    assert "Implemented by claude-sonnet (sonnet)" in message
-    assert "Agent: claude-sonnet" in message
+    assert "Agent: claude-sonnet" in message and "Model: sonnet" in message
 
 
 def test_the_checkpoint_after_sonnets_merges_goes_to_opus(
