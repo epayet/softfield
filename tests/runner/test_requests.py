@@ -96,7 +96,7 @@ def test_a_signoff_request_signs_off_as_the_command_does(repo):
     asked = _ask(repo, "signoff", "m1")
     assert _apply(repo) == ["signoff m1: signed off m1"]
     assert git(repo, "tag").split() == ["m1-done"]
-    assert git(repo, "log", "-1", "--format=%s").strip() == "M1 signed off by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "M1 signed off"
     assert "Status: done." in (repo / ".softfield" / "cards" / "m1.md").read_text()
     assert _request(repo, asked) == (NOW.isoformat(), "signed off m1")
     assert _apply(repo) == []  # finished once
@@ -158,9 +158,7 @@ def test_a_queue_request_moves_the_ticket_and_commits_as_the_command_does(repo):
     assert (
         repo / ".softfield" / "tasks" / "later" / "f3-01-other.md"
     ).is_file()  # only the one asked for
-    assert git(repo, "log", "-1", "--format=%s").strip() == (
-        "queue m4-12-send-recovers (by the owner)"
-    )
+    assert git(repo, "log", "-1", "--format=%s").strip() == ("queue m4-12-send-recovers")
     changed = git(repo, "show", "--name-only", "--no-renames", "--format=", "HEAD").split()
     assert sorted(changed) == [
         ".softfield/tasks/later/m4-12-send-recovers.md",
@@ -218,7 +216,7 @@ def test_a_queue_request_tries_a_blocked_ticket_again_keeping_its_failed_work(re
     assert _apply(repo) == ["queue f9-01-lead: queued f9-01-lead"]
     assert (repo / ".softfield" / "tasks" / "ready" / "f9-01-lead.md").is_file()
     assert not (repo / ".softfield" / "tasks" / "blocked" / "f9-01-lead.md").exists()
-    assert git(repo, "log", "-1", "--format=%s").strip() == "queue f9-01-lead (by the owner)"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "queue f9-01-lead"
     _moved_alone(repo, "f9-01-lead", "blocked", "ready")
     assert git(repo, "rev-parse", "blocked/f9-01-lead").strip() == held
     assert _items(repo) == [("blocked", "f9-01-lead", "x", False)]
@@ -258,7 +256,7 @@ def test_a_set_aside_request_moves_a_blocked_ticket_to_later_alone(repo):
     assert _apply(repo) == ["set_aside f9-01-lead: set aside f9-01-lead"]
     assert (repo / ".softfield" / "tasks" / "later" / "f9-01-lead.md").is_file()
     assert not (repo / ".softfield" / "tasks" / "blocked" / "f9-01-lead.md").exists()
-    assert git(repo, "log", "-1", "--format=%s").strip() == "set aside f9-01-lead (by the owner)"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "set aside f9-01-lead"
     _moved_alone(repo, "f9-01-lead", "blocked", "later")
     assert _items(repo) == [
         ("blocked", "f9-01-lead", "x", False),
@@ -486,7 +484,7 @@ def test_a_reserve_request_on_a_card_marks_its_header_and_commits_it(repo):
     assert doc == MARKED_CARD.replace("**Area:** factory", "**Area:** factory · **Fast lane:** yes")
     assert milestone.card(MARKED, doc).reserve
     assert git(repo, "rev-parse", "HEAD~1") == head
-    assert git(repo, "log", "-1", "--format=%s").strip() == ("F142 in the fast lane, by the owner")
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F142 in the fast lane"
     assert git(repo, "show", "--name-only", "--format=", "HEAD").split() == [
         f".softfield/cards/{MARKED}.md"
     ]
@@ -494,9 +492,7 @@ def test_a_reserve_request_on_a_card_marks_its_header_and_commits_it(repo):
     _ask(repo, "reserve", "f142", "off")
     assert _apply(repo) == ["reserve f142: F142 out of the fast lane"]
     assert _marked_doc(repo) == MARKED_CARD
-    assert git(repo, "log", "-1", "--format=%s").strip() == (
-        "F142 out of the fast lane, by the owner"
-    )
+    assert git(repo, "log", "-1", "--format=%s").strip() == ("F142 out of the fast lane")
 
 
 def test_taking_a_card_out_of_the_lane_removes_the_old_mark_too(repo):
@@ -867,7 +863,7 @@ def test_approving_a_plan_merges_its_drafts_queues_its_tickets_and_readies_the_c
     assert (repo / ".softfield" / "cards" / "f7-mockup" / "index.html").is_file()
     # one commit on main, by the owner's request; the branch is gone, its drafts merged
     assert git(repo, "rev-parse", "HEAD~1") == head
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved"
     assert git(repo, "status", "--porcelain") == ""
     assert git(repo, "branch", "--list", "plan/f7") == ""
     assert _apply(repo) == []  # finished once
@@ -1415,7 +1411,7 @@ def test_accept_adr_merges_the_draft_and_the_plan_waits_for_it(repo):
     assert _request(repo, accepted)[1] == "accepted .softfield/adr/23-parallel-planners.md"
     adr = repo / ".softfield" / "adr" / "23-parallel-planners.md"
     assert "- **Status:** Accepted (by the owner, 2026-10-01)\n" in adr.read_text()
-    assert git(repo, "log", "-1", "--format=%s").strip() == "ADR 23 accepted by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "ADR 23 accepted"
     assert git(repo, "rev-parse", "HEAD~1") == head
     assert not (repo / ".softfield" / "tasks" / "later" / "f7-01-a.md").exists()  # the ADR alone
     assert git(repo, "branch", "--show-current").strip() == "main"
@@ -1862,7 +1858,7 @@ def test_approving_a_merge_moves_the_notes_removes_the_duplicate_and_points_its_
     assert not (repo / ".softfield" / "cards" / "f12-queue-once.md").exists()
     # one commit by the runner: the duplicate removed, the kept card changed, F12's thread kept
     assert git(repo, "rev-parse", "HEAD~1") == head
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F12 merged into F10 by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F12 merged into F10"
     changed = git(repo, "show", "--name-status", "--no-renames", "--format=", "HEAD").split("\n")
     assert sorted(filter(None, changed)) == [
         "A\t.softfield/planning/f12-queue-once.md",
@@ -1937,7 +1933,7 @@ def test_a_merge_keeps_the_duplicates_words_then_the_leads_summary_of_its_thread
         "A single line.\n\\> **Status: done.**\n\n"
         "What was said on F12's thread:\nAsked if it was F10. Open: nothing.\n"
     )
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F12 merged into F10 by the lead"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F12 merged into F10"
     changed = git(repo, "show", "--name-only", "--format=", "HEAD").split()
     assert ".softfield/planning/f12-queue-once.md" in changed
     assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
@@ -2087,7 +2083,7 @@ def test_dropping_a_seed_removes_its_card_in_one_commit_and_closes_its_thread(re
     assert _request(repo, asked) == (NOW.isoformat(), "removed .softfield/cards/f11-test.md")
     assert not (repo / ".softfield" / "cards" / "f11-test.md").exists()
     assert git(repo, "rev-parse", "HEAD~1") == head
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F11 removed by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F11 removed"
     changed = git(repo, "show", "--name-status", "--format=", "HEAD").split("\n")
     assert list(filter(None, changed)) == ["D\t.softfield/cards/f11-test.md"]
     assert git(repo, "status", "--porcelain") == ""
@@ -2264,7 +2260,7 @@ def test_a_reorder_writes_the_list_alone_in_one_commit_and_the_pick_follows(repo
     assert _pick_order(repo) == ["f8-01-a", "f9-01-a", "f7-01-a"]
     # one commit by the runner, of the list alone: no card or ticket carries a number
     assert git(repo, "rev-parse", "HEAD~1") == head
-    assert git(repo, "log", "-1", "--format=%s").strip() == "the board's order, by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "the board's order"
     assert git(repo, "log", "-1", "--format=%an").strip() == "Softfield runner"
     assert _changed(repo) == [ORDER]
     assert (repo / ORDER).read_text() == "f8\nf9\nf7\n"  # F222 D1: the list, as sent
@@ -3015,7 +3011,7 @@ def test_approving_a_replan_changes_its_ready_tickets_on_main_and_lifts_the_paus
     doc = (repo / ".softfield" / "cards" / "f7-one-queue.md").read_text()
     assert milestone.card("f7-one-queue", doc).state == "building"
     assert git(repo, "rev-parse", "HEAD~1") == head
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved"
     assert git(repo, "status", "--porcelain") == ""
     assert git(repo, "branch", "--list", "plan/f7") == ""
     # the owner's pause is lifted, its hold ended at the approval
@@ -3443,7 +3439,7 @@ def test_a_request_made_while_nothing_runs_is_applied_by_the_next_command(in_rep
     assert (in_repo / ".softfield" / "tasks" / "ready" / "m4-12-a.md").is_file()
     assert (in_repo / ".softfield" / "tasks" / "ready" / "m4-13-b.md").is_file()
     subjects = git(in_repo, "log", "-2", "--format=%s").splitlines()
-    assert subjects == ["queue m4-13-b (by the owner)", "queue m4-12-a (by the owner)"]
+    assert subjects == ["queue m4-13-b", "queue m4-12-a"]
     assert _request(in_repo, asked)[1] == "queued m4-12-a"
     assert "queued m4-12-a" in capsys.readouterr().out
 
@@ -3550,7 +3546,7 @@ def test_rejecting_a_plan_drops_its_drafts_and_an_unbuilt_card(repo):
     assert git(repo, "branch", "--list", "plan/f7") == ""
     assert not (repo / ".softfield" / "cards" / "f7-one-queue.md").exists()
     assert git(repo, "rev-parse", "HEAD~1") == head
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 rejected by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 rejected"
     assert git(repo, "status", "--porcelain") == ""
     assert _archived(repo, "f7") and _why(repo, "f7") == "rejected"
     assert _thread(repo, "f7")[-1]["text"] == "Rejected by the owner on 2026-10-01: won't do"

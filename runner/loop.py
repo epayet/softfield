@@ -1162,7 +1162,7 @@ def move_to_ready(repo: Path, wanted: str) -> str:
     git = Git(repo)
     if src.parent.name == "blocked":
         keep_blocked_work(git, src.stem)
-    _move_alone(git, src, tasks / "ready", f"queue {src.stem} (by the owner)")
+    _move_alone(git, src, tasks / "ready", f"queue {src.stem}")
     return src.stem
 
 
@@ -1182,7 +1182,7 @@ def set_aside(repo: Path, wanted: str) -> str:
     git = Git(repo)
     keep_blocked_work(git, src.stem)
     later = repo / ".softfield" / "tasks" / LATER
-    _move_alone(git, src, later, f"set aside {src.stem} (by the owner)")
+    _move_alone(git, src, later, f"set aside {src.stem}")
     return src.stem
 
 

@@ -90,7 +90,7 @@ def test_signoff_marks_the_milestone_done_and_tags_it(repo: Path):
     review = (repo / ".softfield" / "reviews" / "m1.md").read_text()
     assert "- **Status:** done, signed off by the owner on 2026-10-01." in review
     assert git(repo, "tag").split() == ["m1-done"]
-    assert git(repo, "log", "-1", "--format=%s").strip() == "M1 signed off by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "M1 signed off"
     assert git(repo, "status", "--porcelain") == ""
 
 
@@ -122,6 +122,8 @@ def test_signoff_takes_a_planning_room_card_and_a_review_with_no_status_line(rep
     )
     assert git(repo, "tag").split() == ["f7-one-queue-done"]
     assert git(repo, "status", "--porcelain") == ""
+    # F312 D1: the short key, not F7-ONE-QUEUE, and no "by the owner" (the author says who)
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 signed off"
 
 
 @pytest.mark.parametrize(
@@ -220,9 +222,10 @@ def test_accept_and_reject_set_an_adrs_status(repo: Path):
     git(repo, "commit", "-q", "-m", "adr")
     owner.decide_adr(repo, 14, "Accepted", TODAY)
     assert "- **Status:** Accepted (by the owner, 2026-10-01)\n" in adr.read_text()
-    assert git(repo, "log", "-1", "--format=%s").strip() == "ADR 14 accepted by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "ADR 14 accepted"  # F312 D1
     owner.decide_adr(repo, 14, "Rejected", TODAY)
     assert "- **Status:** Rejected (by the owner, 2026-10-01)\n" in adr.read_text()
+    assert git(repo, "log", "-1", "--format=%s").strip() == "ADR 14 rejected"
     with pytest.raises(owner.OwnerError, match="ADR 15"):
         owner.decide_adr(repo, 15, "Accepted", TODAY)
 
@@ -252,7 +255,7 @@ def test_the_owners_commands_write_nothing_for_a_project_without_a_row(repo: Pat
     path = repo / "var" / "factory-metrics.sqlite"
     owner.decide_adr(repo, 0, "Accepted", TODAY, db=path)
     assert "Accepted" in adr.read_text()
-    assert git(repo, "log", "-1", "--format=%s").strip() == "ADR 0 accepted by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "ADR 0 accepted"
     conn = metrics.open_db(path)
     try:
         assert conn.execute("SELECT count(*) FROM projects").fetchone()[0] == 0
@@ -616,7 +619,7 @@ def test_a_factory_milestone_uses_its_key_everywhere(repo: Path):
     owner.signoff(repo, "f1", TODAY, force=True)
     assert "git tag `f1-start`" in (repo / ".softfield" / "cards" / "f1.md").read_text()
     assert git(repo, "tag").split() == ["f1-done"]
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F1 signed off by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F1 signed off"
 
 
 def test_a_named_milestone_finds_its_short_tickets_and_its_docs(repo: Path):

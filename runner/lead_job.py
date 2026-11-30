@@ -451,7 +451,7 @@ def _settle_escalation(
     task_trailer = {"task": task.id} if outcome == "implemented" else {}
     s.git.commit_all(
         with_trailers(
-            f"escalation {task.id}: {outcome or 'no decision'} (by Claude)",
+            f"escalation {task.id}: {outcome or 'no decision'}",
             agent=CLAUDE_HEADLESS_AGENT,
             **task_trailer,
         )
@@ -480,7 +480,7 @@ def _finish_branch(
         s.git.run("checkout", "-q", "-B", on)
     s.git.commit_all(
         with_trailers(
-            f"escalation {task.id}: {outcome or 'no decision'} (by Claude)",
+            f"escalation {task.id}: {outcome or 'no decision'}",
             agent=CLAUDE_HEADLESS_AGENT,
         )
     )
@@ -513,7 +513,7 @@ def _finish_branch(
     notes = logs / "escalation.md"
     if notes.is_file():
         s.report.notes.append(f"Escalation {task.id} (finish): " + notes.read_text().strip())
-    runner_commit(s, f"runner: {task.id} done, finished by the lead, merged as {commit[:9]}")
+    runner_commit(s, f"runner: {task.id} done, finished, merged as {commit[:9]}")
     merger = s.cfg.agent_for(job.role).id
     record_ticket(s, target, merged_by=merger, commit=commit)
     rate_finished(s, task.id)

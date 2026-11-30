@@ -382,9 +382,7 @@ def test_queue_puts_a_later_ticket_back_in_ready_and_commits(in_repo, capsys):
     assert cli.main(["queue", "m4-12"]) == 0
     assert (in_repo / ".softfield" / "tasks" / "ready" / "m4-12-send-recovers.md").is_file()
     assert not (in_repo / ".softfield" / "tasks" / "later" / "m4-12-send-recovers.md").exists()
-    assert git(in_repo, "log", "-1", "--format=%s").strip() == (
-        "queue m4-12-send-recovers (by the owner)"
-    )
+    assert git(in_repo, "log", "-1", "--format=%s").strip() == ("queue m4-12-send-recovers")
     changed = git(in_repo, "show", "--name-only", "--no-renames", "--format=", "HEAD").split()
     assert sorted(changed) == [
         ".softfield/tasks/later/m4-12-send-recovers.md",

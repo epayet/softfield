@@ -137,6 +137,8 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 | Interactive Claude | owner | `Co-Authored-By: Claude …` |
 | Owner (including `runner signoff`, `accept`, `reject`) | owner | none |
 
+Subjects are short and plain (F312 D1): card keys short and upper-case (`F124 signed off`, `F312 planted`, `ADR 55 accepted`, `review F305 round 1`), and never "by the owner", "by the lead" or "(by Claude)", since the author and trailers say who; a stand-in names itself only (`checkpoint after … (by copilot-auto)`). Code reading old subjects (ADR 00's acceptance, a review's last round) accepts both forms, as history is never rewritten.
+
 `softfield commits --milestone N` lists the local model's commits since `mN-start`. Milestone reports include that list.
 
 ## Bench

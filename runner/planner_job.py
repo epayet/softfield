@@ -183,7 +183,7 @@ def _commit_drafts(s: Session, thread: str, branch: str, subject: str, new: bool
         s.report.notes.append(f"The planner's {subject} changed {dropped}, outside its drafts.")
     pages: dict[str, str] = {}
     if s.git.commit_all(
-        with_trailers(f"planner {subject}: drafts (by Claude)", agent=CLAUDE_HEADLESS_AGENT)
+        with_trailers(f"planner {planner.thread_name(thread)} drafts", agent=CLAUDE_HEADLESS_AGENT)
     ):
         # -z: paths unquoted; --no-renames: a moved mock-up is added at its new path
         changed = s.git.run(
@@ -337,7 +337,7 @@ def _name_card(s: Session, thread: str, title: str) -> None:
     path.write_text(doc, encoding="utf-8")
     try:
         s.git.run("add", "--", rel)
-        message = with_trailers(f"{name} named by the lead", agent=CLAUDE_HEADLESS_AGENT)
+        message = with_trailers(f"{name} named", agent=CLAUDE_HEADLESS_AGENT)
         s.git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
     except GitError as exc:  # a name never stops the run: the card keeps its heading
         s.git.run("reset", "-q", "--", rel, check=False)

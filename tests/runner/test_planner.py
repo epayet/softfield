@@ -1118,7 +1118,7 @@ def test_a_plant_request_writes_and_commits_an_idea_card_with_the_owners_words(r
     assert "**Priority:**" not in doc
     # one commit by the runner, of the card alone
     assert git(repo, "rev-parse", "HEAD~1").strip() == head
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted"
     assert git(repo, "log", "-1", "--format=%an").strip() == "Softfield runner"
     changed = git(repo, "show", "--name-only", "--format=", "HEAD").split()
     assert changed == [".softfield/cards/f7-parallel-planners.md"]
@@ -1251,12 +1251,12 @@ def test_approving_a_general_threads_seed_plants_it_the_same_way(repo):
     assert "## Notes\n1. Two at once: Beside developers.\n" in doc
     assert "the general thread's seed-1" in doc
     assert milestone.card("f7-parallel-planners", doc).state == "idea"
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted"
     assert _for_the_lead(repo) == []  # the lead wrote the seed: nothing to answer
     again = _ask(repo, "plant", "general/seed-1")
     _apply(repo)  # F48 D1: the card holds the seed's words, so nothing is written
     assert _request(repo, again)[1] == "planted already: .softfield/cards/f7-parallel-planners.md"
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted"
 
 
 # --- archiving a thread (the owner, 2026-10-07) ---------------------------------------------
@@ -1566,7 +1566,7 @@ def test_approving_a_plan_commits_its_thread_with_its_drafts(repo):
     _apply(repo)
     assert _request(repo, asked)[1] == "approved plan/f7: queued f7-01-a; F7 goes last on the board"
     assert (repo / EXPORT).read_text() == EXPORTED
-    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved by the owner"
+    assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved"
     assert _committed(repo) == [
         ".softfield/cards/f7-one-queue.md",
         ".softfield/order.txt",

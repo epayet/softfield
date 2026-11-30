@@ -147,6 +147,27 @@ def test_doctor_says_what_the_web_still_needs_then_passes(tmp_path, machine):
     assert _row(db, "ducks") is None  # doctor only checks: no row, passing or not
 
 
+@pytest.mark.parametrize(
+    ("subject", "ok"),
+    [
+        ("ADR 0 accepted", True),  # since F312 D1
+        ("ADR 0 accepted by the owner", True),  # before it: history is never rewritten
+        ("ADR 0 accepted, by hand", False),
+    ],
+)
+def test_adr_00_counts_as_accepted_under_the_old_and_the_new_subject(tmp_path, subject, ok):
+    folder = tmp_path / "ducks"
+    (folder / ".softfield/adr").mkdir(parents=True)
+    adr = "# ADR 00: Initial decisions\n\n- **Status:** Accepted (by the owner, 2026-10-14)\n"
+    (folder / ".softfield/adr/00-initial.md").write_text(adr)
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "config", "user.email", "t@example.com")
+    git(folder, "config", "user.name", "Test")
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "--no-verify", "-m", subject)
+    assert setup._adr_00_finding(folder).ok is ok
+
+
 def test_doctor_says_whether_the_phones_notifications_are_set_up(tmp_path, monkeypatch, capsys):
     """ADR 31 item 5, f142-03: read from the machine's `[notify] ntfy`; nothing is sent."""
     db = tmp_path / "m.sqlite"

@@ -1432,7 +1432,22 @@ def test_a_resumed_review_is_told_its_runs_folder_and_its_findings_are_found_in_
     assert "findings were in an earlier run's folder: moved" in capsys.readouterr().out
     state = load_state(cfg.runs_dir / "state.json")
     assert state.review_counts["m1"] == [0] and state.review_stop == {"m1": "clean"}
-    assert "review m1 round 1 (by Claude)" in git(repo, "log", "--format=%s")
+    assert "review M1 round 1" in git(repo, "log", "--format=%s").splitlines()  # F312 D1
+
+
+@pytest.mark.parametrize("subject", ["review F9 round 1", "review f9-queue round 1 (by Claude)"])
+def test_a_restarted_review_finds_its_last_round_under_either_subject(repo, subject):
+    """F312 D1: a round's commit reads `review F9 round 1` now; history is never rewritten, so
+    a review restarted after a round committed under the old subject still finds it. A round
+    whose findings went unread, or round 10, isn't round 1."""
+    git(repo, "commit", "-q", "--allow-empty", "-m", subject)
+    since = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "commit", "-q", "--allow-empty", "-m", "review F9 round 1, its findings unread")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "review F9 round 10")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "review f9-queue round 10 (by Claude)")
+    s = open_session(_config(repo), None)
+    assert milestone._last_round(s.git, "f9-queue", 1, "f9-start") == f"{since}^"
+    assert milestone._is_runner_commit(subject)
 
 
 def test_a_review_round_with_no_findings_commits_its_edits_as_its_own(repo, monkeypatch, clock):
@@ -1450,7 +1465,7 @@ def test_a_review_round_with_no_findings_commits_its_edits_as_its_own(repo, monk
     stop = milestone.review_milestone(cfg, "m1", "m1-start", park=True)
     assert stop.startswith("review output unusable: cannot read")
     edit = git(repo, "log", "--format=%s", "--", "reviewed.txt").strip()
-    assert edit == "review m1 round 1 (by Claude, its findings unread)"
+    assert edit == "review M1 round 1, its findings unread"
 
 
 def test_a_named_milestones_review_refused_mid_round_still_waits(repo, monkeypatch, clock):

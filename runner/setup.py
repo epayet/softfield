@@ -568,7 +568,9 @@ def _adr_00(folder: Path) -> Path | None:
     return found[0] if found else None
 
 
-ACCEPTED_00 = "ADR 0 accepted by the owner"  # `softfield accept 0`'s commit (owner.decide_adr)
+# `softfield accept 0`'s commit (owner.decide_adr): its subject since F312 D1, and before it
+# (history is never rewritten, so a project accepted earlier still passes)
+ACCEPTED_00 = ("ADR 0 accepted", "ADR 0 accepted by the owner")
 
 
 def _adr_00_finding(folder: Path) -> Finding:
@@ -584,7 +586,7 @@ def _adr_00_finding(folder: Path) -> Finding:
         log = Git(folder).run("log", "--format=%s", "--", adr.relative_to(folder).as_posix())
     except GitError:
         log = ""
-    if ACCEPTED_00 not in log.splitlines():
+    if not set(ACCEPTED_00) & set(log.splitlines()):
         return Finding(False, "ADR 00 accepted: only `softfield accept 0` accepts it, on your yes")
     return Finding(True, "ADR 00 accepted")
 

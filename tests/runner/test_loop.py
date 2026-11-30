@@ -3969,7 +3969,7 @@ def test_a_plant_while_paused_is_applied_and_answered_by_the_lead_before_the_res
     assert planted < _done_at(repo, "resume")
     [card] = (repo / ".softfield" / "cards").glob("*-rubber-ducks.md")
     assert "Yellow." in card.read_text()
-    assert "planted by the owner" in git(repo, "log", "-1", "--format=%s", "--", str(card))
+    assert git(repo, "log", "-1", "--format=%s", "--", str(card)).endswith(" planted\n")
     assert planned == [("planner", True)]
     said = [(m["author"], m["text"]) for m in _messages(repo)]
     assert said == [("owner", "Rubber ducks\n\nYellow."), ("lead", "Yes.")]
@@ -3988,7 +3988,7 @@ def test_a_queue_request_made_during_a_run_is_applied_at_the_next_pick(repo, fak
     [request] = [r for r in _rows(repo, "owner_requests") if r["id"] == asked]
     assert request["done"] is not None and request["result"] == "queued m1-01-thing"
     subjects = git(repo, "log", "--format=%s").splitlines()
-    assert "queue m1-01-thing (by the owner)" in subjects
+    assert "queue m1-01-thing" in subjects
 
 
 def test_a_restart_tries_a_ticket_parked_for_a_limit_again_at_once(
@@ -5131,7 +5131,7 @@ def test_a_planner_jobs_drafts_land_on_the_cards_plan_branch_never_on_main(
     commits = git(repo, "log", "--format=%s|%(trailers:key=Agent,valueonly)", "main..plan/f7")
     subjects = [line for line in commits.splitlines() if line.strip()]
     assert [line.split("|")[1] for line in subjects] == ["claude-headless"] * 2
-    assert all(line.startswith("planner f7#") for line in subjects)
+    assert all(line.startswith("planner F7 drafts|") for line in subjects)  # F312 D1
     assert "raise NotImplementedError" in (repo / "coucou" / "thing.py").read_text()
     [note] = [n for n in report.notes if "outside its drafts" in n]
     assert "coucou/thing.py" in note and "stray.py" in note and "f5-01-other.md" in note
@@ -5284,7 +5284,7 @@ def test_a_merge_in_a_planner_reply_is_applied_at_once_by_the_lead(
     assert "### From F12: queue once (merged by the lead on " in doc and "A single line." in doc
     log = git(repo, "log", "--format=%s|%(trailers:key=Agent,valueonly)", f"{head}..main")
     merges = [line for line in log.splitlines() if "merged into" in line]
-    assert merges == ["F12 merged into F10 by the lead|claude-headless"]
+    assert merges == ["F12 merged into F10|claude-headless"]
     [reply] = [m for m in _messages(repo) if m["text"] == "Yes."]
     assert json.loads(str(reply["proposals"])) == [{**MERGE_F12, "applied": True}]
     pointer = [m for m in _messages(repo) if "The lead merged F12 into F10" in str(m["text"])]
@@ -5359,7 +5359,8 @@ def _titled(title: object) -> str:
 
 def _naming_commits(repo: Path, head: str) -> list[str]:
     log = git(repo, "log", "--format=%H|%s|%(trailers:key=Agent,valueonly)", f"{head}..main")
-    return [line for line in log.splitlines() if "named by the lead" in line]
+    lines = [line.split("|") for line in log.splitlines()]  # a trailer's value adds blank lines
+    return ["|".join(parts) for parts in lines if parts[1:2] and parts[1].endswith(" named")]
 
 
 def test_a_title_in_the_reply_names_an_idea_card_in_a_commit_of_its_own(
@@ -5384,7 +5385,7 @@ def test_a_title_in_the_reply_names_an_idea_card_in_a_commit_of_its_own(
     ]
     [commit] = _naming_commits(repo, head)
     sha, subject, agent = commit.split("|")
-    assert (subject, agent) == ("F12 named by the lead", "claude-headless")
+    assert (subject, agent) == ("F12 named", "claude-headless")  # F312 D1: the trailer says who
     assert git(repo, "show", "--format=", "--name-only", sha).split() == [F12_DOC]
     assert git(repo, "show", "--format=", "--numstat", sha).split() == ["1", "1", F12_DOC]
     # No other card moved
@@ -6021,6 +6022,11 @@ def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_a
     assert (after.unchecked, after.recheck, after.recheck_filed) == ([], [], [])
     assert all(r["done"] is not None for r in _queue(repo))
     assert git(repo, "status", "--porcelain") == ""
+    # F312 D1: the stand-in's subject names it; nothing says "standing in for" or "(by Claude)"
+    subjects = git(repo, "log", "--format=%s").splitlines()
+    assert "checkpoint after m1-01-thing, m1-02-thing (by copilot-auto)" in subjects
+    assert not [s for s in subjects if "standing in for" in s or "(by Claude)" in s]
+    assert not [n for n in report.notes if "standing in for" in n]
 
 
 def test_the_dry_run_names_a_pre_review_as_next_when_nothing_else_runs(capsys):

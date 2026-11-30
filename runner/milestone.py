@@ -562,7 +562,13 @@ def _done_tickets(repo: Path, milestone: str) -> list[str]:
 
 
 _TICKET_ID = re.compile(r"\b(?:f\d+|bug|m\d+)-\d+\b")
-_REVIEW_SUBJECT = re.compile(r"review \S+ round \d+ \(by Claude\)")
+# A round's commit: `review F305 round 1` (F312 D1), `review f305-… round 1 (by Claude)` before
+_REVIEW_SUBJECT = re.compile(r"review \S+ round \d+(?: \(by Claude\))?")
+
+
+def _round_subject(milestone: str, round_no: int) -> str:
+    """A review round's commit subject (F312 D1): ``review F305 round 1``."""
+    return f"review {short_key(milestone).upper()} round {round_no}"
 
 
 def _short_id(ticket: str) -> str:
@@ -645,11 +651,14 @@ def _bring_findings(s: Session, out: Path, since: float) -> None:
 
 def _last_round(git: Git, milestone: str, rounds: int, base: str) -> str:
     """Where a review that goes on (parked, restarted) left off: the commit before its last
-    round's, as a round under way keeps it; ``base`` with no round yet or no such commit."""
+    round's, as a round under way keeps it; ``base`` with no round yet or no such commit. History
+    is never rewritten: a round committed before F312 reads ``review <key> round N (by Claude)``."""
     if not rounds:
         return base
-    subject = f"review {milestone} round {rounds} (by Claude)"
-    found = git.run("log", "-1", "-F", f"--grep={subject}", "--format=%H", MAIN).strip()
+    # A key's letters, digits and hyphens are literal in a POSIX regex; only brackets are escaped
+    new = _round_subject(milestone, rounds)
+    old = f"review {milestone} round {rounds} \\(by Claude\\)"
+    found = git.run("log", "-1", "-E", f"--grep=^({new}|{old})$", "--format=%H", MAIN).strip()
     return f"{found}^" if found else base
 
 
@@ -854,7 +863,7 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
             # its edits are the review's, not the session report's (F97's went in db8dcf40)
             s.git.commit_all(
                 with_trailers(
-                    f"review {milestone} round {round_no} (by Claude, its findings unread)",
+                    f"{_round_subject(milestone, round_no)}, its findings unread",
                     agent=CLAUDE_HEADLESS_AGENT,
                 )
             )
@@ -862,9 +871,7 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
         record_findings(s, milestone, round_.findings, cfg.agent_for(job.role).id)
         _record_judging(s, milestone, round_)
         s.git.commit_all(
-            with_trailers(
-                f"review {milestone} round {round_no} (by Claude)", agent=CLAUDE_HEADLESS_AGENT
-            )
+            with_trailers(_round_subject(milestone, round_no), agent=CLAUDE_HEADLESS_AGENT)
         )
         seen.update(update_seen(seen, round_))
         count = sum(f.holds_review for f in round_.findings)

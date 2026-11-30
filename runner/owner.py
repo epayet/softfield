@@ -422,7 +422,7 @@ def signoff(
     if new_review is not None:
         review.write_text(new_review, encoding="utf-8")
     git = Git(repo)
-    git.commit_all(f"{milestone.upper()} signed off by the owner")
+    git.commit_all(f"{short_key(milestone).upper()} signed off")  # F312 D1: the author says who
     git.run("tag", f"{milestone}-done")
     _write(repo, db, lambda conn, project: _signed_off(milestone, score, sheet, conn, project))
 
@@ -462,7 +462,7 @@ def decide_adr(
     asking about it are resolved, under ``asked_as`` too when it was renumbered on landing."""
     file = path if path is not None else _adr_file(repo, number)
     _replace_line(file, _STATUS_LINE, f"- **Status:** {status} (by the owner, {today.isoformat()})")
-    Git(repo).commit_all(f"ADR {number} {status.lower()} by the owner")
+    Git(repo).commit_all(f"ADR {number} {status.lower()}")
     _write(repo, db, lambda conn, project: _resolve(conn, project, _is_adr(number)))
     if asked_as is not None and asked_as != number:
         _write(repo, db, lambda conn, project: _resolve(conn, project, _is_adr(asked_as)))

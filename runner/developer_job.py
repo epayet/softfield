@@ -319,9 +319,7 @@ def give_direction(s: Session, task: Task, rec: TaskRecord, logs: Path) -> tuple
             s.log(f"direction {task.id}: repair dropped, pre-flight: {'; '.join(problems)}")
             return task, direction
         s.git.commit_all(
-            with_trailers(
-                f"direction {task.id}: ticket repaired (by Claude)", agent=CLAUDE_HEADLESS_AGENT
-            )
+            with_trailers(f"direction {task.id}: ticket repaired", agent=CLAUDE_HEADLESS_AGENT)
         )
         task = repaired
         record_ticket(s, task.path, "running")

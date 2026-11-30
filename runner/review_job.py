@@ -338,7 +338,7 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
             record_findings(s, milestone, findings, routed.agent.id, prefix, by_ticket=True)
     s.git.commit_all(
         with_trailers(
-            "checkpoint after " + ", ".join(m.split()[0] for m in merged) + " (by Claude)",
+            "checkpoint after " + ", ".join(m.split()[0] for m in merged),
             agent=CLAUDE_HEADLESS_AGENT,
         )
     )
@@ -525,13 +525,10 @@ def stand_in_checkpoint(s: Session, milestone: str, merged: list[str], hold: "Ho
     save_state(s.state, s.state_path)
     tickets = ", ".join(p.stem for p in written) or "none"
     s.report.notes.append(
-        f"Checkpoint by {agent.id}, standing in for Claude: {len(findings)} findings;"
-        f" fix tickets: {tickets}."
+        f"Checkpoint by {agent.id}: {len(findings)} findings; fix tickets: {tickets}."
     )
     runner_commit(
-        s,
-        "checkpoint after " + ", ".join(m.split()[0] for m in merged) + f" (by {agent.id},"
-        " standing in for Claude)",
+        s, "checkpoint after " + ", ".join(m.split()[0] for m in merged) + f" (by {agent.id})"
     )
     for path in written:
         record_ticket(s, path)

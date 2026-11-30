@@ -659,7 +659,7 @@ def auto_merge(
         moved = _merge(
             repo, conn, project_id, now, duplicate, kept, by="lead", summary=_summary(proposal)
         )
-        message = f"{name} merged into {planner.thread_name(kept)} by the lead"
+        message = f"{name} merged into {planner.thread_name(kept)}"
         git.commit_all(with_trailers(message, agent=session.CLAUDE_HEADLESS_AGENT))
     except planner.PlannerError as exc:
         _undo(git, None if moved is None else moved.made)
@@ -995,9 +995,9 @@ def _approve_plan(
                 git.run("add", "--", listed.relative_to(repo).as_posix())
             title = milestone.milestone_doc(doc.read_text(encoding="utf-8")).get("title")
             made = _export(repo, conn, project_id, thread, doc.stem, title)
-            git.commit_all("; ".join([f"{name} plan approved by the owner", *merged]))
+            git.commit_all("; ".join([f"{name} plan approved", *merged]))
         else:
-            git.commit_all(f"{'; '.join(merged)} by the owner")
+            git.commit_all("; ".join(merged))
     except Exception:
         _undo(git, made, *(m.made for m in moved.values()))  # untracked: the reset leaves them
         raise
@@ -1320,7 +1320,7 @@ def _plant(
     git = Git(repo)
     try:
         git.run("add", "--", rel)
-        message = with_trailers(f"{key.upper()} planted by the owner", agent="runner")
+        message = with_trailers(f"{key.upper()} planted", agent="runner")
         git.run("commit", "-q", "--no-verify", "-m", message, "--author", RUNNER_AUTHOR, "--", rel)
     except GitError:
         git.run("reset", "-q", "--", rel, check=False)
@@ -1367,7 +1367,7 @@ def _drop_seed(
     git = Git(repo)
     try:
         git.run("rm", "-q", "--", rel)
-        message = with_trailers(f"{name} removed by the owner", agent="runner")
+        message = with_trailers(f"{name} removed", agent="runner")
         git.run("commit", "-q", "--no-verify", "-m", message, "--author", RUNNER_AUTHOR, "--", rel)
     except GitError:
         git.run("reset", "-q", "--", rel, check=False)
@@ -1785,7 +1785,7 @@ def _queue_last(
     metrics.set_board_order(conn, project_id, line)
 
 
-QUEUED_LAST = "the queued bug goes last on the board, by the owner"
+QUEUED_LAST = "the queued bug goes last on the board"
 MOVED = "the board's order, kept in .softfield/order.txt from now on (F222)"
 UNNUMBERED = "the priority numbers leave the open cards and bugs: the board orders the work (F222)"
 
@@ -1856,7 +1856,7 @@ def _reorder(
     text = order.order_text(written)
     was = listed.read_text(encoding="utf-8") if listed.is_file() else None
     if text != was and (written or was is not None):  # F222 D1: the list, whole
-        _commit_file(Git(repo), listed, text, "the board's order, by the owner")
+        _commit_file(Git(repo), listed, text, "the board's order")
     metrics.set_board_order(conn, project_id, written)
     before = {key: n for n, key in enumerate(current)}
     moved = sum(before.get(key) != n for n, key in enumerate(written) if key in board)
@@ -1958,7 +1958,7 @@ def _card_reserve(
     changed = _card_marked(text, on)
     if milestone.card(doc.stem, changed) != replace(found, reserve=on):
         return f"{name}'s header can't take the fast lane's mark: not changed"
-    _commit_file(Git(repo), doc, changed, f"{said}, by the owner")
+    _commit_file(Git(repo), doc, changed, said)
     if on:
         _free_parked(repo, conn, project_id, state, now)
     return said
@@ -2419,7 +2419,7 @@ def _reject(
     rel = doc.relative_to(repo).as_posix()
     try:
         git.run("rm", "-q", "--", rel)
-        message = with_trailers(f"{name} rejected by the owner", agent="runner")
+        message = with_trailers(f"{name} rejected", agent="runner")
         git.run("commit", "-q", "--no-verify", "-m", message, "--author", RUNNER_AUTHOR, "--", rel)
     except GitError:
         git.run("reset", "-q", "--", rel, check=False)
