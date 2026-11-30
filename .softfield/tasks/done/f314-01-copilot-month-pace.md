@@ -20,3 +20,12 @@ Read D1 and D2 in `.softfield/cards/f314-if-copilot-has-pacing-logic-it.md`. Fol
 - Copilot's month row from `agent_allowances` has `rate`, `rate_out` and `ahead` on a fresh reading, computed over `allowance.MONTH`; Claude's rows are unchanged
 - the overview's context carries `"copilot_pace"`
 - the listed `tests:` pass, and fail without the change
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 767
+gate_failures: ['stopped', 'all-tests']
+tokens: 1573189
+```
