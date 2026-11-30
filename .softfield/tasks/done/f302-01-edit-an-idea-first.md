@@ -38,3 +38,9 @@ attempts: 3
 tokens: 1917130
 logs: .softfield/var/runs/20261127-013806/f302-01-edit-an-idea-first
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
