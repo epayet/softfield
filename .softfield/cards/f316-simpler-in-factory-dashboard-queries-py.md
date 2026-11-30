@@ -1,4 +1,4 @@
-# Milestone F316: Simpler: in `factory_dashboard/queries.py`, `away()` walks…
+# Milestone F316: Make away() read its jobs once, one record per ticket
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-11-27.
