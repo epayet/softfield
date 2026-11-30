@@ -47,3 +47,10 @@ Read D3 and "What we know" in `.softfield/cards/f312-looking-at-how-commits-are-
 - nothing in `runner/` passes `--author`
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
