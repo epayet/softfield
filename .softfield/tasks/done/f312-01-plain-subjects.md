@@ -41,3 +41,10 @@ Read D1 in `.softfield/cards/f312-looking-at-how-commits-are-made.md`.
 - a repo whose ADR 0 was accepted under the old subject still passes setup's check, and so does one with the new; a review restarted after an old-subject round still finds where it left off
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
