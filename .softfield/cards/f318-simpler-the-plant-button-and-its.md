@@ -1,4 +1,4 @@
-# Milestone F318: Simpler: the plant button and its on-its-way line are…
+# Milestone F318: One Jinja macro for the Projects page's plant-and-ask button and its words
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-11-28.
