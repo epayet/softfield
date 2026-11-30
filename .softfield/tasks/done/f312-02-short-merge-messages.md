@@ -33,3 +33,10 @@ Read D2 in `.softfield/cards/f312-looking-at-how-commits-are-made.md`.
 - `local_model_commits` still finds a new merge with its task and attempts
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 2
+```
