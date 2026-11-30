@@ -29,3 +29,12 @@ Read `.softfield/cards/f302-on-factory-suggestions-i-can-plant.md` (Done when, D
 - an emptied box disables both Plant buttons; "Put them back" restores the original text
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: task-tests)
+attempts: 3
+tokens: 1917130
+logs: .softfield/var/runs/20261127-013806/f302-01-edit-an-idea-first
+```
