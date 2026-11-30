@@ -1,4 +1,4 @@
-# Milestone F319: When a ticket renames a label, the developer should search…
+# Milestone F319: Rename tickets name the tests that still hold the old words
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-11-28.
