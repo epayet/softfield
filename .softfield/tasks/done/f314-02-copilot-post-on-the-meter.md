@@ -35,3 +35,9 @@ attempts: 3
 tokens: 4824031
 logs: .softfield/var/runs/20261130-224112/f314-02-copilot-post-on-the-meter
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
