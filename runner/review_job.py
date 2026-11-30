@@ -601,7 +601,8 @@ def pre_review(s: Session, milestone: str) -> bool:
         f"Pre-review of {milestone} by {agent.id}: {len(findings)} findings;"
         f" fix tickets: {tickets_text}."
     )
-    runner_commit(s, f"pre-review of {milestone} (by {agent.id}, while Claude is out)", by=agent)
+    # F312 D1: a stand-in names itself only, and the card key is short
+    runner_commit(s, f"pre-review of {short_key(milestone).upper()} (by {agent.id})", by=agent)
     for path in written:
         record_ticket(s, path)
     return True

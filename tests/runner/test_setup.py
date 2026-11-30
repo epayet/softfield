@@ -72,7 +72,8 @@ def test_init_keeps_what_an_existing_repo_has_and_says_existing(tmp_path):
     assert (folder / "AGENTS.md").read_text() == "our own rules\n"
     assert (folder / ".gitignore").read_text() == "node_modules/\n"
     assert not (folder / "CLAUDE.md").exists() and not (folder / "opencode.json").exists()
-    assert git(folder, "log", "--format=%an", "-1").strip() == "Softfield runner"
+    # F312 D3: the owner's git user authors it, not a made-up runner
+    assert git(folder, "log", "--format=%an", "-1").strip() == "Test"
 
 
 def test_init_after_a_fresh_git_init_on_master_works_on_main(tmp_path):

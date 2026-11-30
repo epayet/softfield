@@ -232,8 +232,8 @@ def init(
     git.run("config", "core.hooksPath", ".softfield/hooks")
     git.run("add", "-A")
     if not git.is_clean():
-        git.run(
-            "-c", "user.name=Softfield runner", "-c", "user.email=runner@softfield.invalid",
+        git.run(  # the owner's, as every commit is (F312 D3)
+            *git.identity(),
             "commit", "-q", "--no-verify", "-m", "softfield init: the factory's files (ADR 30)",
         )  # fmt: skip
     if old is not None:  # forgotten: kept under the first free name-N, or deleted for good
@@ -380,7 +380,7 @@ def start_project(
         git = Git(folder)
         git.run("add", "-A")
         git.run(
-            "-c", "user.name=Softfield runner", "-c", "user.email=runner@softfield.invalid",
+            *git.identity(),
             "commit", "-q", "--amend", "--no-verify", "-m",
             f"softfield init: {project}'s factory files, its idea and its first card (ADR 48)",
         )  # fmt: skip

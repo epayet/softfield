@@ -95,7 +95,9 @@ def test_a_pre_review_files_developer_fixes_and_records_its_findings(repo, fake_
         "local",
         "backlog",
     ]
-    assert git(repo, "log", "-1", "--format=%s").startswith("pre-review of m1")
+    # F312 D1: the short key, and the stand-in names itself only
+    assert git(repo, "log", "-1", "--format=%s").strip() == f"pre-review of M1 (by {job['agent']})"
+    assert "Co-Authored-By: " in git(repo, "log", "-1", "--format=%b")  # F312 D3
     assert git(repo, "status", "--porcelain") == ""
     assert (s.state.recheck, s.state.recheck_filed) == before
 

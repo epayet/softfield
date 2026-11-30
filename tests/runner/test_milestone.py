@@ -1466,6 +1466,10 @@ def test_a_review_round_with_no_findings_commits_its_edits_as_its_own(repo, monk
     assert stop.startswith("review output unusable: cannot read")
     edit = git(repo, "log", "--format=%s", "--", "reviewed.txt").strip()
     assert edit == "review M1 round 1, its findings unread"
+    # F312 D3: co-authored by the agent the review's job ran on, though no agent was passed
+    body = git(repo, "log", "-1", "--format=%b", "--", "reviewed.txt")
+    assert "Agent: claude-headless\nCo-Authored-By: Claude " in body
+    assert body.rstrip().endswith(" <noreply@anthropic.com>")
 
 
 def test_a_named_milestones_review_refused_mid_round_still_waits(repo, monkeypatch, clock):

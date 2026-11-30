@@ -13,7 +13,7 @@ SUBJECT_MAX = 72
 BODY_WIDTH = 72
 DETAIL_LINES = 12
 
-_TICKET_ID_RE = re.compile(r"([a-z]+\d*)-\d+-(.+)")
+_TICKET_ID_RE = re.compile(r"([a-z]+\d*)-(\d+)-(.+)")
 
 
 def _duration(seconds: float) -> str:
@@ -36,11 +36,14 @@ def _wrap(text: str) -> str:
 
 def ticket_subject(task_id: str) -> str:
     """``F305: temp files in memory`` for ``f305-02-temp-files-in-memory`` (F312 D2): the
-    card key upper-case, then the slug as words; the full id is in the ``Task:`` trailer."""
+    card key upper-case, then the slug as words; the full id is in the ``Task:`` trailer. A bug
+    keeps its number, its only key: ``BUG 51: no page shows escaped html``."""
     match = _TICKET_ID_RE.fullmatch(task_id)
     if match is None:
         return _subject(task_id)
-    return _subject(f"{match.group(1).upper()}: {match.group(2).replace('-', ' ')}")
+    prefix, number, slug = match.groups()
+    key = f"BUG {int(number)}" if prefix == "bug" else prefix.upper()
+    return _subject(f"{key}: {slug.replace('-', ' ')}")
 
 
 def _spec(task: Task) -> str:

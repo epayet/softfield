@@ -1022,6 +1022,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a partial-redraw test that only looks inside the redrawn part can't see the page doubled around it. Redraw tests should check that the page's sections appear once (offered as a Factory idea). The sixth Projects-page button ticket to escalate this month.
 - **Decisions affected:** none.
 
+### F312 (2026-11-30): tidier commit messages, the owner as author, true co-authors ([review](../reviews/f312-looking-at-how-commits-are-made.md))
+
+- **Q1:** three lead tickets, no developer ticket and no checkpoint. f312-01 on Sonnet ($1.42), f312-02 on Sonnet then Opus after Sonnet's check-all failed ($0.56 + $0.38), f312-03 on Opus ($4.07). Review round 1: two should-fix and two nits fixed by the review (a bug's merge subject lost its number; `softfield init` still authored as the runner; the pre-review's subject; a test for the default co-author), two nits reported. Score 8.
+- **Q3:** see the review's numbers.
+- **Q5:** see the review's numbers.
+- **Anything else:** retiring a constant needs a grep for its literal value too: `setup.py` wrote the runner's identity by hand and kept it.
+- **Decisions affected:** ADR 00 A4's table of who makes each commit is now in `docs/workflow.md` with a co-author column.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

@@ -68,7 +68,10 @@ def test_a_long_slug_is_cut_at_a_word_without_an_ellipsis(tmp_path: Path):
 
 def test_ticket_subjects():
     assert ticket_subject("m1-01-thing") == "M1: thing"
-    assert ticket_subject("bug-03-a-crash") == "BUG: a crash"
+    assert ticket_subject("bug-03-a-crash") == "BUG 3: a crash"  # a bug's number is its key
+    assert ticket_subject("bug-51-no-page-shows-escaped-html") == (
+        "BUG 51: no page shows escaped html"
+    )
     assert ticket_subject("odd") == "odd"
 
 
