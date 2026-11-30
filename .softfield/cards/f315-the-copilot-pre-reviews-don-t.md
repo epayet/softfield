@@ -1,4 +1,4 @@
-# Milestone F315: the copilot pre reviews don't seem to be firing when it…
+# Milestone F315: Copilot's pre-review never starts under softfield run
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-11-27.
