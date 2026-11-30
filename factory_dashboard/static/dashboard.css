@@ -1803,6 +1803,12 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .idea.on-its-way { border-style: dashed; border-color: var(--hazard); border-left-style: solid; }
 .idea .way { font: 600 12px/1.35 var(--mono); color: var(--hazard); }
 .idea .done-note { font-size: 12.5px; color: var(--muted); }
+.idea .yours { color: var(--hazard); }
+.idea textarea { width: 100%; box-sizing: border-box; min-height: 120px; resize: vertical; background: var(--bay); color: var(--fg);
+  border: 1px solid var(--hazard); font: 15px/1.45 var(--body); padding: 8px 10px; }
+.idea .lead-words { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--rule); padding-left: 8px; }
+.idea .linkish { background: none; border: 0; color: var(--sonnet); font: 600 12px var(--mono); padding: 0 4px; min-height: 44px; cursor: pointer; }
+.idea .btn.plain:disabled { color: var(--muted); border-style: dashed; cursor: default; }
 
 /* The queue (F279 D6): the whole factory's line, from the runner's stored plan */
 .queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }

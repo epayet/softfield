@@ -1365,6 +1365,101 @@ def test_a_refused_idea_says_why_and_has_its_buttons_back(planning, db_path, ser
     assert set(_idea_buttons(review)) == {"Plant", "Plant and ask the lead"}
 
 
+def test_an_editable_idea_shows_edit_first_button(planning, db_path, serve):
+    """An idea that can still be planted shows "Edit first" beside Plant and ask
+    the lead and Plant."""
+    _sheet(db_path, "f28")
+    review = _review_section(_thread(serve(), "f28"))
+    assert "Plant and ask the lead Plant Edit first" in _text(review)
+
+
+def test_pressing_edit_first_shows_the_box_with_the_leads_words(page, planning, db_path, serve):
+    """D4: Edit first hides the quote, shows a textarea filled with the plant's text, the
+    "your words" indicator, and the lead's words with "Put them back"."""
+    _sheet(db_path, "f28")
+    _open(page, serve(), "/planning/f28")
+    page.click("#idea-f28-1 [data-edit]")
+    textarea = page.locator("#idea-f28-1 textarea")
+    textarea.wait_for(state="visible")
+    assert textarea.input_value() == f"{_IDEA} From F28's review."
+    assert page.locator("#idea-f28-1 q[data-view]").is_hidden()
+    assert page.locator("#idea-f28-1 [data-edit]").is_hidden()
+    assert page.locator("#idea-f28-1 .yours").is_visible()
+    assert "The lead wrote:" in page.locator("#idea-f28-1").inner_text()
+    assert "Put them back" in page.locator("#idea-f28-1").inner_text()
+
+
+def _plants(db_path) -> list[dict[str, Any]]:
+    conn = metrics.open_db(db_path)
+    try:
+        rows = conn.execute("SELECT value FROM owner_requests WHERE kind = 'plant'").fetchall()
+    finally:
+        conn.close()
+    return [json.loads(r["value"]) for r in rows]
+
+
+@pytest.mark.parametrize(("label", "ask"), [("Plant", False), ("Plant and ask the lead", True)])
+def test_after_edit_first_a_plant_button_sends_the_edited_words(
+    page, planning, db_path, serve, label, ask
+):
+    """F302 D3: after editing the box, each Plant button stores one plant whose text is the
+    edited words, with the idea's ask, area and from."""
+    _sheet(db_path, "f28")
+    _open(page, serve(), "/planning/f28")
+    page.click("#idea-f28-1 [data-edit]")
+    page.locator("#idea-f28-1 textarea").fill("Changed words.\n\nMy own note.")
+    with page.expect_response("**/requests"):
+        page.locator("#idea-f28-1").get_by_role("button", name=label, exact=True).click()
+    assert _plants(db_path) == [
+        {"text": "Changed words.\n\nMy own note.", "ask": ask, "area": "factory", "from": "f28/1"}
+    ]
+    assert page.locator("#idea-f28-1 textarea").input_value() == "Changed words.\n\nMy own note."
+    assert page.locator("#idea-f28-1 button").count() == 0
+
+
+def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, serve):
+    """An emptied box greys out both Plant buttons; "Put them back" restores the original text."""
+    _sheet(db_path, "f28")
+    _open(page, serve(), "/planning/f28")
+    page.click("#idea-f28-1 [data-edit]")
+    textarea = page.locator("#idea-f28-1 textarea")
+    buttons = page.locator("#idea-f28-1 [data-press]")
+    textarea.fill("  ")
+    assert buttons.nth(0).is_disabled() and buttons.nth(1).is_disabled()
+    page.click("#idea-f28-1 [data-undo]")
+    assert textarea.input_value() == f"{_IDEA} From F28's review."
+    assert buttons.nth(0).is_enabled() and buttons.nth(1).is_enabled()
+
+
+def test_pressing_plant_without_edit_first_stores_the_leads_words(page, planning, db_path, serve):
+    """Pressing Plant without Edit first still stores the lead's words, as today."""
+    _sheet(db_path, "f28")
+    _open(page, serve(), "/planning/f28")
+    with page.expect_response("**/requests"):
+        page.locator("#idea-f28-1").get_by_role("button", name="Plant", exact=True).click()
+    assert [p["text"] for p in _plants(db_path)] == [f"{_IDEA} From F28's review."]
+
+
+def test_a_planted_plate_shows_no_edit_first(planning, db_path, serve):
+    """A planted plate shows none of the edit controls."""
+    _sheet(db_path, "f28")
+    _plant(
+        db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"}, "x", "planted f166-plans"
+    )
+    review = _review_section(_thread(serve(), "f28"))
+    for gone in ("Edit first", "your words", "<textarea", "Put them back"):
+        assert gone not in review
+
+
+def test_an_on_its_way_plate_shows_no_edit_first(planning, db_path, serve):
+    """An on-its-way plate shows none of the edit controls."""
+    _sheet(db_path, "f28")
+    _plant(db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"})
+    review = _review_section(_thread(serve(), "f28"))
+    for gone in ("Edit first", "your words", "<textarea", "Put them back"):
+        assert gone not in review
+
+
 def test_pressing_plant_turns_the_plate_on_its_way_at_once_and_posts_it(
     page, planning, db_path, serve
 ):
