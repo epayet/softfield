@@ -30,3 +30,12 @@ Read `.softfield/cards/f320-a-back-to-top-button-in.md` (D1–D5) and build the 
 - no horizontal scroll at 390 px
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 4169
+gate_failures: []
+tokens: 4149829
+```
