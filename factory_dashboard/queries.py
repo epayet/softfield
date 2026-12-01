@@ -1192,49 +1192,34 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
     """Tickets that reached ``done`` in the span (latest first), failed developer jobs,
     escalations started, blocked tickets, owner items created, and Claude spend (f3-21)."""
 
-    # times are compared as moments, not strings: the runner writes its own local offset
     def within(at: str | None) -> bool:
         return at is not None and since <= _time(at) <= now
 
     jobs = conn.execute(
         "SELECT j.role, j.agent, j.started, j.ended, j.outcome, j.note, j.cost_usd, j.tokens_in,"
-        " j.tokens_cached, j.tokens_out, t.ticket, t.title, t.merged_by, t.state FROM jobs j"
+        " j.tokens_cached, j.tokens_out, t.ticket, t.title, t.merged_by, t.state, t.kind"
+        " FROM jobs j"
         " JOIN runs r ON r.id = j.run_id JOIN projects p ON p.id = r.project_id"
         " LEFT JOIN tickets t ON t.id = j.ticket_id WHERE p.name = ?",
         (project,),
     ).fetchall()
 
-    last: dict[str, tuple[datetime, sqlite3.Row]] = {}  # a done ticket's last ended job
-    for j in jobs:
-        if j["state"] == "done" and j["ended"]:
-            at = _time(j["ended"])
-            if j["ticket"] not in last or at > last[j["ticket"]][0]:
-                last[j["ticket"]] = (at, j)
-
-    # ticket kinds for the merged tickets
-    ticket_names: list[str] = [j["ticket"] for _, j in last.values() if j["ticket"]]
-    kinds: dict[str, str] = {}
-    if ticket_names:
-        marks = ",".join("?" for _ in ticket_names)
-        for row in conn.execute(
-            f"SELECT ticket, kind FROM tickets WHERE ticket IN ({marks})",  # noqa: S608
-            ticket_names,
-        ):
-            kinds[str(row["ticket"])] = row["kind"]
-
-    # developer attempts per ticket
-    attempts: dict[str, int] = {}
-    for j in jobs:
-        if j["ticket"] and j["role"] in LOCAL_ROLES:
-            attempts[j["ticket"]] = attempts.get(j["ticket"], 0) + 1
-
-    # earliest started time per ticket (for took calculation)
+    # One pass: last ended job, earliest start, developer outcomes per ticket
+    last: dict[str, tuple[datetime, sqlite3.Row]] = {}
     first_started: dict[str, datetime] = {}
+    dev_outcomes: dict[str, list[str]] = {}
     for j in jobs:
-        if j["ticket"] and j["started"]:
+        tid = j["ticket"]
+        if j["ended"] and j["state"] == "done" and tid:
+            at = _time(j["ended"])
+            if tid not in last or at > last[tid][0]:
+                last[tid] = (at, j)
+        if tid and j["started"]:
             s = _time(j["started"])
-            if j["ticket"] not in first_started or s < first_started[j["ticket"]]:
-                first_started[j["ticket"]] = s
+            if tid not in first_started or s < first_started[tid]:
+                first_started[tid] = s
+        if tid and j["role"] in LOCAL_ROLES:
+            dev_outcomes.setdefault(tid, []).append(j["outcome"])
 
     def _display_name(agent: str | None) -> str | None:
         if not agent:
@@ -1257,7 +1242,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
                 if dev_attempts == 1:
                     if dev_outcomes and dev_outcomes[0] == "passed":
                         return "1st try"
-                    return "after 1 developer attempt"  # the row's "finished 10:32" follows
+                    return "after 1 developer attempt"
                 return f"after {dev_attempts} developer attempts"
             return ""
         if dev_attempts > 0:
@@ -1272,17 +1257,13 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
             j["title"],
             j["merged_by"],
             display_name=_display_name(j["merged_by"]),
-            attempts=attempts.get(j["ticket"], 0),
-            kind=kinds.get(j["ticket"]),
+            attempts=len(dev_outcomes.get(j["ticket"], [])),
+            kind=j["kind"],
             label=_label(
                 j["merged_by"],
-                kinds.get(j["ticket"]),
-                attempts.get(j["ticket"], 0),
-                tuple(
-                    j2["outcome"]
-                    for j2 in jobs
-                    if j2["ticket"] == j["ticket"] and j2["role"] in LOCAL_ROLES
-                ),
+                j["kind"],
+                len(dev_outcomes.get(j["ticket"], [])),
+                dev_outcomes.get(j["ticket"], []),
             ),
             finished=at,
             took=(at - first_started[j["ticket"]]) if j["ticket"] in first_started else None,
@@ -1312,7 +1293,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
 
     return Away(
         merged=merged,
-        failed=sum(  # as the clog counts them: not an attempt stopped short (f3-F4)
+        failed=sum(
             j["role"] in LOCAL_ROLES
             and j["outcome"] == "failed"
             and j["note"] not in NOT_ATTEMPTS
@@ -1322,7 +1303,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
         escalations=sum(j["role"] == "escalation" and within(j["started"]) for j in jobs),
         blocked=int(blocked),
         needs_you=sum(within(o["created"]) for o in owner),
-        claude_usd=sum(dollars(j) for j in jobs if within(j["started"])),  # uncosted: its tokens
+        claude_usd=sum(dollars(j) for j in jobs if within(j["started"])),
         blocked_ids=blocked_ids,
     )
 
