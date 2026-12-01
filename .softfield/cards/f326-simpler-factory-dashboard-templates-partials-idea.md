@@ -1,4 +1,4 @@
-# Milestone F326: Simpler: factory_dashboard/templates/_partials/idea.html…
+# Milestone F326: Idea plate: test "still plantable" once, not twice
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
