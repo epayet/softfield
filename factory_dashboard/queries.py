@@ -1192,6 +1192,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
     """Tickets that reached ``done`` in the span (latest first), failed developer jobs,
     escalations started, blocked tickets, owner items created, and Claude spend (f3-21)."""
 
+    # times are compared as moments, not strings: the runner writes its own local offset
     def within(at: str | None) -> bool:
         return at is not None and since <= _time(at) <= now
 
@@ -1242,7 +1243,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
                 if dev_attempts == 1:
                     if dev_outcomes and dev_outcomes[0] == "passed":
                         return "1st try"
-                    return "after 1 developer attempt"
+                    return "after 1 developer attempt"  # the row's "finished 10:32" follows
                 return f"after {dev_attempts} developer attempts"
             return ""
         if dev_attempts > 0:
@@ -1293,7 +1294,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
 
     return Away(
         merged=merged,
-        failed=sum(
+        failed=sum(  # as the clog counts them: not an attempt stopped short (f3-F4)
             j["role"] in LOCAL_ROLES
             and j["outcome"] == "failed"
             and j["note"] not in NOT_ATTEMPTS
@@ -1303,7 +1304,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
         escalations=sum(j["role"] == "escalation" and within(j["started"]) for j in jobs),
         blocked=int(blocked),
         needs_you=sum(within(o["created"]) for o in owner),
-        claude_usd=sum(dollars(j) for j in jobs if within(j["started"])),
+        claude_usd=sum(dollars(j) for j in jobs if within(j["started"])),  # uncosted: its tokens
         blocked_ids=blocked_ids,
     )
 
