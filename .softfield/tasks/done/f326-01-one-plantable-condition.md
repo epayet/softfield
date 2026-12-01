@@ -24,3 +24,12 @@ The idea plate decides "can still be planted" in one place: its if/elif/else use
 - a planted plate, an on-its-way plate, a refused plate and a plantable plate render as they do today
 - `tests/factory_dashboard/test_thread.py` passes unchanged
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 681
+gate_failures: []
+tokens: 491470
+```
