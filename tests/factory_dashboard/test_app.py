@@ -5605,3 +5605,182 @@ def test_the_picker_closed_dimensions_unchanged_at_1440_and_390(client, page):
         select.evaluate("el => { el.style.background = ''; }")
         assert now[1] > 0, f"the picker is not shown at {width}px"
         assert now == before, f"the picker is {now}, was {before} at {width}px"
+
+
+def test_the_back_to_top_button_hidden_shows_and_hides_again(page, client, tmp_path):
+    """f320-01: at 390 px and at 1280 px the button is hidden at scrollY 0,
+    shows past one window height, and hides again when scrolled back above it."""
+    page.set_viewport_size(PHONE)
+    open_overview(page, client)
+    page.evaluate("() => document.fonts.ready")
+    page.evaluate("() => document.body.style.minHeight = '3000px'")
+
+    btn = page.locator(".to-top")
+
+    # At the top of the page the button is hidden
+    assert btn.evaluate("el => el.hidden"), "button should be hidden at scrollY 0"
+    assert page.evaluate("() => scrollY") == 0
+
+    # Scroll past one window height: button should show
+    page.evaluate(f"() => window.scrollTo(0, {PHONE['height'] + 10})")
+    page.wait_for_function("() => scrollY > window.innerHeight")
+    page.wait_for_timeout(200)
+    assert not btn.evaluate("el => el.hidden"), "button should be visible past one window height"
+
+    # Scroll back above half window: button hides again
+    page.evaluate(f"() => window.scrollTo(0, {PHONE['height'] // 2 - 10})")
+    page.wait_for_function("() => scrollY < window.innerHeight / 2")
+    page.wait_for_timeout(200)
+    assert btn.evaluate("el => el.hidden"), "button should be hidden above half window height"
+
+
+def test_the_back_to_top_button_at_display(page, client, tmp_path):
+    """f320-01: at 1280 px the button is hidden at scrollY 0, shows past one
+    window height, and hides again when scrolled back above it."""
+    page.set_viewport_size(DISPLAY)
+    open_overview(page, client)
+    page.evaluate("() => document.fonts.ready")
+    page.evaluate("() => document.body.style.minHeight = '3000px'")
+
+    btn = page.locator(".to-top")
+
+    assert btn.evaluate("el => el.hidden"), "button should be hidden at scrollY 0"
+    assert page.evaluate("() => scrollY") == 0
+
+    page.evaluate(f"() => window.scrollTo(0, {DISPLAY['height'] + 10})")
+    page.wait_for_function("() => scrollY > window.innerHeight")
+    page.wait_for_timeout(200)
+    assert not btn.evaluate("el => el.hidden"), "button should be visible past one window height"
+
+    page.evaluate(f"() => window.scrollTo(0, {DISPLAY['height'] // 2 - 10})")
+    page.wait_for_function("() => scrollY < window.innerHeight / 2")
+    page.wait_for_timeout(200)
+    assert btn.evaluate("el => el.hidden"), "button should be hidden above half window height"
+
+
+def test_pressing_back_to_top_brings_scrollY_to_0(page, client, tmp_path):
+    """f320-01: pressing the button brings scrollY to 0."""
+    page.set_viewport_size(PHONE)
+    open_overview(page, client)
+    page.evaluate("() => document.fonts.ready")
+    page.evaluate("() => document.body.style.minHeight = '3000px'")
+
+    btn = page.locator(".to-top")
+    # Scroll past one window height so the button shows
+    page.evaluate(f"() => window.scrollTo(0, {PHONE['height'] + 100})")
+    page.wait_for_function("() => scrollY > window.innerHeight")
+    page.wait_for_timeout(300)
+    assert not btn.evaluate("el => el.hidden"), "button should be visible"
+    # Scroll further down
+    page.evaluate("() => window.scrollTo(0, 1500)")
+    page.wait_for_function("() => scrollY > 1000")
+    assert page.evaluate("() => scrollY") > 1000
+
+    btn.click()
+    page.wait_for_function("() => scrollY === 0")
+    assert page.evaluate("() => scrollY") == 0
+
+
+def test_the_button_says_what_it_is(page, client, tmp_path):
+    """f320-01: the button is a <button> with aria-label='Back to the top',
+    at least 44 px each way, and shows the word 'Top'."""
+    page.set_viewport_size(PHONE)
+    open_overview(page, client)
+    page.evaluate("() => document.fonts.ready")
+
+    btn = page.locator(".to-top")
+    assert btn.evaluate("el => el.tagName") == "BUTTON"
+    assert btn.evaluate("el => el.getAttribute('aria-label')") == "Back to the top"
+    assert btn.evaluate("el => el.textContent.includes('Top')"), "button should show 'Top'"
+
+    btn.evaluate("el => el.hidden = false")
+    box = btn.evaluate("el => el.getBoundingClientRect()")
+    assert box["width"] >= 44, f"button width {box['width']} should be >= 44"
+    assert box["height"] >= 44, f"button height {box['height']} should be >= 44"
+
+
+def test_under_reduced_motion_the_scroll_is_instant(page, client, tmp_path):
+    """f320-01: under prefers-reduced-motion: reduce the scroll is instant."""
+    page.set_viewport_size(PHONE)
+    page.emulate_media(color_scheme="dark", reduced_motion="reduce")
+    open_overview(page, client)
+    page.evaluate("() => document.fonts.ready")
+    page.evaluate("() => document.body.style.minHeight = '3000px'")
+
+    btn = page.locator(".to-top")
+    page.evaluate(f"() => window.scrollTo(0, {PHONE['height'] + 100})")
+    page.wait_for_function("() => scrollY > window.innerHeight")
+    page.wait_for_timeout(300)
+    assert not btn.evaluate("el => el.hidden"), "button should be visible"
+    page.evaluate("() => window.scrollTo(0, 1500)")
+    page.wait_for_function("() => scrollY > 1000")
+    assert page.evaluate("() => scrollY") > 1000
+
+    btn.click()
+    page.wait_for_function("() => scrollY === 0")
+    assert page.evaluate("() => scrollY") == 0
+
+
+def test_on_the_board_the_button_ends_above_the_order_bar(page, client, tmp_path):
+    """f320-01: on the board with the order bar shown, the button's box
+    ends above the order bar's top."""
+    page.set_viewport_size(PHONE)
+    open_board(page, client)
+    page.evaluate("() => document.fonts.ready")
+    page.evaluate("() => document.body.style.minHeight = '3000px'")
+
+    # Show the order bar
+    page.evaluate("() => document.body.classList.add('has-order-bar')")
+    page.evaluate(
+        "() => { const bar = document.getElementById('order-bar'); if (bar) bar.hidden = false; }"
+    )
+    # Trigger scroll so updateBottom recalculates the button's bottom
+    page.evaluate("() => window.scrollTo(0, 1)")
+    page.evaluate("() => window.scrollTo(0, 0)")
+    page.wait_for_timeout(200)
+
+    btn = page.locator(".to-top")
+    btn.evaluate("el => el.removeAttribute('hidden')")
+    page.wait_for_timeout(200)
+
+    btn_box = btn.evaluate("el => el.getBoundingClientRect()")
+    bar = page.locator("#order-bar")
+    bar_box = bar.evaluate("el => el.getBoundingClientRect()")
+    btn_bottom_style = btn.evaluate("el => el.style.bottom")
+    assert btn_box["bottom"] <= bar_box["top"] + 1, (
+        f"button bottom {btn_box['bottom']} should be above bar top "
+        f"{bar_box['top']}; inline bottom={btn_bottom_style}"
+    )
+
+
+def test_no_horizontal_scroll_at_390(page, client, tmp_path):
+    """f320-01: no horizontal scroll at 390 px."""
+    page.set_viewport_size(PHONE)
+    open_overview(page, client)
+    page.evaluate("() => document.fonts.ready")
+    page.evaluate("() => document.body.style.minHeight = '3000px'")
+
+    page.wait_for_timeout(300)
+    scroll_width = page.evaluate("() => document.documentElement.scrollWidth")
+    client_width = page.evaluate("() => window.innerWidth")
+    assert scroll_width <= client_width + 1, (
+        f"horizontal scroll at 390 px: scrollWidth={scroll_width}, innerWidth={client_width}"
+    )
+
+
+def open_board(page, client) -> None:
+    """``/board`` in Chromium, with ``/`` and ``/live`` rendered by ``client`` on every request."""
+
+    def serve(route) -> None:
+        url = route.request.url.removeprefix(ORIGIN)
+        path = url.split("?", 1)[0]
+        if path.startswith("/static/"):
+            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
+        elif path in ("/", "/board", "/live", "/away"):
+            body = client.get(url).text
+            route.fulfill(body=body, content_type="text/html; charset=utf-8")
+        else:
+            route.fulfill(status=404, body="")
+
+    page.route(f"{ORIGIN}/**", serve)
+    page.goto(ORIGIN + "/board")

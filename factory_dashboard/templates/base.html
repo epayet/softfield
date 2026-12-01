@@ -243,5 +243,42 @@
   {% endif %}
   {% block content %}{% endblock %}
 </main>
+<button type="button" class="to-top" aria-label="Back to the top" hidden><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter" opacity=".45"/></svg><b>Top</b></button>
+<script>
+  // Back to top (f320-01): shows once scrollY past one window height, hides again above it.
+  // Sits above what covers the bottom of the screen: order-bar, .dock, #crate-card.
+  (function () {
+    var btn = document.querySelector(".to-top");
+    if (!btn) return;
+    var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function updateBottom() {
+      var els = [document.getElementById("order-bar"), document.querySelector(".dock"), document.getElementById("crate-card")];
+      var max = 0;
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!el || el.hidden || el.style.display === "none") continue;
+        var b = el.getBoundingClientRect();
+        var bottom = window.innerHeight - b.top;
+        if (bottom > max) max = bottom;
+      }
+      btn.style.bottom = (max + 12) + "px";
+    }
+    addEventListener("scroll", function () {
+      var y = window.scrollY;
+      var vh = window.innerHeight;
+      if (y > vh) {
+        btn.hidden = false;
+      } else if (y < vh / 2) {
+        btn.hidden = true;
+      }
+      updateBottom();
+    }, { passive: true });
+    addEventListener("resize", updateBottom, { passive: true });
+    updateBottom();
+    btn.addEventListener("click", function () {
+      window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+    });
+  })();
+</script>
 </body>
 </html>

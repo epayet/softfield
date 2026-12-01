@@ -1303,6 +1303,20 @@ body.has-order-bar main { padding-bottom: 120px; }
 .order-bar button, .order-sheet button { min-height: 44px; padding: 0 14px;
   font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; }
 .order-bar .go { border-color: var(--hazard); }
+
+/* Back to top button (f320-01) */
+.to-top { position: fixed; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 6; width: 56px; height: 64px; padding: 0 0 0 6px;
+  border: 1px solid var(--rule); background: var(--plate); color: var(--fg); display: flex; align-items: center; gap: 6px;
+  cursor: pointer; min-width: 44px; min-height: 44px; }
+.to-top::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--stripe); }
+.to-top::after { content: ""; position: absolute; left: 10px; bottom: 4px; width: 6px; height: 6px;
+  border: 2px solid currentColor; border-width: 0 0 2px 2px; }
+.to-top svg { width: 26px; height: 22px; color: var(--hazard); flex: none; }
+.to-top b { font: 700 11px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.to-top:hover, .to-top:focus-visible { border-color: var(--hazard); }
+body:has(.map-page) .to-top { display: none; }
+
 .order-sheet { width: 100%; max-width: 520px; margin: auto auto 0; padding: 12px 16px
   calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--bay); color: var(--fg);
   border: 1px solid var(--rule); }

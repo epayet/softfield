@@ -1400,7 +1400,7 @@ def test_the_page_posts_only_a_reorder_and_links_to_the_factory_floor(board_clie
     # the board's script picks the stage shown on a phone and sends the order (F15 D3), from
     # the line the page holds
     scripts = re.findall(r"<script[^>]*>", main)
-    assert len(scripts) == 2
+    assert len(scripts) == 3
     assert scripts[0] == '<script type="application/json" id="board-line">'
     assert re.fullmatch(r'<script src="/static/board\.js\?v=[0-9a-f]{10}">', scripts[1])
     assert "hx-post" not in main
