@@ -32,3 +32,12 @@ A review's idea plate that was planted (or is on its way, or was refused) with w
 - a plant whose words equal the lead's, or differ only in spaces, a final full stop or the source line's dots, draws the plate exactly as today
 - tests cover: `review_ideas` with an edited, an unedited and a dots-only plant; the planted, on-its-way and refused plates with `sent`; the refused plate's Edit first opening with the sent words
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: stopped)
+attempts: 3
+tokens: 1205024
+logs: .softfield/var/runs/20261201-174207/f327-01-planted-plate-keeps-your-words
+```
