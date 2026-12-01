@@ -95,17 +95,28 @@
 </div>
 </div>
 <script>
-  // An open fold stays open across the 30 s refresh (F279 D6): note them before the swap,
-  // open them again after it.
+  // A fold stays as the owner left it across the 30 s refresh (F279 D6, f279-14): each fold's
+  // toggle keeps the list of open ones, and only the #queue-live swap opens them again (the top
+  // bar's 5 s poll settles too, and must not reopen a fold closed since).
   (function () {
     let open = [];
     document.addEventListener("htmx:beforeSwap", (event) => {
       if (event.detail.target.id !== "queue-live") return;
       open = Array.from(document.querySelectorAll("#queue-live details[open]"), (d) => d.id);
     });
-    document.addEventListener("htmx:afterSettle", () => {
+    document.addEventListener("htmx:afterSettle", (event) => {
+      if (event.detail.target.id !== "queue-live") return;
       open.forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; });
     });
+    document.addEventListener("toggle", (event) => {
+      const el = event.target;
+      if (el.tagName !== "DETAILS") return;
+      if (el.open) {
+        if (!open.includes(el.id)) open.push(el.id);
+      } else {
+        open = open.filter((id) => id !== el.id);
+      }
+    }, { capture: true });
   })();
 </script>
 {% endblock %}

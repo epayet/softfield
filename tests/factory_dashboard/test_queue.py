@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from factory_dashboard.queries import local
 from runner import metrics
 from runner.dispatch import FactoryPlan, PlanLine
-from tests.factory_dashboard.conftest import OTHER, PROJECT
+from tests.factory_dashboard.conftest import OTHER, PROJECT, open_page, poll
 
 AT = datetime(2026, 10, 2, 11, 40, tzinfo=UTC)
 SENTENCE = "Over pace: developers first, the lead when nothing else can."
@@ -277,3 +277,65 @@ def test_the_page_refreshes_every_30_s_held_by_live_idle(
     assert live
     assert 'hx-trigger="every 30s [window.liveIdle()]"' in live.group(1)
     assert 'hx-select="#queue-live"' in live.group(1)
+
+
+GROUP = f"#q-wait-{PROJECT}-f132-02-overview-live"  # the fold of the 2 waiting for f132-02
+ROW = f"#q-{PROJECT}-ticket-f132-02-overview-live"  # row 4, a ticket that can go
+
+
+def open_queue(page, client: TestClient) -> None:
+    """/queue on the page's clock, liveIdle saying yes whatever the test's own scrolling did."""
+    page.clock.install()
+    open_page(page, client, "/queue")
+    page.evaluate("() => { window.liveIdle = () => true; }")
+
+
+def refresh(page) -> None:
+    """The page's own 30 s refresh, once: the top bar's 5 s polls run beside it, as they do."""
+    page.evaluate("() => document.getElementById('queue-live').dataset.before = 'yes'")
+    for _ in range(6):  # 6 × 5.1 s passes 30 s
+        poll(page)
+    assert page.evaluate("() => document.getElementById('queue-live').dataset.before") is None
+
+
+def is_open(page, selector: str) -> bool:
+    opened: bool = page.evaluate("s => document.querySelector(s).open", selector)
+    return opened
+
+
+def test_a_fold_closed_after_a_refresh_stays_closed_across_the_top_bars_polls(
+    page, db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """f279-14: the refresh noted the fold open; the owner closes it after; the top bar's 5 s
+    polls must not open it again (they did, every 5 s, before)."""
+    store(db_path)
+    open_queue(page, serve())
+    page.click(f"{GROUP} > summary")
+    refresh(page)
+    assert is_open(page, GROUP)
+    page.click(f"{GROUP} > summary")
+    assert not is_open(page, GROUP)
+    poll(page)
+    poll(page)
+    assert not is_open(page, GROUP)
+    refresh(page)
+    assert not is_open(page, GROUP)
+
+
+def test_a_row_opened_after_a_refresh_stays_open_across_the_next_and_the_page_keeps_its_place(
+    page, db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """f279-14: a ticket row opened between two refreshes is still open after the next one,
+    and the page's scroll position hasn't moved."""
+    store(db_path)
+    page.set_viewport_size({"width": 390, "height": 500})
+    open_queue(page, serve())
+    refresh(page)
+    page.click(f"{ROW} > summary")
+    page.evaluate("s => document.querySelector(s).scrollIntoView()", ROW)
+    before = page.evaluate("() => window.scrollY")
+    assert before > 0  # the page did scroll, so a jump would show
+    refresh(page)
+    assert is_open(page, ROW)
+    assert not is_open(page, GROUP)
+    assert page.evaluate("() => window.scrollY") == before
