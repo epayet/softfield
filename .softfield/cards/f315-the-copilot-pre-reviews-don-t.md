@@ -1,6 +1,7 @@
 # Milestone F315: Copilot's pre-review never starts under softfield run
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-01. Base: git tag `f315-the-copilot-pre-reviews-don-t-start`. Report: [`.softfield/reviews/f315-the-copilot-pre-reviews-don-t.md`](../reviews/f315-the-copilot-pre-reviews-don-t.md).
 > Planted by the owner on 2026-11-27.
 
 ## Notes

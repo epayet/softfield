@@ -1,5 +1,7 @@
 # Review: F315, Copilot's pre-review never starts under softfield run
 
+- **Status:** done, signed off by the owner on 2026-12-01.
+
 **Status:** round 1 done, no open findings (two nits, said here); ready for sign-off.
 
 ### 1. What changed
