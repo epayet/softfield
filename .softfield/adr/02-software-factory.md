@@ -1030,6 +1030,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** retiring a constant needs a grep for its literal value too: `setup.py` wrote the runner's identity by hand and kept it.
 - **Decisions affected:** ADR 00 A4's table of who makes each commit is now in `docs/workflow.md` with a co-author column.
 
+### F294 (2026-12-01): Sonnet takes a developer ticket's attempt 3; Opus writes no direction ([review](../reviews/f294-this-was-a-suggestion-card-is.md))
+
+- **Q1:** five lead tickets (01 and 06 on Opus, $8.45 and $3.70, 01 parked four hours for Claude first; 02, 03, 05 on Sonnet, under $0.45 each) and one developer ticket (04, Qwen, first try). A Copilot stand-in checkpoint filed 07 and 08 on the tests, both passed first try on Qwen. Review round 1: one blocking (the `[roles] last-attempt` switch was never set, so from 12:30 Qwen took attempt 3 with no help at all, and failed all three), three should-fix and one nit, all fixed by the review. Score 7.
+- **Q3:** see the review's numbers.
+- **Q5:** see the review's numbers.
+- **Anything else:** a plan step that is "not a ticket" (a config switch) has no owner in the run: the review found it undone and the factory running on the old half of the change. Retiring a role also needs a sweep of the lead's own instructions and the brief's sections.
+- **Decisions affected:** ADR 58 item 6 is set on this machine.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

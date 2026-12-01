@@ -53,23 +53,6 @@ def test_a_directions_reset_line_is_split_off():
     assert developer_job.split_reset("Keep it.") == ("Keep it.", False)
 
 
-RUNNER = Path(__file__).resolve().parents[2] / "runner"
-
-
-def test_no_direction_is_asked_of_claude_and_none_repairs_a_ticket():
-    """ADR 58 item 5, F294 D3: Opus's direction and the ticket repair are gone."""
-    assert not hasattr(developer_job, "give_direction")
-    assert "ticket.md" not in prompts.DIRECTION
-    assert "Write no file" in prompts.DIRECTION
-    assert "3-8 lines" in prompts.DIRECTION
-    assert "reset: true" in prompts.DIRECTION
-    assert developer_job.ADVICE_FILE == "direction.md"
-    for source in RUNNER.rglob("*.py"):
-        text = source.read_text(encoding="utf-8")
-        assert 'role="direction"' not in text, source
-        assert '"ticket.md"' not in text, source
-
-
 def test_copilots_direction_is_asked_in_its_reply_and_writes_no_file():
     """F294 D4: a read-only Copilot answers in its reply, 3–8 lines; the runner keeps it."""
     text = prompts.DIRECTION

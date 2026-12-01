@@ -2505,7 +2505,6 @@ ROLE_SECTIONS = {
     "planner": ["Authority", "Plan", "Planning room", "Tickets"],
     "lead-ticket": ["Your own work", "Tickets"],
     "escalation": ["Known range", ESCALATIONS, "Your own work"],
-    "direction": ["Known range", ESCALATIONS, "Your own work"],
     "checkpoint": ["Review", "Sign-off sheet", "Reporting"],
     "review": ["Review", "Sign-off sheet", "Reporting"],
 }

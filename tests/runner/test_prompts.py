@@ -85,7 +85,6 @@ LEAD_PROMPTS = {
     "planner": (prompts.PLANNER, prompts.PLANNER_GENERAL),
     "lead-ticket": (prompts.LEAD_TICKET,),
     "escalation": (prompts.ESCALATION,),
-    "direction": (prompts.DIRECTION,),
     "checkpoint": (prompts.CHECKPOINT,),
     "review": (prompts.REVIEW,),
     "setup": (prompts.SETUP,),
@@ -140,7 +139,6 @@ def test_the_roles_get_the_sections_f21_d2_lists():
         "planner": ("Authority", "Plan", "Planning room", "Tickets"),
         "lead-ticket": ("Your own work", "Tickets"),
         "escalation": ("Known range", escalations, "Your own work"),
-        "direction": ("Known range", escalations, "Your own work"),
         "checkpoint": (review, "Sign-off sheet", "Reporting"),
         "review": (review, "Sign-off sheet", "Reporting"),
         "setup": ("Authority", "ADRs"),  # F122 D3: bootstrap.md is its prompt

@@ -178,7 +178,8 @@ def test_savings_sum_the_milestones_that_ended_in_the_week(db):
 
 # --- the last attempts (f294-05, ADR 58 item 7) -------------------------------------------
 
-COPILOT = "copilot-gpt"
+COPILOT = "copilot-auto"
+REAL_QWEN = "local-qwen3.6-35b-a3b"  # the live id: its label drops the version
 
 
 def _last_attempts(tmp_path):
@@ -200,10 +201,10 @@ def _last_attempts(tmp_path):
         _job(conn, run, s02, "last-attempt", SONNET, _at(11, 3, 10), 20, "failed", cost=0.75)
         _job(conn, run, s02, "escalation", OPUS, _at(11, 3, 11), 30, cost=2.0)
         _job(conn, run, q01, "direction", COPILOT, _at(11, 4, 9), 5)
-        _job(conn, run, q01, "last-attempt", QWEN, _at(11, 4, 10), 30)
+        _job(conn, run, q01, "last-attempt", REAL_QWEN, _at(11, 4, 10), 30)
         _job(conn, run, q02, "direction", COPILOT, _at(11, 5, 8), 5)
-        _job(conn, run, q02, "developer", QWEN, _at(11, 5, 9), 30, "failed")
-        _job(conn, run, q02, "last-attempt", QWEN, _at(11, 5, 10), 30, "failed")
+        _job(conn, run, q02, "developer", REAL_QWEN, _at(11, 5, 9), 30, "failed")
+        _job(conn, run, q02, "last-attempt", REAL_QWEN, _at(11, 5, 10), 30, "failed")
     finally:
         conn.close()
     return queries.connect(path)

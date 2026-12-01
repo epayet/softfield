@@ -23,7 +23,6 @@ SECTIONS: dict[str, tuple[str, ...]] = {
     "planner": _PLANS,
     "lead-ticket": ("Your own work", "Tickets"),
     "escalation": _SUPPORTS,
-    "direction": _SUPPORTS,
     "checkpoint": _REVIEWS,
     "review": _REVIEWS,
     "setup": ("Authority", "ADRs"),  # its guide, bootstrap.md, is its prompt (F122 D3)

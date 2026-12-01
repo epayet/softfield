@@ -22,6 +22,7 @@ FIRST_MINUTES = 5.0  # F86 D2: the reading before a sitting's first press
 PLANTING = "Planting"
 STEERING = "Steering the line"
 _CARD_KEY = re.compile(r"([a-z]+\d+)(?:-|$)")  # `f158-milestones-…` → f158, `m1` → m1
+_MODEL_NAME = re.compile(r"[A-Za-z]+")  # `qwen3.6-35b-a3b` → qwen
 
 
 @dataclass(frozen=True)
@@ -64,10 +65,12 @@ class LastAttempts:
 
     @property
     def label(self) -> str:
-        """``Sonnet``, ``Qwen after Copilot's direction``, ``Qwen alone``."""
+        """``Sonnet``, ``Qwen after Copilot's direction``, ``Qwen alone``: the model's name
+        without its version (``local-qwen3.6-35b-a3b`` → ``Qwen``)."""
         name = self.agent
         for prefix in (queries.LEAD_PREFIX, "local-", "ollama-"):
             name = name.removeprefix(prefix)
+        name = m[0] if (m := _MODEL_NAME.match(name)) else name
         name = name[:1].upper() + name[1:]
         if self.directed is None:
             return name

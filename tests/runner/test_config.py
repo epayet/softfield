@@ -120,7 +120,6 @@ def test_the_repos_toml_declares_f1s_agents_and_roles(machine):
         # f2-09: from their F2 jobs; Sonnet off first attempts (ADR 17 item 1, until f4-13)
         "developer": (local,),  # cloud developers off until a clean bench (owner, 2026-10-04)
         "last-attempt": (local,),
-        "direction": (opus,),
         "escalation": (opus,),
         "lead-ticket": (opus,),
         "review": (opus,),
