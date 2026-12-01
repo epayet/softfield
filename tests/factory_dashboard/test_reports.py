@@ -176,6 +176,53 @@ def test_savings_sum_the_milestones_that_ended_in_the_week(db):
     )
 
 
+# --- the last attempts (f294-05, ADR 58 item 7) -------------------------------------------
+
+COPILOT = "copilot-gpt"
+
+
+def _last_attempts(tmp_path):
+    """Week of 2 Nov, softfield. s-01: Sonnet's last attempt passed ($0.50). s-02: Sonnet's
+    failed ($0.75), then Opus's escalation ($2). q-01: Copilot's direction, then Qwen's last
+    attempt passed. q-02: Copilot's direction, Qwen's second try, then Qwen's last attempt
+    failed: the direction isn't the job just before it, so that one is alone."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        run = metrics.upsert_run(conn, factory, "20261102-090000")
+
+        def ticket(key):
+            return metrics.upsert_ticket(conn, factory, key, milestone_id=None, kind="developer")
+
+        s01, s02, q01, q02 = (ticket(k) for k in ("s-01", "s-02", "q-01", "q-02"))
+        _job(conn, run, s01, "last-attempt", SONNET, _at(11, 2, 10), 20, cost=0.5)
+        _job(conn, run, s02, "last-attempt", SONNET, _at(11, 3, 10), 20, "failed", cost=0.75)
+        _job(conn, run, s02, "escalation", OPUS, _at(11, 3, 11), 30, cost=2.0)
+        _job(conn, run, q01, "direction", COPILOT, _at(11, 4, 9), 5)
+        _job(conn, run, q01, "last-attempt", QWEN, _at(11, 4, 10), 30)
+        _job(conn, run, q02, "direction", COPILOT, _at(11, 5, 8), 5)
+        _job(conn, run, q02, "developer", QWEN, _at(11, 5, 9), 30, "failed")
+        _job(conn, run, q02, "last-attempt", QWEN, _at(11, 5, 10), 30, "failed")
+    finally:
+        conn.close()
+    return queries.connect(path)
+
+
+def test_the_weeks_last_attempts_are_by_who_took_them_with_the_escalations_dollars(tmp_path):
+    found = week(_last_attempts(tmp_path), [FACTORY], date(2026, 11, 2)).last_attempts
+    assert [(r.label, r.attempts, r.passed) for r in found] == [
+        ("Qwen after Copilot's direction", 1, 1),
+        ("Qwen alone", 1, 0),
+        ("Sonnet", 2, 1),
+    ]
+    assert [r.dollars for r in found] == [0.0, 0.0, pytest.approx(0.5 + 0.75 + 2.0)]
+
+
+def test_a_week_with_no_last_attempt_has_no_rows(db):
+    assert week(db, BOTH, date(2026, 10, 19)).last_attempts == []
+
+
 def _mondays_since(first: date) -> list[date]:
     today = datetime.now().astimezone().date()
     monday = today - timedelta(days=today.weekday())

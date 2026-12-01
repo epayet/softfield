@@ -711,6 +711,12 @@ The numbers below are computed from the metrics database: quote them, never chan
 find out why, read the database with `softfield look sql "<one SELECT>"`, the week's \
 milestone reviews in .softfield/reviews/ and the blocked tickets in .softfield/tasks/blocked/.
 """
+# F294 D8 (ADR 58 item 7): only in a week with a last attempt.
+LAST_ATTEMPTS = """
+The last attempts (attempt 3, which Sonnet takes since ADR 58) are below by who took them. \
+Under What changed, compare each one's dollars per ticket, with the escalations that followed, \
+against the $1.59 per ticket they cost before ADR 58, and say whether Sonnet is worth it.
+"""
 WHOLE_FACTORY = "The whole factory"
 
 
@@ -764,6 +770,15 @@ def week_numbers(week: Week) -> str:
         f"- Escalations: {week.escalations}{before(str(then.escalations))}",
         f"- Savings: {_dollars(week.savings)} net{before(_dollars(then.savings))}",
     ]
+    if week.last_attempts:  # F294 D8
+        lines.append(
+            "- Last attempts (attempt 3, ADR 58), by who took them: "
+            + "; ".join(
+                f"{r.label}: {r.passed} passed of {r.attempts}, {_dollars(r.dollars)}"
+                " with the escalations that followed"
+                for r in week.last_attempts
+            )
+        )
     return "\n".join(lines)
 
 
@@ -776,6 +791,8 @@ def report_prompt(monday: date, path: str, scopes: Sequence[tuple[str, Week]]) -
         sunday=f"Sunday {_short_day(monday + timedelta(days=6))}",
         path=path,
     )
+    if any(week.last_attempts for _, week in scopes):
+        head += LAST_ATTEMPTS
     numbers = [f"### Numbers: {name}\n\n{week_numbers(week)}\n" for name, week in scopes]
     return head + "\n" + "\n".join(numbers)
 

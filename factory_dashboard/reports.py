@@ -52,6 +52,29 @@ class OwnerTime:
 
 
 @dataclass(frozen=True)
+class LastAttempts:
+    """One group of the week's last attempts (ADR 58 item 7): one agent's, a local one's split
+    by whether a Copilot direction came just before (``directed``; None for Claude's)."""
+
+    agent: str
+    directed: bool | None
+    attempts: int = 0
+    passed: int = 0
+    dollars: float = 0.0  # theirs, with the escalations on the same ticket that followed
+
+    @property
+    def label(self) -> str:
+        """``Sonnet``, ``Qwen after Copilot's direction``, ``Qwen alone``."""
+        name = self.agent
+        for prefix in (queries.LEAD_PREFIX, "local-", "ollama-"):
+            name = name.removeprefix(prefix)
+        name = name[:1].upper() + name[1:]
+        if self.directed is None:
+            return name
+        return f"{name} after Copilot's direction" if self.directed else f"{name} alone"
+
+
+@dataclass(frozen=True)
 class Week:
     """One week's numbers, by agent or role where named; ``previous`` is the week before,
     with no ``previous`` of its own."""
@@ -67,6 +90,7 @@ class Week:
     escalations: int = 0
     savings: float = 0.0  # net dollars
     jobs: int = 0  # every job started in the week, whatever its role or agent
+    last_attempts: list[LastAttempts] = field(default_factory=list)  # by label
     previous: "Week | None" = None
     owner: "OwnerTime | None" = None  # None before the first owner_requests row's week (F86)
 
@@ -104,9 +128,48 @@ def _jobs(conn: sqlite3.Connection, projects: Sequence[str]) -> list[sqlite3.Row
     )
 
 
+def _last_attempts(every: list[sqlite3.Row], week: list[sqlite3.Row]) -> list[LastAttempts]:
+    """The ``week``'s last attempts by who took them (ADR 58 item 7). A local agent's counts as
+    directed when the job on its ticket just before it is a Copilot ``direction``; its dollars
+    take the ``escalation`` jobs on the ticket after it, up to the ticket's next last attempt."""
+    by_ticket: dict[int, list[sqlite3.Row]] = defaultdict(list)
+    for job in sorted(every, key=lambda j: queries._time(j["started"])):
+        by_ticket[job["ticket_id"]].append(job)
+    groups: dict[tuple[str, bool | None], LastAttempts] = {}
+    for job in week:
+        if job["role"] != "last-attempt":
+            continue
+        ticket = by_ticket[job["ticket_id"]]
+        at = next(i for i, j in enumerate(ticket) if j["id"] == job["id"])
+        directed: bool | None = None
+        if not queries.is_claude(job["agent"]):
+            before = ticket[at - 1] if at else None
+            directed = bool(
+                before
+                and before["role"] == "direction"
+                and str(before["agent"]).startswith("copilot-")
+            )
+        dollars = queries.dollars(job)
+        for later in ticket[at + 1 :]:
+            if later["role"] == "last-attempt":
+                break
+            if later["role"] == "escalation":
+                dollars += queries.dollars(later)
+        key = (job["agent"], directed)
+        group = groups.get(key, LastAttempts(job["agent"], directed))
+        groups[key] = replace(
+            group,
+            attempts=group.attempts + 1,
+            passed=group.passed + int(job["outcome"] == "passed"),
+            dollars=group.dollars + dollars,
+        )
+    return sorted(groups.values(), key=lambda g: g.label)
+
+
 def _numbers(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> Week:
     start, end = _midnight(monday), _midnight(monday + timedelta(days=7))
-    jobs = [j for j in _jobs(conn, projects) if start <= queries._time(j["started"]) < end]
+    every = _jobs(conn, projects)
+    jobs = [j for j in every if start <= queries._time(j["started"]) < end]
     milestones = [
         m
         for m in _rows(
@@ -146,6 +209,7 @@ def _numbers(conn: sqlite3.Connection, projects: Sequence[str], monday: date) ->
         escalations=sum(j["role"] == "escalation" for j in jobs),
         savings=sum(queries.savings(conn, m["project"], m["key"]).net for m in milestones),
         jobs=len(jobs),
+        last_attempts=_last_attempts(every, jobs),
     )
 
 

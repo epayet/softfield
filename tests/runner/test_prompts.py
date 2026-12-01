@@ -2,12 +2,13 @@
 
 import inspect
 import re
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
-from factory_dashboard.reports import Week
+from factory_dashboard.reports import LastAttempts, Week
 from runner import milestone, prompts
 from runner.prompts import local_prompt
 from runner.tasks import parse_task
@@ -202,6 +203,25 @@ def test_the_report_prompt_carries_every_scopes_numbers_its_sections_and_quoted_
     assert "Ideas for the factory" in text and "Ideas for <project>" in text
     assert "`> `" in text and "one sentence" in text
     assert "softfield look sql" in text and "don't commit" in text
+
+
+def test_the_report_prompt_compares_the_last_attempts_with_before_adr_58():
+    """F294 D8: the week's last attempts as text, each beside the $1.59 a ticket cost before
+    ADR 58; a week without any says nothing about them."""
+    monday = date(2026, 11, 2)
+    rows = [
+        LastAttempts("local-qwen", True, attempts=1, passed=1, dollars=0.0),
+        LastAttempts("local-qwen", False, attempts=1, passed=0, dollars=0.0),
+        LastAttempts("claude-sonnet", None, attempts=2, passed=1, dollars=3.25),
+    ]
+    week = replace(_a_week(monday, 80, 4), last_attempts=rows)
+    text = prompts.report_prompt(monday, ".softfield/reports/2026-11-02.md", [("x", week)])
+    assert "Qwen after Copilot's direction: 1 passed of 1, $0.00" in text
+    assert "Qwen alone: 0 passed of 1, $0.00" in text
+    assert "Sonnet: 1 passed of 2, $3.25 with the escalations that followed" in text
+    assert "$1.59 per ticket" in text and "ADR 58" in text
+    quiet = prompts.report_prompt(monday, "r.md", [("x", _a_week(monday, 80, 4))])
+    assert "last attempt" not in quiet.lower() and "$1.59" not in quiet
 
 
 def _guide(home: Path) -> None:
