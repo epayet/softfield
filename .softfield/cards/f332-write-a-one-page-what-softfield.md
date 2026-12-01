@@ -1,4 +1,4 @@
-# Milestone F332: Write a one-page "What Softfield is"…
+# Milestone F332: A one-page "What Softfield is", and a README that opens with it
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
