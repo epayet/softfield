@@ -1,5 +1,7 @@
 # Review: F302, edit a review's idea in its own plate before planting it
 
+- **Status:** done, signed off by the owner on 2026-12-01.
+
 **Status:** round 1 passed; the review added one test itself. Ready for your sign-off.
 
 ### 1. What changed

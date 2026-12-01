@@ -1,6 +1,7 @@
 # Milestone F302: Edit a review's idea in its own plate before planting it
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-01. Base: git tag `f302-on-factory-suggestions-i-can-plant-start`. Report: [`.softfield/reviews/f302-on-factory-suggestions-i-can-plant.md`](../reviews/f302-on-factory-suggestions-i-can-plant.md).
 > Planted by the owner on 2026-11-25.
 
 ## Notes
