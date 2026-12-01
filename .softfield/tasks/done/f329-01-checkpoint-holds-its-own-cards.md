@@ -35,3 +35,10 @@ In `runner/dispatch.py`: `LANE_KINDS` and `plan`'s `lane_rows`.
 - A checkpoint row's subject is a lane card's full key when one of its merges is that card's, else the card of its oldest merge, at enqueue and after every merge that changes its list.
 - A checkpoint whose subject is a lane card's runs before planner jobs and other queued jobs, in `work_queue`, the round's lane pass and `softfield run --dry-run`; one on cards out of the lane keeps today's place.
 - When Claude is held, a lane checkpoint still goes to the stand-in, as today (ADR 53).
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
