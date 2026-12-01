@@ -1,4 +1,4 @@
-# Milestone F330: When a pre-review finding only touches files under tests/,…
+# Milestone F330: Fix tickets that only change tests are always marked tests-only
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
