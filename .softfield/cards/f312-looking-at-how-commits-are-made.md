@@ -1,6 +1,7 @@
 # Milestone F312: Tidier commit messages, with the owner as author and true co-authors
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-01. Base: git tag `f312-looking-at-how-commits-are-made-start`. Report: [`.softfield/reviews/f312-looking-at-how-commits-are-made.md`](../reviews/f312-looking-at-how-commits-are-made.md).
 > Planted by the owner on 2026-11-26.
 
 ## Notes

@@ -1,5 +1,7 @@
 # Review: F312, Tidier commit messages, with the owner as author and true co-authors
 
+- **Status:** done, signed off by the owner on 2026-12-01.
+
 **Status:** review done after round 1: ready for your sign-off. The review fixed its four findings itself (all in protected runner code) and reported two nits.
 
 ### 1. What changed
