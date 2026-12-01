@@ -25,3 +25,10 @@ Read item 5 of ADR 58 in `.softfield/adr/58-sonnet-takes-what-qwen-would-fail.md
 - `prompts.DIRECTED` and `split_reset` still pass their existing tests
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
