@@ -1,5 +1,7 @@
 # F300 review: Projects page shows the card you already asked for
 
+- **Status:** done, signed off by the owner on 2026-12-01.
+
 **Status:** review round 1 done, nothing left open; waiting for your sign-off.
 
 ### 1. What changed

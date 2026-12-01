@@ -1,6 +1,7 @@
 # Milestone F300: Projects page: show the card you already asked for, not the plant button again
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-01. Base: git tag `f300-the-factory-project-page-shouldn-t-start`. Report: [`.softfield/reviews/f300-the-factory-project-page-shouldn-t.md`](../reviews/f300-the-factory-project-page-shouldn-t.md).
 > Planted by the owner on 2026-11-25.
 
 ## Notes
