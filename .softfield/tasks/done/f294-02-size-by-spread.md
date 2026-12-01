@@ -22,3 +22,10 @@ Read "What we know" (both reads) in `.softfield/cards/f294-this-was-a-suggestion
 - `.softfield/cards/f294-plan-tail.tmp`, a stray file the planner left by mistake, is removed (`rm`)
 - `tests/runner/test_config.py`, which reads the file, still passes (no new test: the change is to instructions only)
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
