@@ -26,3 +26,10 @@ Read `.softfield/cards/f279-i-would-like-to-be-able.md` ("After the build", D10 
 - over the week's pace, under the 5-hour mark: the sentence and the first fact read as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
