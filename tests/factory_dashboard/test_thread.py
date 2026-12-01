@@ -1361,6 +1361,7 @@ def test_a_planted_idea_links_to_its_card_with_no_buttons(planning, db_path, ser
     review = _review_section(_thread(serve(), "f28"))
     assert "Ideas from this review · 1" in _text(review)
     assert 'href="/planning/f166?project=' in review
+    assert "F166 Planted · open its thread" in _text(review)
     assert "<button" not in review.replace("signoff-button", "")
 
 
@@ -1483,6 +1484,7 @@ def test_a_planted_plate_shows_no_edit_first(planning, db_path, serve):
     review = _review_section(_thread(serve(), "f28"))
     for gone in ("Edit first", "your words", "<textarea", "Put them back"):
         assert gone not in review
+    assert "F166 Planted · open its thread" in _text(review)
 
 
 def test_an_on_its_way_plate_shows_no_edit_first(planning, db_path, serve):
