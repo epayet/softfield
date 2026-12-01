@@ -33,6 +33,24 @@ The picture to build: `.softfield/cards/f279-mockup/queue.html`.
 - **D8. The map links, it doesn't list** (f279-05): F199's map stays a picture with few words (F199 D5); its queue station opens `/queue`.
 - **D9. Not in this card:** a start time per row (17 min a ticket times the place lies once the lead fills a gap); the planner's "where the work stands" reading the stored plan.
 
+## After the build (the owner's notes of 2026-11-27, read on 2026-11-30 at 17:06)
+The owner: "'jobs go before any ticket' is that true when claude is out? the copilot prereviews are new and not showing as next jobs. next on the belt has some weird line at the bottom. what is clicking on the belts supposed to do? i don't get it. i opened one of the mini tabs, claude is waiting for and then closed and it keeps reopening itself and scrolling at random places every now and then"
+
+From the code and the page:
+- **Jobs and Claude:** the plan words a job held by Claude's windows "would park or go to a stand-in" against the 5-hour window's 75% mark, which ADR 50 item 4 retired. At 17:06 all ten queued jobs said so, under the heading "Jobs go before any ticket", and "Next" named a wardrobe-teller lead ticket, while the planner job on F279 was running. The sentence said "Over pace" while its first fact read the week at 5% (the 5-hour window at 79% set it).
+- **Pre-reviews:** `factory_plan` names Copilot's pre-review only in the "Next:" fact, when no other line goes; it is never a row. No pre-review job has run yet: F315 (Copilot's pre-review never starts under softfield run) holds that cause.
+- **The belt:** six numbered crates repeat rows 1 to 6 with no words; tapping one jumps to its row, a few lines below. Under them, the belt's bed and roller ticks read as a stray line.
+- **The folds:** the page's script reopens the folds it noted at the last 30 s refresh after every swap, including the top bar's 5 s poll, so a fold closed in between opens again every 5 s and pushes the page.
+
+- **D10. A Claude job waits only at Claude's real limit** (f279-12), as the runner does (ADR 50 items 3 and 4); then it goes with the waiting rows, "waits for Claude's reset, <when>", so "Jobs go before any ticket" stays true. The sentence names the window that sets the order, and its first fact reads that window.
+- **D11. Waits holds jobs too** (f279-15): its head counts jobs and tickets, "by what they wait for".
+- **D12. A pre-review is a row** (f279-13): while Claude is at its limit, each milestone Copilot would pre-review is a job in Jobs, "goes when nothing else can start".
+- **D13. The belt goes** (f279-15): it said nothing the rows don't, and the map (F199) is the factory's picture. Removed: the SVG, its key, `BELT` and its CSS.
+
+- **D14. The queue is in the menu** (f279-16; the owner, 2026-11-30, sending back the fixes: "add a queue link from the menu too"): first in More and first after Board's seam, so the menu has eight pages. It changes D6's "not a tab", and F281's widths and breakpoints are worked out again for eight.
+
+The picture for these: `.softfield/cards/f279-mockup/queue-fixes.html`.
+
 ## Tickets
 | # | Ticket | Who | d | Depends on | What |
 |---|---|---|---|---|---|
@@ -41,6 +59,11 @@ The picture to build: `.softfield/cards/f279-mockup/queue.html`.
 | 03 | the-queue-page | D | 5 | 01 | D6, after the mock-up |
 | 04 | next-in-line-from-the-plan | D | 3 | 03, f132-02 | D7 |
 | 05 | map-opens-the-queue | D | 2 | 03, f199-04 | D8 |
+| 12 | jobs-wait-only-at-the-limit | L | 4 | – | D10 |
+| 13 | pre-review-in-the-plan | L | 3 | 12 | D12 |
+| 14 | folds-stay-as-you-left-them | D | 2 | – | the folds' bug |
+| 15 | belt-off-the-queue | D | 2 | 12 | D11, D13 |
+| 16 | queue-in-the-menu | D | 3 | – | D14 |
 
 ## Before and after
 - `/queue`

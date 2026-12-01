@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F279 mock-up: The queue, after the owner's notes</title>
+<style>
+  /* The dashboard's own tokens and the .queue-page rules (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --opus-ink: #ff9640; --sonnet: #ffc48a; --dev: #5b9cf5;
+    --good: #5fd17a; --tick: var(--ink-2); --accent: var(--sonnet); --warn-ink: var(--hazard);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px; }
+  a { color: var(--accent); text-decoration: none; }
+  .intro h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .intro p { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  .label { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 24px 0 8px; }
+  .switch { display: inline-flex; margin: 8px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .pair { display: grid; gap: 28px; grid-template-columns: 390px; align-items: start; }
+  .phone { width: 390px; max-width: 100%; }
+  [hidden] { display: none !important; }
+  @media (min-width: 900px) {
+    .pair { grid-template-columns: 390px 390px; }
+    .pair > [data-version][hidden] { display: block !important; }
+    .switch { display: none; }
+  }
+  .new { outline: 1px dashed var(--good); outline-offset: 2px; }
+  .gone { outline: 1px dashed var(--good); outline-offset: 2px; opacity: .55; }
+  .note { display: block; font: 12px/1.35 var(--body); color: var(--good); margin: 4px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; max-width: 820px; margin: 14px 0 0; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .proj { display: inline-block; position: relative; font: 600 11px var(--mono); color: var(--ink-2); background: var(--plate);
+    border: 1px solid var(--rule); padding: 0 6px; margin-right: 4px; white-space: nowrap; }
+
+  /* copied from dashboard.css, .queue-page */
+  .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }
+  .q-head .src { font: 11px var(--mono); color: var(--muted); }
+  .mode { position: relative; margin: 10px 0 12px; padding: 12px 14px 12px 22px; background: var(--plate);
+    border: 1px solid var(--rule); clip-path: var(--notch); }
+  .mode::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
+    background: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px); }
+  .mode .key { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .mode .say { font: 700 19px/1.25 var(--display); letter-spacing: .02em; margin: 2px 0 6px; text-wrap: balance; }
+  .mode ul { margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-2); }
+  .mode li::before { content: "▸ "; color: var(--muted); }
+  .readouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin: 0 0 12px; }
+  .readouts div { background: var(--bay); padding: 7px 8px; }
+  .readouts b { display: block; font: 700 22px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .readouts span { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  svg.conveyor { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 0 6px; }
+  .conveyor .belt-label { font: 9px var(--mono); fill: var(--muted); letter-spacing: 1.5px; }
+  .belt-key { font: 11px var(--mono); color: var(--muted); margin: 2px 0 12px; }
+  .conveyor .belt-bed { fill: var(--plate); stroke: var(--rule); }
+  .conveyor .belt-roll { stroke: var(--rule); }
+  .conveyor .crate { fill: var(--plate); stroke-width: 2; stroke: var(--ink-2); stroke-dasharray: 4 2; }
+  .conveyor .crate.lead { stroke: var(--opus); stroke-dasharray: none; }
+  .conveyor .crate-n { font: 11px var(--mono); fill: var(--fg); text-anchor: middle; }
+  .bay-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px;
+    font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .bay-head::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  .bay-head small { font: 400 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .rows > li { background: var(--plate); border-left: 3px solid var(--rule); min-width: 0; }
+  .rows > li.lead { border-left-color: var(--opus); }
+  .rows > li.job { border-left-color: var(--ink-2); border-left-style: double; }
+  .rows .row { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 6px 8px 6px 0; }
+  .rows .n { font: 600 12px var(--mono); color: var(--muted); text-align: right; padding-top: 1px; }
+  .rows .id { font: 600 12px var(--mono); overflow-wrap: anywhere; }
+  .rows .t { display: block; font-size: 13.5px; color: var(--fg); }
+  .rows .why { display: block; font-size: 12.5px; color: var(--muted); }
+  .rows .why .who-lead { color: var(--opus-ink); }
+  .rows > li.group .row { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; }
+  .rows > li.group b { font: 600 12px var(--mono); }
+  .rows .c { font: 700 15px var(--display); color: var(--fg); }
+  /* copied from dashboard.css: the sub menu (F194, F281) */
+  .more-panel { position: relative; width: 340px; max-width: 100%; background: var(--plate); border: 1px solid var(--rule);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .55); }
+  .more-panel::before { content: ""; display: block; height: 6px; opacity: .8;
+    background: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px); }
+  .more-head { font: 600 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 6px 12px 2px; }
+  .more-panel a { display: flex; align-items: baseline; gap: 10px; padding: 11px 12px; min-height: 44px;
+    border-top: 1px solid var(--rule); color: var(--fg); }
+  .more-panel a b { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; flex: 0 0 84px; }
+  .more-panel a span { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>F279: The queue, after your notes</h1>
+  <p>Today is the live <span class="mono">/queue</span> at 17:06 on 30 Nov, cut after the jobs (rows 4 to 10 read like rows 1 to 3). Proposed shows the same moment, then 27 Nov at 07:37, when Claude's week was at its limit until Mon 16:00 and you asked.</p>
+  <div class="switch" role="group" aria-label="Which version">
+    <button type="button" data-show="today" aria-pressed="false">Today</button>
+    <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+  </div>
+</div>
+
+<div class="pair">
+
+<div data-version="today" hidden>
+  <p class="label" style="margin-top:0">Today · 30 Nov, 17:06</p>
+  <div class="phone">
+    <div class="q-head"><h1>The queue</h1><span class="src">worked out at 17:06, the runner's last pick · refreshes every 30 s</span></div>
+    <div class="mode">
+      <div class="key">What drives the order now</div>
+      <div class="say">Over pace: developers first, the lead when nothing else can</div>
+      <ul>
+        <li>Claude's week 5% used, today's pace 10%; resets Mon 7 Dec 16:00</li>
+        <li>No developer ticket can go now</li>
+        <li>Next: m3-01-edition-rules (wardrobe-teller)</li>
+      </ul>
+    </div>
+    <div class="readouts">
+      <div><b>194</b><span>tickets · 10 jobs</span></div>
+      <div><b>105</b><span>can go</span></div>
+      <div><b>89</b><span>wait</span></div>
+    </div>
+    <svg class="conveyor" viewBox="0 0 360 70" role="img" aria-label="The next 6 on the belt">
+      <text class="belt-label" x="0" y="10">NEXT ON THE BELT →</text>
+      <rect class="belt-bed" x="0" y="58" width="360" height="8"/>
+      <line class="belt-roll" x1="20" y1="58" x2="20" y2="66"/><line class="belt-roll" x1="60" y1="58" x2="60" y2="66"/><line class="belt-roll" x1="100" y1="58" x2="100" y2="66"/><line class="belt-roll" x1="140" y1="58" x2="140" y2="66"/><line class="belt-roll" x1="180" y1="58" x2="180" y2="66"/><line class="belt-roll" x1="220" y1="58" x2="220" y2="66"/><line class="belt-roll" x1="260" y1="58" x2="260" y2="66"/><line class="belt-roll" x1="300" y1="58" x2="300" y2="66"/><line class="belt-roll" x1="340" y1="58" x2="340" y2="66"/>
+      <rect class="crate" x="306" y="22" width="44" height="34"/><text class="crate-n" x="328" y="44">1</text>
+      <rect class="crate" x="252" y="22" width="44" height="34"/><text class="crate-n" x="274" y="44">2</text>
+      <rect class="crate" x="198" y="22" width="44" height="34"/><text class="crate-n" x="220" y="44">3</text>
+      <rect class="crate" x="144" y="22" width="44" height="34"/><text class="crate-n" x="166" y="44">4</text>
+      <rect class="crate" x="90" y="22" width="44" height="34"/><text class="crate-n" x="112" y="44">5</text>
+      <rect class="crate" x="36" y="22" width="44" height="34"/><text class="crate-n" x="58" y="44">6</text>
+    </svg>
+    <p class="belt-key">dashed: a job · blue: a developer · orange: the lead · tap a crate for its row</p>
+    <div class="bay-head">Jobs <small>go before any ticket</small></div>
+    <ol class="rows">
+      <li class="job"><div class="row"><span class="n">1</span><span><span class="proj">softfield</span><span class="id">planner · f279#1881</span><span class="why">a job · your message on F279 · would park or go to a stand-in (claude: 5-hour window 79% used, over its cap of 75%)</span></span></div></li>
+      <li class="job"><div class="row"><span class="n">2</span><span><span class="proj">softfield</span><span class="id">planner · f294#1896</span><span class="why">a job · your message on F294 · would park or go to a stand-in (claude: 5-hour window 79% used, over its cap of 75%)</span></span></div></li>
+      <li class="job"><div class="row"><span class="n">10</span><span><span class="proj">softfield</span><span class="id">review · f300-the-factory-project-page-shouldn-t</span><span class="why">a job · F300 · F300's tickets are all done · would park or go to a stand-in (claude: 5-hour window 79% used, over its cap of 75%)</span></span></div></li>
+    </ol>
+    <div class="bay-head">Can go <small>tickets, in the order the runner takes them</small></div>
+    <ol class="rows">
+      <li class="lead"><div class="row"><span class="n">11</span><span><span class="proj">wardrobe-teller</span><span class="id">m3-01-edition-rules</span><span class="why"><span class="who-lead">the lead</span> · M3 · place 1, lead ticket · goes when nothing else can (Claude's 5-hour window over its pace)</span></span></div></li>
+    </ol>
+  </div>
+  <p class="legend">The jobs say they would park, though the planner job on F279 was running at that very reading: ADR 50 retired the 75% hold. "Next" names a ticket. The sentence says "Over pace", but its first fact reads the week at 5%. The belt repeats rows 1 to 6 without words, and its bed reads as a stray line.</p>
+
+  <p class="label">Today · the menu's More, on a phone</p>
+  <div class="more-panel"><div class="more-head">More pages</div>
+    <a href="#"><b>Projects</b><span>every project, and the order the runner works in</span></a>
+    <a href="#"><b>Tickets</b><span>this project's tickets, latest work first</span></a>
+    <a href="#"><b>Jobs</b><span>every job an agent ran, newest first</span></a>
+    <a href="#"><b>Runs</b><span>every runner command, newest first</span></a>
+    <a href="#"><b>Timeline</b><span>the jobs along the day</span></a>
+    <a href="#"><b>Agents</b><span>who did what, and how well</span></a>
+    <a href="#"><b>Bench</b><span>finished tickets replayed by chosen agents</span></a>
+  </div>
+  <p class="legend">The queue is reached only from the Overview's Queue panel and the map.</p>
+</div>
+
+<div data-version="proposed">
+  <p class="label" style="margin-top:0">Proposed · 30 Nov, 17:06, Claude past its 5-hour mark</p>
+  <div class="phone">
+    <div class="q-head"><h1>The queue</h1><span class="src">worked out at 17:06, the runner's last pick · refreshes every 30 s</span></div>
+    <div class="mode">
+      <div class="key">What drives the order now</div>
+      <div class="say new">Past Claude's 5-hour mark: developers first, the lead when nothing else can</div>
+      <ul>
+        <li class="new">Claude's 5-hour window 79% used, past its 75% mark; resets 21:10</li>
+        <li>No developer ticket can go now</li>
+        <li class="new">Next: planner f279#1881 (softfield)</li>
+      </ul>
+    </div>
+    <div class="readouts">
+      <div><b>194</b><span>tickets · 10 jobs</span></div>
+      <div><b>105</b><span>can go</span></div>
+      <div><b>89</b><span>wait</span></div>
+    </div>
+    <p class="note" style="margin:0 0 6px">No belt: the rows start here.</p>
+    <div class="bay-head">Jobs <small>go before any ticket</small></div>
+    <ol class="rows new">
+      <li class="job"><div class="row"><span class="n">1</span><span><span class="proj">softfield</span><span class="id">planner · f279#1881</span><span class="why">a job · your message on F279</span></span></div></li>
+      <li class="job"><div class="row"><span class="n">2</span><span><span class="proj">softfield</span><span class="id">planner · f294#1896</span><span class="why">a job · your message on F294</span></span></div></li>
+      <li class="job"><div class="row"><span class="n">10</span><span><span class="proj">softfield</span><span class="id">review · f300-the-factory-project-page-shouldn-t</span><span class="why">a job · F300 · F300's tickets are all done</span></span></div></li>
+    </ol>
+    <span class="note">No "would park": below Claude's real limit, its jobs go first, as the runner does.</span>
+    <div class="bay-head">Can go <small>tickets, in the order the runner takes them</small></div>
+    <ol class="rows">
+      <li class="lead"><div class="row"><span class="n">11</span><span><span class="proj">wardrobe-teller</span><span class="id">m3-01-edition-rules</span><span class="why"><span class="who-lead">the lead</span> · M3 · place 1, lead ticket · goes when nothing else can (Claude's 5-hour window over its pace)</span></span></div></li>
+    </ol>
+  </div>
+
+  <p class="label">Proposed · 27 Nov, 07:37, Claude's week at its limit</p>
+  <div class="phone">
+    <div class="mode">
+      <div class="key">What drives the order now</div>
+      <div class="say">Claude at its limit until Mon 16:00: developers only</div>
+      <ul>
+        <li>Claude's week 100% used; resets Mon 30 Nov 16:00</li>
+        <li class="new">Next: Copilot's pre-review of F300 (softfield)</li>
+      </ul>
+    </div>
+    <div class="bay-head">Jobs <small>go before any ticket</small></div>
+    <ol class="rows new">
+      <li class="job"><div class="row"><span class="n">1</span><span><span class="proj">softfield</span><span class="id">pre-review · F300</span><span class="why">Copilot · Copilot reads it while Claude is out · goes when nothing else can start</span></span></div></li>
+    </ol>
+    <span class="note">Copilot's pre-review is a row of its own while Claude is out. Whether the runner really starts it is F315's fix.</span>
+    <div class="bay-head">Waits <small class="new">by what they wait for, jobs and tickets</small></div>
+    <ol class="rows new">
+      <li class="group"><div class="row"><span>waits for Claude's reset, Mon 16:00 <span class="proj">softfield</span></span><span class="c">3</span></div></li>
+    </ol>
+    <span class="note">Claude's held jobs (the direction on f302-01, the review of F300, the planner job on F279) wait here, not under "Jobs go before any ticket".</span>
+  </div>
+  <p class="label">Proposed · the menu's More, on a phone</p>
+  <div class="more-panel"><div class="more-head">More pages</div>
+    <a href="#" class="new"><b>Queue</b><span>every project's jobs and tickets, in the order the runner takes them</span></a>
+    <a href="#"><b>Projects</b><span>every project, and the order the runner works in</span></a>
+    <a href="#"><b>Tickets</b><span>this project's tickets, latest work first</span></a>
+    <a href="#"><b>Jobs</b><span>every job an agent ran, newest first</span></a>
+    <a href="#"><b>Runs</b><span>every runner command, newest first</span></a>
+    <a href="#"><b>Timeline</b><span>the jobs along the day</span></a>
+    <a href="#"><b>Agents</b><span>who did what, and how well</span></a>
+    <a href="#"><b>Bench</b><span>finished tickets replayed by chosen agents</span></a>
+  </div>
+  <span class="note">Queue comes first in More. On a wide screen it is the first page after Board's seam, before Projects; at 1150 px and up all eight sit in the row and More goes.</span>
+  <p class="legend"><span class="new">Dashed green</span> marks what changes. Not drawn: a fold you close stays closed and the page stops jumping (a bug fix, nothing new to see).</p>
+</div>
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach(function (button) {
+      button.addEventListener("click", function () {
+        document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+        document.querySelectorAll(".pair > [data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
