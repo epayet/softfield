@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from tests.factory_dashboard.conftest import LOCAL, OPUS, SONNET, SONNET_45, SONNET_46
+from tests.factory_dashboard.conftest import LOCAL, OPUS, SONNET, SONNET_45, SONNET_46, open_page
 
 CHARTS_JS = Path(__file__).parents[2] / "factory_dashboard" / "static" / "charts.js"
 STATIC = Path(__file__).parents[2] / "factory_dashboard" / "static"
@@ -884,18 +884,8 @@ def test_lead_panel_shows_with_non_opus_lead_ticket(lead_client):
 
 def test_lead_panel_390px_table_scrolls_without_page_overflow(page, lead_client):
     """The 390 px panel table scrolls; nothing overflows the page."""
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(LAN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=lead_client.get(url).text, content_type="text/html; charset=utf-8")
-
     page.set_viewport_size({"width": 390, "height": 800})
-    page.route(f"{LAN}/**", route)
-    page.goto(LAN + "/agents")
+    open_page(page, lead_client, "/agents", origin=LAN)
     table = page.locator("#lead table")
     table.wait_for(state="visible", timeout=5000)
     # Table is wider than the viewport (scrolling is needed)
@@ -971,18 +961,8 @@ def test_unlisted_role_column_appears_after_known_roles(lead_client):
 
 def test_lead_bars_scale_to_their_inline_width(page, lead_client):
     """The Sonnet and Opus fills show at their inline widths, the ratio is about 0.17."""
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(LAN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=lead_client.get(url).text, content_type="text/html; charset=utf-8")
-
     page.set_viewport_size(DISPLAY)
-    page.route(f"{LAN}/**", route)
-    page.goto(LAN + "/agents")
+    open_page(page, lead_client, "/agents", origin=LAN)
     sonnet_fill = page.locator(".bar.sonnet .fill")
     opus_fill = page.locator(".bar.opus .fill")
     sonnet_fill.wait_for(state="visible", timeout=5000)

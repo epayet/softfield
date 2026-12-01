@@ -555,17 +555,7 @@ def test_the_logo_follows_the_theme_tokens(page, client, scheme):
     tokens = _resolve_tokens(css, scheme)
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme=scheme)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     # The CSS now uses data-theme instead of prefers-color-scheme
     page.evaluate(f'document.documentElement.setAttribute("data-theme", "{scheme}")')
     svg = page.locator(".brand svg")
@@ -591,17 +581,7 @@ def test_the_logo_follows_the_theme_tokens(page, client, scheme):
 def test_the_logo_themes_differ(page, client):
     """f68: the dark and light themes render the logo with different colours."""
     page.set_viewport_size(DISPLAY)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-
+    open_page(page, client, "/")
     page.emulate_media(color_scheme="dark")
     page.goto(ORIGIN + "/")
     page.evaluate("localStorage.removeItem('theme')")
@@ -630,17 +610,7 @@ def test_the_logo_themes_differ(page, client):
 def test_the_brand_link_is_at_least_44px_tall_at_390px(page, client):
     """f68: the brand link has a target of at least 44 px tall at 390 px."""
     page.set_viewport_size({"width": 390, "height": 844})
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector(".brand", state="visible", timeout=REFRESH)
     page.evaluate("() => document.fonts.ready")
     brand = page.locator(".brand")
@@ -652,17 +622,7 @@ def test_phone_brand_logo_dot_sign_and_select_share_one_row(page, client):
     """f68: at 390 px the logo, the name, F17's dot and sign, and the project select
     still share one row, with no layout problems."""
     page.set_viewport_size({"width": 390, "height": 844})
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector(".brand", state="visible", timeout=REFRESH)
     page.evaluate("() => document.fonts.ready")
     assert layout_problems(page) == []
@@ -679,17 +639,7 @@ def test_desktop_brand_still_shows_host(client):
 def test_phone_brand_name_does_not_wrap(page, client):
     """f68: on a phone the brand name does not wrap to a second line."""
     page.set_viewport_size(PHONE)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector(".brand", state="visible", timeout=REFRESH)
     page.evaluate("() => document.fonts.ready")
     # a select is as wide as its longest name: the owner's list has longer ones than the fixture's
@@ -723,17 +673,7 @@ def test_phone_title_and_filter_share_one_line_at_390px(page, client):
     is not a grid on the phone (the CSS-regex lines that once checked this are gone).
     F194 D3: the picker is back in .bar-top, after F132 had moved it into the tabs."""
     page.set_viewport_size({"width": 390, "height": 844})
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector(".brand", state="visible", timeout=REFRESH)
     brand = page.locator(".brand")
     project = page.locator(".bar-top .filters select")
@@ -812,17 +752,7 @@ def test_phone_theme_switch_plate_is_40px_tall(page, client):
     does not add that class at mobile widths; the overrides must apply directly."""
     page.set_viewport_size(PHONE)
     page.emulate_media(color_scheme="dark", reduced_motion="reduce")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector(".theme-switch", state="visible", timeout=REFRESH)
     page.evaluate("() => document.fonts.ready")
     plate = page.locator(".theme-switch .plate")
@@ -1947,17 +1877,7 @@ def test_notification_bar_shows_when_permission_is_default(page, client):
     """With permission 'default' and nothing stored, the bar shows."""
     page.add_init_script(FAKE_NOTIFICATION)
     page.set_viewport_size(DISPLAY)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     bar = page.locator("#notify-bar")
     bar.wait_for(state="visible", timeout=REFRESH)
     assert page.evaluate("localStorage.getItem('notify:asked')") is None
@@ -1967,17 +1887,7 @@ def test_notification_bar_no_thanks_hides_it_and_stays_hidden(page, client):
     """No thanks hides the bar and it stays hidden after a reload."""
     page.add_init_script(FAKE_NOTIFICATION)
     page.set_viewport_size(DISPLAY)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     bar = page.locator("#notify-bar")
     bar.wait_for(state="visible", timeout=REFRESH)
     page.locator('[data-action="no"]').click()
@@ -1992,17 +1902,7 @@ def test_notification_bar_yes_calls_request_permission_once(page, client):
     """Yes calls requestPermission once."""
     page.add_init_script(FAKE_NOTIFICATION)
     page.set_viewport_size(DISPLAY)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     bar = page.locator("#notify-bar")
     bar.wait_for(state="visible", timeout=REFRESH)
     page.locator('[data-action="yes"]').click()
@@ -2014,28 +1914,13 @@ def test_notification_bar_yes_calls_request_permission_once(page, client):
 LAN = "http://192.168.1.20:8765"  # how the owner opens the dashboard: plain http, not trusted
 
 
-def _open_at(page, client, origin: str) -> None:
-    """The overview at ``origin``, answered by the test client."""
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(origin)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.set_viewport_size(DISPLAY)
-    page.route(f"{origin}/**", route)
-    page.goto(origin + "/")
-
-
 def test_notification_bar_shows_steps_on_insecure_origin(page, client):
     """On the LAN address, with Chrome's own Notification (no stand-in: there it answers
     "denied", not "default"), the bar gives the steps with the page's address, and Got it
     hides them for good without answering the question (f12 review, F1 to F3)."""
     page.clock.install()
-    _open_at(page, client, LAN)
+    page.set_viewport_size(DISPLAY)
+    open_page(page, client, "/", origin=LAN)
     assert page.evaluate("[window.isSecureContext, Notification.permission]") == [False, "denied"]
     bar = page.locator("#notify-bar")
     bar.wait_for(state="visible", timeout=REFRESH)
@@ -2071,7 +1956,8 @@ def test_notification_bar_copy_buttons_are_buttons_and_say_copied(page, client):
     """On the LAN address the Copy controls are real buttons that say "Copied"
     after tapping (F6)."""
     page.add_init_script(FAKE_CLIPBOARD)
-    _open_at(page, client, LAN)
+    page.set_viewport_size(DISPLAY)
+    open_page(page, client, "/", origin=LAN)
     bar = page.locator("#notify-bar")
     bar.wait_for(state="visible", timeout=REFRESH)
     buttons = bar.locator("button.copy-link")
@@ -2102,7 +1988,8 @@ def test_notification_bar_asks_after_got_it_once_the_address_is_trusted(page, cl
     """Got it on the steps doesn't answer the question: on a secure address it is still asked."""
     page.add_init_script(FAKE_NOTIFICATION)
     page.add_init_script("localStorage.setItem('notify:steps', '1')")
-    _open_at(page, client, ORIGIN)
+    page.set_viewport_size(DISPLAY)
+    open_page(page, client, "/", origin=ORIGIN)
     bar = page.locator("#notify-bar")
     bar.wait_for(state="visible", timeout=REFRESH)
     assert bar.locator("button:visible").all_text_contents() == ["Yes", "No thanks"]
@@ -2116,7 +2003,8 @@ def test_notification_bar_asks_again_when_the_browser_prompt_was_closed(page, cl
             'FakeNotification.permission = "granted"; return "granted"', 'return "default"'
         )
     )
-    _open_at(page, client, ORIGIN)
+    page.set_viewport_size(DISPLAY)
+    open_page(page, client, "/", origin=ORIGIN)
     bar = page.locator("#notify-bar")
     bar.wait_for(state="visible", timeout=REFRESH)
     page.locator('[data-action="yes"]').click()
@@ -3554,27 +3442,13 @@ _SLOT_BOXES = f"""() => [...document.querySelectorAll({SLOTS!r})]
 _COUNT = "n => { document.getElementById('planning-tab').textContent = 'Planning · ' + n; }"
 
 
-def _open_page(page, client: TestClient, path: str, size: dict[str, int]) -> None:
-    """``path`` in Chromium at ``size``, every request answered by ``client``."""
-    page.set_viewport_size(size)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        if url.split("?", 1)[0].startswith("/static/"):
-            r.fulfill(path=str(STATIC / url.split("?", 1)[0].removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + path)
-    page.evaluate("() => document.fonts.ready")
-
-
 @pytest.mark.parametrize("width", [390, 360])
 def test_the_four_slots_fill_a_phone_s_row_and_cut_no_word(page, serve, width):
     """F194 D1: on a phone the four slots fill the row edge to edge, each at least 44 px tall,
     with "Planning · 99" and "Timeline" in the fourth slot: no word cut, no sideways scroll."""
-    _open_page(page, serve(), "/timeline", {"width": width, "height": 800})
+    page.set_viewport_size({"width": width, "height": 800})
+    open_page(page, serve(), "/timeline")
+    page.evaluate("() => document.fonts.ready")
     page.evaluate(_COUNT, 99)
     slots = page.evaluate(_SLOT_BOXES)
     assert [s["text"] for s in slots] == ["Overview", "Planning · 99", "Board", "Timeline ▾"]
@@ -3611,7 +3485,9 @@ def test_each_slot_keeps_its_place_on_every_page_and_whatever_the_count(page, se
     client = serve()
     edges = {}
     for path in ["/", "/planning", "/board", "/timeline"]:
-        _open_page(page, client, path, size)
+        page.set_viewport_size(size)
+        open_page(page, client, path)
+        page.evaluate("() => document.fonts.ready")
         page.evaluate(_COUNT, 1)
         edges[path] = [round(s["left"]) for s in page.evaluate(_SLOT_BOXES)]
     assert len(edges["/"]) == count
@@ -3626,7 +3502,9 @@ def test_the_sub_menu_closes_on_a_tap_outside_or_escape_and_stays_open_through_a
     """F194 D2: the fourth slot opens the sub menu; it stays open through the live poll and
     closes on a tap outside it, or on Escape. Its pages are plain links."""
     page.clock.install()
-    _open_page(page, serve(), "/tickets", PHONE)
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/tickets")
+    page.evaluate("() => document.fonts.ready")
     more = page.locator("details.more")
     summary = more.locator("summary")
     assert summary.evaluate(_WORDS).split() == ["Tickets", "▾"]
@@ -3650,7 +3528,9 @@ def test_on_a_wide_screen_the_sub_menu_hangs_from_the_fourth_slot(page, serve):
     """F194 D2: on a wide screen the plate hangs under the fourth slot, its right edge on the
     slot's, and the slots keep their fixed widths (the mock-up's 120, 150, 92, 130 px, and
     F281's 14 px seam)."""
-    _open_page(page, serve(), "/", FOUR)
+    page.set_viewport_size(FOUR)
+    open_page(page, serve(), "/")
+    page.evaluate("() => document.fonts.ready")
     slots = page.evaluate(_SLOT_BOXES)
     assert [round(s["width"]) for s in slots] == [120, 150, 92, 14, 130]
     assert slots[-1]["text"] == "More ▾"
@@ -3672,7 +3552,9 @@ SEVEN = ["Projects", "Tickets", "Jobs", "Runs", "Timeline", "Agents", "Bench"]
 
 def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
     """F281 D1: at 1280 px the three, a striped seam, then the seven at fixed widths; no More."""
-    _open_page(page, serve(), "/", DISPLAY)
+    page.set_viewport_size(DISPLAY)
+    open_page(page, serve(), "/")
+    page.evaluate("() => document.fonts.ready")
     slots = page.evaluate(_SLOT_BOXES)
     assert [s["text"] for s in slots] == ["Overview", "Planning · 1", "Board", "", *SEVEN]
     assert [round(s["width"]) for s in slots] == [120, 150, 92, 14, 110, 100, 76, 76, 110, 96, 86]
@@ -3691,7 +3573,9 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
 def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, row, plate):
     """F281 D2: at 900 px the row ends Runs, More, and More's plate lists Timeline, Agents,
     Bench; at 645 px the row is the three and More, with all seven in the plate."""
-    _open_page(page, serve(), "/", {"width": width, "height": 800})
+    page.set_viewport_size({"width": width, "height": 800})
+    open_page(page, serve(), "/")
+    page.evaluate("() => document.fonts.ready")
     texts = [s["text"] for s in page.evaluate(_SLOT_BOXES)]
     assert texts == ["Overview", "Planning · 1", "Board", "", *row, "More ▾"]
     page.locator("details.more summary").click()
@@ -3706,7 +3590,9 @@ def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_wind
     "Planning · 99" (the widest count) in its slot."""
     client = serve()
     for width in (step - 1, step):
-        _open_page(page, client, "/", {"width": width, "height": 800})
+        page.set_viewport_size({"width": width, "height": 800})
+        open_page(page, client, "/")
+        page.evaluate("() => document.fonts.ready")
         page.evaluate(_COUNT, 99)
         past = page.evaluate(
             """w => [...document.querySelectorAll('header.bar *')]
@@ -3730,7 +3616,9 @@ def test_the_page_shown_lights_its_own_slot_and_more_names_it_only_when_it_holds
 ):
     """F281 D3 (F194 D4): the page shown is hazard yellow in the row when it's there; when it's
     in the sub menu More is yellow and reads its name, otherwise More reads "More", unlit."""
-    _open_page(page, serve(), path, {"width": width, "height": 800})
+    page.set_viewport_size({"width": width, "height": 800})
+    open_page(page, serve(), path)
+    page.evaluate("() => document.fonts.ready")
     hazard = page.evaluate(_HAZARD)
     slots = page.locator(SLOTS)
     yellow = [
