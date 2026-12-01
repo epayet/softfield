@@ -957,18 +957,14 @@ def meter(html: str, row: str) -> str:
     return match.group(1)
 
 
-def copilot_pace_client(db_path: Path, value: float | None, resets_in: timedelta):
-    """``allowance_at`` with one Copilot reading, for testing ``copilot_pace``."""
-    from fastapi.testclient import TestClient
-
-    from factory_dashboard.app import create_app, get_now
+def copilot_reading(db_path: Path, value: float | None, resets_in: timedelta) -> None:
+    """The fixture, and one Copilot month reading at ``NOW`` (none when ``value`` is None)."""
     from tests.factory_dashboard.conftest import write_fixture
 
     conn = metrics.open_db(db_path)
     try:
         write_fixture(conn)
         if value is not None:
-            resets_at = (NOW + resets_in).isoformat()
             metrics.add_usage_event(
                 conn,
                 "copilot-auto",
@@ -976,10 +972,31 @@ def copilot_pace_client(db_path: Path, value: float | None, resets_in: timedelta
                 "reading",
                 window="month",
                 value=value,
-                resets_at=resets_at,
+                resets_at=(NOW + resets_in).isoformat(),
             )
     finally:
         conn.close()
+
+
+def copilot_pace_at(db_path: Path, value: float | None, resets_in: timedelta):
+    """``copilot_pace`` at ``NOW`` with one Copilot reading."""
+    from factory_dashboard.overview import copilot_pace
+
+    copilot_reading(db_path, value, resets_in)
+    conn = metrics.open_db(db_path)
+    try:
+        return copilot_pace(conn, NOW)
+    finally:
+        conn.close()
+
+
+def copilot_pace_client(db_path: Path, value: float | None, resets_in: timedelta):
+    """``allowance_at`` with one Copilot reading, for testing ``copilot_pace``."""
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard.app import create_app, get_now
+
+    copilot_reading(db_path, value, resets_in)
     app = create_app(db_path, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW
     return TestClient(app, base_url="http://127.0.0.1:8765")
@@ -1508,200 +1525,56 @@ def test_a_lead_row_under_the_line_says_nothing(db_path):
 
 def test_copilot_pace_on_under_pace_line(db_path):
     """Copilot's month under the pace line: "on" with post equal to pace_line / capacity."""
-    from factory_dashboard.overview import copilot_pace
-    from tests.factory_dashboard.conftest import write_fixture
-
-    conn = metrics.open_db(db_path)
-    try:
-        write_fixture(conn)
-        metrics.add_usage_event(
-            conn,
-            "copilot-auto",
-            NOW.isoformat(),
-            "reading",
-            window="month",
-            value=0.30,
-            resets_at=(NOW + timedelta(days=20)).isoformat(),
-        )
-    finally:
-        conn.close()
-    conn2 = metrics.open_db(db_path)
-    try:
-        pace = copilot_pace(conn2, NOW)
-        assert pace is not None
-        assert pace.state == "on"
-        assert pace.until is None
-        assert pace.post == pytest.approx(0.48, abs=0.01)
-        assert pace.pace == "48%"
-    finally:
-        conn2.close()
+    pace = copilot_pace_at(db_path, 0.30, timedelta(days=20))
+    assert pace is not None and pace.state == "on" and pace.until is None
+    assert pace.post == pytest.approx(0.48, abs=0.01) and pace.pace == "48%"
 
 
 def test_copilot_pace_over_pace_line(db_path):
-    """Copilot's month over the pace line: "over" with until from lead_goes_at."""
-    from factory_dashboard.overview import copilot_pace
-    from tests.factory_dashboard.conftest import write_fixture
+    """Copilot's month over the pace line: "over", until the line reaches 98% (the line runs
+    1/7 of the month ahead), 10 days into it."""
+    from factory_dashboard.overview import _day_time
+    from runner import allowance
 
-    conn = metrics.open_db(db_path)
-    try:
-        write_fixture(conn)
-        metrics.add_usage_event(
-            conn,
-            "copilot-auto",
-            NOW.isoformat(),
-            "reading",
-            window="month",
-            value=0.98,
-            resets_at=(NOW + timedelta(days=20)).isoformat(),
-        )
-    finally:
-        conn.close()
-    conn2 = metrics.open_db(db_path)
-    try:
-        pace = copilot_pace(conn2, NOW)
-        assert pace is not None
-        assert pace.state == "over"
-        assert pace.post is not None
-        assert pace.pace != ""
-        assert pace.until is not None
-    finally:
-        conn2.close()
+    pace = copilot_pace_at(db_path, 0.98, timedelta(days=20))
+    assert pace is not None and pace.state == "over" and pace.pace == "48%"
+    start = NOW + timedelta(days=20) - allowance.MONTH
+    assert pace.until == _day_time(start + allowance.MONTH * (0.98 - allowance.MARGIN))
 
 
 def test_copilot_pace_last_in_sweep(db_path):
     """Copilot's month in its last 10%: "last" with no post and until the reset."""
-    from factory_dashboard.overview import copilot_pace
-    from tests.factory_dashboard.conftest import write_fixture
+    from factory_dashboard.overview import _day_time
 
-    conn = metrics.open_db(db_path)
-    try:
-        write_fixture(conn)
-        metrics.add_usage_event(
-            conn,
-            "copilot-auto",
-            NOW.isoformat(),
-            "reading",
-            window="month",
-            value=0.90,
-            resets_at=(NOW + timedelta(days=2, hours=12)).isoformat(),
-        )
-    finally:
-        conn.close()
-    pace = copilot_pace(metrics.open_db(db_path), NOW)
-    assert pace is not None
-    assert pace.state == "last"
-    assert pace.post is None
-    assert pace.until is not None
+    pace = copilot_pace_at(db_path, 0.90, timedelta(days=2, hours=12))
+    assert pace is not None and pace.state == "last" and pace.post is None
+    assert pace.until == _day_time(NOW + timedelta(days=2, hours=12))
 
 
-def test_copilot_pace_no_reading_returns_none(db_path):
-    """No Copilot reading: copilot_pace returns None."""
-    from factory_dashboard.overview import copilot_pace
-    from tests.factory_dashboard.conftest import write_fixture
-
-    conn = metrics.open_db(db_path)
-    try:
-        write_fixture(conn)
-    finally:
-        conn.close()
-    conn2 = metrics.open_db(db_path)
-    try:
-        pace = copilot_pace(conn2, NOW)
-        assert pace is None
-    finally:
-        conn2.close()
-
-
-def test_copilot_pace_stale_reading_returns_none(db_path):
-    """A reading whose reset has passed: copilot_pace returns None."""
-    from factory_dashboard.overview import copilot_pace
-    from tests.factory_dashboard.conftest import write_fixture
-
-    conn = metrics.open_db(db_path)
-    try:
-        write_fixture(conn)
-        metrics.add_usage_event(
-            conn,
-            "copilot-auto",
-            NOW.isoformat(),
-            "reading",
-            window="month",
-            value=0.50,
-            resets_at=(NOW + timedelta(days=-5)).isoformat(),
-        )
-    finally:
-        conn.close()
-    conn2 = metrics.open_db(db_path)
-    try:
-        pace = copilot_pace(conn2, NOW)
-        assert pace is None
-    finally:
-        conn2.close()
+@pytest.mark.parametrize(("value", "resets_in"), [(None, 20), (0.50, -5)], ids=["none", "stale"])
+def test_copilot_pace_with_no_fresh_reading_returns_none(db_path, value, resets_in):
+    """No Copilot reading, or one whose reset has passed: copilot_pace returns None."""
+    assert copilot_pace_at(db_path, value, timedelta(days=resets_in)) is None
 
 
 def test_copilot_pace_refusal_while_resting_returns_none(db_path):
-    """A Copilot refusal that puts the month in its rest: copilot_pace returns None."""
+    """A Copilot refusal an hour ago, its rest running to the reset: copilot_pace returns None."""
     from factory_dashboard.overview import copilot_pace
-    from tests.factory_dashboard.conftest import write_fixture
 
+    copilot_reading(db_path, 0.50, timedelta(days=20))
     conn = metrics.open_db(db_path)
     try:
-        write_fixture(conn)
         metrics.add_usage_event(
             conn,
             "copilot-auto",
-            NOW.isoformat(),
-            "reading",
-            window="month",
-            value=0.50,
-            resets_at=(NOW + timedelta(days=20)).isoformat(),
-        )
-        # A refusal after the reading; its cooldown extends past NOW
-        metrics.add_usage_event(
-            conn,
-            "copilot-auto",
-            (NOW + timedelta(hours=1)).isoformat(),
+            (NOW - timedelta(hours=1)).isoformat(),
             "refusal",
             window="month",
             resets_at=(NOW + timedelta(days=20)).isoformat(),
         )
+        assert copilot_pace(conn, NOW) is None
     finally:
         conn.close()
-    conn2 = metrics.open_db(db_path)
-    try:
-        pace = copilot_pace(conn2, NOW)
-        assert pace is None
-    finally:
-        conn2.close()
-
-
-def test_overview_context_carries_copilot_pace(db_path):
-    """The overview's context carries "copilot_pace" from copilot_pace(conn, now)."""
-    from factory_dashboard.overview import _live_context, copilot_pace
-    from tests.factory_dashboard.conftest import write_fixture
-
-    conn = metrics.open_db(db_path)
-    write_fixture(conn)
-    metrics.add_usage_event(
-        conn,
-        "copilot-auto",
-        NOW.isoformat(),
-        "reading",
-        window="month",
-        value=0.30,
-        resets_at=(NOW + timedelta(days=20)).isoformat(),
-    )
-    ctx = _live_context(conn, PROJECT, NOW)
-    conn.close()
-    assert "copilot_pace" in ctx
-    conn2 = metrics.open_db(db_path)
-    try:
-        expected = copilot_pace(conn2, NOW)
-        raw = ctx["copilot_pace"]
-        assert raw is not None
-        assert raw.state == expected.state  # type: ignore[attr-defined, union-attr]
-    finally:
-        conn2.close()
 
 
 def _copilot_row(html: str) -> str:

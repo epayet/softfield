@@ -1028,46 +1028,26 @@ def copilot_pace(conn: sqlite3.Connection, now: datetime) -> WeekPace | None:
     refusals = metrics.refusals(conn, "copilot-")
     windows = [waits._rested(w, refusals, now) for w in waits._windows_from(readings, now)]
     month = next((w for w in windows if w.name == "month"), None)
-    if month is None:
+    if month is None or allowance.resting(month, now):
         return None
-    if allowance.resting(month, now):
-        return None
+    capacity = month.capacity or 1.0
+    used = month.used / capacity
     if allowance.in_sweep(month, now):
         ends = month.resets_at
-        capacity = month.capacity or 1.0
-        used = month.used / capacity
-        return WeekPace(
-            "last",
-            None,
-            used,
-            "",
-            _day_time(ends) if ends else None,
-            full=used >= 1.0 - allowance.EPS,
-        )
-    ans = allowance.answer("copilot", [month], 0.0, now)
-    if not ans.ok:
-        goes = allowance.lead_goes_at(month, 0.0, now)
-        line = allowance.pace_line(month, now)
-        capacity = month.capacity or 1.0
-        return WeekPace(
-            "over",
-            min(line / capacity, 1.0) if line is not None else None,
-            month.used / capacity,
-            f"{line / capacity:.0%}" if line is not None else "",
-            _day_time(goes) if goes else None,
-        )
+        last = _day_time(ends) if ends else None
+        return WeekPace("last", None, used, "", last, full=used >= 1.0 - allowance.EPS)
     line = allowance.pace_line(month, now)
     if line is None:
-        return WeekPace("on", None, month.used / (month.capacity or 1.0), "", None)
-    capacity = month.capacity or 1.0
-    at_limit = month.used >= month.capacity - allowance.EPS if month.capacity else False
+        return None
+    # The question a pre-review asks (`router.stand_in(paced=True)`): the pace line, no reserve
+    held = not allowance.answer("copilot", [month], 0.0, now).ok
+    goes = allowance.lead_goes_at(month, 0.0, now) if held else None
     return WeekPace(
-        "on",
+        "over" if held else "on",
         min(line / capacity, 1.0),
-        month.used / capacity,
+        used,
         f"{line / capacity:.0%}",
-        None,
-        limit=at_limit,
+        _day_time(goes) if goes else None,
     )
 
 
