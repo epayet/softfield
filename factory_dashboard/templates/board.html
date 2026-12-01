@@ -16,7 +16,7 @@
   {%- elif d.look == "can" -%}
   developers: {{ d.now }} now{% if d.after %} · {{ d.after }} after it{% endif %} · then {% if d.then == "review" %}Claude's review{% else %}the lead's <code>{{ d.then }}</code>{% endif %}
   {%- elif d.look == "waits" and d.waits_direction -%}
-  developers tried {{ d.waits_direction | join(', ') }} · waits for the lead's direction
+  developers tried {{ d.waits_direction | join(', ') }} · waits for Sonnet's last try
   {%- elif d.look == "waits" -%}
   {{ d.waiting }} developer ticket{{ "" if d.waiting == 1 else "s" }} wait{{ "s" if d.waiting == 1 else "" }} for {% for t in d.waits_for %}<code>{{ t }}</code>{{ ", " if not loop.last }}{% endfor %}
   {%- elif d.with_lead -%}

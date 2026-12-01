@@ -80,7 +80,7 @@ BELTS = {  # D11's ids, and the words on them
     "lead→checks": "lead's work: to checks",
     "developers→checks": "to checks",
     "checks→developers": "failed: retry",
-    "checks→lead": "failed twice: direction · 3×: escalation",
+    "checks→lead": "failed twice: Sonnet's last try · 3×: escalation",
     "checks→merged": "merged",
     "merged→ripe": "ripened",
     "ripe→stash": "your sign-off",

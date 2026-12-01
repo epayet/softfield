@@ -2551,7 +2551,7 @@ def test_an_escalated_dev_ticket_reads_tried_and_now_with_the_lead(db_path):
 @pytest.mark.parametrize("kind", ["direction", "last-attempt"])
 def test_a_direction_waits_for_the_leads_direction(db_path, kind):
     """A ready developer ticket with an open direction row counts as with the lead: its card
-    is not lit (dev-waits), reads "developers tried f72-01 · waits for the lead's direction",
+    is not lit (dev-waits), reads "developers tried f72-01 · waits for Sonnet's last try",
     and is left out of Board.developers (F233 D1). Since ADR 58 the row is its last attempt's;
     one queued before reads the same."""
     write(
@@ -2584,7 +2584,7 @@ def test_a_direction_waits_for_the_leads_direction(db_path, kind):
     html = _page(_client(db_path), "?view=developers")
     assert _slot(html, "/milestones/f72-a") == (
         ["dev-waits"],
-        "developers tried f72-01 · waits for the lead's direction",
+        "developers tried f72-01 · waits for Sonnet's last try",
     )
     # the ticket is left out of Board.developers
     found = read(db_path, developers=True)
