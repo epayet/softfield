@@ -1376,7 +1376,6 @@ def dry_run_factory(configs: Sequence[Config]) -> None:
     print_plan(factory_plan(configs, session.now()))
 
 
-WOULD_PARK = "would park or go to a stand-in"  # a queued job Claude's windows hold (bug-21)
 NEXT = "Next: "  # the plan's last fact: what goes next
 PLAN_EVERY = timedelta(minutes=1)  # a round that runs nothing stores the plan at most this often
 _HEADS = {dispatch.LANE: "Fast lane", dispatch.JOBS: "Jobs", dispatch.GO: "Can go"}
@@ -1462,6 +1461,8 @@ def _sentence(
     for p in projects:
         if (limit := _limit_words(p.windows, at)) is not None:
             return limit
+    if any(_past_the_mark(p.windows, at) is not None for p in projects):
+        return "Past Claude's 5-hour mark: developers first, the lead when nothing else can"
     for p in projects:
         over = waits._passed_over(p.windows, at) or allowance.lead_hold(
             CLAUDE, p.windows.claude, LEAD_COST, at, reserves=p.windows.reserves
@@ -1473,9 +1474,9 @@ def _sentence(
     return "Your board's order, the lead and developers alike"
 
 
-def _limit_words(windows: dispatch.Windows, at: datetime) -> str | None:
-    """ "Claude at its limit until <when>" while a job is parked for a limit or a window is full
-    or resting (`_held_at_the_limit`), else None."""
+def _limit_ends(windows: dispatch.Windows, at: datetime) -> list[datetime] | None:
+    """While a job is parked for a limit or a window is full or resting (`_held_at_the_limit`),
+    when each lets go (empty: none says); None when Claude is at no limit."""
     limited = windows.limited_until is not None and windows.limited_until > at
     if not limited and waits._held_at_the_limit(windows, at) is None:
         return None
@@ -1484,6 +1485,27 @@ def _limit_words(windows: dispatch.Windows, at: datetime) -> str | None:
         full = allowance.lead_hold(CLAUDE, [window], FULL, at, reserves=AT_THE_LIMIT) is not None
         if full and (end := allowance.lead_goes_at(window, FULL, at)) is not None:
             ends.append(end)
+    return ends
+
+
+def _past_the_mark(windows: dispatch.Windows, at: datetime) -> allowance.Window | None:
+    """The 5-hour window when it is past the owner's mark (its capacity less its reserve), not yet
+    resting or full: it orders the lead after the developers, and holds nothing."""
+    for window in windows.claude:
+        if window.name != "five_hour" or not window.capacity or allowance.resting(window, at):
+            continue
+        hold = allowance.lead_hold(CLAUDE, [window], LEAD_COST, at, reserves=windows.reserves)
+        if hold is not None and window.used < window.capacity:
+            return window
+    return None
+
+
+def _limit_words(windows: dispatch.Windows, at: datetime) -> str | None:
+    """ "Claude at its limit until <when>" while a job is parked for a limit or a window is full
+    or resting (`_held_at_the_limit`), else None."""
+    ends = _limit_ends(windows, at)
+    if ends is None:
+        return None
     if not ends:
         return "Claude at its limit: developers only"
     return f"Claude at its limit until {dispatch._when(max(ends), at)}: developers only"
@@ -1494,6 +1516,13 @@ def _claude_reading(projects: Sequence[_ProjectPlan], at: datetime) -> str | Non
     5-hour window; None with no reading."""
     windows = next((p.windows.claude for p in projects if p.windows.claude), ())
     by_name = {w.name: w for w in windows}
+    past = next((m for p in projects if (m := _past_the_mark(p.windows, at))), None)
+    if past is not None and past.capacity:  # the window that sets the order now
+        text = f"Claude's {allowance.LABELS[past.name]} {past.used / past.capacity:.0%} used"
+        text += f", past its {1 - past.reserve:.0%} mark"
+        if past.resets_at is not None:
+            text += f"; resets {dispatch._when(past.resets_at, at)}"
+        return text
     for name in ("seven_day", "five_hour"):
         window = by_name.get(name)
         if window is None or not window.capacity:
@@ -1534,8 +1563,9 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     waits for and why it is there, `choose_ticket`'s ticket as the runner would take it (ADR 44
     item 9), and each ticket's pre-flight problems (runner/instructions/task-writing.md). A due
     review not queued yet is listed as the run would queue it, and a support job an older
-    state.json parked as the row the run makes of it. A queued job only Claude's windows hold
-    would park or go to a stand-in as it starts, as the run picks it with none (bug-21)."""
+    state.json parked as the row the run makes of it. A queued job waits only at Claude's real
+    limit, "waits for Claude's reset, <when>" (ADR 50 items 3 and 4, F279 D10): the pace line
+    and the marks never hold it."""
     from runner.milestone import due_reviews  # runner.milestone imports this module
 
     tasks = cfg.repo / ".softfield" / "tasks"
@@ -1574,22 +1604,22 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     # ticket's line goes by what `choose_ticket` goes by, a parked row's limit included.
     listed = _pick_windows(state, claude, [], at)
     why = hold or dispatch.PAUSED
-    rows = dispatch.plan(queued, tickets, listed, at, paused=by_the_owner, first=lane, hold=why)
     held = dispatch.plan(queued, tickets, windows, at, paused=by_the_owner, first=lane, hold=why)
     free = dispatch.plan(
         queued, tickets, dispatch.Windows(), at, paused=by_the_owner, first=lane, hold=why
     )
     # The run picks a queued job with no windows; Claude's limit then parks it or hands it to a
     # stand-in as it starts (`claude_hold`): its line says so (bug-21)
-    out = dispatch._limited(listed, at) or waits._held_at_the_limit(listed, at)
+    ends = _limit_ends(listed, at)
+    reset = dispatch.RESET + (f", {dispatch._when(max(ends), at)}" if ends else "")
     lines = []
-    for row, ticket, picked in zip(rows, held, free, strict=True):
+    for ticket, picked in zip(held, free, strict=True):
         if ticket.pick.kind == dispatch.TICKET:
             lines.append(ticket)
-        elif picked.waits is None and (row.waits or out) is not None:
-            lines.append(dispatch.Line(row.pick, f"{WOULD_PARK} ({row.waits or out})"))
+        elif picked.waits is None and ends is not None:
+            lines.append(dispatch.Line(picked.pick, reset))  # only the real limit holds a job
         else:
-            lines.append(row)
+            lines.append(picked)
 
     chosen = choose_ticket(
         ready,

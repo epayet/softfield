@@ -8371,9 +8371,42 @@ def test_at_claudes_limit_the_plan_says_until_when_and_a_checkpoint_would_park_o
     until = dispatch._when(LINE_33, THURSDAY)
     assert plan.sentence == f"Claude at its limit until {until}: developers only"
     [checkpoint] = [line for line in plan.lines if line.kind == "checkpoint"]
-    assert checkpoint.waits is not None
-    assert checkpoint.waits.startswith("would park or go to a stand-in")
+    assert checkpoint.waits == f"waits for Claude's reset, {until}"
+    assert checkpoint.group == "waits"
     assert plan.picked is not None and plan.lines[plan.picked].subject == "f2-01-thing"
+
+
+def test_past_the_five_hour_mark_the_jobs_still_go_and_the_plan_names_that_window(repo, fake_clock):
+    """F279 D10, D11, ADR 50 items 3 and 4: only the real limit holds Claude's jobs; the
+    sentence and the first fact name the window that sets the order."""
+    _week_read(repo, 0.20, LINE_33, five_hour=0.79)
+    _lead_and_developer(repo)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "cards")
+    cfg = _config(repo)
+    _queue_job(cfg, "checkpoint", "f1", "after f1-01 merged")
+    _queue_job(cfg, "planner", "f1", "your message on F1")
+    plan = loop.factory_plan([cfg], THURSDAY)
+    jobs = [line for line in plan.lines if line.kind != "ticket"]
+    assert len(jobs) == 2
+    assert [(line.waits, line.group) for line in jobs] == [(None, "jobs")] * 2
+    assert plan.picked is not None and plan.lines[plan.picked] == jobs[0]
+    assert (
+        plan.sentence
+        == "Past Claude's 5-hour mark: developers first, the lead when nothing else can"
+    )
+    reading = r"Claude's 5-hour window 79% used, past its 75% mark; resets \w+ \d+ \w+ \d\d:\d\d"
+    assert re.fullmatch(reading, plan.facts[0])
+
+
+def test_under_the_five_hour_mark_the_week_over_its_pace_reads_as_before(repo, fake_clock):
+    _week_read(repo, 0.65, LINE_33, five_hour=0.40)
+    _lead_and_developer(repo)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "cards")
+    plan = loop.factory_plan([_config(repo)], THURSDAY)
+    assert plan.sentence == "Over pace: developers first, the lead when nothing else can"
+    assert plan.facts[0].startswith("Claude's week 65% used")
 
 
 def test_softfield_runs_dry_run_prints_one_list_for_every_project_and_writes_nothing(

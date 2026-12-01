@@ -137,6 +137,7 @@ class Line:
 # The factory's plan (F279 D2, D3): its groups, in the order they go
 LANE, JOBS, GO, WAITS = "lane", "jobs", "go", "waits"
 GROUPS = (LANE, JOBS, GO, WAITS)
+RESET = "waits for Claude's reset"  # a queued job held at Claude's real limit (F279 D10)
 GAP = "goes when nothing else can"  # a lead ticket over the pace line or a mark (ADR 50 item 2)
 
 
@@ -177,7 +178,7 @@ def group(line: Line, *, lane: Collection[str], chosen: bool = False) -> str:
     if subject in lane and (kind == TICKET or kind in LANE_KINDS):
         return LANE
     if kind != TICKET:
-        return JOBS
+        return WAITS if (line.waits or "").startswith(RESET) else JOBS
     if chosen or line.waits is None or line.waits.startswith(GAP):
         return GO
     return WAITS
