@@ -202,27 +202,23 @@ Also write {logs}/note.md, for the record, not the developer: 2-4 lines on how i
 it follow the ticket, run its checks, go round in circles? Describe; don't score.
 """
 
-DIRECTION = (
-    """\
-You are the lead. A developer (a local model) has failed task {id} twice; it gets one last
-attempt, which builds on its work on the branch. Give it direction (ADR 12 item 6; ADR 15
-item 7), as "Escalations" above says.
+# ADR 58 item 4, F294 D4: Copilot's direction, the last resort when Claude is out and nothing
+# else can start. Copilot is read-only: it answers in its reply, which the runner keeps.
+DIRECTION = """\
+You stand in for the lead. A developer (a local model) has failed task {id} twice; it gets one
+last attempt, which builds on its work on the branch. Give it direction.
 
 - Task: {task}
-- Its work: branch task/{id} (`git diff main...task/{id}`) and {logs}/last.diff
+- Its work, the branch against main: {logs}/last.diff
 - Gate output per attempt: {logs}/gates-*.txt
 - Its thinking per attempt: {thinking}
-- Longest run of edits without running a command: {streak}; attempts that timed out: {timeouts}
+- Attempts that timed out: {timeouts}
 
-Write {logs}/direction.md: 3-8 lines addressed to the developer, saying what went wrong and the
-facts it is missing. No code: no snippets, no diffs, no reference implementation (ADR 07).
+Answer in your reply: 3-8 lines addressed to the developer, saying what went wrong and the facts
+it is missing. No code: no snippets, no diffs, no reference implementation (ADR 07).
 If its work is unusable and the last attempt should start again from main, make the first line
-`reset: true` (the developer doesn't see that line).
+`reset: true` (the developer doesn't see that line). Write no file and change nothing.
 """
-    + PROCESS_NOTE
-    + """Write nothing else. Read-only git (diff, log, show) is fine.
-"""
-)
 
 ESCALATION = (
     """\

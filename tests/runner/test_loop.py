@@ -34,6 +34,7 @@ from runner import (
     planner_job,
     prompts,
     review_job,
+    router,
     session,
     waits,
 )
@@ -3348,6 +3349,8 @@ def test_a_last_attempt_while_claude_is_limited_waits_parked(
         return JobResult(ok=True, text="", duration_s=1.0, num_turns=3, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+    # F294 D4: the line would idle here, which the last resort's own tests cover
+    monkeypatch.setattr(loop, "_pre_review_round", lambda sessions, escalate=True: False)
     fake_model.extend([_stray, _stray])
     report = loop.run_session(
         replace(_config(repo), roles=LAST_TRY), once=False, dry_run=False, escalate=False
@@ -3392,6 +3395,205 @@ def test_a_last_attempt_only_local_takes_never_waits_for_claude(
     assert events == ["lead-ticket before", "local before", "lead-ticket after"]
     roles = [(j["role"], j["agent"]) for j in _rows(repo, "jobs") if j["ticket_id"] is not None]
     assert ("last-attempt", "local-m") in roles
+
+
+IDLE_ROLES = {**LAST_TRY, "checkpoint-stand-in": ("copilot-auto",)}  # ADR 58 item 4
+
+
+def _claude_out(repo: Path, monkeypatch) -> Config:
+    """Claude held all along, so a last attempt parks for it; Copilot stands in (F294 D4)."""
+    hold = lambda s, at: waits.Hold(at + timedelta(hours=5), "Claude is limited", False)  # noqa: E731
+    monkeypatch.setattr(developer_job, "claude_hold", hold)
+    # the run never sleeps until the reset: it ends there, so a test can't hang
+    monkeypatch.setattr(loop, "_wait_for_reset", lambda s, ready, rows: False)
+    agents = {**_config(repo).agents, COPILOT.id: COPILOT}
+    return replace(_config(repo), agents=agents, roles=IDLE_ROLES)
+
+
+def _standing(cfg: Config) -> SessionReport:
+    report = loop.run_session(cfg, once=False, dry_run=False, escalate=False)
+    assert report is not None
+    return report
+
+
+def _ticket_jobs(repo: Path) -> list[tuple[object, object, object]]:
+    tickets = {t["id"]: t["ticket"] for t in _rows(repo, "tickets")}
+    return [
+        (tickets.get(j["ticket_id"]), j["role"], j["agent"])
+        for j in _rows(repo, "jobs")
+        if j["ticket_id"] is not None
+    ]
+
+
+def test_with_nothing_else_to_start_copilot_directs_qwens_last_attempt(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """ADR 58 item 4, F294 D4: Claude is out and the line would idle, so the parked last attempt
+    runs: Copilot's direction (its reply, kept as the advice file), then Qwen with it."""
+    _add_task(repo, "m1-01-thing")
+    cfg = _claude_out(repo, monkeypatch)
+    advice = "Remove coucou/secret.py: it is protected.\nThen make thing() return 42."
+    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text=advice, duration_s=1.0))
+    pacing: list[bool] = []
+    real_stand_in = router.stand_in
+
+    def stand_in(*args: Any, paced: bool = False) -> router.Route | None:
+        pacing.append(paced)
+        return real_stand_in(*args, paced=paced)
+
+    monkeypatch.setattr(router, "stand_in", stand_in)
+    prompts_seen: list[str] = []
+
+    def last(repo_: Path, prompt: str) -> None:
+        prompts_seen.append(prompt)
+        _undo_and_implement(repo_, prompt)
+
+    fake_model.extend([_stray, _stray, last])
+    report = _standing(cfg)
+    assert [(t.id, t.result, t.attempts) for t in report.tasks] == [("m1-01-thing", "done", 3)]
+    [spec] = specs
+    assert spec.role == "direction" and spec.read_only and pacing == [True]
+    assert "m1-01-thing" in spec.prompt
+    [prompt] = prompts_seen
+    assert "The lead read your work and your thinking, and says:\n" + advice in prompt
+    logs = repo / str(_state_logs(repo, "m1-01-thing"))
+    assert (logs / "direction.md").read_text().strip() == advice
+    assert _ticket_jobs(repo) == [
+        ("m1-01-thing", "developer", "local-m"),
+        ("m1-01-thing", "developer", "local-m"),
+        ("m1-01-thing", "direction", "copilot-auto"),
+        ("m1-01-thing", "last-attempt", "local-m"),
+    ]
+    [row] = _queue(repo)
+    assert (row["kind"], row["done"] is not None) == ("last-attempt", True)
+
+
+def _state_logs(repo: Path, task_id: str) -> str:
+    """The logs folder of the ticket's run, as its jobs name it."""
+    tickets = {t["id"]: t["ticket"] for t in _rows(repo, "tickets")}
+    log = next(
+        str(j["log_path"]) for j in _rows(repo, "jobs") if tickets.get(j["ticket_id"]) == task_id
+    )
+    return str(Path(log).parent)
+
+
+def test_with_copilot_not_permitted_qwen_takes_the_last_attempt_alone(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """ADR 58 item 4: Copilot past its month's pace, so Qwen takes attempt 3 with the test
+    output alone, and no direction job runs."""
+    _add_task(repo, "m1-01-thing")
+    cfg = _claude_out(repo, monkeypatch)
+    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text="never", duration_s=1.0))
+    monkeypatch.setattr(router, "stand_in", lambda *a, **k: None)
+    prompts_seen: list[str] = []
+
+    def last(repo_: Path, prompt: str) -> None:
+        prompts_seen.append(prompt)
+        _undo_and_implement(repo_, prompt)
+
+    fake_model.extend([_stray, _stray, last])
+    report = _standing(cfg)
+    assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
+    assert specs == []
+    [prompt] = prompts_seen
+    assert "IMPORTANT: your previous attempt failed the `protected-paths` gate." in prompt
+    assert "The lead read your work" not in prompt
+    assert [role for _, role, _ in _ticket_jobs(repo)] == [
+        "developer",
+        "developer",
+        "last-attempt",
+    ]
+    assert all(row["done"] is not None for row in _queue(repo))
+
+
+def test_a_copilot_direction_saying_reset_starts_the_last_attempt_from_main(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _add_task(repo, "m1-01-thing")
+    cfg = _claude_out(repo, monkeypatch)
+    _fake_copilot(
+        monkeypatch, JobResult(ok=True, text="reset: true\nStart again: return 42.", duration_s=1.0)
+    )
+    prompts_seen: list[str] = []
+
+    def last(repo_: Path, prompt: str) -> None:
+        prompts_seen.append(prompt)
+        assert not (repo_ / "coucou" / "secret.py").exists()  # the branch is main again
+        _implement(repo_, prompt)
+
+    fake_model.extend([_stray, _stray, last])
+    report = _standing(cfg)
+    assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
+    [prompt] = prompts_seen
+    assert prompts.RESET["direction"] in prompt
+    assert "Start again: return 42." in prompt and "reset: true" not in prompt
+
+
+def test_the_older_last_attempt_goes_first_and_only_once_nothing_else_can_start(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """F294 D4: m1-01's parked row waits while m1-02's attempts can run; then the older goes."""
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-thing")
+    cfg = _claude_out(repo, monkeypatch)
+    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text="Remove the stray.", duration_s=1.0))
+
+    def other(repo_: Path, prompt: str) -> None:
+        (repo_ / "coucou" / "secret.py").unlink()
+        (repo_ / "coucou" / "thing.py").write_text("def thing() -> int:\n    return 43\n")
+
+    fake_model.extend([_stray, _stray, _stray, _stray, _undo_and_implement, other])
+    report = _standing(cfg)
+    assert [(t.id, t.result) for t in report.tasks] == [
+        ("m1-01-thing", "done"),
+        ("m1-02-thing", "done"),
+    ]
+    assert ["m1-01-thing" in spec.prompt for spec in specs] == [True, False]
+    assert [(ticket, role) for ticket, role, _ in _ticket_jobs(repo)] == [
+        ("m1-01-thing", "developer"),
+        ("m1-01-thing", "developer"),
+        ("m1-02-thing", "developer"),
+        ("m1-02-thing", "developer"),
+        ("m1-01-thing", "direction"),
+        ("m1-01-thing", "last-attempt"),
+        ("m1-02-thing", "direction"),
+        ("m1-02-thing", "last-attempt"),
+    ]
+
+
+def _parked_last_attempt(cfg: Config, subject: str, created: datetime) -> None:
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        project = metrics.upsert_project(conn, cfg.project_name, repo=str(cfg.repo))
+        row = metrics.queue_job(
+            conn, project, "last-attempt", subject, "failed", created.isoformat()
+        )
+        later = (session.now() + timedelta(hours=3)).isoformat()
+        conn.execute("UPDATE work_queue SET not_before = ? WHERE id = ?", (later, row))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_the_plan_names_the_older_last_resort_next_before_any_pre_review(
+    repo, fake_clock, monkeypatch
+):
+    """F294 D4: with nothing that can go, "Next:" names the older parked last attempt, not the
+    pre-review; with a ticket that can go, that ticket."""
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-thing")
+    cfg = replace(_config(repo), roles=IDLE_ROLES)
+    monkeypatch.setattr(loop, "pre_review_pick", lambda *a: "m1")
+    _parked_last_attempt(cfg, "m1-02-thing", session.now() - timedelta(hours=2))
+    _parked_last_attempt(cfg, "m1-01-thing", session.now() - timedelta(hours=1))
+    plan = loop.factory_plan([cfg], session.now())
+    assert plan.picked is None
+    assert plan.next_up == "m1-02-thing's last attempt: Copilot's direction, then the local model"
+    assert plan.facts[-1] == f"Next: {plan.next_up} ({cfg.project_name})"
+    _add_task(repo, "m1-03-thing")
+    goes = loop.factory_plan([cfg], session.now())
+    assert goes.next_up == "m1-03-thing"
 
 
 def _readings_at(repo: Path, week_used: float) -> None:

@@ -227,9 +227,12 @@ def paused_by_you_since(since: str) -> str:
     return f"{dispatch.PAUSED} since {datetime.fromisoformat(since).astimezone():%H:%M}"
 
 
-def run_queued(s: Session, row: dispatch.Queued, *, escalate: bool) -> None:
+def run_queued(
+    s: Session, row: dispatch.Queued, *, escalate: bool, last_resort: bool = False
+) -> None:
     """Run a queued support job (ADR 22). Its row is done when the job ends, unless it parked
-    again (its row then waits for the reset); one whose subject is gone is done at once."""
+    again (its row then waits for the reset); one whose subject is gone is done at once. A last
+    attempt run as the ``last_resort`` doesn't wait for Claude (ADR 58 item 4)."""
     needs = dict(s.state.queued.get(row_key(row), {}))
     before, s.running_row = s.running_row, row
     try:
@@ -249,7 +252,7 @@ def run_queued(s: Session, row: dispatch.Queued, *, escalate: bool) -> None:
             if path.is_file() and needs.get("logs"):
                 task = parse_task(path, s.cfg.default_max_diff)
                 with doing(s, task.id):
-                    rec = run_task(s, task, directing=needs)
+                    rec = run_task(s, task, directing=needs, last_resort=last_resort)
                 after_ticket(s, task, rec, escalate=escalate)
         elif row.kind == PLANNER:
             with doing(s, f"answering {row.reason}"):
@@ -870,10 +873,11 @@ def work_queue(
                 if wait and reviews and not once and _idle_holds(s):
                     continue
                 return False
-            # ADR 51: nothing else can start and Claude is out: Copilot reads a finished milestone.
+            # Nothing else can start and Claude is out: a parked last attempt goes (ADR 58 item
+            # 4), else Copilot reads a finished milestone (ADR 51).
             # `softfield run` asks it in the round's last pass (F315 D1), the standing
             # single-project `runner run` here, through the same step (D2).
-            if reviews and wait and not once and _pre_review_round([s]):
+            if reviews and wait and not once and _pre_review_round([s], escalate=escalate):
                 continue
             if wait and _wait_for_reset(s, ready, rows):
                 continue
@@ -1029,19 +1033,53 @@ def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
     return False, _pre_review_round(sessions)
 
 
-def _pre_review_round(sessions: Sequence[Session]) -> bool:
-    """Copilot's pre-review (ADR 51) once nothing else can start: the first project, in the
-    owner's order, whose `_pre_review_turn` runs one. A project held by the owner's pause, its
-    own pause or its archive, or still being set up, is skipped, as `factory_plan` skips it.
-    Whether one ran. The one place both `project_round` and `work_queue` ask it (F315 D2)."""
-    for s in sessions:
-        if s.state.owner_pause is not None or setting_up(s):
-            continue
-        if project_pause(s) is not None or project_archived(s):
-            continue
-        if _pre_review_turn(s):
-            return True
-    return False
+def _pre_review_round(sessions: Sequence[Session], *, escalate: bool = True) -> bool:
+    """Once nothing else can start: first the oldest last attempt parked for Claude, the first
+    project's in the owner's order that has one (`_last_resort_turn`, ADR 58 item 4: it unblocks
+    a ticket), else Copilot's pre-review (ADR 51), the first project's whose `_pre_review_turn`
+    runs one. A project held by the owner's pause, its own pause or its archive, or still being
+    set up, is skipped, as `factory_plan` skips it. Whether one ran. The one place both
+    `project_round` and `work_queue` ask it (F315 D2)."""
+    free = [
+        s
+        for s in sessions
+        if s.state.owner_pause is None
+        and not setting_up(s)
+        and project_pause(s) is None
+        and not project_archived(s)
+    ]
+    return any(_last_resort_turn(s, escalate=escalate) for s in free) or any(
+        _pre_review_turn(s) for s in free
+    )
+
+
+def last_resort_pick(
+    rows: Sequence[dispatch.Queued], ready: Collection[str], at: datetime
+) -> dispatch.Queued | None:
+    """The last attempt to run when nothing else can start (ADR 58 item 4, F294 D4), for the
+    runner and the plan alike: the oldest queued one parked for Claude whose ticket is ready."""
+    parked = [
+        row
+        for row in rows
+        if row.kind == LAST_ATTEMPT
+        and row.subject in ready
+        and row.not_before is not None
+        and datetime.fromisoformat(row.not_before) > at
+    ]
+    return min(parked, key=lambda row: row.created, default=None)
+
+
+def _last_resort_turn(s: Session, *, escalate: bool) -> bool:
+    """The parked last attempt `last_resort_pick` names, run without waiting for Claude:
+    Copilot's direction, then the local model. Whether one ran."""
+    ready = {p.stem for p in s.tasks_dir("ready").glob("*.md")}
+    rows = [r for r in open_rows(s) if s.state.queued.get(row_key(r), {}).get("logs")]
+    row = last_resort_pick(rows, ready, session.now())
+    if row is None:
+        return False
+    run_queued(s, row, escalate=escalate, last_resort=True)
+    s.picks += 1
+    return True
 
 
 def run_projects(
@@ -1352,6 +1390,7 @@ class _ProjectPlan:
     owner_pause: str | None  # the factory's pause, since when
     main_red: bool
     pre_review: Callable[[], str | None]  # the milestone Copilot would pre-review (ADR 51)
+    last_resort: str | None  # the next-up words for its last resort (ADR 58 item 4), if any
     minutes: tuple[float, ...]  # its last merged tickets' minutes (`ticket_minutes`)
 
 
@@ -1359,7 +1398,8 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
     """The whole factory's plan (F279 D1–D4), in `project_round`'s order: every project's fast
     lane, then the queued jobs project by project in the owner's order, then the tickets that can
     go, then those that wait. The line picked is the first that goes: a job with no wait, or a
-    project's `choose_ticket` ticket. With none, Copilot's pre-review if one is due (ADR 51).
+    project's `choose_ticket` ticket. With none, the oldest last attempt parked for Claude
+    (ADR 58 item 4), else Copilot's pre-review if one is due (ADR 51).
     Reads each project's .softfield/tasks/, state.json and the metrics database if there is one;
     writes nothing (f1-33)."""
     projects = [_project_plan(cfg, at) for cfg in configs]
@@ -1385,6 +1425,8 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
             _job_name(lines[picked].kind, lines[picked].subject),
             lines[picked].project,
         )
+    elif (p := next((p for p in projects if p.last_resort), None)) is not None:
+        next_up, next_project = str(p.last_resort), p.name  # before any pre-review (F294 D4)
     else:
         for p in projects:
             if (milestone := p.pre_review()) is not None:
@@ -1566,6 +1608,12 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
             conn.close()
         return pre_review_pick(cfg.repo, state, windows, at, passed)
 
+    last = None if by_the_owner else last_resort_pick(queued, {t.id for t in ready}, at)
+    last_resort = None
+    if last is not None:  # F294 D4: as `_last_resort_turn` runs it
+        how = ": Copilot's direction, then" if cfg.roles.get(STAND_IN) else " on"
+        last_resort = f"{last.subject}'s last attempt{how} the local model"
+
     by_id = {t.id: t for t in ready}
     by_ticket = {t.id: t for t in tickets}
     name = cfg.project_name
@@ -1606,6 +1654,7 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
         state.owner_pause,
         state.main_red is not None,
         pre_review_next,
+        last_resort,
         tuple(_stored_minutes(cfg)),
     )
 

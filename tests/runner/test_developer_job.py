@@ -66,6 +66,23 @@ def test_no_direction_is_asked_of_claude_and_none_repairs_a_ticket():
         assert '"ticket.md"' not in text, source
 
 
+def test_copilots_direction_is_asked_in_its_reply_and_writes_no_file():
+    """F294 D4: a read-only Copilot answers in its reply, 3–8 lines; the runner keeps it."""
+    text = prompts.DIRECTION
+    assert "in your reply" in text and "3-8 lines" in text
+    assert "Write no file" in text
+    assert "direction.md" not in text and "note.md" not in text
+    assert "reset: true" in text
+    filled = text.format(
+        id="m1-01-thing",
+        task=".softfield/tasks/ready/m1-01-thing.md",
+        logs=".softfield/runs/x/m1-01-thing",
+        thinking="none",
+        timeouts=0,
+    )
+    assert "m1-01-thing" in filled
+
+
 def test_a_last_attempt_waits_for_claude_only_when_a_claude_agent_takes_it(
     repo, monkeypatch, fake_clock
 ):

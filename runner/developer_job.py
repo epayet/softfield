@@ -134,14 +134,24 @@ def route_developer(
     *,
     failed: str | None,
     refused: Collection[str],
+    last_resort: bool = False,
 ) -> router.Route:
     """Who takes this attempt (ADR 15 items 6–7). Expected costs are left at 0, as for a lead
     ticket (``LEAD_COST``): no agent's share of a window per job is learned yet, so where it
     stands against its pace line decides. Lead work comes first (ADR 16 item 2), but for the
-    last attempt, which only Claude's real limit holds (ADR 58 item 3)."""
+    last attempt, which only Claude's real limit holds (ADR 58 item 3). As the ``last_resort``
+    (ADR 58 item 4), the local model takes it: Claude is out."""
     at = session.now()
     agents = candidates(s, role)
     ticket = router.Ticket(task.id, task.difficulty)
+    if last_resort:
+        local = [a for a in (*agents, *candidates(s, "developer")) if is_local(a)][:1]
+        if local:
+            return router.Route(
+                local[0],
+                f"{local[0].id} takes attempt {attempt} as the last resort:"
+                " Claude is out and nothing else can start",
+            )
     return router.route(
         role,
         ticket,
@@ -344,6 +354,70 @@ def _park_direction(
     _wait_for_direction(s, task, rec)
 
 
+DIRECTION_ROLE = "direction"  # Copilot's job: past Opus directions count with it (F294 D4)
+ADVICE_FILE = "direction.md"  # in the ticket's logs, as the lead's direction was
+
+
+def _copilot_direction(s: Session, task: Task, logs: Path, timeouts: Sequence[bool]) -> str | None:
+    """The last resort's direction (ADR 58 item 4, F294 D4): the first agent `[roles]
+    checkpoint-stand-in` lists that its month's pace permits, as for a pre-review, reads the
+    attempts read-only and answers in its reply, kept as the ticket's advice file. None when
+    none may start, or its job failed or said nothing."""
+    from runner.review_job import STAND_IN  # it imports this module
+
+    agents = [s.cfg.agents[agent_id] for agent_id in s.cfg.roles.get(STAND_IN, ())]
+    if not agents:
+        return None
+    at = session.now()
+    routed = router.stand_in(
+        agents, agent_windows(s, agents, at), at, (), "no other work can start", paced=True
+    )
+    if routed is None:
+        s.report.notes.append(f"No direction for {task.id}'s last attempt: no stand-in may run.")
+        return None
+    agent = routed.agent
+    (logs / "last.diff").write_text(s.git.diff(MAIN), encoding="utf-8")
+    thinking = sorted(_rel(s, p) for p in logs.glob("thinking-*.md"))
+    job = JobSpec(
+        DIRECTION_ROLE,
+        prompts.DIRECTION.format(
+            id=task.id,
+            task=_rel(s, task.path),
+            logs=_rel(s, logs),
+            thinking=", ".join(thinking) or "none",
+            timeouts=sum(timeouts),
+        ),
+        s.cfg.claude_timeout,
+        title=f"{task.id} direction",
+    )
+    number = next_number(s, task.id, DIRECTION_ROLE)
+    log = logs / f"direction-{number}-{agent.id}.log"
+    s.log(console.start(agent.id, f"{DIRECTION_ROLE} for {task.id}"))
+    job_id = record_start(
+        s,
+        task.id,
+        task.milestone,
+        DIRECTION_ROLE,
+        agent.id,
+        attempt=number,
+        log_path=_rel(s, log),
+        routing_reason=routed.reason,
+    )
+    result = with_progress(
+        partial(adapter_for(agent.harness).run, agent, job, s.repo, log, session.now()),
+        partial(_log_running, s, agent.id, DIRECTION_ROLE),
+    )
+    _record_readings(s, agent.id, result.readings)
+    _record_refusal(s, agent.id, result, "a direction")
+    advice = result.text.strip() if result.ok else ""
+    _finish_attempt(s, job_id, result, "passed" if advice else "failed")
+    if not advice:
+        s.report.notes.append(f"{agent.id}'s direction for {task.id} failed: {result.text[:300]}")
+        return None
+    (logs / ADVICE_FILE).write_text(advice + "\n", encoding="utf-8")
+    return advice
+
+
 def _finish_escalation(
     s: Session, task: Task, rec: TaskRecord, reason: str, logs: Path, detail: str = ""
 ) -> None:
@@ -415,6 +489,7 @@ def _develop(
     *,
     directed: bool,
     failed: str | None = None,
+    last_resort: bool = False,
 ) -> tuple[str, JobResult, int | None, int | None]:
     """One developer attempt, on the agent the router picks (``failed``: the agent of the
     attempt before, for a step up). A refusal doesn't count (ADR 14 item 10, ADR 15 item 12):
@@ -424,7 +499,9 @@ def _develop(
     context limit."""
     refused: set[str] = set()
     for n in itertools.count(1):
-        agent, reason = route_developer(s, task, role, attempt, failed=failed, refused=refused)
+        agent, reason = route_developer(
+            s, task, role, attempt, failed=failed, refused=refused, last_resort=last_resort
+        )
         local = is_local(agent)
         if local:
             try:
@@ -547,11 +624,19 @@ def _regate(
     return failed
 
 
-def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None) -> TaskRecord:
+def run_task(
+    s: Session,
+    task: Task,
+    directing: Mapping[str, Any] | None = None,
+    *,
+    last_resort: bool = False,
+) -> TaskRecord:
     """One ticket. Its result is "parked" when it waits for Claude (a limit, the 5-hour window, or
     its turn behind the support work a yes to the 5-hour question freed) or behind its queued
     last attempt. ``directing`` is that row's needs: the run that makes the last attempt, on
-    the agent `[roles] last-attempt` lists first that may start (ADR 58)."""
+    the agent `[roles] last-attempt` lists first that may start (ADR 58). As the
+    ``last_resort`` (ADR 58 item 4), it doesn't wait for Claude: Copilot's direction, if it
+    may give one, then the local model."""
     from runner.lead_job import run_lead_task  # runner.lead_job imports this module
 
     kept = s.waiting.pop(task.id, None) if directing is not None else None
@@ -617,13 +702,19 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
         rec.gate_failures.append(last.name)
     earlier = s.git.changed_files(MAIN) if resumed and s.git.current_branch() == branch else []
     last_try = False  # the queued last attempt, in the direction's place (ADR 58)
+    direction = ""  # Copilot's, at the last resort (F294 D4)
     pending = str(directing.get("reset") or "") if directing is not None else ""
     failed_agent: str | None = None  # who failed the attempt before, for a step up
     for attempt in range(rec.attempts + 1, s.cfg.max_attempts + 1):
         rec.attempts = attempt
         reset, pending = pending, ""
         if attempt == s.cfg.max_attempts and directing is not None:
-            if (parked := _last_attempt_hold(s)) is not None:
+            if last_resort:
+                advice = _copilot_direction(s, task, logs, timeouts) or ""
+                direction, starts_over = split_reset(advice)
+                if starts_over and not reset:
+                    reset = "direction"
+            elif (parked := _last_attempt_hold(s)) is not None:
                 _park_direction(s, task, rec, parked, logs, timeouts, last, reset)
                 return rec
             if (row := find_row(s, LAST_ATTEMPT, task.id)) is not None:
@@ -649,6 +740,7 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
             task,
             last,
             timed_out=timed_out,
+            direction=direction if last_try else "",
             reset=reset,
             earlier=earlier,
             kept=s.git.changed_files(MAIN) if timed_out and not reset else (),
@@ -663,8 +755,9 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
             prompt,
             logs,
             branch,
-            directed=False,
+            directed=bool(direction) and last_try,
             failed=failed_agent,
+            last_resort=last_resort and last_try,
         )
         timeouts.append(run.timed_out)
 
