@@ -1,4 +1,4 @@
-# Milestone F331: A Claude job that resumes after a limit should be told to…
+# Milestone F331: Resumed Claude jobs write their files where their first prompt said
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
