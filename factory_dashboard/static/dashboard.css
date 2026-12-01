@@ -204,11 +204,11 @@ details.more > summary .slot-more { display: none; }
 nav.tabs.slots > .seam, nav.tabs.slots > a.also { display: none; }
 nav.tabs.slots > .seam { width: 14px; border: solid var(--rule); border-width: 0 1px 1px 0; background: var(--stripe); opacity: .7; }
 nav.tabs.slots > a.also { font-size: 12.5px; }
-a.also[data-i="1"] { width: 110px; } a.also[data-i="2"] { width: 100px; } a.also[data-i="3"] { width: 76px; }
-a.also[data-i="4"] { width: 76px; } a.also[data-i="5"] { width: 110px; } a.also[data-i="6"] { width: 96px; }
-a.also[data-i="7"] { width: 86px; }
+a.also[data-i="1"] { width: 86px; } a.also[data-i="2"] { width: 110px; } a.also[data-i="3"] { width: 100px; }
+a.also[data-i="4"] { width: 76px; } a.also[data-i="5"] { width: 76px; } a.also[data-i="6"] { width: 110px; }
+a.also[data-i="7"] { width: 96px; } a.also[data-i="8"] { width: 86px; }
 /* each step (card D2, D4: 362 + 14 + the pages shown + 130 + 32 px) puts one more page in the row,
-   takes it out of the sub menu, and, when it is the page shown, More stops naming and lighting it */
+    takes it out of the sub menu, and, when it is the page shown, More stops naming and lighting it */
 @media (min-width: 640px) { nav.tabs.slots > .seam { display: block; } }
 @media (min-width: 650px) {
   nav.tabs.slots > a.also[data-i="1"] { display: flex; }
@@ -217,37 +217,44 @@ a.also[data-i="7"] { width: 86px; }
   details.more > summary.here[data-i="1"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="1"]:hover, details.more[open] > summary.here[data-i="1"] { background: var(--plate); color: var(--ink); }
 }
-@media (min-width: 750px) {
+@media (min-width: 740px) {
   nav.tabs.slots > a.also[data-i="2"] { display: flex; }
   .more-panel a[data-i="2"], details.more > summary[data-i="2"] .slot-name { display: none; }
   details.more > summary[data-i="2"] .slot-more { display: inline; }
   details.more > summary.here[data-i="2"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="2"]:hover, details.more[open] > summary.here[data-i="2"] { background: var(--plate); color: var(--ink); }
 }
-@media (min-width: 830px) {
+@media (min-width: 840px) {
   nav.tabs.slots > a.also[data-i="3"] { display: flex; }
   .more-panel a[data-i="3"], details.more > summary[data-i="3"] .slot-name { display: none; }
   details.more > summary[data-i="3"] .slot-more { display: inline; }
   details.more > summary.here[data-i="3"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="3"]:hover, details.more[open] > summary.here[data-i="3"] { background: var(--plate); color: var(--ink); }
 }
-@media (min-width: 900px) {
+@media (min-width: 910px) {
   nav.tabs.slots > a.also[data-i="4"] { display: flex; }
   .more-panel a[data-i="4"], details.more > summary[data-i="4"] .slot-name { display: none; }
   details.more > summary[data-i="4"] .slot-more { display: inline; }
   details.more > summary.here[data-i="4"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="4"]:hover, details.more[open] > summary.here[data-i="4"] { background: var(--plate); color: var(--ink); }
 }
-@media (min-width: 1010px) {
+@media (min-width: 990px) {
   nav.tabs.slots > a.also[data-i="5"] { display: flex; }
   .more-panel a[data-i="5"], details.more > summary[data-i="5"] .slot-name { display: none; }
   details.more > summary[data-i="5"] .slot-more { display: inline; }
   details.more > summary.here[data-i="5"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="5"]:hover, details.more[open] > summary.here[data-i="5"] { background: var(--plate); color: var(--ink); }
 }
-/* all seven fit: More goes */
-@media (min-width: 1070px) {
-  nav.tabs.slots > a.also[data-i="6"], nav.tabs.slots > a.also[data-i="7"] { display: flex; }
+@media (min-width: 1100px) {
+  nav.tabs.slots > a.also[data-i="6"] { display: flex; }
+  .more-panel a[data-i="6"], details.more > summary[data-i="6"] .slot-name { display: none; }
+  details.more > summary[data-i="6"] .slot-more { display: inline; }
+  details.more > summary.here[data-i="6"] { background: none; color: var(--muted); }
+  details.more > summary.here[data-i="6"]:hover, details.more[open] > summary.here[data-i="6"] { background: var(--plate); color: var(--ink); }
+}
+/* all eight fit: More goes */
+@media (min-width: 1150px) {
+  nav.tabs.slots > a.also[data-i="7"], nav.tabs.slots > a.also[data-i="8"] { display: flex; }
   nav.tabs.slots > details.more { display: none; }
 }
 details.more > summary::-webkit-details-marker { display: none; }

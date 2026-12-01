@@ -55,9 +55,10 @@ def _third_party_problems(text: str) -> list[str]:
 
 
 TABS = [
-    "/",  # the three slots (F194 D1), then the sub menu, Projects first (D2)
+    "/",  # the three slots (F194 D1), then the sub menu, Queue first (D2)
     "/planning",
     "/board",
+    "/queue",
     "/projects",
     "/tickets",
     "/jobs",
@@ -123,6 +124,7 @@ def test_the_picker_sits_in_the_bar_s_top_row(client, path):
         ("/", "More", "/"),
         ("/planning", "More", "/planning"),
         ("/board", "More", "/board"),
+        ("/queue", "Queue", "/queue"),
         ("/milestones/f1", "More", "/board"),
         ("/projects", "Projects", "/projects"),
         ("/tickets", "Tickets", "/tickets"),
@@ -147,8 +149,8 @@ def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot,
     assert re.findall(lit_links, tabs[1]) == [lit]
 
 
-def test_the_sub_menu_lists_the_seven_pages_with_their_words(client):
-    """F194 D2: Projects, Tickets, Jobs, Runs, Timeline, Agents, Bench, in that order, each a
+def test_the_sub_menu_lists_the_eight_pages_with_their_words(client):
+    """F194 D2: Queue, Projects, Tickets, Jobs, Runs, Timeline, Agents, Bench, in that order, each a
     plain link keeping ?project= with the mock-up's few words."""
     html = client.get(f"/?project={OTHER}").text
     panel = re.search(r'<div class="more-panel">(.*?)</details>', html, re.S)
@@ -157,6 +159,7 @@ def test_the_sub_menu_lists_the_seven_pages_with_their_words(client):
         r'<a data-i="\d" href="([^"]*)"><b>([^<]*)</b><span>([^<]*)</span></a>', panel[1]
     )
     assert [(href, name) for href, name, _ in links] == [
+        ("/queue?project=other", "Queue"),
         ("/projects?project=other", "Projects"),
         ("/tickets?project=other", "Tickets"),
         ("/jobs?project=other", "Jobs"),
@@ -165,14 +168,18 @@ def test_the_sub_menu_lists_the_seven_pages_with_their_words(client):
         ("/agents?project=other", "Agents"),
         ("/bench?project=other", "Bench"),
     ]
-    assert links[0][2] == "every project, and the order the runner works in"
-    assert links[4][2] == "the jobs along the day"
-    assert links[6][2] == "finished tickets replayed by chosen agents"
+    assert (
+        unescape(links[0][2])
+        == "every project's jobs and tickets, in the order the runner takes them"
+    )
+    assert links[1][2] == "every project, and the order the runner works in"
+    assert links[5][2] == "the jobs along the day"
+    assert links[7][2] == "finished tickets replayed by chosen agents"
     assert "Scroll the active tab" not in html  # the f3-30 script that moved the strip went (D1)
 
 
-def test_the_row_draws_the_seven_from_the_sub_menu_s_list_with_their_words(client):
-    """F281 D3: after Board a seam, then the seven as row links in the sub menu's order, each
+def test_the_row_draws_the_eight_from_the_sub_menu_s_list_with_their_words(client):
+    """F281 D3: after Board a seam, then the eight as row links in the sub menu's order, each
     keeping ?project=, its few words as its title and its index; only the page shown is current."""
     html = client.get(f"/jobs?project={OTHER}").text
     tabs = re.search(r'<nav class="tabs slots"[^>]*>(.*?)<details', html, re.S)
@@ -181,6 +188,7 @@ def test_the_row_draws_the_seven_from_the_sub_menu_s_list_with_their_words(clien
     assert re.search(seam, tabs[1])
     row = re.findall(r'<a class="also" href="([^"]*)"([^>]*)>([^<]*)</a>', tabs[1])
     assert [(href, name) for href, _, name in row] == [
+        ("/queue?project=other", "Queue"),
         ("/projects?project=other", "Projects"),
         ("/tickets?project=other", "Tickets"),
         ("/jobs?project=other", "Jobs"),
@@ -189,11 +197,14 @@ def test_the_row_draws_the_seven_from_the_sub_menu_s_list_with_their_words(clien
         ("/agents?project=other", "Agents"),
         ("/bench?project=other", "Bench"),
     ]
-    titles = [re.findall(r'title="([^"]*)"', attrs) for _, attrs, _ in row]
-    assert titles[0] == ["every project, and the order the runner works in"]
-    assert titles[2] == ["every job an agent ran, newest first"]
-    assert titles[6] == ["finished tickets replayed by chosen agents"]
-    assert [re.findall(r'data-i="(\d)"', attrs) for _, attrs, _ in row] == [[i] for i in "1234567"]
+    titles = [
+        unescape(t[0]) for t in [re.findall(r'title="([^"]*)"', attrs) for _, attrs, _ in row]
+    ]
+    assert titles[0] == "every project's jobs and tickets, in the order the runner takes them"
+    assert titles[1] == "every project, and the order the runner works in"
+    assert titles[3] == "every job an agent ran, newest first"
+    assert titles[7] == "finished tickets replayed by chosen agents"
+    assert [re.findall(r'data-i="(\d)"', attrs) for _, attrs, _ in row] == [[i] for i in "12345678"]
     assert [name for _, attrs, name in row if 'aria-current="page"' in attrs] == ["Jobs"]
 
 
@@ -842,6 +853,7 @@ def test_desktop_bar_unchanged_at_1440(client):
     assert re.search(r'<a class="brand".*?<small>', html, re.S), "host address hidden on desktop"
     assert re.search(r'<nav class="tabs slots"[^>]*>.*?href="/\?', html, re.S)
     assert re.search(r'href="/board\?', html)
+    assert re.search(r'href="/queue\?', html)
     assert re.search(r'href="/tickets\?', html)
     assert re.search(r'href="/jobs\?', html)
     assert re.search(r'href="/runs\?', html)
@@ -3445,19 +3457,19 @@ _COUNT = "n => { document.getElementById('planning-tab').textContent = 'Planning
 @pytest.mark.parametrize("width", [390, 360])
 def test_the_four_slots_fill_a_phone_s_row_and_cut_no_word(page, serve, width):
     """F194 D1: on a phone the four slots fill the row edge to edge, each at least 44 px tall,
-    with "Planning · 99" and "Timeline" in the fourth slot: no word cut, no sideways scroll."""
+    with "Planning · 99" and "Queue" in the fourth slot: no word cut, no sideways scroll."""
     page.set_viewport_size({"width": width, "height": 800})
-    open_page(page, serve(), "/timeline")
+    open_page(page, serve(), "/queue")
     page.evaluate("() => document.fonts.ready")
     page.evaluate(_COUNT, 99)
     slots = page.evaluate(_SLOT_BOXES)
-    assert [s["text"] for s in slots] == ["Overview", "Planning · 99", "Board", "Timeline ▾"]
+    assert [s["text"] for s in slots] == ["Overview", "Planning · 99", "Board", "Queue ▾"]
     assert slots[0]["left"] == pytest.approx(0, abs=1)
     assert slots[-1]["right"] == pytest.approx(width, abs=1)
     for before, after in itertools.pairwise(slots):
         assert after["left"] == pytest.approx(before["right"], abs=1), (before, after)
     assert [s for s in slots if s["height"] < 44 or s["cut"]] == []
-    # nothing in the bar reaches past the screen (Timeline's own table is wider than a phone)
+    # nothing in the bar reaches past the screen (Queue's own table is wider than a phone)
     past = page.evaluate(
         """w => [...document.querySelectorAll('header.bar *')]
             .filter((el) => el.getBoundingClientRect().right > w + 1).map((el) => el.outerHTML)""",
@@ -3475,7 +3487,7 @@ FOUR = {"width": 645, "height": 800}
 
 @pytest.mark.parametrize(
     ("size", "count"),
-    [(PHONE, 4), (FOUR, 5), ({"width": 900, "height": 800}, 9), (DISPLAY, 11)],
+    [(PHONE, 4), (FOUR, 5), ({"width": 900, "height": 800}, 8), (DISPLAY, 12)],
     ids=["phone", "four", "900", "wide"],
 )
 def test_each_slot_keeps_its_place_on_every_page_and_whatever_the_count(page, serve, size, count):
@@ -3547,17 +3559,30 @@ _PLATE_PAGES = """() => [...document.querySelectorAll('.more-panel a')]
 _HAZARD = """() => { const d = document.createElement('div'); d.style.background = 'var(--hazard)';
   document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; }"""
 _BG = "el => getComputedStyle(el).backgroundColor"
-SEVEN = ["Projects", "Tickets", "Jobs", "Runs", "Timeline", "Agents", "Bench"]
+SEVEN = ["Queue", "Projects", "Tickets", "Jobs", "Runs", "Timeline", "Agents", "Bench"]
 
 
 def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
-    """F281 D1: at 1280 px the three, a striped seam, then the seven at fixed widths; no More."""
+    """F281 D1: at 1280 px the three, a striped seam, then the eight at fixed widths; no More."""
     page.set_viewport_size(DISPLAY)
     open_page(page, serve(), "/")
     page.evaluate("() => document.fonts.ready")
     slots = page.evaluate(_SLOT_BOXES)
     assert [s["text"] for s in slots] == ["Overview", "Planning · 1", "Board", "", *SEVEN]
-    assert [round(s["width"]) for s in slots] == [120, 150, 92, 14, 110, 100, 76, 76, 110, 96, 86]
+    assert [round(s["width"]) for s in slots] == [
+        120,
+        150,
+        92,
+        14,
+        86,
+        110,
+        100,
+        76,
+        76,
+        110,
+        96,
+        86,
+    ]
     for before, after in itertools.pairwise(slots):
         assert after["left"] == pytest.approx(before["right"], abs=1), (before, after)
     assert "repeating-linear-gradient" in page.locator("nav.tabs.slots > .seam").evaluate(
@@ -3568,11 +3593,12 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
 
 @pytest.mark.parametrize(
     ("width", "row", "plate"),
-    [(645, [], SEVEN), (900, SEVEN[:4], SEVEN[4:])],
+    [(645, [], SEVEN), (900, SEVEN[:3], SEVEN[3:])],
 )
 def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, row, plate):
-    """F281 D2: at 900 px the row ends Runs, More, and More's plate lists Timeline, Agents,
-    Bench; at 645 px the row is the three and More, with all seven in the plate."""
+    """F281 D2: at 900 px the row ends Tickets, More, and More's plate lists Jobs, Runs,
+    Timeline, Agents, Bench; at 645 px the row is the three and More,
+    with all eight in the plate."""
     page.set_viewport_size({"width": width, "height": 800})
     open_page(page, serve(), "/")
     page.evaluate("() => document.fonts.ready")
@@ -3582,7 +3608,7 @@ def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, r
     assert page.evaluate(_PLATE_PAGES) == plate
 
 
-@pytest.mark.parametrize("step", [650, 750, 830, 900, 1010, 1070])
+@pytest.mark.parametrize("step", [650, 740, 840, 910, 990, 1100, 1150])
 def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_window(
     page, serve, step
 ):
@@ -3609,6 +3635,8 @@ def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_wind
         ("/timeline", 1280, "Timeline", None),
         ("/timeline", 900, "Timeline ▾", "Timeline ▾"),
         ("/projects", 900, "Projects", "More ▾"),
+        ("/queue", 700, "Queue", "More ▾"),
+        ("/queue", 1280, "Queue", None),
     ],
 )
 def test_the_page_shown_lights_its_own_slot_and_more_names_it_only_when_it_holds_it(

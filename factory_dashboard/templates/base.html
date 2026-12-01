@@ -203,7 +203,7 @@
        F281: from 640 px a seam, then as many of the seven as the window fits; dashboard.css's steps
        show the row's links up to an index (data-i) and the sub menu's past it, and choose the
        fourth slot's label: its page's name only while that page is in the sub menu #}
-    {% set more_pages = [("/projects", "Projects", "every project, and the order the runner works in"), ("/tickets", "Tickets", "this project's tickets, latest work first"), ("/jobs", "Jobs", "every job an agent ran, newest first"), ("/runs", "Runs", "every runner command, newest first"), ("/timeline", "Timeline", "the jobs along the day"), ("/agents", "Agents", "who did what, and how well"), ("/bench", "Bench", "finished tickets replayed by chosen agents")] %}
+    {% set more_pages = [("/queue", "Queue", "every project's jobs and tickets, in the order the runner takes them"), ("/projects", "Projects", "every project, and the order the runner works in"), ("/tickets", "Tickets", "this project's tickets, latest work first"), ("/jobs", "Jobs", "every job an agent ran, newest first"), ("/runs", "Runs", "every runner command, newest first"), ("/timeline", "Timeline", "the jobs along the day"), ("/agents", "Agents", "who did what, and how well"), ("/bench", "Bench", "finished tickets replayed by chosen agents")] %}
     {% set here = more_pages | selectattr(0, "equalto", active) | list | first %}
     <span class="seam" aria-hidden="true"></span>
     {%- for path, label, words in more_pages %}<a class="also" href="{{ path }}{{ q }}"{% if path == active %} aria-current="page"{% endif %} data-i="{{ loop.index }}" title="{{ words }}">{{ label }}</a>{% endfor %}
