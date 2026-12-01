@@ -23,3 +23,12 @@ Read the script at the end of `factory_dashboard/templates/queue.html`.
 - open a ticket row, let the page's 30 s refresh run: it is still open, and the page's scroll position hasn't moved
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: tests-fail-on-main)
+attempts: 3
+tokens: 2664990
+logs: .softfield/var/runs/20261201-174207/f279-14-folds-stay-as-you-left-them
+```
