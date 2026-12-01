@@ -23,3 +23,12 @@ Read Decision D1 in `.softfield/cards/f316-simpler-in-factory-dashboard-queries-
 - `away` runs one query on `jobs` and no separate query on `tickets`; nothing inside the merged rows reads `jobs` again
 - `away` is shorter than today (about 20 lines)
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 938
+gate_failures: []
+tokens: 990378
+```
