@@ -31,3 +31,10 @@ Read item 4 of ADR 58 in `.softfield/adr/58-sonnet-takes-what-qwen-would-fail.md
 - `prompts.DIRECTION` asks for the advice in the reply, 3–8 lines, and for no file
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
