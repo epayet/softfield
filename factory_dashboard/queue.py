@@ -20,7 +20,6 @@ NO_PLAN = "The runner hasn't worked out a plan yet: it does at its next pick."
 TICKET = "ticket"
 WAITING_ON = "waiting on "  # `loop._tickets`'s words for a ticket whose dependencies aren't done
 SHOWN = 8  # the rows that can go drawn open; the rest fold into one group
-BELT = 6  # crates on the belt
 # The owner's requests that change the order (D6), as the page names them
 ORDER_KINDS = {
     "approve_plan": "Approve plan",
@@ -96,7 +95,6 @@ class Queue:
     can_go: int
     waiting: int
     by_project: list[tuple[str, int]]
-    belt: list[Row]
 
     @property
     def go_shown(self) -> list[Row]:
@@ -161,7 +159,6 @@ def build(plan: dict[str, Any]) -> Queue:
         can_go=len([r for r in go + lane if r.is_ticket]),
         waiting=len([r for r in rows if r.group == "waits"]),
         by_project=list(per_project.items()),
-        belt=[r for r in rows if r.group != "waits"][:BELT],
     )
 
 

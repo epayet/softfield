@@ -1870,15 +1870,6 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .queue-page .q-projects { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
 .queue-page .way { border: 1px dashed var(--opus); padding: 6px 10px; font-size: 13px; margin: 0 0 12px; background: var(--bay); }
 .queue-page .way b { font: 600 11.5px var(--mono); color: var(--warn-ink); }
-.queue-page svg.conveyor { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 0 6px; }
-.queue-page .conveyor .belt-label { font: 9px var(--mono); fill: var(--muted); letter-spacing: 1.5px; }
-.queue-page .belt-key { font: 11px var(--mono); color: var(--muted); margin: 2px 0 12px; }
-.queue-page .conveyor .belt-bed { fill: var(--plate); stroke: var(--rule); }
-.queue-page .conveyor .belt-roll { stroke: var(--rule); }
-.queue-page .conveyor .crate { fill: var(--plate); stroke-width: 2; stroke: var(--ink-2); stroke-dasharray: 4 2; }
-.queue-page .conveyor .crate.developer { stroke: var(--dev); stroke-dasharray: none; }
-.queue-page .conveyor .crate.lead { stroke: var(--opus); stroke-dasharray: none; }
-.queue-page .conveyor .crate-n { font: 11px var(--mono); fill: var(--fg); text-anchor: middle; }
 .queue-page .bay-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px;
   font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; }
 .queue-page .bay-head::after { content: ""; flex: 1; height: 1px; background: var(--rule); }

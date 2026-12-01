@@ -159,21 +159,6 @@ def test_the_rows_are_numbered_in_the_plans_order_with_plate_who_card_and_why(
     assert "f132-05-floor" not in go
 
 
-def test_the_belts_key_is_text_under_the_picture_so_a_phone_never_clips_it(
-    db_path: Path, serve: Callable[..., TestClient]
-) -> None:
-    """Review: inside the 360-wide picture the key was cut at "the lea"."""
-    store(db_path)
-    html = serve().get("/queue").text
-    svg = re.search(r'<svg class="conveyor".*?</svg>', html, re.S)
-    assert svg and "orange: the lead" not in svg.group(0)
-    key = re.search(r'</svg>\s*<p class="belt-key" id="q-belt-key">(.*?)</p>', html, re.S)
-    assert key
-    assert text(key.group(1)) == (
-        "dashed: a job · blue: a developer · orange: the lead · tap a crate for its row"
-    )
-
-
 def test_a_ticket_row_opens_its_goal_waits_reason_and_preflight_with_its_projects_links(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
@@ -221,6 +206,19 @@ def test_waiting_tickets_fold_by_the_first_ticket_they_wait_for_with_counts(
     assert "f132-05-floor" in first and "f199-01-the-map" in first and "f9-01-held" not in first
     # closed by default
     assert "<details open" not in waits
+
+
+def test_the_waits_head_counts_jobs_and_tickets(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """D11: the Waits head counts jobs and tickets, not just tickets."""
+    store(db_path)
+    html = serve().get("/queue").text
+    bay_head = re.search(r'<div class="bay-head">Waits <small>(.*?)</small></div>', html, re.S)
+    assert bay_head
+    assert "jobs and tickets" in bay_head.group(1)
+    # N counts both jobs and tickets waiting
+    assert "3" in bay_head.group(1)
 
 
 def test_a_pending_approve_plan_shows_on_its_way_and_goes_once_done(
