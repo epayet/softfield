@@ -28,3 +28,10 @@ Read ADR 58 item 7 in `.softfield/adr/58-sonnet-takes-what-qwen-would-fail.md` a
 - `REPORT` carries the rows as text and asks the read to compare them with $1.59 per ticket
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
