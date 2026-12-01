@@ -27,3 +27,12 @@ f317-simpler-tests-factory-dashboard-test-app-P3051-1: Simple route functions re
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: escalated
+reason: pre-flight failed
+attempts: 0
+tokens: 0
+logs: .softfield/var/runs/20261201-133850/f317-03-fix-test-app-uses-open
+```
