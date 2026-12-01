@@ -25,3 +25,12 @@ Read D5 in `.softfield/cards/f294-this-was-a-suggestion-card-is.md`. Then read `
 - tests assert both texts, and no other label changes
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 679
+gate_failures: []
+tokens: 1010904
+```
