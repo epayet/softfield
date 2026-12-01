@@ -30,3 +30,12 @@ tests:
 - `_open_at` is gone from `test_app.py`
 - the listed `tests:` pass with the same number of tests as before
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 4595
+gate_failures: []
+tokens: 4472832
+```
