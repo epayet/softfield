@@ -1,24 +1,32 @@
 # ADR 39: Bound the run logs under `.softfield/var/runs/`
 
-- **Status:** Proposed
-- **Date:** 2026-10-30
+- **Status:** Accepted (by the owner, 2026-12-01)
+- **Date:** 2026-10-30, revised 2026-12-01 (F325)
 - **Deciders:** project owner (accepts), Claude (drafts)
-- **Evidence:** F175 (owner, 2026-10-26: the disk fills while the factory runs). `softfield look disk` on 2026-10-30: `.softfield/var/runs/` holds 773 MB in 3,096 files, every job's log since the first run, and it only grows (+0.7 MB between f175-01 and f175-03). It is the one place the factory fills that nothing bounds; `/tmp` is fixed by f175-02 and the empty git template in tests.
+- **Evidence:** F175 (owner, 2026-10-26: the disk fills while the factory runs) and F325 (owner, 2026-12-01: "var/runs take a lot of disk space and grows. does it need to"). `softfield look disk`: 773 MB in 3,096 files on 2026-10-30, about 800 MB on the disk on 2026-11-03, **1.7 GB in 5,171 files on 2026-12-01**. It doubled in a month: about 30 MB a day, 1 GB a month, and nothing bounds it. `/tmp` was fixed by F175.
 
 ## Context
-- The logs are the owner's record of what each job did; the dashboard's job pages read them, and the metrics database points at them. Deleting any changes what the owner can look back at, so f175-03 did not touch them.
-- At the current rate (a few hundred MB a month) it is not urgent, but it is unbounded.
+- Each run folder holds every job's full log: Claude's stream-JSON transcripts (`claude-*.log`), OpenCode's (`opencode-N.jsonl`), the gates' and checks' output, diffs, notes.
+- **Who reads them, and when:**
+  - while the job runs, and in the next few days: the escalation and direction jobs, the lead looking at a blocked ticket (ADR 29), the milestone's review;
+  - weeks later, rarely: the lead's own analyses (F93 read two weeks of OpenCode logs, F177 a month of planner logs);
+  - `runner backfill`, only for runs from before the metrics database recorded its own (F1 era): every newer run is left alone by it.
+  - The dashboard reads none of them: the job page shows the log's path only. What the owner sees (tokens, cost, outcome, gates) is in the metrics database, backed up daily.
+- So the factory needs the logs readable for a couple of weeks, and only kept after that.
 
-## Decisions (open, for the owner)
-1. **Keep every log for N days (suggested 90), then compress it** (`.log` → `.log.gz`, same name plus `.gz`; the job page reads either). Nothing is deleted.
-2. **Or delete after a longer time (suggested 365 days),** only logs of jobs whose ticket is merged and whose milestone is signed off.
-3. **Back up first, if anything is deleted:** the daily Dropbox backup holds the metrics database only (`runner/backup.py`), not these logs, so item 2 needs the backup to take them first. Item 1 deletes nothing and needs none.
+## Decisions
+1. **A run folder in which nothing changed for 14 days has its files compressed,** each file on its own (`claude-lead-ticket-….log` → `claude-lead-ticket-….log.gz`), so `zgrep -r` and `zcat` still read them. JSON and text logs shrink about ten times: the folder should fall from 1.7 GB to a few hundred MB and then grow a few MB a day. Nothing is deleted.
+2. **The runner does it when a session opens its run folder** (`runner/session.py`, beside the F175 housekeeping), never touching that folder, `state.json` or a file already compressed. A failure on one file is skipped and logged, never stops the session.
+3. **What reads old logs reads both forms:** `runner backfill` opens `.gz` like the plain file, and the job page shows the path that exists now.
+4. **Deleting old logs is turned down** for now: compressed, a year of logs is about 1 GB, and deleting would need the daily backup to take them first (it holds the metrics database only, `runner/backup.py`).
 
-**The lead's recommendation (F175's review, 2026-11-03):** item 1 alone, as one lead ticket, with item 2 turned down. Logs are text and compress well, the owner keeps every one, and it adds no backup work. `.softfield/var/runs/` took about 800 MB on the disk on 2026-11-03, growing by a few MB a day, so this is not urgent. (The 773 MB above is the files' length, read before `look disk` changed, so the two don't subtract exactly.)
+**Settled with the owner:** (waits for their answers on F325's thread).
 
 ## Alternatives turned down
-- **Leave it:** 773 MB is small on today's disk; the cost is a slow, silent growth.
-- **Delete on a size cap:** the oldest logs go first, whichever milestone is still open.
+- **Leave it:** 1 GB a month, silent.
+- **Delete after N days or on a size cap:** loses the lead's later analyses (F93, F177) and needs the backup first.
+- **One archive per run folder (`.tar.gz`):** fewer files, but `zgrep -r` can't read inside it and backfill would need tar.
+- **Compress at once, when the job ends:** the lead's Read tool can't open a `.gz`, so escalations, replans of blocked tickets and reviews would lose their logs.
 
 ## What doesn't change
-The metrics database, planning threads, requests and ratings; the runner's `/tmp` folders (ADR-less, f175-02).
+The metrics database, planning threads, requests and ratings; the runner's `/tmp` folders (F175); what the jobs write.
