@@ -30,3 +30,12 @@ The review page's whole-proposal note folds behind a "Note…" button, so Approv
 - The phone rules for the note box carry no `!important`.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 3028
+gate_failures: []
+tokens: 7306828
+```
