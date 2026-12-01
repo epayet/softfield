@@ -1,6 +1,6 @@
 # Milestone F282: The re-check row says Copilot already did the checkpoint while Claude was out
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-11-21.
 
 ## Notes
