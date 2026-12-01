@@ -32,3 +32,9 @@ attempts: 3
 tokens: 2664990
 logs: .softfield/var/runs/20261201-174207/f279-14-folds-stay-as-you-left-them
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
