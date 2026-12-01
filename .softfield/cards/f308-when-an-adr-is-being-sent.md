@@ -6,6 +6,9 @@
 ## Notes
 When an adr is being sent back I can't see what it's being sent back with or add notes
 
+### From F323: The text box before approve button is annoying (merged by the lead on 2026-12-01)
+The text box before approve button is annoying
+
 ## What happens today (from the code, 2026-11-26)
 - **The comments vanish from the review page.** `factory_dashboard/templates/proposal.html` draws Comment… and its box only while the proposal is open. Once Send back is pressed the state is "on its way", so after a reload every point shows bare and the dock says only "Asked: the runner will do it." Once the runner takes it, the dock says "Sent back" and nothing more. ADR 55 on F303 waited like this for 76 minutes (sent 25 Nov 23:03, taken 00:19).
 - **There's no note beside the comments.** Send back always sends `text: ""`. The runner already takes words there: `planner.sent_back` in `runner/planner.py` puts them under the comments in the lead's message. Only the page has no box for them.
