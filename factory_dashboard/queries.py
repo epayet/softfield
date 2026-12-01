@@ -1279,12 +1279,6 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
         " WHERE p.name = ?",
         (project,),
     ).fetchall()
-    blocked = conn.execute(
-        "SELECT COUNT(*) FROM tickets t JOIN projects p ON p.id = t.project_id"
-        " WHERE p.name = ? AND t.state = 'blocked'",
-        (project,),
-    ).fetchone()[0]
-
     blocked_ids_rows = conn.execute(
         "SELECT t.ticket FROM tickets t JOIN projects p ON p.id = t.project_id"
         " WHERE p.name = ? AND t.state = 'blocked' ORDER BY t.ticket",
@@ -1302,7 +1296,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
             for j in jobs
         ),
         escalations=sum(j["role"] == "escalation" and within(j["started"]) for j in jobs),
-        blocked=int(blocked),
+        blocked=len(blocked_ids),
         needs_you=sum(within(o["created"]) for o in owner),
         claude_usd=sum(dollars(j) for j in jobs if within(j["started"])),  # uncosted: its tokens
         blocked_ids=blocked_ids,
