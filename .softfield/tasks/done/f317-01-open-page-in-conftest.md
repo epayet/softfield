@@ -50,3 +50,9 @@ attempts: 3
 tokens: 2783188
 logs: .softfield/var/runs/20261201-042416/f317-01-open-page-in-conftest
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
