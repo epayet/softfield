@@ -41,3 +41,12 @@ The dashboard's browser tests open a page with one shared `open_page`, kept in t
 - no test file defines or imports `_open` from `test_planning.py`
 - the listed `tests:` pass with the same number of tests as before
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: task-tests)
+attempts: 3
+tokens: 2783188
+logs: .softfield/var/runs/20261201-042416/f317-01-open-page-in-conftest
+```
