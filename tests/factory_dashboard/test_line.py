@@ -1495,6 +1495,9 @@ def test_phone_belts_with_say_show_their_word_and_count(page, line_client):
         'svg#floor-phone [data-belt="seeds→planting"] text'
     ).text_content()
     assert " · " not in seeds_planting
+    # F294: the checks→lead belt's label must be the exact BELT_SAY text
+    checks_lead = next(b for b in doc["belts"] if b["id"] == "checks→lead")
+    assert checks_lead["label"] == "failed twice: Sonnet's last try · 3×: escalation"
 
 
 def test_a_phones_queue_holds_its_first_six_crates_in_run_order(page, line_client):
