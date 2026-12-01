@@ -25,3 +25,12 @@ Read `.softfield/cards/f279-i-would-like-to-be-able.md` (D14) and the menu pictu
 - every other page's link and place reads as before, one step later
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2293
+gate_failures: []
+tokens: 4585973
+```
