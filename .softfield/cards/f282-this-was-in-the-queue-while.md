@@ -1,6 +1,7 @@
 # Milestone F282: The re-check row says Copilot already did the checkpoint while Claude was out
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-01. Base: git tag `f282-this-was-in-the-queue-while-start`. Report: [`.softfield/reviews/f282-this-was-in-the-queue-while.md`](../reviews/f282-this-was-in-the-queue-while.md).
 > Planted by the owner on 2026-11-21.
 
 ## Notes

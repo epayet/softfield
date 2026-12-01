@@ -1,6 +1,6 @@
 # Review: F282, Copilot's checkpoint is final: no more "Claude re-checks … after a stand-in"
 
-- **Status:** ready for sign-off (review round 1, clean after the review's own fixes).
+- **Status:** done, signed off by the owner on 2026-12-01.
 
 ## Sign-off sheet
 
