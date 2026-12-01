@@ -979,12 +979,15 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   .proposal-page :is(#reject, #approve-first)[open] { flex: 1 1 100%; }
   .proposal-page #approve-first .words-wide { display: none; }
    .proposal-page #approve-first .words-phone { display: inline; }
-   .proposal-page #review-status[data-has-answer="false"] { display: none; }
-   /* the note box is visible in the action-buttons on mobile */
-   .proposal-page .action-buttons .comment-box.change { flex-basis: auto !important; flex: 0 0 auto !important; min-width: 0; width: fit-content !important; display: flex !important; overflow: visible; }
-   .proposal-page .action-buttons .comment-box.change > span { display: none; }
-   .proposal-page .action-buttons .comment-box.change textarea { font-size: 10px; min-height: 18px; width: auto !important; box-sizing: border-box; max-width: 100%; padding: 2px 4px; }
- }
+    .proposal-page #review-status[data-has-answer="false"] { display: none; }
+   /* the Note button and the opened note box on phone */
+   .proposal-page .action-buttons #note-btn { display: inline-flex; }
+   .proposal-page .action-buttons .comment-box.note-open {
+     flex-basis: 100%; display: flex;
+   }
+   .proposal-page .action-buttons .comment-box.note-open > span { display: block; }
+   .proposal-page .action-buttons .comment-box.note-open textarea { font-size: 16px; width: 100%; }
+  }
 
 /* "New version" (app.py's /version poller): a tag hung on the right of the hazard stripe, out of
    the flow, so nothing on the page moves (f38) */
@@ -1712,6 +1715,18 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
 .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
 .btn.go:disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
+/* The whole-proposal Note button (f308-06): folds the note box behind it */
+.note-btn {
+  font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase;
+  min-height: 44px; display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 12px; color: var(--muted); background: transparent; border: 0; cursor: pointer;
+}
+.note-btn .dot {
+  width: 8px; height: 8px; background: var(--hazard);
+  clip-path: polygon(0 0, 100% 0, 100% 100%); display: inline-block;
+}
+.note-open textarea { font-size: 16px; }
+.note-open > span { display: block; }
 .action-buttons { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 
 /* The Planning room (f81-04): the tiles, Plant, Coming, the desk, Set aside and Archived are

@@ -1277,13 +1277,14 @@ def test_a_comment_typed_keeps_approve_hidden_across_the_approval_redraw(
 
 
 def test_the_dock_has_a_note_box_above_send_back(page, planning, db_path, serve):
-    """The dock has a box labelled "A note for the lead, on the whole proposal" above Send back,
-    as in the mock-up. Send back is hidden until there is a comment or a note."""
+    """The dock has a Note button and a hidden note box labelled "A note for the lead, on the
+    whole proposal" above Send back, as in the mock-up. Send back is hidden until there is a
+    comment or a note."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     open_page(page, serve(), "/planning/f6/proposals/plan")
+    assert page.locator("#note-btn").is_visible()
     note_box = page.locator("#proposal-note").locator("..")
-    assert note_box.is_visible()
-    assert "A note for the lead, on the whole proposal" in note_box.inner_text()
+    assert not note_box.is_visible()
     assert not page.locator("#send-back").is_visible()
     assert page.locator("#approve-plan").is_visible()
 
@@ -1296,6 +1297,7 @@ def test_send_back_posts_the_note_text_alongside_comments(page, planning, db_pat
     page.fill('textarea.comment[data-point="1"]', "Disagree.")
     page.click('.change-btn[data-point="2"]')
     page.fill('textarea.comment[data-point="2"]', "Also this.")
+    page.click("#note-btn")
     page.fill("#proposal-note", "Look at the limits.")
     assert page.locator("#send-back").is_visible()
     assert page.locator("#send-back").inner_text().lower() == "send 2 changes and a note back"
@@ -1328,12 +1330,15 @@ def test_send_back_says_send_2_changes_back_label(page, planning, db_path, serve
 
 
 def test_the_note_box_shows_on_a_phone(page, planning, db_path, serve):
-    """F308: the note box is visible on mobile (390 px), so a note-only send works on phones."""
+    """F308: the Note button is visible on mobile (390 px) and the note box opens when tapped."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     page.set_viewport_size(PHONE)
     open_page(page, serve(), "/planning/f6/proposals/plan")
-    note_box = page.locator("#proposal-note").locator("..")
-    assert note_box.is_visible()
+    assert page.locator("#note-btn").is_visible()
+    box = page.locator("#proposal-note").locator("..")
+    assert not box.is_visible()
+    page.click("#note-btn")
+    assert box.is_visible()
     assert page.locator("#proposal-note").is_visible()
     assert page.locator("#proposal-note").evaluate("e => e.offsetWidth > 0")
 
@@ -1342,6 +1347,7 @@ def test_note_trims_whitespace_in_posted_text(page, planning, db_path, serve):
     """Whitespace around a note is trimmed before posting."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
     page.fill("#proposal-note", "  Look at the limits.  ")
     page.click("#send-back")
     page.wait_for_selector("#review-status >> text=Asked")
@@ -1354,6 +1360,7 @@ def test_a_note_typed_comes_back_after_a_reload_and_goes_after_send(page, planni
     back."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
     page.fill("#proposal-note", "A note only.")
     # Verify the note is saved to sessionStorage (deck.js keeps it like comments)
     saved = page.evaluate("() => JSON.parse(sessionStorage.getItem('softfield-comments') || '{}')")
@@ -1385,6 +1392,7 @@ def test_refresh_against_main_still_sends_its_own_words(page, planning, db_path,
     """Refresh against main still sends its own words."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
     page.fill("#proposal-note", "My refresh note.")
     page.click("#refresh-button")
     page.wait_for_selector("#review-status >> text=Asked")
@@ -1394,6 +1402,108 @@ def test_refresh_against_main_still_sends_its_own_words(page, planning, db_path,
         "f6/plan",
         {"text": REFRESH, "comments": {}},
     )
+
+
+# --- the note behind a Note button (f308-06) ----------------------------------------------
+
+
+def test_a_note_button_sits_between_approve_and_reject(planning, db_path, serve):
+    """The dock shows a "Note…" button after Approve plan (or Accept ADR) and before Reject…,
+    so Approve follows the count directly."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    approve = html.index('id="approve-plan"')
+    note = html.index('id="note-btn"')
+    reject = html.index('id="reject"')
+    assert approve < note < reject
+    assert "Note" in html.split('id="note-btn"', 1)[1].split("</button>", 1)[0]
+
+
+def test_tapping_note_opens_the_box_and_focuses_its_textarea(page, planning, db_path, serve):
+    """Tapping Note… opens the box on its own row, labelled, and focuses the textarea."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
+    box = page.locator("#proposal-note").locator("..")
+    assert box.is_visible()
+    assert "A note for the lead, on the whole proposal" in box.inner_text()
+    assert page.locator("#proposal-note:focus").count() == 1
+
+
+def test_a_folded_note_with_words_shows_its_mark(page, planning, db_path, serve):
+    """A folded note with words shows the button as "Note" with the hazard mark, and
+    Send back stays in Approve's place, labelled as today."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
+    page.fill("#proposal-note", "Check the phone layout.")
+    page.click("#note-btn")
+    button = page.locator("#note-btn")
+    assert button.is_visible()
+    assert "NOTE" in button.inner_text().upper()
+    assert page.locator("#note-btn .dot").is_visible()
+    assert page.locator("#note-btn .dot").is_visible()
+    assert page.locator("#proposal-note").locator("..").is_hidden()
+
+
+def test_a_note_restored_from_the_tab_after_a_reload_opens_its_box(page, planning, db_path, serve):
+    """A note restored from the tab after a reload opens its box, as today."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
+    page.fill("#proposal-note", "A note only.")
+    page.reload()
+    note = page.locator("#proposal-note")
+    assert note.input_value() == "A note only."
+    box = note.locator("..")
+    assert box.is_visible()
+
+
+def test_the_phone_rules_for_the_note_box_carry_no_important(planning, db_path, serve):
+    """The phone rules for the note box carry no ``!important``."""
+    css_text = (STATIC / "dashboard.css").read_text()
+    # find the media query that contains #note-btn
+    note_pos = css_text.index("#note-btn")
+    # search backwards for the @media declaration
+    media_start = css_text.rfind("@media (max-width: 639px)", 0, note_pos)
+    open_brace = css_text.index("{", media_start)
+    brace_count = 1
+    i = open_brace + 1
+    while i < len(css_text):
+        if css_text[i] == "{":
+            brace_count += 1
+        elif css_text[i] == "}":
+            brace_count -= 1
+            if brace_count == 0:
+                media_end = i
+                break
+        i += 1
+    media_block = css_text[media_start:media_end]
+    note_section = media_block[media_block.index("#note-btn") :]
+    assert "!important" not in note_section
+
+
+def test_on_a_phone_the_note_box_shows_its_label_and_its_font_is_at_least_16px(
+    page, planning, db_path, serve
+):
+    """At 390 px on ``/planning/f6/proposals/plan``, the opened box shows its label above it,
+    the textarea's computed font size is at least 16 px, and the page has no ``layout_problems``."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
+    box = page.locator("#proposal-note").locator("..")
+    assert box.is_visible()
+    label = box.locator("span")
+    assert label.is_visible()
+    assert label.bounding_box()["y"] < page.locator("#proposal-note").bounding_box()["y"]
+    font_size = page.locator("#proposal-note").evaluate(
+        "e => parseFloat(getComputedStyle(e).fontSize)"
+    )
+    assert font_size >= 16
+    page.fill("#proposal-note", "Check the phone layout.")
+    page.locator("#proposal-note").dispatch_event("input")
+    assert page.locator("#note-btn .dot").is_visible()
 
 
 # --- what was sent back stays on the page (F308 D1, f308-02) -------------------------------

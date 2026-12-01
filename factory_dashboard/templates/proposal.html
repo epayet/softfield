@@ -109,7 +109,8 @@
       {% endif %}
       <div class="action-buttons">
       <span id="review-count" class="aside">{{ key_points | length }} agreed · 0 to change</span>
-      <label class="comment-box change"><span>A note for the lead, on the whole proposal</span>
+      <label class="comment-box change note-open" hidden>
+        <span>A note for the lead, on the whole proposal</span>
         <textarea id="proposal-note" rows="2"></textarea>
       </label>
       <button type="button" id="send-back" class="btn go"
@@ -161,6 +162,7 @@
       </details>
       {% endif %}
       </div>
+      <button type="button" id="note-btn" class="note-btn">Note…</button>
       {% if not (kind == "merge" and proposal.applied) %}
       {# F31 D2: won't do, in two taps, saying what it takes with it #}
       <details id="reject">
@@ -246,6 +248,12 @@
     else if (hasNote) sendBack.textContent = 'Send a note back';
     else sendBack.textContent = 'Send back';
     count.textContent = (total - n) + ' agreed · ' + n + ' to change';
+    var btn = document.getElementById('note-btn');
+    if (btn) {
+      var noteText = document.getElementById('proposal-note').value.trim();
+      if (noteText.length > 0) btn.innerHTML = 'Note<span class="dot"></span>';
+      else btn.textContent = 'Note\u2026';
+    }
   }
 
   document.querySelectorAll('.change-btn').forEach(function (btn) {
@@ -260,6 +268,14 @@
       else box.querySelector('textarea').focus();
       update();
     });
+  });
+  // Note button: toggle the whole-proposal note box
+  document.getElementById('note-btn').addEventListener('click', function () {
+    var box = document.querySelector('.comment-box.note-open');
+    box.hidden = !box.hidden;
+    box.style.display = box.hidden ? '' : 'flex';
+    if (!box.hidden) box.querySelector('textarea').focus();
+    update();
   });
   document.querySelectorAll('textarea.comment').forEach(function (t) { t.addEventListener('input', update); });
   document.getElementById('proposal-note').addEventListener('input', update);
@@ -276,6 +292,12 @@
     if (note.value.trim()) {
       note.closest('.comment-box').hidden = false;
       note.closest('.comment-box').style.display = 'flex';
+    }
+    // F308: a note restored from the tab opens its box
+    if (note.value.trim()) {
+      var box = note.closest('.comment-box');
+      box.hidden = false;
+      box.style.display = 'flex';
     }
     update();
   });
