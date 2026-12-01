@@ -849,15 +849,10 @@ def work_queue(
                 if wait and reviews and not once and _idle_holds(s):
                     continue
                 return False
-            # ADR 51: nothing else can start and Claude is out: Copilot reads a finished milestone
-            if (
-                reviews
-                and not once
-                and take_tickets
-                and not lane_only
-                and not being_set_up
-                and _pre_review_turn(s)
-            ):
+            # ADR 51: nothing else can start and Claude is out: Copilot reads a finished milestone.
+            # `softfield run` asks it in the round's last pass (F315 D1), the standing
+            # single-project `runner run` here, through the same step (D2).
+            if reviews and wait and not once and _pre_review_round([s]):
                 continue
             if wait and _wait_for_reset(s, ready, rows):
                 continue
@@ -988,8 +983,9 @@ def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
     replies, directions, checkpoints, escalations: they never wait behind another project's
     ticket, and the lane is asked again before the next), then one ticket
     from the first project that has one it can run, a lead ticket that only fills the gap over
-    the pace last (F279 D5). While the owner pauses, no lane and no
-    ticket (ADR 35 item 5): the planning replies still go. Returns (restart, a job ran)."""
+    the pace last (F279 D5), and with none anywhere Copilot's pre-review (`_pre_review_round`,
+    F315 D1). While the owner pauses, no lane, no ticket and no pre-review (ADR 35 item 5): the
+    planning replies still go. Returns (restart, a job ran)."""
     held = any(s.state.owner_pause is not None for s in sessions)
     for s in [] if held else sessions:
         restart, ran = turn(s, lane_only=True, once=True)
@@ -1008,7 +1004,23 @@ def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
             restart, ran = turn(s, once=True, fill_gap=fill_gap)
             if restart or ran:
                 return restart, ran
-    return False, False
+    # F315 D1: with nothing else anywhere, Copilot's pre-review, as the queue page's "Next:" says
+    return False, _pre_review_round(sessions)
+
+
+def _pre_review_round(sessions: Sequence[Session]) -> bool:
+    """Copilot's pre-review (ADR 51) once nothing else can start: the first project, in the
+    owner's order, whose `_pre_review_turn` runs one. A project held by the owner's pause, its
+    own pause or its archive, or still being set up, is skipped, as `factory_plan` skips it.
+    Whether one ran. The one place both `project_round` and `work_queue` ask it (F315 D2)."""
+    for s in sessions:
+        if s.state.owner_pause is not None or setting_up(s):
+            continue
+        if project_pause(s) is not None or project_archived(s):
+            continue
+        if _pre_review_turn(s):
+            return True
+    return False
 
 
 def run_projects(

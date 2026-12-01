@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from email.message import Message
 from http.client import BadStatusLine, RemoteDisconnected
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -7223,9 +7224,12 @@ def test_a_ticket_comes_from_the_first_project_that_can_run_one():
     assert ("coucou", "ticket") not in calls
 
 
-def test_no_projects_lead_ticket_fills_the_gap_before_another_projects_developer_ticket():
+def test_no_projects_lead_ticket_fills_the_gap_before_another_projects_developer_ticket(
+    monkeypatch,
+):
     """F279 D5 (ADR 50 item 2): every project is asked for a ticket that fills no gap first;
     the gap-filling pass comes only when none ran."""
+    monkeypatch.setattr(loop, "_pre_review_round", lambda sessions: False)  # F315 D1: its own
     turn, _ = _turns({("coucou", "ticket"): True})
     assert loop.project_round(_projects("softfield", "coucou"), turn) == (False, True)
     assert turn.gaps == [("softfield", False), ("coucou", False)]
@@ -7252,6 +7256,63 @@ def test_a_runner_change_in_one_project_restarts_the_round():
     turn, calls = _turns({}, restart_on=("softfield", "queued"))
     assert loop.project_round(_projects("softfield", "coucou"), turn) == (True, False)
     assert calls == [("softfield", "queued")]
+
+
+def _real_turn(s: session.Session, **kw: Any) -> tuple[bool, bool]:
+    """`run_projects`' turn, without its sync and its review: (restart, a job ran)."""
+    before = s.picks
+    restart = loop.work_queue(s, reviews=True, wait=False, **kw)
+    return restart, s.picks > before
+
+
+def _pre_reviews(monkeypatch) -> list[str]:
+    """`pre_review_pick` names m1 and `pre_review` records the milestones it was run for."""
+    ran: list[str] = []
+
+    def pre_review(s: session.Session, key: str) -> bool:
+        ran.append(key)
+        return True
+
+    monkeypatch.setattr(review_job, "pre_review_pick", lambda *a: "m1")
+    monkeypatch.setattr(review_job, "pre_review", pre_review)
+    return ran
+
+
+def test_the_round_runs_the_pre_review_when_nothing_else_can_start(repo, fake_clock, monkeypatch):
+    """F315 D1: `softfield run` never reached the pre-review, which only `work_queue`'s standing
+    form asked (2026-11-27: F300's review parked at Claude's week, and "Next:" on the queue page
+    named Copilot's pre-review of F300 for three days). The round's last pass asks it."""
+    pre = _pre_reviews(monkeypatch)
+    s = session.open_session(_config(repo))
+    assert loop.project_round([s], _real_turn) == (False, True)
+    assert pre == ["m1"]
+    session.close_session(s)
+
+
+def test_the_round_runs_a_ticket_that_can_start_and_no_pre_review(repo, fake_clock, monkeypatch):
+    _add_task(repo, "m1-01-thing")
+    pre = _pre_reviews(monkeypatch)
+    ran: list[str] = []
+    monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
+    s = session.open_session(_config(repo))
+    assert loop.project_round([s], _real_turn) == (False, True)
+    assert ran == ["m1-01-thing"]
+    assert pre == []
+    session.close_session(s)
+
+
+def test_no_pre_review_while_the_owner_pauses(repo, fake_clock, monkeypatch):
+    """The factory's pause, and the project's own (F124 D1): no pre-review starts."""
+    pre = _pre_reviews(monkeypatch)
+    s = session.open_session(_config(repo))
+    s.state.owner_pause = THURSDAY.isoformat()
+    assert loop.project_round([s], _real_turn) == (False, False)
+    assert loop._pre_review_round([s]) is False
+    s.state.owner_pause = None
+    _pause_project(repo, THURSDAY.isoformat())
+    assert loop.project_round([s], _real_turn) == (False, False)
+    assert pre == []
+    session.close_session(s)
 
 
 def test_run_projects_skips_a_project_off_main_once_reviews_and_closes_every_session(
@@ -7287,6 +7348,7 @@ def test_run_projects_skips_a_project_off_main_once_reviews_and_closes_every_ses
 
     monkeypatch.setattr(loop, "open_session", open_session)
     monkeypatch.setattr(loop, "work_queue", work_queue)
+    monkeypatch.setattr(loop, "_pre_review_round", lambda sessions: False)  # F315 D1
     monkeypatch.setattr(session, "_main_head", lambda s: None)
     monkeypatch.setattr(loop, "close_session", lambda s: closed.append(s))
     monkeypatch.setattr(loop, "_idle_wait", idle_wait)
@@ -7352,6 +7414,7 @@ def test_after_a_review_hands_its_fix_over_the_owners_order_holds(monkeypatch):
 
     monkeypatch.setattr(loop, "open_session", open_session)
     monkeypatch.setattr(loop, "work_queue", work_queue)
+    monkeypatch.setattr(loop, "_pre_review_round", lambda sessions: False)  # F315 D1
     monkeypatch.setattr(session, "_main_head", lambda s: None)
     monkeypatch.setattr(loop, "close_session", lambda s: None)
     monkeypatch.setattr(loop, "_idle_wait", idle_wait)
@@ -7386,6 +7449,7 @@ def test_a_review_that_changes_the_runner_closes_every_session_before_the_restar
 
     monkeypatch.setattr(loop, "open_session", open_session)
     monkeypatch.setattr(loop, "work_queue", work_queue)
+    monkeypatch.setattr(loop, "_pre_review_round", lambda sessions: False)  # F315 D1
     monkeypatch.setattr(session, "_main_head", lambda s: None)
     monkeypatch.setattr(loop, "close_session", lambda s: closed.append(s.cfg.project_name))
     assert loop.run_projects(lambda: cfgs, lambda cfg, key: True) is True  # type: ignore[arg-type,return-value]
@@ -7426,6 +7490,7 @@ def test_a_ctrl_c_mid_job_leaves_that_project_as_one_projects_run_would(monkeypa
 
     monkeypatch.setattr(loop, "open_session", open_session)
     monkeypatch.setattr(loop, "work_queue", work_queue)
+    monkeypatch.setattr(loop, "_pre_review_round", lambda sessions: False)  # F315 D1
     monkeypatch.setattr(session, "_main_head", lambda s: None)
     monkeypatch.setattr(loop, "close_session", lambda s: closed.append(s.cfg.project_name))
     with pytest.raises(KeyboardInterrupt):
@@ -7453,6 +7518,7 @@ def test_a_card_committed_outside_the_run_reaches_the_board_at_the_next_round(mo
 
     monkeypatch.setattr(loop, "open_session", lambda cfg: s)
     monkeypatch.setattr(loop, "work_queue", lambda s, **kw: False)
+    monkeypatch.setattr(loop, "_pre_review_round", lambda sessions: False)  # F315 D1
     monkeypatch.setattr(loop, "close_session", lambda s: None)
     monkeypatch.setattr(loop, "_idle_wait", idle_wait)
 
@@ -7855,6 +7921,7 @@ def test_a_round_that_runs_nothing_stores_the_plan_at_most_once_a_minute(monkeyp
     monkeypatch.setattr(loop, "store_plan", lambda configs, at: stored.append(at))
     monkeypatch.setattr(loop, "open_session", open_session)
     monkeypatch.setattr(loop, "work_queue", lambda s, **kw: False)
+    monkeypatch.setattr(loop, "_pre_review_round", lambda sessions: False)  # F315 D1
     monkeypatch.setattr(session, "_main_head", lambda s: None)
     monkeypatch.setattr(loop, "close_session", lambda s: None)
     monkeypatch.setattr(loop, "_idle_wait", idle_wait)
