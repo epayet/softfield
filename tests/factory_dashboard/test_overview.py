@@ -464,7 +464,8 @@ def test_a_checkpoint_on_an_untitled_card_shows_its_key_and_line_but_no_title(cl
     assert "checkpoint" in now
     assert "Nothing is running" not in now
     assert 'class="proj" href="/planning/f1?' in now_raw
-    assert "Claude re-checks F1's merged tickets" in now
+    assert "A checkpoint reads F1's latest merged tickets" in now
+    assert "re-check" not in now  # ADR 53: a checkpoint, Claude's or a stand-in's, is final
     # the fixture runs other jobs too: read this job's card, from its head to its readouts
     card = now_raw[now_raw.index(f"job {job_id} ›") :]
     assert "running-title" not in card[: card.index('class="readouts"')]
@@ -5876,7 +5877,7 @@ def test_a_running_checkpoint_job_shows_card_link_and_role_line(client, db_path)
     assert 'href="/planning/f51' in now_raw
     assert "F51" in now
     assert "Merged tickets" in now
-    assert "Claude re-checks F51's merged tickets" in now
+    assert "A checkpoint reads F51's latest merged tickets" in now
 
 
 def test_a_running_developer_job_with_ticket_shows_ticket_link_not_planning(client, db_path):

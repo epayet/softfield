@@ -293,7 +293,7 @@ def _tests_only(ctx: GateContext) -> GateContext:
 
 def test_a_test_only_ticket_merges_with_tests_that_pass_on_main(repo: Path, monkeypatch):
     """f8-09: a test-only ticket strengthens tests of code that is right, so they pass on main;
-    f8-08's re-check by Claude is what checks them."""
+    the next checkpoint or the milestone's review is what checks them (ADR 53)."""
     test = "def test_thing():\n    assert thing() == 42\n"
     ctx = _tests_only(_branch_with(repo, {"tests/unit/test_thing.py": test}))
     _fake_pytest(monkeypatch, 0, {})

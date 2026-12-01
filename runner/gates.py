@@ -352,7 +352,8 @@ def gate_tests_fail_on_main(ctx: GateContext) -> GateResult:
     Puts back main's version of every changed file outside tests/, runs the changed test
     files, then resets the branch. Tests that pass without the task's code don't test it.
     A `tests_only` ticket strengthens tests of code that is right, so they pass on main: it
-    may change nothing else, and Claude's re-check of a stand-in's work judges them (f8-09).
+    may change nothing else, and the next checkpoint or the milestone's review judges them
+    (f8-09, ADR 53).
     """
     name = "tests-fail-on-main"
     changed = ctx.git.changed_files(ctx.base)

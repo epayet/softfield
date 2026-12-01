@@ -193,7 +193,7 @@ def live_runs(conn: sqlite3.Connection, project: str, now: datetime) -> list[Liv
 ROLE_LINES = {
     "review": "The lead reads what {key} built, before it's yours to sign off",
     "planner": "The lead answers you on {key}'s thread",
-    "checkpoint": "Claude re-checks {key}'s merged tickets",
+    "checkpoint": "A checkpoint reads {key}'s latest merged tickets",
     "pre-review": "Copilot reads {key} before the lead's review",
 }
 

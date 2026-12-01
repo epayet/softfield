@@ -55,7 +55,7 @@ A bug lives outside the milestones ([ADR 19](../../.softfield/adr/19-feature-boa
 `tests_only: true` marks a fix where the code is right and a test is weak (f8-09). Its `files:` are only tests, and it changes nothing outside `tests/`.
 - **Pre-flight lets it through** to a developer; without the field, a ticket whose `files:` are only tests goes to the lead, and with it, a code file in `files:` fails pre-flight.
 - **`tests-fail-on-main` is skipped:** its tests pass on main's code, as they should. The gate fails it instead if it changed a file outside `tests/`.
-- What checks the tests is review: a stand-in checkpoint files these tickets (one per merged ticket and kind of fix, `code` or `test`), and Claude's re-check of the stand-in's work (f8-08) reads them.
+- What checks the tests is review: a stand-in checkpoint files these tickets (one per merged ticket and kind of fix, `code` or `test`), and the next checkpoint or the milestone's review reads them (ADR 53).
 
 ## Body
 
