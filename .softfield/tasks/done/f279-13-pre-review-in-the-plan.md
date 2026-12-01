@@ -27,3 +27,10 @@ Read `.softfield/cards/f279-i-would-like-to-be-able.md` (D12) and `.softfield/ad
 - Claude under its limit: no pre-review line
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
