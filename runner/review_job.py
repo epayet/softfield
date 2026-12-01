@@ -26,17 +26,14 @@ from runner.session import (
     CHECKPOINT,
     Parked,
     Session,
-    _merges,
     _milestone_row,
     _record,
     _record_readings,
     _record_refusal,
     _rel,
-    _row_waits,
     _set_reason,
     _tokens_in,
     _tokens_out,
-    _unpark_row,
     candidates,
     checkpoint_reason,
     claude_commit,
@@ -97,7 +94,7 @@ def under_review(state: State) -> set[str]:
 
 
 def _drop_covered_merges(s: Session) -> None:
-    """ADR 38: merges the milestone's review will read leave `unchecked` and `recheck`: their
+    """ADR 38: merges the milestone's review will read leave `unchecked`: their
     milestone's review is due, or stopped at `restart` with its fix tickets to come. Not the
     fixes of a review's last round: no round reads those, so they keep their checkpoint. One
     log line says so."""
@@ -107,7 +104,7 @@ def _drop_covered_merges(s: Session) -> None:
     covered |= {short_key(key) for key, stop in s.state.review_stop.items() if stop == RESTART}
     covered |= under_review(s.state)  # its next round reads them (F191 D7)
     covered.discard(s.last_round or "")
-    if not covered or not (s.state.unchecked or s.state.recheck):
+    if not covered or not s.state.unchecked:
         return
     dropped: dict[str, list[str]] = {}
 
@@ -121,12 +118,9 @@ def _drop_covered_merges(s: Session) -> None:
         return False
 
     s.state.unchecked = [m for m in s.state.unchecked if keep(m)]
-    s.state.recheck = [m for m in s.state.recheck if keep(m)]
     if not dropped:
         return
-    if not s.state.recheck:
-        s.state.recheck_filed = []
-    if not (s.state.unchecked or s.state.recheck):
+    if not s.state.unchecked:
         # a parked checkpoint's session: the next checkpoint must not carry it on, on these merges
         s.state.interrupted.pop(job_key(CHECKPOINT, CHECKPOINT), None)
     save_state(s.state, s.state_path)
@@ -152,9 +146,9 @@ def _finishes_its_card(s: Session, milestone: str) -> bool:
 def note_merge(s: Session, task: Task, rec: TaskRecord) -> None:
     """After a developer merge (``_merge`` lists it as unchecked): every ``checkpoint_every``
     of them, queue a checkpoint. One already queued runs on every merge since; one parked for
-    Claude's re-check after a stand-in starts again at the next pick, for a stand-in on the new
-    batch (F151 D1). One parked only for Claude's limit waits for its reset. A lead ticket's
-    merge counts for none, but may be the one that completes its milestone (ADR 38)."""
+    Claude's limit waits for its reset (a stand-in's checkpoint that passed leaves no row, ADR
+    53). A lead ticket's merge counts for none, but may be the one that completes its
+    milestone (ADR 38)."""
     if rec.result != "done":
         return
     _drop_covered_merges(s)
@@ -163,9 +157,7 @@ def note_merge(s: Session, task: Task, rec: TaskRecord) -> None:
         task.agent != "developer" or len(s.state.unchecked) < s.cfg.checkpoint_every
     ):
         return
-    if (row := find_row(s, CHECKPOINT)) is not None:
-        if s.state.recheck and _row_waits(s, CHECKPOINT, row.subject):
-            _unpark_row(s, row)
+    if find_row(s, CHECKPOINT) is not None:
         return
     enqueue(s, CHECKPOINT, task.milestone, checkpoint_reason(s.state), milestone=task.milestone)
 
@@ -231,36 +223,18 @@ def _authors(s: Session, merged: Iterable[str]) -> list[Agent]:
     return [s.cfg.agents[i] for i in dict.fromkeys(ids) if i in s.cfg.agents]
 
 
-RECHECK_NOTE = (
-    "\n\nA stand-in reviewed {merges} while you were out: this checkpoint checks them again."
-    " It already filed findings on {filed}; its fix tickets carry `finding:`. Don't file those"
-    " again."
-)
-
-
-def _recheck_note(state: State) -> str:
-    """What Claude's re-check is told of the stand-in's work: only checked ids and paths."""
-    if not state.recheck:
-        return ""
-    filed = ", ".join(
-        f"{ticket} ({file})" if file else ticket for ticket, file in state.recheck_filed
-    )
-    return RECHECK_NOTE.format(merges=_merges(state.recheck), filed=filed or "nothing")
-
-
 def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
-    """Review the unchecked merges, and those only a stand-in reviewed (f8-08). When Claude
-    can't (a limit, or the owner's share of its 5-hour window), a stand-in reviews the
-    unchecked ones read-only and the checkpoint parks, for Claude to check them all again once
-    it may; the queue goes on (ADR 16 items 4 and 9). ``out`` is a parked checkpoint's note,
-    for its resume."""
+    """Review the unchecked merges. When Claude can't (a limit, or the owner's share of its
+    5-hour window), a stand-in reviews them read-only, and its checkpoint is final: its row is
+    finished (ADR 53). When none may, or it fails, the checkpoint parks for Claude; the queue
+    goes on (ADR 16 items 4 and 9). ``out`` is a parked checkpoint's note, for its resume."""
     _drop_covered_merges(s)
-    if not (s.state.unchecked or s.state.recheck):
+    if not s.state.unchecked:
         return  # the review reads what was left; its row is finished with no job
-    merged = list(dict.fromkeys([*s.state.recheck, *s.state.unchecked]))
+    merged = list(s.state.unchecked)
     if (hold := claude_hold(s, session.now())) is not None:
-        if s.state.unchecked:  # never the stand-in again on what it reviewed
-            stand_in_checkpoint(s, milestone, list(s.state.unchecked), hold)
+        if stand_in_checkpoint(s, milestone, merged, hold):
+            return
         _park_support(s, CHECKPOINT, milestone, hold, milestone=milestone)
         _name_checkpoint(s)
         return
@@ -272,8 +246,7 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
             merges="\n".join(f"- {m.split()[0]}: `git show {m.split()[1]}`" for m in merged),
             out=out.relative_to(s.repo).as_posix(),
             findings=findings_out.relative_to(s.repo).as_posix(),
-        )
-        + _recheck_note(s.state),
+        ),
         timeout=s.cfg.claude_timeout,
         edit=(".softfield/tasks/ready/**", ".softfield/developer.md", ".softfield/var/runs/**"),
         # pytest: the tickets' pre-flight test; its commit skips the hook
@@ -306,7 +279,7 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
         )
     except Parked:
         return
-    s.state.unchecked, s.state.recheck, s.state.recheck_filed = [], [], []
+    s.state.unchecked = []
     save_state(s.state, s.state_path)
     if out.is_file():
         s.report.notes.append("Checkpoint: " + out.read_text(encoding="utf-8").strip())
@@ -331,8 +304,6 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
         s.report.notes.append(f"Checkpoint findings unusable: {exc}")
     else:
         # Keyed by the checkpoint's job, unique in the milestone (the review judges them).
-        # Every one is recorded: the prompt names what a stand-in filed, and a filter on
-        # (ticket, file) dropped a new problem in a file it had flagged (f8 review).
         if s.last_job_id is not None:
             prefix = f"{milestone}-C{s.last_job_id}-"
             record_findings(s, milestone, findings, routed.agent.id, prefix, by_ticket=True)
@@ -475,8 +446,8 @@ def stand_in_checkpoint(s: Session, milestone: str, merged: list[str], hold: "Ho
     """A checkpoint Claude can't take, done read-only by the first agent `[roles]
     checkpoint-stand-in` lists that may (its month a cap, not a pace). It is acted on as
     Claude's would be: each finding that isn't a nit goes in a fix ticket (`fix_tickets`, one
-    per ticket at fault and kind of fix), routed "local"; its merges then wait for Claude's
-    re-check (f8-08). False when none may, or its job failed: the merges stay unchecked."""
+    per ticket at fault and kind of fix), routed "local"; its merges leave `unchecked` for good
+    (ADR 53). False when none may, or its job failed: the merges stay unchecked."""
     agents = [s.cfg.agents[agent_id] for agent_id in s.cfg.roles.get(STAND_IN, ())]
     if not agents:
         return False
@@ -510,12 +481,6 @@ def stand_in_checkpoint(s: Session, milestone: str, merged: list[str], hold: "Ho
     acted = [replace(f, route="local") if prefix + f.id in filed else f for f in findings]
     if job_id is not None:
         record_findings(s, milestone, acted, agent.id, prefix, by_ticket=True)
-    # Its merges wait for Claude's re-check (f8-08), with what it filed: checked ids only
-    s.state.recheck = list(dict.fromkeys([*s.state.recheck, *merged]))
-    for f in acted:
-        safe = _TICKET_ID_RE.fullmatch(f.ticket) and (not f.file or _FIX_PATH_RE.fullmatch(f.file))
-        if safe and [f.ticket, f.file] not in s.state.recheck_filed:
-            s.state.recheck_filed.append([f.ticket, f.file])
     s.state.unchecked = [m for m in s.state.unchecked if m not in merged]
     save_state(s.state, s.state_path)
     tickets = ", ".join(p.stem for p in written) or "none"
@@ -542,9 +507,8 @@ def pre_review(s: Session, milestone: str) -> bool:
     permits) reads ``milestone``, finished, against its card, read-only. Each finding that isn't a
     nit goes in a developer's fix ticket (`fix_tickets`); one that would need the lead (an
     `agent: lead` ticket, or a file under a protected path) files nothing and stays `report`.
-    Its findings are recorded for the review to judge. Claude's re-check isn't asked
-    (`state.recheck` is untouched). Choosing the milestone and when to run are the caller's.
-    False when none may run or its job failed: nothing is written."""
+    Its findings are recorded for the review to judge. Choosing the milestone and when to run
+    are the caller's. False when none may run or its job failed: nothing is written."""
     from runner.milestone import _done_tickets  # it imports this module
 
     agents = [s.cfg.agents[agent_id] for agent_id in s.cfg.roles.get(STAND_IN, ())]

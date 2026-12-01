@@ -6384,7 +6384,8 @@ def test_a_direction_queued_before_adr_58_runs_as_the_last_attempt(repo, fake_mo
 def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_are_acted_on(
     repo, fake_model, fake_lead, fake_clock, monkeypatch
 ):
-    """ADR 16 item 9: Copilot does the checkpoint for real; its findings become fix tickets."""
+    """ADR 16 item 9: Copilot does the checkpoint for real; its findings become fix tickets.
+    ADR 53: its checkpoint is final, so Claude never re-checks its merges."""
     _claude_at(repo, 1.0)
     _two_merges(repo, fake_model)
     fix = {
@@ -6408,49 +6409,30 @@ def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_a
     )
     conn.close()
     specs = _fake_copilot(monkeypatch, JobResult(ok=True, text=answer, duration_s=1.0))
-    script, jobs = fake_lead
+    _, jobs = fake_lead
 
     def fixes(repo_: Path, prompt: str) -> None:
         assert "PART is never read" in prompt and "Two modules share a name." in prompt
-        assert jobs == []  # Claude's 25% untouched: its re-check waits in the queue
-        [row] = [r for r in _queue(repo) if r["done"] is None]
-        assert row["kind"] == "checkpoint" and row["not_before"] == FIVE_RESETS.isoformat()
-        assert row["reason"] == "Claude re-checks m1-01-thing and m1-02-thing, after a stand-in"
+        assert jobs == []  # Claude's 25% untouched
+        # the stand-in's checkpoint is finished, not parked for Claude's re-check
+        assert [r for r in _queue(repo) if r["done"] is None] == []
+        assert _state(repo).unchecked == []
         (repo_ / "coucou" / "part1.py").write_text("PART = 10\n")
 
     fake_model.append(fixes)
-    # Claude doesn't file the stand-in's finding again, but a new one in the same file counts
-    new = {**fix, "summary": "PART shadows"}
-
-    def recheck(job: ClaudeJob, repo_: Path) -> None:
-        assert session.now() > FIVE_RESETS
-        for ticket in ("m1-01-thing", "m1-02-thing", "m1-04-fix-thing"):
-            assert f"- {ticket}: `git show " in job.prompt
-        assert "m1-01-thing (coucou/part1.py)" in job.prompt  # what the stand-in filed
-        _checkpoint_writes(json.dumps({"findings": [new]}))(job, repo_)
-
-    script.append(recheck)
     report = _with_sonnet(repo, **{"checkpoint-stand-in": (COPILOT.id,)})
-    assert len(jobs) == 1 and jobs[0].kind == "checkpoint"
-    [spec] = specs  # the re-check never ran on the stand-in
+    assert jobs == []  # no Claude checkpoint, not even after its reset
+    [spec] = specs
     assert spec.role == "checkpoint" and spec.read_only
     assert "m1-01-thing" in spec.prompt and "coucou/part2.py" in spec.prompt
-    checkpoint, claudes = [j for j in _rows(repo, "jobs") if j["role"] == "checkpoint"]
+    [checkpoint] = [j for j in _rows(repo, "jobs") if j["role"] == "checkpoint"]
     assert (checkpoint["agent"], checkpoint["outcome"]) == ("copilot-auto", "passed")
     assert str(checkpoint["routing_reason"]).startswith(
         "copilot-auto stands in for Claude (claude: 5-hour window 100% used, over its cap of 100%"
     )
-    assert (claudes["agent"], claudes["outcome"]) == ("claude-sonnet", "passed")
     found = {f["key"]: f for f in _rows(repo, "findings")}
     key = f"m1-C{checkpoint['id']}-1"
-    # Claude's re-check records its own finding, on the ticket and file the stand-in flagged
-    again = f"m1-C{claudes['id']}-1"
-    assert set(found) == {key, f"m1-C{checkpoint['id']}-2", again}
-    assert (found[again]["summary"], found[again]["agent"], found[again]["file"]) == (
-        "PART shadows",
-        "claude-sonnet",
-        "coucou/part1.py",
-    )
+    assert set(found) == {key, f"m1-C{checkpoint['id']}-2"}
     assert (found[key]["route"], found[key]["agent"]) == ("local", "copilot-auto")
     assert found[f"m1-C{checkpoint['id']}-2"]["route"] == "backlog"
     # The fix ticket was written, queued and done by a developer
@@ -6459,8 +6441,8 @@ def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_a
     assert (ticket.finding, ticket.agent, ticket.files) == (key, "developer", ("coucou/part1.py",))
     assert ticket.tests == ("tests/unit/test_thing.py",)  # those of the ticket at fault
     assert [t.result for t in report.tasks] == ["done"] * 3
-    after = _state(repo)  # Claude's re-check covered the fix too
-    assert (after.unchecked, after.recheck, after.recheck_filed) == ([], [], [])
+    # the fix waits for the next checkpoint, like any merge; nothing waits on the stand-in's
+    assert [m.split()[0] for m in _state(repo).unchecked] == ["m1-04-fix-thing"]
     assert all(r["done"] is not None for r in _queue(repo))
     assert git(repo, "status", "--porcelain") == ""
     # F312 D1: the stand-in's subject names it; nothing says "standing in for" or "(by Claude)"
@@ -6486,11 +6468,12 @@ def test_the_dry_run_names_a_pre_review_as_next_when_nothing_else_runs(capsys):
     assert "next: nothing" in capsys.readouterr().out
 
 
-def test_two_stand_in_checkpoints_then_claude_free_make_one_claude_recheck_of_all_their_merges(
+def test_two_stand_in_checkpoints_each_close_their_merges_and_claude_rechecks_none(
     repo, fake_lead, fake_clock, monkeypatch
 ):
-    """f8-08 (the owner, 2026-10-06): while Claude is out, a stand-in reviews each batch of
-    merges and one queued checkpoint gathers them; once Claude is free, it checks them all."""
+    """ADR 53 (F282, the owner, 2026-11-24): while Claude is out, a stand-in reviews each batch
+    of merges and its checkpoint is final: each row is finished, and once Claude is free
+    nothing is left for it to check."""
     _claude_at(repo, 1.0)
     specs = _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
     roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
@@ -6501,36 +6484,63 @@ def test_two_stand_in_checkpoints_then_claude_free_make_one_claude_recheck_of_al
     def merged(*tickets: str) -> None:
         s.state.unchecked = [f"{ticket} {head} local-m" for ticket in tickets]
 
-    merged("m1-01-a", "m1-02-b")
-    queued = session.enqueue(
-        s, "checkpoint", "m1", "after m1-01-a and m1-02-b merged", milestone="m1"
-    )
-    loop.run_queued(s, queued, escalate=False)
-    merged("m1-03-c", "m1-04-d")
-    again = session.find_row(s, "checkpoint")
-    assert again is not None
-    loop.run_queued(s, again, escalate=False)
-    [row] = _queue(repo)  # one re-check, waiting for Claude's window
-    assert (row["done"], row["not_before"]) == (None, FIVE_RESETS.isoformat())
-    assert row["reason"] == (
-        "Claude re-checks m1-01-a, m1-02-b, m1-03-c and m1-04-d, after a stand-in"
-    )
+    for batch in (("m1-01-a", "m1-02-b"), ("m1-03-c", "m1-04-d")):
+        merged(*batch)
+        assert session.find_row(s, "checkpoint") is None  # the last one left no row
+        queued = session.enqueue(
+            s, "checkpoint", "m1", session.checkpoint_reason(s.state), milestone="m1"
+        )
+        loop.run_queued(s, queued, escalate=False)
+        assert s.state.unchecked == []
     first, second = specs
     assert "m1-02-b" in first.prompt and "m1-03-c" not in first.prompt
     assert "m1-03-c" in second.prompt and "m1-02-b" not in second.prompt
-    script, jobs = fake_lead
-    assert jobs == []
-    script.append(_checkpoint_writes('{"findings": []}'))
+    rows = _queue(repo)
+    assert len(rows) == 2 and all(r["done"] is not None for r in rows)
+    assert [r["reason"] for r in rows] == [
+        "after m1-01-a and m1-02-b merged",
+        "after m1-03-c and m1-04-d merged",
+    ]
+    _, jobs = fake_lead
     fake_clock[0] = FIVE_RESETS + timedelta(minutes=1)
-    free = session.find_row(s, "checkpoint")
-    assert free is not None
-    loop.run_queued(s, free, escalate=False)
-    [job] = jobs
-    assert job.kind == "checkpoint" and len(specs) == 2  # Claude's, not the stand-in again
-    for ticket in ("m1-01-a", "m1-02-b", "m1-03-c", "m1-04-d"):
-        assert f"- {ticket}: `git show {head}`" in job.prompt
+    assert session.find_row(s, "checkpoint") is None and jobs == []
+    session.close_session(s)
+
+
+def test_a_recheck_queued_before_adr_53_is_finished_at_the_next_pick_without_a_job(
+    repo, fake_lead, fake_clock, monkeypatch
+):
+    """ADR 53 item 3: a checkpoint row parked for Claude's re-check, its state file still
+    holding `recheck`, is done at the next run's first pick, with no job and no stand-in."""
+    _claude_at(repo, 1.0)
+    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
+    state_path = _config(repo).runs_dir / "state.json"
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(
+        json.dumps(
+            {
+                "recheck": ["m1-01-a abc123 local-m", "m1-02-b abc123 local-m"],
+                "recheck_filed": [["m1-01-a", "coucou/part1.py"]],
+                "queued": {"checkpoint:m1": {"milestone": "m1"}},
+            }
+        )
+    )
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+    reason = "Claude re-checks m1-01-a and m1-02-b, after a stand-in"
+    created, parked = THURSDAY.isoformat(), FIVE_RESETS.isoformat()
+    metrics.queue_job(conn, project, "checkpoint", "m1", reason, created, parked)
+    conn.commit()
+    conn.close()
+    roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
+    agents = {**_config(repo).agents, COPILOT.id: COPILOT}
+    s = session.open_session(replace(_config(repo), agents=agents, roles=roles))
+    loop.work_queue(s, escalate=False, once=True)
+    _, jobs = fake_lead
+    assert jobs == [] and specs == []
     assert all(r["done"] is not None for r in _queue(repo))
-    assert (s.state.unchecked, s.state.recheck) == ([], [])
+    assert _state(repo).queued == {}
+    session.close_session(s)
 
 
 def _four_merges(repo: Path, fake_model) -> None:
@@ -6547,12 +6557,11 @@ def _four_merges(repo: Path, fake_model) -> None:
     fake_model.extend(change(n) for n in range(1, 5))
 
 
-def test_each_batch_of_merges_gets_its_stand_in_while_the_checkpoint_waits_for_claude(
+def test_each_batch_of_merges_gets_its_own_stand_in_checkpoint_and_nothing_waits_for_claude(
     repo, fake_model, fake_lead, fake_clock, monkeypatch
 ):
-    """F151 (2026-10-17): after a stand-in parked the checkpoint for Claude's re-check, five
-    more merges waited until the owner restarted the runner. The next batch's merge starts the
-    parked row again, so a stand-in reviews it at the next pick."""
+    """F151 (2026-10-17): each batch's merges get a stand-in at the next pick. ADR 53: each
+    stand-in's checkpoint is final, so its row is finished, not parked for Claude."""
     _claude_at(repo, 1.0)
     _four_merges(repo, fake_model)
     specs = _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
@@ -6561,28 +6570,24 @@ def test_each_batch_of_merges_gets_its_stand_in_while_the_checkpoint_waits_for_c
     s = session.open_session(replace(_config(repo), agents=agents, roles=roles))
     for _ in range(3):  # m1-01, m1-02 and its stand-in, then m1-03
         loop.work_queue(s, escalate=False, once=True)
-    assert len(specs) == 1  # one merge since: the row stays parked
+    assert len(specs) == 1  # one merge since: no checkpoint yet
     [row] = _queue(repo)
-    assert (row["done"], row["not_before"]) == (None, FIVE_RESETS.isoformat())
+    assert row["done"] is not None and row["reason"] == "after m1-01-thing and m1-02-thing merged"
     loop.work_queue(s, escalate=False, once=True)  # m1-04, then the stand-in on the new batch
     first, second = specs
     assert "m1-02-thing" in first.prompt and "m1-03-thing" not in first.prompt
     assert "m1-03-thing" in second.prompt and "m1-04-thing" in second.prompt
     assert "m1-02-thing" not in second.prompt
-    [row] = _queue(repo)  # parked again, for Claude's re-check of all four
-    assert (row["done"], row["not_before"]) == (None, FIVE_RESETS.isoformat())
-    assert row["reason"] == (
-        "Claude re-checks m1-01-thing, m1-02-thing, m1-03-thing and m1-04-thing, after a stand-in"
-    )
+    assert all(r["done"] is not None for r in _queue(repo))
     _, jobs = fake_lead
     assert jobs == [] and s.state.unchecked == []
 
 
-def test_a_stand_in_that_fails_on_the_next_batch_parks_the_checkpoint_again_for_claude(
+def test_a_stand_in_that_fails_on_the_next_batch_parks_the_checkpoint_for_claude(
     repo, fake_model, fake_lead, fake_clock, monkeypatch
 ):
-    """F151: the parked row starts again for the new batch, but its stand-in fails: the row
-    parks again until Claude's reset, with both batches kept for Claude."""
+    """F151: the first batch's stand-in passed and closed its merges (ADR 53); the next
+    batch's stand-in fails, so its row parks until Claude's reset, its merges unchecked."""
     _claude_at(repo, 1.0)
     _four_merges(repo, fake_model)
     _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
@@ -6595,9 +6600,9 @@ def test_a_stand_in_that_fails_on_the_next_batch_parks_the_checkpoint_again_for_
     loop.work_queue(s, escalate=False, once=True)  # m1-04, then the stand-in that fails
     assert len(failed) == 1 and "m1-04-thing" in failed[0].prompt
     assert len(s.report.tasks) == 4 and all(t.result == "done" for t in s.report.tasks)
-    [row] = _queue(repo)
-    assert (row["done"], row["not_before"]) == (None, FIVE_RESETS.isoformat())
-    assert [m.split()[0] for m in s.state.recheck] == ["m1-01-thing", "m1-02-thing"]
+    [row] = [r for r in _queue(repo) if r["done"] is None]
+    assert row["not_before"] == FIVE_RESETS.isoformat()
+    assert row["reason"] == "after m1-03-thing and m1-04-thing merged"
     assert [m.split()[0] for m in s.state.unchecked] == ["m1-03-thing", "m1-04-thing"]
     _, jobs = fake_lead
     assert jobs == []

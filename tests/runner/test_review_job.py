@@ -77,7 +77,7 @@ def test_a_pre_review_files_developer_fixes_and_records_its_findings(repo, fake_
         git(repo, "commit", "-q", "-m", f"{ticket}: built\n\nTask: {ticket}")
     answer = json.dumps({"findings": findings})
     specs = _fake_copilot(monkeypatch, JobResult(ok=True, text=answer, duration_s=1.0))
-    before = (list(s.state.recheck), list(s.state.recheck_filed))
+    before = list(s.state.unchecked)
     assert review_job.pre_review(s, "m1") is True
     [spec] = specs
     assert spec.role == "pre-review" and spec.read_only
@@ -99,7 +99,7 @@ def test_a_pre_review_files_developer_fixes_and_records_its_findings(repo, fake_
     assert git(repo, "log", "-1", "--format=%s").strip() == f"pre-review of M1 (by {job['agent']})"
     assert "Co-Authored-By: " in git(repo, "log", "-1", "--format=%b")  # F312 D3
     assert git(repo, "status", "--porcelain") == ""
-    assert (s.state.recheck, s.state.recheck_filed) == before
+    assert s.state.unchecked == before
 
 
 def test_a_pre_review_never_files_the_leads_work(repo, fake_clock, monkeypatch):
@@ -258,21 +258,31 @@ def test_a_lead_ticket_completing_the_milestone_drops_its_unchecked_merge(repo):
     session.close_session(s)
 
 
-def test_a_stand_ins_batch_the_review_reads_leaves_the_recheck(repo, capsys):
-    _ticket_in(repo, "done", "f9-01-first")
-    _ticket_in(repo, "done", "f10-01-first")
-    _ticket_in(repo, "ready", "f10-02-next")
-    s = session.open_session(_config(repo))
-    s.state.recheck = ["f9-01-first abc123 copilot", "f10-01-first def456 copilot"]
-    s.state.recheck_filed = [["f9-01-first", "a.py"]]
-    review_job._drop_covered_merges(s)
-    assert s.state.recheck == ["f10-01-first def456 copilot"]  # another milestone's stays
-    assert s.state.recheck_filed == [["f9-01-first", "a.py"]]  # the batch goes on
-    assert "no checkpoint: F9's review reads f9-01-first" in capsys.readouterr().out
-    s.state.recheck = ["f9-01-first abc123 copilot"]
-    review_job._drop_covered_merges(s)
-    assert s.state.recheck == [] and s.state.recheck_filed == []
-    session.close_session(s)
+def test_a_state_file_from_before_adr_53_loads_without_its_recheck(tmp_path):
+    """ADR 53 item 3: the re-check is gone; an older file's `recheck` and `recheck_filed`
+    are dropped, its unchecked merges kept."""
+    path = tmp_path / "state.json"
+    path.write_text(
+        json.dumps(
+            {
+                "unchecked": ["f9-01-first abc123 local-m"],
+                "recheck": ["f8-01-first def456 copilot"],
+                "recheck_filed": [["f8-01-first", "a.py"]],
+            }
+        ),
+        encoding="utf-8",
+    )
+    state = load_state(path)
+    assert state.unchecked == ["f9-01-first abc123 local-m"]
+    assert not hasattr(state, "recheck") and not hasattr(state, "recheck_filed")
+    save_state(state, path)
+    assert "recheck" not in path.read_text(encoding="utf-8")
+
+
+def test_a_checkpoint_reason_names_only_the_unchecked_merges():
+    state = State(unchecked=["m1-01-a abc local-m", "m1-02-b def local-m"])
+    assert session.checkpoint_reason(state) == "after m1-01-a and m1-02-b merged"
+    assert session.checkpoint_reason(State()) == ""
 
 
 def test_a_parked_checkpoint_left_with_nothing_leaves_no_session_to_resume(repo):

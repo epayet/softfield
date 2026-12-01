@@ -237,7 +237,7 @@ def run_queued(
     before, s.running_row = s.running_row, row
     try:
         if row.kind == CHECKPOINT:
-            if s.state.unchecked or s.state.recheck:
+            if s.state.unchecked:  # a re-check queued before ADR 53 is done with no job
                 out = s.repo / needs["out"] if needs.get("out") else None
                 checkpoint(s, str(needs.get("milestone") or row.subject), out)
         elif row.kind == ESCALATION:

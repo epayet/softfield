@@ -1250,14 +1250,8 @@ def _merges(merged: Sequence[str]) -> str:
 
 
 def checkpoint_reason(state: State) -> str:
-    """A queued checkpoint's reason: the merges Claude re-checks after a stand-in (f8-08),
-    then those no checkpoint has reviewed yet."""
-    parts = []
-    if state.recheck:
-        parts.append(f"Claude re-checks {_merges(state.recheck)}, after a stand-in")
-    if state.unchecked:
-        parts.append(f"after {_merges(state.unchecked)} merged")
-    return "; ".join(parts)
+    """A queued checkpoint's reason: the merges no checkpoint has reviewed yet."""
+    return f"after {_merges(state.unchecked)} merged" if state.unchecked else ""
 
 
 def _direction_reason(task_id: str, failures: Sequence[str]) -> str:
