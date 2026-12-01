@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F320 mock-up: a floating Top button</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --factory: #f2b10a; --product: #4fd1a5; --opus: #ff9640; --fail: #ec5458; --warn-ink: #f2b10a;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; align-items: start; }
+  @media (min-width: 900px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: repeat(2, max-content); }
+    .versions > [hidden] { display: block !important; }
+  }
+  .pics { display: flex; flex-wrap: wrap; gap: 16px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }   /* what this card adds */
+  .note { font: 12px/1.35 var(--mono); color: var(--good); max-width: 330px; margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 10px 0 0; max-width: 340px; }
+  [hidden] { display: none !important; }
+
+  /* ---- a phone screen: 340 x 600, the board scrolled deep into Planted ---- */
+  .phone { position: relative; width: 340px; height: 600px; overflow: hidden; border: 1px solid var(--rule);
+    background: var(--floor); }
+  .scrolled { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 12px; }
+
+  /* ---- the board's cards, as dashboard.css draws them ---- */
+  .stage { background: var(--bay); }
+  .cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+  .card { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-height: 44px;
+    padding: 9px 10px; background: var(--plate); border: 1px solid var(--rule);
+    border-left: 4px solid var(--factory); color: var(--fg); }
+  .card.started { border-left-color: var(--opus); }
+  .card-meta { font: 600 11px var(--mono); color: var(--muted); }
+  .card-meta b { color: var(--fg); }
+  .card-growing { color: var(--opus); }
+  .card-title { font: 600 14px/1.25 var(--body); }
+  .meter { display: block; height: 8px; background: var(--grid); }
+  .meter span { display: block; height: 100%; background: var(--product); }
+  .card-count { font: 12px var(--mono); color: var(--muted); }
+
+  /* ---- the order bar (board.js shows it while moves are not sent) ---- */
+  .order-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap;
+    gap: 8px 12px; align-items: center; justify-content: flex-end; padding: 10px 16px;
+    background: var(--bay); border-top: 2px solid var(--hazard); }
+  .order-bar p { margin: 0; flex: 1 1 140px; font-size: 13.5px; }
+  .order-bar button { min-height: 44px; padding: 0 12px; background: var(--plate); color: var(--fg);
+    border: 1px solid var(--rule); font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .order-bar .go { border-color: var(--hazard); }
+
+  /* ---- proposed: the Top button, a lift call plate ---- */
+  .to-top { position: absolute; right: 14px; bottom: 16px; z-index: 6; width: 56px; height: 64px; padding: 0 0 0 6px;
+    display: grid; place-items: center; align-content: center; gap: 2px; cursor: pointer;
+    background: var(--plate); color: var(--fg); border: 1px solid var(--rule); clip-path: var(--notch);
+    box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+  .to-top::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--stripe); }
+  .to-top::after { content: ""; position: absolute; left: 10px; bottom: 4px; width: 6px; height: 6px;
+    border-left: 1px solid var(--tick); border-bottom: 1px solid var(--tick); }
+  .to-top svg { width: 26px; height: 22px; color: var(--hazard); }
+  .to-top b { font: 700 11px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+  .to-top:hover, .to-top:focus-visible { border-color: var(--hazard); }
+  .phone.with-bar .to-top { bottom: 94px; }
+  /* the calmer variant: no stripe, no tick */
+  .to-top.calm { padding: 0; }
+  .to-top.calm::before, .to-top.calm::after { content: none; }
+</style>
+</head>
+<body>
+<h1>F320: a floating Top button</h1>
+<p class="lede">The board on a phone, scrolled down to Planted's #58 to #66 (real cards from the board today; 83 are planted). The top bar has stepped aside, as it does on any scroll down. The same button shows on every long page; the board is drawn because it is the longest.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- Today: the cards copied from factory_dashboard/templates/board.html's card_link -->
+<div data-version="today" hidden>
+  <h3>Today</h3>
+  <div class="pics">
+    <div>
+      <div class="phone">
+        <div class="scrolled">
+          <div class="stage"><div class="cards">
+            <a class="card started"><span class="card-meta"><b>#58</b> <span>F69</span> <span class="card-growing">growing</span></span><span class="card-title">I want a button to switch from light to night theme</span><span class="meter"><span style="width:77%"></span></span><span class="card-count">10 of 13 tickets</span></a>
+            <a class="card started"><span class="card-meta"><b>#59</b> <span>F81</span> <span class="card-growing">growing</span></span><span class="card-title">Bring the factory theme to the older pages, the Planning room first</span><span class="meter"><span style="width:65%"></span></span><span class="card-count">11 of 17 tickets</span></a>
+            <a class="card started"><span class="card-meta"><b>#60</b> <span>F86</span> <span class="card-growing">growing</span></span><span class="card-title">idea: tracking time the human spent on a project</span><span class="meter"><span style="width:33%"></span></span><span class="card-count">1 of 3 tickets</span></a>
+            <a class="card"><span class="card-meta"><b>#61</b> <span>F121</span></span><span class="card-title">Projects on any main branch, in any language</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 6 tickets</span></a>
+            <a class="card started"><span class="card-meta"><b>#62</b> <span>F136</span> <span class="card-growing">growing</span></span><span class="card-title">softfield init asks what to do with a forgotten project of the same name</span><span class="meter"><span style="width:67%"></span></span><span class="card-count">2 of 3 tickets</span></a>
+            <a class="card"><span class="card-meta"><b>#63</b> <span>F138</span></span><span class="card-title">Run again right after Ctrl-C, without the 2-minute refusal</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+            <a class="card"><span class="card-meta"><b>#64</b> <span>F163</span></span><span class="card-title">A browser check for htmx parts: swap, then post again</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+          </div></div>
+        </div>
+      </div>
+      <p class="legend">To switch stage, scroll back up past 60-odd cards to the plots. Scrolling up brings the top bar back, but not the plots.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <h3>Proposed</h3>
+  <div class="pics">
+    <div>
+      <div class="phone">
+        <div class="scrolled">
+          <div class="stage"><div class="cards">
+            <a class="card started"><span class="card-meta"><b>#58</b> <span>F69</span> <span class="card-growing">growing</span></span><span class="card-title">I want a button to switch from light to night theme</span><span class="meter"><span style="width:77%"></span></span><span class="card-count">10 of 13 tickets</span></a>
+            <a class="card started"><span class="card-meta"><b>#59</b> <span>F81</span> <span class="card-growing">growing</span></span><span class="card-title">Bring the factory theme to the older pages, the Planning room first</span><span class="meter"><span style="width:65%"></span></span><span class="card-count">11 of 17 tickets</span></a>
+            <a class="card started"><span class="card-meta"><b>#60</b> <span>F86</span> <span class="card-growing">growing</span></span><span class="card-title">idea: tracking time the human spent on a project</span><span class="meter"><span style="width:33%"></span></span><span class="card-count">1 of 3 tickets</span></a>
+            <a class="card"><span class="card-meta"><b>#61</b> <span>F121</span></span><span class="card-title">Projects on any main branch, in any language</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 6 tickets</span></a>
+            <a class="card started"><span class="card-meta"><b>#62</b> <span>F136</span> <span class="card-growing">growing</span></span><span class="card-title">softfield init asks what to do with a forgotten project of the same name</span><span class="meter"><span style="width:67%"></span></span><span class="card-count">2 of 3 tickets</span></a>
+            <a class="card"><span class="card-meta"><b>#63</b> <span>F138</span></span><span class="card-title">Run again right after Ctrl-C, without the 2-minute refusal</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+            <a class="card"><span class="card-meta"><b>#64</b> <span>F163</span></span><span class="card-title">A browser check for htmx parts: swap, then post again</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+          </div></div>
+        </div>
+        <button type="button" class="to-top new" aria-label="Back to the top"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter" opacity=".45"/></svg><b>Top</b></button>
+      </div>
+      <p class="note">New: a lift call plate, bottom right, once you are more than a screen down. A press goes back to the top: the bar and the stage plots, so switching stage is two taps.</p>
+    </div>
+    <div>
+      <div class="phone with-bar">
+        <div class="scrolled" style="bottom: 78px">
+          <div class="stage"><div class="cards">
+            <a class="card started"><span class="card-meta"><b>#60</b> <span>F86</span> <span class="card-growing">growing</span></span><span class="card-title">idea: tracking time the human spent on a project</span><span class="meter"><span style="width:33%"></span></span><span class="card-count">1 of 3 tickets</span></a>
+            <a class="card"><span class="card-meta"><b>#61</b> <span>F121</span></span><span class="card-title">Projects on any main branch, in any language</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 6 tickets</span></a>
+            <a class="card started"><span class="card-meta"><b>#62</b> <span>F136</span> <span class="card-growing">growing</span></span><span class="card-title">softfield init asks what to do with a forgotten project of the same name</span><span class="meter"><span style="width:67%"></span></span><span class="card-count">2 of 3 tickets</span></a>
+            <a class="card"><span class="card-meta"><b>#63</b> <span>F138</span></span><span class="card-title">Run again right after Ctrl-C, without the 2-minute refusal</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+            <a class="card"><span class="card-meta"><b>#64</b> <span>F163</span></span><span class="card-title">A browser check for htmx parts: swap, then post again</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+          </div></div>
+        </div>
+        <button type="button" class="to-top new" aria-label="Back to the top"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" opacity=".45"/></svg><b>Top</b></button>
+        <div class="order-bar"><p role="status">1 card moved</p><button type="button">Cancel</button><button type="button" class="go">Send new order</button></div>
+      </div>
+      <p class="note">With moves not sent, the plate rises above the order bar, and on a thread above the Send dock: it never covers a button.</p>
+    </div>
+    <div>
+      <div class="phone" style="height: 120px">
+        <button type="button" class="to-top calm new" style="right: 200px" aria-label="Back to the top"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" opacity=".45"/></svg><b>Top</b></button>
+        <button type="button" class="to-top new" aria-label="Back to the top"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" opacity=".45"/></svg><b>Top</b></button>
+      </div>
+      <p class="note">Calmer, left: the same plate without the hazard stripe and the corner tick. Bolder, right: the one proposed.</p>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach(function (b) {
+      b.addEventListener("click", function () {
+        document.querySelectorAll(".switch button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+        document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== b.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
