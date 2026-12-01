@@ -32,3 +32,12 @@ In `tests/factory_dashboard/test_app.py`, `test_on_the_board_the_button_ends_abo
 - at 390 px on the same thread, scrolled so that the dock is stuck at the bottom, the plate's box ends above the dock's top
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: task-tests)
+attempts: 3
+tokens: 16980
+logs: .softfield/var/runs/20261201-081634/f320-02-top-plate-follows-the-bottom-bars
+```
