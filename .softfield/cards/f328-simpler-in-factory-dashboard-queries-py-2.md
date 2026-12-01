@@ -1,4 +1,4 @@
-# Milestone F328: Simpler: in `factory_dashboard/queries.py`, `away()`…
+# Milestone F328: Count the blocked tickets in away() from their list, not a second query
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
