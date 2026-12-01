@@ -36,3 +36,10 @@ Read `.softfield/cards/f59-periodic-review-of-the-factory.md` (D5, D6, D7). Writ
 - with no `[roles] report`, the job runs on the first agent `[roles] review` names
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
