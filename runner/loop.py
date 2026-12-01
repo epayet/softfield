@@ -55,6 +55,7 @@ from runner.planner_job import (
 from runner.procs import run_bounded
 from runner.report import SessionReport, TaskRecord
 from runner.review_job import (
+    PRE_REVIEW,
     STAND_IN,
     _pre_review_turn,
     checked_cards,
@@ -1377,6 +1378,8 @@ def dry_run_factory(configs: Sequence[Config]) -> None:
 
 
 NEXT = "Next: "  # the plan's last fact: what goes next
+PRE_REVIEW_REASON = "Copilot reads it while Claude is out"
+PRE_REVIEW_WAITS = "goes when nothing else can start"
 PLAN_EVERY = timedelta(minutes=1)  # a round that runs nothing stores the plan at most this often
 _HEADS = {dispatch.LANE: "Fast lane", dispatch.JOBS: "Jobs", dispatch.GO: "Can go"}
 
@@ -1413,6 +1416,7 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
         gap = line.group == dispatch.GO and (line.waits or "").startswith(dispatch.GAP)
         return dispatch.GROUPS.index(line.group), gap
 
+    pre_reviews = {p.name: milestone for p in projects if (milestone := p.pre_review())}
     lines = tuple(sorted((line for p in projects for line in p.lines), key=place))
 
     def goes(line: dispatch.PlanLine) -> bool:
@@ -1421,20 +1425,44 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
         return line.waits is None
 
     picked = next((n for n, line in enumerate(lines) if goes(line)), None)
+    last_resort = next((p for p in projects if p.last_resort), None)
+    # A pre-review is a job of its own (F279 D12): the pick only when nothing else goes, the
+    # older last attempt before it (F294 D4), else listed as waiting. It follows its project's jobs.
+    nothing_else = picked is None and last_resort is None
+    pre: list[dispatch.PlanLine] = []
+    for name, milestone in pre_reviews.items():
+        wait = None if nothing_else and not pre else PRE_REVIEW_WAITS
+        pre.append(
+            dispatch.PlanLine(
+                name,
+                PRE_REVIEW,
+                milestone,
+                PRE_REVIEW_REASON,
+                None,
+                dispatch.JOBS,
+                wait,
+                PRE_REVIEW_REASON,
+                _card_of(milestone),
+            )
+        )
+    if pre:
+        rows = [(place(line), n, line) for n, line in enumerate(lines)]
+        for line in pre:  # after the last job of its own project, before the tickets
+            rows.append(((dispatch.GROUPS.index(dispatch.JOBS), False), len(lines), line))
+        rows.sort(key=lambda row: (row[0], row[1]))
+        lines = tuple(row[2] for row in rows)
+        picked = next((n for n, line in enumerate(lines) if goes(line)), None)
     next_up, next_project = "nothing", None
-    if picked is not None:
+    if picked is not None and lines[picked].kind == PRE_REVIEW:
+        next_up = f"Copilot's pre-review of {short_key(lines[picked].subject).upper()}"
+        next_project = lines[picked].project
+    elif picked is not None:
         next_up, next_project = (
             _job_name(lines[picked].kind, lines[picked].subject),
             lines[picked].project,
         )
-    elif (p := next((p for p in projects if p.last_resort), None)) is not None:
-        next_up, next_project = str(p.last_resort), p.name  # before any pre-review (F294 D4)
-    else:
-        for p in projects:
-            if (milestone := p.pre_review()) is not None:
-                next_up = f"Copilot's pre-review of {short_key(milestone).upper()}"
-                next_project = p.name
-                break
+    elif last_resort is not None:
+        next_up, next_project = str(last_resort.last_resort), last_resort.name  # F294 D4
     facts = [fact] if (fact := _claude_reading(projects, at)) else []
     developers = sum(
         line.who == "developer" and line.group == dispatch.GO and line.waits is None

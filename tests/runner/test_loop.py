@@ -3595,6 +3595,33 @@ def test_the_plan_names_the_older_last_resort_next_before_any_pre_review(
     assert goes.next_up == "m1-03-thing"
 
 
+def test_the_plan_lists_the_pre_review_as_a_job_that_goes_when_nothing_else_can(
+    repo, fake_clock, monkeypatch
+):
+    """F279 D12: with a pre-review due, its row is in group `jobs`; it is the pick with nothing
+    else to start, and waits (still listed) when a ticket can go."""
+    cfg = replace(_config(repo), roles=IDLE_ROLES)
+    monkeypatch.setattr(loop, "pre_review_pick", lambda *a: "m1")
+    metrics.open_db(cfg.metrics_db).close()
+    plan = loop.factory_plan([cfg], session.now())
+    [line] = [line for line in plan.lines if line.kind == "pre-review"]
+    assert (line.subject, line.group, line.who, line.waits) == ("m1", dispatch.JOBS, None, None)
+    assert line.reason == "Copilot reads it while Claude is out"
+    assert plan.lines[plan.picked or 0] is line
+    _add_task(repo, "m1-01-thing")
+    busy = loop.factory_plan([cfg], session.now())
+    [line] = [line for line in busy.lines if line.kind == "pre-review"]
+    assert (line.group, line.waits) == (dispatch.JOBS, "goes when nothing else can start")
+    assert busy.lines[busy.picked or 0].subject == "m1-01-thing"
+
+
+def test_the_plan_has_no_pre_review_line_when_none_is_due(repo, fake_clock, monkeypatch):
+    cfg = replace(_config(repo), roles=IDLE_ROLES)
+    monkeypatch.setattr(loop, "pre_review_pick", lambda *a: None)
+    plan = loop.factory_plan([cfg], session.now())
+    assert [line for line in plan.lines if line.kind == "pre-review"] == []
+
+
 def _readings_at(repo: Path, week_used: float) -> None:
     """Claude's latest readings, as f1-44 records them: the week resets on Monday."""
     conn = metrics.open_db(_config(repo).metrics_db)
