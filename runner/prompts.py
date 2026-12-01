@@ -214,8 +214,6 @@ Write {logs}/direction.md: 3-8 lines addressed to the developer, saying what wen
 facts it is missing. No code: no snippets, no diffs, no reference implementation (ADR 07).
 If its work is unusable and the last attempt should start again from main, make the first line
 `reset: true` (the developer doesn't see that line).
-If the ticket itself is wrong (a missing or false fact, a protected file, something its tools
-can't do), also write {logs}/ticket.md: the whole corrected ticket, frontmatter included.
 """
     + PROCESS_NOTE
     + """Write nothing else. Read-only git (diff, log, show) is fine.

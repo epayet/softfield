@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
-from runner import checks, developer_job, session, waits
+from runner import checks, developer_job, prompts, session, waits
 from runner.gates import GateResult
 from runner.tasks import parse_task
 from tests.runner.conftest import write_task
@@ -51,6 +51,19 @@ def test_a_directions_reset_line_is_split_off():
     """Kept for Copilot's direction (F294 D3), though no run asks for a direction now."""
     assert developer_job.split_reset("reset: true\nStart over.") == ("Start over.", True)
     assert developer_job.split_reset("Keep it.") == ("Keep it.", False)
+
+
+RUNNER = Path(__file__).resolve().parents[2] / "runner"
+
+
+def test_no_direction_is_asked_of_claude_and_none_repairs_a_ticket():
+    """ADR 58 item 5, F294 D3: Opus's direction and the ticket repair are gone."""
+    assert not hasattr(developer_job, "give_direction")
+    assert "ticket.md" not in prompts.DIRECTION
+    for source in RUNNER.rglob("*.py"):
+        text = source.read_text(encoding="utf-8")
+        assert 'role="direction"' not in text, source
+        assert '"ticket.md"' not in text, source
 
 
 def test_a_last_attempt_waits_for_claude_only_when_a_claude_agent_takes_it(

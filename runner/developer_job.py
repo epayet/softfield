@@ -63,7 +63,6 @@ from runner.session import (
     FIVE_HOUR_KIND,
     LAST_ATTEMPT,
     MAIN,
-    NOTE_FILE,
     PLANNER,
     RUNNER_AGENT,
     Parked,
@@ -84,7 +83,6 @@ from runner.session import (
     _tokens_out,
     attempt_progress,
     candidates,
-    claude_commit,
     doing,
     enqueue,
     find_row,
@@ -260,68 +258,6 @@ def _save_thinking(rec: TaskRecord, logs: Path, repo: Path) -> list[str]:
             path.write_text(text + "\n", encoding="utf-8")
             written.append(path.relative_to(repo).as_posix())
     return written
-
-
-def give_direction(s: Session, task: Task, rec: TaskRecord, logs: Path) -> tuple[Task, str]:
-    """Before the last attempt, the lead reads the work and writes a short direction; it may
-    repair the ticket instead. Returns the (maybe repaired) task and the direction.
-
-    While Claude is limited, or at the owner's share of its 5-hour window, it raises ``Parked``
-    instead, as does a limit during the direction: the ticket waits rather than going
-    undirected (ADR 15 item 10, ADR 16 item 4). A parked direction isn't counted: its ticket
-    gets it after the reset."""
-    if (hold := claude_hold(s, session.now())) is not None:
-        raise Parked(hold.until, hold.five_hour)
-    (logs / "last.diff").write_text(s.git.diff(MAIN), encoding="utf-8")
-    rel = logs.relative_to(s.repo).as_posix()
-    _save_thinking(rec, logs, s.repo)
-    # Every attempt's, including a parked ticket's earlier ones
-    thinking = sorted(p.relative_to(s.repo).as_posix() for p in logs.glob("thinking-*.md"))
-    job = JobSpec(
-        role="direction",
-        prompt=prompts.DIRECTION.format(
-            id=task.id,
-            task=task.path.relative_to(s.repo).as_posix(),
-            logs=rel,
-            thinking=", ".join(thinking) or "not available",
-            streak=rec.edit_streak,
-            timeouts=rec.timeouts,
-        ),
-        timeout=s.cfg.claude_timeout,
-        edit=(".softfield/var/runs/**",),
-        commands=GIT_READ_COMMANDS,
-    )
-    direction_file, ticket_file = logs / "direction.md", logs / "ticket.md"
-    session.call_claude(
-        s,
-        job,
-        task.milestone,
-        task.id,
-        ticket=task.id,
-        notes=(direction_file,),
-        park=True,
-        process_note=logs / NOTE_FILE,
-    )
-    s.state.directions[task.id] = s.state.directions.get(task.id, 0) + 1
-    save_state(s.state, s.state_path)
-    direction = (
-        direction_file.read_text(encoding="utf-8").strip() if direction_file.is_file() else ""
-    )
-    rec.directed = bool(direction)
-    if ticket_file.is_file():
-        s.git.checkout(MAIN)
-        original = task.path.read_text(encoding="utf-8")
-        task.path.write_text(ticket_file.read_text(encoding="utf-8"), encoding="utf-8")
-        repaired = parse_task(task.path, s.cfg.default_max_diff)
-        # f1-50: a repair naming a missing path fails the developer's all-tests gate
-        if problems := preflight(repaired, s.repo):
-            task.path.write_text(original, encoding="utf-8")
-            s.log(f"direction {task.id}: repair dropped, pre-flight: {'; '.join(problems)}")
-            return task, direction
-        claude_commit(s, f"direction {task.id}: ticket repaired")
-        task = repaired
-        record_ticket(s, task.path, "running")
-    return task, direction
 
 
 def _direction_needs(

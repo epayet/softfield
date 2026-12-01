@@ -988,12 +988,6 @@ def fake_lead(monkeypatch):
     return script, jobs
 
 
-def _logs_in(prompt: str) -> Path:
-    marker = "Write "
-    start = prompt.index(marker) + len(marker)
-    return Path(prompt[start:].split("/direction.md", 1)[0].strip("`"))
-
-
 def test_a_retry_after_a_timeout_says_so(repo, fake_model):
     _add_task(repo, "m1-01-thing")
 
@@ -1162,72 +1156,6 @@ def test_mechanical_failures_take_attempt_3_on_local_at_once(repo, fake_model, m
     assert (task.result, task.attempts) == ("done", 3)
     assert calls == [] and _queue(repo) == []
     assert [j["agent"] for j in _rows(repo, "jobs")] == ["local-m"] * 3
-
-
-def _give_direction(repo: Path) -> tuple[Any, str]:
-    """`give_direction` on its own: no run calls it since ADR 58, and f294-03 removes it."""
-    s = session.open_session(_config(repo))
-    task = parse_task(repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md", 150)
-    logs = developer_job._logs_dir(s.run_dir, task.id)
-    rec = TaskRecord(id=task.id, milestone=task.milestone)
-    return developer_job.give_direction(s, task, rec, logs)
-
-
-def test_direction_can_repair_the_ticket(repo, fake_lead):
-    _add_task(repo, "m1-01-thing")
-    script, _ = fake_lead
-    ticket = repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md"
-
-    def repair(job, repo_):
-        logs = repo_ / _logs_in(job.prompt)
-        (logs / "direction.md").write_text("The ticket was wrong; it is fixed.")
-        (logs / "ticket.md").write_text(ticket.read_text().replace("Make the thing", "Fix it"))
-
-    script.append(repair)
-    task, direction = _give_direction(repo)
-    assert direction == "The ticket was wrong; it is fixed."
-    assert "Fix it work." in task.goal and "Fix it work." in ticket.read_text()
-    assert git(repo, "log", "--format=%s", "--grep=^direction m1-01-thing").strip()
-
-
-def test_a_repair_that_fails_preflight_is_dropped(repo, fake_lead):
-    """f1-50: the repair named a bare `ticket.html`; the developer edited the ticket to pass."""
-    _add_task(repo, "m1-01-thing")
-    script, _ = fake_lead
-    ticket = repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md"
-    original = ticket.read_text()
-
-    def repair(job, repo_):
-        logs = repo_ / _logs_in(job.prompt)
-        (logs / "direction.md").write_text("Look at the template.")
-        (logs / "ticket.md").write_text(
-            original.replace("### Context\n", "### Context\n`a.html`\n")
-        )
-
-    script.append(repair)
-    _, direction = _give_direction(repo)
-    assert direction == "Look at the template."
-    assert "a.html" not in ticket.read_text() and ticket.read_text() == original
-    assert not git(repo, "log", "--format=%s", "--grep=^direction m1-01-thing").strip()
-
-
-def test_a_repaired_ticket_without_max_diff_gets_the_default(repo, fake_lead):
-    """f0: the direction dropped a too-low cap, but the re-parse kept it as the default."""
-    ticket = write_task(repo / ".softfield" / "tasks" / "ready", "m1-01-thing")
-    capped = ticket.read_text()
-    ticket.write_text(capped.replace("milestone: 1\n", "milestone: 1\nmax_diff: 1\n"))
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "add m1-01-thing")
-    script, _ = fake_lead
-
-    def repair(job, repo_):
-        logs = repo_ / _logs_in(job.prompt)
-        (logs / "direction.md").write_text("The cap was too low; it is gone.")
-        (logs / "ticket.md").write_text(capped)
-
-    script.append(repair)
-    task, _ = _give_direction(repo)
-    assert task.max_diff == 150
 
 
 def _passes(monkeypatch, ok: bool = True) -> list[str | None]:
