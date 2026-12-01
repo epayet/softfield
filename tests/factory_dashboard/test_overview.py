@@ -1637,11 +1637,19 @@ def test_in_its_last_days_copilots_month_has_no_post_and_says_so(db_path):
 
 
 def test_copilots_month_shows_at_this_rate(db_path):
-    """F314 D2: "at this rate" under Copilot's month, as under Claude's meters."""
+    """F314 D2: "at this rate" under Copilot's month, as under Claude's meters: exact words,
+    the rate_out class, and the ghost's ahead width."""
     html = copilot_pace_client(db_path, 0.30, timedelta(days=20)).get("/").text
-    rate = re.search(r'<small class="rate[^"]*">(.*?)</small>', _copilot_row(html), re.S)
+    row = _copilot_row(html)
+    rate = re.search(r'<small class="rate[^"]*">(.*?)</small>', row, re.S)
     assert rate, "no rate line under Copilot's month"
-    assert _words(rate[1]).startswith("at this rate: ")
+    assert _words(rate[1]) == "at this rate: lasts to the reset, about 90% by then"
+    assert 'class="rate"' in rate[0] and 'class="rate out"' not in rate[0]
+    meter_el = re.search(
+        r'<span class="ahead"[^>]*style="width:(.*?)">', meter(html, "copilot-month")
+    )
+    assert meter_el, "no ahead span in Copilot's meter"
+    assert meter_el[1] == "90%"
 
 
 def test_claudes_post_stays_on_its_week_only(db_path):
