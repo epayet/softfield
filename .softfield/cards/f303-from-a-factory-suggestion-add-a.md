@@ -30,3 +30,9 @@ but configurable number of lines (why 1800?) and for any python code. i do like 
 - f303-02-checks-block-at-once (lead): lead tickets, after the one above
 - f303-03-how-to-split (lead): what a split or a move is (`AGENTS.md`) and planning it ahead (`lead.md`, `prompts.PLANNER`), after 04
 - f303-03-how-to-fix (lead): never working around a block, and answering one with a move-only ticket first, after the one above
+- f303-05-plant-a-cards-seed (lead): added by the replan below
+
+## Replan (lead, 2026-12-01)
+- **Why:** the owner pressed Plant it on this thread's three seeds (split `runner/requests.py`, split the big test files, remove the hidden imports) on 2026-11-26. All three were refused: "the general thread has no proposal seed-…". The Plant button posts `general/<id>` on every thread (`factory_dashboard/templates/proposal.html`), and the runner plants only the general thread's seeds (`_seed`, `runner/requests.py`). The refusal shows nowhere, because the request carries no words, so the seeds simply came back open.
+- **Added:** `f303-05-plant-a-cards-seed`: a card thread's seed plants and settles like a general one. Off this card's theme, but it unblocks this card's own seeds, and this was the only working route: a seed proposing the fix couldn't be planted either.
+- **Not in it:** making a refused press visible. That changes what the thread shows, so it is proposed as its own card, with a mock-up when it is planned.

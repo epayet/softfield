@@ -64,3 +64,27 @@ The planning thread behind F303's plan, oldest first, as it was when the owner a
 > - Split runner/requests.py (2,538 lines, over the 2,000 limit) by what each request does, as F290 split runner/loop.py: one ticket per module that only moves code, the tests moving with it; then take it off the size check's over_limit list. (seed)
 > - Split the four test files over the 4,000-line limit (tests/runner/test_loop.py, tests/factory_dashboard/test_overview.py, tests/factory_dashboard/test_app.py, tests/runner/test_requests.py) along their modules; where one module's tests can't fit in one file, propose how the 'one test file per module' rule should bend. (seed)
 > - Remove the imports of our own modules that sit inside functions (about 60 in runner/ and factory_dashboard/, about 20 of them runner.milestone): move the shared code down to a module both sides can import, one move-only ticket per cycle, and lower each file's allowance in [checks.imports_in_functions] as its imports go. (seed)
+
+## The owner, 2026-12-01 04:24
+
+> I've tried planting the suggested seeds but it didn't seem to work and the conversation just came back open withy the seeds still suggested
+
+## The lead, 2026-12-01 07:36
+
+> The seeds failed because of a bug: the Plant button and the runner only handle seeds from the general thread, so all three presses were refused, and the refusal showed nowhere. I've added a fix ticket to F303 as a replan; plant the seeds again once it has merged.
+>
+> 1. **Why planting failed: seeds only worked on the general thread**: You pressed Plant it on all three seeds on 26 November at 08:47. The runner refused each one: 'the general thread has no proposal seed-requests-split' (and the same for the other two). There are two causes. The button on a seed's page always asks for the general thread's seed, whichever thread it is on (factory_dashboard/templates/proposal.html, line 147). And the runner only plants seeds that come from the general thread (_seed in runner/requests.py), on purpose since F6 (Planning room). So a seed the lead proposes on a card's thread could never be planted. My mistake was proposing seeds here without checking that.
+>    Action: Fixed by the new ticket in point 2
+> 2. **The fix: a card's seed plants like a general one**: One lead ticket, f303-05-plant-a-cards-seed. The button sends the seed's own thread, the runner plants a seed from any thread, and planting it settles it on that thread: once the last open proposal is planted, the thread closes, as approving a plan does. It's off this card's theme, but it unblocks this card's own seeds, and a separate card couldn't be proposed any other way: a seed suggesting the fix couldn't be planted either. Within F303 it runs after f303-01 and f303-04, so about two to three hours after F303 starts. It needs no pause: it only adds a ticket and changes none that are queued.
+>    Action: Approve the replan
+> 3. **Plant the three seeds again after the fix merges**: I've listed them again below, unchanged. A press before f303-05 has merged would be refused quietly again, so wait until it's done; this thread stays open until then. F311 (Split a merged card back) also says a seed from a card's thread can't be planted. After this fix it can, but F311's split button is still the better way to undo a merge, so nothing changes there.
+>    Action: Press Plant it on each seed once f303-05 is done
+> 4. **A refused press should say so**: The real gap is that nothing told you. When a request carries no words of yours (Plant it, Approve plan, Accept), a refusal never reaches the desk: by design (F31), only refused notes show there. So a press that fails just turns back into an open proposal. I suggest a card where a refused press shows the runner's reason on the proposal itself ('Didn't go through: …'). It changes what the thread shows, so when it's planned it will get a mock-up. Plant it after the fix as well.
+>    Action: Plant the proposed card
+>
+> Proposals:
+> - F303: add the fix that lets a card thread's seeds be planted (replan)
+> - Split runner/requests.py (2,538 lines, over the 2,000 limit) by what each request does, as F290 split runner/loop.py: one ticket per module that only moves code, the tests moving with it; then take it off the size check's over_limit list. (seed)
+> - Split the four test files over the 4,000-line limit (tests/runner/test_loop.py, tests/factory_dashboard/test_overview.py, tests/factory_dashboard/test_app.py, tests/runner/test_requests.py) along their modules; where one module's tests can't fit in one file, propose how the 'one test file per module' rule should bend. (seed)
+> - Remove the imports of our own modules that sit inside functions (about 60 in runner/ and factory_dashboard/, about 20 of them runner.milestone): move the shared code down to a module both sides can import, one move-only ticket per cycle, and lower each file's allowance in [checks.imports_in_functions] as its imports go. (seed)
+> - When the runner refuses a press on a proposal (Plant it, Approve plan, Accept), the proposal shows 'Didn't go through' with the runner's reason, instead of quietly turning back into an open proposal: three seeds on F303 were refused on 2026-11-26 and nothing said so. (seed)
