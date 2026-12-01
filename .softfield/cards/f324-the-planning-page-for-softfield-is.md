@@ -1,4 +1,4 @@
-# Milestone F324: the planning page for softfield is really slow to load,…
+# Milestone F324: The Planning page loads in about a second on softfield, however much it grows
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
