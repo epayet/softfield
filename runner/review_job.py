@@ -39,11 +39,13 @@ from runner.session import (
     claude_commit,
     enqueue,
     find_row,
+    finish_row,
     job_key,
     local_agent,
     next_number,
     record_start,
     record_ticket,
+    row_key,
     runner_commit,
     with_progress,
 )
@@ -62,28 +64,76 @@ from runner.tasks import (
 from runner.waits import Hold, _park_support, agent_windows, claude_hold
 
 
+def _set_subject(conn: sqlite3.Connection, row_id: int, subject: str) -> None:
+    conn.execute("UPDATE work_queue SET subject = ? WHERE id = ?", (subject, row_id))
+
+
 def _name_checkpoint(s: Session) -> None:
-    """The open checkpoint's reason brought up to date with the merges it now holds."""
+    """The open checkpoint's reason and subject brought up to date with the merges it now
+    holds (F329 D3, `checkpoint_subject`); what it needs to start follows its subject."""
     row = find_row(s, CHECKPOINT)
     if row is None or not (reason := checkpoint_reason(s.state)):
         return
+    subject = checkpoint_subject(s) or row.subject
+    if subject != row.subject:
+        needs = s.state.queued.pop(row_key(row), {})
+        s.state.queued[job_key(CHECKPOINT, subject)] = {**needs, "milestone": subject}
+        save_state(s.state, s.state_path)
     if (row.id or 0) < 0:
-        s.unqueued[row.id or 0] = replace(row, reason=reason)
+        s.unqueued[row.id or 0] = replace(row, subject=subject, reason=reason)
     elif row.id is not None:
         _record(s, _set_reason, row.id, reason)
+        if subject != row.subject:
+            _record(s, _set_subject, row.id, subject)
 
 
 # --- checkpoints (ADR 12 item 8) ------------------------------------------------------
 
 
-def _done_milestone(s: Session, ticket: str) -> str | None:
-    """The short key of a merged ticket's milestone, from its file in done/."""
+def merge_card(done: Path, ticket: str) -> str | None:
+    """The full key of a merged ticket's milestone, from its file in ``done``."""
     try:
-        text = (s.tasks_dir("done") / f"{ticket}.md").read_text(encoding="utf-8")
+        text = (done / f"{ticket}.md").read_text(encoding="utf-8")
         meta, _ = split_frontmatter(text)
-        return short_key(milestone_key(meta.get("milestone")))
+        return milestone_key(meta.get("milestone"))
     except (OSError, TaskError, yaml.YAMLError, UnicodeDecodeError):
         return None
+
+
+def _done_milestone(s: Session, ticket: str) -> str | None:
+    """The short key of a merged ticket's milestone, from its file in done/."""
+    key = merge_card(s.tasks_dir("done"), ticket)
+    return None if key is None else short_key(key)
+
+
+def checked_cards(done: Path, unchecked: Iterable[str]) -> set[str]:
+    """The short keys of the cards whose merges a checkpoint reads (F329 D2): their reviews
+    wait for it. Each entry is "ticket commit agent"."""
+    keys = (merge_card(done, entry.split()[0]) for entry in unchecked)
+    return {short_key(key) for key in keys if key is not None}
+
+
+def in_lane(repo: Path, key: str) -> bool:
+    """Whether the card ``key`` is in the fast lane (F242 D1): marked ``**Fast lane:** yes``
+    and not on its way out (still ready or building)."""
+    from runner.milestone import card  # runner.milestone imports this module
+
+    if key == BUGS:
+        return False
+    doc = milestone_file(repo, "cards", key)
+    if not doc.is_file():
+        return False
+    parsed = card(key, doc.read_text(encoding="utf-8"))
+    return parsed.reserve and parsed.state in ("ready", "building")
+
+
+def checkpoint_subject(s: Session) -> str | None:
+    """What a checkpoint row is named after (F329 D3): the full key of a fast-lane card whose
+    merge it reads, else the card of its oldest merge; None with no merge to read."""
+    done = s.tasks_dir("done")
+    keys = (merge_card(done, entry.split()[0]) for entry in s.state.unchecked)
+    cards = list(dict.fromkeys(key for key in keys if key is not None))
+    return next((key for key in cards if in_lane(s.repo, key)), cards[0] if cards else None)
 
 
 def under_review(state: State) -> set[str]:
@@ -93,11 +143,11 @@ def under_review(state: State) -> set[str]:
     return {short_key(key) for key, rounds in state.review_counts.items() if rounds} - stopped
 
 
-def _drop_covered_merges(s: Session) -> None:
+def _drop_covered_merges(s: Session) -> bool:
     """ADR 38: merges the milestone's review will read leave `unchecked`: their
     milestone's review is due, or stopped at `restart` with its fix tickets to come. Not the
     fixes of a review's last round: no round reads those, so they keep their checkpoint. One
-    log line says so."""
+    log line says so. True when it dropped any."""
     from runner.milestone import RESTART, due_reviews  # runner.milestone imports this module
 
     covered = {short_key(key) for key in due_reviews(s.repo, s.state)}
@@ -105,7 +155,7 @@ def _drop_covered_merges(s: Session) -> None:
     covered |= under_review(s.state)  # its next round reads them (F191 D7)
     covered.discard(s.last_round or "")
     if not covered or not s.state.unchecked:
-        return
+        return False
     dropped: dict[str, list[str]] = {}
 
     def keep(entry: str) -> bool:
@@ -119,13 +169,27 @@ def _drop_covered_merges(s: Session) -> None:
 
     s.state.unchecked = [m for m in s.state.unchecked if keep(m)]
     if not dropped:
-        return
+        return False
     if not s.state.unchecked:
         # a parked checkpoint's session: the next checkpoint must not carry it on, on these merges
         s.state.interrupted.pop(job_key(CHECKPOINT, CHECKPOINT), None)
     save_state(s.state, s.state_path)
     for key, tickets in dropped.items():
         s.log(f"no checkpoint: {key.upper()}'s review reads {', '.join(tickets)}")
+    return True
+
+
+def drop_for_due_reviews(s: Session) -> None:
+    """F329 D1: as a review becomes due, its merges leave the checkpoint's list at once (ADR
+    38 item 1); a queued checkpoint left with none is finished with no job (item 3), else it is
+    named after what it still reads (D3)."""
+    if not _drop_covered_merges(s):
+        return
+    row = find_row(s, CHECKPOINT)
+    if row is not None and not s.state.unchecked:
+        finish_row(s, row)
+    else:
+        _name_checkpoint(s)
 
 
 def _finishes_its_card(s: Session, milestone: str) -> bool:
@@ -148,10 +212,12 @@ def note_merge(s: Session, task: Task, rec: TaskRecord) -> None:
     of them, queue a checkpoint. One already queued runs on every merge since; one parked for
     Claude's limit waits for its reset (a stand-in's checkpoint that passed leaves no row, ADR
     53). A lead ticket's merge counts for none, but may be the one that completes its
-    milestone (ADR 38)."""
+    milestone (ADR 38). The row is named after a card it reads, at enqueue and as its list
+    changes (F329 D3)."""
     if rec.result != "done":
         return
     _drop_covered_merges(s)
+    _name_checkpoint(s)
     finished = _finishes_its_card(s, task.milestone)
     if not finished and (
         task.agent != "developer" or len(s.state.unchecked) < s.cfg.checkpoint_every
@@ -159,7 +225,8 @@ def note_merge(s: Session, task: Task, rec: TaskRecord) -> None:
         return
     if find_row(s, CHECKPOINT) is not None:
         return
-    enqueue(s, CHECKPOINT, task.milestone, checkpoint_reason(s.state), milestone=task.milestone)
+    subject = checkpoint_subject(s) or task.milestone
+    enqueue(s, CHECKPOINT, subject, checkpoint_reason(s.state), milestone=subject)
 
 
 def _ticket_row(

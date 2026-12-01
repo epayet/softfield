@@ -26,8 +26,9 @@ callers read the metrics database, ``.softfield/tasks/`` and ``state.json``.
   ⚑, f6-14).
 - The fast lane goes before everything (ADR 35 item 2): the caller's ``first`` (a lane card's
   tickets and what they wait for), each queued last attempt or escalation about one of them,
-  then those tickets in the order given. They may use both of Claude's reserves (item 4),
-  never a real limit, and the owner's pause holds them too (item 5).
+  a lane card's checkpoint or review (F242 D1, F329 D4), then those tickets in the order
+  given. They may use both of Claude's reserves (item 4), never a real limit, and the owner's
+  pause holds them too (item 5).
 """
 
 import sqlite3
@@ -60,7 +61,8 @@ LABELS = allowance.LABELS
 SUPPORT_RESERVE = "seven_day"  # the week's reserve is the support roles' (ADR 15 item 4)
 LANE_RESERVES = frozenset({"seven_day", "five_hour"})  # the fast lane's (ADR 35 item 4)
 GOES_WITH = (ESCALATION, LAST_ATTEMPT)  # a ticket's own work: it joins the lane with it
-LANE_KINDS = (ESCALATION, LAST_ATTEMPT, REVIEW)  # the queued rows the lane takes (F242 D1)
+# the queued rows the lane takes (F242 D1): a lane card's checkpoint too (F329 D4)
+LANE_KINDS = (ESCALATION, LAST_ATTEMPT, CHECKPOINT, REVIEW)
 UNKNOWN_KIND = "unknown kind of job"
 PAUSED = "paused by you"  # the owner paused the factory (f5-18): every line but planning waits
 ARCHIVED = "archived"  # the owner archived the project (F262 D3): held the same way

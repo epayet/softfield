@@ -6,7 +6,7 @@ import sqlite3
 import statistics
 import time
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -57,7 +57,10 @@ from runner.report import SessionReport, TaskRecord
 from runner.review_job import (
     STAND_IN,
     _pre_review_turn,
+    checked_cards,
     checkpoint,
+    drop_for_due_reviews,
+    in_lane,
     note_merge,
     pre_review_pick,
     review_reason,
@@ -84,7 +87,6 @@ from runner.session import (
     REVIEW,
     RUNNER_AGENT,
     SETUP,
-    SUPPORT,
     SWITCHES,
     WEEK,
     RunnerError,
@@ -656,21 +658,24 @@ RESTART_NOTE = (
 
 def _queue_due_review(s: Session) -> None:
     """Queue the first milestone whose review is due (f4-20), marked so for the line's queue;
-    a queued review no longer due (signed off, reviewed) is done. None is queued while a
-    checkpoint or an escalation is: as under `runner milestone`, the review waits for it."""
+    a queued review no longer due (signed off, reviewed) is done. Its merges leave the
+    checkpoint's list first (F329 D1). A review waits only for a job of its own card
+    (`_holds_review`, F329 D2); a fast-lane card's is queued first (F242 D2)."""
     from runner.milestone import due_reviews  # runner.milestone imports this module
 
     due = due_reviews(s.repo, s.state)
+    drop_for_due_reviews(s)
     rows = open_rows(s)
     for row in rows:
         if row.kind == REVIEW and row.subject not in due:
             finish_row(s, row)
-    # a fast-lane card's review is queued first, held only by a job of its own card (F242 D2)
-    lane = [key for key in lane_reviews(s.repo, s.state) if not _holds_review(rows, key)]
+    cards = checked_cards(s.tasks_dir("done"), s.state.unchecked)
+    free = [key for key in due if not _holds_review(rows, key, cards)]
+    lane = [key for key in lane_reviews(s.repo, s.state) if key in free]
     if lane:
         key = lane[0]
-    elif due and not any(row.kind in SUPPORT for row in rows):
-        key = due[0]
+    elif free:
+        key = free[0]
     else:
         return
     if s.project_id is not None:
@@ -835,6 +840,7 @@ def work_queue(
         )
         if reviews:  # a fast-lane card's review goes with the lane (F242 D1)
             lane = lane | set(lane_reviews(s.repo, s.state))
+        lane |= lane_checkpoints(s.repo, rows)  # and its checkpoint (F329 D4)
         if lane_only:  # the round's first pass (F235 D1): nothing but the lane
             rows = [r for r in rows if r.kind in dispatch.LANE_KINDS and r.subject in lane]
             task = task if task is not None and task.id in lane else None
@@ -944,22 +950,18 @@ def _runnable_rows(
     s: Session, ready: Sequence[Task], *, escalate: bool, reviews: bool
 ) -> list[dispatch.Queued]:
     """The queued jobs this command runs: escalations only with ``escalate``, reviews only
-    with ``reviews`` and while no checkpoint or escalation is queued, and a last attempt only
-    for a ticket of its queue (one whose ticket left ready/ is run, to be done)."""
+    with ``reviews`` and while no job of their own card is queued (`_holds_review`, F329 D2),
+    and a last attempt only for a ticket of its queue (one whose ticket left ready/ is run, to be
+    done)."""
     rows = open_rows(s)
-    support = any(row.kind in SUPPORT for row in rows)
     mine = {t.id for t in ready}
     gone = {row.subject for row in rows} - {p.stem for p in s.tasks_dir("ready").glob("*.md")}
-    lane = lane_reviews(s.repo, s.state) if reviews and support else []  # F242 D2
+    cards = checked_cards(s.tasks_dir("done"), s.state.unchecked) if reviews else set()
     return [
         row
         for row in rows
         if (row.kind != ESCALATION or escalate)
-        and (
-            row.kind != REVIEW
-            or (reviews and not support)
-            or (row.subject in lane and not _holds_review(rows, row.subject))
-        )
+        and (row.kind != REVIEW or (reviews and not _holds_review(rows, row.subject, cards)))
         and (row.kind != LAST_ATTEMPT or row.subject in mine | gone)
     ]
 
@@ -1329,24 +1331,25 @@ def lane_reviews(repo: Path, state: State) -> list[str]:
     """The full keys of the due reviews of cards in the fast lane (F242 D1), in milestone order:
     marked ``**Fast lane:** yes`` and not on its way out (still ready or building), whether or
     not they have a ready ticket. Their reviews go with the lane."""
-    from runner.milestone import card, due_reviews  # runner.milestone imports this module
+    from runner.milestone import due_reviews  # runner.milestone imports this module
 
-    found = []
-    for key in due_reviews(repo, state):
-        doc = milestone_file(repo, "cards", key)
-        if not doc.is_file():
-            continue
-        parsed = card(key, doc.read_text(encoding="utf-8"))
-        if parsed.reserve and parsed.state in ("ready", "building"):
-            found.append(key)
-    return found
+    return [key for key in due_reviews(repo, state) if in_lane(repo, key)]
 
 
-def _holds_review(rows: Sequence[dispatch.Queued], key: str) -> bool:
-    """Whether a checkpoint or an escalation of the card ``key`` is queued: its review waits."""
+def lane_checkpoints(repo: Path, rows: Iterable[dispatch.Queued]) -> set[str]:
+    """The subjects of the queued checkpoints named after a fast-lane card (F329 D3, D4): they
+    go in the lane with it."""
+    return {row.subject for row in rows if row.kind == CHECKPOINT and in_lane(repo, row.subject)}
+
+
+def _holds_review(rows: Sequence[dispatch.Queued], key: str, checked: Collection[str] = ()) -> bool:
+    """Whether a job of the card ``key`` is queued, so its review waits (F329 D2): a checkpoint
+    when one of its merges is that card's (``checked``, `checked_cards`), an escalation or a
+    last attempt of one of its tickets."""
     short = short_key(key)
     return any(
-        row.kind in SUPPORT and (row.subject == key or row.subject.startswith(f"{short}-"))
+        (row.kind == CHECKPOINT and short in checked)
+        or (row.kind in (ESCALATION, LAST_ATTEMPT) and row.subject.startswith(f"{short}-"))
         for row in rows
     )
 
@@ -1542,10 +1545,15 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     state = load_state(cfg.runs_dir / "state.json")
     queued, readings, refusals = _stored_queue(cfg)
     queued += _parked_support(state.parked, at)
-    if not any(q.kind in SUPPORT for q in queued):
-        reviewing = {q.subject for q in queued if q.kind == REVIEW}
-        due = [key for key in due_reviews(cfg.repo, state) if key not in reviewing]
-        queued += [dispatch.Queued(REVIEW, key, review_reason(key), at.isoformat()) for key in due]
+    # A due review is queued unless a job of its own card holds it (F329 D2). Its merges leave
+    # the checkpoint's list as it is queued (D1), so no checkpoint holds it.
+    reviewing = {q.subject for q in queued if q.kind == REVIEW}
+    due = [
+        key
+        for key in due_reviews(cfg.repo, state)
+        if key not in reviewing and not _holds_review(queued, key)
+    ]
+    queued += [dispatch.Queued(REVIEW, key, review_reason(key), at.isoformat()) for key in due]
     behind = {q.subject: waits_for(q.kind) for q in queued if q.kind in (LAST_ATTEMPT, ESCALATION)}
     red = _held_by_red_main(cfg.repo, state, ready)
     behind |= {t: f"waits for {MAIN} to pass its checks" for t in red if t not in behind}
@@ -1556,6 +1564,7 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     windows = _pick_windows(state, claude, queued, at)
     lane = lane_with_escalated(cfg.repo, ready, load_dir(tasks / "escalated", cfg.default_max_diff))
     lane |= set(lane_reviews(cfg.repo, state))  # a lane card's review (F242 D1)
+    lane |= lane_checkpoints(cfg.repo, queued)  # and its checkpoint (F329 D4)
     # the factory's pause, or the project's own (F124 D4): its tickets are "paused by you"
     stored = _stored_paused(cfg)  # its own pause (F124 D4) or its archive (F262 D3)
     own = metrics.paused_by_you(stored)

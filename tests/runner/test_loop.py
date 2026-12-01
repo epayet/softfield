@@ -6228,13 +6228,113 @@ def test_a_lane_cards_review_waits_for_a_checkpoint_or_escalation_of_its_own_car
     session.close_session(s)
 
 
-def test_a_cards_out_of_the_lane_review_keeps_the_old_rule(repo):
+def test_a_review_out_of_the_lane_is_not_held_by_another_cards_checkpoint_or_escalation(repo):
+    """F329 D2: it replaces "no review while any checkpoint or escalation is queued"."""
     _f9_review_due(repo, fast_lane=False)
+    _ticket_in(repo, "done", "f10-00-merged")
     s = session.open_session(_config(repo), None)
-    session.enqueue(s, "checkpoint", "f10", "after f10-01")
+    s.state.unchecked = ["f10-00-merged abc123 local-m"]
+    session.enqueue(s, "checkpoint", "f10", "after f10-00-merged")
+    session.enqueue(s, "escalation", "f10-01-next", "failed")
     loop._queue_due_review(s)
-    assert [r.kind for r in session.open_rows(s)] == ["checkpoint"]
+    assert session.find_row(s, session.REVIEW, "f9") is not None
+    rows = loop._runnable_rows(s, [], escalate=True, reviews=True)
+    assert {(r.kind, r.subject) for r in rows} == {
+        ("checkpoint", "f10"),
+        ("escalation", "f10-01-next"),
+        ("review", "f9"),
+    }
     session.close_session(s)
+
+
+@pytest.mark.parametrize("fast_lane", [False, True])
+def test_a_review_waits_for_an_escalation_or_last_attempt_of_its_own_card(repo, fast_lane):
+    _f9_review_due(repo, fast_lane=fast_lane)
+    s = session.open_session(_config(repo), None)
+    session.enqueue(s, "last-attempt", "f9-02-last", "failed")
+    loop._queue_due_review(s)
+    assert session.find_row(s, session.REVIEW) is None
+    session.close_session(s)
+
+
+@pytest.mark.parametrize("fast_lane", [False, True])
+def test_a_queued_review_waits_for_a_checkpoint_holding_one_of_its_cards_merges(repo, fast_lane):
+    """Until D1 drops the merge (the next `_queue_due_review`), the checkpoint still holds it."""
+    _f9_review_due(repo, fast_lane=fast_lane)
+    s = session.open_session(_config(repo), None)
+    session.enqueue(s, "review", "f9", "F9's tickets are all done")
+    session.enqueue(s, "checkpoint", "f9", "after f9-01-first")
+    s.state.unchecked = ["f9-01-first abc123 local-m"]
+    rows = loop._runnable_rows(s, [], escalate=True, reviews=True)
+    assert [(r.kind, r.subject) for r in rows] == [("checkpoint", "f9")]
+    assert loop._holds_review(session.open_rows(s), "f9", {"f9"})
+    assert not loop._holds_review(session.open_rows(s), "f9", {"f10"})
+    session.close_session(s)
+
+
+def test_a_due_review_drops_its_merges_and_the_checkpoint_left_with_none(repo, capsys):
+    """F329 D1, ADR 38 items 3 and 4: the checkpoint's only merges were the review's."""
+    _f9_review_due(repo, fast_lane=True)
+    s = session.open_session(_config(repo), None)
+    s.state.unchecked = ["f9-01-first abc123 local-m"]
+    session.enqueue(s, "checkpoint", "f9", "after f9-01-first merged", milestone="f9")
+    loop._queue_due_review(s)
+    assert [(r.kind, r.subject) for r in session.open_rows(s)] == [("review", "f9")]
+    assert s.state.unchecked == [] and s.state.queued == {}
+    assert "no checkpoint: F9's review reads f9-01-first" in capsys.readouterr().out
+    session.close_session(s)
+
+
+def test_a_due_review_leaves_the_checkpoint_its_other_merges_renamed(repo):
+    _f9_review_due(repo, fast_lane=True)
+    _ticket_in(repo, "done", "f10-00-merged")
+    s = session.open_session(_config(repo), None)
+    s.state.unchecked = ["f9-01-first abc123 local-m", "f10-00-merged def456 local-m"]
+    session.enqueue(s, "checkpoint", "f9", "after f9-01-first and f10-00-merged merged")
+    loop._queue_due_review(s)
+    checkpoint = session.find_row(s, session.CHECKPOINT)
+    assert checkpoint is not None
+    assert (checkpoint.subject, checkpoint.reason) == ("f10", "after f10-00-merged merged")
+    assert session.find_row(s, session.REVIEW, "f9") is not None
+    session.close_session(s)
+
+
+def _lane_checkpoint(repo: Path, *, fast_lane: bool) -> None:
+    """F9 (building, its card marked or not) has a merge unchecked and its checkpoint queued,
+    behind a planner job; F9's last ticket is still ready."""
+    _two_milestones(repo)
+    lane = " · **Fast lane:** yes" if fast_lane else ""
+    card = repo / ".softfield" / "cards" / "f9.md"
+    card.parent.mkdir(parents=True, exist_ok=True)
+    card.write_text(f"# Milestone F9: a card\n\n> **State:** building{lane}\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "f9's card")
+    s = session.open_session(_config(repo))
+    s.state.unchecked = ["f9-01-first abc123 local-m"]
+    save_state(s.state, s.state_path)
+    session.enqueue(s, "planner", "f20", "the owner's note")
+    session.enqueue(s, "checkpoint", "f9", "after f9-01-first merged", milestone="f9")
+    session.close_session(s)
+
+
+@pytest.mark.parametrize("fast_lane", [True, False])
+def test_a_lane_cards_checkpoint_runs_in_the_rounds_lane_pass(repo, monkeypatch, fast_lane):
+    """F329 D4: before the planner's jobs; one on a card out of the lane waits for its turn."""
+    _lane_checkpoint(repo, fast_lane=fast_lane)
+    ran: list[tuple[str, str]] = []
+    monkeypatch.setattr(loop, "run_queued", lambda s, row, **_: ran.append((row.kind, row.subject)))
+    s = session.open_session(_config(repo))
+    loop.work_queue(s, lane_only=True, once=True, take_tickets=False, wait=False, reviews=True)
+    session.close_session(s)
+    assert ran == ([("checkpoint", "f9")] if fast_lane else [])
+
+
+def test_dry_run_lists_a_lane_cards_checkpoint_first_in_the_lane(repo, capsys):
+    _lane_checkpoint(repo, fast_lane=True)
+    out = _dry_run(repo, capsys)
+    assert "Fast lane:\n-> checkpoint f9: runnable, after f9-01-first merged" in out
+    assert out.index("checkpoint f9") < out.index("planner f20")
+    assert "next: checkpoint f9" in out
 
 
 def test_dry_run_lists_a_lane_cards_review_first_in_the_lane(repo, capsys):

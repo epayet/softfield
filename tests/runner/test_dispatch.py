@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from runner import allowance
 from runner.dispatch import (
     GROUPS,
+    LANE,
     SETUP,
     FactoryPlan,
     Pick,
@@ -381,6 +382,21 @@ def test_a_lane_cards_review_goes_before_every_other_job_and_ticket():
     assert _order(lines)[1:] == _order(plan(LANE_QUEUE, tickets, OPEN, NOW))
     got = pick(queued, tickets, OPEN, NOW, first={"f191-card"})
     assert got == Pick("review", "f191-card", "why review f191-card")
+
+
+def test_a_lane_cards_checkpoint_goes_before_the_planner_and_other_jobs():
+    """F329 D4: the checkpoint whose subject is in ``first`` is a lane row; others keep their
+    place, after the planner's jobs."""
+    tickets = [_lead("f8-02", 2)]
+    lines = plan(LANE_QUEUE, tickets, OPEN, NOW, first={"f8"})
+    assert _order(lines)[0] == ("checkpoint", "f8")
+    today = _order(plan(LANE_QUEUE, tickets, OPEN, NOW))
+    assert _order(lines)[1:] == [o for o in today if o != ("checkpoint", "f8")]
+    assert pick(LANE_QUEUE, tickets, OPEN, NOW, first={"f8"}) == Pick(
+        "checkpoint", "f8", "why checkpoint f8"
+    )
+    assert group(lines[0], lane={"f8"}) == LANE
+    assert _order(plan(LANE_QUEUE, tickets, OPEN, NOW, first={"f7-card"}))[0] == ("planner", "f9")
 
 
 def test_inside_the_lane_the_order_the_caller_gives():

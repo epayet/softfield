@@ -435,6 +435,57 @@ def test_two_merges_of_a_milestone_still_building_queue_a_checkpoint(repo):
     session.close_session(s)
 
 
+# --- F329 D3: the checkpoint row names a card it reads -------------------------------------
+
+
+def _card(repo: Path, key: str, *, lane: bool) -> None:
+    mark = " · **Fast lane:** yes" if lane else ""
+    path = repo / ".softfield" / "cards" / f"{key}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# Milestone {key.upper()}: a card\n\n> **State:** building{mark}\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", f"{key}'s card")
+
+
+def _building(repo: Path, *done: str) -> None:
+    """Each card of ``done`` keeps a ticket in ready/, so none of them is due for review."""
+    for ticket in done:
+        _ticket_in(repo, "done", ticket)
+    for key in dict.fromkeys(t.split("-")[0] for t in done):
+        _ticket_in(repo, "ready", f"{key}-99-later")
+
+
+def test_a_checkpoint_is_named_after_the_card_of_its_oldest_merge(repo):
+    """F329: row 1102 was named after the merge that queued it (F294's), not the ones it read."""
+    _building(repo, "f10-01-first", "f9-01-first")
+    s = session.open_session(_config(repo))
+    _merged(s, "f10-01-first")
+    _merged(s, "f9-01-first")  # F9's merge queues it
+    row = session.find_row(s, session.CHECKPOINT)
+    assert row is not None and row.subject == "f10"
+    assert s.state.queued[session.row_key(row)]["milestone"] == "f10"
+    session.close_session(s)
+
+
+def test_a_checkpoint_on_a_lane_cards_merge_is_named_after_that_card_as_its_list_grows(repo):
+    _building(repo, "f10-01-first", "f10-02-second", "f9-01-lane")
+    _card(repo, "f9", lane=True)
+    _card(repo, "f10", lane=False)
+    s = session.open_session(_config(repo))
+    _merged(s, "f10-01-first")
+    _merged(s, "f10-02-second")
+    before = session.find_row(s, session.CHECKPOINT)
+    assert before is not None and before.subject == "f10"
+    _merged(s, "f9-01-lane")  # a merge of a lane card joins its list
+    row = session.find_row(s, session.CHECKPOINT)
+    assert row is not None and (row.id, row.subject) == (before.id, "f9")
+    assert row.reason == "after f10-01-first, f10-02-second and f9-01-lane merged"
+    assert s.state.queued == {session.row_key(row): {"milestone": "f9"}}
+    session.close_session(s)
+    [stored] = [r for r in _rows(repo, "work_queue") if r["kind"] == "checkpoint"]
+    assert (stored["subject"], stored["reason"]) == (row.subject, row.reason)
+
+
 def _source_ticket(repo: Path) -> None:
     write_task(repo / ".softfield" / "tasks" / "done", "m1-01-thing")
 
