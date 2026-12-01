@@ -1,5 +1,7 @@
 # Review: F316, away() reads its jobs once, one record per ticket
 
+- **Status:** done, signed off by the owner on 2026-12-01.
+
 **Status:** review done after round 1; ready for your sign-off.
 
 ### 1. What changed
