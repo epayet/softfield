@@ -26,3 +26,12 @@ Read `.softfield/cards/f279-i-would-like-to-be-able.md` (D11, D13) and build the
 - the Waits head counts jobs and tickets
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1126
+gate_failures: []
+tokens: 1737302
+```
