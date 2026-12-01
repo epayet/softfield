@@ -1,4 +1,4 @@
-# Milestone F327: When I plant an idea with my own words, show my words on…
+# Milestone F327: A planted idea plate keeps the words you planted
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
