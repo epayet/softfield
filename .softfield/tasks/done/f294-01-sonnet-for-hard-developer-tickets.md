@@ -34,3 +34,10 @@ Read "How a developer ticket runs" and items 2–4 of ADR 58 in `.softfield/adr/
 - a failed Sonnet attempt 3 escalates as a failed last attempt does, and a passed one merges with `merged_by` claude-sonnet
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
