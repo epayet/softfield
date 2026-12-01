@@ -28,3 +28,10 @@ area: factory
 - A test with the project paused by its owner: no pre-review.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
