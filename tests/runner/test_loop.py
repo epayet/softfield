@@ -31,6 +31,7 @@ from runner import (
     loop,
     metrics,
     planner,
+    planner_job,
     prompts,
     review_job,
     session,
@@ -5695,6 +5696,192 @@ def test_a_setup_row_on_a_project_already_in_the_factory_is_done_without_a_job(
     assert jobs == [] and _messages(repo) == []
     assert all(r["done"] is not None for r in _rows(repo, "work_queue"))
     assert any("isn't being set up" in note for note in report.notes)
+
+
+# --- the weekly report (F59 D5, D6) ----------------------------------------------------------
+
+WEDNESDAY = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)  # the week of 2 Nov
+NEXT_RESET = datetime(2026, 11, 9, 16, 0, tzinfo=UTC)  # the window that began on 2 Nov 16:00
+REPORT_FILE = ".softfield/reports/2026-10-26.md"
+
+
+def _the_factorys_own(repo: Path) -> None:
+    """The repo is Softfield's: it holds runner/loop.py and factory_dashboard/app.py (F164 D2)."""
+    for path in ("runner/loop.py", "factory_dashboard/app.py"):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "the factory")
+
+
+def _seven_day_read(repo: Path, at: datetime, resets_at: datetime, used: float = 0.02) -> None:
+    """A reading of Claude's seven-day window, taken ``at``."""
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        metrics.upsert_project(conn, repo.name, repo=str(repo))
+        metrics.add_usage_event(
+            conn,
+            "claude-opus",
+            at.isoformat(),
+            "reading",
+            window="seven_day",
+            value=used,
+            resets_at=resets_at.isoformat(),
+        )
+    finally:
+        conn.close()
+
+
+def _writes_the_report(monkeypatch, jobs: list[ClaudeJob], text: str = "## The whole factory\n"):
+    """Headless Claude as the report's lead: it writes the week's file (nothing, with no text)."""
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        jobs.append(job)
+        if text:
+            (repo_ / ".softfield/reports").mkdir(parents=True, exist_ok=True)
+            (repo_ / REPORT_FILE).write_text(text)
+        return JobResult(ok=True, text="Written.", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+
+
+def _report_commit(repo: Path) -> list[str]:
+    """The report's commit's files (the session's report may be committed after it)."""
+    found = git(repo, "log", "--format=%H", "--grep=^Report for the week of 26 Oct$").split()
+    assert len(found) == 1
+    return git(repo, "show", "--name-only", "--format=", found[0]).split()
+
+
+def _report_rows(repo: Path) -> list[dict[str, object]]:
+    return [r for r in _rows(repo, "work_queue") if r["kind"] == "report"]
+
+
+def _on_wednesday(repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(session, "now", lambda: WEDNESDAY)
+    _the_factorys_own(repo)
+    _seven_day_read(repo, WEDNESDAY, NEXT_RESET)
+
+
+def test_the_first_pick_after_the_weeks_reset_writes_the_week_before_once(
+    repo, fake_model, monkeypatch
+):
+    """F59 D5, D6: the window reset after Monday 2 Nov and no report for 26 Oct: one `report`
+    job, on the first agent `[roles] review` names, that may write only the reports' folder;
+    the runner commits its file on main. A second pick that week, a restart's, queues nothing."""
+    _on_wednesday(repo, monkeypatch)
+    jobs: list[ClaudeJob] = []
+    _writes_the_report(monkeypatch, jobs)
+    _run(repo)
+    [job] = jobs
+    assert (job.kind, job.model) == ("report", "opus")  # no `[roles] report`: review's first
+    assert [t for t in job.allowed_tools if t.startswith(("Edit", "Write"))] == [
+        "Edit(.softfield/reports/*)"
+    ]
+    assert LOOK in job.allowed_tools
+    assert REPORT_FILE in job.prompt and "### Numbers: The whole factory" in job.prompt
+    [row] = _report_rows(repo)
+    assert (row["subject"], row["done"] is not None) == ("2026-10-26", True)
+    assert _report_commit(repo) == [REPORT_FILE]
+    assert git(repo, "branch", "--show-current").strip() == "main"
+    assert git(repo, "status", "--porcelain") == ""
+    [done] = [j for j in _rows(repo, "jobs") if j["role"] == "report"]
+    assert done["outcome"] == "passed"
+    _run(repo)  # the same week, a new session
+    assert len(jobs) == 1 and len(_report_rows(repo)) == 1
+
+
+@pytest.mark.parametrize("case", ["not reset yet", "written already", "another project"])
+def test_no_report_is_queued_before_the_reset_once_written_or_outside_the_factory(
+    repo, fake_model, monkeypatch, case
+):
+    at, resets = WEDNESDAY, NEXT_RESET
+    if case == "not reset yet":  # Monday 2 Nov, before 16:00 UTC: the window of 26 Oct still
+        at, resets = datetime(2026, 11, 2, 15, 0, tzinfo=UTC), datetime(2026, 11, 2, 16, tzinfo=UTC)
+    monkeypatch.setattr(session, "now", lambda: at)
+    if case != "another project":
+        _the_factorys_own(repo)
+    if case == "written already":
+        (repo / ".softfield/reports").mkdir()
+        (repo / REPORT_FILE).write_text("## The whole factory\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "the report")
+    _seven_day_read(repo, at, resets)
+    jobs: list[ClaudeJob] = []
+    _writes_the_report(monkeypatch, jobs)
+    _run(repo)
+    assert jobs == [] and _report_rows(repo) == []
+
+
+def test_a_report_job_that_wrote_nothing_commits_nothing_fails_and_isnt_queued_again(
+    repo, fake_model, monkeypatch
+):
+    _on_wednesday(repo, monkeypatch)
+    jobs: list[ClaudeJob] = []
+    _writes_the_report(monkeypatch, jobs, text="")
+    report = _run(repo)
+    assert len(jobs) == 1 and "Report for" not in git(repo, "log", "--format=%s")
+    [failed] = [j for j in _rows(repo, "jobs") if j["role"] == "report"]
+    assert failed["outcome"] == "failed"
+    assert any("wrote no report" in note for note in report.notes)
+    _run(repo)  # once a week, even when it failed
+    assert len(jobs) == 1 and len(_report_rows(repo)) == 1
+
+
+def test_a_report_job_changes_nothing_but_its_file(repo, fake_model, monkeypatch):
+    """Its tools allow only the reports' folder; what it left anywhere else is dropped."""
+    _on_wednesday(repo, monkeypatch)
+    jobs: list[ClaudeJob] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        jobs.append(job)
+        (repo_ / ".softfield/reports").mkdir(parents=True, exist_ok=True)
+        (repo_ / REPORT_FILE).write_text("## The whole factory\n")
+        (repo_ / ".softfield/reports/2026-10-19.md").write_text("another week\n")
+        (repo_ / "coucou" / "thing.py").write_text("x = 1\n")
+        return JobResult(ok=True, text="Written.", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    report = _run(repo)
+    assert _report_commit(repo) == [REPORT_FILE]
+    assert git(repo, "status", "--porcelain") == ""
+    assert not (repo / ".softfield/reports/2026-10-19.md").exists()
+    assert any("outside its file" in note for note in report.notes)
+    assert "NotImplementedError" in (repo / "coucou" / "thing.py").read_text()
+
+
+def test_the_report_runs_on_the_agent_roles_report_names(repo, fake_model, monkeypatch):
+    _on_wednesday(repo, monkeypatch)
+    jobs: list[ClaudeJob] = []
+    _writes_the_report(monkeypatch, jobs)
+    cfg = replace(_config(repo), roles={**ROLES, "report": ("claude-sonnet",)})
+    loop.run_session(cfg, once=False, dry_run=False, escalate=False)
+    [job] = jobs
+    assert (job.kind, job.model) == ("report", "sonnet")
+
+
+def test_the_report_runs_on_claudes_reserve(repo, fake_model, monkeypatch):
+    """As a planner job (ADR 20 item 2): the week's reserve doesn't hold it."""
+    _on_wednesday(repo, monkeypatch)
+    _seven_day_read(repo, WEDNESDAY, NEXT_RESET, used=0.97)
+    jobs: list[ClaudeJob] = []
+    _writes_the_report(monkeypatch, jobs)
+    _run(repo)
+    assert len(jobs) == 1 and _report_rows(repo)[0]["done"] is not None
+
+
+def test_a_report_parks_at_a_limit_and_runs_after_it(repo, fake_model, fake_clock, monkeypatch):
+    """As a planner job: Claude's hold parks its row, and the queue runs it at the reset."""
+    fake_clock[0] = WEDNESDAY
+    _the_factorys_own(repo)
+    _seven_day_read(repo, WEDNESDAY, NEXT_RESET)
+    jobs: list[ClaudeJob] = []
+    _writes_the_report(monkeypatch, jobs)
+    holds = [waits.Hold(WEDNESDAY + timedelta(hours=3), "Claude is limited", False)]
+    monkeypatch.setattr(planner_job, "claude_hold", lambda s, at: holds.pop() if holds else None)
+    report = _run(repo)
+    assert "Parked the report of 2026-10-26: Claude is limited." in report.notes
+    assert fake_clock[0] >= WEDNESDAY + timedelta(hours=3)  # it waited for the hold to end
+    assert len(jobs) == 1 and _report_rows(repo)[0]["done"] is not None
 
 
 # --- support jobs are queued before they run (ADR 22 item 1, f8-03) --------------------------

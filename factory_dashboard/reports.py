@@ -66,6 +66,7 @@ class Week:
     timeouts: int = 0
     escalations: int = 0
     savings: float = 0.0  # net dollars
+    jobs: int = 0  # every job started in the week, whatever its role or agent
     previous: "Week | None" = None
     owner: "OwnerTime | None" = None  # None before the first owner_requests row's week (F86)
 
@@ -144,6 +145,7 @@ def _numbers(conn: sqlite3.Connection, projects: Sequence[str], monday: date) ->
         timeouts=sum(j["outcome"] == "timeout" for j in jobs),
         escalations=sum(j["role"] == "escalation" for j in jobs),
         savings=sum(queries.savings(conn, m["project"], m["key"]).net for m in milestones),
+        jobs=len(jobs),
     )
 
 

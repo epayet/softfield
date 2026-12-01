@@ -1,7 +1,10 @@
 """Prompts for the local model and headless Claude. Kept in one place so they're reviewable."""
 
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date, timedelta
 from pathlib import Path
 
+from factory_dashboard.reports import Week
 from runner import config
 from runner.tasks import Task
 
@@ -24,6 +27,7 @@ SECTIONS: dict[str, tuple[str, ...]] = {
     "checkpoint": _REVIEWS,
     "review": _REVIEWS,
     "setup": ("Authority", "ADRs"),  # its guide, bootstrap.md, is its prompt (F122 D3)
+    "report": ("Reporting",),  # the weekly report (F59 D6)
 }
 _BRIEF_SECTIONS = "From runner/instructions/lead.md, the sections this job needs:\n\n"
 BRIEF_END = "---\n\n"
@@ -683,6 +687,97 @@ def setup_prompt(
         said=told,
         guide=guide.read_text(encoding="utf-8").strip() if guide.is_file() else "",
     )
+
+
+# F59 D5–D7: the week's read, written once a week after Claude's seven-day window comes back. Its
+# numbers are `factory_dashboard.reports.week`'s, as the Reports page shows them (D1, D3).
+REPORT = """\
+You are the lead, writing the factory's weekly report for the week of {week} ({monday} to \
+{sunday}). The owner reads it on the Reports page, beside the same numbers. You are headless, \
+on main. Write one file, {path}, and nothing else: no other file, and don't commit: the \
+runner commits it.
+
+The file's sections, in this order: `## The whole factory`, then `## <project>` for each \
+project whose numbers are below, its name as the heading. In each, in plain words:
+1. What changed this week and whether it is good, with the numbers it rests on, the week \
+before beside them.
+2. What went wrong (timeouts, blocked tickets, escalations) and why.
+3. Then `### Ideas for the factory` (in a project's section, `### Ideas for <project>`): each \
+idea on a line of its own that starts with `> `, one sentence, self-contained, naming the \
+place and the change, as the owner would plant it as a card. Only ideas are quoted: \
+everything else is your own words.
+
+The numbers below are computed from the metrics database: quote them, never change them. To \
+find out why, read the database with `softfield look sql "<one SELECT>"`, the week's \
+milestone reviews in .softfield/reviews/ and the blocked tickets in .softfield/tasks/blocked/.
+"""
+WHOLE_FACTORY = "The whole factory"
+
+
+def _short_day(day: date) -> str:
+    return f"{day.day} {day:%b}"
+
+
+def _by(values: Mapping[str, float], shown: Callable[[float], str]) -> str:
+    """``values`` by name, the largest first: ``planner $150.00, review $58.00``."""
+    ordered = sorted(values.items(), key=lambda pair: (-pair[1], pair[0]))
+    return ", ".join(f"{name} {shown(value)}" for name, value in ordered)
+
+
+def _dollars(value: float) -> str:
+    return f"${value:,.2f}"
+
+
+def _attempts(week: Week) -> str:
+    attempts, passed = sum(week.attempts.values()), sum(week.passed.values())
+    return f"{passed} of {attempts}, {passed / attempts:.0%}" if attempts else "none"
+
+
+def week_numbers(week: Week) -> str:
+    """One scope's numbers for the week, each beside the week before's, as lines of text."""
+    then = week.previous or Week(monday=week.monday)
+
+    def before(text: str) -> str:
+        return f" (the week before: {text})"
+
+    merged, merged_then = sum(week.merged.values()), sum(then.merged.values())
+    dollars, dollars_then = sum(week.dollars.values()), sum(then.dollars.values())
+    lines = [
+        f"- Milestones done: {week.milestones_done}{before(str(then.milestones_done))}",
+        f"- Tickets merged: {merged}{before(str(merged_then))}"
+        + (f"; by agent: {_by(week.merged, str)}" if week.merged else ""),
+        f"- Claude's dollars: {_dollars(dollars)}{before(_dollars(dollars_then))}"
+        + (f"; by role: {_by(week.dollars, _dollars)}" if week.dollars else ""),
+        f"- Hours of work by agent: {_by(week.hours, lambda h: f'{h:.1f}') or 'none'}",
+    ]
+    attempts = sum(week.attempts.values())
+    if attempts:
+        passed = sum(week.passed.values())
+        line = f"- Developer attempts: {passed} passed of {attempts} ({passed / attempts:.0%})"
+        line += before(_attempts(then))
+        per = {a: f"{week.passed.get(a, 0)} of {n}" for a, n in week.attempts.items()}
+        lines.append(line + "; by agent: " + ", ".join(f"{a} {t}" for a, t in sorted(per.items())))
+    else:
+        lines.append(f"- Developer attempts: none{before(_attempts(then))}")
+    lines += [
+        f"- Timeouts: {week.timeouts}{before(str(then.timeouts))}",
+        f"- Escalations: {week.escalations}{before(str(then.escalations))}",
+        f"- Savings: {_dollars(week.savings)} net{before(_dollars(then.savings))}",
+    ]
+    return "\n".join(lines)
+
+
+def report_prompt(monday: date, path: str, scopes: Sequence[tuple[str, Week]]) -> str:
+    """The weekly report's prompt (``REPORT``): the week of ``monday``, written to ``path``, with
+    each scope's numbers, the whole factory's first."""
+    head = REPORT.format(
+        week=_short_day(monday),
+        monday=f"Monday {_short_day(monday)}",
+        sunday=f"Sunday {_short_day(monday + timedelta(days=6))}",
+        path=path,
+    )
+    numbers = [f"### Numbers: {name}\n\n{week_numbers(week)}\n" for name, week in scopes]
+    return head + "\n" + "\n".join(numbers)
 
 
 NARRATIVE = """\

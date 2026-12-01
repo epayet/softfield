@@ -47,7 +47,9 @@ LAST_ATTEMPT = "last-attempt"
 OLD_DIRECTION = "direction"  # the row's kind before ADR 58: read as LAST_ATTEMPT
 CHECKPOINT = "checkpoint"
 REVIEW = "review"
-KINDS = (PLANNER, SETUP, ESCALATION, LAST_ATTEMPT, CHECKPOINT, REVIEW)  # in the order they go
+REPORT = "report"  # the weekly report (F59 D6), once a week after Claude's seven-day reset
+# in the order they go
+KINDS = (PLANNER, SETUP, ESCALATION, LAST_ATTEMPT, CHECKPOINT, REPORT, REVIEW)
 PLANNING = (PLANNER, SETUP)  # the owner's conversations: first, and never held by their pause
 TICKET = "ticket"
 

@@ -1050,10 +1050,11 @@ class Parked(Exception):
 # row waits (f8 D3). A ticket's own jobs park in state.json's `parked`, keyed by its id.
 SUPPORT = ("checkpoint", "escalation")
 LAST_ATTEMPT, ESCALATION, REVIEW = dispatch.LAST_ATTEMPT, dispatch.ESCALATION, dispatch.REVIEW
-PLANNER, SETUP = dispatch.PLANNER, dispatch.SETUP
-# The queued jobs whose rows park: the support jobs a ticket's run queues, and the owner's
-# messages to the planner (f6-01) or to a project's setup (ADR 48 item 4)
-QUEUED = (*SUPPORT, LAST_ATTEMPT, PLANNER, SETUP)
+PLANNER, SETUP, REPORT = dispatch.PLANNER, dispatch.SETUP, dispatch.REPORT
+# The queued jobs whose rows park: the support jobs a ticket's run queues, the owner's
+# messages to the planner (f6-01) or to a project's setup (ADR 48 item 4), and the weekly
+# report (F59 D6)
+QUEUED = (*SUPPORT, LAST_ATTEMPT, PLANNER, SETUP, REPORT)
 FIVE_HOUR_HELD = "five_hour"  # a parked entry's flag: held by the owner's 25%, not a limit
 # An expired login (bug-59). A job it stopped parks as for a limit, flagged, until the next
 # check of the login (`check_login`); the item on the owner's desk is one for the whole machine.

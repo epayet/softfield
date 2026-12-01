@@ -2,10 +2,12 @@
 
 import inspect
 import re
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
+from factory_dashboard.reports import Week
 from runner import milestone, prompts
 from runner.prompts import local_prompt
 from runner.tasks import parse_task
@@ -86,6 +88,7 @@ LEAD_PROMPTS = {
     "checkpoint": (prompts.CHECKPOINT,),
     "review": (prompts.REVIEW,),
     "setup": (prompts.SETUP,),
+    "report": (prompts.REPORT,),
 }
 
 
@@ -140,7 +143,65 @@ def test_the_roles_get_the_sections_f21_d2_lists():
         "checkpoint": (review, "Sign-off sheet", "Reporting"),
         "review": (review, "Sign-off sheet", "Reporting"),
         "setup": ("Authority", "ADRs"),  # F122 D3: bootstrap.md is its prompt
+        "report": ("Reporting",),  # F59 D6
     } == prompts.SECTIONS
+
+
+def _a_week(monday: date, merged: int, timeouts: int) -> Week:
+    before = Week(
+        monday=monday - timedelta(days=7),
+        milestones_done=3,
+        merged={"local-m": 20},
+        dollars={"planner": 50.0},
+        attempts={"local-m": 50},
+        passed={"local-m": 18},
+        timeouts=14,
+    )
+    return Week(
+        monday=monday,
+        milestones_done=22,
+        merged={"local-m": merged, "claude-opus": 42},
+        dollars={"planner": 150.0, "lead-ticket": 77.0, "review": 58.0},
+        hours={"local-m": 40.0, "claude-opus": 12.5},
+        attempts={"local-m": 104},
+        passed={"local-m": 80},
+        timeouts=timeouts,
+        escalations=3,
+        savings=120.0,
+        previous=before,
+        jobs=200,
+    )
+
+
+def test_the_report_prompt_carries_every_scopes_numbers_its_sections_and_quoted_ideas():
+    """F59 D6, D7: the week's numbers for the whole factory and each project, as text; the
+    sections it writes, and its ideas as quoted lines under their headings."""
+    monday = date(2026, 10, 19)
+    scopes = [
+        ("The whole factory", _a_week(monday, 80, 4)),
+        ("travel-companion", _a_week(monday, 31, 1)),
+    ]
+    text = prompts.report_prompt(monday, ".softfield/reports/2026-10-19.md", scopes)
+    assert "week of 19 Oct" in text and ".softfield/reports/2026-10-19.md" in text
+    whole, project = text.split("### Numbers: The whole factory", 1)[1].split(
+        "### Numbers: travel-companion"
+    )
+    assert "Tickets merged: 122 (the week before: 20)" in whole
+    assert "Tickets merged: 73 (the week before: 20)" in project
+    assert "Timeouts: 4 (the week before: 14)" in whole and "Timeouts: 1 " in project
+    assert "Claude's dollars: $285.00 (the week before: $50.00)" in whole
+    assert "planner $150.00, lead-ticket $77.00, review $58.00" in whole
+    assert "80 passed of 104 (77%) (the week before: 18 of 50, 36%)" in whole
+    assert "Milestones done: 22 (the week before: 3)" in whole
+    assert "Escalations: 3" in whole and "Savings: $120.00" in whole
+    assert "local-m 40.0" in whole
+    # D5, D6: its sections and what each says; D7: an idea is one quoted sentence
+    assert "`## The whole factory`" in text and "`## <project>`" in text
+    for asked in ("whether it is good", "timeouts", "blocked", "escalations"):
+        assert asked in text, asked
+    assert "Ideas for the factory" in text and "Ideas for <project>" in text
+    assert "`> `" in text and "one sentence" in text
+    assert "softfield look sql" in text and "don't commit" in text
 
 
 def _guide(home: Path) -> None:

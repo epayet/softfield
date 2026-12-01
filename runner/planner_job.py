@@ -1,22 +1,38 @@
 """The planner's and the setup's jobs (ADR 20, f6, F122, ADR 48): a card's plan branch and its
-drafts, the merges a reply applies, where the work stands, a card's name, and setting a project
-up. `runner/loop.py` schedules them."""
+drafts, the merges a reply applies, where the work stands, a card's name, setting a project
+up, and the weekly report (F59). `runner/loop.py` schedules them."""
 
 import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from runner import config, dispatch, look, metrics, notify, order, planner, prompts, session
+from factory_dashboard import reports
+from runner import (
+    allowance,
+    config,
+    dispatch,
+    look,
+    metrics,
+    notify,
+    order,
+    planner,
+    prompts,
+    session,
+)
 from runner import setup as project_setup
 from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec
 from runner.config import Config
 from runner.gitops import Git, GitError, with_trailers
 from runner.session import (
     CHECK_TICKETS,
+    CLAUDE,
     CLAUDE_HEADLESS_AGENT,
     MAIN,
     PLANNER,
+    REPORT,
+    REVIEW,
     RUNNER_AGENT,
     SETUP,
     Parked,
@@ -642,6 +658,149 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
         created=session.now().isoformat(),
     )
     session._notify(s, *notify.planner_message(thread, looked=False, ok=result.ok))
+
+
+# --- the weekly report (F59 D5, D6) ----------------------------------------------------------
+
+REPORTS = ".softfield/reports"
+SEVEN_DAY = "seven_day"  # Claude's seven-day window, as its readings name it
+
+
+def factorys_own(repo: Path) -> bool:
+    """Whether ``repo`` is the factory's own project (F164 D2): it holds runner/loop.py and
+    factory_dashboard/app.py."""
+    return (repo / "runner" / "loop.py").is_file() and (repo / "factory_dashboard/app.py").is_file()
+
+
+def monday_of(at: datetime) -> date:
+    """The Monday of ``at``'s week, in the machine's local time (F59 D2)."""
+    day = at.astimezone().date()
+    return day - timedelta(days=day.weekday())
+
+
+def report_path(monday: date) -> str:
+    """The week of ``monday``'s written report, from the repo's root (D5)."""
+    return f"{REPORTS}/{monday.isoformat()}.md"
+
+
+def _report_queued(conn: sqlite3.Connection, project_id: int, subject: str) -> bool:
+    """Whether a report job was ever queued for the week ``subject``, done or not."""
+    found = conn.execute(
+        "SELECT 1 FROM work_queue WHERE project_id = ? AND kind = ? AND subject = ? LIMIT 1",
+        (project_id, REPORT, subject),
+    ).fetchone()
+    return found is not None
+
+
+def report_due(s: Session) -> date | None:
+    """The Monday of the week whose report is due (F59 D6), or None. Only the factory's own
+    project writes one, once Claude's seven-day window has come back since this week's Monday
+    began (its latest reading's window started after it), for the week before: never when
+    that week has its file, or had a report job queued, so it runs once a week, restarts
+    included, and a failed one isn't run again."""
+    if s.db is None or s.project_id is None or not factorys_own(s.repo):
+        return None
+    at = session.now()
+    monday = monday_of(at)
+    reading = (_record(s, metrics.latest_readings, f"{CLAUDE}-") or {}).get(SEVEN_DAY)
+    if reading is None or not reading["resets_at"]:
+        return None
+    began = _at(reading["resets_at"]) - allowance.WEEK
+    if not datetime(monday.year, monday.month, monday.day).astimezone() <= began <= at:
+        return None
+    week = monday - timedelta(days=7)
+    if (s.repo / report_path(week)).is_file():
+        return None
+    if _record(s, _report_queued, s.project_id, week.isoformat()) is not False:
+        return None  # queued before, or the database can't say: never twice
+    return week
+
+
+def report_scopes(
+    conn: sqlite3.Connection, project: str, monday: date
+) -> list[tuple[str, reports.Week]]:
+    """The week's numbers for the whole factory, then for each project with jobs that week,
+    in the owner's order (F59 D3, D5)."""
+    projects = [p.name for p in metrics.projects_in_order(conn)] or [project]
+    scopes = [(prompts.WHOLE_FACTORY, reports.week(conn, projects, monday))]
+    for name in projects:
+        numbers = reports.week(conn, [name], monday)
+        if numbers.jobs:
+            scopes.append((name, numbers))
+    return scopes
+
+
+def run_report(s: Session, row: dispatch.Queued) -> None:
+    """Write the week's report (F59 D5, D6): the lead, headless on main, with ``prompts.REPORT``
+    and the week's numbers, may write only the reports' folder and read the database. It runs
+    on the agent ``[roles] report`` names, else the first ``[roles] review`` names, under
+    Claude's reserve as a planner job does: at a limit its row parks. The runner commits its
+    file on main; anything else it changed is dropped, and one that wrote nothing is a failed
+    job. A row whose week has its file already is done."""
+    if s.project_id is None or s.db is None:
+        return
+    try:
+        monday = date.fromisoformat(row.subject)
+    except ValueError:
+        s.report.notes.append(f"The report {row.subject!r} can't run: not a Monday's date.")
+        return
+    path = report_path(monday)
+    if (s.repo / path).is_file():
+        return
+    if s.git.current_branch() != MAIN:  # its file is committed on main only
+        s.report.notes.append(f"The report of {row.subject} can't run: the repo isn't on {MAIN}.")
+        return
+    if (hold := claude_hold(s, session.now())) is not None:
+        _park_support(s, REPORT, row.subject, hold)
+        return
+    try:
+        scopes = report_scopes(s.db, s.cfg.project_name, monday)
+    except Exception as exc:  # the numbers are the report's ground: none, no report
+        s.report.notes.append(f"The report of {row.subject} can't run: its numbers failed: {exc}.")
+        return
+    job = JobSpec(
+        role=REPORT,
+        prompt=prompts.report_prompt(monday, path, scopes),
+        timeout=s.cfg.claude_timeout,
+        edit=(f"{REPORTS}/*",),
+        commands=(*GIT_READ_COMMANDS, look.COMMAND),
+        title=f"report: {row.reason}",
+    )
+    agent = first_agent(s, REPORT if s.cfg.roles.get(REPORT) else REVIEW)
+    try:
+        result = session.call_claude(s, job, "", row.subject, park=True, routed=agent)
+    except Parked:
+        return
+    _commit_report(s, monday, path, ok=result.ok)
+
+
+def _commit_report(s: Session, monday: date, path: str, *, ok: bool) -> None:
+    """After a report job, on main: its file committed alone, what it left anywhere else
+    dropped. With no file, or a job that failed, nothing is committed and the job is failed."""
+    if s.git.current_branch() != MAIN:
+        s.report.notes.append(f"The report of {monday} left {MAIN}: nothing committed.")
+        return
+    status = s.git.run("status", "--porcelain", "--untracked-files=all").splitlines()
+    stray = [(line[:2], line[3:]) for line in status if line[3:] != path or not ok]
+    for code, rel in stray:
+        if code == "??":
+            (s.repo / rel).unlink(missing_ok=True)
+        else:
+            s.git.run("checkout", "-q", "HEAD", "--", rel)
+    if ok and stray:
+        dropped = ", ".join(rel for _, rel in stray)
+        s.report.notes.append(f"The report of {monday} changed {dropped}, outside its file.")
+    if not ok:
+        s.report.notes.append(f"The report of {monday}: the lead's job failed, nothing committed.")
+        return
+    if (s.repo / path).is_file():
+        claude_commit(s, f"Report for the week of {monday.day} {monday:%b}")
+        return
+    if s.last_job_id is not None:
+        at = session.now().isoformat()
+        note = "wrote no report"
+        _record(s, metrics.finish_job, s.last_job_id, ended=at, outcome="failed", note=note)
+    s.report.notes.append(f"The report of {monday}: the lead's job wrote no report.")
 
 
 def _left_on_main(s: Session, subject: str) -> None:

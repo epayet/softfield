@@ -44,7 +44,14 @@ from runner.gitops import (
     GitError,
 )
 from runner.lead_job import handle_escalation
-from runner.planner_job import run_planner, run_setup, setting_up, ticket_minutes
+from runner.planner_job import (
+    report_due,
+    run_planner,
+    run_report,
+    run_setup,
+    setting_up,
+    ticket_minutes,
+)
 from runner.procs import run_bounded
 from runner.report import SessionReport, TaskRecord
 from runner.review_job import (
@@ -71,6 +78,7 @@ from runner.session import (
     PICKING,
     PLANNER,
     QUEUED,
+    REPORT,
     RESERVE_KIND,
     RETRY,
     REVIEW,
@@ -249,6 +257,9 @@ def run_queued(s: Session, row: dispatch.Queued, *, escalate: bool) -> None:
         elif row.kind == SETUP:
             with doing(s, f"setting {s.cfg.project_name} up: {row.reason}"):
                 run_setup(s, row)
+        elif row.kind == REPORT:
+            with doing(s, f"writing {row.reason}"):
+                run_report(s, row)
     finally:
         s.running_row = before
     if not _row_waits(s, row.kind, row.subject):
@@ -664,6 +675,14 @@ def _queue_due_review(s: Session) -> None:
     enqueue(s, REVIEW, key, review_reason(key))
 
 
+def _queue_weekly_report(s: Session) -> None:
+    """At the first pick after Claude's seven-day window comes back, the week before's report
+    (F59 D6), once: `report_due` says which week, if any."""
+    if (monday := report_due(s)) is not None:
+        reason = f"the report for the week of {monday.day} {monday:%b}"
+        enqueue(s, REPORT, monday.isoformat(), reason)
+
+
 def sync_pause(s: Session) -> bool:
     """The owner's pause is the factory's (ADR 22 item 5): this project holds for an open
     pause event whichever project's request took it, and lets go once that event is resumed.
@@ -789,6 +808,7 @@ def work_queue(
         being_set_up = setting_up(s)
         if reviews and not being_set_up:
             _queue_due_review(s)
+            _queue_weekly_report(s)
         _look_at_main(s)
         ready = load_dir(s.tasks_dir("ready"), s.cfg.default_max_diff)
         if milestone is not None:  # either form of the key (ADR 16 item 6)
