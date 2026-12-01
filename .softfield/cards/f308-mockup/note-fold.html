@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F308 mock-up: the note behind a Note… button</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --good: #5fd17a;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1.page { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.intro { color: var(--ink-2); max-width: 900px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px; min-height: 44px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; gap: 20px; align-items: flex-start; }
+  .version { flex: 1 1 0; min-width: 0; max-width: 520px; }
+  .version > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0 0 8px; color: var(--hazard); }
+  .moment { font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  [hidden] { display: none !important; }
+  @media (min-width: 1000px) {
+    .switch { display: none; }
+    .version[hidden] { display: block !important; }
+  }
+
+  /* ---- copied from dashboard.css: the review dock ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; position: relative; display: flex; flex-direction: column; gap: 8px; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 2px; padding: 7px 14px;
+    background: var(--plate); border-bottom: 1px solid var(--rule);
+    font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; order: 1; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .actions, .action-buttons { display: flex; flex-direction: column; gap: 8px; }
+  .comment-box { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+  textarea { width: 100%; background: var(--floor); color: var(--fg); border: 1px solid var(--rule); font: 14px/1.4 var(--body); padding: 6px 8px; resize: vertical; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-height: 44px; display: flex; align-items: center; }
+  .aside { font-size: 13px; color: var(--muted); }
+  .mono { font: 12.5px var(--mono); }
+
+  /* phone: the dock is one row at the bottom (dashboard.css @media, max-width 640px) */
+  .phone { width: 390px; max-width: 100%; }
+  .phone .panel > h2 { display: none; }
+  .phone .panel { padding-top: 10px; box-shadow: 0 -6px 16px rgba(0,0,0,.25); }
+  .phone .row { display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .phone .row .push { margin-left: auto; }
+  .phone .squeezed { width: fit-content; }
+  .phone .squeezed textarea { font-size: 10px; min-height: 18px; width: 90px; padding: 2px 4px; }
+  .page-behind { height: 70px; background: var(--ghost, repeating-linear-gradient(135deg, transparent 0 5px, rgba(255,255,255,.05) 5px 7px)); border: 1px solid var(--grid); margin-bottom: 6px; color: var(--muted); font-size: 12px; padding: 6px; }
+
+  /* ---- proposed ---- */
+  .note-btn { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .note-btn .dot { width: 8px; height: 8px; background: var(--hazard); clip-path: polygon(0 0, 100% 0, 100% 100%); margin-left: 6px; display: inline-block; }
+  .note-open { flex-basis: 100%; border-top: 1px solid var(--rule); padding-top: 8px; }
+  .note-open textarea { font-size: 16px; }
+  .change { outline: 2px dashed var(--good); outline-offset: 3px; }
+  .tag { display: block; margin-top: 6px; font: 600 11px var(--mono); color: var(--good); }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; }
+  .legend b { color: var(--good); }
+</style>
+</head>
+<body>
+<h1 class="page">F308: the note behind a Note… button</h1>
+<p class="intro">The review dock of F308's own plan (6 key points), as it is on main today, and with the whole-proposal note folded away. Approve plan sits right under the count again.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- ============ TODAY: from factory_dashboard/templates/proposal.html, #actions ============ -->
+<section class="version" data-version="today" hidden>
+  <h2>Today</h2>
+
+  <p class="moment">Wide screen</p>
+  <div class="panel">
+    <h2>Your review</h2>
+    <div class="actions"><div class="action-buttons">
+      <span class="aside mono">6 agreed · 0 to change</span>
+      <label class="comment-box"><span>A note for the lead, on the whole proposal</span><textarea rows="2"></textarea></label>
+      <button class="btn go" type="button">Approve plan</button>
+      <span class="fold">Approve first…</span>
+      <span class="fold">Reject…</span>
+    </div></div>
+    <span class="aside">Every point is agreed unless you comment on it.</span>
+  </div>
+
+  <p class="moment">Phone, 390 px</p>
+  <div class="phone">
+    <div class="page-behind">… the key points …</div>
+    <div class="panel"><div class="row">
+      <label class="comment-box squeezed"><textarea rows="1"></textarea></label>
+      <button class="btn go" type="button">Approve plan</button>
+      <span class="fold">First…</span>
+      <span class="fold push">Reject…</span>
+    </div></div>
+  </div>
+  <p class="legend">A big empty box stands between the count and Approve plan on every review, though a note is the rare case. On a phone it has no label and 10 px text.</p>
+</section>
+
+<!-- ============ PROPOSED ============ -->
+<section class="version" data-version="proposed">
+  <h2>Proposed</h2>
+
+  <p class="moment">Wide screen · closed, as it opens</p>
+  <div class="panel">
+    <h2>Your review</h2>
+    <div class="actions"><div class="action-buttons">
+      <span class="aside mono">6 agreed · 0 to change</span>
+      <button class="btn go" type="button">Approve plan</button>
+      <span class="fold">Approve first…</span>
+      <span class="fold note-btn change">Note…<span class="tag">new: the box folds behind it, like each point's Comment…</span></span>
+      <span class="fold">Reject…</span>
+    </div></div>
+    <span class="aside">Every point is agreed unless you comment on it.</span>
+  </div>
+
+  <p class="moment">Wide screen · Note… tapped, words typed</p>
+  <div class="panel">
+    <h2>Your review</h2>
+    <div class="actions"><div class="action-buttons">
+      <span class="aside mono">6 agreed · 0 to change</span>
+      <button class="btn go" type="button">Send a note back</button>
+      <span class="fold note-btn">Note…</span>
+      <label class="comment-box note-open change"><span>A note for the lead, on the whole proposal</span><textarea rows="2">Check the phone layout before f308-03 runs.</textarea><span class="tag">opens on its own row, labelled; Send back takes Approve's place as today</span></label>
+      <span class="fold">Reject…</span>
+    </div></div>
+  </div>
+
+  <p class="moment">Phone, 390 px · closed</p>
+  <div class="phone">
+    <div class="page-behind">… the key points …</div>
+    <div class="panel"><div class="row">
+      <button class="btn go" type="button">Approve plan</button>
+      <span class="fold">First…</span>
+      <span class="fold note-btn change">Note…</span>
+      <span class="fold push">Reject…</span>
+    </div></div>
+  </div>
+
+  <p class="moment">Phone, 390 px · folded again with words kept</p>
+  <div class="phone">
+    <div class="page-behind">… the key points …</div>
+    <div class="panel"><div class="row">
+      <button class="btn go" type="button">Send a note back</button>
+      <span class="fold note-btn change">Note<span class="dot"></span><span class="tag">a folded note keeps its words; the mark says one waits</span></span>
+      <span class="fold push">Reject…</span>
+    </div></div>
+  </div>
+
+  <p class="legend"><b>Dashed green</b> marks what changes. Opened on a phone, the box takes the full row above the buttons, with its label and 16 px text, so the phone doesn't zoom in.</p>
+</section>
+
+</div>
+
+<script>
+function wireSwitch() {
+  document.querySelectorAll(".switch button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+}
+wireSwitch();
+</script>
+</body>
+</html>

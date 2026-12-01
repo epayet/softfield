@@ -26,3 +26,34 @@ The planning thread behind F308's plan, oldest first, as it was when the owner a
 > Proposals:
 > - F308: a send-back keeps your words in sight and takes more notes (plan)
 > - F308 mock-up: what a sent-back proposal was sent back with (mockup)
+
+## The lead, 2026-11-26 09:10
+
+> Approved by the owner on 2026-11-26: approved plan/f308: queued f308-01-a-note-with-send-back, f308-02-what-was-sent-back, f308-03-add-a-note-while-it-waits; F308 goes last on the board
+
+## The lead, 2026-12-01 07:34
+
+> Merged F323 here: The text box before approve button is annoying
+
+## The owner, 2026-12-01 07:34
+
+> From F323, merged here:
+> The text box before approve button is annoying
+
+## The lead, 2026-12-01 07:39
+
+> I've drafted a replan on F308. The note box goes behind a "Note…" button, and its ticket, f308-06, is rewritten to build that. The new picture is `.softfield/cards/f308-mockup/note-fold.html`, and the reworked ticket passes pre-flight.
+>
+> 1. **The box folds behind a Note… button**: You're right: a note on the whole proposal is rare, yet its empty box sits between the count and Approve on every review. On a phone it's worse: no label and 10 px text. I'll fold it behind a plain "Note…" button, like each point's "Comment…", so Approve follows the count again. Tapped, it opens on its own row with its label and readable text, on a phone too.
+>    Action: Replan: f308-06 is rewritten to build this, from the mock-up note-fold.html.
+> 2. **Folding it keeps your words**: On Comment…, a second tap clears the comment. For the note I'd keep the words instead: "Note" with a small hazard mark shows one is waiting, and Send back stays in Approve's place. Clearing it on fold would lose what you typed without asking.
+>    Action: In f308-06. If you'd rather a second tap cleared it, like Comment…, say so.
+> 3. **f308-06 is rewritten, not added**: f308-06 was the lead's ticket to make the open box readable on a phone (bigger text, label shown). Folding the box takes care of that too, so I rewrote the same ticket rather than adding one after it. It becomes a developer's ticket now, since it's an ordinary template and CSS change. f308-03 (Add a note while it waits) still waits for it, so they won't clash in the same file.
+>    Action: Replan, on approval.
+> 4. **The Add a note box of f308-03 stays open**: That box only shows once a send-back is on its way or with the lead. Approve isn't there then, and adding a note is the whole point at that stage, so I'd leave it open.
+>    Action: Nothing.
+> 5. **Pause before approving**: f308-06 is ready, so the runner could take the old version while this waits. Pause the factory from the top bar first; approving the replan lifts the pause.
+>    Action: Pause, then approve.
+>
+> Proposals:
+> - F308: the proposal note behind a Note… button (replan)
