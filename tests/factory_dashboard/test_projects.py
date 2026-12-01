@@ -12,8 +12,7 @@ from runner import config, metrics, stacks
 from runner.requests import home_path
 from runner.stacks import Result
 from tests.factory_dashboard import test_stacks_routes
-from tests.factory_dashboard.conftest import NOW, PROJECT
-from tests.factory_dashboard.test_planning import _open as open_page
+from tests.factory_dashboard.conftest import NOW, PROJECT, open_page
 from tests.factory_dashboard.test_stacks_routes import (
     APP,
     HTMX,

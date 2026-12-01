@@ -133,6 +133,38 @@ def requests_until(page, entry: str, count: int = 1) -> list[str]:
     return sent
 
 
+ORIGIN = "http://127.0.0.1:8765"
+STATIC = Path(__file__).parents[2] / "factory_dashboard" / "static"
+
+
+def open_page(page, client, path, *, origin=ORIGIN) -> None:
+    """Open ``path`` in the browser, every request answered by ``client``."""
+
+    def serve(route) -> None:
+        request = route.request
+        path = request.url.removeprefix(origin).split("?", 1)[0]
+        if path.startswith("/static/"):
+            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
+            return
+        headers = request.all_headers()
+        if request.method == "POST":
+            response = client.post(
+                request.url.removeprefix(origin),
+                content=request.post_data or "",
+                headers={
+                    k: headers[k] for k in ("hx-request", "origin", "content-type") if k in headers
+                },
+            )
+        else:
+            response = client.get(request.url.removeprefix(origin))
+        route.fulfill(
+            status=response.status_code, body=response.text, content_type="text/html; charset=utf-8"
+        )
+
+    page.route(f"{origin}/**", serve)
+    page.goto(f"{origin}{path}")
+
+
 PROJECT, OTHER = "coucou", "other"
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 LOCAL = "local-qwen3.6-35b-a3b"

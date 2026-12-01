@@ -16,6 +16,7 @@ from tests.factory_dashboard.conftest import (
     OPUS,
     PROJECT,
     _at,
+    open_page,
     requests_until,
     watch_requests,
 )
@@ -35,7 +36,6 @@ from tests.factory_dashboard.test_planning import (
     _groups,
     _items,
     _needs_you_count,
-    _open,
     _page,
     _refused_items,
     _seven_points,
@@ -52,7 +52,7 @@ from tests.layout import PHONE
 def test_the_plant_form_posts_a_plant_request(page, planning, db_path, serve, button, ask):
     """Planting asks the runner: a ``plant`` request, no subject, the note's one box (F31 D7);
     "Plant and ask the lead" also sends it to the lead, "Plant" doesn't (the owner, 2026-10-08)."""
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     # the box, the hidden ask, and the hidden again: empty, so the value doesn't carry it
     assert page.locator("#plant input, #plant textarea").count() == 3
     page.fill('#plant textarea[name="text"]', 'Memory "drift" on the frame\nIt forgets.')
@@ -72,7 +72,7 @@ def test_a_plant_shows_the_idea_in_coming_at_once(page, planning, db_path, serve
     """With nothing in Coming (#desk-coming absent), typing a note and pressing Plant shows
     #desk-coming holding that note as its title and "planting at the runner's next pick",
     without a reload and before Coming's 5 s poll; the textarea is empty afterwards."""
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     assert page.locator("#desk-coming").count() == 0
     page.fill('#plant textarea[name="text"]', "A note about the frame")
     page.click("#plant-only")
@@ -93,7 +93,7 @@ def _coming_lines(page) -> list[str]:
 def test_a_second_plant_adds_a_second_row(page, planning, db_path, serve):
     """Two plants from the same page, no reload: the form drawn again after the first still
     posts, and Coming holds the two notes in order under "Coming seeds · 2", once each."""
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.fill('#plant textarea[name="text"]', "First note")
     page.click("#plant-only")
     page.wait_for_selector("#desk-coming >> text=First note")
@@ -128,7 +128,7 @@ def test_a_failed_post_leaves_textarea_and_coming_as_they_were(page, planning, d
             ),
         ),
     )
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     before = _coming_lines(page)
     assert before == ["COMING SEEDS · 1", "Existing note", "planting at the runner's next pick"]
     fetched: list[str] = []
@@ -159,7 +159,7 @@ def test_a_stored_plant_empties_the_box_even_when_the_new_form_never_comes(
 ):
     """The post is stored and the re-fetch of the page fails (the Wi-Fi dropped): the box is
     empty all the same, so a second press can't plant the same note twice."""
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.route("**/planning", lambda route: route.abort())
     page.fill('#plant textarea[name="text"]', "Stored once")
     watch_requests(page)
@@ -679,7 +679,7 @@ def test_try_again_on_a_plant_fills_the_plant_form_and_posts_nothing(
     page, planning, db_path, serve
 ):
     asked = _finished(db_path, planning, "plant", None, DUCKS, TAKEN)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.click(f"#again-{asked}")
     assert (
         page.input_value('#plant textarea[name="text"]') == "Rubber ducks\n\nYellow ones.\nFor Mum."
@@ -693,7 +693,7 @@ def test_dismiss_takes_the_item_off_at_once_and_a_reload_keeps_it_off(
 ):
     asked = _finished(db_path, planning, "plant", None, DUCKS, TAKEN)
     client = serve()
-    _open(page, client)
+    open_page(page, client, "/planning")
     page.click(f"#dismiss-{asked}")
     page.wait_for_selector(f"#refused-{asked}.dismissing >> text=Asked")
     assert not page.locator(f"#refused-{asked} .refused-body").is_visible()
@@ -805,7 +805,7 @@ def test_try_again_then_plant_sends_one_retry_and_its_card_leaves_at_once(
     the next plant from the same form is a note of its own."""
     asked = _finished(db_path, planning, "plant", None, DUCKS, TAKEN)
     kept = _finished(db_path, planning, "plant", None, DUCKS, "an idea has a title, on one line")
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.click(f"#again-{asked}")
     assert page.input_value('#plant input[name="again"]') == str(asked)
     page.click("#plant-only")
@@ -829,7 +829,7 @@ def test_try_again_then_plant_sends_one_retry_and_its_card_leaves_at_once(
 
 def test_the_last_retried_card_takes_its_group_with_it(page, planning, db_path, serve):
     asked = _finished(db_path, planning, "plant", None, DUCKS, TAKEN)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.click(f"#again-{asked}")
     page.click("#plant-ask")
     page.wait_for_selector("#desk-refused", state="detached")
@@ -840,7 +840,7 @@ def test_the_last_retried_card_takes_its_group_with_it(page, planning, db_path, 
 def test_a_message_retried_from_its_reply_box_names_what_it_retries(page, planning, db_path, serve):
     asked = _finished(db_path, planning, "plan_message", "f6", MESSAGE, "the thread is gone")
     client = serve()
-    _open(page, client, f"/planning/f6?again={asked}")
+    open_page(page, client, f"/planning/f6?again={asked}")
     assert page.input_value('#reply textarea[name="text"]') == "Make it calm."
     page.click('#reply button[type="submit"]')
     page.wait_for_selector("#reply.plated")  # F267: sent, the box takes notes
@@ -958,7 +958,7 @@ def test_save_posts_a_change_and_the_row_shows_it_at_once(page, planning, db_pat
     note = _finished(db_path, planning, "plant", None, NOTE, None)
     ducks = _finished(db_path, planning, "plant", None, DUCKS, None)
     page.set_viewport_size(PHONE)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     assert _coming_lines(page) == ["COMING SEEDS · 2", "Calm colours", PICK, "Rubber ducks", PICK]
     assert not page.locator(f"#save-{note}").is_visible()
     page.click(f"#waiting-{note} summary")
@@ -984,7 +984,7 @@ def test_save_posts_a_change_and_the_row_shows_it_at_once(page, planning, db_pat
 
 def test_save_on_an_older_plant_posts_its_title_and_thoughts(page, planning, db_path, serve):
     ducks = _finished(db_path, planning, "plant", None, DUCKS, None)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.click(f"#waiting-{ducks} summary")
     assert page.input_value(f'#edit-{ducks} input[name="title"]') == "Rubber ducks"
     thoughts = "Yellow ones.\nFor Mum."
@@ -1006,7 +1006,7 @@ def test_cancel_it_posts_a_cancel_and_the_row_is_struck_through_at_once(
     page, planning, db_path, serve
 ):
     ducks = _finished(db_path, planning, "plant", None, DUCKS, None)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.click(f"#waiting-{ducks} summary")
     page.click(f"#cancel-{ducks}")
     page.wait_for_selector(f"div#waiting-{ducks}")
@@ -1024,7 +1024,7 @@ def test_cancel_it_posts_a_cancel_and_the_row_is_struck_through_at_once(
 def test_a_change_that_isnt_stored_leaves_the_row_open(page, planning, db_path, serve):
     """The post is refused: nothing is drawn again, and the editor keeps what was typed."""
     ducks = _finished(db_path, planning, "plant", None, DUCKS, None)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.route("**/requests", lambda route: route.fulfill(status=400, body="Bad request"))
     page.click(f"#waiting-{ducks} summary")
     page.fill(f'#edit-{ducks} input[name="title"]', "Geese")
@@ -1176,7 +1176,7 @@ def test_a_dismissed_or_dismissing_edit_leaves_the_desk(planning, db_path, serve
 def test_dismiss_on_an_edit_posts_a_dismiss_naming_the_change(page, planning, db_path, serve):
     said = _finished(db_path, planning, "plan_message", "f6", MESSAGE, "queued for the lead")
     change = _finished(db_path, planning, "change", str(said), BRIGHT, LATE_MESSAGE)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     assert page.locator(f"#refused-{change} .refused-body").is_visible()
     page.click(f"#dismiss-{change}")
     page.wait_for_selector(f"#refused-{change}.dismissing >> text=Asked")
@@ -1198,7 +1198,7 @@ def test_liveIdle_is_true_when_page_loads_with_a_waiting_plant(page, planning, d
     """With one waiting plant in Coming, liveIdle is true on page load: the editor's own
     text doesn't count as user-typed."""
     _finished(db_path, planning, "plant", None, NOTE, None)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.wait_for_selector("#desk-coming")
     assert page.evaluate("() => window.liveIdle()") is True
 
@@ -1207,7 +1207,7 @@ def test_liveIdle_is_false_once_text_is_typed_in_the_plant_box(page, planning, d
     """With one waiting plant in Coming, liveIdle becomes false once text is typed in the
     Plant box."""
     _finished(db_path, planning, "plant", None, NOTE, None)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.wait_for_selector("#desk-coming")
     assert page.evaluate("() => window.liveIdle()") is True
     page.fill('#plant textarea[name="text"]', "A new note")
@@ -1220,7 +1220,7 @@ def test_liveIdle_is_true_again_once_plant_box_is_emptied_and_focus_left(
     """With one waiting plant in Coming, liveIdle is true again once the Plant box is
     emptied and focus has left it."""
     _finished(db_path, planning, "plant", None, NOTE, None)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.wait_for_selector("#desk-coming")
     page.fill('#plant textarea[name="text"]', "A new note")
     assert page.evaluate("() => window.liveIdle()") is False
@@ -1234,7 +1234,7 @@ def test_liveIdle_is_false_while_waiting_plant_is_open(page, planning, db_path, 
     open (details is open with input/textarea)."""
     note = _finished(db_path, planning, "plant", None, NOTE, None)
     page.set_viewport_size({"width": 1280, "height": 1600})
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.wait_for_selector("#desk-coming")
     assert page.evaluate("() => window.liveIdle()") is True
     page.click(f"#waiting-{note} summary")
@@ -1246,7 +1246,7 @@ def test_liveIdle_is_true_again_when_waiting_plant_is_closed(page, planning, db_
     is closed (details is no longer open)."""
     note = _finished(db_path, planning, "plant", None, NOTE, None)
     page.set_viewport_size({"width": 1280, "height": 1600})
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.wait_for_selector("#desk-coming")
     page.click(f"#waiting-{note} summary")
     assert page.evaluate("() => window.liveIdle()") is False

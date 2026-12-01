@@ -28,10 +28,17 @@ from factory_dashboard.line import live_line
 from factory_dashboard.queries import connect
 from runner import metrics
 from runner.tasks import milestone_order, short_key
-from tests.factory_dashboard.conftest import LOCAL, NOW, OPUS, PROJECT, mark_reserve
+from tests.factory_dashboard.conftest import (
+    LOCAL,
+    NOW,
+    OPUS,
+    ORIGIN,
+    PROJECT,
+    STATIC,
+    mark_reserve,
+    open_page,
+)
 from tests.factory_dashboard.test_overview import _reserve_client, _reserve_row
-from tests.factory_dashboard.test_planning import ORIGIN, STATIC
-from tests.factory_dashboard.test_planning import _open as open_page
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 

@@ -19,6 +19,7 @@ from tests.factory_dashboard.conftest import (
     NOW,
     PROJECT,
     _at,
+    open_page,
     poll,
 )
 from tests.factory_dashboard.test_planning import (
@@ -29,7 +30,6 @@ from tests.factory_dashboard.test_planning import (
     _finished,
     _group,
     _lead_says,
-    _open,
     _posts,
     _review,
     _review_page,
@@ -122,7 +122,7 @@ def test_a_plans_page_shows_the_threads_strip_with_plan_current(planning, db_pat
 def test_a_comment_turns_the_primary_button_into_send_back(page, planning, db_path, serve):
     """Accept ADR until a comment; then Send back alone, posting the comments by point."""
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR))
-    _open(page, serve(), "/planning/f6/proposals/adr-20")
+    open_page(page, serve(), "/planning/f6/proposals/adr-20")
     assert page.locator("#accept-adr").is_visible()
     assert not page.locator("#send-back").is_visible()
     page.click('.change-btn[data-point="2"]')
@@ -362,7 +362,7 @@ def _top(page, selector: str) -> float:
 def test_approve_first_says_its_name_at_each_width(page, planning, db_path, serve, width, words):
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
     page.set_viewport_size({"width": width, "height": 800})
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     fold = page.locator("#approve-first")
     assert fold.get_attribute("open") is None
     assert fold.locator("summary").inner_text().lower() == words.lower()
@@ -375,7 +375,7 @@ def test_on_a_phone_the_closed_dock_is_one_row_and_an_open_fold_takes_its_own(
     First… opened sits on a row under Approve plan, its button inside the page."""
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     row = _top(page, "#approve-plan")
     for summary in ("#approve-first > summary", "#reject > summary"):
         assert abs(_top(page, summary) - row) < 4, summary
@@ -392,7 +392,7 @@ def test_on_a_phone_the_closed_dock_is_one_row_and_an_open_fold_takes_its_own(
 
 def test_a_comment_hides_approve_first_with_approve_plan(page, planning, db_path, serve):
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     assert page.locator("#approve-first").is_visible()
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "Not this.")
@@ -404,7 +404,7 @@ def test_a_comment_hides_approve_first_with_approve_plan(page, planning, db_path
 
 def test_pressing_approve_first_posts_it_and_shows_on_its_way(page, planning, db_path, serve):
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click("#approve-first > summary")
     page.click("#approve-first-button")
     page.wait_for_selector("#review-status >> text=Asked")
@@ -594,7 +594,7 @@ def test_a_mockups_scripts_run_in_the_review_pages_frame_as_no_one(
     git(checkout, "checkout", "-q", "main")
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_MOCKUP))
     page.set_viewport_size({"width": 1024, "height": 800})
-    _open(page, serve(), "/planning/f6/proposals/mockup")
+    open_page(page, serve(), "/planning/f6/proposals/mockup")
     out = page.frame_locator("#mockup").locator("#out")
     out.filter(has_text="alive").wait_for(timeout=5000)
     assert out.inner_text() == "alive null refused"
@@ -766,7 +766,7 @@ def test_a_mockup_link_is_visible_on_a_phone(page, planning, db_path, serve, che
     44 px tall, whose href is the mock-up's route and which opens a new tab."""
     _f6_mockup_review(db_path, planning, checkout)
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6/proposals/mockup")
+    open_page(page, serve(), "/planning/f6/proposals/mockup")
     link = page.locator(".mockup-link")
     assert link.is_visible()
     assert link.evaluate("e => e.offsetHeight") >= 44
@@ -884,7 +884,7 @@ def test_a_plan_drafted_five_days_ago_says_so_and_one_from_today_doesnt(planning
 
 def test_set_aside_posts_one_archive_and_cant_be_pressed_again(page, planning, db_path, serve):
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click("#set-aside-button")
     page.wait_for_selector("#review-status >> text=Asked")
     assert "on-its-way" in (page.locator("#actions").get_attribute("class") or "")
@@ -895,7 +895,7 @@ def test_set_aside_posts_one_archive_and_cant_be_pressed_again(page, planning, d
 
 def test_refresh_posts_one_send_back_with_the_fixed_words(page, planning, db_path, serve):
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click("#refresh-button")
     page.wait_for_selector("#review-status >> text=Asked")
     assert not page.locator("#refresh-button").is_visible()
@@ -910,7 +910,7 @@ def test_refresh_posts_one_send_back_with_the_fixed_words(page, planning, db_pat
 def test_on_a_phone_set_aside_is_a_thumbs_target_inside_the_page(page, planning, db_path, serve):
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     for button in ("#set-aside-button", "#refresh-button"):
         box = page.locator(button).bounding_box()
         assert box, button
@@ -922,7 +922,7 @@ def test_the_mockup_iframe_shows_at_display(page, planning, db_path, serve, chec
     """At 1024 px the iframe shows, at least 480 px tall, with the same link."""
     _f6_mockup_review(db_path, planning, checkout)
     page.set_viewport_size({"width": 1024, "height": 768})
-    _open(page, serve(), "/planning/f6/proposals/mockup")
+    open_page(page, serve(), "/planning/f6/proposals/mockup")
     iframe = page.locator("#mockup")
     assert iframe.is_visible()
     height = iframe.evaluate("e => e.offsetHeight")
@@ -1020,7 +1020,7 @@ def test_the_proposal_plate_stays_in_place_on_a_phone(page, planning, db_path, s
     adr = {**_REVIEW_ADR, "tldr": _TLDR}
     _write(db_path, lambda conn: _review(conn, planning, "f6", adr))
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6/proposals/adr-20")
+    open_page(page, serve(), "/planning/f6/proposals/adr-20")
     plate = page.locator(".in-short")
     assert plate.inner_text().split() == f"IN SHORT {_TLDR}".split()
     # the nav comes before the first key point
@@ -1133,7 +1133,7 @@ def test_a_comment_on_a_proposal_page_waits_across_steps(page, planning, db_path
     sent" in --hazard, the Conversation says nothing; back on the plan its box is open with the
     words, Send back shows and Approve plan is hidden."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     assert _not_sent(page) == []
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "Two tickets, not one.")
@@ -1160,7 +1160,7 @@ def test_a_sent_back_comment_goes_and_a_failed_one_stays(page, planning, db_path
     """Send back failing (500) keeps the comment, after a reload too; Send back succeeding
     empties its box and the strip, and a reload brings nothing back."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "Two tickets, not one.")
     page.route(f"{ORIGIN}/requests", lambda route: route.fulfill(status=500, body="no"))
@@ -1232,7 +1232,7 @@ def test_approve_plan_wakes_up_once_accept_adr_is_pressed(page, planning, db_pat
     _waiting_plan(checkout, db_path, planning)
     page.set_viewport_size({"width": 1024, "height": 800})
     page.clock.install()
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     assert page.locator("#approve-plan").is_disabled()
     page.click("#approve-first > summary")
     assert page.locator("#approve-first-button").is_visible()
@@ -1256,7 +1256,7 @@ def test_a_comment_typed_keeps_approve_hidden_across_the_approval_redraw(
     hidden: the page's script finds the new nodes, not the ones it started with."""
     _waiting_plan(checkout, db_path, planning)
     page.set_viewport_size({"width": 1024, "height": 800})
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "Not this.")
     assert not page.locator("#approve-plan").is_visible()
@@ -1280,7 +1280,7 @@ def test_the_dock_has_a_note_box_above_send_back(page, planning, db_path, serve)
     """The dock has a box labelled "A note for the lead, on the whole proposal" above Send back,
     as in the mock-up. Send back is hidden until there is a comment or a note."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     note_box = page.locator("#proposal-note").locator("..")
     assert note_box.is_visible()
     assert "A note for the lead, on the whole proposal" in note_box.inner_text()
@@ -1291,7 +1291,7 @@ def test_the_dock_has_a_note_box_above_send_back(page, planning, db_path, serve)
 def test_send_back_posts_the_note_text_alongside_comments(page, planning, db_path, serve):
     """Send back's value carries the note's trimmed words as text, beside comments."""
     _write(db_path, lambda conn: _points_and_plan_two(conn, planning))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "Disagree.")
     page.click('.change-btn[data-point="2"]')
@@ -1315,7 +1315,7 @@ def test_send_back_posts_the_note_text_alongside_comments(page, planning, db_pat
 def test_send_back_says_send_2_changes_back_label(page, planning, db_path, serve):
     """When there are two changes (no note), Send back says "Send 2 changes back"."""
     _write(db_path, lambda conn: _points_and_plan_two(conn, planning))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "Disagree.")
     page.click('.change-btn[data-point="2"]')
@@ -1331,7 +1331,7 @@ def test_the_note_box_shows_on_a_phone(page, planning, db_path, serve):
     """F308: the note box is visible on mobile (390 px), so a note-only send works on phones."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     note_box = page.locator("#proposal-note").locator("..")
     assert note_box.is_visible()
     assert page.locator("#proposal-note").is_visible()
@@ -1341,7 +1341,7 @@ def test_the_note_box_shows_on_a_phone(page, planning, db_path, serve):
 def test_note_trims_whitespace_in_posted_text(page, planning, db_path, serve):
     """Whitespace around a note is trimmed before posting."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.fill("#proposal-note", "  Look at the limits.  ")
     page.click("#send-back")
     page.wait_for_selector("#review-status >> text=Asked")
@@ -1353,7 +1353,7 @@ def test_a_note_typed_comes_back_after_a_reload_and_goes_after_send(page, planni
     """A note typed and not sent comes back after a reload, and is gone after a successful Send
     back."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.fill("#proposal-note", "A note only.")
     # Verify the note is saved to sessionStorage (deck.js keeps it like comments)
     saved = page.evaluate("() => JSON.parse(sessionStorage.getItem('softfield-comments') || '{}')")
@@ -1384,7 +1384,7 @@ def test_a_note_typed_comes_back_after_a_reload_and_goes_after_send(page, planni
 def test_refresh_against_main_still_sends_its_own_words(page, planning, db_path, serve):
     """Refresh against main still sends its own words."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6/proposals/plan")
+    open_page(page, serve(), "/planning/f6/proposals/plan")
     page.fill("#proposal-note", "My refresh note.")
     page.click("#refresh-button")
     page.wait_for_selector("#review-status >> text=Asked")

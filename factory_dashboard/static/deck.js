@@ -22,10 +22,13 @@ const deckUp = (deck) => {
     next.disabled = at === points.length - 1;
     if (count) count.textContent = String(at + 1);
   };
-  // F306 D3: a nav scrolled up under the sticky top bar comes back to just below it
+  // F306 D3: a nav scrolled up under the sticky top bar comes back to just below it. Measured
+  // where the bar stands when shown, not where it is now: on a phone it slides away on a scroll
+  // down (f42-02) and back on this scroll up, so its rect mid-slide would leave the nav under it.
   const navBack = () => {
     const bar = document.querySelector("header.bar");
-    const below = (bar ? bar.getBoundingClientRect().bottom : 0) + 8;
+    const shown = bar ? (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight : 0;
+    const below = shown + 8;
     const top = nav.getBoundingClientRect().top;
     if (top < below) window.scrollBy(0, top - below);
   };

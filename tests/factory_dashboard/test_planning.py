@@ -22,6 +22,7 @@ from tests.factory_dashboard.conftest import (
     PLANNING_PLAN,
     PROJECT,
     _at,
+    open_page,
     poll,
 )
 from tests.layout import DISPLAY, PHONE, layout_problems
@@ -413,34 +414,6 @@ def test_the_top_bar_has_a_planning_tab(client):
     )
 
 
-def _open(page, client: TestClient, path: str = "/planning") -> None:
-    """``path`` in Chromium, each request answered by ``client``, the POST too."""
-
-    def serve(route) -> None:
-        request = route.request
-        path = request.url.removeprefix(ORIGIN).split("?", 1)[0]
-        if path.startswith("/static/"):
-            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-            return
-        headers = request.all_headers()
-        if request.method == "POST":
-            response = client.post(
-                request.url.removeprefix(ORIGIN),
-                content=request.post_data or "",
-                headers={
-                    k: headers[k] for k in ("hx-request", "origin", "content-type") if k in headers
-                },
-            )
-        else:
-            response = client.get(request.url.removeprefix(ORIGIN))
-        route.fulfill(
-            status=response.status_code, body=response.text, content_type="text/html; charset=utf-8"
-        )
-
-    page.route(f"{ORIGIN}/**", serve)
-    page.goto(f"{ORIGIN}{path}")
-
-
 @pytest.mark.parametrize("size", [PHONE, DISPLAY], ids=["phone", "display"])
 def test_the_desk_page_lays_out_at_phone_and_display_sizes(page, planning, db_path, serve, size):
     """Every group full, a message pending: nothing overlaps or runs off the screen."""
@@ -453,7 +426,7 @@ def test_the_desk_page_lays_out_at_phone_and_display_sizes(page, planning, db_pa
     _finished(db_path, planning, "plant", None, DUCKS, TAKEN)
     _two_blocked(db_path)
     page.set_viewport_size(size)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     assert page.locator("#desk-seeds").is_visible()
     assert page.locator("#desk-refused").is_visible()
     assert page.locator(f"#set-aside-{SECOND}").is_visible()
@@ -481,7 +454,7 @@ def test_the_planning_room_draws_a_plate_on_every_panel(
     _archive(db_path, planning, "general", timedelta(minutes=30))
     page.set_viewport_size(size)
     page.add_init_script(f"localStorage.setItem('theme', '{theme}')")
-    _open(page, client)
+    open_page(page, client, "/planning")
     assert page.evaluate("() => document.documentElement.dataset.theme") == theme
     plate = page.evaluate(
         "() => { const e = document.createElement('i'); e.style.background = 'var(--plate)';"
@@ -1199,7 +1172,7 @@ def test_a_plant_stays_put_when_coming_appears(page, planning, db_path, serve, w
     """At 390 px and at 1280 px, #plant's top is the same before and after a plant is sent,
     and #desk-coming shows below #plant. Each width starts with nothing in Coming."""
     page.set_viewport_size({"width": width, "height": 800})
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     assert page.locator("#desk-coming").count() == 0
     plant_top = page.locator("#plant").evaluate("el => el.getBoundingClientRect().top")
     page.fill('#plant textarea[name="text"]', "A note about the frame")
@@ -1218,7 +1191,7 @@ def test_coming_shows_under_the_box_at_wide_and_phone_widths(page, planning, db_
     move when it appears; at 390 px, #desk-coming is above #desk."""
     client = serve()
     page.set_viewport_size({"width": 1280, "height": 800})
-    _open(page, client)
+    open_page(page, client, "/planning")
     plant_left = page.locator("#plant").evaluate("el => el.getBoundingClientRect().left")
     desk_top_before = page.locator("#desk").evaluate("el => el.getBoundingClientRect().top")
     page.fill('#plant textarea[name="text"]', "A note about the frame")
@@ -1230,7 +1203,7 @@ def test_coming_shows_under_the_box_at_wide_and_phone_widths(page, planning, db_
     desk_top_after = page.locator("#desk").evaluate("el => el.getBoundingClientRect().top")
     assert abs(desk_top_after - desk_top_before) <= 1
     page.set_viewport_size({"width": 390, "height": 800})
-    _open(page, client)
+    open_page(page, client, "/planning")
     page.fill('#plant textarea[name="text"]', "A note about the frame")
     page.click("#plant-only")
     page.wait_for_selector("#desk-coming")
@@ -1244,7 +1217,7 @@ def test_a_note_half_typed_survives_coming_poll(page, planning, db_path, serve):
     itself waits while the box holds words (liveIdle), so the test draws Coming the way the
     poll does, with a second plant stored meanwhile to show the redraw happened."""
     _finished(db_path, planning, "plant", None, NOTE, None)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.wait_for_selector("#desk-coming")
     page.type('#plant textarea[name="text"]', "half typed")
     _finished(db_path, planning, "plant", None, json.dumps({"text": "Second", "ask": False}), None)
@@ -1274,7 +1247,7 @@ def test_the_desk_poll_moves_an_answered_seed_to_the_answers(page, planning, db_
     """F9 is a seed when the desk opens; the lead answers on its thread: within a poll F9 sits
     under "Your answers wanted" and no longer under the seeds, without a reload."""
     page.clock.install()
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     assert page.locator('#desk-seeds a[href^="/planning/f9"]').count() == 1
     _lead_says(db_path, planning, "f9", "Here is what I think.")
     poll(page)
@@ -1299,7 +1272,7 @@ def test_the_factory_now_tile_updates_when_a_job_starts(page, db_path):
     app = create_app(fresh_db, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW
     client = TestClient(app, base_url="http://127.0.0.1:8765")
-    _open(page, client)
+    open_page(page, client, "/planning")
 
     factory_tile = page.locator("#factory-now")
     lead_tile = page.locator("#lead-window")
@@ -1494,7 +1467,7 @@ def test_a_blocked_tickets_button_asks_for_it_by_its_id_and_shows_it_on_its_way(
     """Pressed on the second of two blocked tickets: one request of its kind naming that
     ticket; the item shows on its way at once, without buttons; the first keeps both."""
     _two_blocked(db_path)
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.click(f"#{button}-{SECOND}")
     item = page.locator(f"#blocked-{SECOND}")
     item.locator(f"text={ON_ITS_WAY[kind]}").wait_for()
@@ -1915,7 +1888,7 @@ def test_approve_shows_item_on_its_way(page, planning, db_path, serve):
         )
     finally:
         conn.close()
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     page.click("#approve-f9-01-board")
     item = page.locator("#blocked-f9-01-board")
     item.locator("text=Approving the lead's fix at the runner's next pick").wait_for()
@@ -2065,7 +2038,7 @@ def test_a_replan_with_no_points_still_shows_its_title(planning, db_path, serve)
 def test_the_plant_box_grows_as_you_type_and_has_no_scrollbar_until_60_vh(page, planning, serve):
     """Typing ten lines makes the Plant box taller than at load, with no scrollbar inside
     (scrollHeight equals clientHeight)."""
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     initial_height = page.locator('#plant textarea[name="text"]').evaluate("el => el.offsetHeight")
     # Type ten lines
     for i in range(10):
@@ -2085,7 +2058,7 @@ def test_the_plant_box_stops_at_60_vh_and_scrolls_inside(page, planning, serve):
     """Typing far past 60% of the window's height stops the box at about that height,
     and it scrolls inside (scrollHeight greater than clientHeight)."""
     page.set_viewport_size({"width": 1024, "height": 800})
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     # Type enough lines to exceed 60vh
     for i in range(100):
         page.type('#plant textarea[name="text"]', f"Line {i + 1}\n")
@@ -2099,7 +2072,7 @@ def test_the_plant_box_stops_at_60_vh_and_scrolls_inside(page, planning, serve):
 
 def test_emptying_the_plant_box_brings_it_back_to_four_row_height(page, planning, serve):
     """Emptying the box brings it back to its four-row height, never below."""
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     textarea = page.locator('#plant textarea[name="text"]')
     # Measure the initial height right after page opens
     initial_height = textarea.evaluate("el => el.offsetHeight")
@@ -2119,7 +2092,7 @@ def test_emptying_the_plant_box_brings_it_back_to_four_row_height(page, planning
 
 def test_after_a_plant_is_sent_the_fresh_box_is_at_four_row_height(page, planning, serve):
     """After a plant is sent, the fresh Plant box is back at its four-row height."""
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     textarea = page.locator('#plant textarea[name="text"]')
     # Measure the initial height right after page opens
     initial_height = textarea.evaluate("el => el.offsetHeight")
@@ -2140,7 +2113,7 @@ def test_a_box_filled_by_a_script_fits_when_focused(page, planning, serve):
     fits its text when it is focused, without a script error (f82 review)."""
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    _open(page, serve())
+    open_page(page, serve(), "/planning")
     textarea = page.locator('#plant textarea[name="text"]')
     initial_height = textarea.evaluate("el => el.offsetHeight")
     textarea.evaluate(
@@ -2157,7 +2130,7 @@ def test_a_key_point_comment_box_grows_the_same_way(page, planning, db_path, ser
     """A key point's comment box on a card's thread grows the same way (the rule is
     page-wide, not the Plant box's)."""
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR))
-    _open(page, serve(), "/planning/f6/proposals/adr-20")
+    open_page(page, serve(), "/planning/f6/proposals/adr-20")
     # Open the first point's comment box
     page.click('.key-point[data-point="1"] .change-btn')
     page.wait_for_timeout(100)

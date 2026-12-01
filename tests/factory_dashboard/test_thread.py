@@ -20,6 +20,7 @@ from tests.factory_dashboard.conftest import (
     POLL,
     PROJECT,
     _at,
+    open_page,
     poll,
     requests_until,
     watch_requests,
@@ -40,7 +41,6 @@ from tests.factory_dashboard.test_planning import (
     _groups,
     _lead_says,
     _line,
-    _open,
     _page,
     _points,
     _posts,
@@ -236,7 +236,7 @@ def test_the_in_short_plate_stays_in_place_on_a_phone(page, planning, db_path, s
         ),
     )
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     plate = page.locator(".in-short")
     said = "Short enough to show in the plate above the points."
     assert plate.inner_text().split() == f"IN SHORT {said}".split()
@@ -358,7 +358,7 @@ def test_on_a_phone_the_strip_comes_before_the_reply_box(page, planning, db_path
     44 px tall, nothing overflows."""
     _write(db_path, lambda conn: _review(conn, planning, "f85", _PLAN_2, _STRIP_MOCKUP))
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f85")
+    open_page(page, serve(), "/planning/f85")
     strip = page.locator("#card-steps").bounding_box()
     page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
     lead = page.locator(".message.lead-message").bounding_box()
@@ -376,7 +376,7 @@ def test_the_owners_message_dashes_the_open_steps_without_a_reload(page, plannin
     """F100 in the strip: the owner sends a message, and the open proposals' steps say "being
     revised", dashed in hazard, on the same load."""
     _write(db_path, lambda conn: _review(conn, planning, "f85", _PLAN_2, _STRIP_MOCKUP))
-    _open(page, serve(), "/planning/f85")
+    open_page(page, serve(), "/planning/f85")
     page.evaluate("() => { window.loadedOnce = true; }")
     assert page.locator("#card-steps a.waits").count() == 0
     page.fill('#reply textarea[name="text"]', "Why two?")
@@ -406,7 +406,7 @@ def test_a_first_proposal_brings_the_strip_into_the_header_through_the_poll(
     mock-up arrives through the 5 s poll, and the strip and its note show in the card's
     header, under the title, without a reload."""
     page.clock.install()
-    _open(page, serve(), "/planning/f85")
+    open_page(page, serve(), "/planning/f85")
     page.evaluate("() => { window.loadedOnce = true; }")
     assert page.locator("#card-steps").count() == 0
     _write(db_path, lambda conn: _review(conn, planning, "f85", _PLAN_2, _STRIP_MOCKUP))
@@ -441,7 +441,7 @@ def test_a_comment_on_a_threads_point_waits_across_steps(page, planning, db_path
     not sent" in --hazard and the plan's own box is empty; back on the thread point 2's box is
     open with the words, the progress counts it, and two redraws keep the count at 1."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     page.click('li[data-point="2"] summary')
     page.fill('li[data-point="2"] textarea.comment', "Say how it stops.")
     with page.expect_navigation():
@@ -469,7 +469,7 @@ def test_a_comment_typed_under_an_older_reply_of_the_leads_does_not_come_back(
     """A comment typed on point 2, then the lead replies again with points: on a reload the new
     reply's boxes are empty and the strip counts nothing."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     page.click('li[data-point="2"] summary')
     page.fill('li[data-point="2"] textarea.comment', "Say how it stops.")
     assert _not_sent(page) == [("/planning/f6", "1 comment not sent")]
@@ -498,7 +498,7 @@ def test_a_sent_comment_goes_and_a_failed_send_keeps_it(page, planning, db_path,
     """Send failing (500) keeps point 2's comment, after a reload too; Send succeeding empties
     the box and the strip, and a reload brings nothing back."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     page.click('li[data-point="2"] summary')
     page.fill('li[data-point="2"] textarea.comment', "Say how it stops.")
     page.route(f"{ORIGIN}/requests", lambda route: route.fulfill(status=500, body="no"))
@@ -522,7 +522,7 @@ def test_send_with_comments_posts_one_request(page, planning, db_path, serve):
     """Comments on points 2 and 4 and a free message: one ``plan_message`` request about the
     thread carrying them, the other points agreed by saying nothing."""
     _write(db_path, lambda conn: _seven_points(conn, planning))
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     for n, comment in (("2", "Inside, but say how it stops."), ("4", 'Keep "general" too.')):
         page.click(f'li[data-point="{n}"] summary')
         page.fill(f'li[data-point="{n}"] textarea', comment)
@@ -877,7 +877,7 @@ def test_only_a_seeds_thread_has_remove_seed(planning, serve):
 
 
 def test_remove_seed_asks_first_then_posts_drop_seed(page, planning, db_path, serve):
-    _open(page, serve(), "/planning/f9")
+    open_page(page, serve(), "/planning/f9")
     assert not page.locator("#drop-seed").is_visible()  # the confirm step hides it
     page.click("#remove-seed summary")
     assert page.locator("#drop-seed").is_visible()
@@ -898,7 +898,7 @@ def test_clicking_comment_on_a_point_opens_its_box_and_focuses_the_textarea(
     """f23-01: tapping a point's "Comment…" opens its box and the focused element is that
     point's textarea.comment; tapping it again closes the box and keeps the typed text."""
     _write(db_path, lambda conn: _seven_points(conn, planning))
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     # Click on the first point's "Comment…" summary
     page.click('li[data-point="1"] summary')
     # The details element is now open
@@ -945,7 +945,7 @@ def test_on_a_phone_one_point_shows_at_a_time(
     else:
         _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR))
     page.set_viewport_size(PHONE)
-    _open(page, serve(), path)
+    open_page(page, serve(), path)
     previous, following = page.locator(".deck-arrows button").all()
     # the nav comes before the first point
     nav = page.locator(".deck-nav").first
@@ -1008,20 +1008,37 @@ def test_on_a_phone_the_arrows_come_back_under_the_top_bar(
     else:
         _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR))
     page.set_viewport_size(PHONE)
-    _open(page, serve(), path)
+    open_page(page, serve(), path)
     page.add_style_tag(content="main { padding-bottom: 3000px; }")  # room to scroll the nav up
     previous, following = page.locator(".deck-arrows button").all()
     nav = page.locator(".deck-nav").first
 
+    shown = (
+        "() => { const b = document.querySelector('header.bar');"
+        " return (parseFloat(getComputedStyle(b).top) || 0) + b.offsetHeight; }"
+    )
+
     def bar() -> float:
-        script = "() => document.querySelector('header.bar').getBoundingClientRect().bottom"
-        return float(page.evaluate(script))
+        """Where the bar's bottom stands when shown: a scroll down slides it away (f42-02)."""
+        return float(page.evaluate(shown))
+
+    def settled() -> None:
+        """The scroll up has brought the bar back and its slide has ended."""
+        page.wait_for_function(
+            f"() => Math.abs(document.querySelector('header.bar').getBoundingClientRect().bottom"
+            f" - ({shown})()) < 1"
+        )
 
     def nav_top() -> float:
         return float((nav.bounding_box() or {"y": -1})["y"])
 
     def scroll_nav_to(y: float) -> None:
-        page.evaluate("(by) => window.scrollBy(0, by)", nav_top() - y)
+        """Scrolls, then lets two frames pass so the page handles the scroll, as for a person."""
+        page.evaluate(
+            "(by) => { window.scrollBy(0, by); return new Promise((r) =>"
+            " requestAnimationFrame(() => requestAnimationFrame(r))); }",
+            nav_top() - y,
+        )
 
     headline = page.locator(f"{points}:visible > div > b").first
     assert headline.evaluate("(b) => getComputedStyle(b).fontSize") == "18px"
@@ -1035,6 +1052,7 @@ def test_on_a_phone_the_arrows_come_back_under_the_top_bar(
         scroll_nav_to(bar() - 40)
         assert nav_top() < bar()
         button.dispatch_event("click")
+        settled()
         assert bar() <= nav_top() <= bar() + 20
 
 
@@ -1102,7 +1120,7 @@ def test_a_card_with_no_thread_has_no_archive_button(planning, serve):
 
 
 def test_archive_posts_once_and_the_button_goes(page, planning, db_path, serve):
-    _open(page, serve(), "/planning/general")
+    open_page(page, serve(), "/planning/general")
     page.click("#archive-button")
     page.wait_for_selector("#archive-status >> text=Asked")
     assert page.locator("#archive-button").count() == 0
@@ -1121,7 +1139,7 @@ def test_on_a_phone_archive_shows_under_send_at_the_end_of_the_page(page, planni
     _write(db_path, lambda conn: _seven_points(conn, planning))
     short = {"width": PHONE["width"], "height": 500}
     page.set_viewport_size(short)
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     # into the thread: the card's header (F248's strip in it) can fill a short screen alone
     page.locator(".message.lead-message").first.evaluate("e => e.scrollIntoView()")
     send, archive = page.locator("#reply"), page.locator("#archive-button")
@@ -1236,7 +1254,7 @@ def test_a_refused_sign_off_keeps_its_word_under_the_button(planning, db_path, s
 def test_sign_off_shows_on_its_way_at_once(page, planning, db_path, serve):
     """The owner (2026-10-07): the press shows the dashed "Signing off" at once, as a reload
     would, and the button goes."""
-    _open(page, serve(), "/planning/m4")
+    open_page(page, serve(), "/planning/m4")
     page.click("#signoff-button")
     page.wait_for_selector("#signoff-status >> text=Asked")
     assert page.locator("#signing-off").is_visible()
@@ -1377,7 +1395,7 @@ def test_pressing_edit_first_shows_the_box_with_the_leads_words(page, planning, 
     """D4: Edit first hides the quote, shows a textarea filled with the plant's text, the
     "your words" indicator, and the lead's words with "Put them back"."""
     _sheet(db_path, "f28")
-    _open(page, serve(), "/planning/f28")
+    open_page(page, serve(), "/planning/f28")
     page.click("#idea-f28-1 [data-edit]")
     textarea = page.locator("#idea-f28-1 textarea")
     textarea.wait_for(state="visible")
@@ -1405,7 +1423,7 @@ def test_after_edit_first_a_plant_button_sends_the_edited_words(
     """F302 D3: after editing the box, each Plant button stores one plant whose text is the
     edited words, with the idea's ask, area and from."""
     _sheet(db_path, "f28")
-    _open(page, serve(), "/planning/f28")
+    open_page(page, serve(), "/planning/f28")
     page.click("#idea-f28-1 [data-edit]")
     page.locator("#idea-f28-1 textarea").fill("Changed words.\n\nMy own note.")
     with page.expect_response("**/requests"):
@@ -1420,7 +1438,7 @@ def test_after_edit_first_a_plant_button_sends_the_edited_words(
 def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, serve):
     """An emptied box greys out both Plant buttons; "Put them back" restores the original text."""
     _sheet(db_path, "f28")
-    _open(page, serve(), "/planning/f28")
+    open_page(page, serve(), "/planning/f28")
     page.click("#idea-f28-1 [data-edit]")
     textarea = page.locator("#idea-f28-1 textarea")
     buttons = page.locator("#idea-f28-1 [data-press]")
@@ -1434,7 +1452,7 @@ def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, ser
 def test_pressing_plant_without_edit_first_stores_the_leads_words(page, planning, db_path, serve):
     """Pressing Plant without Edit first still stores the lead's words, as today."""
     _sheet(db_path, "f28")
-    _open(page, serve(), "/planning/f28")
+    open_page(page, serve(), "/planning/f28")
     with page.expect_response("**/requests"):
         page.locator("#idea-f28-1").get_by_role("button", name="Plant", exact=True).click()
     assert [p["text"] for p in _plants(db_path)] == [f"{_IDEA} From F28's review."]
@@ -1445,7 +1463,7 @@ def test_edit_first_on_one_plate_leaves_its_neighbour_as_it_was(page, planning, 
     neighbour's Plant still sends the lead's words."""
     other = "Reviews: every finding names its file."
     _sheet(db_path, "f28", f"{_WHAT_NEXT}    > {other}\n")
-    _open(page, serve(), "/planning/f28")
+    open_page(page, serve(), "/planning/f28")
     page.click("#idea-f28-1 [data-edit]")
     page.locator("#idea-f28-1 textarea").fill("Changed words.")
     assert page.locator("#idea-f28-2 textarea").is_hidden()
@@ -1482,7 +1500,7 @@ def test_pressing_plant_turns_the_plate_on_its_way_at_once_and_posts_it(
     """D4: the press makes the plate dashed "On its way" and takes its buttons away before the
     answer comes, and the plant request is stored for the idea."""
     _sheet(db_path, "f28")
-    _open(page, serve(), "/planning/f28")
+    open_page(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     plate.get_by_role("button", name="Plant", exact=True).click()
     page.wait_for_selector("#idea-f28-1.on-its-way")
@@ -1512,7 +1530,7 @@ def test_pressing_approve_shows_it_on_its_way_at_once_and_after_a_reload(
     shows the same box with no button and no Comment…."""
     _write(db_path, lambda conn: _review(conn, planning, "f9", _REVIEW_MERGE))
     client = serve()
-    _open(page, client, "/planning/f9/proposals/merge-f9")
+    open_page(page, client, "/planning/f9/proposals/merge-f9")
     assert page.locator("#approve-merge").is_visible()
     assert page.locator("#reject summary").is_visible()
     page.click("#approve-merge")
@@ -1784,7 +1802,7 @@ def test_edit_then_save_posts_a_change_and_the_message_shows_it_at_once(
     with no reload, on its way and without its buttons."""
     said = _finished(db_path, planning, "plan_message", "f6", COMMENTED, None)
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     assert not page.locator(f"#editor-{said}").is_visible()
     assert not page.locator(f"#save-{said}").is_visible()
     page.click(f"#edit-{said}")
@@ -1811,7 +1829,7 @@ def test_cancel_it_strikes_the_message_at_once_and_the_send_form_comes_back(
     page, planning, db_path, serve
 ):
     said = _finished(db_path, planning, "plan_message", "f6", MESSAGE, None)
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     assert page.locator("#reply.plated").is_visible()
     page.click(f"#cancel-{said}")
     page.wait_for_selector("#conversation .on-its-way")
@@ -1829,7 +1847,7 @@ def test_cancel_it_strikes_the_message_at_once_and_the_send_form_comes_back(
 def test_a_message_change_that_isnt_stored_leaves_the_editor_open(page, planning, db_path, serve):
     """The post is refused: nothing is drawn again, and the editor keeps what was typed."""
     said = _finished(db_path, planning, "plan_message", "f6", MESSAGE, None)
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     page.route("**/requests", lambda route: route.fulfill(status=400, body="Bad request"))
     page.click(f"#edit-{said}")
     page.fill(f'#editor-{said} textarea[name="text"]', "Geese")
@@ -1848,7 +1866,7 @@ def test_the_leads_answer_appears_on_an_open_thread(page, planning, db_path, ser
     and its points come back as a deck (deck.js binds the drawn-again conversation)."""
     _write(db_path, lambda conn: _seven_points(conn, planning))
     page.clock.install()
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     _lead_says(db_path, planning, "f6", "A second answer.")
     page.clock.run_for(POLL)
     page.locator("#conversation >> text=A second answer.").wait_for()
@@ -1861,7 +1879,7 @@ def test_an_open_thread_waits_while_the_owner_types(page, planning, db_path, ser
     left, the lead's answer arrives."""
     _write(db_path, lambda conn: _seven_points(conn, planning))
     page.clock.install()
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     page.fill('#reply textarea[name="text"]', "Half a thought")
     _lead_says(db_path, planning, "f6", "A second answer.")
     page.evaluate(_COUNT_READS)
@@ -1883,7 +1901,7 @@ def test_a_comment_folded_away_still_holds_the_refresh(page, planning, db_path, 
     """A comment typed on a point, its box then closed, is still sent with the message: the
     page doesn't count as idle while it waits, though the box is hidden."""
     _write(db_path, lambda conn: _seven_points(conn, planning))
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     page.click('li[data-point="2"] summary')
     page.fill('li[data-point="2"] textarea', "Inside, but say how it stops.")
     page.click('li[data-point="2"] summary')
@@ -2004,7 +2022,7 @@ def test_the_dock_is_compact_on_a_phone(page, planning, db_path, serve, checkout
     opened, the fold may grow the dock. On a wide screen the count still shows."""
     _f6_mockup_review(db_path, planning, checkout)
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6/proposals/mockup")
+    open_page(page, serve(), "/planning/f6/proposals/mockup")
     assert not page.locator("#review-count").is_visible()
     dock = page.locator(".proposal-page .dock")
     height = dock.evaluate("e => e.offsetHeight")
@@ -2038,7 +2056,7 @@ def test_a_comment_writes_send_one_change_back_with_no_count(page, planning, db_
     count; on a wide screen the count shows the comment (F188 D2)."""
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR))
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6/proposals/adr-20")
+    open_page(page, serve(), "/planning/f6/proposals/adr-20")
     page.click(".key-point:visible .change-btn")
     page.fill('textarea.comment[data-point="1"]', "This needs work.")
     assert page.locator("#send-back").inner_text().lower() == "send 1 change back"
@@ -2162,7 +2180,7 @@ def test_a_named_number_fits_a_phone(page, planning, db_path, serve, checkout):
     """At 390 px the point with its links and added names runs off nothing."""
     _numbers_thread(db_path, planning, checkout)
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6")
+    open_page(page, serve(), "/planning/f6")
     assert page.locator("li.point a.ref .named").first.is_visible()
     assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
     page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
@@ -2173,7 +2191,7 @@ def test_the_review_status_shows_after_sending_on_a_phone(page, planning, db_pat
     """After sending, the request's answer shows in the dock at 390 px."""
     _f6_mockup_review(db_path, planning, checkout)
     page.set_viewport_size(PHONE)
-    _open(page, serve(), "/planning/f6/proposals/mockup")
+    open_page(page, serve(), "/planning/f6/proposals/mockup")
     page.click("#approve-plan")
     page.wait_for_selector("#review-status >> text=Asked")
     status = page.locator("#review-status")
@@ -2302,7 +2320,7 @@ def test_on_a_phone_the_note_box_is_drawn_as_a_plate(page, planning, db_path, se
     """At 390 px, while F84's reply is written: the plate's stripe is drawn, the box has the
     two corner ticks, and Add note is a 44 px tap."""
     page.set_viewport_size(PHONE)
-    _open(page, _line(serve, db_path, planning), "/planning/f84")
+    open_page(page, _line(serve, db_path, planning), "/planning/f84")
     stripe = page.locator("#reply .plate i")
     assert stripe.evaluate("e => getComputedStyle(e).backgroundImage").startswith(
         "repeating-linear-gradient"

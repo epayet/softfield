@@ -25,11 +25,11 @@ from tests.factory_dashboard.conftest import (
     OPUS,
     OTHER,
     PROJECT,
+    open_page,
     poll,
     write_allowance,
 )
 from tests.factory_dashboard.test_overview import REFRESH, lead_replies, open_overview
-from tests.factory_dashboard.test_planning import _open as open_planning_page
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 STATIC = Path(app_module.__file__).parent / "static"
@@ -5231,7 +5231,7 @@ def _lay_out(page) -> None:
 def test_on_a_phone_the_switches_flip_the_pictures(page, db_path, tmp_path):
     client = _pictured(db_path, tmp_path, pictures=ALL_TAKEN, files=tuple(ALL_TAKEN))
     page.set_viewport_size(PHONE)
-    open_planning_page(page, client, f"/milestones/{CARD}")
+    open_page(page, client, f"/milestones/{CARD}")
     assert _shown(page) == ["after-phone-1.png"]
     assert page.locator("#shots figcaption:visible").inner_text().lower() == "after · main now"
     _lay_out(page)
@@ -5245,7 +5245,7 @@ def test_on_a_phone_the_switches_flip_the_pictures(page, db_path, tmp_path):
 def test_on_a_wide_screen_before_and_after_sit_side_by_side(page, db_path, tmp_path):
     client = _pictured(db_path, tmp_path, pictures=ALL_TAKEN, files=tuple(ALL_TAKEN))
     page.set_viewport_size({"width": 1440, "height": 900})
-    open_planning_page(page, client, f"/milestones/{CARD}")
+    open_page(page, client, f"/milestones/{CARD}")
     assert _shown(page) == ["before-wide-1.png", "after-wide-1.png"]
     assert page.locator("#shots .switch.ba").is_hidden()
     before = page.locator('#shots figure[data-when="before"]').bounding_box()

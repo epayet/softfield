@@ -13,9 +13,9 @@ from tests.factory_dashboard.conftest import (
     PROJECT,
     SONNET,
     _job,
+    open_page,
     write_signoff_button,
 )
-from tests.factory_dashboard.test_planning import _open as open_page
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 
