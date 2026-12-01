@@ -989,8 +989,8 @@ def _at(value: str) -> datetime:
 
 def lead_work_ready(s: Session) -> bool:
     """Lead work waits (ADR 16 item 2): a lead ticket whose dependencies are done, a queued
-    direction, escalation or checkpoint, or a checkpoint due."""
-    if any(row.kind in (*SUPPORT, DIRECTION) for row in open_rows(s)):
+    last attempt (in the direction's place), escalation or checkpoint, or a checkpoint due."""
+    if any(row.kind in (*SUPPORT, LAST_ATTEMPT) for row in open_rows(s)):
         return True
     if len(s.state.unchecked) >= s.cfg.checkpoint_every:
         return True
@@ -1049,11 +1049,11 @@ class Parked(Exception):
 # Support jobs that park in the queue rather than sleep in it (ADR 16 item 4): their queue
 # row waits (f8 D3). A ticket's own jobs park in state.json's `parked`, keyed by its id.
 SUPPORT = ("checkpoint", "escalation")
-DIRECTION, ESCALATION, REVIEW = dispatch.DIRECTION, dispatch.ESCALATION, dispatch.REVIEW
+LAST_ATTEMPT, ESCALATION, REVIEW = dispatch.LAST_ATTEMPT, dispatch.ESCALATION, dispatch.REVIEW
 PLANNER, SETUP = dispatch.PLANNER, dispatch.SETUP
 # The queued jobs whose rows park: the support jobs a ticket's run queues, and the owner's
 # messages to the planner (f6-01) or to a project's setup (ADR 48 item 4)
-QUEUED = (*SUPPORT, DIRECTION, PLANNER, SETUP)
+QUEUED = (*SUPPORT, LAST_ATTEMPT, PLANNER, SETUP)
 FIVE_HOUR_HELD = "five_hour"  # a parked entry's flag: held by the owner's 25%, not a limit
 # An expired login (bug-59). A job it stopped parks as for a limit, flagged, until the next
 # check of the login (`check_login`); the item on the owner's desk is one for the whole machine.
@@ -1265,9 +1265,15 @@ def _direction_reason(task_id: str, failures: Sequence[str]) -> str:
 
 def _queue_parked(s: Session, at: datetime) -> None:
     """At start (f8 D3): the support jobs an older state.json parked become queue rows, once;
-    then every parked row is tried again at once, as a parked ticket is (2026-10-01)."""
+    then every parked row is tried again at once, as a parked ticket is (2026-10-01). A
+    direction's needs, kept before ADR 58, become its last attempt's."""
+    old = f"{dispatch.OLD_DIRECTION}:"
+    for key in [k for k in s.state.queued if k.startswith(old)]:
+        s.state.queued.setdefault(job_key(LAST_ATTEMPT, key.removeprefix(old)), {}).update(
+            s.state.queued.pop(key)
+        )
     for key, entry in list(s.state.parked.items()):
-        kind = entry["kind"]
+        kind = dispatch.queue_kind(entry["kind"])
         if kind not in QUEUED:
             continue
         del s.state.parked[key]
@@ -1290,14 +1296,19 @@ def _queue_parked(s: Session, at: datetime) -> None:
 
 
 def waiting_rows(s: Session, ready: Iterable[Task]) -> dict[str, str]:
-    """Ready tickets that wait behind their own queued direction or escalation (ADR 22
+    """Ready tickets that wait behind their own queued last attempt or escalation (ADR 22
     item 1), with why."""
     ids = {t.id for t in ready}
     return {
-        row.subject: f"waits for its {row.kind}"
+        row.subject: waits_for(row.kind)
         for row in open_rows(s)
-        if row.kind in (DIRECTION, ESCALATION) and row.subject in ids
+        if row.kind in (LAST_ATTEMPT, ESCALATION) and row.subject in ids
     }
+
+
+def waits_for(kind: str) -> str:
+    """What a ticket behind its own queued row of ``kind`` waits for, in words."""
+    return f"waits for its {kind.replace('-', ' ')}"
 
 
 def _record_readings(s: Session, agent: str, readings: tuple[Reading, ...]) -> None:

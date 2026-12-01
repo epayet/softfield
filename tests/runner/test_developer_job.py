@@ -2,9 +2,11 @@
 earns a direction and how check-all runs. The tests that run a ticket end to end drive
 `work_queue`, and stay in `tests/runner/test_loop.py` (F290 D6)."""
 
+from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
-from runner import checks, developer_job, session
+from runner import checks, developer_job, session, waits
 from runner.gates import GateResult
 from runner.tasks import parse_task
 from tests.runner.conftest import write_task
@@ -43,6 +45,29 @@ def test_mechanical_failures_get_no_direction():
     assert developer_job.needs_direction(["ruff", "mypy"], [True, False])  # a timeout
     assert developer_job.needs_direction(["no-changes", "no-changes"], [False, False])
     assert not developer_job.needs_direction(["no-changes", "ruff"], [False, False])
+
+
+def test_a_directions_reset_line_is_split_off():
+    """Kept for Copilot's direction (F294 D3), though no run asks for a direction now."""
+    assert developer_job.split_reset("reset: true\nStart over.") == ("Start over.", True)
+    assert developer_job.split_reset("Keep it.") == ("Keep it.", False)
+
+
+def test_a_last_attempt_waits_for_claude_only_when_a_claude_agent_takes_it(
+    repo, monkeypatch, fake_clock
+):
+    """ADR 58 item 4: held while Claude is, as the direction was; Qwen alone never waits."""
+    until = fake_clock[0] + timedelta(hours=1)
+    hold = waits.Hold(until, "Claude is limited", False)
+    monkeypatch.setattr(developer_job, "claude_hold", lambda s, at: hold)
+    s = session.open_session(_config(repo))
+    assert developer_job._last_attempt_hold(s) is None  # `[roles] last-attempt`: local only
+    s.cfg = replace(s.cfg, roles={**s.cfg.roles, "last-attempt": ("claude-sonnet", "local-m")})
+    parked = developer_job._last_attempt_hold(s)
+    assert parked is not None and parked.resets_at == until
+    monkeypatch.setattr(developer_job, "claude_hold", lambda s, at: None)
+    assert developer_job._last_attempt_hold(s) is None
+    session.close_session(s)
 
 
 def test_the_run_names_check_all_while_it_runs(repo, monkeypatch, tmp_path):

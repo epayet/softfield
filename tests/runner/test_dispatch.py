@@ -178,7 +178,7 @@ def test_every_kind_queued_comes_out_in_d2s_order():
     queued = [
         _row("review", "f7", minutes_ago=50),
         _row("checkpoint", "f8", minutes_ago=40),
-        _row("direction", "f8-05", minutes_ago=30),
+        _row("last-attempt", "f8-05", minutes_ago=30),
         _row("escalation", "f8-04", minutes_ago=20),
         _row("planner", "f9", minutes_ago=10),
     ]
@@ -187,7 +187,7 @@ def test_every_kind_queued_comes_out_in_d2s_order():
     assert _order(lines) == [
         ("planner", "f9"),
         ("escalation", "f8-04"),
-        ("direction", "f8-05"),
+        ("last-attempt", "f8-05"),
         ("checkpoint", "f8"),
         ("review", "f7"),
         ("ticket", "f8-02"),
@@ -340,7 +340,7 @@ def test_while_the_owner_pauses_a_planner_job_still_goes_and_keeps_its_own_wait(
 LANE_QUEUE = [
     _row("review", "f7", minutes_ago=50),
     _row("checkpoint", "f8", minutes_ago=40),
-    _row("direction", "f8-05", minutes_ago=30),
+    _row("last-attempt", "f8-05", minutes_ago=30),
     _row("escalation", "f8-04", minutes_ago=20),
     _row("planner", "f9", minutes_ago=10),
 ]
@@ -357,11 +357,11 @@ def test_a_fast_lane_ticket_goes_before_the_planner_a_checkpoint_and_a_review():
     assert len(lines) == 8
 
 
-def test_a_direction_or_escalation_for_a_lane_ticket_goes_with_it():
+def test_a_last_attempt_or_escalation_for_a_lane_ticket_goes_with_it():
     """ADR 35 item 2: it is that ticket's own work; one for another ticket keeps its place."""
     lines = plan(LANE_QUEUE, [_lead("f8-02", 2)], OPEN, NOW, first={"f8-05", "f8-02"})
     assert _order(lines) == [
-        ("direction", "f8-05"),
+        ("last-attempt", "f8-05"),
         ("ticket", "f8-02"),
         ("planner", "f9"),
         ("escalation", "f8-04"),
@@ -369,7 +369,7 @@ def test_a_direction_or_escalation_for_a_lane_ticket_goes_with_it():
         ("review", "f7"),
     ]
     got = pick(LANE_QUEUE, [], OPEN, NOW, first={"f8-05"})
-    assert got == Pick("direction", "f8-05", "why direction f8-05")
+    assert got == Pick("last-attempt", "f8-05", "why last-attempt f8-05")
 
 
 def test_a_lane_cards_review_goes_before_every_other_job_and_ticket():

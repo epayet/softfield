@@ -228,6 +228,47 @@ def test_claude_develops_only_under_half_its_5_hour_window(used, agent, reason):
     assert developer(windows=windows, five_hour_cap=0.5) == (agent, reason)
 
 
+def last_attempt(windows, ratings=None):
+    """ADR 58 items 2–3: attempt 3 of a ticket Qwen failed twice, while lead work waits and
+    the 5-hour window is past the developers' cap."""
+    return route(
+        "last-attempt",
+        Ticket("t", 3),
+        3,
+        [SONNET, LOCAL],
+        ratings or {},
+        windows,
+        {},
+        THURSDAY,
+        failed=LOCAL.id,
+        lead_ready=True,
+        five_hour_cap=0.5,
+    )
+
+
+@pytest.mark.parametrize("ratings", [{}, {SONNET.id: 1.0, LOCAL.id: 9.0}])
+def test_the_last_attempt_goes_to_the_first_agent_listed_whatever_lead_work_waits(ratings):
+    """ADR 58 item 3: it takes the direction's place, so only Claude's real limit holds it."""
+    windows = {SONNET.id: [five_hour(0.7, THURSDAY), week(0.5)]}
+    picked = last_attempt(windows, ratings)
+    assert picked.agent == SONNET
+    assert picked.reason.startswith("claude-sonnet takes attempt 3 in the direction's place: ")
+
+
+def test_the_last_attempt_goes_to_the_next_agent_listed_at_claudes_real_limit():
+    windows = {SONNET.id: [five_hour(0.7, THURSDAY), week(1.0)]}
+    picked = last_attempt(windows)
+    assert picked.agent == LOCAL
+    assert picked.reason.startswith("local-qwen takes attempt 3 in the direction's place: ")
+    assert "claude-sonnet: week 100% used" in picked.reason
+
+
+def test_the_last_attempt_with_only_local_listed_goes_to_local():
+    """Today's `[roles] last-attempt` (ADR 58 item 6)."""
+    picked = route("last-attempt", Ticket("t", 3), 3, [LOCAL], {}, {}, {}, THURSDAY)
+    assert picked == (LOCAL, "local-qwen takes attempt 3 in the direction's place")
+
+
 MONTH = timedelta(days=30)
 MONTH_RESET = datetime(2026, 10, 16, tzinfo=UTC)  # THURSDAY is half-way through its month
 

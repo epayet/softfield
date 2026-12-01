@@ -473,7 +473,7 @@ def queued_jobs(
         kind_map = {
             dispatch.CHECKPOINT: "Checkpoint",
             dispatch.REVIEW: "Review",
-            dispatch.DIRECTION: "Direction",
+            dispatch.LAST_ATTEMPT: "Last attempt",
             dispatch.ESCALATION: "Escalation",
             dispatch.PLANNER: "Planning",
         }

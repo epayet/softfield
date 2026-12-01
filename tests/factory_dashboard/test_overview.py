@@ -5055,14 +5055,14 @@ def test_a_fast_lane_card_s_ticket_comes_first_in_its_bay_above_a_planner_job(bo
 
 
 def test_a_direction_for_a_fast_lane_ticket_shows_in_the_bay_before_its_tickets(board_db, tmp_path):
-    _queue_on(board_db, "direction", "f23-01-first")
-    _queue_on(board_db, "direction", "f24-01-other")  # not in the lane: stays below
+    _queue_on(board_db, "last-attempt", "f23-01-first")
+    _queue_on(board_db, "direction", "f24-01-other")  # queued before ADR 58: its last attempt
     bay, after = _lane_bay(_reserve_client(board_db, tmp_path, "f23-planted").get("/").text)
     rows = _rows(bay)
-    assert rows[0] == "Direction: f23-01-first · Why"
+    assert rows[0] == "Last attempt: f23-01-first · Why"
     assert rows[1].startswith("1 f23-01-first ")
-    assert "Direction: f23-01-first" not in after
-    assert "Direction: f24-01-other" in row_text(after)
+    assert "Last attempt: f23-01-first" not in after
+    assert "Last attempt: f24-01-other" in row_text(after)  # not in the lane: stays below
 
 
 def test_an_escalation_for_a_fast_lane_ticket_shows_in_the_bay_when_ticket_not_ready(
@@ -5077,7 +5077,7 @@ def test_an_escalation_for_a_fast_lane_ticket_shows_in_the_bay_when_ticket_not_r
     rows = _rows(bay)
     assert rows[0] == "Escalation: f23-06-escalated · Why"
     assert "Escalation: f23-06-escalated" not in after
-    assert "Direction: f24-01-other" in row_text(after)
+    assert "Last attempt: f24-01-other" in row_text(after)
 
 
 def test_an_escalation_of_a_card_already_in_the_lane_shows_in_the_bay(board_db, tmp_path):
@@ -5152,7 +5152,7 @@ def test_no_card_in_the_fast_lane_leaves_next_in_line_as_the_run_order(board_db,
     finally:
         conn.close()
     assert re.findall(r'href="/tickets/([^"?]+)', rows) == [t for t in first_three if t]
-    assert "Direction: f23-01-first" in row_text(rows)
+    assert "Last attempt: f23-01-first" in row_text(rows)
 
 
 def test_the_fast_lane_takes_the_tickets_a_lane_ticket_waits_for_in_the_run_order():

@@ -59,10 +59,10 @@ from runner.review_job import (
 from runner.session import (
     CHECKPOINT,
     CLAUDE,
-    DIRECTION,
     ESCALATION,
     FIVE_HOUR,
     FIVE_HOUR_KIND,
+    LAST_ATTEMPT,
     LIVE,
     LOGIN_HELD,
     LOGIN_KIND,
@@ -101,6 +101,7 @@ from runner.session import (
     sync_cards,
     sync_tickets,
     waiting_rows,
+    waits_for,
 )
 from runner.state import State, load_state, save_state
 from runner.tasks import (
@@ -235,7 +236,7 @@ def run_queued(s: Session, row: dispatch.Queued, *, escalate: bool) -> None:
                 logs = s.repo / needs["logs"] if needs.get("logs") else s.run_dir / task.id
                 with doing(s, f"escalation of {task.id}"):
                     handle_escalation(s, task, logs, str(needs.get("reason") or row.reason))
-        elif row.kind == DIRECTION:
+        elif row.kind == LAST_ATTEMPT:
             path = s.tasks_dir("ready") / f"{row.subject}.md"
             if path.is_file() and needs.get("logs"):
                 task = parse_task(path, s.cfg.default_max_diff)
@@ -904,13 +905,13 @@ def work_queue(
 
 def _about(job: dispatch.Pick | None, task: Task) -> bool:
     """Whether ``job`` is the work its ticket queued, which a ``once`` turn still runs: its
-    direction or escalation, or its card's checkpoint. Anything else (a planner reply, a
+    last attempt or escalation, or its card's checkpoint. Anything else (a planner reply, a
     review, another ticket's job) goes back to `project_round`, which asks the fast lane and
     then each project in order (2026-11-18: travel-companion's turn ran three planner replies
     after its ticket while F122 waited in Softfield's lane)."""
     if job is None:
         return False
-    if job.kind in (DIRECTION, ESCALATION):
+    if job.kind in (LAST_ATTEMPT, ESCALATION):
         return job.subject == task.id
     return job.kind == CHECKPOINT and job.subject == task.milestone
 
@@ -919,7 +920,7 @@ def _runnable_rows(
     s: Session, ready: Sequence[Task], *, escalate: bool, reviews: bool
 ) -> list[dispatch.Queued]:
     """The queued jobs this command runs: escalations only with ``escalate``, reviews only
-    with ``reviews`` and while no checkpoint or escalation is queued, and a direction only
+    with ``reviews`` and while no checkpoint or escalation is queued, and a last attempt only
     for a ticket of its queue (one whose ticket left ready/ is run, to be done)."""
     rows = open_rows(s)
     support = any(row.kind in SUPPORT for row in rows)
@@ -935,7 +936,7 @@ def _runnable_rows(
             or (reviews and not support)
             or (row.subject in lane and not _holds_review(rows, row.subject))
         )
-        and (row.kind != DIRECTION or row.subject in mine | gone)
+        and (row.kind != LAST_ATTEMPT or row.subject in mine | gone)
     ]
 
 
@@ -1483,9 +1484,7 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
         reviewing = {q.subject for q in queued if q.kind == REVIEW}
         due = [key for key in due_reviews(cfg.repo, state) if key not in reviewing]
         queued += [dispatch.Queued(REVIEW, key, review_reason(key), at.isoformat()) for key in due]
-    behind = {
-        q.subject: f"waits for its {q.kind}" for q in queued if q.kind in (DIRECTION, ESCALATION)
-    }
+    behind = {q.subject: waits_for(q.kind) for q in queued if q.kind in (LAST_ATTEMPT, ESCALATION)}
     red = _held_by_red_main(cfg.repo, state, ready)
     behind |= {t: f"waits for {MAIN} to pass its checks" for t in red if t not in behind}
     tickets = _dispatch_tickets(
@@ -1554,7 +1553,7 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     def plan_line(line: dispatch.Line) -> dispatch.PlanLine:
         kind, subject = line.pick.kind, line.pick.subject
         if kind != dispatch.TICKET:
-            task = by_id.get(subject) if kind in (DIRECTION, ESCALATION) else None
+            task = by_id.get(subject) if kind in (LAST_ATTEMPT, ESCALATION) else None
             card = _card_of(task.milestone) if task else None
             if kind in (CHECKPOINT, REVIEW):
                 card = _card_of(subject)
@@ -1649,14 +1648,14 @@ def _parked_support(parked: Mapping[str, dict[str, Any]], at: datetime) -> list[
     the next start)."""
     return [
         dispatch.Queued(
-            entry["kind"],
-            key if entry["kind"] == DIRECTION else key.partition(":")[2] or entry["kind"],
+            kind,
+            key if kind == LAST_ATTEMPT else key.partition(":")[2] or kind,
             PARKED_REASON,
             entry.get("resets_at") or at.isoformat(),
             None if entry.get(RETRY) else entry.get("resets_at"),
         )
         for key, entry in parked.items()
-        if entry["kind"] in QUEUED
+        if (kind := dispatch.queue_kind(entry["kind"])) in QUEUED
     ]
 
 

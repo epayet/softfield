@@ -60,8 +60,8 @@ from runner.local_model import (
 from runner.rating_store import current_ratings, rate_finished
 from runner.report import TaskRecord
 from runner.session import (
-    DIRECTION,
     FIVE_HOUR_KIND,
+    LAST_ATTEMPT,
     MAIN,
     NOTE_FILE,
     PLANNER,
@@ -139,7 +139,8 @@ def route_developer(
 ) -> router.Route:
     """Who takes this attempt (ADR 15 items 6–7). Expected costs are left at 0, as for a lead
     ticket (``LEAD_COST``): no agent's share of a window per job is learned yet, so where it
-    stands against its pace line decides. Lead work comes first (ADR 16 item 2)."""
+    stands against its pace line decides. Lead work comes first (ADR 16 item 2), but for the
+    last attempt, which only Claude's real limit holds (ADR 58 item 3)."""
     at = session.now()
     agents = candidates(s, role)
     ticket = router.Ticket(task.id, task.difficulty)
@@ -344,8 +345,8 @@ def _direction_needs(
 
 
 def _wait_for_direction(s: Session, task: Task, rec: TaskRecord) -> None:
-    """The ticket waits behind its queued direction (ADR 22 item 1): back on main, its last
-    attempt not run, its record kept for when it goes on."""
+    """The ticket waits behind its queued last attempt (ADR 22 item 1, ADR 58): back on main,
+    its last attempt not run, its record kept for when it goes on."""
     s.git.checkout(MAIN)
     rec.attempts -= 1  # the last attempt hasn't run
     rec.result = "parked"
@@ -361,12 +362,23 @@ def _queue_direction(
     last: GateResult | None,
     reset: str,
 ) -> None:
-    """Before the last attempt (ADR 12 item 6): queue the lead's direction, which the loop
-    runs next, and the ticket's last attempt after it. Its thinking so far is saved now."""
+    """Before the last attempt: queue it in the place the lead's direction had (ADR 58,
+    F294 D1), for the first agent `[roles] last-attempt` lists that may start. Its thinking so
+    far is saved now."""
     _save_thinking(rec, logs, s.repo)
     needs = _direction_needs(s, rec, logs, timeouts, last, reset)
-    enqueue(s, DIRECTION, task.id, _direction_reason(task.id, rec.gate_failures), **needs)
+    enqueue(s, LAST_ATTEMPT, task.id, _direction_reason(task.id, rec.gate_failures), **needs)
     _wait_for_direction(s, task, rec)
+
+
+def _last_attempt_hold(s: Session) -> Parked | None:
+    """Why a queued last attempt waits for Claude now (ADR 58 item 4): a Claude agent is
+    listed for it and Claude is held, as the direction was. None: it runs."""
+    if not any(a.harness == router.CLAUDE for a in candidates(s, LAST_ATTEMPT)):
+        return None
+    if (hold := claude_hold(s, session.now())) is None:
+        return None
+    return Parked(hold.until, hold.five_hour)
 
 
 def _park_direction(
@@ -379,17 +391,20 @@ def _park_direction(
     last: GateResult | None,
     reset: str,
 ) -> None:
-    """Hold a developer ticket at its direction until Claude's reset, with what its attempts
-    left for the direction and the last attempt to read."""
-    if not _row_waits(s, DIRECTION, task.id):  # parked before it ran: Claude was limited
+    """Hold a developer ticket at its last attempt until Claude's reset, with what its attempts
+    left for the last attempt to read."""
+    if not _row_waits(s, LAST_ATTEMPT, task.id):  # parked before it ran: Claude was limited
         s.log(
             console.paused(
-                RUNNER_AGENT, f"{task.id} waits for its direction", parked.resets_at, session.now()
+                RUNNER_AGENT,
+                f"{task.id} waits for its last attempt",
+                parked.resets_at,
+                session.now(),
             )
         )
-        s.report.notes.append(f"Parked {task.id}: its direction waits for Claude's reset.")
+        s.report.notes.append(f"Parked {task.id}: its last attempt waits for Claude's reset.")
     needs = _direction_needs(s, rec, logs, timeouts, last, reset)
-    park_row(s, DIRECTION, task.id, parked.resets_at, parked.five_hour, **needs)
+    park_row(s, LAST_ATTEMPT, task.id, parked.resets_at, parked.five_hour, **needs)
     _wait_for_direction(s, task, rec)
 
 
@@ -599,8 +614,8 @@ def _regate(
 def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None) -> TaskRecord:
     """One ticket. Its result is "parked" when it waits for Claude (a limit, the 5-hour window, or
     its turn behind the support work a yes to the 5-hour question freed) or behind its queued
-    direction. ``directing`` is that direction's needs: the run that gives it, then the last
-    attempt."""
+    last attempt. ``directing`` is that row's needs: the run that makes the last attempt, on
+    the agent `[roles] last-attempt` lists first that may start (ADR 58)."""
     from runner.lead_job import run_lead_task  # runner.lead_job imports this module
 
     kept = s.waiting.pop(task.id, None) if directing is not None else None
@@ -665,22 +680,22 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
             return rec
         rec.gate_failures.append(last.name)
     earlier = s.git.changed_files(MAIN) if resumed and s.git.current_branch() == branch else []
-    direction = ""
+    last_try = False  # the queued last attempt, in the direction's place (ADR 58)
     pending = str(directing.get("reset") or "") if directing is not None else ""
     failed_agent: str | None = None  # who failed the attempt before, for a step up
     for attempt in range(rec.attempts + 1, s.cfg.max_attempts + 1):
         rec.attempts = attempt
         reset, pending = pending, ""
         if attempt == s.cfg.max_attempts and directing is not None:
-            try:
-                task, direction = give_direction(s, task, rec, logs)
-            except Parked as parked:
+            if (parked := _last_attempt_hold(s)) is not None:
                 _park_direction(s, task, rec, parked, logs, timeouts, last, reset)
                 return rec
-            if (row := find_row(s, DIRECTION, task.id)) is not None:
-                finish_row(s, row)  # its job is done; the last attempt isn't the row's
-            direction, unusable = split_reset(direction)
-            reset = "direction" if unusable else reset
+            if (row := find_row(s, LAST_ATTEMPT, task.id)) is not None:
+                finish_row(s, row)  # its turn came; the attempt's own job records the rest
+            # It counts as the direction it replaces: a requeued ticket's goes on undirected
+            s.state.directions[task.id] = s.state.directions.get(task.id, 0) + 1
+            save_state(s.state, s.state_path)
+            last_try = True
         elif (
             attempt == s.cfg.max_attempts
             and attempt > 1
@@ -692,13 +707,12 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
         if reset or s.git.current_branch() != branch:  # a reset, or back from a repair on main
             reset = _start_attempt(s, branch, reset)
         what = f"attempt {attempt}/{s.cfg.max_attempts}"
-        role = "last-attempt" if direction else "developer"
+        role = LAST_ATTEMPT if last_try else "developer"
         timed_out = bool(timeouts and timeouts[-1])
         prompt = _prompt(
             task,
             last,
             timed_out=timed_out,
-            direction=direction,
             reset=reset,
             earlier=earlier,
             kept=s.git.changed_files(MAIN) if timed_out and not reset else (),
@@ -713,7 +727,7 @@ def run_task(s: Session, task: Task, directing: Mapping[str, Any] | None = None)
             prompt,
             logs,
             branch,
-            directed=bool(direction),
+            directed=False,
             failed=failed_agent,
         )
         timeouts.append(run.timed_out)

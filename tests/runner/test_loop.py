@@ -1082,37 +1082,98 @@ def test_a_stopped_attempt_fails_with_its_reason_as_the_gate_output(repo, fake_m
     assert passed["outcome"] == "passed"
 
 
-def test_the_lead_gives_direction_before_the_last_attempt(repo, fake_model, fake_lead, monkeypatch):
+LAST_TRY = {**ROLES, "last-attempt": ("claude-sonnet", "local-m")}  # ADR 58 item 6
+
+
+def _sonnet_finishes(calls: list[tuple[str, str, str]], *, fails: bool = False):
+    """Headless Claude taking a developer's last attempt: on the branch, it removes attempt 2's
+    stray file and implements the ticket (or leaves the stray, with ``fails``)."""
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        calls.append((job.kind, job.model, job.prompt))
+        if not fails:
+            _undo_and_implement(repo_, job.prompt)  # attempt 2's work is still there
+        usage = {"input_tokens": 100, "output_tokens": 10}
+        return JobResult(ok=True, text="", duration_s=1.0, usage=usage, cost_usd=0.3)
+
+    return run_claude
+
+
+def _run_last_try(repo: Path) -> SessionReport:
+    cfg = replace(_config(repo), roles=LAST_TRY)
+    report = loop.run_session(cfg, once=True, dry_run=False, escalate=False)
+    assert report is not None
+    return report
+
+
+def test_attempt_3_takes_the_directions_place_as_sonnets_job(repo, fake_model, monkeypatch):
+    """ADR 58 items 2–3, F294 D1–D2: no direction; the queued row runs attempt 3 on Sonnet."""
     _add_task(repo, "m1-01-thing")
-    monkeypatch.setattr(
-        developer_job, "session_reasoning", lambda db, session: "I think secret.py…"
+    calls: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(claude, "run_claude", _sonnet_finishes(calls))
+    fake_model.extend([_stray, _stray])
+    [task] = _run_last_try(repo).tasks
+    assert (task.result, task.attempts) == ("done", 3)
+    [(kind, model, prompt)] = calls
+    assert (kind, model) == ("last-attempt", "sonnet")
+    assert "IMPORTANT: your previous attempt failed the `protected-paths` gate." in prompt
+    assert "The lead read your work" not in prompt
+    [row] = _queue(repo)
+    assert (row["kind"], row["subject"], row["done"] is not None) == (
+        "last-attempt",
+        "m1-01-thing",
+        True,
     )
-    script, jobs = fake_lead
-
-    def direct(job, repo_):
-        logs = repo_ / _logs_in(job.prompt)
-        assert (logs / "gates-2.txt").is_file() and (logs / "last.diff").is_file()
-        (logs / "direction.md").write_text("Leave coucou/secret.py alone: it is protected.")
-
-    def follow(repo, prompt):
-        assert prompt.rstrip().endswith("Leave coucou/secret.py alone: it is protected.")
-        _undo_and_implement(repo, prompt)  # attempt 2's work is still there (ADR 15 item 7)
-
-    fake_model.extend([_stray, _stray, follow])
-    script.append(direct)
-    report = _run(repo, once=True)
-    assert [j.kind for j in jobs] == ["direction"]
-    assert (report.tasks[0].result, report.tasks[0].attempts) == ("done", 3)
-    assert ".softfield/var/runs/" in jobs[0].prompt and "/thinking-1.md" in jobs[0].prompt
     rows = _rows(repo, "jobs")
-    roles = ["developer", "developer", "direction", "last-attempt"]
-    assert [(j["role"], j["agent"]) for j in rows] == list(
-        zip(roles, ["local-m", "local-m", "claude-opus", "local-m"], strict=True)
+    assert [(j["role"], j["agent"]) for j in rows] == [
+        ("developer", "local-m"),
+        ("developer", "local-m"),
+        ("last-attempt", "claude-sonnet"),
+    ]
+    assert [j["attempt"] for j in rows] == [1, 2, 3]
+    assert str(rows[-1]["routing_reason"]).startswith(
+        "claude-sonnet takes attempt 3 in the direction's place: "
     )
-    assert [j["attempt"] for j in rows] == [1, 2, 1, 3]  # the attempt number within the task
+    [ticket] = _rows(repo, "tickets")
+    assert ticket["merged_by"] == "claude-sonnet"
+    assert "Agent: claude-sonnet" in git(repo, "log", "-1", "--format=%B", task.commit)
 
 
-def test_direction_can_repair_the_ticket(repo, fake_model, fake_lead):
+def test_a_failed_last_attempt_on_sonnet_escalates(repo, fake_model, monkeypatch):
+    _add_task(repo, "m1-01-thing")
+    calls: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(claude, "run_claude", _sonnet_finishes(calls, fails=True))
+    fake_model.extend([_stray, _stray])
+    [task] = _run_last_try(repo).tasks
+    assert [(kind, model) for kind, model, _ in calls] == [("last-attempt", "sonnet")]
+    assert (task.result, task.attempts) == ("escalated", 3)
+    assert (repo / ".softfield" / "tasks" / "escalated" / "m1-01-thing.md").is_file()
+    assert _rows(repo, "jobs")[-1]["outcome"] == "failed"
+
+
+def test_mechanical_failures_take_attempt_3_on_local_at_once(repo, fake_model, monkeypatch):
+    """Only lint failed twice: no row is queued, and Qwen takes attempt 3 as before."""
+    _add_task(repo, "m1-01-thing")
+    monkeypatch.setattr(developer_job, "needs_direction", lambda failures, timeouts: False)
+    calls: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(claude, "run_claude", _sonnet_finishes(calls))
+    fake_model.extend([_stray, _stray, _undo_and_implement])
+    [task] = _run_last_try(repo).tasks
+    assert (task.result, task.attempts) == ("done", 3)
+    assert calls == [] and _queue(repo) == []
+    assert [j["agent"] for j in _rows(repo, "jobs")] == ["local-m"] * 3
+
+
+def _give_direction(repo: Path) -> tuple[Any, str]:
+    """`give_direction` on its own: no run calls it since ADR 58, and f294-03 removes it."""
+    s = session.open_session(_config(repo))
+    task = parse_task(repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md", 150)
+    logs = developer_job._logs_dir(s.run_dir, task.id)
+    rec = TaskRecord(id=task.id, milestone=task.milestone)
+    return developer_job.give_direction(s, task, rec, logs)
+
+
+def test_direction_can_repair_the_ticket(repo, fake_lead):
     _add_task(repo, "m1-01-thing")
     script, _ = fake_lead
     ticket = repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md"
@@ -1122,22 +1183,14 @@ def test_direction_can_repair_the_ticket(repo, fake_model, fake_lead):
         (logs / "direction.md").write_text("The ticket was wrong; it is fixed.")
         (logs / "ticket.md").write_text(ticket.read_text().replace("Make the thing", "Fix it"))
 
-    def follow(repo, prompt):
-        assert "Fix it work." in prompt
-        assert (
-            "Fix it work."
-            in (repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md").read_text()
-        )
-        _undo_and_implement(repo, prompt)
-
-    fake_model.extend([_stray, _stray, follow])
     script.append(repair)
-    _run(repo, once=True)
-    assert "Fix it work." in (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").read_text()
+    task, direction = _give_direction(repo)
+    assert direction == "The ticket was wrong; it is fixed."
+    assert "Fix it work." in task.goal and "Fix it work." in ticket.read_text()
     assert git(repo, "log", "--format=%s", "--grep=^direction m1-01-thing").strip()
 
 
-def test_a_repair_that_fails_preflight_is_dropped(repo, fake_model, fake_lead):
+def test_a_repair_that_fails_preflight_is_dropped(repo, fake_lead):
     """f1-50: the repair named a bare `ticket.html`; the developer edited the ticket to pass."""
     _add_task(repo, "m1-01-thing")
     script, _ = fake_lead
@@ -1151,18 +1204,14 @@ def test_a_repair_that_fails_preflight_is_dropped(repo, fake_model, fake_lead):
             original.replace("### Context\n", "### Context\n`a.html`\n")
         )
 
-    def follow(repo, prompt):
-        assert "a.html" not in prompt and "Look at the template." in prompt
-        _undo_and_implement(repo, prompt)
-
-    fake_model.extend([_stray, _stray, follow])
     script.append(repair)
-    _run(repo, once=True)
-    assert "a.html" not in (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").read_text()
+    _, direction = _give_direction(repo)
+    assert direction == "Look at the template."
+    assert "a.html" not in ticket.read_text() and ticket.read_text() == original
     assert not git(repo, "log", "--format=%s", "--grep=^direction m1-01-thing").strip()
 
 
-def test_a_repaired_ticket_without_max_diff_gets_the_default(repo, fake_model, fake_lead):
+def test_a_repaired_ticket_without_max_diff_gets_the_default(repo, fake_lead):
     """f0: the direction dropped a too-low cap, but the re-parse kept it as the default."""
     ticket = write_task(repo / ".softfield" / "tasks" / "ready", "m1-01-thing")
     capped = ticket.read_text()
@@ -1176,10 +1225,9 @@ def test_a_repaired_ticket_without_max_diff_gets_the_default(repo, fake_model, f
         (logs / "direction.md").write_text("The cap was too low; it is gone.")
         (logs / "ticket.md").write_text(capped)
 
-    fake_model.extend([_implement, _implement, _implement])
     script.append(repair)
-    report = _run(repo, once=True)
-    assert (report.tasks[0].result, report.tasks[0].attempts) == ("done", 3)
+    task, _ = _give_direction(repo)
+    assert task.max_diff == 150
 
 
 def _passes(monkeypatch, ok: bool = True) -> list[str | None]:
@@ -1979,39 +2027,44 @@ def test_a_shadow_over_its_pace_is_skipped(repo, fake_model, fake_lead, monkeypa
     assert any("copilot-auto" in n and "shadow" in n for n in report.notes)
 
 
-def test_a_directions_process_note_lands_on_its_job(repo, fake_model, fake_lead):
-    """f1-23 (ADR 14 item 13): a short, descriptive note on how the developer worked."""
-    _add_task(repo, "m1-01-thing")
-    script, _ = fake_lead
-
-    def direct(job, repo_):
-        assert "/note.md" in job.prompt
-        logs = repo_ / _logs_in(job.prompt)
-        (logs / "direction.md").write_text("Leave coucou/secret.py alone.")
-        (logs / "note.md").write_text("Followed the ticket.\nNever ran its checks.\n")
-
-    fake_model.extend([_stray, _stray, _undo_and_implement])
-    script.append(direct)
-    _run(repo, once=True)
-    [job] = [j for j in _rows(repo, "jobs") if j["role"] == "direction"]
-    assert job["note"] == "Followed the ticket.\nNever ran its checks."
-
-
-def test_an_escalation_does_not_take_the_directions_note(repo, fake_model, fake_lead):
+def test_an_escalations_process_note_lands_on_its_job(repo, fake_model, fake_lead):
+    """f1-23 (ADR 14 item 13): a short, descriptive note on how the developer worked. The
+    direction wrote one too, until ADR 58."""
     _escalate_on_protected(repo, fake_model)
     script, _ = fake_lead
 
-    def direct(job, repo_):
-        (repo_ / _logs_in(job.prompt) / "note.md").write_text("Went round in circles.")
+    def escalate(job, repo_):
+        assert "/note.md" in job.prompt
+        logs = repo_ / _logs_of(job)
+        (logs / "note.md").write_text("Followed the ticket.\nNever ran its checks.\n")
+        (logs / "decision.json").write_text('{"outcome": "requeue"}')
+
+    script.append(escalate)
+    loop.run_session(_config(repo), once=True, dry_run=False, escalate=True)
+    [job] = [j for j in _rows(repo, "jobs") if j["role"] == "escalation"]
+    assert job["note"] == "Followed the ticket.\nNever ran its checks."
+
+
+def test_an_escalation_does_not_take_a_note_left_before_it(repo, fake_model, fake_lead):
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-after", "[m1-01-thing]")
+
+    def stray_with_a_note(repo_: Path, prompt: str) -> None:
+        _stray(repo_, prompt)
+        [logs] = (repo_ / ".softfield" / "var" / "runs").glob("*/m1-01-thing")
+        (logs / "note.md").write_text("Went round in circles.")
+
+    fake_model.extend([_stray, _stray, stray_with_a_note])
+    script, _ = fake_lead
 
     def escalate(job, repo_):
         assert "/note.md" in job.prompt
         (repo_ / _logs_of(job) / "decision.json").write_text('{"outcome": "requeue"}')
 
-    script.extend([direct, escalate])
+    script.append(escalate)
     loop.run_session(_config(repo), once=True, dry_run=False, escalate=True)
     notes = {j["role"]: j["note"] for j in _rows(repo, "jobs")}
-    assert notes["direction"] == "Went round in circles." and notes["escalation"] is None
+    assert notes["escalation"] is None
 
 
 def _escalate_on_protected(repo, fake_model) -> None:
@@ -2029,14 +2082,13 @@ def test_escalations_past_the_limit_block_the_task_without_calling_claude(
     repo, fake_model, fake_lead
 ):
     _escalate_on_protected(repo, fake_model)
-    script, jobs = fake_lead
-    script.append(lambda job, repo_: None)  # the direction
+    _, jobs = fake_lead
     state = load_state(repo / ".softfield" / "var" / "runs" / "state.json")
     state.escalations["m1-01-thing"] = 2
     save_state(state, repo / ".softfield" / "var" / "runs" / "state.json")
     report = loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert report is not None
-    assert [j.kind for j in jobs] == ["direction"]
+    assert [j.kind for j in jobs] == []
     blocked = (repo / ".softfield" / "tasks" / "blocked" / "m1-01-thing.md").read_text()
     assert "2 escalations used" in blocked
     assert any(n.startswith("Blocked m1-01-thing") for n in report.notes)
@@ -2053,7 +2105,7 @@ def test_an_escalation_whose_work_fails_check_all_stays_off_main(
         logs = repo_ / job.prompt.split("Run logs: ", 1)[1].split("/ ", 1)[0]
         (logs / "decision.json").write_text('{"outcome": "implemented"}')
 
-    script.extend([lambda job, repo_: None, breaks_code])
+    script.append(breaks_code)
     _passes(monkeypatch, ok=False)
     report = loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert report is not None
@@ -2074,7 +2126,7 @@ def test_an_escalation_with_no_decision_keeps_its_work_off_main(
     """Cut off before it decided, its edits may be half a change: never check-alled onto main."""
     _escalate_on_protected(repo, fake_model)
     script, _ = fake_lead
-    script.extend([lambda job, repo_: None, lambda job, repo_: _implement(repo_, "")])
+    script.append(lambda job, repo_: _implement(repo_, ""))
     calls = _passes(monkeypatch)
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert calls == []
@@ -2106,7 +2158,7 @@ def test_an_escalation_stopped_during_its_check_all_is_kept_and_resumed_uncounte
     state.escalations["m1-01-thing"] = 1
     save_state(state, state_path)
     script, jobs = fake_lead
-    script.extend([lambda job, repo_: None, _decides("implemented")])
+    script.append(_decides("implemented"))
 
     def stopped(repo_, timeout, *, task_id=None, fix=False):
         raise RuntimeError("Ctrl-C")
@@ -2177,7 +2229,7 @@ def test_a_requeued_ticket_keeps_its_escalated_footer(repo, fake_model, fake_lea
         (repo_ / ".softfield" / "tasks" / "ready" / "m1-01-thing.md").write_text(clean)
         (logs / "decision.json").write_text('{"outcome": "requeue"}')
 
-    script.extend([lambda job, repo_: None, requeue, lambda job, repo_: None])  # + checkpoint
+    script.extend([requeue, lambda job, repo_: None])  # + checkpoint
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     done = (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").read_text()
     assert done.count("# --- runner ---") == 2
@@ -2196,7 +2248,7 @@ def test_only_an_implemented_escalation_commits_with_the_task_trailer(
         logs = repo_ / job.prompt.split("Run logs: ", 1)[1].split("/ ", 1)[0]
         (logs / "decision.json").write_text(f'{{"outcome": "{outcome}"}}')
 
-    script.extend([lambda job, repo_: None, decide])
+    script.append(decide)
     _passes(monkeypatch)
     loop.run_session(_config(repo), once=True, dry_run=False, escalate=True)
     body = git(repo, "log", "-1", "--format=%B", f"--grep=^escalation m1-01-thing: {outcome}")
@@ -2214,7 +2266,7 @@ def test_a_decision_for_the_owner_is_recorded(repo, fake_model, fake_lead):
             '{"outcome": "owner", "adr": ".softfield/adr/14-x.md", "question": "Keep originals?"}'
         )
 
-    script.extend([lambda job, repo_: None, needs_owner])
+    script.append(needs_owner)
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     state = load_state(repo / ".softfield" / "var" / "runs" / "state.json")
     assert state.owner == {
@@ -2231,55 +2283,29 @@ def _progress(repo: Path, prompt: str) -> None:
     (repo / "coucou" / "progress.py").write_text("STEP = 2\n")
 
 
-def _direction(text: str) -> Callable[[ClaudeJob, Path], None]:
-    def direct(job, repo_):
-        (repo_ / _logs_in(job.prompt) / "direction.md").write_text(text)
-
-    return direct
-
-
 def test_attempt_3_builds_on_attempt_2s_work(repo, fake_model, fake_lead):
-    """f1-34: every retry after attempt 2 began again from main, though attempt 3 was close."""
+    """f1-34: every retry after attempt 2 began again from main, though attempt 3 was close.
+    Since ADR 58 no direction comes before it (fake_lead fails on any Claude job)."""
     _add_task(repo, "m1-01-thing")
-    script, _ = fake_lead
 
     def build_on(repo, prompt):
         assert (repo / "coucou" / "progress.py").read_text() == "STEP = 2\n"
-        assert "has been reset" not in prompt and "still on this branch" in prompt
-        assert prompt.rstrip().endswith("Undo secret.py; keep progress.py.")
+        assert "has been reset" not in prompt
+        assert "IMPORTANT: your previous attempt failed the `protected-paths` gate." in prompt
         (repo / "coucou" / "secret.py").unlink()
         _implement(repo, prompt)
 
     fake_model.extend([_stray, _progress, build_on])
-    script.append(_direction("Undo secret.py; keep progress.py."))
     report = _run(repo, once=True)
     assert (report.tasks[0].result, report.tasks[0].attempts) == ("done", 3)
     assert (repo / "coucou" / "progress.py").is_file()
-
-
-def test_a_direction_that_says_reset_starts_attempt_3_from_main(repo, fake_model, fake_lead):
-    _add_task(repo, "m1-01-thing")
-    script, _ = fake_lead
-
-    def start_over(repo, prompt):
-        assert not (repo / "coucou" / "progress.py").exists()
-        assert not (repo / "coucou" / "secret.py").exists()
-        assert "The lead judged the work unusable" in prompt and "reset: true" not in prompt
-        assert prompt.rstrip().endswith("Start over from thing.py.")
-        _implement(repo, prompt)
-
-    fake_model.extend([_stray, _progress, start_over])
-    script.append(_direction("reset: true\nStart over from thing.py."))
-    report = _run(repo, once=True)
-    assert (report.tasks[0].result, report.tasks[0].attempts) == ("done", 3)
-    assert not (repo / "coucou" / "progress.py").exists()
+    assert [j["role"] for j in _rows(repo, "jobs")] == ["developer", "developer", "last-attempt"]
 
 
 def test_an_attempt_that_timed_out_before_its_first_edit_resets_the_branch(
     repo, fake_model, fake_lead
 ):
     _add_task(repo, "m1-01-thing")
-    script, _ = fake_lead
 
     def start_over(repo, prompt):
         assert not (repo / "coucou" / "progress.py").exists()
@@ -2287,7 +2313,6 @@ def test_an_attempt_that_timed_out_before_its_first_edit_resets_the_branch(
         _implement(repo, prompt)
 
     fake_model.extend([_progress, _timed_out, start_over])
-    script.append(_direction(""))  # a direction with nothing to say
     report = _run(repo, once=True)
     assert (report.tasks[0].result, report.tasks[0].attempts) == ("done", 3)
 
@@ -2312,7 +2337,7 @@ def test_an_escalation_can_finish_the_work_on_the_branch(repo, fake_model, fake_
         _implement(repo_, "")
         (repo_ / _logs_of(job) / "decision.json").write_text('{"outcome": "finish"}')
 
-    script.extend([lambda job, repo_: None, finish])
+    script.append(finish)
     calls = _passes(monkeypatch)
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert calls[0] == "m1-01-thing"  # check-all --task on the branch
@@ -2337,7 +2362,7 @@ def test_an_escalation_can_finish_the_work_on_the_branch(repo, fake_model, fake_
     assert (
         repo / ".softfield" / "tasks" / "done" / "m1-02-after.md"
     ).is_file()  # its dependant ran
-    assert [j.kind for j in jobs] == ["direction", "escalation"]
+    assert [j.kind for j in jobs] == ["escalation"]
 
 
 def test_a_finish_that_fails_check_all_is_blocked_with_the_branch_kept(
@@ -2351,7 +2376,7 @@ def test_a_finish_that_fails_check_all_is_blocked_with_the_branch_kept(
         _implement(repo_, "")
         (repo_ / _logs_of(job) / "decision.json").write_text('{"outcome": "finish"}')
 
-    script.extend([lambda job, repo_: None, finish])
+    script.append(finish)
     _passes(monkeypatch, ok=False)
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
@@ -2387,7 +2412,7 @@ def test_a_requeued_ticket_continues_its_branch(repo, fake_model, fake_lead):
         _implement(repo_, prompt)
 
     fake_model.extend([build_on, _after])
-    script.extend([lambda job, repo_: None, _requeue(False), lambda job, repo_: None])
+    script.extend([_requeue(False), lambda job, repo_: None])
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
     assert "return 42" in (repo / "coucou" / "thing.py").read_text()
@@ -2400,9 +2425,9 @@ def test_a_clean_requeue_gets_no_repair_turn(repo, fake_model, fake_lead):
     _add_task(repo, "m1-09-later", "[m1-99-never]")  # keeps the milestone building (ADR 38)
     fake_model.extend([_undo_and_implement, _after])
     script, jobs = fake_lead
-    script.extend([lambda job, repo_: None, _requeue(False), lambda job, repo_: None])
+    script.extend([_requeue(False), lambda job, repo_: None])
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
-    assert [j.kind for j in jobs] == ["direction", "escalation", "checkpoint"]
+    assert [j.kind for j in jobs] == ["escalation", "checkpoint"]
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
 
 
@@ -2455,15 +2480,14 @@ def test_a_requeue_naming_a_missing_path_gets_one_repair_turn_and_runs(
     script, calls = _lead_sessions(monkeypatch)
     script.extend(
         [
-            lambda job, repo_: None,
             _requeue_naming("conftest.py"),
             _repair_to("coucou/thing.py"),
             lambda job, repo_: None,  # the checkpoint
         ]
     )
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
-    (_, _), (escalation, _), (repair, resumed), _ = calls
-    assert resumed == "s2"  # the escalation's own session
+    (escalation, _), (repair, resumed), _ = calls
+    assert resumed == "s1"  # the escalation's own session
     assert "referenced path does not exist: conftest.py" in repair.prompt
     assert ".softfield/tasks/ready/m1-01-thing.md" in repair.prompt
     assert repair.allowed_tools != escalation.allowed_tools
@@ -2478,9 +2502,9 @@ def test_a_requeue_still_failing_pre_flight_is_blocked_with_its_problems(
 ):
     _escalate_on_protected(repo, fake_model)
     script, calls = _lead_sessions(monkeypatch)
-    script.extend([lambda job, repo_: None, _requeue_naming("conftest.py"), _repair_to("x.py")])
+    script.extend([_requeue_naming("conftest.py"), _repair_to("x.py")])
     report = loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
-    assert report is not None and len(calls) == 3  # one repair turn, no more
+    assert report is not None and len(calls) == 2  # one repair turn, no more
     blocked = (repo / ".softfield" / "tasks" / "blocked" / "m1-01-thing.md").read_text()
     assert "Requeued" in blocked  # the lead's rewrite, with its earlier runs' footers
     assert "result: escalated" in blocked
@@ -2503,7 +2527,7 @@ def test_a_requeue_that_says_reset_starts_from_main(repo, fake_model, fake_lead)
         _implement(repo_, prompt)
 
     fake_model.extend([fresh, _after])
-    script.extend([lambda job, repo_: None, _requeue(True), lambda job, repo_: None])
+    script.extend([_requeue(True), lambda job, repo_: None])
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
 
@@ -3144,7 +3168,6 @@ def test_escalated_and_blocked_tickets_get_their_state(repo, fake_model, fake_le
     script.append(_lead_implements)
     _passes(monkeypatch, ok=False)
     fake_model.extend([_stray, _stray, _stray])
-    script.append(lambda job, repo_: None)  # the direction
     _run(repo)
     states = {t["ticket"]: t["state"] for t in _rows(repo, "tickets")}
     assert states == {"m1-01-lead": "blocked", "m2-01-thing": "escalated"}
@@ -3373,9 +3396,11 @@ def test_a_limited_lead_ticket_parks_a_local_ticket_runs_and_it_resumes_after_th
     assert "⏸ [claude-opus] Claude usage limit, m1-01-lead parked · resumes 13:00" in out
 
 
-def test_a_ticket_that_needs_a_direction_while_claude_is_limited_waits_parked(
+def test_a_last_attempt_while_claude_is_limited_waits_parked(
     repo, fake_model, fake_clock, monkeypatch
 ):
+    """ADR 58 item 4: Sonnet's last attempt parks while Claude is held, as the direction did;
+    its ticket waits rather than going to Qwen."""
     _lead_task(repo, "m1-01-lead")
     _add_task(repo, "m1-02-thing")
     _passes(monkeypatch)
@@ -3386,29 +3411,58 @@ def test_a_ticket_that_needs_a_direction_while_claude_is_limited_waits_parked(
         kinds.append((job.kind, session.now() > resets))
         if job.kind == "lead-ticket" and len(kinds) == 1:
             raise UsageLimited(resets, session_id="s1")
-        if job.kind == "direction":
+        if job.kind == "last-attempt":
             assert resume is None and "usage limit" not in job.prompt  # it never started
-            logs = repo_ / _logs_in(job.prompt)
-            assert (logs / "gates-2.txt").is_file()
-            (logs / "direction.md").write_text("Leave coucou/secret.py alone: it is protected.")
+            _undo_and_implement(repo_, job.prompt)
         else:
             _lead_writes(repo_, "lead")
         return JobResult(ok=True, text="", duration_s=1.0, num_turns=3, session_id="s1")
 
-    def follow(repo_: Path, prompt: str) -> None:
-        assert prompt.rstrip().endswith("Leave coucou/secret.py alone: it is protected.")
-        _undo_and_implement(repo_, prompt)
-
     monkeypatch.setattr(claude, "run_claude", run_claude)
-    fake_model.extend([_stray, _stray, follow])
-    report = _run(repo)
-    # The direction waited for the reset rather than letting attempt 3 go undirected; once
-    # queued, it goes before the lead ticket (ADR 22 item 2: direction › lead ticket).
-    assert kinds == [("lead-ticket", False), ("direction", True), ("lead-ticket", True)]
+    fake_model.extend([_stray, _stray])
+    report = loop.run_session(
+        replace(_config(repo), roles=LAST_TRY), once=False, dry_run=False, escalate=False
+    )
+    assert report is not None
+    # The last attempt waited for the reset rather than going to Qwen; once queued, it goes
+    # before the lead ticket (ADR 22 item 2: its row › lead ticket).
+    assert kinds == [("lead-ticket", False), ("last-attempt", True), ("lead-ticket", True)]
     results = [(t.id, t.result, t.attempts) for t in report.tasks]
     assert results == [("m1-02-thing", "done", 3), ("m1-01-lead", "done", 1)]
     assert _state(repo).parked == {}
     assert _state(repo).directions == {"m1-02-thing": 1}
+    [row] = _queue(repo)
+    assert (row["kind"], row["done"] is not None) == ("last-attempt", True)
+
+
+def test_a_last_attempt_only_local_takes_never_waits_for_claude(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """Today's `[roles] last-attempt` (ADR 58 item 6): with Qwen alone, Claude's limit holds
+    nothing; attempt 3 still waits in the queue, then runs on Qwen."""
+    _lead_task(repo, "m1-01-lead")
+    _add_task(repo, "m1-02-thing")
+    _passes(monkeypatch)
+    resets = THURSDAY + timedelta(hours=1)
+    events: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        events.append(f"{job.kind} {'after' if session.now() > resets else 'before'}")
+        if len(events) == 1:
+            raise UsageLimited(resets, session_id="s1")
+        _lead_writes(repo_, "lead")
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=3, session_id="s1")
+
+    def last(repo_: Path, prompt: str) -> None:
+        events.append(f"local {'after' if session.now() > resets else 'before'}")
+        _undo_and_implement(repo_, prompt)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    fake_model.extend([_stray, _stray, last])
+    _run(repo)
+    assert events == ["lead-ticket before", "local before", "lead-ticket after"]
+    roles = [(j["role"], j["agent"]) for j in _rows(repo, "jobs") if j["ticket_id"] is not None]
+    assert ("last-attempt", "local-m") in roles
 
 
 def _readings_at(repo: Path, week_used: float) -> None:
@@ -3767,9 +3821,13 @@ def test_support_roles_use_the_reserve_with_the_switch_off(repo, fake_model, fak
     _readings_at(repo, 0.95)
     _escalate_on_protected(repo, fake_model)
     script, jobs = fake_lead
-    script.append(lambda job, repo_: None)  # the direction
-    report = _run(repo)
-    assert [j.kind for j in jobs] == ["direction"]
+    script.append(lambda job, repo_: None)  # Sonnet's last attempt, in the direction's place
+    fake_model.pop()  # Qwen's third attempt isn't taken
+    report = loop.run_session(
+        replace(_config(repo), roles=LAST_TRY), once=False, dry_run=False, escalate=False
+    )
+    assert report is not None
+    assert [(j.kind, j.model) for j in jobs] == [("last-attempt", "sonnet")]
     assert report.tasks[0].result == "escalated"
 
 
@@ -4851,7 +4909,6 @@ def test_an_escalation_refused_by_a_limit_parks_and_free_tickets_go_on(
     fake_model.append(free)
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert events == [
-        ("direction", None, False),
         ("escalation", None, False),
         ("local", "m1-03-free"),
         ("escalation", "s1", True),
@@ -5740,42 +5797,48 @@ def test_a_checkpoint_is_queued_with_its_merges_and_finished_with_its_job(
     assert _state(repo).queued == {}  # nothing kept for a job that is done
 
 
-def test_a_direction_and_an_escalation_are_queued_with_their_reasons(repo, fake_model, fake_lead):
+def test_a_last_attempt_and_an_escalation_are_queued_with_their_reasons(
+    repo, fake_model, fake_lead
+):
     _escalate_on_protected(repo, fake_model)
     script, jobs = fake_lead
-    script.extend([lambda job, repo_: None, lambda job, repo_: None])
+    script.append(lambda job, repo_: None)
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
-    assert [j.kind for j in jobs] == ["direction", "escalation"]
-    direction, escalation = _queue(repo)
-    assert (direction["kind"], direction["subject"]) == ("direction", "m1-01-thing")
-    assert direction["reason"] == "m1-01-thing failed: protected-paths, then protected-paths"
+    assert [j.kind for j in jobs] == ["escalation"]
+    last, escalation = _queue(repo)
+    assert (last["kind"], last["subject"]) == ("last-attempt", "m1-01-thing")
+    assert last["reason"] == "m1-01-thing failed: protected-paths, then protected-paths"
     assert (escalation["kind"], escalation["subject"]) == ("escalation", "m1-01-thing")
     assert escalation["reason"] == "m1-01-thing: gates failed 3x (last: protected-paths)"
-    for row, role in ((direction, "direction"), (escalation, "escalation")):
+    for row, role in ((last, "last-attempt"), (escalation, "escalation")):
         assert row["done"] is not None
         assert _job_of(repo, row)["role"] == role
-    # The direction's job ran before the ticket's last attempt, which the row doesn't name
-    attempts = [int(str(j["id"])) for j in _rows(repo, "jobs") if j["role"] == "developer"]
-    directed, escalated = int(str(direction["started_job"])), int(str(escalation["started_job"]))
-    assert len(attempts) == 3
-    assert attempts[1] < directed < attempts[2] < escalated
+    # The row's job is the ticket's last attempt itself (ADR 58), before the escalation
+    attempts = [int(str(j["id"])) for j in _rows(repo, "jobs") if j["ticket_id"] is not None]
+    escalated = int(str(escalation["started_job"]))
+    assert int(str(last["started_job"])) == attempts[2] < escalated
 
 
 def test_no_escalation_is_queued_when_the_command_doesnt_escalate(repo, fake_model, fake_lead):
     _escalate_on_protected(repo, fake_model)
-    script, _ = fake_lead
-    script.append(lambda job, repo_: None)
     _run(repo)
-    assert [r["kind"] for r in _queue(repo)] == ["direction"]
+    assert [r["kind"] for r in _queue(repo)] == ["last-attempt"]
 
 
-def test_a_ticket_waits_behind_its_own_queued_direction(repo, fake_model, fake_lead):
-    """ADR 22 item 1: the ticket's last attempt comes after its direction, never before."""
+@pytest.mark.parametrize("kind", ["last-attempt", "direction"])
+def test_a_ticket_waits_behind_its_own_queued_last_attempt(repo, fake_model, fake_lead, kind):
+    """ADR 22 item 1: the ticket's last attempt runs from its row, never before. A row queued
+    as a direction, before ADR 58, is read as the last attempt's."""
     _escalate_on_protected(repo, fake_model)
     s = session.open_session(_config(repo))
-    session.enqueue(s, "direction", "m1-01-thing", "m1-01-thing failed: protected-paths")
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+    metrics.queue_job(conn, project, kind, "m1-01-thing", "failed", THURSDAY.isoformat())
+    conn.close()
+    s.project_id = project
     ready = load_dir(s.tasks_dir("ready"), 150)
-    assert session.waiting_rows(s, ready) == {"m1-01-thing": "waits for its direction"}
+    assert session.waiting_rows(s, ready) == {"m1-01-thing": "waits for its last attempt"}
+    assert [row.kind for row in session.open_rows(s)] == ["last-attempt"]
     session.close_session(s)
 
 
@@ -5946,20 +6009,59 @@ def test_an_old_state_files_parked_support_jobs_become_rows_once(repo, fake_cloc
     assert set(rows) == {
         ("checkpoint", "m1"),
         ("escalation", "m1-09-stuck"),
-        ("direction", "m1-02-thing"),
+        ("last-attempt", "m1-02-thing"),  # a direction is its last attempt since ADR 58
     }
     assert rows["checkpoint", "m1"]["reason"] == "after m1-07-a and m1-08-b merged"
     assert rows["escalation", "m1-09-stuck"]["reason"] == (
         "m1-09-stuck: gates failed 3x (last: tests)"
     )
-    assert rows["direction", "m1-02-thing"]["reason"] == "m1-02-thing failed: ruff, then tests"
+    assert rows["last-attempt", "m1-02-thing"]["reason"] == "m1-02-thing failed: ruff, then tests"
     # A restart tries them at once, as it did a parked entry (2026-10-01)
     assert all(r["not_before"] is None and r["done"] is None for r in rows.values())
     after = _state(repo)
     assert set(after.parked) == {"m1-05-lead"}
     assert after.queued["escalation:m1-09-stuck"]["logs"] == ".softfield/var/runs/x/m1-09-stuck"
-    assert after.queued["direction:m1-02-thing"]["gate_failures"] == ["ruff", "tests"]
+    assert after.queued["last-attempt:m1-02-thing"]["gate_failures"] == ["ruff", "tests"]
     assert after.queued["checkpoint:m1"]["out"] == ".softfield/var/runs/x/checkpoint-1.md"
+
+
+def test_a_direction_queued_before_adr_58_runs_as_the_last_attempt(repo, fake_model, monkeypatch):
+    """F294 D1: a `direction` row and its needs, from before the change, are read as the
+    ticket's last attempt: no direction runs, Sonnet takes attempt 3."""
+    _add_task(repo, "m1-01-thing")
+    logs = _config(repo).runs_dir / "earlier" / "m1-01-thing"
+    logs.mkdir(parents=True)
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+    reason = "m1-01-thing failed: tests, then tests"
+    metrics.queue_job(conn, project, "direction", "m1-01-thing", reason, THURSDAY.isoformat())
+    conn.close()
+    state_path = _config(repo).runs_dir / "state.json"
+    state = load_state(state_path)
+    state.queued["direction:m1-01-thing"] = {
+        "logs": logs.relative_to(repo).as_posix(),
+        "gate": "tests",
+        "output": "1 failed",
+        "gate_failures": ["tests", "tests"],
+        "timeouts": [False, False],
+        "reset": "",
+    }
+    save_state(state, state_path)
+    calls: list[tuple[str, str, str]] = []
+
+    def implement(job, repo_, timeout, log_path, now, resume=None):
+        calls.append((job.kind, job.model, job.prompt))
+        _implement(repo_, job.prompt)
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", implement)
+    [task] = _run_last_try(repo).tasks
+    assert (task.result, task.attempts) == ("done", 3)
+    [(kind, model, prompt)] = calls
+    assert (kind, model) == ("last-attempt", "sonnet") and "1 failed" in prompt
+    [row] = _queue(repo)
+    assert (row["kind"], row["done"] is not None) == ("direction", True)
+    assert _state(repo).queued == {}
 
 
 def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_are_acted_on(
@@ -7109,12 +7211,12 @@ def test_a_ticket_turn_hands_back_before_a_planner_reply_queued_meanwhile(repo, 
     session.close_session(s)
 
 
-def test_a_ticket_turn_still_runs_its_own_tickets_direction(repo, monkeypatch):
+def test_a_ticket_turn_still_runs_its_own_tickets_last_attempt(repo, monkeypatch):
     ran: list[str] = []
-    s = _ticket_queues(repo, monkeypatch, ran, dispatch.DIRECTION, None)
+    s = _ticket_queues(repo, monkeypatch, ran, dispatch.LAST_ATTEMPT, None)
     with pytest.raises(_Ran):
         loop.work_queue(s, reviews=True, wait=False, once=True)
-    assert ran == ["f9-01-first", "direction f9-01-first"]
+    assert ran == ["f9-01-first", "last-attempt f9-01-first"]
     session.close_session(s)
 
 

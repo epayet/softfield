@@ -2548,10 +2548,12 @@ def test_an_escalated_dev_ticket_reads_tried_and_now_with_the_lead(db_path):
     assert read(db_path, developers=True).developers[:2] == (0, 0)
 
 
-def test_a_direction_waits_for_the_leads_direction(db_path):
+@pytest.mark.parametrize("kind", ["direction", "last-attempt"])
+def test_a_direction_waits_for_the_leads_direction(db_path, kind):
     """A ready developer ticket with an open direction row counts as with the lead: its card
     is not lit (dev-waits), reads "developers tried f72-01 · waits for the lead's direction",
-    and is left out of Board.developers (F233 D1)."""
+    and is left out of Board.developers (F233 D1). Since ADR 58 the row is its last attempt's;
+    one queued before reads the same."""
     write(
         db_path,
         _tickets(
@@ -2564,7 +2566,7 @@ def test_a_direction_waits_for_the_leads_direction(db_path):
         metrics.queue_job(
             conn,
             p,
-            "direction",
+            kind,
             "f72-01",
             "needs direction",
             NOW.isoformat(),

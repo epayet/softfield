@@ -15,6 +15,9 @@ plain line, the job's ``routing_reason``.
   developer: ``LeadOnly`` is raised.
 - **Lead work first** (ADR 16 item 2): Claude takes a developer ticket only when no lead
   work is ready and its 5-hour window is under the developers' cap.
+- **The last attempt** (ADR 58 items 2–3) takes the direction's place: the first agent its
+  role lists that Claude's real limit permits, whatever the ratings, the lead work waiting
+  or the developers' cap.
 - **A checkpoint** goes to the first agent its role lists whose model differs from every
   author of the merges it reviews. When Claude can't take it, a read-only agent may stand in
   (ADR 16 item 9): ``stand_in``.
@@ -34,7 +37,12 @@ from runner.gates import touching_protected
 from runner.local_model import is_local
 from runner.ratings import may_review
 
-DEVELOPER_ROLES = ("developer", "last-attempt")
+LAST_ATTEMPT = "last-attempt"
+DEVELOPER_ROLES = ("developer", LAST_ATTEMPT)
+# Only Claude's real limit holds the last attempt, as it held the direction it replaces
+# (ADR 58 item 3): every reserve is its own, as `waits.claude_hold` reads them.
+REAL_LIMIT = frozenset({"seven_day", "five_hour"})
+FULL = 0.001  # a window at its capacity refuses it, though it has no expected cost
 CHECKPOINT = "checkpoint"
 LEAD_TICKET = "lead-ticket"
 STEP_UP = 2  # rating points above the agent that failed (ADR 15 item 7)
@@ -96,6 +104,8 @@ def route(
     if role in DEVELOPER_ROLES:
         if ticket is None or ticket.lead_only:
             raise LeadOnly(f"{ticket.id if ticket else 'this job'} is the lead's work, not {role}")
+        if role == LAST_ATTEMPT:
+            return _last_attempt(ticket, attempt, candidates, windows, costs, now, refused)
         return _developer(
             ticket,
             attempt,
@@ -168,6 +178,37 @@ def _developer(
         why = answers[failed].reason if failed in answers else "it isn't a candidate now"
         return Route(first.agent, f"{failed} may not retry: {why}; {first.reason}")
     return _first_pick(ticket, pool, rating, answers, permitted, refused)
+
+
+def _last_attempt(
+    ticket: Ticket,
+    attempt: int,
+    candidates: Sequence[Agent],
+    windows: Mapping[str, Sequence[allowance.Window]],
+    costs: Mapping[str, float],
+    now: datetime,
+    refused: Collection[str],
+) -> Route:
+    """The first agent listed that may start now: local always may, a cloud agent unless its
+    real limit refuses it (ADR 58 item 3)."""
+    pool = [a for a in candidates if a.harness not in READ_ONLY_HARNESSES and a.id not in refused]
+    if not pool:
+        raise LookupError(f"every developer for {ticket.id} refused attempt {attempt}")
+    place = f"takes attempt {attempt} in the direction's place"
+    skipped: list[str] = [f"{a} refused this attempt" for a in sorted(refused)]
+    for agent in pool:
+        if is_local(agent):
+            why = f": {'; '.join(skipped)}" if skipped else ""
+            return Route(agent, f"{agent.id} {place}{why}")
+        cost = max(costs.get(agent.id, 0.0), FULL)
+        fit = allowance.answer(
+            agent.id, windows.get(agent.id, ()), cost, now, use_reserve=REAL_LIMIT
+        )
+        if fit.ok:
+            return Route(agent, f"{agent.id} {place}: {fit.reason}")
+        skipped.append(fit.reason)
+    first = pool[0]  # only cloud agents listed, all at their limit: the first tries, until refused
+    return Route(first, f"{first.id}, the first left, {place}: {'; '.join(skipped)}")
 
 
 def _lead_first(

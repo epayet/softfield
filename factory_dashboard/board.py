@@ -38,7 +38,7 @@ from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.line import _LONG_AGO, DEVELOPER_ROLES, _natural, _when
 from factory_dashboard.overview import Running, running_jobs
 from factory_dashboard.queries import board_places, depends_on, local, place
-from runner import metrics
+from runner import dispatch, metrics
 from runner.config import read_protected
 from runner.milestone import card as milestone_header
 from runner.planner_job import ticket_minutes
@@ -450,14 +450,14 @@ def _cards(
         if t["state"] == "done":
             done_tickets.add(t["ticket"])
         by_name[t["ticket"]] = t
-    # open direction rows: developer tickets waiting for the lead's direction (F233)
+    # open last-attempt rows (a direction's, before ADR 58): developer tickets that wait (F233)
     open_directions: frozenset[str] = frozenset(
         r["subject"]
         for r in conn.execute(
             "SELECT subject FROM work_queue"
             " JOIN projects p ON p.id = work_queue.project_id"
-            " WHERE p.name = ? AND kind = 'direction' AND done IS NULL",
-            (project,),
+            " WHERE p.name = ? AND kind IN (?, ?) AND done IS NULL",
+            (project, dispatch.LAST_ATTEMPT, dispatch.OLD_DIRECTION),
         )
     )
     leads = _dev_resolver(by_name, protected, open_directions)
