@@ -32,3 +32,10 @@ Read ADR 53 in `.softfield/adr/53-copilots-checkpoint-is-final.md` and D1 in `.s
 - the known-range "Checkpoints" bullet no longer has the Copilot bench sentence
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
