@@ -24,3 +24,12 @@ Read `away()` in `factory_dashboard/queries.py` (near the end, after the `owner 
 - no test file is changed
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 486
+gate_failures: []
+tokens: 303138
+```
