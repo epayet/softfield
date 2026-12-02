@@ -1,5 +1,7 @@
 # Review: F294, Sonnet takes Qwen's hard tickets and second tries, before Opus steps in
 
+- **Status:** done, signed off by the owner on 2026-12-02.
+
 **Status:** review done after round 1: ready for your sign-off. The review fixed its five findings itself, including turning the change on: the `[roles] last-attempt` switch had never been set.
 
 ### 1. What changed

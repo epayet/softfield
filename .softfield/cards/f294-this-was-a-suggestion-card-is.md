@@ -1,6 +1,7 @@
 # Milestone F294: Sonnet takes Qwen's hard tickets and second tries, before Opus steps in
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-02. Base: git tag `f294-this-was-a-suggestion-card-is-start`. Report: [`.softfield/reviews/f294-this-was-a-suggestion-card-is.md`](../reviews/f294-this-was-a-suggestion-card-is.md).
 > Planted by the owner on 2026-11-24.
 
 ## Notes
