@@ -1,6 +1,6 @@
 # Milestone F321: Plant and build: the lead plans it and approves it on its own
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-11-30.
 
 ## Notes
