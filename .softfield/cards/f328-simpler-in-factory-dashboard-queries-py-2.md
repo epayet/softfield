@@ -1,6 +1,7 @@
 # Milestone F328: Count the blocked tickets in away() from their list, not a second query
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-02. Base: git tag `f328-simpler-in-factory-dashboard-queries-py-2-start`. Report: [`.softfield/reviews/f328-simpler-in-factory-dashboard-queries-py-2.md`](../reviews/f328-simpler-in-factory-dashboard-queries-py-2.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes

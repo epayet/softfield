@@ -1,5 +1,7 @@
 # Review: F328, the blocked count comes from the blocked list
 
+- **Status:** done, signed off by the owner on 2026-12-02.
+
 **Status:** round 1: no findings. The loop stops: ready for your sign-off.
 
 ### 1. What changed
