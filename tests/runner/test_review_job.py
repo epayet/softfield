@@ -721,6 +721,28 @@ def test_a_test_finding_on_a_code_file_takes_the_tickets_tests(repo):
     assert (task.tests_only, task.files) == (True, ("tests/unit/test_thing.py",))
 
 
+def test_a_code_finding_on_a_tests_only_ticket_gives_a_tests_only_fix(repo):
+    """f317-03: a `code` finding on f317-02, a tests-only refactor, filed a fix that listed only
+    tests without `tests_only`, and pre-flight refused it before any attempt."""
+    from runner.tasks import preflight
+
+    source = write_task(repo / ".softfield" / "tasks" / "done", "m1-01-thing")
+    source.write_text(
+        source.read_text().replace(
+            "files:\n  - coucou/thing.py\n",
+            "tests_only: true\nfiles:\n  - tests/unit/test_thing.py\n",
+        )
+    )
+    test = "tests/unit/test_thing.py"
+    path = fix_ticket(repo, "m1", {"m1-C7-1": _kind_finding(1, "code", test, "Copies remain")}, "x")
+    assert path is not None
+    task = parse_task(path, 150)
+    assert (task.tests_only, task.files) == (True, (test,))
+    assert "That ticket changed only tests" in task.sections["Context"]
+    assert "found the code right" not in task.sections["Context"]
+    assert preflight(task, repo) == []
+
+
 def test_the_stand_in_prompt_asks_for_the_kind_of_fix_with_a_real_example_path():
     """f4-25 … 29 copied the example `coucou/x.py` as a prefix: it is a real path now."""
     from runner import prompts

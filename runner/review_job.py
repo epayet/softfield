@@ -751,9 +751,10 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     else a developer's) in .softfield/tasks/ready/ for a stand-in checkpoint's ``findings`` (by
     key), on one ticket at fault and of one kind, from that ticket in .softfield/tasks/done/: its
     milestone (unless signed off: then ``milestone``, the running one), its tests, its difficulty,
-    and the findings' files that exist (else its files). A `test` kind is `tests_only`: tests in
-    `files:`, which pass on main. The findings are untrusted text: they go in the body, quoted, and
-    only checked paths reach the frontmatter. None when no done ticket is at fault."""
+    and the findings' files that exist (else its files). A `test` kind, or a `tests_only` ticket at
+    fault, is `tests_only`: tests in `files:`, which pass on main. The findings are untrusted
+    text: they go in the body, quoted, and only checked paths reach the frontmatter. None when
+    no done ticket is at fault."""
     from runner.milestone import signed_off  # runner.milestone imports this module
 
     first = next(iter(findings.values()))
@@ -765,6 +766,8 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
         source = parse_task(source_path, 1)
     except (OSError, ValueError, yaml.YAMLError):
         return None
+    test_kind = tests_only
+    tests_only = tests_only or source.tests_only  # its fix changes tests too (f317-03)
     if not signed_off(repo, source.milestone):
         milestone = source.milestone
     places = {key: _fix_path(repo, f.file) for key, f in findings.items()}
@@ -818,11 +821,18 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
         kind = (
             " It found the code right and its tests weak: change only tests. They pass on"
             " main's code, as they should."
+            if test_kind
+            else " That ticket changed only tests: so does this one. They pass on main's code,"
+            " as they should."
+        )
+        holds = (
+            "the tests it names check content, and would fail if the code were wrong"
+            if test_kind
+            else "the tests it names do what that ticket's Done when asks"
         )
         done = (
-            "- each finding above no longer holds: the tests it names check content, and would"
-            " fail if the code were wrong\n- the listed `tests:` pass, with no change outside"
-            " `tests/`\n- all gates pass\n"
+            f"- each finding above no longer holds: {holds}\n- the listed `tests:` pass, with no"
+            " change outside `tests/`\n- all gates pass\n"
         )
     else:
         kind = ""

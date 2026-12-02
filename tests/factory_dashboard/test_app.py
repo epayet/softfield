@@ -2068,18 +2068,8 @@ def test_service_worker_listener_rejects_external_links(page, client):
     External and null links are rejected; a safe local link navigates."""
     page.add_init_script(FAKE_NOTIFICATION_GRANTED)
     page.add_init_script(FAKE_SERVICE_WORKER_LISTENER)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.clock.install()
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     _first_look(page)
     poll(page)
 
@@ -2106,18 +2096,8 @@ def test_notification_bar_never_shows_when_permission_granted(page, client):
     """With permission 'granted' the bar never shows."""
     page.add_init_script(FAKE_NOTIFICATION_GRANTED)
     page.set_viewport_size(DISPLAY)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.clock.install()
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     _first_look(page)
     bar = page.locator("#notify-bar")
     bar.wait_for(state="hidden", timeout=REFRESH)
@@ -2127,18 +2107,8 @@ def test_notification_bar_never_shows_when_permission_denied(page, client):
     """With permission 'denied' the bar never shows."""
     page.add_init_script(FAKE_NOTIFICATION_DENIED)
     page.set_viewport_size(DISPLAY)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.clock.install()
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     _first_look(page)
     bar = page.locator("#notify-bar")
     bar.wait_for(state="hidden", timeout=REFRESH)
@@ -2151,18 +2121,8 @@ def test_direct_notification_click_navigates_to_link(page, client, db_path):
     page.add_init_script(FAKE_NOTIFICATION_GRANTED)
     # Force the direct-notification path: service worker available but rejects.
     page.add_init_script(FAKE_SERVICE_WORKER_REJECTS)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.clock.install()
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     _first_look(page)
     _seen_first_look(page)
 
@@ -2695,18 +2655,8 @@ def test_a_cards_conversation_and_proposals_count_once_everywhere(serve, db_path
 
 
 def test_the_top_bar_refreshes_on_any_page_without_notifications(page, serve, db_path):
-    client = serve()
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        if url.startswith("/static/"):
-            r.fulfill(path=str(STATIC / url.split("?", 1)[0].removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.clock.install()
-    page.goto(ORIGIN + "/planning")
+    open_page(page, serve(), "/planning")
     tab = page.locator("#planning-tab")
     assert tab.text_content() == "Planning · 1"
     _pause_held(db_path)
@@ -3374,17 +3324,7 @@ def test_factory_wide_status_one_project_names_no_project(db_path):
 
 def _open_tickets(page, client: TestClient, size: dict[str, int]) -> None:
     page.set_viewport_size(size)
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/tickets")
+    open_page(page, client, "/tickets")
     page.evaluate("() => document.fonts.ready")
 
 
@@ -3977,17 +3917,7 @@ def test_the_theme_button_says_night_when_dark(page, client):
     """By default (dark), the button says "Light" with the right title."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme="dark")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     btn = page.locator("#theme-btn")
     assert btn.evaluate("el => el.getAttribute('aria-checked')") == "true"
     assert btn.evaluate("el => el.title") == "Switch to the light theme"
@@ -3997,17 +3927,7 @@ def test_pressing_the_button_switches_to_light_at_once(page, client):
     """Pressing the button switches to light immediately, charts included."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme="dark")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
     # Verify initial state
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
@@ -4038,17 +3958,7 @@ def test_pressing_the_button_redraws_a_drawn_chart_in_place(page, client):
     milestone-esc chart's first series reads --a1 (== --copilot)."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme="dark")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/milestones")
+    open_page(page, client, "/milestones")
     selector = '.chart[data-chart="milestone-esc"] svg'
     page.wait_for_selector(selector, state="visible", timeout=REFRESH)
     first_fill = """() => [...document.querySelectorAll(
@@ -4066,17 +3976,7 @@ def test_the_choice_stays_on_reload(page, client):
     """The theme choice persists on reload and across pages."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme="dark")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
     # Click the button via JavaScript to ensure the event fires
     page.evaluate("document.getElementById('theme-btn').click()")
@@ -4092,16 +3992,6 @@ def test_the_choice_stays_on_reload(page, client):
 def test_without_stored_value_follows_the_system(page, client):
     """With nothing stored, the page follows the system preference."""
     page.set_viewport_size(DISPLAY)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     # Intercept matchMedia to capture the system-preference listener callback
     page.add_init_script("""
         var _originalMatchMedia = window.matchMedia;
@@ -4119,7 +4009,7 @@ def test_without_stored_value_follows_the_system(page, client):
     """)
     # With no stored value and dark system: data-theme starts as dark
     page.emulate_media(color_scheme="dark")
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
     # Live system change to light: the button updates and visual properties change
     page.evaluate("window._themeFired = false")
@@ -4143,17 +4033,7 @@ def test_without_stored_value_follows_the_system(page, client):
 def test_at_390px_the_top_bar_is_no_taller(page, client):
     """At 390 px the top bar is no taller than before the button was added."""
     page.set_viewport_size({"width": 390, "height": 844})
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
     header = page.locator("header.bar")
     height = "el => el.getBoundingClientRect().height"
@@ -4179,17 +4059,7 @@ def test_at_1440px_and_1000px_the_top_row_is_one_line(page, client, booted, sche
     the "On" plate, the picker and the switch are the same height."""
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(color_scheme=scheme)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == scheme
 
@@ -4238,17 +4108,7 @@ def test_at_1440px_the_edges_match_the_stripe(page, client):
     """f256-01: at 1440px the logo's crate's left edge is within 1px of the hazard stripe's
     left edge, and the switch's right edge within 1px of the stripe's right edge."""
     page.set_viewport_size({"width": 1440, "height": 844})
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
 
     stripe = page.locator(".hazard")
@@ -4272,18 +4132,8 @@ def test_at_760px_the_top_row_is_one_line_with_ellipsis(page, client, booted):
     """f256-01: at 760px the top row is one line (its height is what it is at 1440px) and the
     status words end in "…", the dot's title still holding the whole sentence."""
     page.set_viewport_size({"width": 760, "height": 844})
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
     page.clock.install()  # no /live poll redraws the status while it is measured
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
     # A sentence as long as a real one gets (the mock-up's), as the server writes it: the words
     # and the dot's title hold the same text
@@ -4314,17 +4164,7 @@ def test_at_760px_the_top_row_is_one_line_with_ellipsis(page, client, booted):
 def test_at_390px_the_picker_shows_only_project_name(page, client):
     """f256-01: at 390px the picker shows only the project's name (the .key is hidden)."""
     page.set_viewport_size({"width": 390, "height": 844})
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
 
     assert page.locator(".bar-top .filters .key").count() == 1
@@ -4335,17 +4175,7 @@ def test_at_390px_the_picker_shows_only_project_name(page, client):
 def test_changing_the_project_reloads_with_it(page, client):
     """f256-01: choosing a project in the picker reloads the page with it, as today."""
     page.set_viewport_size(DISPLAY)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
 
     # Find a project option that isn't currently selected
@@ -4371,18 +4201,8 @@ def test_a_system_change_leaves_a_stored_choice_alone(page, client):
     """f69 review: once the button was pressed, a later system change on the same page doesn't
     undo the owner's choice."""
     page.set_viewport_size(DISPLAY)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.emulate_media(color_scheme="dark")
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
     page.evaluate("document.getElementById('theme-btn').click()")
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
@@ -4408,16 +4228,6 @@ def test_live_system_theme_changes_sync_button_and_dispatch_themechange(page, cl
     """f69-02: when the system preference changes with nothing stored the button and charts stay
     in sync (C1026-2)."""
     page.set_viewport_size(DISPLAY)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     # Intercept matchMedia to capture the system-preference listener callback
     page.add_init_script("""
         var _originalMatchMedia = window.matchMedia;
@@ -4434,7 +4244,7 @@ def test_live_system_theme_changes_sync_button_and_dispatch_themechange(page, cl
         };
     """)
     page.emulate_media(color_scheme="dark")
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
     assert page.locator("#theme-btn").evaluate("el => el.getAttribute('aria-checked')") == "true"
@@ -4614,17 +4424,7 @@ def test_panel_with_h2_shows_plate_in_dark(page, client):
     """A non-needs .panel with h2 shows the plate header and ticks in dark mode."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme="dark")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
 
     # Find a .panel (not .needs) with h2 on the overview page
@@ -4646,17 +4446,7 @@ def test_panel_with_h2_shows_plate_in_light(page, client):
     """A non-needs .panel with h2 shows the plate header and ticks in light mode."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme="light")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
 
     panels = page.locator(".panel:not(.needs):has(> h2)")
@@ -4676,17 +4466,7 @@ def test_needs_you_panel_shows_yellow_plate(page, client):
     """The 'Needs you' panel shows the hazard-yellow plate."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme="dark")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
 
     # The needs panel
@@ -4706,17 +4486,7 @@ def test_about_and_aside_still_render(page, client):
     """.about and .aside still render with their own ticks."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme="dark")
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
 
     # .about should exist on the card page or similar
@@ -5243,18 +5013,8 @@ def test_night_switch_knob_stays_at_top_with_disagreeing_aria(page, client, size
     """f225-01: in night theme, with aria-checked set by hand to false, the knob stays at the
     top of the plate and the moon stays lit."""
     page.set_viewport_size(size)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.emulate_media(color_scheme="dark", reduced_motion="reduce")
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
     # Set aria-checked to false (disagreeing with the dark theme)
     page.evaluate("document.getElementById('theme-btn').setAttribute('aria-checked', 'false')")
@@ -5274,18 +5034,8 @@ def test_light_switch_knob_stays_at_bottom_with_disagreeing_aria(page, client, s
     """f225-01: in light theme, with aria-checked set by hand to true, the knob stays at the
     bottom and the sun stays lit."""
     page.set_viewport_size(size)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.emulate_media(color_scheme="light", reduced_motion="reduce")
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
     # Set aria-checked to true (disagreeing with the light theme)
     page.evaluate("document.getElementById('theme-btn').setAttribute('aria-checked', 'true')")
@@ -5312,18 +5062,8 @@ def test_night_page_load_starts_no_transitionrun(page, client):
             if (e.target.classList.contains('knob')) window._knobEvents.push(e.propertyName);
         });
     """)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.emulate_media(color_scheme="dark")
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
     page.wait_for_load_state("load")
     knob_events = page.evaluate("window._knobEvents")
@@ -5346,18 +5086,8 @@ def test_pressing_switch_starts_transitionrun_and_moves_knob(page, client):
             });
         }
     """)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
     page.emulate_media(color_scheme="dark")
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.wait_for_selector("#theme-btn", state="visible", timeout=REFRESH)
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
     knob = page.locator("#theme-btn .knob")
@@ -5453,17 +5183,7 @@ def test_the_picker_list_follows_the_theme_in_both_colors(page, client, scheme):
     """f291-01: the opened picker lists projects in --ink on --plate in both themes."""
     page.set_viewport_size(DISPLAY)
     page.emulate_media(color_scheme=scheme)
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
 
     # Set the theme explicitly
@@ -5497,17 +5217,7 @@ def test_the_picker_list_follows_the_theme_in_both_colors(page, client, scheme):
 def test_the_picker_closed_dimensions_unchanged_at_1440_and_390(client, page):
     """f291-01: the closed picker keeps its height and width at 1440 px and 390 px."""
     page.set_viewport_size({"width": 1440, "height": 844})
-
-    def route(r):
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
-    page.goto(ORIGIN + "/")
+    open_page(page, client, "/")
     page.evaluate("() => document.fonts.ready")
 
     select = page.locator(".bar-top .filters select")
