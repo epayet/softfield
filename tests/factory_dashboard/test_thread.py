@@ -1496,6 +1496,83 @@ def test_an_on_its_way_plate_shows_no_edit_first(planning, db_path, serve):
         assert gone not in review
 
 
+# --- F327: a plate planted with the owner's words keeps them ---------------------------------
+
+_MINE = "Plans: every Done-when line is carried by its own ticket.\n\nMy own note."
+_MINE_PLANT = {"text": f"{_MINE}\n\nFrom F28's review.", "from": "f28/1"}
+
+
+@pytest.mark.parametrize(
+    ("done", "result", "end"),
+    [
+        ("x", "planted f166-plans", "F166 Planted · open its thread"),
+        (None, None, "On its way · planted at the runner's next pick"),
+        ("x", "no room", "Didn't go through: no room"),
+    ],
+)
+def test_a_plate_planted_with_changed_words_shows_them_and_the_leads(
+    planning, db_path, serve, done, result, end
+):
+    """F327 D2, D3, D4: the quote holds the words sent (class mine, no source line), the tag
+    says "your words", and the lead's first line shows."""
+    _sheet(db_path, "f28")
+    _plant(db_path, _MINE_PLANT, done, result)
+    review = _review_section(_thread(serve(), "f28"))
+    [quote] = re.findall(r'<q data-view class="mine">(.*?)</q>', review, re.S)
+    assert unescape(quote) == _MINE
+    text = _text(review)
+    assert f"for {PROJECT} · your words" in text
+    assert f"The lead wrote: “{_IDEA}”" in text
+    assert "From F28's review" not in text
+    assert text.index("The lead wrote:") > text.index("My own note.")
+    assert end in text
+
+
+def test_a_plate_with_changed_words_cuts_the_leads_line_at_80(planning, db_path, serve):
+    long = "Plans: " + "every Done-when line is carried by a ticket, " * 3 + "always."
+    _sheet(db_path, "f28", f"- **Factory:**\n  - Worth a planted card:\n    > {long}\n")
+    _plant(db_path, _MINE_PLANT, "x", "planted f166-plans")
+    text = _text(_review_section(_thread(serve(), "f28")))
+    assert f"The lead wrote: “{long[:79]}…”" in text
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        f"{_IDEA} From F28's review.",
+        f"{_IDEA}  From F28's review...",
+        f"  {_IDEA[:-1]}\n\nFrom F28's review.",
+    ],
+)
+def test_a_plate_planted_with_the_leads_words_draws_as_today(planning, db_path, serve, words):
+    """F327 D2: words equal to the lead's but for spaces, a full stop or the source line's
+    dots draw the plate exactly as the lead's own plant does."""
+    _sheet(db_path, "f28")
+    _plant(db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"}, "x", "no room")
+    today = _review_section(_thread(serve(), "f28"))
+    _write(db_path, lambda conn: (conn.execute("DELETE FROM owner_requests"), conn.commit()))
+    _plant(db_path, {"text": words, "from": "f28/1"}, "x", "no room")
+    assert _review_section(_thread(serve(), "f28")) == today
+    assert "mine" not in today
+
+
+def test_edit_first_on_a_refused_plate_starts_from_the_words_sent(page, planning, db_path, serve):
+    """F327 D5: a refused plate's Edit first opens with the words sent and the source line;
+    Put them back gives the lead's plant."""
+    _sheet(db_path, "f28")
+    _plant(db_path, _MINE_PLANT, "x", "no room")
+    open_page(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    assert plate.locator("[data-undo]").is_hidden()
+    page.click("#idea-f28-1 [data-edit]")
+    textarea = plate.locator("textarea")
+    textarea.wait_for(state="visible")
+    assert textarea.input_value() == f"{_MINE} From F28's review."
+    assert plate.locator("q[data-view]").is_hidden()
+    page.click("#idea-f28-1 [data-undo]")
+    assert textarea.input_value() == f"{_IDEA} From F28's review."
+
+
 def test_pressing_plant_turns_the_plate_on_its_way_at_once_and_posts_it(
     page, planning, db_path, serve
 ):

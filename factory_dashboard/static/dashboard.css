@@ -1834,6 +1834,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .idea .tag { font: 600 11px var(--mono); letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
 .idea .tag b { color: var(--ink-2); font-weight: 600; }
 .idea q { quotes: none; font-size: 15px; color: var(--fg); }
+.idea q.mine { white-space: pre-line; }
 .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .idea .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; padding: 0 14px;
   min-height: 44px; cursor: pointer; }

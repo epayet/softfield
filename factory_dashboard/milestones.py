@@ -61,6 +61,7 @@ class Idea:
     state: str  # "plant", "on its way", "planted", "refused"
     card: str | None  # the planted card's short key, else None
     said: str | None  # a refusal's words, else None
+    sent: str | None = None  # F327: the plant's words when the owner changed them, else None
 
 
 def read_card_doc(repo: Path | None, thread: str) -> AboutDoc | None:
@@ -1201,8 +1202,26 @@ def review_ideas(conn: sqlite3.Connection, project: str, key: str) -> list[Idea]
     return [_update_idea_state(i, req) if (req := matching(i)) else i for i in ideas]
 
 
+def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
+    """The plant's words without its trailing "From <key>'s review" line (any dots), when
+    they differ from the idea's text under ``_normalise_idea_text`` (F327 D1, D2); else None."""
+    try:
+        value = json.loads(req["value"] or "{}")
+    except json.JSONDecodeError:
+        return None
+    text = value.get("text") if isinstance(value, dict) else None
+    if not isinstance(text, str):
+        return None
+    review = re.escape(idea.id.split("/")[0])
+    words = re.sub(rf"\s*From {review}'s review[.…]*\s*$", "", text, flags=re.IGNORECASE).strip()
+    if not words or _normalise_idea_text(words) == _normalise_idea_text(idea.text):
+        return None
+    return words
+
+
 def _update_idea_state(idea: Idea, req: sqlite3.Row) -> Idea:
     """Update an idea's state based on a plant request, returning a new Idea."""
+    idea = replace(idea, sent=_sent_words(idea, req))
     if req["done"] is None:
         return replace(idea, state="on its way")
     result = str(req["result"] or "")

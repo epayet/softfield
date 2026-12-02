@@ -1754,6 +1754,86 @@ def test_idea_on_its_way_when_done_is_null(db_path, tmp_path):
     assert ideas[0].state == "on its way"
 
 
+@pytest.mark.parametrize(
+    ("planted", "sent"),
+    [
+        # F327 D2: edited, the source line left off
+        (
+            "A sharper idea.\n\nMy own note.\n\nFrom F34's review.",
+            "A sharper idea.\n\nMy own note.",
+        ),
+        # unedited, as the plate's Plant sends it
+        ("A factory idea. From F34's review.", None),
+        # only the source line's dots changed (F302's idea 1)
+        ("A factory idea.  From F34's review...", None),
+        # spaces and the final full stop alone
+        ("  A factory   idea\nFrom F34's review.", None),
+    ],
+)
+def test_an_idea_s_sent_holds_the_plant_s_words_only_when_changed(db_path, tmp_path, planted, sent):
+    """F327 D1, D2: ``sent`` is the matched plant's words without its "From <key>'s review"
+    line, and None when they equal the idea's text but for spaces, a full stop or dots."""
+    from factory_dashboard.milestones import review_ideas
+    from runner import metrics
+    from tests.factory_dashboard.conftest import NOW
+
+    factory_repo = tmp_path / "factory_repo"
+    (factory_repo / "runner").mkdir(parents=True)
+    (factory_repo / "factory_dashboard").mkdir(parents=True)
+    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
+    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.upsert_project(conn, "factory", repo=str(factory_repo))
+        review_pid = metrics.find_project(conn, PROJECT)
+        assert review_pid is not None
+        metrics.upsert_milestone(
+            conn,
+            review_pid,
+            "f34",
+            title="Milestone f34",
+            status="in progress",
+            signoff={"what_next": "- **Factory:**\n  > A factory idea.\n"},
+        )
+        factory_pid = metrics.find_project(conn, "factory")
+        assert factory_pid is not None
+        metrics.add_request(
+            conn,
+            factory_pid,
+            "plant",
+            "",
+            json.dumps({"text": planted, "from": "f34/1"}),
+            NOW.isoformat(),
+        )
+    finally:
+        conn.close()
+    [idea] = review_ideas(metrics.open_db(db_path), PROJECT, "f34")
+    assert idea.state == "on its way"
+    assert idea.sent == sent
+
+
+def test_an_idea_with_no_plant_has_no_sent_words(db_path):
+    from factory_dashboard.milestones import review_ideas
+    from runner import metrics
+
+    conn = metrics.open_db(db_path)
+    try:
+        pid = metrics.find_project(conn, PROJECT)
+        assert pid is not None
+        metrics.upsert_milestone(
+            conn,
+            pid,
+            "f34",
+            title="M",
+            status="done",
+            signoff={"what_next": "- **Product:**\n  > A product idea.\n"},
+        )
+    finally:
+        conn.close()
+    [idea] = review_ideas(metrics.open_db(db_path), PROJECT, "f34")
+    assert idea.state == "plant" and idea.sent is None
+
+
 def test_mixed_product_factory_ideas_match_independently(db_path, tmp_path):
     """Two ideas of one review, each with its own plant request in a different project,
     each show their own state.

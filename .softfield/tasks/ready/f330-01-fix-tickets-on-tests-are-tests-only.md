@@ -19,7 +19,7 @@ A checkpoint fix ticket whose `files:` are all under `tests/` says `tests_only: 
 - `.softfield/cards/f330-when-a-pre-review-finding-only.md`: "What happened" and Decisions D1–D3.
 - `runner/review_job.py`, `fix_ticket`: today `tests_only` comes from `first.kind == "test"` alone. Decide it once `files` is known (including the fallback to the ticket at fault's files), and use it for the id's `-tests`, the frontmatter and the wording.
 - `runner/tasks.py`, `preflight` and `TESTS_ONLY`: the rule the fix ticket must pass.
-- `.softfield/tasks/escalated/f317-03-fix-test-app-uses-open.md`: the ticket this would have written differently (kind `code`, one finding in `tests/factory_dashboard/test_app.py`, at fault `f317-02`, itself `tests_only`).
+- `.softfield/tasks/done/f317-03-fix-test-app-uses-open.md`: the ticket this would have written differently (kind `code`, one finding in `tests/factory_dashboard/test_app.py`, at fault `f317-02`, itself `tests_only`).
 - `tests/runner/test_review_job.py`: follow `test_a_fix_ticket_from_a_read_only_finding_stays_a_developer_ticket_in_the_repo`, which ends with `preflight(task, repo) == []`.
 
 ### Done when
