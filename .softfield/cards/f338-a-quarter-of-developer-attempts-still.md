@@ -1,4 +1,4 @@
-# Milestone F338: a quarter of developer attempts still stop with no edit…
+# Milestone F338: Developer attempts lose what they read when big files fill the window
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
