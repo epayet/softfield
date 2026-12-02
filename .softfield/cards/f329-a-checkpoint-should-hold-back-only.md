@@ -1,6 +1,7 @@
 # Milestone F329: A checkpoint should hold back only the reviews of cards…
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-02. Base: git tag `f329-a-checkpoint-should-hold-back-only-start`. Report: [`.softfield/reviews/f329-a-checkpoint-should-hold-back-only.md`](../reviews/f329-a-checkpoint-should-hold-back-only.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes

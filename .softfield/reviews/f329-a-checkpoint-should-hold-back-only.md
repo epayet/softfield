@@ -1,5 +1,7 @@
 # Review: F329, a checkpoint holds back only the reviews of its own cards
 
+- **Status:** done, signed off by the owner on 2026-12-02.
+
 **Status:** reviewed, round 1: no blocking or should-fix findings; ready for sign-off.
 
 ### 1. What changed
