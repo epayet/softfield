@@ -1992,6 +1992,178 @@ def test_the_queue_panel_has_the_whole_queue_link_text(serve, db_path):
     assert "Queue 7 tickets waiting" not in queue_section
 
 
+def test_next_in_line_shows_job_lane_and_go_tickets_in_plan_order(serve, db_path):
+    """f279-17: the Overview's Next in line shows the plan's first six rows that are not
+    waiting, jobs and the fast lane included."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Order.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "checkpoint",
+                        "f199-check",
+                        "A checkpoint job.",
+                        None,
+                        "jobs",
+                        None,
+                        "after f199 merged",
+                        "f199",
+                    ),
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-99-lane",
+                        "Lane ticket.",
+                        "lead",
+                        "lane",
+                        None,
+                        "fast lane",
+                        "f1",
+                    ),
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-98-go",
+                        "Go ticket.",
+                        "developer",
+                        "go",
+                        None,
+                        "can go",
+                        "f1",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+    html = serve().get("/").text
+    queue_section = section(html, "queue")
+    next_in_line = queue_section.split("Next in line", 1)[1]
+    # All three show in plan order with their numbers
+    assert re.search(r"\b1 checkpoint: f199-check\b", next_in_line)
+    assert re.search(r"\b2 f1-99-lane Lane ticket\b", next_in_line)
+    assert re.search(r"\b3 f1-98-go Go ticket\b", next_in_line)
+    assert (
+        next_in_line.index("1 checkpoint")
+        < next_in_line.index("2 f1-99-lane")
+        < next_in_line.index("3 f1-98-go")
+    )
+
+
+def test_next_in_line_caps_at_six_and_keeps_whole_queue_link(serve, db_path):
+    """f279-17: with eight non-waiting rows Next in line shows the first six and
+    "The whole queue ›" is still there."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Order.",
+                (),
+                tuple(
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        f"f1-9{i}-row",
+                        f"Row {i}.",
+                        "developer",
+                        "go",
+                        None,
+                        "can go",
+                        "f1",
+                    )
+                    for i in range(1, 9)
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+    html = serve().get("/").text
+    queue_section = section(html, "queue")
+    next_in_line = queue_section.split("Next in line", 1)[1]
+    # Only the first six show
+    assert re.search(r"\b1 f1-91-row\b", next_in_line)
+    assert re.search(r"\b6 f1-96-row\b", next_in_line)
+    assert "f1-97-row" not in next_in_line and "f1-98-row" not in next_in_line
+    # The whole-queue link is still there
+    raw = section_raw(html, "queue")
+    assert re.search(r'<a href="/queue">\s*The whole queue ›\s*</a>', raw)
+
+
+def test_next_in_line_excludes_waits_rows(serve, db_path):
+    """f279-17: a waits row is not in Next in line."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Order.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-91-can",
+                        "Can go.",
+                        "developer",
+                        "go",
+                        None,
+                        "can go",
+                        "f1",
+                    ),
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-92-waits",
+                        "Waits.",
+                        "developer",
+                        "waits",
+                        "waiting on f1-91-can",
+                        "depends on f1-91-can",
+                        "f1",
+                    ),
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-93-can",
+                        "Also can go.",
+                        "developer",
+                        "go",
+                        None,
+                        "can go",
+                        "f1",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+    html = serve().get("/").text
+    queue_section = section(html, "queue")
+    next_in_line = queue_section.split("Next in line", 1)[1]
+    # Only the two non-waiting rows show (with their plan numbers, 1 and 3)
+    assert re.search(r"\b1 f1-91-can\b", next_in_line)
+    assert re.search(r"\b3 f1-93-can\b", next_in_line)
+    assert "f1-92-waits" not in next_in_line
+
+
 def test_overview_queue_panel_falls_back_to_old_rendering_when_no_plan(serve, db_path):
     """f279-07: when no plan is stored, the Overview shows the older queue rendering."""
     html = serve().get("/").text

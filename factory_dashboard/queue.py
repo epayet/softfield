@@ -20,6 +20,7 @@ NO_PLAN = "The runner hasn't worked out a plan yet: it does at its next pick."
 TICKET = "ticket"
 WAITING_ON = "waiting on "  # `loop._tickets`'s words for a ticket whose dependencies aren't done
 SHOWN = 8  # the rows that can go drawn open; the rest fold into one group
+NEXT_IN_LINE = 6  # the Overview's "Next in line" panel: first N non-waiting rows
 # The owner's requests that change the order (D6), as the page names them
 ORDER_KINDS = {
     "approve_plan": "Approve plan",
@@ -95,6 +96,7 @@ class Queue:
     can_go: int
     waiting: int
     by_project: list[tuple[str, int]]
+    _all: list[Row] = field(default_factory=list, repr=False)
 
     @property
     def go_shown(self) -> list[Row]:
@@ -103,6 +105,17 @@ class Queue:
     @property
     def go_folded(self) -> list[Row]:
         return self.go[SHOWN:]
+
+    @property
+    def belt(self) -> list[Row]:
+        """The first ``NEXT_IN_LINE`` rows of the plan whose group is not
+        ``waits``, in plan order."""
+        return [r for r in self._all if r.group != "waits"][:NEXT_IN_LINE]
+
+    @property
+    def belt_count(self) -> int:
+        """Total non-waiting rows in the plan."""
+        return len([r for r in self._all if r.group != "waits"])
 
 
 def _waited_for(waits: str | None) -> tuple[str, bool]:
@@ -159,6 +172,7 @@ def build(plan: dict[str, Any]) -> Queue:
         can_go=len([r for r in go + lane if r.is_ticket]),
         waiting=len([r for r in rows if r.group == "waits"]),
         by_project=list(per_project.items()),
+        _all=rows,
     )
 
 
