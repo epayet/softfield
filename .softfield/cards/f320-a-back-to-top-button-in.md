@@ -26,6 +26,7 @@ Mock-up: `.softfield/cards/f320-mockup/back-to-top.html`.
 | # | Ticket | Who | Diff. | After | What |
 |---|--------|-----|-------|-------|------|
 | 01 | back-to-top-plate | D | 2 | – | D1–D5 |
+| 02 | top-plate-follows-the-bottom-bars | L | 1 | – | D4: the review's finding F1. Lands the escalation's finished work from commit `79614d42` (blocked on 2026-12-02 only because the resumed escalation wrote its decision in the wrong folder, which F331 fixes) |
 
 ## Before and after
 - `/board`

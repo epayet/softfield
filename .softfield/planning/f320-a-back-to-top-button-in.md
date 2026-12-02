@@ -26,3 +26,27 @@ The planning thread behind F320's plan, oldest first, as it was when the owner a
 > Proposals:
 > - F320: a floating Top button on every long page (plan)
 > - F320 mock-up: a floating Top button (mockup)
+
+## The lead, 2026-12-01 04:29
+
+> Approved by the owner on 2026-12-01: approved plan/f320: queued f320-01-back-to-top-plate; F320 goes last on the board
+
+## The runner, 2026-12-02 03:32
+
+> f320-02-top-plate-follows-the-bottom-bars blocked: the escalation answered nothing on task/f320-02-top-plate-follows-the-bottom-bars, not finish on task/f320-02-top-plate-follows-the-bottom-bars; its work is on task/f320-02-top-plate-follows-the-bottom-bars.
+> Its work is on task/f320-02-top-plate-follows-the-bottom-bars; its run's logs are in .softfield/var/runs/20261202-001628.
+> What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.
+
+## The lead, 2026-12-02 03:35
+
+> f320-02's fix is finished and kept in commit `79614d42`. I've drafted a replan that turns f320-02 into a short lead ticket to land that commit.
+>
+> 1. **What went wrong: the decision went to the wrong folder**: The local model failed three times on a single test, not on the fix itself. To make the phone's Send box stick to the bottom of the screen, the test made the whole page taller, but the box only sticks within the conversation it sits in. The escalation corrected the test, put back a page file the model had moved, checked that the new tests fail without the fix, and saw every check pass. That escalation had paused at a Claude limit and picked up again in a new run. It then wrote its 'finish' decision in the new run's folder, while the runner reads it from the ticket's own folder. The runner found no decision and blocked the ticket. The same thing happened to f256-02 on 26 November.
+>    Action: Nothing new for the cause: F331, Resumed Claude jobs write their files where their first prompt said, already fixes it and is third in the queue.
+> 2. **The fix: land the finished work, don't rebuild it**: The branch holds the finished change against main: the Top button's script, three tests and a note for the developers. A developer can't carry it over: the gates refuse a developer's change to the developers' notes, which are protected. A lead ticket starts from main and resets the branch, so the ticket copies the files from commit 79614d42 by hand, as f256-02 did. That's difficulty 1: a short job plus the full test run. Building it again from scratch would pay for the work twice.
+>    Action: Replan: f320-02 comes back as a lead ticket, under the same name.
+> 3. **Pause first if you want to look at it before it runs**: The ticket depends on nothing, so the runner could take it soon after you approve. Approving the replan lifts any pause you've set.
+>    Action: Pause from the top bar if you want to read the ticket before it runs; otherwise just approve.
+>
+> Proposals:
+> - F320: land f320-02's finished fix instead of rebuilding it (replan)
