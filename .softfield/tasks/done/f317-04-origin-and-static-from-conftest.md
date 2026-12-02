@@ -41,3 +41,12 @@ tests:
 - no file imports `ORIGIN` or `STATIC` from `tests.factory_dashboard.test_planning`
 - the listed `tests:` pass with the same number of tests as before
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 389
+gate_failures: ['no-changes', 'no-changes']
+tokens: 36615
+```
