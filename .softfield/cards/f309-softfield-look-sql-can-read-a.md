@@ -1,6 +1,6 @@
 # Milestone F309: Planning and review jobs can read a project's app database, read-only
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-11-26.
 
 ## Notes
