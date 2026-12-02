@@ -1,5 +1,7 @@
 # Review: F279, The queue: the whole factory's line on one page, in the runner's order
 
+- **Status:** done, signed off by the owner on 2026-12-02.
+
 **Status:** round 2 done, ready for your sign-off. Score 7/10. Every finding is fixed. f279-10 and f279-11 merged, and the review fixed what was left: the Overview printed the card's key in lower case.
 
 ### 1. What changed

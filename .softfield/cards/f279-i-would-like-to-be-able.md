@@ -1,6 +1,7 @@
 # Milestone F279: The queue: the whole factory's line on one page, in the runner's order
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-02. Base: git tag `f279-i-would-like-to-be-able-start`. Report: [`.softfield/reviews/f279-i-would-like-to-be-able.md`](../reviews/f279-i-would-like-to-be-able.md).
 > Planted by the owner on 2026-11-19.
 
 ## Notes
