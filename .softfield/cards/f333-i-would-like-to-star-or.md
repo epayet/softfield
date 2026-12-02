@@ -1,4 +1,4 @@
-# Milestone F333: I would like to 'star' or something nicely in the theme…
+# Milestone F333: Star the planning threads you care about, and their replies go first
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
