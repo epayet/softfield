@@ -7,7 +7,6 @@ from pathlib import Path
 from tests.factory_dashboard.conftest import LOCAL, OPUS, SONNET, SONNET_45, SONNET_46, open_page
 
 CHARTS_JS = Path(__file__).parents[2] / "factory_dashboard" / "static" / "charts.js"
-STATIC = Path(__file__).parents[2] / "factory_dashboard" / "static"
 LAN = "http://192.168.1.20:8765"
 DISPLAY = {"width": 1280, "height": 800}
 

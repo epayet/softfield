@@ -17,7 +17,9 @@ from factory_dashboard.queries import local
 from runner import metrics
 from tests.factory_dashboard.conftest import (
     NOW,
+    ORIGIN,
     PROJECT,
+    STATIC,
     _at,
     open_page,
     poll,
@@ -38,9 +40,6 @@ from tests.factory_dashboard.test_planning import (
 )
 from tests.layout import PHONE
 from tests.runner.conftest import git
-
-ORIGIN = "http://127.0.0.1:8765"
-STATIC = Path(__file__).parents[2] / "factory_dashboard" / "static"
 
 _REVIEW_MOCKUP: dict[str, Any] = {
     "id": "mockup",

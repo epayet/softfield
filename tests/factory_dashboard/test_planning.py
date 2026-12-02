@@ -21,14 +21,12 @@ from tests.factory_dashboard.conftest import (
     OPUS,
     PLANNING_PLAN,
     PROJECT,
+    STATIC,
     _at,
     open_page,
     poll,
 )
 from tests.layout import DISPLAY, PHONE, layout_problems
-
-ORIGIN = "http://127.0.0.1:8765"
-STATIC = Path(__file__).parents[2] / "factory_dashboard" / "static"
 
 
 def _write(db_path: Path, write: Callable[..., object]) -> None:

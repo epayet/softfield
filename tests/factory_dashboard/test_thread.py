@@ -17,6 +17,7 @@ from factory_dashboard.planning import reading_order
 from runner import metrics
 from tests.factory_dashboard.conftest import (
     NOW,
+    ORIGIN,
     POLL,
     PROJECT,
     _at,
@@ -33,7 +34,6 @@ from tests.factory_dashboard.test_planning import (
     ASKED,
     LOOK,
     MESSAGE,
-    ORIGIN,
     _archive,
     _asked_changes,
     _finished,

@@ -23,8 +23,10 @@ from tests.factory_dashboard.conftest import (
     LOCAL,
     NOW,
     OPUS,
+    ORIGIN,
     OTHER,
     PROJECT,
+    STATIC,
     open_page,
     poll,
     write_allowance,
@@ -32,7 +34,6 @@ from tests.factory_dashboard.conftest import (
 from tests.factory_dashboard.test_overview import REFRESH, lead_replies, open_overview
 from tests.layout import DISPLAY, PHONE, layout_problems
 
-STATIC = Path(app_module.__file__).parent / "static"
 VENDOR = STATIC / "vendor"
 
 _CDN_EXEMPTION = "http://www.w3.org/2000/svg"
@@ -2151,7 +2152,6 @@ def test_direct_notification_click_navigates_to_link(page, client, db_path):
 
 # --- the top bar's status, its button and the Planning count (f6-16) -------------------------
 
-ORIGIN = "http://127.0.0.1:8765"  # the test client's own origin
 ASK = {"Content-Type": "application/x-www-form-urlencoded", "HX-Request": "true", "Origin": ORIGIN}
 
 

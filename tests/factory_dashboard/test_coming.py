@@ -14,6 +14,7 @@ from runner import metrics
 from tests.factory_dashboard.conftest import (
     NOW,
     OPUS,
+    ORIGIN,
     PROJECT,
     _at,
     open_page,
@@ -25,7 +26,6 @@ from tests.factory_dashboard.test_planning import (
     DUCKS,
     MESSAGE,
     NOTE,
-    ORIGIN,
     PICK,
     TAKEN,
     _asked_changes,
