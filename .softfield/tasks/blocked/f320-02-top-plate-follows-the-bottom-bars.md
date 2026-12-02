@@ -41,3 +41,9 @@ attempts: 3
 tokens: 16980
 logs: .softfield/var/runs/20261201-081634/f320-02-top-plate-follows-the-bottom-bars
 ```
+
+```yaml
+# --- runner ---
+result: blocked
+reason: the escalation answered nothing on task/f320-02-top-plate-follows-the-bottom-bars, not finish on task/f320-02-top-plate-follows-the-bottom-bars; its work is on task/f320-02-top-plate-follows-the-bottom-bars
+```
