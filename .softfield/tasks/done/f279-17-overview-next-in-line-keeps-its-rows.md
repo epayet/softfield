@@ -26,3 +26,12 @@ Read `factory_dashboard/queue.py` (`Queue`, `build`) and the `{% if plan %}` bra
 - a `waits` row is not in Next in line
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1665
+gate_failures: []
+tokens: 2690283
+```
