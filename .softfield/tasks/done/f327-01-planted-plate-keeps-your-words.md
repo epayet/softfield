@@ -41,3 +41,9 @@ attempts: 3
 tokens: 1205024
 logs: .softfield/var/runs/20261201-174207/f327-01-planted-plate-keeps-your-words
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
