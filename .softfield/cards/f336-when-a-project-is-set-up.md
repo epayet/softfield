@@ -1,4 +1,4 @@
-# Milestone F336: When a project is set up before a set-up step existed…
+# Milestone F336: Projects set up before a step existed get a card for the steps they missed
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
