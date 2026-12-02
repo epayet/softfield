@@ -1,5 +1,7 @@
 # F326: Idea plate: test "still plantable" once, not twice
 
+- **Status:** done, signed off by the owner on 2026-12-02.
+
 > **Status:** review round 1 done, no findings; ready for sign-off.
 
 ### 1. What changed

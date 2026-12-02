@@ -1,6 +1,7 @@
 # Milestone F326: Idea plate: test "still plantable" once, not twice
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-02. Base: git tag `f326-simpler-factory-dashboard-templates-partials-idea-start`. Report: [`.softfield/reviews/f326-simpler-factory-dashboard-templates-partials-idea.md`](../reviews/f326-simpler-factory-dashboard-templates-partials-idea.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes
