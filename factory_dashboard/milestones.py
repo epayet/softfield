@@ -1203,7 +1203,7 @@ def review_ideas(conn: sqlite3.Connection, project: str, key: str) -> list[Idea]
 
 
 def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
-    """The plant's words without its trailing "From <key>'s review" line (any dots), when
+    """The plant's words without its "From <key>'s review" line (any dots), when
     they differ from the idea's text under ``_normalise_idea_text`` (F327 D1, D2); else None."""
     try:
         value = json.loads(req["value"] or "{}")
@@ -1213,7 +1213,8 @@ def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
     if not isinstance(text, str):
         return None
     review = re.escape(idea.id.split("/")[0])
-    words = re.sub(rf"\s*From {review}'s review[.…]*\s*$", "", text, flags=re.IGNORECASE).strip()
+    # Wherever it stands: the owner may write on after it (M19's idea 2, request 1986).
+    words = re.sub(rf"\s*From {review}'s review[.…]*", "", text, flags=re.IGNORECASE).strip()
     if not words or _normalise_idea_text(words) == _normalise_idea_text(idea.text):
         return None
     return words

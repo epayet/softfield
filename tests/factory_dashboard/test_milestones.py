@@ -1762,6 +1762,11 @@ def test_idea_on_its_way_when_done_is_null(db_path, tmp_path):
             "A sharper idea.\n\nMy own note.\n\nFrom F34's review.",
             "A sharper idea.\n\nMy own note.",
         ),
+        # written on after the source line, as M19's idea 2 was (request 1986)
+        (
+            "A factory idea. From F34's review. Or maybe part of doctor?",
+            "A factory idea. Or maybe part of doctor?",
+        ),
         # unedited, as the plate's Plant sends it
         ("A factory idea. From F34's review.", None),
         # only the source line's dots changed (F302's idea 1)
