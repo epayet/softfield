@@ -1,6 +1,7 @@
 # Milestone F317: Shared open_page helper for the dashboard's browser tests
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-02. Base: git tag `f317-simpler-tests-factory-dashboard-test-app-start`. Report: [`.softfield/reviews/f317-simpler-tests-factory-dashboard-test-app.md`](../reviews/f317-simpler-tests-factory-dashboard-test-app.md).
 > Planted by the owner on 2026-11-28.
 
 ## Notes

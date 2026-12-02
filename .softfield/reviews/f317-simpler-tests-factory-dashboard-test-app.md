@@ -1,5 +1,7 @@
 # Review: F317, a shared open_page for the dashboard's browser tests
 
+- **Status:** done, signed off by the owner on 2026-12-02.
+
 **Status:** round 2: the one should-fix from round 1 is fixed (f317-04); nothing left open, ready for your sign-off.
 
 ### 1. What changed
