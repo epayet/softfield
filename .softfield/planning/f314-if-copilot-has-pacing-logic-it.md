@@ -24,3 +24,45 @@ The planning thread behind F314's plan, oldest first, as it was when the owner a
 > Proposals:
 > - F314: Copilot's month meter shows its pace, like Claude's week (plan)
 > - F314 mock-up: Copilot's month shows its pace (mockup)
+
+## The lead, 2026-11-27 07:46
+
+> Approved by the owner on 2026-11-27: approved plan/f314: queued f314-01-copilot-month-pace, f314-02-copilot-post-on-the-meter; F314 goes last on the board
+
+## The owner, 2026-12-01 16:27
+
+> it says there hasn't been any copilot reading on overview but i'm sure there's been some copilots calls, is it broken?
+
+## The lead, 2026-12-01 17:49
+
+> Yes, it's broken. Copilot ran six times today but none of those runs recorded a reading. I've added two tickets to F314, Copilot's month meter shows its pace, like Claude's week: one to find and fix why, one to make the meter say so.
+>
+> 1. **Yes, Copilot ran six times today and none of those runs recorded a reading**: Copilot did two checkpoints and four pre-reviews today (jobs 2998, 3041, 3044, 3045, 3050 and 3051), all passed. After each job the runner should ask GitHub how much of the month is used; today all six attempts came back empty. The last reading is from 26 Nov at 13:00 (13%), and Copilot didn't run between then and today. The month reset on 1 Dec, so the meter can only say 'reset since, no new reading', which looks as if Copilot did nothing.
+>    Action: f314-04 and f314-05 below.
+> 2. **Why: probably gh's login after Monday's restart, but I can't confirm it from here**: The code that reads Copilot's usage hasn't changed, and the code that stores readings works. So the GitHub call itself failed, and the runner drops the reason without a trace. The likeliest cause is that the computer restarted on 30 Nov at 16:11 and gh, run by the runner, can no longer read its login. The Copilot tool keeps its own login, which is why the jobs themselves still ran. The other possibility is that GitHub answers differently on the day of the reset. I can't run gh from this thread, so it's a guess until the ticket runs it.
+>    Action: f314-04 (lead, because runner/ is protected) runs `gh auth status` and the usage call in the runner's own environment and writes the cause in the card. If the cause is in the code, it fixes it; if it's gh's login, it says what you need to do once. From then on, a failed read leaves a note in the run saying why.
+> 3. **Side effect: Copilot has no limit while it's unread**: With no reading, the runner doesn't know Copilot's month, so all six jobs ran as 'capacity unknown, used until refused'. Neither the pace line nor the cap you just got on the meter applies until a reading comes back. It's a free tier, so the worst case is Copilot running out early this month.
+>    Action: Nothing extra: f314-04 brings the readings back.
+> 4. **The meter says when Copilot ran but wasn't read**: When Copilot jobs ended after the last reading, the meter will read 'Copilot ran N times since, but its usage couldn't be read', instead of the misleading 'no new reading'. It's a change of words only, so I haven't drawn a mock-up.
+>    Action: f314-05 (developer), which doesn't wait for f314-04.
+>
+> Proposals:
+> - F314: Copilot's month is read again, and says why when it isn't (plan)
+
+## The owner, 2026-12-01 19:31
+
+> there was an issue with my gh command, sholud be back now. replan accordingly
+
+## The lead, 2026-12-02 03:20
+
+> Copilot's readings came back once you fixed gh, so the plan is now smaller: no more digging into the cause, only making a future failure visible. Both tickets pass the ticket check.
+>
+> 1. **Copilot's readings are back**: Readings came back after three pre-reviews on 1 Dec at 21:34: Copilot's month is at 9% and resets on 1 Jan. The checkpoint at 18:03 was the last job with no reading. So the meter, its pace post and the runner's limit on Copilot all work again.
+>    Action: I wrote the cause, your gh command, into the card, so there's nothing left to diagnose.
+> 2. **f314-04 now only makes a failed read say why**: The ticket no longer runs gh to look for the cause. If a read fails, the run's notes say 'Copilot's month wasn't read: <why>', such as gh's error or a missing field. A broken gh login cost a day of Copilot running with no limit, and nothing showed why. With this note, the next time takes a glance, not a thread.
+>    Action: f314-04 (lead, small, because runner/ is protected).
+> 3. **I'm keeping f314-05: the meter's words**: This is what would have shown you the problem on the Overview: 'Copilot ran N times since, but its usage couldn't be read' instead of 'reset since, no new reading'. It's a change of words only, so there's no mock-up. If you think the run's note alone is enough, say so and I'll drop it.
+>    Action: f314-05 (developer), unchanged.
+>
+> Proposals:
+> - F314: a failed read of Copilot's month shows, in the run and on the meter (plan)
