@@ -1,5 +1,7 @@
 # Review: F327, a planted idea plate keeps the words you planted
 
+- **Status:** done, signed off by the owner on 2026-12-02.
+
 **Status:** round 1: one should-fix, fixed by the review; one nit left as it is. The loop stops: ready for your sign-off.
 
 ### 1. What changed

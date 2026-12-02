@@ -1,6 +1,7 @@
 # Milestone F327: A planted idea plate keeps the words you planted
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-02. Base: git tag `f327-when-i-plant-an-idea-with-start`. Report: [`.softfield/reviews/f327-when-i-plant-an-idea-with.md`](../reviews/f327-when-i-plant-an-idea-with.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes
