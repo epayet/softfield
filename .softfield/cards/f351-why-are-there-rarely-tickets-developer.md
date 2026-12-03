@@ -1,4 +1,4 @@
-# Milestone F351: why are there rarely tickets developer difficulty above 4?…
+# Milestone F351: Check the difficulty scale against what tickets really took
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
