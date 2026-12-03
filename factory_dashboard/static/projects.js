@@ -112,17 +112,49 @@
     const now = document.getElementById("projects-order");
     const fresh = now !== panel;
     panel = now;
+    sent = panel.dataset.asked === "true";
     const bare = rows().filter((r) => !r.querySelector(":scope > .grip"));
-    if (!fresh && !bare.length) return;
     if (fresh) {
       came = rows().map((r) => r.dataset.key);
       line = came.slice();
-      sent = panel.dataset.asked === "true";
       bind();
     }
     bare.forEach(equip);
     work();
   };
+
+  // Poll every 10 s (and on visibilitychange): redraw #projects-order until the runner takes
+  // the order (data-asked="false"), or while the bar is visible, a drag is held or the sheet
+  // is open (the owner is busy, the fetch would lose it). A redraw that says asked is false
+  // stops the polling.
+  let stopping = false;
+  const follow = async () => {
+    if (stopping) return;
+    const bar = find("#order-bar");
+    if (bar.hidden === false) return; // moves not sent: the fetch would lose them
+    if (Order.dragging()) return; // a drag is held
+    if (find("#order-sheet").open) return; // the menu is open
+    const fresh = panel.dataset.asked;
+    if (fresh === "false") {
+      stopping = true;
+      return;
+    }
+    if (!sent) return; // no order sent: ask nothing
+    try {
+      const answer = await fetch(location.pathname + location.search, { cache: "no-cache" });
+      if (!answer.ok) return;
+      const page = new DOMParser().parseFromString(await answer.text(), "text/html");
+      const newSection = page.getElementById("projects-order");
+      if (!newSection) return;
+      panel.replaceWith(newSection);
+      panel = newSection;
+      setUp();
+    } catch {
+      // fetch failed: the dashboard doesn't answer
+    }
+  };
+  setInterval(follow, 10000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) follow(); });
 
   document.addEventListener("htmx:afterSettle", setUp);
   setUp();

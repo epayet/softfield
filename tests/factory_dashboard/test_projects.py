@@ -367,6 +367,13 @@ def test_send_posts_the_whole_project_order_once_and_projects_show_it_on_its_way
     assert _sent_orders(db_path) == [["softfield", "travel-companion", "coucou", "other"]]
     ways = page.locator("#rows > li.proj .order-way")
     assert ways.all_inner_texts() == ["on its way · at the runner's next pick"] * 4
+    # once the runner finishes the order the page polls and clears the on-its-way marks
+    _project_order_takes(db_path)
+    from playwright.sync_api import expect
+
+    expect(page.locator("#rows > li.proj .order-way")).to_have_count(0, timeout=15_000)
+    assert page.locator("#rows > li.proj.sent").count() == 0
+    assert page.locator("#rows > li.proj .rankno").all_inner_texts() == ["#1", "#2", "#3", "#4"]
 
 
 def test_with_an_order_waiting_a_project_is_dragged_and_sent_again(page, projects_client, db_path):
@@ -1186,6 +1193,20 @@ def _runner_takes(db_path, kind: str, paused: str | None) -> None:
             "SELECT id FROM owner_requests WHERE kind = ? AND done IS NULL", (kind,)
         ).fetchone()
         metrics.set_project_paused(conn, PROJECT, paused)
+        assert metrics.finish_request(conn, request_id, NOW.isoformat(), "taken")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _project_order_takes(db_path) -> None:
+    """Finish the open ``project_order`` request as the runner does."""
+    conn = metrics.open_db(db_path)
+    try:
+        (request_id,) = conn.execute(
+            "SELECT id FROM owner_requests WHERE kind = ? AND done IS NULL",
+            ("project_order",),
+        ).fetchone()
         assert metrics.finish_request(conn, request_id, NOW.isoformat(), "taken")
         conn.commit()
     finally:
