@@ -367,13 +367,54 @@ def test_send_posts_the_whole_project_order_once_and_projects_show_it_on_its_way
     assert _sent_orders(db_path) == [["softfield", "travel-companion", "coucou", "other"]]
     ways = page.locator("#rows > li.proj .order-way")
     assert ways.all_inner_texts() == ["on its way · at the runner's next pick"] * 4
-    # once the runner finishes the order the page polls and clears the on-its-way marks
-    _project_order_takes(db_path)
+
+
+def _settle_and_follow(page) -> None:
+    """What every 5 s brings: the top bar's poll settles, and the order's follow runs."""
+    page.evaluate("document.dispatchEvent(new Event('htmx:afterSettle'))")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+
+
+def test_a_sent_order_stays_on_its_way_until_the_runner_takes_it(page, projects_client, db_path):
+    """f123-03: the marks go by themselves once the runner takes the order, not before (the
+    page-wide #live-poll settles every 5 s; bug in round 2 cleared them on the first one)."""
     from playwright.sync_api import expect
 
-    expect(page.locator("#rows > li.proj .order-way")).to_have_count(0, timeout=15_000)
+    _projects_three(page, projects_client, db_path)
+    _drag(page, "softfield", "travel-companion")
+    page.get_by_role("button", name="Send new order").click()
+    page.locator("#order-bar").wait_for(state="hidden")
+    ways = page.locator("#rows > li.proj .order-way")
+    _settle_and_follow(page)
+    page.wait_for_timeout(500)
+    assert ways.all_inner_texts() == ["on its way · at the runner's next pick"] * 4
+    _project_order_takes(db_path)
+    _settle_and_follow(page)
+    expect(ways).to_have_count(0, timeout=15_000)
+    keys = page.locator("#rows > li.proj").evaluate_all("rows => rows.map((r) => r.dataset.key)")
+    assert keys == ["softfield", "travel-companion", "coucou", "other"]  # the order sent
     assert page.locator("#rows > li.proj.sent").count() == 0
-    assert page.locator("#rows > li.proj .rankno").all_inner_texts() == ["#1", "#2", "#3", "#4"]
+    assert page.locator("#rows > li.proj > .grip").count() == 4  # the new section is set up
+
+
+def test_a_move_not_sent_is_never_redrawn_and_an_idle_page_asks_nothing(
+    page, projects_client, db_path
+):
+    _projects_three(page, projects_client, db_path)
+    gets: list[str] = []
+    asks = f"{ORIGIN}/projects"
+    page.on("request", lambda r: gets.append(r.url) if r.url.startswith(asks) else None)
+    _settle_and_follow(page)
+    page.wait_for_timeout(300)
+    assert gets == []  # no order sent: nothing asked
+    _drag(page, "softfield", "travel-companion")
+    page.get_by_role("button", name="Send new order").click()
+    page.locator("#order-bar").wait_for(state="hidden")
+    _menu(page, "coucou", "top")
+    _settle_and_follow(page)
+    page.wait_for_timeout(300)
+    assert gets == []  # moved and not sent: not redrawn
+    assert _bar(page) == "1 project moved. Nothing is sent yet."
 
 
 def test_with_an_order_waiting_a_project_is_dragged_and_sent_again(page, projects_client, db_path):
@@ -1200,13 +1241,14 @@ def _runner_takes(db_path, kind: str, paused: str | None) -> None:
 
 
 def _project_order_takes(db_path) -> None:
-    """Finish the open ``project_order`` request as the runner does."""
+    """Take the open ``project_order`` request as the runner does: apply it, then finish it."""
     conn = metrics.open_db(db_path)
     try:
-        (request_id,) = conn.execute(
-            "SELECT id FROM owner_requests WHERE kind = ? AND done IS NULL",
+        request_id, value = conn.execute(
+            "SELECT id, value FROM owner_requests WHERE kind = ? AND done IS NULL",
             ("project_order",),
         ).fetchone()
+        metrics.set_project_order(conn, json.loads(value))
         assert metrics.finish_request(conn, request_id, NOW.isoformat(), "taken")
         conn.commit()
     finally:
