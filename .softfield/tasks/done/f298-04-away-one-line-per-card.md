@@ -27,3 +27,12 @@ The Overview's While you were away shows one line per card instead of one row pe
 - Below the lines, "The whole night, step by step, in the History ›" opens `/history` on the same stretch.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 6095
+gate_failures: ['ruff', 'stopped']
+tokens: 13235443
+```
