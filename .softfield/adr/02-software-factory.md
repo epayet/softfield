@@ -1038,6 +1038,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a plan step that is "not a ticket" (a config switch) has no owner in the run: the review found it undone and the factory running on the old half of the change. Retiring a role also needs a sweep of the lead's own instructions and the brief's sections.
 - **Decisions affected:** ADR 58 item 6 is set on this machine.
 
+### F338 (2026-12-03): developers read long files in parts; an attempt that loses its reading stops at once ([review](../reviews/f338-a-quarter-of-developer-attempts-still.md))
+
+- **Q1:** three lead tickets on Sonnet, each merged first try ($0.30, $0.70, $0.47). Review round 1: one nit (three copies of a test helper), reported only. Score 9.
+- **Q3:** see the review's numbers.
+- **Q5:** see the review's numbers.
+- **Anything else:** the cause of a quarter of no-edit stops was in the streams all along: a step's prompt shrinking means the window was cut. A card that replays real step sizes from the streams gives its tests their numbers directly.
+- **Decisions affected:** F208 D3's 35-minute finish is gone; the weekly report should check whether no-edit stops fall under 10%.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
