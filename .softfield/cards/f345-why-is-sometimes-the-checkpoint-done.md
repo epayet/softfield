@@ -1,6 +1,6 @@
 # Milestone F345: Why a checkpoint runs on Opus one time and Sonnet the next
 
-> **State:** idea · **Area:** factory
+> **State:** ready · **Area:** factory
 > Planted by the owner on 2026-12-03.
 
 ## Notes
@@ -13,3 +13,12 @@ why is sometimes the checkpoint done by opus and sometimes sonnet? [16:20:58] �
 [17:09:09] ▶ [claude-sonnet] checkpoint
 [17:10:08] ■ [claude-sonnet] checkpoint done · 1 min · $0.41
 [17:10:08]   ↳ [claude-sonnet] Checkpoint 12 (m18-15, m18-08), from reading the diffs and code; no tests run. Not sound: the area's and the flight card's moves draw two arrows, with no colour and no "same", and the tests pass on it.
+
+## What we know
+- ADR 15 item 9: a checkpoint goes to the first agent `[roles] checkpoint` lists whose model differs from every author of the merges it reviews (`runner/router.py`, `_reviewer`). Sonnet is listed first, Opus second.
+- Since ADR 58, attempt 3 of a developer ticket is Sonnet's. When a batch holds a merge Sonnet wrote, Sonnet may not review it, so Opus does.
+- The jobs table shows it (`jobs.routing_reason`): 16:20 (job 3148) reviewed merges by claude-sonnet and local Qwen, so Opus; 17:09 (job 3151) only local Qwen's, so Sonnet. The last 9 checkpoints follow the rule every time.
+- Cost: Opus checkpoints ran $0.53–1.13, Sonnet's $0.13–0.43.
+
+## Decisions
+- D1: the rule stays. The checkpoint's start line in the log says why its agent was picked (f345-01); the reason is already stored, only the line lacks it.
