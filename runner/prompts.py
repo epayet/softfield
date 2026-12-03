@@ -396,8 +396,9 @@ With pictures, open them with Read and end "What changed" in the review report w
 page because the sample data lacks something is said as such. With "none", nothing changes.
 
 The hours, jobs and counts the report quotes come from the metrics database: read it with
-`softfield look sql "<one SELECT>"` (read-only; `PRAGMA table_list` shows the tables), and a
-dashboard page as text with `softfield look page <address>` (ADR 28).
+`softfield look sql "<one SELECT>"` (read-only; `PRAGMA table_list` shows the tables; and
+the project's app database with `--app`), and a dashboard page as text with
+`softfield look page <address>` (ADR 28).
 
 Grade each finding blocking / should-fix / nit and route it:
 - local: write a ticket in .softfield/tasks/ready/ (runner/instructions/task-format.md),

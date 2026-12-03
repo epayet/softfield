@@ -550,6 +550,9 @@ def main(argv: list[str] | None = None) -> int:
         "sql", help="the rows of one SELECT; `PRAGMA table_list` and `table_info(<table>)` too"
     )
     look_sql.add_argument("query", help="one statement, in quotes")
+    look_sql.add_argument(
+        "--app", action="store_true", help="read the database of this project's app (ADR 56)"
+    )
     look_page = look_what.add_parser(
         "page", help="a dashboard page as plain text, or its data as is (/line/live)"
     )
@@ -857,7 +860,12 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if problems else 0
         elif args.command == "look":
             if args.what == "sql":
-                print(look.sql(cfg.metrics_db, args.query))
+                rows = (
+                    look.app_sql(repo, args.query)
+                    if args.app
+                    else look.sql(cfg.metrics_db, args.query)
+                )
+                print(rows)
             elif args.what == "disk":
                 runs = repo / ".softfield" / "var" / "runs"
                 print(look.disk(cfg.metrics_db, bench.bench_dir(cfg), runs))

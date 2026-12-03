@@ -5,7 +5,9 @@ disk wrote since boot, f305):
 - ``look sql "<one SELECT>"`` prints rows of the metrics database. The file is opened
   read-only, and SQLite's authorizer allows reads only: a write, an ``ATTACH`` (which makes a
   file even on a read-only connection) or a ``PRAGMA`` that changes anything is refused by
-  SQLite itself, whatever the statement's text looks like.
+  SQLite itself, whatever the statement's text looks like. With ``--app``, the same of the
+  database of the project's app instead (ADR 56), from a temporary copy when reading it in
+  place would fail or make a file in its data folder.
 - ``look page <address>`` prints a dashboard page as plain text, or its data as is when the
   address serves JSON. It asks the dashboard's own app, in this process: no server, no port,
   and only ever a GET, so no form is sent and nothing can be approved or signed off.
@@ -15,11 +17,16 @@ Rows, cells and pages are capped, and the output says when it cut.
 
 import getpass
 import os
+import shutil
 import sqlite3
 import stat
+import tempfile
 import warnings
+from contextlib import suppress
 from html.parser import HTMLParser
 from pathlib import Path
+
+from runner import config, stacks
 
 COMMAND = "softfield look"  # the prefix in a planner's and a review's tool list, no other's
 MAX_ROWS = 200
@@ -87,7 +94,11 @@ def sql(db: Path, query: str) -> str:
     from factory_dashboard.queries import connect  # the dashboard's read-only open
 
     _present(db)
-    conn = connect(db)
+    return _rows(connect(db), query)
+
+
+def _rows(conn: sqlite3.Connection, query: str) -> str:
+    """``query``'s rows as ``sql`` prints them, reads only; ``conn`` is closed."""
     try:
         conn.set_authorizer(_reads_only)
         cursor = conn.execute(query)
@@ -110,6 +121,115 @@ def sql(db: Path, query: str) -> str:
         cells_cut = "1 cell" if cut == 1 else f"{cut} cells"
         lines.append(f"(cut: {cells_cut} longer than {MAX_CELL} characters, ending in …)")
     return "\n".join(lines)
+
+
+# --- a project's app database (ADR 56) --------------------------------------------------------
+
+APP_ENDINGS = (".sqlite3", ".sqlite", ".db")
+_BESIDE = ("-wal", "-shm", "-journal")  # the files SQLite opens next to a database
+_WAL = 2  # the header's read version (its 20th byte) of a database in WAL mode
+
+
+def _file_itself(path: Path) -> None:
+    """The app writes its data folder: a link there could name any file of the owner's."""
+    for here in (path, *(path.with_name(path.name + end) for end in _BESIDE)):
+        if here.is_symlink():
+            raise LookError(
+                f"{_one_line(here)} is a link: a look reads only files in the data folder itself"
+            )
+
+
+def app_database(repo: Path) -> Path:
+    """The SQLite file of the app the Projects page runs for ``repo``: ``[run] db`` in its data
+    folder, else the only database file directly there. Never a guess."""
+    stack = stacks.stack_for(repo)
+    run = config.project_run(repo)
+    if stack is None or run is None:
+        raise LookError(
+            f"no app database for {repo}: it has no stack (no [run] in {config.PROJECT_TOML}, "
+            f"or it is Softfield itself); `{COMMAND} sql` alone reads the metrics database"
+        )
+    folder = stack.data
+    try:
+        there = sorted(folder.iterdir())
+    except FileNotFoundError:
+        raise LookError(f"no app database in {folder}: no such folder") from None
+    except OSError as exc:
+        raise LookError(f"no app database in {folder}: {_one_line(exc)}") from None
+    found = _one_line(", ".join(p.name for p in there) or "nothing")
+    if run.db:
+        named = folder / run.db
+        _file_itself(named)
+        if not named.is_file():
+            raise LookError(f"no database file {run.db} in {folder}; found: {found}")
+        return named
+    files = [p for p in there if p.name.endswith(APP_ENDINGS) and not p.is_symlink()]
+    files = [p for p in files if p.is_file()]
+    if not files:
+        endings = ", ".join(APP_ENDINGS)
+        raise LookError(f"no app database in {folder}: no {endings} file there; found: {found}")
+    if len(files) > 1:
+        names = _one_line(", ".join(p.name for p in files))
+        raise LookError(
+            f"several databases in {folder}: {names}; name one with [run] db in "
+            f"{config.PROJECT_TOML}"
+        )
+    _file_itself(files[0])
+    return files[0]
+
+
+def _open_in_place(db: Path) -> sqlite3.Connection | None:
+    """``db`` opened read-only where it is; None when only a copy can be read: SQLite can't
+    open it so, or would have to make a file in the app's folder to (a WAL database missing
+    its ``-wal`` or ``-shm``)."""
+    from factory_dashboard.queries import connect
+
+    with db.open("rb") as handle:
+        header = handle.read(20)
+    beside = (db.with_name(db.name + end) for end in ("-wal", "-shm"))
+    if len(header) == 20 and header[19] == _WAL and not all(p.exists() for p in beside):
+        return None
+    conn = connect(db)
+    try:
+        conn.execute("SELECT count(*) FROM sqlite_master")  # SQLite opens the files only now
+    except sqlite3.Error as exc:
+        conn.close()
+        name = getattr(exc, "sqlite_errorname", "")
+        # a rollback journal left by a crash: a copy without it would show a half-made write
+        if name != "SQLITE_READONLY_ROLLBACK" and name.startswith(
+            ("SQLITE_CANTOPEN", "SQLITE_READONLY")
+        ):
+            return None
+        raise LookError(f"{db} can't be read: {_one_line(exc)}") from None
+    return conn
+
+
+def _copied(db: Path, folder: Path, query: str) -> str:
+    """``query``'s rows from a copy of ``db`` and its ``-wal`` in ``folder``. The ``-shm`` is
+    left: SQLite builds the copy's own."""
+    from factory_dashboard.queries import connect
+
+    copy = folder / db.name
+    shutil.copyfile(db, copy)
+    with suppress(FileNotFoundError):  # no -wal, or the app has just folded it in
+        shutil.copyfile(db.with_name(db.name + "-wal"), copy.with_name(copy.name + "-wal"))
+    try:
+        return _rows(connect(copy), query)
+    except LookError as exc:
+        raise LookError(f"{exc} (reading a copy of {db})") from None
+
+
+def app_sql(repo: Path, query: str) -> str:
+    """``sql``'s rows from the database of ``repo``'s app, never writing to its folder: read
+    in place when SQLite can, else from a temporary copy that goes with the look."""
+    db = app_database(repo)
+    try:
+        if (conn := _open_in_place(db)) is not None:
+            return _rows(conn, query)
+        with tempfile.TemporaryDirectory() as folder:
+            return _copied(db, Path(folder), query)
+    except OSError as exc:
+        raise LookError(f"{db} can't be read: {_one_line(exc)}") from None
 
 
 # --- where the disk went ----------------------------------------------------------------------

@@ -328,10 +328,12 @@ def project_shots(repo: Path) -> Shots | None:
 @dataclass(frozen=True)
 class Run:
     """``[run]`` in ``.softfield/project.toml``: the main service of the project's Docker Compose
-    stack, and the page its link opens (ADR 46 item 2)."""
+    stack, the page its link opens (ADR 46 item 2), and the database file of its data folder
+    ``look sql --app`` reads, when it holds several (ADR 56 item 2)."""
 
     service: str
     path: str = "/"
+    db: str = ""
 
 
 def project_run(repo: Path) -> Run | None:
@@ -350,7 +352,10 @@ def project_run(repo: Path) -> Run | None:
     service = table.get("service")
     if not isinstance(service, str) or not service:
         raise ConfigError(f"[run] in {PROJECT_TOML}: service, the main service, is missing")
-    return Run(service=service, path=str(table.get("path", "/")))
+    db = table.get("db", "")
+    if not isinstance(db, str) or "/" in db or ".." in db:
+        raise ConfigError(f"[run] in {PROJECT_TOML}: db is a file's name in the data folder")
+    return Run(service=service, path=str(table.get("path", "/")), db=db)
 
 
 def worker_args(checks: Checks) -> list[str]:

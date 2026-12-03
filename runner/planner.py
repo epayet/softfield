@@ -791,9 +791,10 @@ def export(
 
 # ADR 28 item 5: all a prompt says about `runner look`, in one line
 _LOOK = (
-    f'\nYou can read the metrics database with `{look.COMMAND} sql "<one SELECT>"` and any'
-    f" dashboard page as text with `{look.COMMAND} page <address>` (`/`, `/planning`,"
-    " `/planning/f95`), both read-only: look before answering what the owner sees.\n"
+    f'\nYou can read the metrics database with `{look.COMMAND} sql "<one SELECT>"` (and the'
+    f" project's app database with `--app`) and any dashboard page as text with"
+    f" `{look.COMMAND} page <address>` (`/`, `/planning`, `/planning/f95`), all read-only:"
+    " look before answering what the owner sees.\n"
 )
 # ADR 33 items 4 and 5: the web, in one line
 _WEB = (

@@ -6,11 +6,18 @@ import json
 import os
 import pkgutil
 import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from runner import claude, cli, look, metrics, milestone, planner
+from runner import claude, cli, config, look, metrics, milestone, planner, stacks
 from runner.agents import JobResult
 from runner.gates import GateResult
 from runner.state import load_state
@@ -122,6 +129,266 @@ def test_sql_on_a_missing_database_or_a_bad_query_is_one_plain_line(db, tmp_path
     assert not (tmp_path / "none.sqlite").exists()
     with pytest.raises(look.LookError, match="no such table: unknown_table"):
         look.sql(db, "SELECT * FROM unknown_table")
+
+
+# --- look sql --app (ADR 56) ------------------------------------------------------------------
+
+# Stampu's shape: a process of its own, in WAL mode, holding the database open, its rows still
+# in the -wal only
+_WRITER = """\
+import sqlite3, sys
+conn = sqlite3.connect(sys.argv[1], isolation_level=None)
+conn.execute("PRAGMA journal_mode = WAL")
+conn.execute("PRAGMA wal_autocheckpoint = 0")
+conn.execute("CREATE TABLE asks (id INTEGER PRIMARY KEY, words TEXT)")
+conn.execute("INSERT INTO asks (words) VALUES ('Lille')")
+print("ready", flush=True)
+sys.stdin.read()
+"""
+
+
+@contextmanager
+def _writing(path: Path) -> Iterator[None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    writer = subprocess.Popen(
+        [sys.executable, "-I", "-c", _WRITER, str(path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert writer.stdout and writer.stdout.readline() == "ready\n"
+        yield
+    finally:
+        writer.communicate("", timeout=30)
+
+
+def _with_run(repo: Path, more: str = "") -> None:
+    toml = repo / ".softfield" / "project.toml"
+    text = re.sub(r"\n\[run\]\n(.+\n)*", "", toml.read_text())
+    toml.write_text(f'{text}\n[run]\nservice = "web"\n{more}')
+
+
+@pytest.fixture
+def data(repo, tmp_path_factory, monkeypatch) -> Path:
+    """The data folder of the temporary repo's stack, not made yet."""
+    share = tmp_path_factory.mktemp("share")
+    monkeypatch.setattr(stacks, "SHARE", share)
+    _with_run(repo)
+    stack = stacks.stack_for(repo)
+    assert stack
+    return stack.data
+
+
+@pytest.fixture
+def temp(tmp_path_factory, monkeypatch) -> Path:
+    """The temp folder a copy would be made in, empty."""
+    folder: Path = tmp_path_factory.mktemp("temp")
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    return folder
+
+
+def _app_db(path: Path, word: str = "Lille") -> Path:
+    """A database in rollback-journal mode, closed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.execute("CREATE TABLE asks (id INTEGER PRIMARY KEY, words TEXT)")
+        conn.execute("INSERT INTO asks (words) VALUES (?)", (word,))
+    conn.close()
+    return path
+
+
+def _left_behind(folder: Path, shm: bool) -> Path:
+    """A WAL database whose rows are in its -wal, nobody holding it: what a stopped writer that
+    never checkpointed leaves, with or without its -shm."""
+    source = folder.parent / "source" / "app.sqlite3"
+    folder.mkdir(parents=True, exist_ok=True)
+    with _writing(source):
+        for end in ("", "-wal", *(["-shm"] if shm else [])):
+            shutil.copyfile(f"{source}{end}", folder / f"app.sqlite3{end}")
+    return folder / "app.sqlite3"
+
+
+def _held(folder: Path) -> dict[str, bytes | None]:
+    """Every file of a folder and its bytes; None for one this user can't read."""
+    return {
+        p.name: p.read_bytes() if os.access(p, os.R_OK) else None for p in sorted(folder.iterdir())
+    }
+
+
+def test_app_sql_reads_a_database_in_wal_mode_while_its_app_writes(repo, data, temp):
+    with _writing(data / "stampu.sqlite3"):
+        before = sorted(p.name for p in data.iterdir())
+        assert look.app_sql(repo, "SELECT words FROM asks") == "words\nLille"
+        assert "asks" in look.app_sql(repo, "SELECT name FROM sqlite_master")
+        assert "words" in look.app_sql(repo, "PRAGMA table_info(asks)")
+        assert sorted(p.name for p in data.iterdir()) == before
+    assert not list(temp.iterdir())
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "DELETE FROM asks",
+        "ATTACH DATABASE '{made}' AS made",
+        "PRAGMA user_version = 5",
+        "PRAGMA journal_mode = DELETE",
+        "SELECT 1; DELETE FROM asks",
+    ],
+)
+def test_app_sql_refuses_what_the_metrics_database_refuses(repo, data, tmp_path, query):
+    made = tmp_path / "made.sqlite"
+    with _writing(data / "stampu.sqlite3"):
+        with pytest.raises(look.LookError, match="the query was refused"):
+            look.app_sql(repo, query.format(made=made))
+        assert look.app_sql(repo, "SELECT count(*) AS n FROM asks") == "n\n1"
+    assert not made.exists()
+
+
+def test_app_sql_has_the_same_caps(repo, data):
+    _app_db(data / "app.db")
+    long = look.app_sql(repo, "SELECT hex(zeroblob(2000)) AS long").splitlines()
+    assert long[1] == "0" * look.MAX_CELL + "…"
+    numbers = (
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250)"
+        " SELECT i FROM n"
+    )
+    assert look.app_sql(repo, numbers).splitlines()[-1].startswith("(cut: the first 200 rows")
+
+
+@pytest.mark.parametrize("name", ["app.sqlite3", "app.sqlite", "app.db"])
+def test_the_only_database_file_of_the_data_folder_is_the_apps(repo, data, name):
+    _app_db(data / name)
+    (data / "photo.jpg").write_bytes(b"x")
+    _app_db(data / "uploads" / "deeper.sqlite3", "not this")
+    assert look.app_sql(repo, "SELECT words FROM asks") == "words\nLille"
+
+
+def test_run_db_picks_the_database_among_several(repo, data):
+    _app_db(data / "cache.sqlite3", "not this")
+    _app_db(data / "stampu.sqlite3")
+    _with_run(repo, 'db = "stampu.sqlite3"\n')
+    assert look.app_sql(repo, "SELECT words FROM asks") == "words\nLille"
+
+
+@pytest.mark.parametrize("name", ["../x.sqlite3", "a/x.sqlite3", "/etc/x.db", "..", "x..db", 5])
+def test_run_db_is_a_bare_file_name(repo, data, name):
+    _with_run(repo, f"db = {json.dumps(name)}\n")
+    with pytest.raises(config.ConfigError, match=r"\[run\].*db"):
+        config.project_run(repo)
+
+
+@pytest.mark.parametrize(
+    ("files", "db_line", "said"),
+    [
+        (None, "", "no such folder"),
+        ([], "", "nothing"),
+        (["photo.jpg"], "", "photo.jpg"),
+        (["a.sqlite3", "b.db"], "", "a.sqlite3, b.db"),
+        (["a.sqlite3"], 'db = "x.sqlite3"\n', "a.sqlite3"),
+    ],
+)
+def test_no_one_database_is_one_line_naming_the_folder(repo, data, files, db_line, said):
+    if files is not None:
+        data.mkdir(parents=True)
+        for name in files:
+            (data / name).write_bytes(b"")
+    _with_run(repo, db_line)
+    with pytest.raises(look.LookError) as refused:
+        look.app_sql(repo, "SELECT 1")
+    line = str(refused.value)
+    assert len(line.splitlines()) == 1 and str(data) in line and said in line
+    assert data.exists() == (files is not None)
+    if files is not None:
+        assert sorted(p.name for p in data.iterdir()) == files
+
+
+def test_a_project_without_a_stack_has_no_app_database(repo, data, monkeypatch):
+    _app_db(data / "app.sqlite3")
+    monkeypatch.setattr(config, "HOME", repo)  # as in Softfield itself
+    with pytest.raises(look.LookError, match="`softfield look sql` alone"):
+        look.app_sql(repo, "SELECT 1")
+    monkeypatch.undo()
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text(re.sub(r"\n\[run\]\n(.+\n)*", "", toml.read_text()))
+    with pytest.raises(look.LookError) as refused:
+        look.app_sql(repo, "SELECT 1")
+    assert "[run]" in str(refused.value) and str(repo) in str(refused.value)
+    assert len(str(refused.value).splitlines()) == 1
+
+
+@pytest.mark.parametrize("end", ["", "-wal", "-shm", "-journal"])
+def test_app_sql_follows_no_link_out_of_the_data_folder(repo, data, tmp_path, end):
+    """Isolation: the app writes its data folder, so a link there could name any file of the
+    owner's, and a look's rows go to Claude."""
+    secret = _app_db(tmp_path / "elsewhere" / "secret.sqlite3", "secret")
+    if end:
+        _app_db(data / "app.sqlite3")
+    data.mkdir(parents=True, exist_ok=True)
+    (data / f"app.sqlite3{end}").symlink_to(secret)
+    with pytest.raises(look.LookError) as refused:
+        look.app_sql(repo, "SELECT words FROM asks")
+    assert "link" in str(refused.value) or "nothing" in str(refused.value)
+    _with_run(repo, 'db = "app.sqlite3"\n')
+    with pytest.raises(look.LookError, match="link"):
+        look.app_sql(repo, "SELECT words FROM asks")
+
+
+def test_a_wal_database_without_its_shm_is_read_from_a_copy(repo, data, temp):
+    """Opened where it is, SQLite would make the -shm in the app's folder (ADR 56 item 3)."""
+    _left_behind(data, shm=False)
+    before = _held(data)
+    assert look.app_sql(repo, "SELECT words FROM asks") == "words\nLille"
+    assert _held(data) == before
+    assert not list(temp.iterdir())
+
+
+def test_a_closed_wal_database_gains_no_file(repo, data, temp):
+    path = _app_db(data / "app.sqlite3")
+    conn = sqlite3.connect(path)
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.close()
+    before = _held(data)
+    assert list(before) == ["app.sqlite3"]
+    assert look.app_sql(repo, "SELECT words FROM asks") == "words\nLille"
+    assert _held(data) == before
+    assert not list(temp.iterdir())
+
+
+def test_a_database_sqlite_cannot_open_read_only_is_read_from_a_copy(repo, data, temp, monkeypatch):
+    """Stampu's files may belong to its container's user: here the -shm can't be opened."""
+    path = _left_behind(data, shm=True)
+    Path(f"{path}-shm").chmod(0)
+    copies: list[list[str]] = []
+    cleanup = tempfile.TemporaryDirectory.__exit__
+
+    def seen(self, *exc):
+        copies.append(sorted(p.name for p in Path(self.name).iterdir()))
+        return cleanup(self, *exc)
+
+    monkeypatch.setattr(tempfile.TemporaryDirectory, "__exit__", seen)
+    before = _held(data)
+    assert look.app_sql(repo, "SELECT words FROM asks") == "words\nLille"
+    assert copies and "app.sqlite3-wal" in copies[0]
+    assert not list(temp.iterdir())
+    with pytest.raises(look.LookError, match="the query was refused"):
+        look.app_sql(repo, "DELETE FROM asks")
+    assert len(copies) == 2 and not list(temp.iterdir())
+    assert _held(data) == before
+
+
+@pytest.mark.parametrize("made", ["unreadable", "not a database"])
+def test_an_app_file_that_cannot_be_read_is_one_plain_line(repo, data, temp, made):
+    data.mkdir(parents=True)
+    path = data / "app.sqlite3"
+    path.write_bytes(b"not a database, whatever its name says " * 20)
+    if made == "unreadable":
+        path.chmod(0)
+    with pytest.raises(look.LookError) as refused:
+        look.app_sql(repo, "SELECT 1")
+    assert len(str(refused.value).splitlines()) == 1 and str(path) in str(refused.value)
+    assert not list(temp.iterdir())
 
 
 # --- look page --------------------------------------------------------------------------------
@@ -517,6 +784,24 @@ def test_the_command_fails_with_one_plain_line(in_repo, capsys, argv, said):
     assert said in captured.err and len(captured.err.splitlines()) == 1
 
 
+def test_the_command_reads_the_apps_database_with_app(
+    in_repo, capsys, monkeypatch, tmp_path_factory
+):
+    monkeypatch.setattr(stacks, "SHARE", tmp_path_factory.mktemp("share"))
+    assert cli.main(["look", "sql", "--app", "SELECT 1"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "[run]" in captured.err
+    assert len(captured.err.splitlines()) == 1
+    _with_run(in_repo)
+    stack = stacks.stack_for(in_repo)
+    assert stack
+    _app_db(stack.data / "stampu.sqlite3")
+    assert cli.main(["look", "sql", "--app", "SELECT words FROM asks"]) == 0
+    assert capsys.readouterr().out == "words\nLille\n"
+    assert cli.main(["look", "sql", "--app", "DELETE FROM asks"]) == 1
+    assert "not authorized" in capsys.readouterr().err
+
+
 def test_the_command_has_only_its_two_forms(in_repo, capsys):
     for argv in (
         ["look"],
@@ -576,6 +861,7 @@ def test_the_review_job_may_look_and_is_told_so(repo, monkeypatch):
     assert milestone.review_milestone(_config(repo), "m1", "m1-start") == "clean"
     assert tools and all(LOOK in job for job in tools)
     assert all('`softfield look sql "<one SELECT>"`' in prompt for prompt in prompts)
+    assert all("the project's app database with `--app`" in prompt for prompt in prompts)
 
 
 @pytest.mark.parametrize("thread", ["f7", "general"])
@@ -584,5 +870,6 @@ def test_the_planners_prompt_says_it_can_look_in_one_line(thread):
     [line] = [line for line in prompt.splitlines() if "softfield look" in line]
     assert '`softfield look sql "<one SELECT>"`' in line
     assert "`softfield look page <address>`" in line
+    assert "the project's app database with `--app`" in line
     assert "look before answering what the owner sees" in line
     assert prompt.index(line) < prompt.index("What is on my desk?")
