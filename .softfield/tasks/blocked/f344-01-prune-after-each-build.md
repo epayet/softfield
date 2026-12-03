@@ -30,3 +30,9 @@ Read the Plan and D1 to D4 in `.softfield/cards/f344-softfield-fills-the-disk-ev
 - `stacks.docker_space()` returns plain lines from `docker system df`, and `[]` when `_docker` fails; `softfield look disk` prints them
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: blocked
+reason: the lead ticket changed nothing
+```
