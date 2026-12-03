@@ -1,4 +1,4 @@
-# Milestone F345: why is sometimes the checkpoint done by opus and sometimes…
+# Milestone F345: Why a checkpoint runs on Opus one time and Sonnet the next
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
