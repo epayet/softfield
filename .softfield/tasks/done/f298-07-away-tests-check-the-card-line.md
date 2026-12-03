@@ -32,3 +32,12 @@ The While you were away tests check each card line's own text again, and what th
 - `factory_dashboard/history.py` uses one display-name function shared with `factory_dashboard/queries.py`.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 3713
+gate_failures: ['tests-fail-on-main', 'tests-fail-on-main']
+tokens: 5852089
+```
