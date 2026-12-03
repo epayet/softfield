@@ -1,4 +1,4 @@
-# Milestone F349: The Projects page should show each app's data folder (its…
+# Milestone F349: Projects page shows each app's database: size, tables, and files left over
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
