@@ -1,4 +1,4 @@
-# Milestone F350: Mark cards planted to build on the board with the hazard…
+# Milestone F350: Cards planted to build carry the hazard stripe on the board
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
