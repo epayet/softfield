@@ -1,4 +1,4 @@
-# Milestone F341: Simpler: factory_dashboard/templates/_partials/idea.html…
+# Milestone F341: Idea plate: draw the lead's line under your words once, not in two branches
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-02.
