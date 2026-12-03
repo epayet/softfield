@@ -1,6 +1,7 @@
 # Milestone F123: Projects page: drag projects into order, as on the board
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-03. Base: git tag `f123-projects-page-drag-to-reorder-start`. Report: [`.softfield/reviews/f123-projects-page-drag-to-reorder.md`](../reviews/f123-projects-page-drag-to-reorder.md).
 > Planted by the owner on 2026-10-14.
 
 ## Notes

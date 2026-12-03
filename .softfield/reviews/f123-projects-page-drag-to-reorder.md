@@ -1,5 +1,7 @@
 # Review: F123, Projects page: drag projects into order, as on the board
 
+- **Status:** done, signed off by the owner on 2026-12-03.
+
 **Status:** round 2 done, ready for your sign-off: every finding is fixed.
 
 ### 1. What changed
