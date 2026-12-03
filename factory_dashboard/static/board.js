@@ -37,13 +37,12 @@
       column.classList.toggle("shown", column.id === `stage-${stage}`);
     }
   };
-  for (const plot of plots) {
-    plot.addEventListener("click", () => {
-      show(plot.dataset.stage);
-      // the address keeps the stage for a reload, without the jump a link would make
-      history.replaceState(null, "", `#stage-${plot.dataset.stage}`);
-    });
-  }
+  const pick = (stage) => {
+    show(stage);
+    // the address keeps the stage for a reload, without the jump a link would make
+    history.replaceState(null, "", `#stage-${stage}`);
+  };
+  for (const plot of plots) plot.addEventListener("click", () => pick(plot.dataset.stage));
   addEventListener("hashchange", () => named() && show(named()));
   show(named() || "planted");
 
@@ -154,9 +153,27 @@
   // word, and fades the others in their places, with no request. A card number (f38, 38) matches
   // a key whole. Nothing is lit until the box is typed in or Enter is pressed in it.
   const box = document.querySelector("#board-filter input[type=search]");
+  // beside it "N lit" and Next ›, and on each plot its stage's share (D3)
+  const found = document.querySelector("#board-filter .found");
+  const count = found.querySelector("[data-count]");
+  const next = found.querySelector("[data-next]");
   let words = [];
+  let at = null; // the key of the card Next › went to last
   const NUMBER = /^f?(\d+)$/;
   const escape = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tally = () => {
+    const lit = [...field.querySelectorAll(".slot.lit")];
+    found.hidden = !words.length;
+    count.textContent = `${lit.length} lit`;
+    next.disabled = !lit.length;
+    for (const plot of plots) {
+      const share = lit.filter((s) => s.dataset.stage === plot.dataset.stage).length;
+      const tag = plot.querySelector(".hits");
+      tag.hidden = !words.length;
+      tag.textContent = `${share} lit`;
+      tag.classList.toggle("none", !share);
+    }
+  };
   const light = () => {
     field.classList.toggle("finding", words.length > 0);
     // the words marked in a title, the longest first; a card number is the key's alone
@@ -181,12 +198,25 @@
         return mark;
       }));
     }
+    tally();
   };
   const find = () => {
     words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
     light();
   };
-  box.addEventListener("input", find);
+  // the lit card after the last one gone to, in the page's order, and round again
+  next.addEventListener("click", () => {
+    const lit = [...field.querySelectorAll(".slot.lit")];
+    if (!lit.length) return;
+    const target = lit[(lit.findIndex((s) => s.dataset.key === at) + 1) % lit.length];
+    at = target.dataset.key;
+    const stage = target.dataset.stage;
+    if (matchMedia("(max-width: 899px)").matches && field.dataset.shown !== stage) pick(stage);
+    // the focus first, without its own jump, which would cut the smooth scroll short
+    target.querySelector(".card").focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+  box.addEventListener("input", () => { at = null; find(); });
   box.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== "Escape") return;
     e.preventDefault(); // Enter lights up and never reloads

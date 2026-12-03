@@ -1280,7 +1280,9 @@ def test_q_and_kind_narrow_the_page_s_cards_and_stay_in_the_form(board_client):
     form = re.search(r'<form id="board-filter"(.*?)</form>', bugs, re.S)
     assert form
     assert re.search(r'<form id="board-filter"[^>]*method="get"', bugs)
-    assert re.findall(r"<button[^>]*>", form[1])[0] == '<button name="kind" value="bug">'
+    # Enter sends the first button that submits: Next › (type="button") doesn't
+    submits = re.findall(r'<button(?![^>]*type="button")[^>]*>', form[1])
+    assert submits[0] == '<button name="kind" value="bug">'
 
     both = _page(board_client, "?q=duck&kind=bug")
     assert _links(both) == ["/tickets/bug-01-duck-count"]
@@ -1370,7 +1372,8 @@ def _plots(html: str) -> dict[str, tuple[int, str, bool]]:
     found = re.findall(
         r'<button type="button" class="plot at-([a-z]+)( ripe)?" data-stage="\1"'
         r' aria-pressed="false">'
-        r"\s*<svg[^>]*>.*?</svg>\s*<b>(\d+)</b>\s*<span>([^<]*)</span>\s*</button>",
+        r"\s*<svg[^>]*>.*?</svg>\s*<b>(\d+)</b>\s*<span>([^<]*)</span>"
+        r"\s*(?:<span class=\"hits\"[^>]*>.*?</span>)?\s*</button>",
         section[1],
         re.S,
     )
@@ -3640,3 +3643,92 @@ def test_find_s_light_stays_through_a_faded_card_s_drag_and_a_refresh(page, boar
     assert page.evaluate("() => window.kept !== document.querySelector('#field .stages')")
     assert _lit(page) == ["f24"]
     assert _opacity(page, "f20") == "0.28"
+
+
+def test_the_found_plate_says_how_many_cards_are_lit(page, board_db):
+    box = _finder(page, board_db)
+    box.fill("top bar")
+    page.mouse.move(0, 0)
+    assert _lit(page) == ["f38", "f381"]
+    count_text = page.locator("[data-count]").text_content()
+    assert count_text == "2 lit"
+    assert page.locator(".found").is_visible()
+
+
+def test_each_plot_says_its_stage_s_share(page, board_db):
+    box = _finder(page, board_db)
+    box.fill("top bar")
+    page.mouse.move(0, 0)
+    # f38 is in planted, f381 is in planted
+    hits = page.locator(".plot .hits").all_text_contents()
+    assert hits == ["0 lit", "0 lit", "2 lit", "0 lit", "0 lit"]
+
+
+def _has_hits(page) -> list[bool]:
+    """Which plots have a visible hits tag."""
+    result: list[bool] = page.evaluate(
+        "() => [...document.querySelectorAll('.plot .hits')].map((h) => !h.hidden)"
+    )
+    return result
+
+
+def test_clearing_the_box_hides_the_tags(page, board_db):
+    box = _finder(page, board_db)
+    box.fill("top bar")
+    page.mouse.move(0, 0)
+    assert _has_hits(page) == [True, True, True, True, True]
+    box.fill("")
+    assert _has_hits(page) == [False, False, False, False, False]
+    assert page.locator(".found").is_hidden()
+
+
+def _next_to(page, key: str) -> None:
+    """Press Next › and wait for ``key``'s card to hold the focus, wholly on the screen."""
+    page.get_by_role("button", name="Next ›").click()
+    page.wait_for_function(
+        """(key) => {
+            const card = document.activeElement.closest('#field .slot');
+            if (card?.dataset.key !== key) return false;
+            const box = card.getBoundingClientRect();
+            return box.top >= 0 && box.bottom <= innerHeight;
+        }""",
+        arg=key,
+        timeout=5000,
+    )
+
+
+def test_next_brings_each_lit_card_into_view_in_turn_then_the_first_again(page, board_db):
+    box = _finder(page, board_db)
+    page.set_viewport_size({"width": DISPLAY["width"], "height": 300})  # one card or so shows
+    box.fill("bug-4")
+    lit = [key for key in _order(page, "planted") if key.startswith("bug-4")]
+    assert len(lit) == 3
+    for key in [*lit, lit[0]]:
+        _next_to(page, key)
+
+
+def test_next_is_disabled_with_nothing_lit(page, board_db):
+    box = _finder(page, board_db)
+    box.fill("f38")
+    page.mouse.move(0, 0)
+    assert page.locator("[data-count]").text_content() == "1 lit"
+    box.fill("zzzzz")
+    assert page.locator("[data-count]").text_content() == "0 lit"
+    assert page.get_by_role("button", name="Next ›").is_disabled()
+
+
+def test_under_390_next_to_a_card_in_another_stage_shows_that_stage(page, board_db):
+    def with_a_seed(conn: sqlite3.Connection, p: int) -> None:
+        _findable(conn, p)
+        metrics.upsert_milestone(conn, p, "f39-sow", title="A bar to sow", state="idea")
+
+    write(board_db, with_a_seed)
+    page.set_viewport_size(PHONE)
+    open_page(page, _client(board_db), "/board")
+    page.get_by_label("Find").fill("bar")
+    assert _shown(page) == ["planted"]
+    _next_to(page, "f39")  # the seed column comes first in the page
+    assert _shown(page) == ["seed"]
+    assert page.url.endswith("#stage-seed")
+    _next_to(page, "f38")
+    assert _shown(page) == ["planted"]

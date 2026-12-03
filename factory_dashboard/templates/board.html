@@ -105,6 +105,7 @@
     {{ plant(stage) }}
     <b>{{ count }}</b>
     <span>{{ words[stage][0] }}</span>
+    <span class="hits" hidden></span>
   </button>
   {% endfor %}
 </section>
@@ -116,6 +117,7 @@
   <label>Find
     <input type="search" name="q" value="{{ search }}" placeholder="memory drift, f4, duck…">
   </label>
+  <span class="found" hidden><output data-count></output><button type="button" data-next>Next ›</button></span>
   <button name="kind" value="{{ kind }}">Show only these</button>
   <div class="kinds" role="group" aria-label="Kind">
     {% for value, label in kinds %}

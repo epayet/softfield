@@ -1307,6 +1307,18 @@ main:has(.board) { max-width: 1360px; }
 .slot.movable.lit::after { right: 48px; }
 .card-title mark { background: var(--lit); color: var(--floor); }
 
+/* the "N lit" plate and Next button beside the Find box (F283-02) */
+.found { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--lit); min-height: 44px; }
+.found output { font: 600 12px var(--mono); padding: 0 10px; color: var(--lit); }
+.found button { border: 0; border-left: 1px solid var(--lit); min-height: 42px; background: var(--lit); color: var(--floor) !important;
+  font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 0 14px; cursor: pointer; }
+.found button:disabled { opacity: .4; cursor: default; }
+
+/* plot hit tags (F283-02), on the plot's top edge so that typing moves nothing */
+.plot .hits { position: absolute; grid-area: auto; right: 6px; top: -9px; font: 700 10.5px/16px var(--mono); padding: 0 6px;
+  letter-spacing: .06em; background: var(--lit); color: var(--floor); }
+.plot .hits.none { background: var(--plate); color: var(--muted); border: 1px dashed var(--rule); line-height: 14px; }
+
 /* the plate at the top of the board: what works now (F209 D3) */
 .board-now.lead { --who: var(--opus); } .board-now.developer { --who: var(--dev); }
 .board-now-rows { display: grid; gap: 8px; }
