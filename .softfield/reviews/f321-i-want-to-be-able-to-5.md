@@ -1,5 +1,7 @@
 # F321 review: Plant and build
 
+- **Status:** done, signed off by the owner on 2026-12-03.
+
 **Status:** reviewed, round 1: two should-fix findings fixed by the review, one nit left as it is. Waits for your sign-off.
 
 ### 1. What changed

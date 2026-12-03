@@ -1,6 +1,7 @@
 # Milestone F321: Plant and build: the lead plans it and approves it on its own
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-03. Base: git tag `f321-i-want-to-be-able-to-5-start`. Report: [`.softfield/reviews/f321-i-want-to-be-able-to-5.md`](../reviews/f321-i-want-to-be-able-to-5.md).
 > Planted by the owner on 2026-11-30.
 
 ## Notes
