@@ -1,4 +1,4 @@
-# Milestone F343: the queue could show what's being worked on right now. atm…
+# Milestone F343: The queue lights the row being worked on right now
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
