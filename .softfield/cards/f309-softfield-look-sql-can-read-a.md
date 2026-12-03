@@ -1,6 +1,7 @@
 # Milestone F309: Planning and review jobs can read a project's app database, read-only
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-03. Base: git tag `f309-softfield-look-sql-can-read-a-start`. Report: [`.softfield/reviews/f309-softfield-look-sql-can-read-a.md`](../reviews/f309-softfield-look-sql-can-read-a.md).
 > Planted by the owner on 2026-11-26.
 
 ## Notes

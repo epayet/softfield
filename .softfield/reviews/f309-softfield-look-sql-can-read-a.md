@@ -1,5 +1,7 @@
 # Review: F309, planning and review jobs can read a project's app database, read-only
 
+- **Status:** done, signed off by the owner on 2026-12-03.
+
 **Status:** round 1 passed, with nothing to fix in Softfield. One line of travel-companion's config is waiting for your answer (section 4). Then it's ready for your sign-off.
 
 ### 1. What changed
