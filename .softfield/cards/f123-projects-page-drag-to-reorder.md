@@ -1,6 +1,6 @@
 # Milestone F123: Projects page: drag projects into order, as on the board
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-10-14.
 
 ## Notes
