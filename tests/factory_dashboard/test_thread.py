@@ -1337,19 +1337,29 @@ def test_an_idea_with_no_plant_has_both_buttons_that_post_it(planning, db_path, 
 def test_an_idea_plate_puts_plant_and_ask_before_plant_with_the_right_classes(
     planning, db_path, serve
 ):
-    """F197-02 D2: on an idea with no plant, "Plant and ask the lead" comes first with btn go,
-    and "Plant" comes second with btn plain; ask is true on the first, false on the second."""
+    """F197-02 D2, F321: on an idea with no plant, "Plant and ask the lead" comes first with btn go,
+    "Plant and build" comes second with btn build, and "Plant" comes third with btn plain;
+    ask is true on the first two, false on the last. build is true only on the second."""
     _sheet(db_path, "f28")
     review = _review_section(_thread(serve(), "f28"))
     buttons = _idea_buttons(review)
-    plant, ask = buttons["Plant"], buttons["Plant and ask the lead"]
+    plant, ask, build = (
+        buttons["Plant"],
+        buttons["Plant and ask the lead"],
+        buttons["Plant and build"],
+    )
     assert ask["value"]["ask"] is True
+    assert build["value"]["ask"] is True
+    assert build["value"]["build"] is True
     assert plant["value"]["ask"] is False
+    assert "build" not in plant["value"]
     actions = re.findall(r'<button[^>]*class="([^"]*)"[^>]*>([^<]*)</button>', review)
     labels = [b[1] for b in actions]
-    assert labels.index("Plant and ask the lead") < labels.index("Plant")
+    assert labels.index("Plant and ask the lead") < labels.index("Plant and build")
+    assert labels.index("Plant and build") < labels.index("Plant")
     classes = {b[1]: b[0] for b in actions}
     assert "btn go" in classes["Plant and ask the lead"]
+    assert "btn build" in classes["Plant and build"]
     assert "btn plain" in classes["Plant"]
 
 
@@ -1381,15 +1391,17 @@ def test_a_refused_idea_says_why_and_has_its_buttons_back(planning, db_path, ser
     _plant(db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"}, "x", "no room")
     review = _review_section(_thread(serve(), "f28"))
     assert "Didn't go through: no room" in _text(review)
-    assert set(_idea_buttons(review)) == {"Plant", "Plant and ask the lead"}
+    assert set(_idea_buttons(review)) == {"Plant", "Plant and ask the lead", "Plant and build"}
 
 
 def test_an_editable_idea_shows_edit_first_button(planning, db_path, serve):
     """An idea that can still be planted shows "Edit first" beside Plant and ask
-    the lead and Plant."""
+    the lead, Plant and build, and Plant."""
     _sheet(db_path, "f28")
     review = _review_section(_thread(serve(), "f28"))
-    assert "Plant and ask the lead Plant Edit first" in _text(review)
+    assert "Plant and ask the lead" in _text(review)
+    assert "Plant and build" in _text(review)
+    assert "Plant Edit first" in _text(review)
 
 
 def test_pressing_edit_first_shows_the_box_with_the_leads_words(page, planning, db_path, serve):
@@ -1417,9 +1429,16 @@ def _plants(db_path) -> list[dict[str, Any]]:
     return [json.loads(r["value"]) for r in rows]
 
 
-@pytest.mark.parametrize(("label", "ask"), [("Plant", False), ("Plant and ask the lead", True)])
+@pytest.mark.parametrize(
+    ("label", "ask", "build"),
+    [
+        ("Plant", False, {}),
+        ("Plant and ask the lead", True, {}),
+        ("Plant and build", True, {"build": True}),
+    ],
+)
 def test_after_edit_first_a_plant_button_sends_the_edited_words(
-    page, planning, db_path, serve, label, ask
+    page, planning, db_path, serve, label, ask, build
 ):
     """F302 D3: after editing the box, each Plant button stores one plant whose text is the
     edited words, with the idea's ask, area and from."""
@@ -1431,6 +1450,7 @@ def test_after_edit_first_a_plant_button_sends_the_edited_words(
         page.locator("#idea-f28-1").get_by_role("button", name=label, exact=True).click()
     assert _plants(db_path) == [
         {"text": "Changed words.\n\nMy own note.", "ask": ask, "area": "factory", "from": "f28/1"}
+        | build
     ]
     assert page.locator("#idea-f28-1 textarea").input_value() == "Changed words.\n\nMy own note."
     assert page.locator("#idea-f28-1 button").count() == 0
@@ -1444,10 +1464,10 @@ def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, ser
     textarea = page.locator("#idea-f28-1 textarea")
     buttons = page.locator("#idea-f28-1 [data-press]")
     textarea.fill("  ")
-    assert buttons.nth(0).is_disabled() and buttons.nth(1).is_disabled()
+    assert all(buttons.nth(i).is_disabled() for i in range(3))
     page.click("#idea-f28-1 [data-undo]")
     assert textarea.input_value() == f"{_IDEA} From F28's review."
-    assert buttons.nth(0).is_enabled() and buttons.nth(1).is_enabled()
+    assert all(buttons.nth(i).is_enabled() for i in range(3))
 
 
 def test_pressing_plant_without_edit_first_stores_the_leads_words(page, planning, db_path, serve):
@@ -2356,6 +2376,13 @@ def _sent_line(html: str, words: str) -> str:
     return str(line)
 
 
+def _card_section(html: str) -> str:
+    """The thread's card header (#card) by its raw HTML."""
+    found = re.search(r'<header id="card"[^>]*>(.*?)</header>', html, re.S)
+    assert found, "no card header"
+    return found.group(1)
+
+
 def test_while_the_lead_writes_the_threads_reply_the_box_takes_notes(planning, db_path, serve):
     """F84's reply being written: its page has the note box under its plate, and its waiting
     message says the lead reads it after this reply, with Edit and Cancel it."""
@@ -2411,3 +2438,74 @@ def test_on_a_phone_the_note_box_is_drawn_as_a_plate(page, planning, db_path, se
     button = page.locator('#reply button[type="submit"]')
     assert button.inner_text().strip().lower() == "add note"
     assert button.evaluate("e => e.offsetHeight") >= 44
+
+
+# --- F321: thread card head plates for build plants ---------------------------------------
+
+
+_BUILT = "Approved on its own: you planted it to build"
+_HELD = "The lead answered your message on F6: your answers are wanted. · held for you: "
+
+
+def _runner_says(conn, project_id: int, text: str) -> None:
+    thread = metrics.planner_thread(conn, project_id, "f6", NOW.isoformat())
+    metrics.add_planner_message(conn, thread["id"], "runner", NOW.isoformat(), text)
+
+
+def _owner_item(conn, project_id: int, text: str) -> int:
+    return metrics.upsert_owner_item(
+        conn, project_id, "planning", "f6", text=text, created=NOW.isoformat()
+    )
+
+
+def test_approved_on_its_own_shows_built_plate(db_path, planning, serve):
+    """A thread whose last runner line is "Approved on its own…" shows the "Planted to build"
+    plate with its time, in place of "Nothing becomes a ticket until you approve it"."""
+
+    def write(conn):
+        _seven_points(conn, planning)
+        _runner_says(conn, planning, _BUILT)
+        card = metrics.upsert_milestone(conn, planning, "f6", title="Card f6")
+        for ticket in ("f6-01-one", "f6-02-two"):
+            metrics.upsert_ticket(conn, planning, ticket, milestone_id=card, state="ready")
+
+    _write(db_path, write)
+    card = _card_section(_thread(serve(), "f6"))
+    assert 'class="built"' in card
+    assert "Planted to build" in _text(card)
+    assert re.search(r"Approved on its own on \d\d \w{3} at \d\d:\d\d: 2 tickets", _text(card))
+    assert "Nothing becomes a ticket" not in card
+
+
+def test_a_later_runner_line_takes_the_built_plate_away(db_path, planning, serve):
+    def write(conn):
+        _seven_points(conn, planning)
+        _runner_says(conn, planning, _BUILT)
+        _runner_says(conn, planning, "Something else happened")
+
+    _write(db_path, write)
+    card = _card_section(_thread(serve(), "f6"))
+    assert 'class="built"' not in card
+    assert "Nothing becomes a ticket" in card
+
+
+def test_held_for_you_shows_hold_plate_until_the_item_is_resolved(db_path, planning, serve):
+    """A thread with an open item ending "held for you: …" shows the "held for you" plate
+    with that reason."""
+    items: list[int] = []
+
+    def write(conn):
+        _seven_points(conn, planning)
+        items.append(_owner_item(conn, planning, _HELD + "the plan drafts ADR 57"))
+
+    _write(db_path, write)
+    client = serve()
+    card = _card_section(_thread(client, "f6"))
+    assert 'class="hold"' in card
+    assert "Planted to build · held for you the plan drafts ADR 57" in " ".join(_text(card).split())
+    assert "Nothing becomes a ticket" not in card
+
+    _write(db_path, lambda conn: metrics.resolve_owner_item(conn, items[0], NOW.isoformat()))
+    card = _card_section(_thread(client, "f6"))
+    assert 'class="hold"' not in card
+    assert "Nothing becomes a ticket" in card

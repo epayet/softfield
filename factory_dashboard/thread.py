@@ -57,6 +57,8 @@ from runner.planner import (
     APPROVED,
     ON_ITS_WAY,
     OPEN,
+    PLANNING,
+    RUNNER,
     SENT_BACK,
     WORKED,
     PlannerError,
@@ -64,7 +66,7 @@ from runner.planner import (
     proposal_requests,
     proposal_state,
 )
-from runner.requests import CHANGE, PLANT, owners_words, refused
+from runner.requests import BUILT, CHANGE, PLANT, owners_words, refused
 from runner.tasks import full_key, milestone_file, short_key
 
 router = APIRouter()
@@ -72,6 +74,7 @@ router = APIRouter()
 REVISING = "being revised"  # F100: an open proposal while the owner's message waits for the lead
 SENT_BACK_WORDS = "I sent back your proposal “"  # how ``planner.sent_back`` starts (F308 D1)
 IN_SHORT_MAX = 400  # F207 D4: a lead's text with points up to this long opens in the plate
+HELD_FOR_YOU = " · held for you: "  # how the runner ends a held build plan's item (F321 D3)
 
 # Each proposal kind's colour, a token from dashboard.css
 _KIND_COLOR = {
@@ -81,6 +84,16 @@ _KIND_COLOR = {
     "replan": "--a7",
     "seed": "--ink-2",
 }
+
+
+@dataclass(frozen=True)
+class BuildPlate:
+    """What the thread's card head says of a plan planted to build (F321 D5): why it is
+    held for the owner, or when it was approved on its own."""
+
+    held: str = ""
+    approved_at: str = ""
+    queued: int = 0  # the card's tickets still ready
 
 
 @dataclass(frozen=True)
@@ -574,8 +587,33 @@ def thread_page(
             "merged_here": merged_here,
             "merged_on": merged_on,
             "card_on_main": card_on_main,
+            "build_plate": _build_plate(conn, project_id, thread, messages),
         },
     )
+
+
+def _build_plate(
+    conn: sqlite3.Connection, project_id: int | None, thread: str, messages: list[Message]
+) -> BuildPlate | None:
+    """The card head's plate (F321 D5): an open item's hold, else the approval the
+    runner's last line tells of; None for neither. ``messages`` are oldest first."""
+    if project_id is None:
+        return None
+    for item in metrics.open_owner_items(conn, project_id):
+        if item["kind"] == PLANNING and item["subject"] == thread:
+            _, found, why = str(item["text"] or "").partition(HELD_FOR_YOU)
+            if found:
+                return BuildPlate(held=why)
+    said = [msg for msg in messages if msg.author == RUNNER]
+    if not said or not said[-1].text.startswith(BUILT):
+        return None
+    rows = conn.execute(
+        "SELECT m.key FROM tickets t JOIN milestones m ON m.id = t.milestone_id"
+        " WHERE t.project_id = ? AND t.state = 'ready'",
+        (project_id,),
+    ).fetchall()
+    queued = sum(short_key(r["key"]) == thread for r in rows)
+    return BuildPlate(approved_at=said[-1].at, queued=queued)
 
 
 def _names(conn: sqlite3.Connection, project_id: int | None, repo: Path | None) -> Names:

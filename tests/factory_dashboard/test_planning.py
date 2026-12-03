@@ -9,6 +9,7 @@ from datetime import timedelta
 from html import unescape
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1230,6 +1231,30 @@ def test_a_note_half_typed_survives_coming_poll(page, planning, db_path, serve):
     assert page.input_value('#plant textarea[name="text"]') == "half typed"
 
 
+def test_plant_and_build_shows_on_its_way_at_once_and_a_later_plant_does_not_build(
+    page, planning, db_path, serve
+):
+    """F321: the press says it is on its way though no good answer has come, and posts
+    ``build``; after that failed send, "Plant" doesn't carry it over."""
+    open_page(page, serve(), "/planning")
+    sent: list[dict[str, Any]] = []
+
+    def fail(route: Any) -> None:
+        sent.append(json.loads(parse_qs(route.request.post_data)["value"][0]))
+        route.fulfill(status=500, body="")
+
+    page.route("**/requests", fail)
+    page.fill('#plant textarea[name="text"]', "A note about the frame")
+    with page.expect_response("**/requests"):
+        page.click("#plant-build")
+    assert page.locator("#plant-status").inner_text().startswith("On its way")
+    with page.expect_response("**/requests"):
+        page.click("#plant-only")
+    first, second = sent
+    assert (first["ask"], first["build"]) == (True, True)
+    assert second["ask"] is False and "build" not in second
+
+
 # --- the desk and an open thread refresh by themselves (F19 review) ---------------------------
 
 
@@ -2343,6 +2368,37 @@ def test_plant_ask_precedes_plant_only(planning, serve, db_path):
     ask_pos = html.index("plant-ask")
     only_pos = html.index("plant-only")
     assert ask_pos < only_pos
+
+
+def test_plant_build_button_has_btn_build_class(planning, serve, db_path):
+    """F321: #plant-build carries class 'btn build' and says "Plant and build"."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    btn = re.search(r'<button[^>]*id="plant-build"[^>]*class="([^"]*)"', html)
+    assert btn
+    classes = btn[1].split()
+    assert "btn" in classes
+    assert "build" in classes
+    assert re.search(r'id="plant-build"[^>]*>Plant and build</button>', html)
+
+
+def test_plant_build_precedes_plant_only(planning, serve, db_path):
+    """F321: #plant-build comes before #plant-only in the HTML."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    build_pos = html.index("plant-build")
+    only_pos = html.index("plant-only")
+    assert build_pos < only_pos
+
+
+def test_plant_status_includes_plant_and_build(planning, serve, db_path):
+    """F321: the plant-status says "Plant and build: the lead plans it and the plan
+    is approved on its own, unless it needs your yes."
+    """
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    assert "Plant and build" in html
+    assert "approved on its own" in html
 
 
 def test_no_button_in_planning_has_inline_style(planning, serve, db_path):

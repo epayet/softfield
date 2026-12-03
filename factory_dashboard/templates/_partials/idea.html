@@ -23,7 +23,7 @@
   <span class="lead-words"{% if not idea.sent %} data-editing hidden{% endif %}>{{ lead_line }} <button type="button" class="linkish" data-undo{% if idea.sent %} data-editing hidden{% endif %}
     onclick="const box = this.closest('.idea').querySelector('textarea'); box.value = box.defaultValue; box.dispatchEvent(new Event('input'))">Put them back</button></span>
   <div class="actions">
-    {% for label, vals, cls in (("Plant and ask the lead", vals_ask, "go"), ("Plant", vals_plant, "plain")) %}
+    {% for label, vals, cls in (("Plant and ask the lead", vals_ask, "go"), ("Plant and build", vals_build, "build"), ("Plant", vals_plant, "plain")) %}
     <button type="button" class="btn {{ cls }}" data-press
       hx-post="/requests" hx-target="#idea-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals }}'

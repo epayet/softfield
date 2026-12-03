@@ -45,7 +45,9 @@
   <div class="plant-column">
   <div id="plant-row">
   <form id="plant" class="panel plant-form" hx-post="/requests" hx-target="#plant-status" hx-swap="innerHTML"
-    hx-vals='js:{kind: "plant", project: {{ project | tojson }}, value: JSON.stringify({text: this.elements.text.value, ask: this.elements.ask.value === "1", again: this.elements.again.value || undefined})}'>
+    onsubmit="this.dataset.build = event.submitter?.id === 'plant-build' ? '1' : ''"
+    hx-on::before-request="const s = document.getElementById('plant-status'), b = this.dataset.build; s.style.color = b ? 'var(--hazard)' : ''; if (b) s.textContent = 'On its way: the runner plants it at its next pick, the lead plans it, and the plan is approved on its own unless it needs you.'"
+    hx-vals='js:{kind: "plant", project: {{ project | tojson }}, value: JSON.stringify({text: this.elements.text.value, ask: this.elements.ask.value === "1", build: this.dataset.build === "1" || undefined, again: this.elements.again.value || undefined})}'>
     <h2>Plant an idea</h2>
     <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
       <textarea name="text" rows="4" required placeholder="The pause button did nothing the first time…" class="edit-input"></textarea>
@@ -55,8 +57,9 @@
       {# F48 D2: the refused note Try again put in the box; the send names it, once #}
       <input type="hidden" name="again" value="">
       <button type="submit" id="plant-ask" class="btn go" onclick="this.form.elements.ask.value = '1'">Plant and ask the lead</button>
+      <button type="submit" id="plant-build" class="btn build" onclick="this.form.elements.ask.value = '1'">Plant and build</button>
       <button type="submit" id="plant-only" class="btn plain" onclick="this.form.elements.ask.value = ''">Plant</button>
-      <span id="plant-status" class="plant-status">Plant and ask the lead: the lead answers it on its thread. Plant: a seed card that waits for you; write on its thread to send it to the lead.</span>
+      <span id="plant-status" class="plant-status">Plant and ask the lead: the lead answers it on its thread. Plant and build: the lead plans it and the plan is approved on its own, unless it needs your yes. Plant: a seed card that waits for you.</span>
     </div>
   </form>
   </div>

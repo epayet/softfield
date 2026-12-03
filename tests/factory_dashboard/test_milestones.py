@@ -3279,3 +3279,63 @@ def test_spend_includes_pre_review_label(db_path):
     spend = _milestone_spend(metrics.open_db(db_path), m_id)
     labels = [s.label for s in spend]
     assert "Copilot's pre-reviews" in labels
+
+
+# --- F321: idea_vals with build parameter -----------------------------------------------
+
+
+def test_idea_vals_without_build_has_no_build_key(db_path):
+    """idea_vals without build: the value dict has no 'build' key."""
+    from factory_dashboard.milestones import Idea, idea_vals
+
+    idea = Idea(
+        id="f28/1",
+        text="A test idea.",
+        area="factory",
+        state="plant",
+        project=PROJECT,
+        card=None,
+        said=None,
+        sent=None,
+    )
+    vals = json.loads(idea_vals(idea, False))
+    value = json.loads(vals["value"])
+    assert "build" not in value
+
+
+def test_idea_vals_with_build_has_build_true(db_path):
+    """idea_vals with build=True: the value dict carries "build": true."""
+    from factory_dashboard.milestones import Idea, idea_vals
+
+    idea = Idea(
+        id="f28/1",
+        text="A test idea.",
+        area="factory",
+        state="plant",
+        project=PROJECT,
+        card=None,
+        said=None,
+        sent=None,
+    )
+    vals = json.loads(idea_vals(idea, True, build=True))
+    value = json.loads(vals["value"])
+    assert value["build"] is True
+
+
+def test_idea_vals_build_sets_ask_to_true(db_path):
+    """idea_vals with build=True also sets ask to true (D1: build implies ask)."""
+    from factory_dashboard.milestones import Idea, idea_vals
+
+    idea = Idea(
+        id="f28/1",
+        text="A test idea.",
+        area="factory",
+        state="plant",
+        project=PROJECT,
+        card=None,
+        said=None,
+        sent=None,
+    )
+    vals = json.loads(idea_vals(idea, True, build=True))
+    value = json.loads(vals["value"])
+    assert value["ask"] is True

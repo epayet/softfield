@@ -19,6 +19,17 @@
       {# F248 D1: the card's steps strip, as on a proposal's page #}
       {% if proposals %}
       {% include "_partials/card_steps.html" %}
+      {% endif %}
+      {# F321 D5: a plan planted to build says it was approved on its own, or why it is held #}
+      {% if build_plate and build_plate.held %}
+      <div id="steps-note" class="card-head-note">
+        <div class="hold"><b>Planted to build · held for you</b>{{ build_plate.held }}</div>
+      </div>
+      {% elif build_plate %}
+      <div id="steps-note" class="card-head-note">
+        <div class="built"><div><b>Planted to build</b><span>Approved on its own on {{ build_plate.approved_at | local("%d %b at %H:%M") }}{% if build_plate.queued %}: {{ build_plate.queued }} ticket{{ "s" if build_plate.queued > 1 }} queued, last on the board. Drag it up on the board to go sooner{% endif %}.</span></div></div>
+      </div>
+      {% elif proposals %}
       <p id="steps-note" class="aside card-head-note">{% if proposals | selectattr("state", "equalto", "being revised") | list %}The lead is revising these after your message. {% endif %}Nothing becomes a ticket until you approve it.</p>
       {% endif %}
     </header>

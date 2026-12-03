@@ -884,6 +884,13 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 #card-steps i { font-style: normal; color: var(--muted); }
 .thread-page #steps-note { margin: -6px 0 0; }
 .thread-page .card-head-note { margin-top: -4px; }
+/* F321: "Planted to build" plates in the thread's card head */
+.thread-page .built { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--rule); border-left: 8px solid transparent; background: var(--plate); padding: 8px 10px; position: relative; }
+.thread-page .built::before { content: ""; position: absolute; left: -8px; top: -1px; bottom: -1px; width: 8px; background: repeating-linear-gradient(135deg, var(--hazard) 0 6px, transparent 6px 12px); }
+.thread-page .built b { font: 700 12px var(--display); letter-spacing: .1em; text-transform: uppercase; display: block; }
+.thread-page .built span { font-size: 13px; color: var(--ink-2); }
+.thread-page .hold { border: 1px dashed var(--hazard); padding: 8px 10px; font-size: 13px; color: var(--fg); }
+.thread-page .hold b { font: 700 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--hazard); display: block; }
 .proposal-page .revising { margin: 0; padding: 8px 10px; border: 1px dashed var(--hazard); font-size: 13.5px; color: var(--ink-2); }
 .proposal-page .revising b { display: block; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--hazard); }
 
@@ -1722,6 +1729,9 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
 .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
 .btn.go:disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
+/* F321: "Plant and build" button: outlined in hazard with a stripe on its left edge */
+.btn.build { background: transparent; color: var(--fg); border: 1px solid var(--hazard); position: relative; padding-left: 22px; }
+.btn.build::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: repeating-linear-gradient(135deg, var(--hazard) 0 6px, transparent 6px 12px); }
 /* The whole-proposal Note button (f308-06): folds the note box behind it */
 .note-btn {
   font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase;
