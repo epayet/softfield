@@ -113,10 +113,10 @@
 <form id="board-filter" class="board-filter" role="search" method="get" action="/board">
   <input type="hidden" name="project" value="{{ project }}">
   {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
-  <label>Search
+  <label>Find
     <input type="search" name="q" value="{{ search }}" placeholder="memory drift, f4, duck…">
   </label>
-  <button name="kind" value="{{ kind }}">Search</button>
+  <button name="kind" value="{{ kind }}">Show only these</button>
   <div class="kinds" role="group" aria-label="Kind">
     {% for value, label in kinds %}
     <button name="kind" value="{{ value }}" aria-pressed="{{ 'true' if value == kind else 'false' }}">{{ label }}</button>

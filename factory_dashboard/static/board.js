@@ -150,6 +150,50 @@
   // the bar
   const footOf = () => (bar.hidden ? 0 : bar.offsetHeight);
 
+  // Find (F283 D1, D2, D4): typing lights up the cards whose shown key or title holds every
+  // word, and fades the others in their places, with no request. A card number (f38, 38) matches
+  // a key whole. Nothing is lit until the box is typed in or Enter is pressed in it.
+  const box = document.querySelector("#board-filter input[type=search]");
+  let words = [];
+  const NUMBER = /^f?(\d+)$/;
+  const escape = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const light = () => {
+    field.classList.toggle("finding", words.length > 0);
+    // the words marked in a title, the longest first; a card number is the key's alone
+    const plain = words.filter((word) => !NUMBER.test(word)).sort((a, b) => b.length - a.length);
+    const marked = plain.length ? new RegExp(`(${plain.map(escape).join("|")})`, "i") : null;
+    for (const s of field.querySelectorAll(".slot")) {
+      const key = s.querySelector(".card-meta span").textContent.toLowerCase();
+      const title = s.querySelector(".card-title");
+      const text = title.textContent;
+      const hit = words.length > 0 && words.every((word) => {
+        const number = word.match(NUMBER);
+        if (number) return key === `f${number[1]}`;
+        return key.includes(word) || text.toLowerCase().includes(word);
+      });
+      s.classList.toggle("lit", hit);
+      // split on a captured group: every odd part is a match. Text nodes only, never HTML
+      const parts = hit && marked ? text.split(marked) : [text];
+      title.replaceChildren(...parts.map((part, i) => {
+        if (!(i % 2)) return part;
+        const mark = document.createElement("mark");
+        mark.textContent = part;
+        return mark;
+      }));
+    }
+  };
+  const find = () => {
+    words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+    light();
+  };
+  box.addEventListener("input", find);
+  box.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== "Escape") return;
+    e.preventDefault(); // Enter lights up and never reloads
+    if (e.key === "Escape") box.value = "";
+    find();
+  });
+
   // Each card of a stage the owner orders gets its grip and its ⋯ (order.js makes them)
   const { button } = Order;
   const setUp = () => {
@@ -177,6 +221,7 @@
       s.prepend(grip);
       s.append(more);
     }
+    light(); // new cards are lit again after a swap
     work();
   };
 

@@ -3514,3 +3514,129 @@ def test_a_card_edge_falls_back_to_factory_not_muted():
             continue
         if "var(--c, var(--muted))" in stripped or "var(--c,var(--muted))" in stripped:
             pytest.fail(f"border-left rule falls back to --muted: {stripped}")
+
+
+def _findable(conn: sqlite3.Connection, p: int) -> None:
+    """Cards for Find (F283 D2): F38, F380 and F381, whose title holds markup, and bug-40 to
+    bug-42."""
+    for key, title in (
+        ("f38-notice", "The top of the bar"),
+        ("f380-shelf", "A shelf on top, after f38 and 38"),
+        ("f381-markup", "<b>Bar</b> at the top"),
+    ):
+        metrics.upsert_milestone(conn, p, key, title=title, state="ready")
+    bugs = metrics.upsert_milestone(conn, p, "bugs", title="Bugs", state="building")
+    for number in (40, 41, 42):
+        metrics.upsert_ticket(
+            conn, p, f"bug-{number}-odd", milestone_id=bugs, state="ready", title="Odd"
+        )
+
+
+def _finder(page, board_db: Path):
+    """The board with ``_findable``'s cards on a wide screen, and its Find box."""
+    write(board_db, _findable)
+    page.set_viewport_size(DISPLAY)
+    open_page(page, _client(board_db), "/board")
+    return page.get_by_label("Find")
+
+
+def _lit(page) -> list[str]:
+    found: list[str] = page.evaluate(
+        "() => [...document.querySelectorAll('#field .slot.lit')].map((s) => s.dataset.key)"
+    )
+    return sorted(found)
+
+
+def _opacity(page, key: str) -> str:
+    slot = page.locator(f".slot[data-key={key}]")
+    return str(slot.evaluate("(s) => getComputedStyle(s).opacity"))
+
+
+def _places_on_screen(page) -> list[list[float]]:
+    boxes: list[list[float]] = page.evaluate(
+        """() => [...document.querySelectorAll('#field .slot')].map((s) => {
+            const b = s.getBoundingClientRect();
+            return [b.x, b.y, b.width, b.height];
+        })"""
+    )
+    return boxes
+
+
+def test_find_lights_the_cards_holding_every_word_in_place_with_no_request(page, board_db):
+    page.clock.install()
+    box = _finder(page, board_db)
+    before, address = _places_on_screen(page), page.url
+    requests: list[str] = []
+    page.on("request", lambda r: requests.append(r.url))
+    box.press_sequentially("bar TOP")
+    page.mouse.move(0, 0)
+    assert _lit(page) == ["f38", "f381"]
+    assert (_opacity(page, "f38"), _opacity(page, "f380")) == ("1", "0.28")
+    assert _places_on_screen(page) == before
+    assert (requests, page.url) == ([], address)
+    page.locator(".slot[data-key=f380]").hover()
+    assert _opacity(page, "f380") == "0.85"
+
+
+@pytest.mark.parametrize(
+    ("typed", "lit"),
+    [
+        ("f38", ["f38"]),
+        ("38", ["f38"]),
+        ("bug-4", ["bug-40-odd", "bug-41-odd", "bug-42-odd"]),
+    ],
+)
+def test_find_matches_a_card_number_whole_and_other_words_anywhere(page, board_db, typed, lit):
+    _finder(page, board_db).fill(typed)
+    assert _lit(page) == lit
+
+
+def test_find_marks_a_title_s_words_and_keeps_its_markup_as_text(page, board_db):
+    box = _finder(page, board_db)
+    box.fill("bar")
+    title = page.locator(".slot[data-key=f381] .card-title")
+    assert title.text_content() == "<b>Bar</b> at the top"
+    assert title.locator("mark").all_text_contents() == ["Bar"]
+    assert title.locator("b").count() == 0
+    box.fill("")
+    assert title.locator("mark").count() == 0
+    assert title.text_content() == "<b>Bar</b> at the top"
+
+
+def test_find_s_enter_never_reloads_esc_clears_and_show_only_these_filters(page, board_db):
+    box = _finder(page, board_db)
+    address = page.url
+    page.evaluate("() => { window.kept = true; }")
+    box.fill("shelf")
+    box.press("Enter")
+    page.wait_for_timeout(200)
+    assert page.evaluate("() => window.kept") is True
+    assert (_lit(page), page.url) == (["f380"], address)
+    box.press("Escape")
+    assert (box.input_value(), _lit(page)) == ("", [])
+    assert _opacity(page, "f38") == "1"
+    box.fill("shelf")
+    page.get_by_role("button", name="Show only these").click()
+    page.wait_for_url(re.compile(r"[?&]q=shelf"))
+    page.wait_for_load_state()
+    assert _order(page, "planted") == ["f380"]
+    assert _lit(page) == []  # a reload starts dark
+
+
+def test_find_s_light_stays_through_a_faded_card_s_drag_and_a_refresh(page, board_db):
+    page.clock.install()
+    _three_planted(page, board_db)
+    page.get_by_label("Find").fill("f24")
+    _drag(page, "f27", "f24")
+    page.mouse.move(0, 0)
+    assert _order(page, "planted")[:2] == ["f27", "f24"]
+    assert _lit(page) == ["f24"]
+    page.get_by_role("button", name="Cancel").click()
+    write(board_db, _planted(("f20-duck-pond", 9)))
+    page.evaluate("() => { window.kept = document.querySelector('#field .stages'); }")
+    page.mouse.move(0, 0)
+    _idle(page)
+    _fetched_tick(page)
+    assert page.evaluate("() => window.kept !== document.querySelector('#field .stages')")
+    assert _lit(page) == ["f24"]
+    assert _opacity(page, "f20") == "0.28"
