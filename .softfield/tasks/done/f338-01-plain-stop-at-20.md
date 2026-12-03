@@ -27,3 +27,10 @@ A developer attempt with no edit at minute 20 is stopped then, as before F208: t
 - the comment above `NO_EDIT_AFTER` says why the finish went: F338, none of the 7 attempts given until minute 35 since 18 November made an edit
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
