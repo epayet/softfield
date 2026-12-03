@@ -36,3 +36,10 @@ Read the Plan and D1 to D4 in `.softfield/cards/f344-softfield-fills-the-disk-ev
 result: blocked
 reason: the lead ticket changed nothing
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
