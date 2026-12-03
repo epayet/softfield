@@ -1222,17 +1222,18 @@ main:has(.board) { max-width: 1360px; }
 /* Moving cards (F15 D1, D3, after .softfield/cards/f15-mockup/board-edit.html): board.js gives a
    card of a stage the owner orders a grip to drag it by (it alone keeps the page from
    scrolling under a finger) and a ⋯ for the same moves. A card moved and not sent has the
-   same dashed edge; the bar holds the moves until they are sent */
-.slot.movable { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; }
-.slot .grip, .slot .more { min-height: 44px; padding: 0; background: var(--plate); color: var(--muted);
+   same dashed edge; the bar holds the moves until they are sent. The grip, the ⋯, a dragged
+   row and the drop line are any list's that order.js orders (F123 D5), the Projects page's too */
+.movable { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; }
+.movable .grip, .movable .more { min-height: 44px; padding: 0; background: var(--plate); color: var(--muted);
   border: 1px solid var(--rule); font: 600 18px var(--mono); }
-.slot .grip { touch-action: none; cursor: grab; border-right: 0; }
-.slot .more { border-left: 0; }
-.slot.dragging { position: relative; z-index: 2; opacity: .85; outline: 2px solid var(--hazard);
+.movable .grip { touch-action: none; cursor: grab; border-right: 0; }
+.movable .more { border-left: 0; }
+.movable.dragging { position: relative; z-index: 2; opacity: .85; outline: 2px solid var(--hazard);
   box-shadow: 0 8px 20px rgba(0, 0, 0, .35); }
-.slot.dragging .grip { cursor: grabbing; }
-.slot.drop-before { box-shadow: 0 -5px 0 var(--hazard); }
-.slot.drop-after { box-shadow: 0 5px 0 var(--hazard); }
+.movable.dragging .grip { cursor: grabbing; }
+.movable.drop-before { box-shadow: 0 -5px 0 var(--hazard); }
+.movable.drop-after { box-shadow: 0 5px 0 var(--hazard); }
 #field .card.moved { border-style: dashed; border-color: var(--hazard); border-left-style: solid;
   border-left-color: var(--c, var(--factory)); }
 @media (prefers-reduced-motion: no-preference) { .slot .card { transition: border-color .15s; } }
@@ -1392,8 +1393,8 @@ body:has(.map-page) .to-top { display: none; }
   .plots { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .plot:nth-child(3n)::after { content: "›"; }
   .plot:last-child::after { content: none; }
-  .slot.movable { grid-template-columns: 26px minmax(0, 1fr) 26px; }  /* five columns, a mouse */
-  .slot .grip, .slot .more { font-size: 15px; }
+  .movable { grid-template-columns: 26px minmax(0, 1fr) 26px; }  /* five columns, a mouse */
+  .movable .grip, .movable .more { font-size: 15px; }
   .order-sheet { margin: auto; }
 }
 /* Under 900 px a plot shows its stage (board.js marks it pressed) and no other stage shows */

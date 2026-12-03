@@ -73,32 +73,13 @@
   const slot = (key) => field.querySelector(`.slot[data-key="${CSS.escape(key)}"]`);
   const shownIn = (stage) => [...field.querySelectorAll(`.slot[data-stage="${stage}"]`)].map((s) => s.dataset.key);
 
-  // The cards out of place between two orders: those outside their longest common run, as
-  // board.py's _out_of_place. A card put back where it was is not moved, nor the cards it passed.
-  const outOfPlace = (before, after) => {
-    const n = before.length, m = after.length;
-    const run = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        run[i][j] = before[i] === after[j] ? run[i + 1][j + 1] + 1 : Math.max(run[i + 1][j], run[i][j + 1]);
-      }
-    }
-    const kept = new Set();
-    let i = 0, j = 0;
-    while (i < n && j < m) {
-      if (before[i] === after[j]) { kept.add(before[i]); i++; j++; }
-      else if (run[i][j + 1] >= run[i + 1][j]) j++;
-      else i++;
-    }
-    return after.filter((key) => !kept.has(key));
-  };
-
-  // Each card in its place, marked when moved, and the bar while anything is
+  // Each card in its place, marked when moved (order.js says which are), and the bar while
+  // anything is
   const work = () => {
     moved = new Set();
     for (const stage of PLACED) {
       const now = inStage(line, stage), before = inStage(came, stage);
-      for (const key of outOfPlace(before, now)) moved.add(key);
+      for (const key of Order.outOfPlace(before, now)) moved.add(key);
       const list = field.querySelector(`#stage-${stage} .cards`);
       const slots = now.map(slot).filter(Boolean);
       for (const s of slots) list.append(s);
@@ -127,27 +108,19 @@
   };
 
   // ``key`` goes just before ``before`` in the whole line, or just after ``after``
-  const move = (key, { before = null, after = null }) => {
-    if (key === before || key === after) return;
-    const rest = line.filter((k) => k !== key);
-    rest.splice(before !== null ? rest.indexOf(before) : rest.indexOf(after) + 1, 0, key);
-    line = rest;
+  const move = (key, to) => {
+    const next = Order.move(line, key, to);
+    if (next === line) return;
+    line = next;
     work();
   };
 
   // The menu: Top, Up, Down and Bottom among the cards shown in the card's stage
   let menuFor = null;
-  const moves = {
-    top: (shown, i) => i > 0 && { before: shown[0] },
-    up: (shown, i) => i > 0 && { before: shown[i - 1] },
-    down: (shown, i) => i < shown.length - 1 && { after: shown[i + 1] },
-    bottom: (shown, i) => i < shown.length - 1 && { after: shown[shown.length - 1] },
-  };
   for (const button of sheet.querySelectorAll("[data-move]")) {
     button.addEventListener("click", () => {
       const { key, stage, opener } = menuFor;
-      const shown = shownIn(stage);
-      const to = moves[button.dataset.move](shown, shown.indexOf(key));
+      const to = Order.menuMove(shownIn(stage), key, button.dataset.move);
       if (to) move(key, to);
       sheet.close();
       opener.focus();
@@ -163,13 +136,7 @@
     const { key } = menuFor;
     aside.disabled = true;
     aside.textContent = "Set aside · on its way";
-    const body = new URLSearchParams({
-      kind: "archive", project: field.dataset.project, subject: aside.dataset.thread, value: "on",
-    });
-    try {
-      const asked = await fetch("/requests", { method: "POST", headers: { "HX-Request": "true" }, body });
-      if (!asked.ok) throw new Error(String(asked.status));
-    } catch {
+    if (!(await Order.send("archive", field.dataset.project, "on", { subject: aside.dataset.thread }))) {
       aside.disabled = false;
       aside.textContent = "Set aside · not sent, try again";
       return;
@@ -179,52 +146,9 @@
     if (own) { own.disabled = true; own.textContent = aside.textContent; }
   });
 
-  // Drag: the card follows the pointer, a line shows where it lands, the page scrolls near its
-  // top and bottom edges. It lands among its own stage's cards only.
-  let drag = null;
-  const target = () => {
-    const others = [...drag.node.parentNode.querySelectorAll(".slot")].filter((n) => n !== drag.node);
-    const above = others.find((n) => { const r = n.getBoundingClientRect(); return drag.y < r.top + r.height / 2; });
-    return { others, above };
-  };
-  const tick = () => {
-    if (!drag) return;
-    const edge = 90, h = innerHeight, foot = bar.hidden ? 0 : bar.offsetHeight;
-    if (drag.y < edge) scrollBy(0, -Math.ceil((edge - drag.y) / 6));
-    else if (drag.y > h - edge - foot) scrollBy(0, Math.ceil((drag.y - (h - edge - foot)) / 6));
-    drag.node.style.transform = `translateY(${drag.y - drag.y0 + scrollY - drag.s0}px)`;
-    const { others, above } = target();
-    for (const n of others) n.classList.remove("drop-before", "drop-after");
-    if (above) above.classList.add("drop-before");
-    else if (others.length) others[others.length - 1].classList.add("drop-after");
-    drag.frame = requestAnimationFrame(tick);
-  };
-  const onMove = (e) => { if (drag) { drag.y = e.clientY; e.preventDefault(); } };
-  const endDrag = () => {
-    if (!drag) return;
-    cancelAnimationFrame(drag.frame);
-    const { others, above } = target();
-    const node = drag.node;
-    drag = null;
-    removeEventListener("pointermove", onMove);
-    removeEventListener("pointerup", endDrag);
-    removeEventListener("pointercancel", endDrag);
-    node.classList.remove("dragging");
-    node.style.transform = "";
-    for (const n of others) n.classList.remove("drop-before", "drop-after");
-    if (above) move(node.dataset.key, { before: above.dataset.key });
-    else if (others.length) move(node.dataset.key, { after: others[others.length - 1].dataset.key });
-  };
-  const startDrag = (e, node) => {
-    if (drag || e.button !== 0) return;
-    e.preventDefault();
-    drag = { node, y0: e.clientY, s0: scrollY, y: e.clientY };
-    node.classList.add("dragging");
-    addEventListener("pointermove", onMove, { passive: false });
-    addEventListener("pointerup", endDrag);
-    addEventListener("pointercancel", endDrag);
-    drag.frame = requestAnimationFrame(tick);
-  };
+  // A card is dragged by its grip (order.js) and lands among its own stage's cards only, above
+  // the bar
+  const footOf = () => (bar.hidden ? 0 : bar.offsetHeight);
 
   // Each card of a stage the owner orders gets its grip and its ⋯
   const button = (cls, text, label) => {
@@ -245,7 +169,9 @@
       const card = s.querySelector(".card");
       const name = card.querySelector(".card-meta span").textContent;
       const grip = button("grip", "⠿", `Drag ${name}`);
-      grip.addEventListener("pointerdown", (e) => startDrag(e, s));
+      Order.drag(grip, s, {
+        among: () => [...s.parentNode.querySelectorAll(".slot")], foot: footOf, onDrop: move,
+      });
       const more = button("more", "⋯", `Actions for ${name}`);
       more.addEventListener("click", () => {
         menuFor = { key: s.dataset.key, stage: s.dataset.stage, opener: more };
@@ -267,7 +193,7 @@
   });
 
   // What holds the 10 s fetch, and drops an answer that comes back into it (D5)
-  const busy = () => Boolean(drag || moved.size || sheet.open);
+  const busy = () => Boolean(Order.dragging() || moved.size || sheet.open);
 
   // Redraw the field as it is now, past the browser's cache: after a send, on the way back, and
   // every 10 s (``follow``). False, with the page left as it is, when no board came; null when
@@ -328,11 +254,7 @@
   send.addEventListener("click", async () => {
     send.disabled = true;
     say.textContent = "Sending…";
-    const body = new URLSearchParams({ kind: "reorder", project: field.dataset.project, value: JSON.stringify(line) });
-    try {
-      const asked = await fetch("/requests", { method: "POST", headers: { "HX-Request": "true" }, body });
-      if (!asked.ok) throw new Error(String(asked.status));
-    } catch {
+    if (!(await Order.send("reorder", field.dataset.project, JSON.stringify(line)))) {
       send.disabled = false;
       say.textContent = "Not sent: the dashboard didn't take it. Your moves are kept; try again.";
       return;

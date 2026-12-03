@@ -1407,18 +1407,68 @@ def test_the_page_posts_only_a_reorder_and_links_to_the_factory_floor(board_clie
     # the board's script picks the stage shown on a phone and sends the order (F15 D3), from
     # the line the page holds
     scripts = re.findall(r"<script[^>]*>", main)
-    assert len(scripts) == 3
+    assert len(scripts) == 4
     assert scripts[0] == '<script type="application/json" id="board-line">'
-    assert re.fullmatch(r'<script src="/static/board\.js\?v=[0-9a-f]{10}">', scripts[1])
+    # the shared ordering script first (F123 D5), which alone posts to /requests
+    assert re.fullmatch(r'<script src="/static/order\.js\?v=[0-9a-f]{10}">', scripts[1])
+    assert re.fullmatch(r'<script src="/static/board\.js\?v=[0-9a-f]{10}">', scripts[2])
     assert "hx-post" not in main
     assert "Read-only" not in main
     script = (STATIC / "board.js").read_text(encoding="utf-8")
     # the order, and a card's Set aside from its ⋯ (f15-06)
-    assert re.findall(r'kind: "(\w+)"', script) == ["archive", "reorder"]
-    assert script.count('fetch("/requests"') == 2
+    assert re.findall(r'Order\.send\("(\w+)"', script) == ["archive", "reorder"]
+    assert 'fetch("/requests"' not in script
+    assert (STATIC / "order.js").read_text(encoding="utf-8").count('fetch("/requests"') == 1
     assert re.search(
         r'<a href="/\?project=coucou">\s*Planted cards feed the factory floor ›\s*</a>', main
     )
+
+
+def test_the_shared_order_script_works_on_a_blank_page_alone(page):
+    """order.js on a page with nothing else, as the Projects page will load it (F123 D5)."""
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_content(
+        '<ul><li class="movable" data-key="a">A</li><li class="movable" data-key="b">B</li>'
+        '<li class="movable" data-key="c">C</li></ul>'
+    )
+    page.add_script_tag(content=(STATIC / "order.js").read_text(encoding="utf-8"))
+    got = page.evaluate(
+        """() => {
+            const line = [...document.querySelectorAll("li")].map((li) => li.dataset.key);
+            const back = Order.move(Order.move(line, "c", { before: "a" }), "c", { after: "b" });
+            return {
+                moved: Order.outOfPlace(line, ["c", "a", "b"]),
+                swapped: Order.outOfPlace(line, ["b", "a", "c"]),
+                putBack: Order.outOfPlace(line, back),
+                back,
+                toTop: Order.move(line, "c", { before: "a" }),
+                toEnd: Order.move(line, "a", { after: "c" }),
+                same: Order.move(line, "b", { before: "b" }) === line,
+                untouched: line,
+                top: Order.menuMove(line, "c", "top"),
+                up: Order.menuMove(line, "b", "up"),
+                down: Order.menuMove(line, "b", "down"),
+                bottom: Order.menuMove(line, "a", "bottom"),
+                firstTop: Order.menuMove(line, "a", "top"),
+                firstUp: Order.menuMove(line, "a", "up"),
+                lastDown: Order.menuMove(line, "c", "down"),
+                lastBottom: Order.menuMove(line, "c", "bottom"),
+                stranger: Order.menuMove(line, "z", "down"),
+            };
+        }"""
+    )
+    assert errors == []
+    assert got["moved"] == ["c"]
+    assert got["swapped"] == ["b"]  # one of two neighbours swapped, as board.py's tie
+    assert got["back"] == ["a", "b", "c"] and got["putBack"] == []
+    assert got["toTop"] == ["c", "a", "b"] and got["toEnd"] == ["b", "c", "a"]
+    assert got["same"] is True and got["untouched"] == ["a", "b", "c"]
+    assert got["top"] == {"before": "a"} and got["up"] == {"before": "a"}
+    assert got["down"] == {"after": "c"} and got["bottom"] == {"after": "c"}
+    assert got["firstTop"] is None and got["firstUp"] is None
+    assert got["lastDown"] is None and got["lastBottom"] is None
+    assert got["stranger"] is None
 
 
 def test_the_top_bar_has_a_board_tab_right_after_planning(board_client):
