@@ -37,3 +37,12 @@ The owner can press "Plant and build" on the Plant box and on every review's ide
 - Both look as in the mock-up on a phone (390 px) and on a wide screen.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 9893
+gate_failures: ['task-tests', 'task-tests']
+tokens: 17518710
+```
