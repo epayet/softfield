@@ -21,6 +21,7 @@ On the History page, each ticket opens with its start plate: the agents' meters 
 - The readings: `usage_events` rows of kind `reading` (`agent`, `at`, `window`, `value`, `resets_at`); for Claude take the last reading at or before the start from any `claude-*` agent, per window (`five_hour`, `seven_day`); Copilot's is `copilot-auto`'s `month`.
 - Draw the meters with the Overview's meter classes in `factory_dashboard/static/dashboard.css` (`.meter`, `.under-mark`, `.past-mark`, `.nearly-out`), coloured as the Overview colours them.
 - Why then: `jobs.picked_why` (JSON, ticket f298-01): its `reason`, then its `passed` lines as "Passed over: …".
+- In `factory_dashboard/history.py` (f298-02), a `Chapter`'s `blocks` are runs of jobs on one ticket; the same ticket can have blocks in two chapters (the test night's `f123-03-taken` does: 04:45 in one, 05:20 in the next), so "first job in the stretch" is the first block of that ticket on the page, not every block. A card's own jobs (review, checkpoint, planner reply) form a block with `ticket` None; a probe sits inside whatever block was running.
 
 ## Done when
 - A ticket's first job in the stretch shows Claude's 5-hour (with its reset time) and week readings and Copilot's month at that moment; a window with no reading before it is left out.
