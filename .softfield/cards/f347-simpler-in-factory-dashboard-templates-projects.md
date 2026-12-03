@@ -1,4 +1,4 @@
-# Milestone F347: Simpler: in factory_dashboard/templates/projects.html,…
+# Milestone F347: Projects page: its script in projects.js, one afterSwap listener
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
