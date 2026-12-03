@@ -1,4 +1,4 @@
-# Milestone F342: Split tests/factory_dashboard/test_milestones.py,…
+# Milestone F342: Split the card page, thread and conftest tests by page, as F143 did
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
