@@ -31,3 +31,12 @@ A History page at `/history` tells the chosen stretch card by card, newest first
 - A stretch with no jobs says so in one line; the page reads on a phone (390 px) and a wide screen as in the mock-up.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 2349
+gate_failures: ['ruff', 'stopped']
+tokens: 1956682
+```
