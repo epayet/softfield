@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F333 mock-up: starred threads</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode, plus the one new token */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --qwen: #8ccf62; --good: #5fd17a;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    /* NEW (F333 D4): the star's own colour, no agent's and no status's */
+    --star: #ff6fb1; --star-ink: #2a0b1a; --star-wash: #2b1a24;
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 16px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; align-items: start; }
+  .label { font: 600 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 2px; position: relative; }
+  .note { display: block; font: 11px var(--mono); color: var(--good); margin: 4px 0 8px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) { .sides [data-version][hidden-phone] { display: none; } }
+
+  /* ---- copied from dashboard.css: the panel and the desk ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; margin-bottom: 14px; }
+  .panel h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
+  .desk-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--grid); }
+  .desk-group:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+  .group-head { font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--c); margin: 0 0 2px; }
+  .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; background: var(--plate); border: 1px solid var(--rule);
+    border-left: 3px solid var(--ink-2); color: var(--fg); min-height: 44px; box-sizing: border-box; text-decoration: none; flex: 1; min-width: 0; }
+  .desk-title { font-size: 14px; }
+  .desk-words { font: 11.5px var(--mono); color: var(--muted); }
+  .desk-item.on-its-way-item { border: 1px dashed var(--hazard); }
+  .on-its-way-item .desk-words { color: var(--hazard); }
+  .writing-label { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--qwen); }
+  .line { font: 12px var(--mono); color: var(--ink-2); margin: 0; }
+  .line b { color: var(--fg); font-weight: 600; }
+
+  /* ---- proposed: the star ---- */
+  .row { display: flex; gap: 6px; align-items: stretch; }
+  .star { flex: 0 0 44px; min-height: 44px; display: grid; place-items: center; background: var(--plate); border: 1px solid var(--rule);
+    color: var(--muted); font-size: 20px; cursor: pointer; clip-path: var(--notch); padding: 0; }
+  .star[aria-pressed="true"] { background: var(--star); color: var(--star-ink); border-color: var(--star); }
+  .star.asked { border: 1px dashed var(--hazard); background: var(--plate); color: var(--star); }
+  .row.starred .desk-item { border-left-color: var(--star); background: linear-gradient(90deg, var(--star-wash), var(--plate) 60%); }
+  .stamp { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--star); }
+  .split { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
+    display: flex; align-items: center; gap: 8px; margin: 2px 0; }
+  .split::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+
+  /* the thread's head */
+  .head { display: flex; align-items: center; gap: 10px; }
+  .head h2 { flex: 1; margin: 0; }
+  .star-btn { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; min-height: 44px; padding: 0 14px;
+    background: var(--plate); color: var(--ink-2); border: 1px solid var(--rule); clip-path: var(--notch); cursor: pointer; white-space: nowrap; }
+  .star-btn[aria-pressed="true"] { background: var(--star); color: var(--star-ink); border-color: var(--star); }
+</style>
+</head>
+<body>
+<h1>F333: starred threads</h1>
+<p class="lede">The Planning page's desk and a thread's head. The titles and words are the desk as it stood on 1 Dec at 18:00; which threads are starred is an example. Press a star in Proposed to try it: here it turns dashed (asked, on its way) and moves up at once.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="sides">
+<!-- Today: copied from factory_dashboard/templates/planning.html (#desk) and dashboard.css -->
+<div data-version="today">
+  <p class="label">Today</p>
+  <section class="panel">
+    <p class="line">Writing now: <b>F330, A checkpoint should hold back only the reviews of cards…</b> · 25 s in</p>
+    <p class="line">Next in line: F331, F333</p>
+  </section>
+  <section class="panel">
+    <h2>Your desk · 12</h2>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Your answers wanted · 9</h3>
+      <a class="desk-item" href="#"><span class="desk-title">A one-page "What Softfield is", and a README that opens with it</span><span class="desk-words">the lead replied 54 s ago · 4 key points</span></a>
+      <a class="desk-item" href="#"><span class="desk-title">Resumed Claude jobs write their files where their first prompt said</span><span class="desk-words">the lead replied 4 min ago · 5 key points</span></a>
+      <a class="desk-item" href="#"><span class="desk-title">Fix tickets that only change tests are always marked tests-only</span><span class="desk-words">the lead replied 6 min ago · 4 key points</span></a>
+      <a class="desk-item" href="#"><span class="desk-title">A planted idea plate keeps the words you planted</span><span class="desk-words">the lead replied 14 min ago · 6 key points</span></a>
+      <a class="desk-item" href="#"><span class="desk-title">The factory floor: a small strip on the Overview and a one-screen map</span><span class="desk-words">the lead replied 5.1 days ago · 3 key points</span></a>
+      <a class="desk-item on-its-way-item" href="#"><span class="desk-title">I would like to 'star' or something nicely in the theme…</span><span class="desk-words">next for the lead · 2nd in line</span></a>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="head"><h2>The factory floor: a small strip on the Overview and a one-screen map</h2></div>
+  </section>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <p class="label">Proposed</p>
+  <section class="panel new">
+    <p class="line">Writing now: <b>F330, A checkpoint should hold back only the reviews of cards…</b> · 25 s in</p>
+    <p class="line">Next in line: <span style="color: var(--star)">★</span> F333, F331</p>
+  </section>
+  <span class="note">D2: a starred reply goes before the other replies in line (tickets keep the board's order)</span>
+  <section class="panel">
+    <h2>Your desk · 12</h2>
+    <div class="desk-group" id="answers">
+      <h3 class="group-head" style="--c: var(--hazard)">Your answers wanted · 9</h3>
+      <span class="note">D3: a star beside every conversation; starred ones first, in the same order as before among themselves</span>
+      <div class="split" data-split="starred">★ Starred</div>
+      <div class="row starred new" data-order="5"><button type="button" class="star" aria-pressed="true" aria-label="Unstar">★</button>
+        <a class="desk-item" href="#"><span class="stamp">★ Starred</span><span class="desk-title">The factory floor: a small strip on the Overview and a one-screen map</span><span class="desk-words">the lead replied 5.1 days ago · 3 key points</span></a></div>
+      <div class="row starred new" data-order="6"><button type="button" class="star" aria-pressed="true" aria-label="Unstar">★</button>
+        <a class="desk-item on-its-way-item" href="#"><span class="stamp">★ Starred</span><span class="desk-title">I would like to 'star' or something nicely in the theme…</span><span class="desk-words">next for the lead · 1st in line</span></a></div>
+      <div class="split" data-split="rest">The rest</div>
+      <div class="row" data-order="1"><button type="button" class="star" aria-pressed="false" aria-label="Star">☆</button>
+        <a class="desk-item" href="#"><span class="desk-title">A one-page "What Softfield is", and a README that opens with it</span><span class="desk-words">the lead replied 54 s ago · 4 key points</span></a></div>
+      <div class="row" data-order="2"><button type="button" class="star" aria-pressed="false" aria-label="Star">☆</button>
+        <a class="desk-item" href="#"><span class="desk-title">Resumed Claude jobs write their files where their first prompt said</span><span class="desk-words">the lead replied 4 min ago · 5 key points</span></a></div>
+      <div class="row" data-order="3"><button type="button" class="star" aria-pressed="false" aria-label="Star">☆</button>
+        <a class="desk-item" href="#"><span class="desk-title">Fix tickets that only change tests are always marked tests-only</span><span class="desk-words">the lead replied 6 min ago · 4 key points</span></a></div>
+      <div class="row" data-order="4"><button type="button" class="star" aria-pressed="false" aria-label="Star">☆</button>
+        <a class="desk-item" href="#"><span class="desk-title">A planted idea plate keeps the words you planted</span><span class="desk-words">the lead replied 14 min ago · 4 key points</span></a></div>
+    </div>
+  </section>
+  <section class="panel new">
+    <div class="head"><h2>The factory floor: a small strip on the Overview and a one-screen map</h2>
+      <button type="button" class="star-btn" aria-pressed="true">★ Starred</button></div>
+  </section>
+  <span class="note">D3: the same star on the thread's head; it shows on the Queue page's reply rows too</span>
+</div>
+</div>
+
+<script>
+  function setup() {
+    const views = document.querySelectorAll("[data-version]");
+    const buttons = document.querySelectorAll(".switch button");
+    function show(which) {
+      const phone = window.matchMedia("(max-width: 760px)").matches;
+      views.forEach(v => { v.hidden = phone && v.dataset.version !== which; });
+      buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.show === which)));
+    }
+    buttons.forEach(b => b.addEventListener("click", () => show(b.dataset.show)));
+    window.addEventListener("resize", () => show(document.querySelector(".switch [aria-pressed=true]").dataset.show));
+    show("proposed");
+
+    const group = document.getElementById("answers");
+    function reorder() {
+      const rows = [...group.querySelectorAll(".row")];
+      const on = rows.filter(r => r.classList.contains("starred")).sort((a, b) => a.dataset.order - b.dataset.order);
+      const off = rows.filter(r => !r.classList.contains("starred")).sort((a, b) => a.dataset.order - b.dataset.order);
+      const splitOn = group.querySelector("[data-split=starred]");
+      const splitRest = group.querySelector("[data-split=rest]");
+      group.append(splitOn, ...on, splitRest, ...off);
+      splitOn.hidden = on.length === 0;
+      splitRest.hidden = on.length === 0;
+    }
+    group.querySelectorAll(".star").forEach(b => b.addEventListener("click", () => {
+      const row = b.closest(".row");
+      const now = !row.classList.contains("starred");
+      row.classList.toggle("starred", now);
+      b.setAttribute("aria-pressed", String(now));
+      b.classList.add("asked");  /* asked: on its way until the runner's next pick */
+      b.textContent = now ? "★" : "☆";
+      b.title = "Asked: the runner takes it at its next pick";
+      const link = row.querySelector(".desk-item");
+      let stamp = link.querySelector(".stamp");
+      if (now && !stamp) { stamp = document.createElement("span"); stamp.className = "stamp"; stamp.textContent = "★ Starred"; link.prepend(stamp); }
+      if (!now && stamp) stamp.remove();
+      reorder();
+    }));
+    reorder();
+  }
+  setup();
+</script>
+</body>
+</html>
