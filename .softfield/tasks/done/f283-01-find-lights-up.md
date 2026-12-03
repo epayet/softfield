@@ -30,3 +30,12 @@ Read D1 to D4 in `.softfield/cards/f283-the-current-planning-search-reloads-the.
 - a title holding `<b>` text shows it as text, with the match marked
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 2235
+gate_failures: ['stopped', 'stopped']
+tokens: 1105014
+```
