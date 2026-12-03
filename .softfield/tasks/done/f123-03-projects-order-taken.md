@@ -27,3 +27,12 @@ After "Send new order" on the Projects page, the "on its way" marks go by themse
 - with no order sent, the page asks for nothing
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1647
+gate_failures: []
+tokens: 1835622
+```
