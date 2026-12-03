@@ -29,3 +29,10 @@ A developer attempt whose window is cut before its first edit is stopped at the 
 - a stopped attempt keeps its thinking file, as the other stops do
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
