@@ -40,3 +40,10 @@ A plant sent with `"build": true` is planned by the lead and its plan approved b
 - Any other approval value is still refused.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
