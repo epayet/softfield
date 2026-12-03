@@ -55,6 +55,7 @@ from factory_dashboard.planning import (
 from runner import metrics
 from runner.planner import (
     APPROVED,
+    HELD,
     ON_ITS_WAY,
     OPEN,
     PLANNING,
@@ -74,7 +75,6 @@ router = APIRouter()
 REVISING = "being revised"  # F100: an open proposal while the owner's message waits for the lead
 SENT_BACK_WORDS = "I sent back your proposal “"  # how ``planner.sent_back`` starts (F308 D1)
 IN_SHORT_MAX = 400  # F207 D4: a lead's text with points up to this long opens in the plate
-HELD_FOR_YOU = " · held for you: "  # how the runner ends a held build plan's item (F321 D3)
 
 # Each proposal kind's colour, a token from dashboard.css
 _KIND_COLOR = {
@@ -601,7 +601,7 @@ def _build_plate(
         return None
     for item in metrics.open_owner_items(conn, project_id):
         if item["kind"] == PLANNING and item["subject"] == thread:
-            _, found, why = str(item["text"] or "").partition(HELD_FOR_YOU)
+            _, found, why = str(item["text"] or "").partition(HELD)
             if found:
                 return BuildPlate(held=why)
     said = [msg for msg in messages if msg.author == RUNNER]

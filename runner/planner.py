@@ -41,6 +41,8 @@ PLAN_MESSAGE = "plan_message"  # the request kind: subject the thread, value `me
 APPROVE_PLAN = "approve_plan"  # the request kind the Approve button sends: subject the thread
 # "Plant and build" (ADR 57): a plant's and its first message's key, and the approval's value
 BUILD = "build"
+# how a desk item about a plan planted to build ends while it waits; the thread's plate reads it
+HELD = " · held for you: "
 PLANNING = "planning"  # the owner item a reply raises, about its thread (ADR 20 item 9)
 GENERAL = "general"
 # A card's first message with no words, and the one `softfield doctor` sends for a new project's

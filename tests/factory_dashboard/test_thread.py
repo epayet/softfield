@@ -2509,3 +2509,19 @@ def test_held_for_you_shows_hold_plate_until_the_item_is_resolved(db_path, plann
     card = _card_section(_thread(client, "f6"))
     assert 'class="hold"' not in card
     assert "Nothing becomes a ticket" in card
+
+
+def test_a_refused_build_approval_shows_the_hold_plate_with_why(db_path, planning, serve):
+    """F321 Done when 3: a refused approval's desk item, as `requests._built` writes it, also
+    says why on the thread."""
+    refused = "not approved: f6-01-a: referenced path does not exist: conftest.py"
+    said = "The lead planned F6 · held for you: approving it on its own didn't go through: "
+    said += refused
+
+    def write(conn):
+        _seven_points(conn, planning)
+        _owner_item(conn, planning, said)
+
+    _write(db_path, write)
+    card = " ".join(_text(_card_section(_thread(serve(), "f6"))).split())
+    assert f"held for you approving it on its own didn't go through: {refused}" in card

@@ -521,8 +521,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             planner.BUILD,
             session.now().isoformat(),
         )
-        session._notify(s, *notify.planner_message(thread, looked=False, ok=True))
-        return
+        return  # the approval's own notification tells the owner (ADR 57 item 4)
     if looked is not None:
         item = (
             f"The lead looked at a ticket blocked on {name}: your answers are wanted."
@@ -536,7 +535,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             else f"The lead couldn't answer your message on {name}: send it again."
         )
     if held is not None:
-        item += f" · held for you: {held}"
+        item += f"{planner.HELD}{held}"
     _record(
         s,
         metrics.upsert_owner_item,

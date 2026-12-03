@@ -1072,7 +1072,8 @@ def _built(
         result = str(exc)
     at = now.isoformat()
     if not result.startswith("approved"):
-        said = f"The lead planned {planner.thread_name(thread)}; approving it on its own"
+        name = planner.thread_name(thread)
+        said = f"The lead planned {name}{planner.HELD}approving it on its own"
         metrics.upsert_owner_item(
             conn,
             project_id,

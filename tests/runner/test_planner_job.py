@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import claude, metrics, planner, planner_job
+from runner import claude, metrics, notify, planner, planner_job
 from runner.agents import JobResult
 from runner.state import State
 from tests.runner.conftest import THURSDAY, git, write_task
@@ -220,8 +220,11 @@ def _planning(repo: Path) -> list[dict[str, object]]:
 @pytest.mark.usefixtures("fake_model")
 def test_a_build_messages_plan_is_approved_on_its_own_with_nothing_on_the_desk(repo, monkeypatch):
     """F321 D3 and D4, through the loop: the reply adds the approval, the next pick applies it."""
+    sent: list[str] = []
+    monkeypatch.setattr(notify, "to_owner", lambda name, words, path: sent.append(words))
     first = {"text": "Ducks", "comments": {}, "build": True}
     _built(repo, monkeypatch, {"points": [INFO], "proposals": [PLAN]}, first)
+    assert sent == [notify.BUILT]  # one ping, the approval's: not "The lead answered you" too
     assert _approvals(repo) == [("f7", "build")]
     assert _planning(repo) == []
     assert "- The plan." in (repo / ".softfield" / "cards" / "f7-one-queue.md").read_text()

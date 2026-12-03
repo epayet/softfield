@@ -1105,7 +1105,7 @@ def test_a_refused_build_approval_leaves_main_and_puts_why_on_the_desk(repo, mon
     _main_unchanged(repo, head)
     assert git(repo, "branch", "--list", "plan/f7").strip() == "plan/f7"
     assert _open_planning(repo) == [
-        f"The lead planned F7; approving it on its own didn't go through: {refused}"
+        f"The lead planned F7 · held for you: approving it on its own didn't go through: {refused}"
     ]
     assert [m for m in _thread(repo, "f7") if m["author"] == planner.RUNNER] == []
 
@@ -1116,7 +1116,7 @@ def test_a_build_approval_with_no_plan_branch_puts_why_on_the_desk(repo):
     _apply(repo)
     assert _request(repo, asked)[1] == "there is no plan/f7 to approve"
     assert _open_planning(repo) == [
-        "The lead planned F7; approving it on its own didn't go through:"
+        "The lead planned F7 · held for you: approving it on its own didn't go through:"
         " there is no plan/f7 to approve"
     ]
 
