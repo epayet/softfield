@@ -153,7 +153,6 @@ f320
 f334
 f335
 f337
-f339
 f336
 f5
 f346
@@ -169,3 +168,4 @@ f341
 f340
 bug-69-planner-replies-waited-behind-tickets
 f298
+f339
