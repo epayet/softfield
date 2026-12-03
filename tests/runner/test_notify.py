@@ -25,7 +25,7 @@ from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     fake_model,
 )
 from tests.runner.test_owner import _db, _review
-from tests.runner.test_requests import NOW, _apply, _ask
+from tests.runner.test_requests import NOW, _apply, _ask, _card, _plan, _ticket
 
 HOME = "http://192.168.1.42:8765"
 
@@ -139,6 +139,31 @@ def test_each_reply_sends_though_its_item_is_still_open(repo, sent, monkeypatch)
     )
     _run(repo)
     assert [s["body"] for s in sent] == [f"{repo.name} · The lead answered you"] * 2
+
+
+def test_a_plan_approved_on_its_own_sends_that_and_opens_its_thread(repo, sent):
+    """ADR 57 item 4: nothing reaches the desk, so the phone says it happened, no title."""
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    _ask(repo, "approve_plan", "f7", "build")
+    _apply(repo)
+    assert [(s["body"], s["Click"]) for s in sent] == [
+        (
+            f"{repo.name} · A plan you planted to build was approved",
+            f"{HOME}/planning/f7?project={repo.name}",
+        )
+    ]
+    assert notify.built_message("f7-one-queue") == (notify.BUILT, "/planning/f7")
+
+
+def test_a_build_approvals_failed_notification_is_part_of_its_result(repo, sent):
+    sent.fail = TimeoutError("timed out")
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    _ask(repo, "approve_plan", "f7", "build")
+    [line] = _apply(repo)
+    assert line.startswith("approve_plan f7: approved plan/f7")
+    assert line.endswith(f"; {notify.NOT_SENT} (TimeoutError: timed out).")
 
 
 @pytest.mark.usefixtures("fake_model")

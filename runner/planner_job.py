@@ -364,6 +364,26 @@ def _name_card(s: Session, thread: str, title: str) -> None:
         _record(s, metrics.upsert_milestone, s.project_id, path.stem, title=title)
 
 
+def build_hold(repo: Path, thread: str, reply: planner.Reply) -> str | None:
+    """Why the plan a reply to a "Plant and build" message drafts waits for the owner (ADR 57
+    item 2), checked in F321 D3's order; None when the runner may approve it on its own."""
+    if reply.note is not None:
+        return f"its points weren't read ({reply.note})"
+    kinds = {str(p.get("kind")): p for p in reversed(reply.proposals)}
+    if (merge := kinds.get(planner.MERGE)) is not None:
+        return f"it repeats another card: {planner.merge_words(merge)}"
+    if (adr := kinds.get("adr")) is not None:
+        number = planner.named_adrs(str(adr.get("path") or ""))
+        drafted = f"ADR {min(number)}" if number else f"an ADR ({adr.get('title')})"
+        return f"it drafts {drafted}, which only you accept"
+    asked = [str(p["n"]) for p in reply.points if p.get("outcome") == "question"]
+    if asked:
+        return f"it asks you a question (point {', '.join(asked)})"
+    if not planner.plan_changes(repo, thread):
+        return f"nothing is on {planner.plan_branch(thread)}"
+    return None
+
+
 def run_planner(s: Session, row: dispatch.Queued) -> None:
     """Answer one of the owner's messages (ADR 20 items 1–4, f6 D1–D3): a planner job on its
     thread's Claude session (a new one for a new thread), its reply's points and proposals
@@ -374,6 +394,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     if s.project_id is None:
         return
     try:
+        build = False  # "Plant and build" (ADR 57): a plant's first message only
         if (looked := planner.look_of(row.subject)) is not None:  # the runner's (ADR 29)
             thread, message_id = looked
             runners = _record(s, metrics.find_planner_message, message_id)
@@ -383,7 +404,9 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
         else:
             thread, request_id = planner.request_of(row.subject)
             request = _record(s, metrics.find_request, request_id)
-            text, comments = planner.message(request["value"] if request else None)
+            value = request["value"] if request else None
+            text, comments = planner.message(value)
+            build = thread != planner.GENERAL and planner.builds(value)
     except planner.PlannerError as exc:
         s.report.notes.append(f"The planner's {row.subject} can't run: {exc}.")
         return
@@ -423,7 +446,14 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     job = JobSpec(
         role=PLANNER,
         prompt=planner.prompt(
-            thread, text, comments, threads, earlier, stands, blocked=looked is not None
+            thread,
+            text,
+            comments,
+            threads,
+            earlier,
+            stands,
+            blocked=looked is not None,
+            build=build,
         ),
         timeout=s.cfg.claude_timeout,
         # A card's drafts, on its plan branch only; the general thread only talks (f6 D4)
@@ -480,6 +510,19 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
         job_id=s.last_job_id,
     )
     name = planner.thread_name(thread)
+    held = build_hold(s.repo, thread, reply) if build and result.ok else None
+    if build and result.ok and held is None:  # ADR 57 item 1: the runner approves, nothing asked
+        _record(
+            s,
+            metrics.add_request,
+            s.project_id,
+            planner.APPROVE_PLAN,
+            thread,
+            planner.BUILD,
+            session.now().isoformat(),
+        )
+        session._notify(s, *notify.planner_message(thread, looked=False, ok=True))
+        return
     if looked is not None:
         item = (
             f"The lead looked at a ticket blocked on {name}: your answers are wanted."
@@ -492,6 +535,8 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             if result.ok
             else f"The lead couldn't answer your message on {name}: send it again."
         )
+    if held is not None:
+        item += f" · held for you: {held}"
     _record(
         s,
         metrics.upsert_owner_item,

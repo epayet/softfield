@@ -28,6 +28,7 @@ NTFY = "https://ntfy.sh/"
 REPLY = "The lead answered you"
 LOOK = "The lead looked at a blocked ticket"
 FAILED = "The lead couldn't answer you"
+BUILT = "A plan you planted to build was approved"
 SIGNOFF = "A card is ready for your sign-off"
 REVIEW_STOP = "A review stopped"
 DECISION = "A ticket needs your decision"
@@ -68,6 +69,12 @@ def planner_message(thread: str, *, looked: bool, ok: bool) -> tuple[str, str]:
     look at a blocked ticket, or a job that failed."""
     words = REPLY if ok and not looked else LOOK if ok else FAILED
     return words, thread_page(thread)
+
+
+def built_message(thread: str) -> tuple[str, str]:
+    """What the runner's own approval of a plan planted to build says (ADR 57 item 4), opening
+    the card's thread: nothing reaches the desk, so this is how the owner hears of it."""
+    return BUILT, thread_page(thread)
 
 
 def items_message(items: list[tuple[str, str]], card: str) -> tuple[str, str] | None:

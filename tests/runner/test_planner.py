@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from runner import claude, metrics, milestone, planner, session
+from runner import claude, metrics, milestone, planner, prompts, session
 from runner.gitops import Git, GitError
 from runner.state import State
 from runner.tasks import milestone_key
@@ -484,6 +484,42 @@ def test_a_looks_prompt_says_what_a_look_is_and_a_message_doesnt():
     looked = planner.prompt("f7", "f7-02-x blocked.", {}, blocked=True)
     assert "the runner's, not the owner's" in looked and "`replan`" in looked
     assert "the runner's, not the owner's" not in planner.prompt("f7", "Go on.", {})
+
+
+@pytest.mark.parametrize(
+    ("value", "builds", "asks"),
+    [
+        (json.dumps({"text": "Ducks", "build": True}), True, True),  # a plant
+        (json.dumps({"text": "Ducks", "comments": {}, "build": True}), True, True),  # its message
+        (json.dumps({"text": "Ducks", "ask": True}), False, True),
+        (json.dumps({"text": "Ducks", "build": "yes"}), False, False),
+        (json.dumps({"text": "Ducks"}), False, False),
+        ("not json", False, None),
+        (None, False, None),
+    ],
+)
+def test_a_plant_or_its_message_builds_with_build_true_and_a_build_asks_the_lead(
+    value, builds, asks
+):
+    """ADR 57 item 1, F321 D1: "Plant and build" asks the lead too; an unreadable value is no
+    build (a plant's own reading refuses it)."""
+    assert planner.builds(value) is builds
+    if asks is None:
+        with pytest.raises(planner.PlannerError):
+            planner.asks(value)
+    else:
+        assert planner.asks(value) is asks
+
+
+def test_a_build_messages_prompt_says_the_lead_decides_alone_and_a_plain_one_is_unchanged():
+    """ADR 57 item 5, F321 D2."""
+    plain = planner.prompt("f7", "Go on.", {})
+    built = planner.prompt("f7", "Go on.", {}, build=True)
+    assert prompts.PLANNER_BUILD not in plain
+    assert built.count(prompts.PLANNER_BUILD) == 1
+    assert built.replace(prompts.PLANNER_BUILD, "", 1) == plain
+    for words in ("won't read your plan", "no `question` point", "recommendation", "F72", "ADR"):
+        assert words in prompts.PLANNER_BUILD
 
 
 @pytest.mark.parametrize("thread", ["f7", planner.GENERAL])

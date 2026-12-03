@@ -17,6 +17,7 @@ from runner import (
     loop,
     metrics,
     milestone,
+    notify,
     planner,
     planner_job,
     requests,
@@ -1062,6 +1063,85 @@ def test_a_refused_first_approval_leaves_the_list_and_the_card_as_they_were(repo
     assert (repo / ORDER).read_text() == "f8\n"
     assert "Fast lane" not in _doc(repo)
     assert git(repo, "status", "--porcelain") == ""
+
+
+def _open_planning(repo: Path) -> list[str]:
+    conn = metrics.open_db(_db(repo))
+    try:
+        rows = metrics.open_owner_items(conn, metrics.upsert_project(conn, repo.name))
+        return [str(r["text"]) for r in rows if r["kind"] == planner.PLANNING]
+    finally:
+        conn.close()
+
+
+def test_a_build_approval_approves_as_plain_and_says_so_on_the_thread(repo, monkeypatch):
+    """ADR 57 items 1 and 4, F321 D4: the runner's own approval, nothing on the desk."""
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    asked = _ask(repo, "approve_plan", "f7", "build")
+    _apply(repo)
+    result = "approved plan/f7: queued f7-01-a; F7 goes last on the board"
+    assert _request(repo, asked) == (NOW.isoformat(), result)
+    assert (repo / ".softfield" / "tasks" / "ready" / "f7-01-a.md").is_file()
+    assert "Fast lane" not in _doc(repo)
+    runners = [m["text"] for m in _thread(repo, "f7") if m["author"] == planner.RUNNER]
+    assert runners[-1] == "Approved on its own: you planted it to build"
+    assert sent == [(repo.name, "A plan you planted to build was approved", "/planning/f7")]
+    assert _open_planning(repo) == []
+
+
+def test_a_refused_build_approval_leaves_main_and_puts_why_on_the_desk(repo, monkeypatch):
+    """F321 D4: a ticket failing pre-flight holds the plan for the owner's Approve."""
+    monkeypatch.setattr(notify, "to_owner", lambda *a: pytest.fail("sent"))
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a", "Fix `conftest.py`.")})
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "approve_plan", "f7", "build")
+    _apply(repo)
+    refused = "not approved: f7-01-a: referenced path does not exist: conftest.py"
+    assert _request(repo, asked)[1] == refused
+    _main_unchanged(repo, head)
+    assert git(repo, "branch", "--list", "plan/f7").strip() == "plan/f7"
+    assert _open_planning(repo) == [
+        f"The lead planned F7; approving it on its own didn't go through: {refused}"
+    ]
+    assert [m for m in _thread(repo, "f7") if m["author"] == planner.RUNNER] == []
+
+
+def test_a_build_approval_with_no_plan_branch_puts_why_on_the_desk(repo):
+    _card(repo)
+    asked = _ask(repo, "approve_plan", "f7", "build")
+    _apply(repo)
+    assert _request(repo, asked)[1] == "there is no plan/f7 to approve"
+    assert _open_planning(repo) == [
+        "The lead planned F7; approving it on its own didn't go through:"
+        " there is no plan/f7 to approve"
+    ]
+
+
+def test_a_plant_to_build_queues_its_first_message_with_build(repo):
+    """F321 D1: the plant asks the lead, and its message carries build for the planner job."""
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text('[project]\narea = "factory"\n\n' + toml.read_text())
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "a factory")
+    planted = _ask(repo, "plant", None, json.dumps({"text": "Blue ducks", "build": True}))
+    _apply(repo)
+    assert _request(repo, planted)[1] == (
+        "planted .softfield/cards/f1-blue-ducks.md, queued for the lead"
+    )
+    conn = metrics.open_db(_db(repo))
+    try:
+        [message] = conn.execute(
+            "SELECT value FROM owner_requests WHERE kind = 'plan_message'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert json.loads(message["value"]) == {"text": "Blue ducks", "comments": {}, "build": True}
+    assert planner.builds(message["value"])
+    assert [m["text"] for m in _thread(repo, "f1")] == ["Blue ducks"]
 
 
 def test_a_refused_approval_leaves_the_list_as_it_was(repo):

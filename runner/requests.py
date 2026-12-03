@@ -27,6 +27,7 @@ from runner import (
     loop,
     metrics,
     milestone,
+    notify,
     order,
     owner,
     planner,
@@ -62,8 +63,11 @@ SET_ASIDE = "set_aside"  # subject: a blocked ticket's id, moved to later/ (F106
 PLAN_MESSAGE = planner.PLAN_MESSAGE  # subject: the thread; value: {text, comments} (f6 D1)
 SEND_BACK = "send_back"  # subject: <thread>/<proposal id>; value: {text, comments}
 ACCEPT_ADR = "accept_adr"  # subject: the card; value: the ADR's number
-APPROVE_PLAN = "approve_plan"  # subject: the thread; its plan and its merges (f6-12)
+APPROVE_PLAN = planner.APPROVE_PLAN  # subject: the thread; its plan and its merges (f6-12)
 FIRST = "first"  # an approval's value: the card also goes first, in the fast lane (F224)
+# an approval's value: the runner's own, for a plan planted to build (ADR 57)
+BUILD = planner.BUILD
+BUILT = "Approved on its own: you planted it to build"  # the thread's runner line (F321 D4)
 PLANT = "plant"  # value: {title, thoughts, area}; or subject: general/<seed id>, value: {area}
 DROP_SEED = "drop_seed"  # subject: the idea card's short key; no value (f6-17)
 ARCHIVE = "archive"  # subject: the thread; value: on or off (the owner, 2026-10-07)
@@ -860,7 +864,11 @@ def _approve_plan(
 
     With the value ``first`` (F224), a plan whose card has a ticket in ready after the approval
     also goes first in the queue's list and in the fast lane, in the same commit; with none, or
-    with merges alone, it is approved as plain. Any other value is refused before a change."""
+    with merges alone, it is approved as plain. With ``build``, the runner's own for a plan the
+    owner planted to build (ADR 57), as plain, told on the thread (``_built``). Any other value
+    is refused before a change."""
+    if value == BUILD:
+        return _built(repo, conn, project_id, state, now, subject)
     if value is not None and value != FIRST:
         return f"an approval is plain or {FIRST}, not {value!r}"
     thread = planner.thread_key(subject)
@@ -1043,6 +1051,42 @@ def _approve_plan(
     if going:
         parts.append(f"{name} goes first on the board, in the fast lane")
     return "; ".join(parts)
+
+
+def _built(
+    repo: Path,
+    conn: sqlite3.Connection,
+    project_id: int,
+    state: State,
+    now: datetime,
+    subject: object,
+) -> str:
+    """A plan the owner planted to build, approved by the runner as plain (ADR 57 items 1, 2
+    and 4, F321 D4). Approved: the thread's runner line says so and a notification goes, with
+    nothing on the desk. Refused, main unchanged: the desk item says why, and the plan waits
+    for Approve."""
+    thread = planner.thread_key(subject)
+    try:
+        result = _approve_plan(repo, conn, project_id, state, now, subject)
+    except planner.PlannerError as exc:
+        result = str(exc)
+    at = now.isoformat()
+    if not result.startswith("approved"):
+        said = f"The lead planned {planner.thread_name(thread)}; approving it on its own"
+        metrics.upsert_owner_item(
+            conn,
+            project_id,
+            planner.PLANNING,
+            thread,
+            text=f"{said} didn't go through: {result}",
+            created=at,
+        )
+        return result
+    found = metrics.planner_thread(conn, project_id, thread, at)
+    metrics.add_planner_message(conn, found["id"], planner.RUNNER, at, BUILT)
+    if (why := notify.to_owner(project_name(repo), *notify.built_message(thread))) is not None:
+        result += f"; {why}"
+    return result
 
 
 def _adr_number(value: object) -> int:
@@ -1334,7 +1378,10 @@ def _plant(
         return f"planted {rel}"
     # "Plant and ask the lead": the owner's words are also the card thread's first message, so
     # the lead answers them (the owner, 2026-10-07 and 2026-10-08). It waits at a limit.
-    said = json.dumps({"text": planner.plant_words(value, title, thoughts), "comments": {}})
+    words: dict[str, object] = {"text": planner.plant_words(value, title, thoughts), "comments": {}}
+    if planner.builds(value):  # "Plant and build": the reply's plan is approved on its own
+        words[planner.BUILD] = True
+    said = json.dumps(words)
     at = now.isoformat()
     request_id = metrics.add_request(conn, project_id, PLAN_MESSAGE, key, said, at)
     asked = metrics.find_request(conn, request_id)
@@ -2317,11 +2364,18 @@ def _settled(
 
 
 def _close_if_settled(
-    repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, thread: str, result: str
+    repo: Path,
+    conn: sqlite3.Connection,
+    project_id: int,
+    now: datetime,
+    thread: str,
+    result: str,
+    by: str = "by the owner",
 ) -> None:
     """F31 D1: once every proposal of the thread's latest set is settled (approved, or a merge
     whose card has left main), one lead line says so and the thread is archived as approved,
-    its item resolved. A thread with no proposals, or one still open, stays."""
+    its item resolved. A thread with no proposals, or one still open, stays. ``by``: who
+    approved, "on its own" for a plan planted to build (ADR 57 item 4)."""
     found = metrics.find_thread(conn, project_id, thread)
     if found is None or found["archived"] is not None:
         return
@@ -2340,7 +2394,7 @@ def _close_if_settled(
         said = "Settled" if result.startswith(planner.REJECTED) else "Approved"
         why, line = (
             planner.APPROVED,
-            f"{said} by the owner on {now.astimezone().date().isoformat()}: {result}",
+            f"{said} {by} on {now.astimezone().date().isoformat()}: {result}",
         )
     metrics.add_planner_message(conn, found["id"], "lead", at, line)
     metrics.set_thread_archived(conn, found["id"], at, why)
@@ -2516,7 +2570,8 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
             if metrics.finish_request(conn, row["id"], now.isoformat(), result):
                 lines.append(f"{_what(row)}: {result}")
                 if (thread := _settles(row, result)) is not None:
-                    _close_if_settled(repo, conn, project, now, thread, result)
+                    by = "on its own" if row["value"] == BUILD else "by the owner"
+                    _close_if_settled(repo, conn, project, now, thread, result, by)
         return lines
     finally:
         conn.close()

@@ -38,6 +38,9 @@ READY_DIR = ".softfield/tasks/ready/"
 # or later/, and the runner removes the blocked copy at the approval, as a job can't remove a file
 BLOCKED_DIR = ".softfield/tasks/blocked/"
 PLAN_MESSAGE = "plan_message"  # the request kind: subject the thread, value `message`'s JSON
+APPROVE_PLAN = "approve_plan"  # the request kind the Approve button sends: subject the thread
+# "Plant and build" (ADR 57): a plant's and its first message's key, and the approval's value
+BUILD = "build"
 PLANNING = "planning"  # the owner item a reply raises, about its thread (ADR 20 item 9)
 GENERAL = "general"
 # A card's first message with no words, and the one `softfield doctor` sends for a new project's
@@ -483,8 +486,19 @@ def plant_words(value: object, title: str, thoughts: str) -> str:
 
 def asks(value: object) -> bool:
     """Whether a ``plant`` request also sends the idea to the lead ("Plant and ask the lead");
-    a plain Plant files a seed the owner sends later from its thread (the owner, 2026-10-08)."""
-    return _plant_data(value).get("ask") is True
+    a plain Plant files a seed the owner sends later from its thread (the owner, 2026-10-08).
+    "Plant and build" asks too (ADR 57 item 1)."""
+    return _plant_data(value).get("ask") is True or builds(value)
+
+
+def builds(value: object) -> bool:
+    """Whether a ``plant``, or the ``plan_message`` it queued, is "Plant and build" (ADR 57,
+    F321 D1): its plan is approved on its own unless it needs the owner. False for a value the
+    runner can't read."""
+    try:
+        return _plant_data(value).get(BUILD) is True
+    except PlannerError:
+        return False
 
 
 def seed_words(proposal: Mapping[str, Any]) -> tuple[str, str]:
@@ -801,15 +815,18 @@ def prompt(
     stands: str = "",
     *,
     blocked: bool = False,
+    build: bool = False,
 ) -> str:
     """The planner job's prompt for one message: a card's drafts on its plan branch, none on
     the general thread (``prompts.PLANNER``); the other threads named, to spot a repeat;
     ``earlier`` the thread's ``history`` when the job has no session to resume, then the
     histories of the threads merged into it not yet read (F49 D4); ``stands`` where the work
     stands now (``where_it_stands``). ``blocked``: the message is the runner's look at a
-    ticket it blocked (ADR 29)."""
+    ticket it blocked (ADR 29). ``build``: the owner planted it to build, so the lead decides
+    alone (ADR 57 item 5)."""
     lines = "".join(f"- On your point {n}: {comment}\n" for n, comment in comments.items())
     said = _LOOK + _WEB + stands + earlier + (_BLOCKED if blocked else "")
+    said += prompts.PLANNER_BUILD if build else ""
     said += f"\nTheir comments on your last points:\n{lines}" if lines else ""
     others = [t for t in threads if t not in (thread, GENERAL)]
     others += [GENERAL] if GENERAL in threads and thread != GENERAL else []

@@ -622,6 +622,16 @@ no `title` on any other card.
     + _PLANNER_TAIL
 )
 
+# ADR 57 item 5: a "Plant and build" message, whose plan the runner approves on its own
+PLANNER_BUILD = """
+The owner planted this to build: they won't read your plan before it runs, and the runner \
+approves it on its own after your reply. Decide alone: ask no `question` point; settle every \
+open choice with your recommendation and say it as a point. Still draw the mock-ups (F72): \
+they are the picture the tickets build and the review compares. Anything the owner is asked \
+for (security, privacy, data loss, architecture) is an ADR draft, and the plan then waits for \
+them.
+"""
+
 # The general thread has no card, so no branch: an idea worth a card is proposed as a seed.
 PLANNER_GENERAL = (
     _PLANNER_HEAD
