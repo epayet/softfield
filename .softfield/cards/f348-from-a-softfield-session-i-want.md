@@ -1,4 +1,4 @@
-# Milestone F348: From a Softfield session, I want `look sql --app…
+# Milestone F348: look sql --app <project> reads another project's app database by name
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
