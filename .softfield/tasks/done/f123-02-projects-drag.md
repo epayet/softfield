@@ -2,6 +2,7 @@
 id: f123-02-projects-drag
 milestone: f123-projects-page-drag-to-reorder
 difficulty: 4
+difficulty_corrected: 6
 depends_on: [f123-01-shared-order-script, f123-01-projects-drag]
 files:
   - factory_dashboard/templates/projects.html

@@ -201,9 +201,9 @@ def test_now_names_the_job_running_in_any_project(projects_client):
     assert now.startswith(f"Now {PROJECT} ·")
 
 
-def test_an_order_not_taken_yet_shows_as_sent_and_cant_be_edited(projects_client, db_path):
+def test_an_order_not_taken_yet_shows_as_sent_on_every_row(projects_client, db_path):
     """When a project_order waits, rows show the sent order and each reads "on its way · at the
-    runner's next pick"; no input is disabled."""
+    runner's next pick"; the script reads the section's data-asked to keep them so (F123 D4)."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.find_project(conn, PROJECT)
@@ -215,9 +215,10 @@ def test_an_order_not_taken_yet_shows_as_sent_and_cant_be_edited(projects_client
     html = projects_client.get("/projects").text
     order = section(html, "projects-order")
     assert order.index(PROJECT) < order.index("softfield")  # as sent
-    assert "on its way · at the runner's next pick" in order
     rows = re.findall(r'<li class="proj"[^>]*data-key="([^"]*)"', html)
     assert set(rows) == {"coucou", "softfield", "other"}
+    assert order.count("on its way · at the runner's next pick") == len(rows)
+    assert '<section id="projects-order" class="panel" data-asked="true"' in html
 
 
 def test_no_order_waiting_shows_no_on_its_way(projects_client):
@@ -325,6 +326,20 @@ def test_the_menu_top_moves_a_project_to_number_one(page, projects_client, db_pa
         in page.locator('li.proj[data-key="softfield"]').inner_text()
     )
     assert _bar(page) == "1 project moved. Nothing is sent yet."
+
+
+def test_cancel_puts_every_project_back_and_sends_nothing(page, projects_client, db_path):
+    _projects_three(page, projects_client, db_path)
+    _menu(page, "coucou", "top")
+    _menu(page, "softfield", "bottom")
+    assert _bar(page) == "2 projects moved. Nothing is sent yet."
+    page.get_by_role("button", name="Cancel").click()
+    assert _bar(page) is None
+    keys = page.locator("#rows > li.proj").evaluate_all("rows => rows.map((r) => r.dataset.key)")
+    assert keys == ["travel-companion", "softfield", "coucou", "other"]
+    assert page.locator("#rows > li.proj .rankno").all_inner_texts() == ["#1", "#2", "#3", "#4"]
+    assert page.locator("#rows > li.proj.moved").count() == 0
+    assert _sent_orders(db_path) == []
 
 
 def _sent_orders(db_path) -> list[list[str]]:

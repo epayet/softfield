@@ -96,6 +96,16 @@ window.Order = (() => {
     });
   };
 
+  // A row's grip or ⋯: a plain button with its label
+  const button = (cls, text, label) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    b.textContent = text;
+    b.setAttribute("aria-label", label);
+    return b;
+  };
+
   // One request to the dashboard (POST /requests); true when it took it. ``more`` adds fields,
   // as an archive's subject.
   const send = async (kind, project, value, more = {}) => {
@@ -108,5 +118,5 @@ window.Order = (() => {
     }
   };
 
-  return { outOfPlace, move, menuMove, drag: dragBy, dragging: () => Boolean(drag), send };
+  return { outOfPlace, move, menuMove, drag: dragBy, dragging: () => Boolean(drag), button, send };
 })();

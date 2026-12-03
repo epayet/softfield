@@ -150,15 +150,8 @@
   // the bar
   const footOf = () => (bar.hidden ? 0 : bar.offsetHeight);
 
-  // Each card of a stage the owner orders gets its grip and its ⋯
-  const button = (cls, text, label) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = cls;
-    b.textContent = text;
-    b.setAttribute("aria-label", label);
-    return b;
-  };
+  // Each card of a stage the owner orders gets its grip and its ⋯ (order.js makes them)
+  const { button } = Order;
   const setUp = () => {
     const sent = JSON.parse(document.getElementById("board-line").textContent);
     stageOf = Object.fromEntries(sent);

@@ -54,14 +54,7 @@
     work();
   };
 
-  const button = (cls, text, label) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = cls;
-    b.textContent = text;
-    b.setAttribute("aria-label", label);
-    return b;
-  };
+  const { button } = Order;
   const equip = (r) => {
     const name = r.dataset.key;
     const grip = button("grip", "⠿", `Drag ${name}`);

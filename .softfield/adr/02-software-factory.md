@@ -1046,6 +1046,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the cause of a quarter of no-edit stops was in the streams all along: a step's prompt shrinking means the window was cut. A card that replays real step sizes from the streams gives its tests their numbers directly.
 - **Decisions affected:** F208 D3's 35-minute finish is gone; the weekly report should check whether no-edit stops fall under 10%.
 
+### F123 (2026-12-03): drag projects into order on the Projects page ([review](../reviews/f123-projects-page-drag-to-reorder.md))
+
+- **Q1:** one lead ticket on Opus (01 shared-order-script, the board's drag moved into `order.js`, $1.12, 4 minutes, the board's tests unchanged). Two developer tickets: 01 projects-drag (the rows) passed on Qwen's first attempt in 35 minutes; 02 (the drag, the bar, the send, browser tests) timed out twice on Qwen, 76 minutes each, and Sonnet's attempt 3 finished it in 7 ($0.87). No checkpoint. Review round 1: three should-fix and one nit; the review fixed three (a copied button maker, no test of Cancel, a stale test name), and one goes to Qwen (f123-03, the marks go once the runner takes the order). Score 8.
+- **Q3:** see the review's numbers.
+- **Q5:** see the review's numbers.
+- **Anything else:** the seventh Projects-page ticket with browser tests to fail on the local model this month; 02 was rated 4 and corrected to 6. Replacing an htmx form with a `fetch` loses what the htmx answer did (here, polling the request until done): such a ticket should name what the old answer showed. F124 and F262 needed the same "redraw when done" fix.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
