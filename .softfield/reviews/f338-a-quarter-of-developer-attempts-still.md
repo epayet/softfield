@@ -1,5 +1,7 @@
 # Review: F338, developer attempts read big files in parts and stop when they lose what they read
 
+- **Status:** done, signed off by the owner on 2026-12-03.
+
 **Status:** reviewed, round 1: no blocking or should-fix findings; ready for sign-off.
 
 ### 1. What changed

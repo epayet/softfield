@@ -1,6 +1,7 @@
 # Milestone F338: Developer attempts lose what they read when big files fill the window
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-03. Base: git tag `f338-a-quarter-of-developer-attempts-still-start`. Report: [`.softfield/reviews/f338-a-quarter-of-developer-attempts-still.md`](../reviews/f338-a-quarter-of-developer-attempts-still.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes
