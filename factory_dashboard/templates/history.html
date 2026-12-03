@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block crumbs %} › History{% endblock %}
+{% block content %}
+<div class="page history-page">
+<div class="h-head"><h1>History</h1><span class="src">newest first · what ran, in order, and why</span></div>
+
+<form class="h-span" method="get" action="/history">
+  <input type="hidden" name="project" value="{{ project }}">
+  <select name="since" aria-label="Which stretch" onchange="this.form.submit()">
+    {% for label, value, selected in spans %}
+    <option value="{{ value }}"{% if selected %} selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <noscript><button type="submit">Show</button></noscript>
+</form>
+
+{% if not chapters %}
+<p class="sub h-empty">No jobs ran since {{ since.strftime("%d %b %H:%M") }}.</p>
+{% endif %}
+
+{% for ch in chapters %}
+<details class="chapter" open>
+  <summary><div class="ch-head">
+    <span class="k">{% if ch.card %}{{ ch.card }} · {% endif %}<span class="proj">{{ ch.project }}</span></span>
+    <span class="t">{{ ch.title or ("" if ch.card else "Jobs on no card") }}</span>
+    <span class="span">{{ ch.first_start.strftime("%H:%M") }} → {{ ch.last_end.strftime("%H:%M") if ch.last_end else "running" }} · {{ ch.tickets }} ticket{{ "" if ch.tickets == 1 else "s" }} · {{ ch.jobs | length }} job{{ "" if ch.jobs | length == 1 else "s" }} · {{ ch.claude_usd | usd }} on Claude</span>
+  </div></summary>
+  <div class="ch-body">
+    {% for block in ch.blocks %}
+    <div class="ticket">
+      {% if block.ticket %}
+      <a class="t-name" href="/tickets/{{ block.ticket }}?project={{ block.jobs[0].project | urlencode }}">{{ block.ticket }}</a>
+      {% if block.goal %}<div class="t-goal">{{ block.goal }}</div>{% endif %}
+      {% else %}
+      <span class="t-name">{{ block.heading }}</span>
+      {% endif %}
+      {% for job in block.jobs %}
+      <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}">
+        <span class="at">{{ job.started.strftime("%H:%M") }}</span>
+        <a class="line" href="/jobs/{{ job.id }}?project={{ job.project | urlencode }}">
+          <span class="role">{{ job.role_words }}</span>
+          <span class="who {{ job.colour }}">{{ job.agent }}</span>
+          <span class="out {{ job.tone }}">{{ job.outcome }}</span>
+          {% if job.took is not none %}<span class="took">{{ job.took | ago }}</span>{% endif %}
+          {% if job.cost >= 0.005 %}<span class="cost">{{ job.cost | usd }}</span>{% endif %}
+          <span class="go" aria-hidden="true">›</span>
+        </a>
+        {% if job.queued %}<span class="route queued">queued: {{ job.queued }}</span>{% endif %}
+        {% if job.why %}<span class="route">why {{ job.agent }}: {{ job.why }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</details>
+{% endfor %}
+</div>
+{% endblock %}

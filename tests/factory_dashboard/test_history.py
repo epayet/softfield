@@ -1,0 +1,207 @@
+"""The History page (F298 D1, D2, f298-02): the chosen stretch card by card, newest first."""
+
+import re
+import sqlite3
+from datetime import UTC, datetime
+from html import unescape
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from factory_dashboard.app import create_app, get_now
+from runner import metrics
+from tests.factory_dashboard.conftest import OTHER, PROJECT, open_page
+
+NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
+TODAY = "2026-10-02T00:00:00+00:00"
+QWEN, OPUS, HAIKU = "local-qwen3.6-35b-a3b", "claude-opus", "claude-haiku"
+
+
+class Factory:
+    """A database written job by job, as the runner writes it."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    def project(self, name: str) -> tuple[int, int]:
+        project = metrics.upsert_project(self.conn, name)
+        return project, metrics.upsert_run(self.conn, project, f"run-{name}")
+
+    def job(
+        self,
+        where: tuple[int, int],
+        card: int | None,
+        ticket: int | None,
+        role: str,
+        agent: str,
+        start: str,
+        end: str | None,
+        outcome: str = "passed",
+        *,
+        attempt: int = 1,
+        cost: float | None = None,
+        why: str | None = None,
+    ) -> int:
+        job = metrics.start_job(
+            self.conn,
+            where[1],
+            ticket_id=ticket,
+            milestone_id=card,
+            role=role,
+            agent=agent,
+            attempt=attempt,
+            started=f"2026-10-02T{start}:00+00:00",
+            routing_reason=why,
+        )
+        if end is not None:
+            metrics.finish_job(
+                self.conn, job, ended=f"2026-10-02T{end}:00+00:00", outcome=outcome, cost_usd=cost
+            )
+        return job
+
+
+def write_night(conn: sqlite3.Connection) -> dict[str, int]:
+    """F123 runs, then F9 of the other project, then F123 again."""
+    f = Factory(conn)
+    here, there = f.project(PROJECT), f.project(OTHER)
+    f123 = metrics.upsert_milestone(conn, here[0], "f123-order", title="Order projects")
+    f9 = metrics.upsert_milestone(conn, there[0], "f9-trips", title="Trips by hand")
+
+    drag = metrics.upsert_ticket(
+        conn,
+        here[0],
+        "f123-02-drag",
+        milestone_id=f123,
+        title="Drag the projects.",
+        state="done",
+        merged_by=OPUS,
+    )
+    taken = metrics.upsert_ticket(
+        conn, here[0], "f123-03-taken", milestone_id=f123, title="The order is taken."
+    )
+    trip = metrics.upsert_ticket(conn, there[0], "f9-01-trip", milestone_id=f9, title="Add a trip.")
+    ids = {
+        "slow": f.job(
+            here, f123, drag, "developer", QWEN, "03:00", "04:16", "timeout",
+            why="the floor: no cloud agent listed",
+        ),
+        "probe": f.job(here, None, None, "probe", HAIKU, "04:20", "04:20", cost=0.01),
+        "last": f.job(
+            here, f123, drag, "last-attempt", OPUS, "04:21", "04:28", attempt=3, cost=0.87
+        ),
+        "review": f.job(here, f123, None, "review", OPUS, "04:29", "04:43", cost=2.0),
+        "next": f.job(here, f123, taken, "developer", QWEN, "04:45", "05:00", "failed"),
+        "trip": f.job(there, f9, trip, "lead-ticket", OPUS, "05:10", "05:15", cost=1.0),
+        "back": f.job(here, f123, taken, "developer", QWEN, "05:20", None, attempt=2),
+    }  # fmt: skip
+    queued = metrics.queue_job(conn, here[0], "review", "f123", "its tickets are done", TODAY)
+    conn.execute("UPDATE work_queue SET started_job = ? WHERE id = ?", (ids["review"], queued))
+    conn.commit()
+    return ids
+
+
+@pytest.fixture
+def night(tmp_path: Path) -> tuple[TestClient, dict[str, int]]:
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        ids = write_night(conn)
+    finally:
+        conn.close()
+    app = create_app(path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765"), ids
+
+
+def get(client: TestClient, since: str = TODAY) -> str:
+    response = client.get("/history", params={"since": since})
+    assert response.status_code == 200
+    return str(response.text)
+
+
+def text(html: str) -> str:
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+def chapters(html: str) -> list[str]:
+    return re.findall(r'<details class="chapter".*?</details>', html, re.S)
+
+
+def line(html: str, job: int) -> str:
+    found = re.search(rf'<div class="job[^"]*" id="job-{job}">.*?</div>', html, re.S)
+    assert found
+    return str(found[0])
+
+
+def test_chapters_newest_first_a_new_one_when_the_card_changes(night):
+    client, _ = night
+    heads = [text(c.split("</summary>")[0]) for c in chapters(get(client))]
+    assert heads == [
+        f"F123 · {PROJECT} Order projects 05:20 → running · 1 ticket · 1 job · $0.00 on Claude",
+        f"F9 · {OTHER} Trips by hand 05:10 → 05:15 · 1 ticket · 1 job · $1.00 on Claude",
+        f"F123 · {PROJECT} Order projects 03:00 → 05:00 · 2 tickets · 5 jobs · $2.88 on Claude",
+    ]
+
+
+def test_jobs_run_oldest_first_under_their_ticket_the_cards_own_between(night):
+    client, ids = night
+    oldest = chapters(get(client))[-1]
+    order = [int(n) for n in re.findall(r'id="job-(\d+)"', oldest)]
+    assert order == [ids[k] for k in ("slow", "probe", "last", "review", "next")]
+    names = [text(n) for n in re.findall(r'class="t-name"[^>]*>(.*?)<', oldest)]
+    assert names == ["f123-02-drag", "F123's review", "f123-03-taken"]
+    assert "Drag the projects." in oldest
+
+
+def test_a_job_line_says_who_why_and_what_came_of_it(night):
+    client, ids = night
+    html = get(client)
+    slow = line(html, ids["slow"])
+    assert text(slow) == (
+        "03:00 attempt 1 qwen3.6-35b-a3b ran out of time 76 min ›"
+        " why qwen3.6-35b-a3b: the floor: no cloud agent listed"
+    )
+    assert 'class="who qwen"' in slow
+    assert f'href="/jobs/{ids["slow"]}?project={PROJECT}"' in slow
+    last = line(html, ids["last"])
+    assert text(last) == "04:21 last attempt Opus merged 7 min $0.87 ›"
+    review = text(line(html, ids["review"]))
+    assert review == "04:29 review Opus passed 14 min $2.00 › queued: its tickets are done"
+    assert "lead ticket Opus passed" in text(line(html, ids["trip"]))
+    assert "attempt 2 qwen3.6-35b-a3b running" in text(line(html, ids["back"]))
+    assert 'class="job small"' in line(html, ids["probe"])
+
+
+def test_the_stretch_leaves_out_what_ran_before_it(night):
+    client, ids = night
+    html = get(client, "2026-10-02T05:05:00+00:00")
+    assert f'id="job-{ids["trip"]}"' in html
+    assert f'id="job-{ids["next"]}"' not in html
+
+
+def test_a_stretch_with_no_jobs_says_so(night):
+    client, _ = night
+    html = get(client, "2026-10-02T11:00:00+00:00")
+    assert not chapters(html)
+    assert "No jobs ran since 02 Oct 11:00." in text(html)
+
+
+def test_without_a_choice_the_stretch_is_since_the_last_look(night):
+    client, ids = night
+    client.cookies.set("line_seen", "2026-10-02T05:05:00+00:00")
+    html = client.get("/history").text
+    assert "since you last looked (05:05)" in html
+    assert f'id="job-{ids["trip"]}"' in html
+    assert f'id="job-{ids["next"]}"' not in html
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_page_fits_a_phone_and_a_wide_screen(page, night, width):
+    client, _ = night
+    page.set_viewport_size({"width": width, "height": 900})
+    open_page(page, client, f"/history?since={TODAY.replace('+', '%2B')}")
+    assert page.locator(".history-page .chapter").count() == 3
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    box = page.locator(".history-page").bounding_box()
+    assert box and box["width"] <= 860
