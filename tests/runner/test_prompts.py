@@ -25,6 +25,131 @@ def test_the_finish_line_is_one_check_all_command(tmp_path: Path):
     assert "pipes (`|`), redirections\nand unknown flags are refused" in prompt
 
 
+def _file(repo: Path, name: str, length: int, at: dict[int, str] | None = None) -> None:
+    """A file of ``length`` lines, with ``at``'s lines by number."""
+    lines = [(at or {}).get(n, f"# {n}") for n in range(1, length + 1)]
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _ticket(repo: Path, files: list[str], tests: list[str], context: str):
+    path = write_task(repo / ".softfield/tasks/ready", "m1-01-thing")
+    task = parse_task(path, 1000)
+    return replace(
+        task, files=tuple(files), tests=tuple(tests), sections=task.sections | {"Context": context}
+    )
+
+
+def _todays(task, extra: str = "") -> str:
+    """The prompt without a map, as before F338."""
+    text = task.path.read_text(encoding="utf-8")
+    return (
+        "Implement the task below in this repository. Start from the files under `files:`;\n"
+        "change other files only if the goal needs it. Write or update tests for what"
+        ' "Done when"\n'
+        "asks, in the test files under `tests:`. Never edit protected paths\n"
+        "(.softfield/protected-paths.txt) and never run git. If you're stuck, write BLOCKED.md"
+        " as\n"
+        "your rules describe, then stop. Run commands exactly as written: pipes (`|`),"
+        " redirections\n"
+        "and unknown flags are refused, and a refused command returns nothing.\n"
+        f"\n{text}\n\n"
+        "Finish by running `softfield check-all --fix --task m1-01-thing` and fixing what it"
+        " reports.\n"
+        f"{extra}"
+    )
+
+
+READ_IN_PARTS = (
+    "These files are long: Grep for what you need and Read it with offset and limit, 200 lines"
+    " at a time; reading them whole fills your room and what you read first is lost."
+)
+
+
+def test_the_prompt_maps_the_long_files_and_the_names_context_backticks(tmp_path: Path):
+    """F338 D3: each long file of `files:` and `tests:`, its length, and where the names are."""
+    _file(
+        tmp_path,
+        "app/milestones.py",
+        1200,
+        {412: "def review_ideas(conn):", 500: "    async def idea_vals(self) -> list[str]:"},
+    )
+    _file(tmp_path, "tests/test_thread.py", 2336, {7: "class FakeThread:", 90: "def test_it():"})
+    task = _ticket(
+        tmp_path,
+        ["app/milestones.py"],
+        ["tests/test_thread.py"],
+        "- Change `review_ideas` and `idea_vals()`; see `FakeThread` and `test_it` in"
+        " `app/milestones.py`.",
+    )
+    prompt = local_prompt(task, "RETRY WORDS\n")
+    mapped = (
+        "- app/milestones.py (1,200 lines): `review_ideas` line 412, `idea_vals` line 500\n"
+        "- tests/test_thread.py (2,336 lines): `FakeThread` line 7, `test_it` line 90\n"
+        f"{READ_IN_PARTS}\n"
+    )
+    finish = "Finish by running `softfield check-all --fix --task m1-01-thing`"
+    assert mapped in prompt
+    assert prompt.count(READ_IN_PARTS) == 1
+    assert prompt.index(task.path.read_text(encoding="utf-8")) < prompt.index(mapped)
+    assert prompt.index(mapped) < prompt.index(finish)
+    # the finish line stays the last instruction before the retry's words
+    assert prompt.endswith(f"{finish} and fixing what it reports.\nRETRY WORDS\n")
+    # nothing else changed: without the map it is today's prompt
+    start = prompt.index(mapped)
+    end = prompt.index(finish)
+    assert prompt[:start] + prompt[end:] == _todays(task, "RETRY WORDS\n")
+
+
+def test_a_long_file_with_no_name_found_is_listed_with_its_length_alone(tmp_path: Path):
+    """A name that is only called, only part of a longer one, or absent adds nothing."""
+    _file(
+        tmp_path,
+        "app/big.py",
+        401,
+        {3: "x = missing()", 4: "def missing_too():", 5: "# def gone(): a comment"},
+    )
+    task = _ticket(tmp_path, ["app/big.py"], ["app/big.py"], "`missing` and `gone`")
+    prompt = local_prompt(task)
+    assert f"- app/big.py (401 lines)\n{READ_IN_PARTS}\n" in prompt
+    assert prompt.count("app/big.py (401 lines)") == 1  # in `files:` and `tests:`: once
+
+
+def test_without_a_long_file_the_prompt_is_todays_word_for_word(tmp_path: Path):
+    """A short file (400 lines is not over 400), one that doesn't exist yet, and a folder."""
+    _file(tmp_path, "app/short.py", 400, {2: "def thing():"})
+    (tmp_path / "tests").mkdir()
+    task = _ticket(tmp_path, ["app/short.py", "app/new.py", "tests"], ["tests/test_new.py"], "x")
+    assert local_prompt(task) == _todays(task)
+    assert local_prompt(task, "MORE\n") == _todays(task, "MORE\n")
+
+
+def test_the_map_reads_no_file_outside_the_repo(tmp_path: Path):
+    """A ticket's path may not name, by `..`, an absolute path or a link, a file elsewhere."""
+    repo = tmp_path / "repo"
+    _file(tmp_path, "outside.py", 900, {5: "def secret():"})
+    repo.mkdir()
+    (repo / "link.py").symlink_to(tmp_path / "outside.py")
+    paths = ["../outside.py", str(tmp_path / "outside.py"), "link.py"]
+    task = _ticket(repo, paths, paths, "`secret`")
+    assert local_prompt(task) == _todays(task)
+
+
+def test_a_ticket_outside_a_tasks_folder_gets_no_map(tmp_path: Path):
+    task = parse_task(write_task(tmp_path, "m1-01-thing"), 1000)
+    assert local_prompt(replace(task, files=(str(Path(__file__)),))) == _todays(task)
+
+
+def test_developers_are_told_to_read_any_long_file_in_parts():
+    """F338 D3: the same for files the ticket doesn't name, within the 15 notes."""
+    text = (ROOT / "runner/instructions/developer.md").read_text(encoding="utf-8")
+    notes = re.findall(r"^\d+\. .*$", text, re.MULTILINE)
+    assert len(notes) <= 15
+    [note] = [n for n in notes if "f327-01" in n]
+    for said in ("over 400 lines", "ticket's or not", "Grep", "offset", "limit", "200 lines"):
+        assert said in note, said
+
+
 def test_the_lead_may_reset_the_branch_and_an_escalation_may_finish_first():
     """ADR 15 items 7 and 8: the next attempt builds on the branch unless the lead says reset."""
     assert "reset: true" in prompts.DIRECTION

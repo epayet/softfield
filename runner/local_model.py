@@ -26,7 +26,7 @@ from runner.config import HOME
 # Shared with Claude's adapter since f1-51; loop and the tests still find them here.
 from runner.procs import LIVE_EVERY as LIVE_EVERY
 from runner.procs import run_streaming as run_streaming
-from runner.prompts import developer_instructions
+from runner.prompts import LONG_FILE, developer_instructions
 
 LOCAL_PROVIDER = "lmstudio"
 # f4-05: OpenCode killed a shell call at 120 s, check-all included; 20 min is [timeouts] gate
@@ -150,9 +150,6 @@ def stream_facts(lines: Iterable[str]) -> StreamFacts:
             if (part.get("state") or {}).get("status") == "error":
                 refused += 1
     return StreamFacts(session_id=session, edit_streak=longest, refused=refused, edits=edits)
-
-
-LONG_FILE = 400  # lines: a longer file read whole is named to the retry (F338 D2)
 
 
 def _file_length(path: Path, repo: Path, said: int) -> int:

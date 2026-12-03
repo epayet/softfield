@@ -1,5 +1,6 @@
 """Prompts for the local model and headless Claude. Kept in one place so they're reviewable."""
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
@@ -106,8 +107,18 @@ and unknown flags are refused, and a refused command returns nothing.
 
 {task}
 
-Finish by running `softfield check-all --fix --task {id}` and fixing what it reports.
+{map}Finish by running `softfield check-all --fix --task {id}` and fixing what it reports.
 {extra}"""
+
+# F338 D3: a developer that reads long files whole fills its window and loses them (f327-01).
+LONG_FILE = 400  # lines: a longer file is mapped here, and named to a retry that read it whole
+FILE_MAP = """\
+{files}
+These files are long: Grep for what you need and Read it with offset and limit, 200 lines at a \
+time; reading them whole fills your room and what you read first is lost.
+
+"""
+_BACKTICKED = re.compile(r"`([A-Za-z_]\w*)(?:\(\))?`")
 
 # On a retry the gate output goes last: the local model follows the end of a long prompt best
 # (ADR 01, item 3). The hint says what to do about it (ADR 07 item 6).
@@ -801,9 +812,38 @@ prompts, gates). Edit only that section.
 """
 
 
+def file_map(task: Task) -> str:
+    """The long files of ``task``'s `files:` and `tests:` (F338 D3): each one's length and the
+    line where each name its Context backticks is defined. Empty when none is long, and for a
+    ticket outside a repo's .softfield/tasks/; nothing outside that repo is read."""
+    if task.path.parent.parent.name != "tasks":
+        return ""
+    repo = task.path.parents[3].resolve()
+    names = dict.fromkeys(_BACKTICKED.findall(task.sections.get("Context", "")))
+    found: list[str] = []
+    for name in dict.fromkeys((*task.files, *task.tests)):
+        path = (repo / name).resolve()
+        if not (path.is_relative_to(repo) and path.is_file()):
+            continue
+        with path.open(encoding="utf-8", errors="replace") as file:
+            lines = file.readlines()
+        if len(lines) <= LONG_FILE:
+            continue
+        places = []
+        for wanted in names:
+            defined = re.compile(rf"\s*(?:async\s+def|def|class)\s+{wanted}\b")
+            at = next((n for n, line in enumerate(lines, 1) if defined.match(line)), None)
+            if at:
+                places.append(f"`{wanted}` line {at}")
+        where = f": {', '.join(places)}" if places else ""
+        found.append(f"- {name} ({len(lines):,} lines){where}")
+    return FILE_MAP.format(files="\n".join(found)) if found else ""
+
+
 def local_prompt(task: Task, extra: str = "") -> str:
     return LOCAL.format(
         id=task.id,
         extra=extra,
         task=task.path.read_text(encoding="utf-8"),
+        map=file_map(task),
     )
