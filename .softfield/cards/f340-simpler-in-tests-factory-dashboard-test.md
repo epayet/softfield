@@ -1,4 +1,4 @@
-# Milestone F340: Simpler: in tests/factory_dashboard/test_app.py the three…
+# Milestone F340: Pause and resume tests share one route helper
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-02.
