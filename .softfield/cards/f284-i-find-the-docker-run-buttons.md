@@ -34,6 +34,14 @@ Read in the code on 2026-11-23 (`factory_dashboard/stacks_routes.py`, `runner/st
 - f284-02 (developer): the busy row and its own refresh (D6).
 - f284-03 (developer): logs in the plate, and the logs page's build lines (D7, D8).
 
+## As built
+f284-01, for f284-02 and f284-03:
+- **State:** `StackState.busy` is true only for a live record. Busy: `since` is the record's ISO time, `commit` is main's short commit when the command began ("" if git couldn't say), `detail` is the build log's last line for a start or an update and "" for a stop, `url_port` is set for an update only. `AppRow.commit` already carries `app.commit`, so today's row shows "main a1b2c3d" while busy.
+- **Words:** `stacks.STOPPING`, `stacks.UPDATING`; `UPDATING` is in `UP` (`STARTING` was already), so until f284-02 a busy starting or updating row still shows Stop; a press on it changes nothing.
+- **Paths:** `Stack.doing_file`, `Stack.build_log`; `stacks.build_lines(stack, lines=40)` reads at most the log's last 64 KiB.
+- **The process:** `python -P -m runner.stacks start|stop <repo>` (`stacks.main`), launched by `stacks.begin(stack, "start" | "stop")` through `stacks._launch`, which tests replace. It waits 2 s for the lock (`PRESS_WAIT`), then ends silently. `begin` returns once the record carries the child's pid or the child has ended (at most `LAUNCH_WAIT`, 5 s). A start's own output goes to the build log, a stop's to the dashboard's.
+- **A failed start isn't in the row's answer any more** (`row.error` is only for a launch that failed). It is in the build log and, once there is a checkout, in the result file (`ok: false`, the checkout's commit, the tail): `state` reads that as "update failed" if any container is up, else the row says what `ps` says. Showing a stopped app's failed start is D7's, from the result file.
+
 ## Before and after
 - `/projects`
 - `/projects/duck-ascii-test/logs`

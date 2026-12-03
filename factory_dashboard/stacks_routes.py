@@ -43,10 +43,13 @@ STATE_WORDS = {
     stacks.CRASHED: "Crashed",
     stacks.UPDATE_FAILED: "Update failed",
     stacks.NO_DOCKER: "Docker isn't available",
+    stacks.STOPPING: "Stopping",
+    stacks.UPDATING: "Updating",
 }
 # The states whose app is up: they offer Stop; the others, a crashed app too, offer Run
-# (`up -d` brings a crashed app back; a failed update left the old containers running)
-UP = (stacks.RUNNING, stacks.STARTING, stacks.UPDATE_FAILED)
+# (`up -d` brings a crashed app back; a failed update left the old containers running, as an
+# update under way still does)
+UP = (stacks.RUNNING, stacks.STARTING, stacks.UPDATE_FAILED, stacks.UPDATING)
 # The states that offer a card to fix them (D7)
 BROKEN = (stacks.CRASHED, stacks.UPDATE_FAILED)
 
@@ -235,26 +238,28 @@ def _guarded_stack(request: Request, conn: sqlite3.Connection, name: str) -> sta
     return stack
 
 
+def _press(request: Request, conn: Db, name: str, doing: str) -> HTMLResponse:
+    """Begin ``doing`` on the project's app and answer its row at once, already busy (F284 D1);
+    a press on a busy app launches nothing (D5)."""
+    stack = _guarded_stack(request, conn, name)
+    if not stacks.state(stack).busy:
+        try:
+            stacks.begin(stack, doing)
+        except stacks.StackError as exc:
+            return app_row(request, conn, name, stack, str(exc))
+    return app_row(request, conn, name, stack)
+
+
 @router.post("/projects/{name}/run", response_class=HTMLResponse)
 def run_app(name: str, request: Request, conn: Db) -> HTMLResponse:
-    """``docker compose up -d`` on the project's checkout of main, then its row re-drawn."""
-    stack = _guarded_stack(request, conn, name)
-    try:
-        stacks.start(stack)
-    except stacks.StackError as exc:
-        return app_row(request, conn, name, stack, str(exc))
-    return app_row(request, conn, name, stack)
+    """Begin ``docker compose up -d`` on the project's checkout of main; its row re-drawn."""
+    return _press(request, conn, name, "start")
 
 
 @router.post("/projects/{name}/stop", response_class=HTMLResponse)
 def stop_app(name: str, request: Request, conn: Db) -> HTMLResponse:
-    """``docker compose stop``, then the project's row re-drawn."""
-    stack = _guarded_stack(request, conn, name)
-    try:
-        stacks.stop(stack)
-    except stacks.StackError as exc:
-        return app_row(request, conn, name, stack, str(exc))
-    return app_row(request, conn, name, stack)
+    """Begin ``docker compose stop``; the project's row re-drawn."""
+    return _press(request, conn, name, "stop")
 
 
 @router.get("/projects/{name}/logs")

@@ -2214,6 +2214,8 @@ def _forget_project(conn: sqlite3.Connection, project_id: int) -> str:
         stacks.RUNNING,
         stacks.STARTING,
         stacks.UPDATE_FAILED,
+        stacks.STOPPING,
+        stacks.UPDATING,
     ):
         return "its app is running: stop it first"
     metrics.set_project_paused(conn, name, metrics.FORGOTTEN)

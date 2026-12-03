@@ -3,7 +3,9 @@ first write that isn't a request row. It runs a fixed Compose command on a proje
 registry, behind the same guard as ``/requests``. No test runs Docker: ``_docker`` is replaced."""
 
 import json
+import os
 import re
+import threading
 from pathlib import Path
 
 import pytest
@@ -29,7 +31,7 @@ class Docker:
         self.logs = ""
         self.config_services = ""
 
-    def __call__(self, args, cwd, env) -> Result:
+    def __call__(self, args, cwd, env, log=None) -> Result:
         self.calls.append(list(args))
         if "ps" in args:
             return Result(0, self.ps, "")
@@ -40,6 +42,36 @@ class Docker:
     def commands(self) -> list[str]:
         """The Compose verb of each call: ``up``, ``stop``, ``ps``."""
         return [c[3] for c in self.calls if c[:1] == ["compose"]]
+
+
+class Child:
+    """What ``_launch`` gives back, for a command no process of its own runs."""
+
+    def __init__(self, thread: threading.Thread | None = None) -> None:
+        self.pid = os.getpid()  # the command's record carries this process's pid
+        self.thread = thread
+
+    def poll(self) -> int | None:
+        return None if self.thread and self.thread.is_alive() else 0
+
+
+def _entry(args: list[str]) -> list[str]:
+    """The module entry's own arguments, out of the launched command line."""
+    return args[args.index("runner.stacks") + 1 :]
+
+
+@pytest.fixture(autouse=True)
+def launched(monkeypatch) -> list[list[str]]:
+    """``_launch`` replaced: no child process. The entry runs here, to its end."""
+    calls: list[list[str]] = []
+
+    def inline(args, out) -> Child:
+        calls.append(_entry(args))
+        stacks.main(_entry(args))
+        return Child()
+
+    monkeypatch.setattr(stacks, "_launch", inline)
+    return calls
 
 
 @pytest.fixture
@@ -172,18 +204,87 @@ def test_a_crashed_apps_row_offers_run_not_stop(client, docker, app_repo):
     assert f'hx-post="/projects/{APP}/stop"' not in response.text
 
 
-def test_a_failed_start_answers_the_row_with_why(client, docker, app_repo, monkeypatch):
-    def failing(args, cwd, env) -> Result:
+def test_a_failed_start_keeps_why_in_the_build_log(client, docker, app_repo, monkeypatch):
+    """The start outlives the request, so why it failed is written down, not answered."""
+
+    def failing(args, cwd, env, log=None) -> Result:
         docker.calls.append(list(args))
         if "up" in args:
-            return Result(1, "", "port is already allocated")
+            log.write_text("port is already allocated\n", encoding="utf-8")
+            return Result(1, "port is already allocated", "")
         return Result(0, "", "")
 
     monkeypatch.setattr(stacks, "_docker", failing)
     response = client.post(f"/projects/{APP}/run", headers=HTMX)
     assert response.status_code == 200
-    assert "port is already allocated" in response.text
     assert "Stopped" in response.text
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    assert "port is already allocated" in stacks.build_lines(stack)
+
+
+def test_a_command_that_cannot_be_launched_answers_the_row_with_why(
+    client, docker, app_repo, monkeypatch
+):
+    def broken(args, out):
+        raise OSError("no more processes")
+
+    monkeypatch.setattr(stacks, "_launch", broken)
+    response = client.post(f"/projects/{APP}/run", headers=HTMX)
+    assert response.status_code == 200
+    assert "no more processes" in response.text
+
+
+def test_run_answers_before_the_up_ends_and_a_second_press_launches_nothing(
+    client, docker, app_repo, monkeypatch
+):
+    release = threading.Event()
+    threads: list[threading.Thread] = []
+
+    def slow(args, cwd, env, log=None) -> Result:
+        if "up" in args:
+            release.wait(30)
+        answer: Result = docker(args, cwd, env, log)
+        return answer
+
+    def in_a_thread(args, out) -> Child:
+        threads.append(threading.Thread(target=stacks.main, args=(_entry(args),)))
+        threads[-1].start()
+        return Child(threads[-1])
+
+    monkeypatch.setattr(stacks, "_docker", slow)
+    monkeypatch.setattr(stacks, "_launch", in_a_thread)
+    try:
+        first = client.post(f"/projects/{APP}/run", headers=HTMX)
+        assert threads[0].is_alive() and "up" not in docker.commands()  # the up hasn't ended
+        assert first.status_code == 200
+        assert "Starting" in first.text
+        for action in ("run", "stop"):
+            again = client.post(f"/projects/{APP}/{action}", headers=HTMX)
+            assert again.status_code == 200
+            assert "Starting" in again.text
+        assert len(threads) == 1
+        assert "Starting" in client.get("/projects").text  # a refresh keeps it
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(30)
+    assert docker.commands().count("up") == 1
+    assert "stop" not in docker.commands()
+
+
+@pytest.mark.parametrize(("doing", "word"), [("stop", "Stopping"), ("update", "Updating")])
+def test_a_busy_row_says_what_the_app_is_doing(client, docker, app_repo, launched, doing, word):
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": doing, "since": NOW.isoformat(), "pid": os.getpid(), "commit": "a1b2c3d"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    response = client.post(f"/projects/{APP}/run", headers=HTMX)
+    assert word in response.text
+    assert launched == []
+    # the old app still runs while it updates; a stopping one is on its way down
+    assert (f'hx-post="/projects/{APP}/stop"' in response.text) == (doing == "update")
 
 
 def _with_services(services: list[str]) -> str:

@@ -1,9 +1,14 @@
 """A project's app on Docker Compose (ADR 46, F239 D1 to D4): ``[run]``, and `runner/stacks.py`
 on recorded ``docker compose`` output. No test runs Docker: ``_docker`` is replaced."""
 
+import contextlib
 import json
+import os
 import shutil
 import subprocess
+import sys
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -53,12 +58,20 @@ class Docker:
         self.calls: list[tuple[list[str], Path, dict[str, str]]] = []
         self.answers = answers or {}
 
-    def __call__(self, args, cwd, env) -> Result:
+    def __call__(self, args, cwd, env, log=None) -> Result:
         self.calls.append((list(args), Path(cwd), dict(env)))
         for word, answer in self.answers.items():
             if word in args:
-                return answer
+                return _streamed(answer, log)
         return Result(0, "", "")
+
+
+def _streamed(answer: Result, log: Path | None) -> Result:
+    """What the real ``_docker`` does with a log: both streams end up in it."""
+    if log is not None:
+        with log.open("a", encoding="utf-8") as out:
+            out.write(f"{answer.out}\n{answer.err}\n".lstrip("\n"))
+    return answer
 
 
 @pytest.fixture
@@ -502,3 +515,294 @@ def test_the_runners_follow_never_raises(app, share, monkeypatch):
 
     monkeypatch.setattr(stacks, "stack_for", broken)
     loop._follow_main(app)
+
+
+# --- what the app is doing (F284 D1 to D5) ------------------------------------------------
+
+DEAD_PID = 999_999_999
+
+
+def _doing_record(stack: Stack, doing: str, pid: int | None = None, commit: str = "") -> None:
+    stack.doing_file.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "doing": doing,
+        "since": "2026-11-23T10:00:00+01:00",
+        "pid": os.getpid() if pid is None else pid,
+        "commit": commit,
+    }
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+
+
+class Watching(Docker):
+    """Also keeps the record as it is while ``up`` or ``stop`` runs."""
+
+    def __init__(self, stack: Stack, answers: dict[str, Result] | None = None) -> None:
+        super().__init__(answers)
+        self.stack = stack
+        self.seen: list[dict[str, Any]] = []
+
+    def __call__(self, args, cwd, env, log=None) -> Result:
+        if "up" in args or "stop" in args:
+            self.seen.append(json.loads(self.stack.doing_file.read_text(encoding="utf-8")))
+        return super().__call__(args, cwd, env, log)
+
+
+def test_the_records_paths_sit_beside_the_lock(stack, share):
+    assert stack.doing_file == share / "run" / "coaster-ranker.doing.json"
+    assert stack.build_log == share / "run" / "coaster-ranker.build.log"
+
+
+@pytest.mark.parametrize(
+    ("doing", "word"), [("start", "starting"), ("stop", "stopping"), ("update", "updating")]
+)
+def test_a_live_record_wins_over_ps_and_is_busy(stack, docker, doing, word):
+    docker.answers = {"ps": _ps(_container(state="exited", code=1))}
+    _doing_record(stack, doing, commit="a1b2c3d")
+    found = stacks.state(stack)
+    assert (found.word, found.busy) == (word, True)
+    assert found.since == "2026-11-23T10:00:00+01:00"
+    assert found.commit == "a1b2c3d"
+
+
+def test_a_busy_start_says_the_builds_last_line(stack, docker):
+    _doing_record(stack, "start")
+    stack.build_log.write_text("#1 one\n#2 two\n\n", encoding="utf-8")
+    assert stacks.state(stack).detail == "#2 two"
+    _doing_record(stack, "stop")
+    assert stacks.state(stack).detail == ""  # a stop builds nothing
+
+
+def test_an_updating_app_keeps_its_port(stack, docker):
+    docker.answers = {"ps": _ps(_container(port=8142))}
+    _doing_record(stack, "update")
+    assert stacks.state(stack).url_port == 8142
+
+
+@pytest.mark.parametrize("pid", [DEAD_PID, 0, -1])
+def test_a_dead_commands_record_counts_as_absent(stack, docker, pid):
+    docker.answers = {"ps": _ps(_container())}
+    _doing_record(stack, "start", pid=pid)
+    found = stacks.state(stack)
+    assert (found.word, found.busy) == ("running", False)
+
+
+@pytest.mark.parametrize("text", ["", "{", "[]", '{"doing": "dance", "pid": 1}'])
+def test_an_unreadable_record_counts_as_absent(stack, docker, text):
+    stack.doing_file.parent.mkdir(parents=True)
+    stack.doing_file.write_text(text, encoding="utf-8")
+    assert stacks.state(stack).word == "stopped"
+
+
+def test_a_container_in_its_health_check_is_starting_not_busy(stack, docker):
+    docker.answers = {"ps": _ps(_container(health="starting"))}
+    found = stacks.state(stack)
+    assert (found.word, found.busy) == ("starting", False)
+
+
+@pytest.mark.parametrize("command", ["start", "stop"])
+@pytest.mark.parametrize("code", [0, 1])
+def test_a_command_writes_what_it_is_doing_and_removes_it(stack, monkeypatch, command, code):
+    main = git(stack.repo, "rev-parse", "--short", "main").strip()
+    fake = Watching(stack, {"up": Result(code, "", "no"), "stop": Result(code, "", "no")})
+    monkeypatch.setattr(stacks, "_docker", fake)
+    with contextlib.suppress(stacks.StackError):
+        getattr(stacks, command)(stack)
+    [seen] = fake.seen
+    assert (seen["doing"], seen["pid"], seen["commit"]) == (command, os.getpid(), main)
+    assert datetime.fromisoformat(seen["since"]).tzinfo is not None
+    assert not stack.doing_file.exists()
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_following_main_writes_update_while_it_rebuilds(stack, monkeypatch, code):
+    _checkout(stack)
+    fake = Watching(stack, {"up": Result(code, "built", ""), "ps": _ps(_container())})
+    monkeypatch.setattr(stacks, "_docker", fake)
+    _moves_main(stack)
+    short = git(stack.repo, "rev-parse", "--short", "main").strip()
+    assert stacks.follow_main(stack) is True
+    [seen] = fake.seen
+    assert (seen["doing"], seen["commit"]) == ("update", short)
+    assert not stack.doing_file.exists()
+    assert "built" in stacks.build_lines(stack)
+
+
+def test_a_failed_start_keeps_its_tail_in_the_result_file(stack, docker):
+    lines = "\n".join(f"step {n}" for n in range(60))
+    docker.answers = {"up": Result(1, lines, "boom")}
+    with pytest.raises(stacks.StackError, match="boom"):
+        stacks.start(stack)
+    record = _record(stack)
+    assert record["ok"] is False
+    assert record["commit"] == git(stack.checkout, "rev-parse", "HEAD").strip()
+    assert record["tail"].splitlines()[-1] == "boom"
+    assert len(record["tail"].splitlines()) <= 40
+
+
+def test_build_lines_are_the_end_of_the_last_starts_output(stack, docker):
+    assert stacks.build_lines(stack) == ""
+    docker.answers = {"up": Result(0, "old build", "")}
+    stacks.start(stack)
+    docker.answers = {"up": Result(0, "\n".join(f"step {n}" for n in range(60)), "")}
+    stacks.start(stack)
+    assert stacks.build_lines(stack).splitlines() == [f"step {n}" for n in range(20, 60)]
+    assert stacks.build_lines(stack, lines=2) == "step 58\nstep 59"
+    assert "old build" not in stack.build_log.read_text(encoding="utf-8")
+
+
+def test_build_lines_read_a_long_log_and_odd_bytes(stack):
+    stack.build_log.parent.mkdir(parents=True)
+    stack.build_log.write_bytes(b"x" * 500_000 + b"\n\xff\nlast\n")
+    assert stacks.build_lines(stack, lines=1) == "last"
+    assert len(stacks.build_lines(stack)) < 100_000
+
+
+def test_the_real_docker_streams_both_outputs_into_the_log(monkeypatch, tmp_path):
+    asked: dict[str, Any] = {}
+
+    def run(cmd, **kwargs):
+        asked.update(kwargs)
+        kwargs["stdout"].write(b"#1 building\n")
+        return subprocess.CompletedProcess(cmd, 1)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    log = tmp_path / "build.log"
+    found = stacks._docker(["compose", "up"], tmp_path, {}, log)
+    assert asked["stderr"] == subprocess.STDOUT
+    assert asked["timeout"] == stacks.DOCKER_TIMEOUT
+    assert found == Result(1, "#1 building\n", "")
+    assert log.read_text(encoding="utf-8") == "#1 building\n"
+
+
+def test_a_build_over_its_time_is_a_result(monkeypatch, tmp_path):
+    def run(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", run)
+    found = stacks._docker(["compose", "up"], tmp_path, {}, tmp_path / "build.log")
+    assert found.code == 124 and "took over" in found.err
+
+
+# --- begin and the module's own entry -------------------------------------------------------
+
+
+class Child:
+    def __init__(self, pid: int = DEAD_PID, code: int | None = 0) -> None:
+        self.pid = pid
+        self.code = code
+
+    def poll(self) -> int | None:
+        return self.code
+
+
+@pytest.fixture
+def launched(monkeypatch) -> list[tuple[list[str], Path | None]]:
+    """``_launch`` replaced: records each command, starts nothing."""
+    calls: list[tuple[list[str], Path | None]] = []
+
+    def fake(args, out):
+        calls.append((list(args), out))
+        return Child()
+
+    monkeypatch.setattr(stacks, "_launch", fake)
+    return calls
+
+
+@pytest.mark.parametrize("doing", ["start", "stop"])
+def test_begin_launches_this_pythons_own_entry(stack, docker, launched, doing):
+    stacks.begin(stack, doing)
+    [(args, out)] = launched
+    assert args == [sys.executable, "-P", "-m", "runner.stacks", doing, str(stack.repo)]
+    assert out == (stack.build_log if doing == "start" else None)
+    assert docker.calls == []
+
+
+@pytest.mark.parametrize("doing", ["update", "down", ""])
+def test_begin_takes_start_or_stop_only(stack, launched, doing):
+    with pytest.raises(ValueError, match="start or stop"):
+        stacks.begin(stack, doing)
+    assert launched == []
+
+
+def test_begin_returns_once_the_child_has_written_its_record(stack, monkeypatch):
+    monkeypatch.setattr(stacks, "LAUNCH_WAIT", 30.0)
+
+    def fake(args, out):
+        _doing_record(stack, "start")
+        return Child(pid=os.getpid(), code=None)  # still running
+
+    monkeypatch.setattr(stacks, "_launch", fake)
+    began = time.monotonic()
+    stacks.begin(stack, "start")
+    assert time.monotonic() - began < 5
+
+
+def test_a_launch_that_fails_is_a_plain_error(stack, monkeypatch):
+    def broken(args, out):
+        raise OSError("no more processes")
+
+    monkeypatch.setattr(stacks, "_launch", broken)
+    with pytest.raises(stacks.StackError, match="no more processes"):
+        stacks.begin(stack, "start")
+
+
+def test_the_child_gets_a_session_of_its_own(monkeypatch, tmp_path):
+    """A dashboard reload must not end a start (D1)."""
+    asked: dict[str, Any] = {}
+
+    class Fake(Child):
+        def __init__(self, args, **kwargs) -> None:
+            super().__init__()
+            asked.update(kwargs, args=args)
+
+        def wait(self) -> int:
+            return 0
+
+    monkeypatch.setattr(subprocess, "Popen", Fake)
+    out = tmp_path / "new" / "build.log"
+    stacks._launch(["python", "x"], out)
+    assert asked["start_new_session"] is True
+    assert asked["stdin"] == subprocess.DEVNULL
+    assert asked["stdout"].name == str(out)
+    assert asked["stderr"] == subprocess.STDOUT
+    assert not asked.get("shell")
+
+
+@pytest.mark.parametrize(("doing", "verb"), [("start", "up"), ("stop", "stop")])
+def test_the_entry_runs_the_command_on_the_projects_stack(stack, docker, doing, verb):
+    assert stacks.main([doing, str(stack.repo)]) == 0
+    assert docker.calls[-1][0][3] == verb
+
+
+@pytest.mark.parametrize("doing", ["start", "stop"])
+def test_the_entry_ends_at_once_when_another_command_holds_the_lock(
+    stack, docker, monkeypatch, capsys, doing
+):
+    monkeypatch.setattr(stacks, "PRESS_WAIT", 0.2)
+    with stacks._locked(stack):
+        _doing_record(stack, "start")
+        began = time.monotonic()
+        assert stacks.main([doing, str(stack.repo)]) == 0
+        assert time.monotonic() - began < 5
+        assert stack.doing_file.exists()  # the holder's record is left alone
+    assert docker.calls == []
+    assert capsys.readouterr().out == ""  # nothing into the holder's build log
+
+
+@pytest.mark.parametrize("argv", [[], ["start"], ["down", "REPO"], ["start", "REPO", "-v"]])
+def test_the_entry_refuses_anything_else(stack, docker, argv):
+    """Only the two fixed commands, on one project (isolation)."""
+    assert stacks.main([str(stack.repo) if a == "REPO" else a for a in argv]) == 2
+    assert docker.calls == []
+
+
+def test_the_entry_leaves_softfield_alone(stack, docker, monkeypatch):
+    monkeypatch.setattr(config, "HOME", stack.repo)
+    assert stacks.main(["start", str(stack.repo)]) == 2
+    assert docker.calls == []
+
+
+def test_the_entry_says_why_a_command_failed(stack, docker, capsys):
+    docker.answers = {"up": Result(1, "", "port is already allocated")}
+    assert stacks.main(["start", str(stack.repo)]) == 1
+    assert "port is already allocated" in capsys.readouterr().out

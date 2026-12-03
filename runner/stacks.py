@@ -4,7 +4,10 @@
 The stack runs main, from a checkout of its own (``run/<project>``, a detached worktree, like
 Softfield's ``live``), under the project's name as Compose's project, with its lasting data in
 ``data/<project>``, outside every git tree. Every command is fixed here: what a caller passes in
-is a project from the registry, a service name checked as one, and a number."""
+is a project from the registry, a service name checked as one, and a number.
+
+A press of Run or Stop runs here in a process of its own (`begin`, F284 D1), and what holds the
+project's lock writes down what it is doing, for `state` to say."""
 
 import fcntl
 import json
@@ -12,20 +15,28 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import threading
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
-from runner import config
+from runner import config, procs
+from runner.config import ConfigError
 from runner.gitops import Git, GitError
 
 SHARE = Path("~/.local/share/softfield").expanduser()  # D3: run/ and data/ live here
 MAIN = "main"
 LOCK_WAIT = 60.0  # seconds a command waits for another on the same project (D3)
+# A press's own process waits only this long: past the moment the runner holds the lock to look
+# whether main moved, not for a build under way (F284 D5)
+PRESS_WAIT = 2.0
+LAUNCH_WAIT = 5.0  # seconds `begin` waits at most for its process to say what it is doing
+LOG_READ = 64 * 1024  # bytes read from the end of a build log
 DOCKER_TIMEOUT = 900  # an `up` may build the image first
 MAX_LINES = 2000
 TAIL_LINES = 40  # of a failed build, kept in the result file
@@ -43,10 +54,17 @@ RUNNING, STARTING, STOPPED, CRASHED, UPDATE_FAILED = (
     "update failed",
 )
 NO_DOCKER = "no docker"  # Docker missing, or this user can't use it: `detail` says which
+STOPPING, UPDATING = "stopping", "updating"
+# What a command writes it is doing (F284 D2), and the state's word for it (D3)
+_BUSY_WORDS = {"start": STARTING, "stop": STOPPING, "update": UPDATING}
 
 
 class StackError(RuntimeError):
     """A Compose command that failed or couldn't run, in plain words."""
+
+
+class StackBusy(StackError):
+    """Another command kept the project's lock for as long as this one would wait."""
 
 
 class Result(NamedTuple):
@@ -79,34 +97,71 @@ class Stack:
     def lock_file(self) -> Path:
         return SHARE / "run" / f"{self.project}.lock"
 
+    @property
+    def doing_file(self) -> Path:
+        """What the lock's holder is doing, ``{"doing", "since", "pid", "commit"}`` (F284 D2)."""
+        return SHARE / "run" / f"{self.project}.doing.json"
+
+    @property
+    def build_log(self) -> Path:
+        """The output of the last ``up --build``, of a start or an update (F284 D4)."""
+        return SHARE / "run" / f"{self.project}.build.log"
+
 
 @dataclass(frozen=True)
 class StackState:
-    word: str  # RUNNING, STARTING, STOPPED, CRASHED, UPDATE_FAILED or NO_DOCKER
+    word: str  # one of the words above, RUNNING to UPDATING
     url_port: int | None = None  # the main service's published host port
     since: str = ""
     detail: str = ""
-    commit: str = ""  # of an UPDATE_FAILED: the commit the update failed on
+    commit: str = ""  # of an UPDATE_FAILED: the commit it failed on; busy: main's, short
+    busy: bool = False  # a command is at work on it: the word comes from its record
 
 
-def _docker(args: Sequence[str], cwd: Path, env: Mapping[str, str]) -> Result:
-    """``docker <args>``: every Docker call goes through here, and the tests replace it (D1).
-    A missing binary or a timeout is a failed result, never an exception."""
+def _end_of(path: Path) -> str:
+    """The last ``LOG_READ`` bytes of a file, as text; "" without one."""
     try:
-        proc = subprocess.run(
-            ["docker", *args],
-            cwd=cwd,
-            env=dict(env),
-            capture_output=True,
-            text=True,
-            timeout=DOCKER_TIMEOUT,
-            check=False,
-        )
+        with path.open("rb") as handle:
+            handle.seek(max(handle.seek(0, os.SEEK_END) - LOG_READ, 0))
+            return handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _docker(
+    args: Sequence[str], cwd: Path, env: Mapping[str, str], log: Path | None = None
+) -> Result:
+    """``docker <args>``: every Docker call goes through here, and the tests replace it (D1).
+    With ``log``, both outputs are appended to it as they come, and ``out`` is its end. A
+    missing binary or a timeout is a failed result, never an exception."""
+    command = ["docker", *args]
+    try:
+        if log is None:
+            proc = subprocess.run(
+                command,
+                cwd=cwd,
+                env=dict(env),
+                capture_output=True,
+                text=True,
+                timeout=DOCKER_TIMEOUT,
+                check=False,
+            )
+            return Result(proc.returncode, proc.stdout, proc.stderr)
+        with log.open("ab") as out:
+            code = subprocess.run(
+                command,
+                cwd=cwd,
+                env=dict(env),
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                timeout=DOCKER_TIMEOUT,
+                check=False,
+            ).returncode
+        return Result(code, _end_of(log), "")
     except FileNotFoundError:
         return Result(127, "", "docker is not installed on this machine")
     except subprocess.TimeoutExpired:
         return Result(124, "", f"docker {' '.join(args[:4])} took over {DOCKER_TIMEOUT} s")
-    return Result(proc.returncode, proc.stdout, proc.stderr)
 
 
 def _compose_name(name: str) -> str:
@@ -148,8 +203,11 @@ def _cwd(stack: Stack) -> Path:
     return stack.checkout if stack.checkout.is_dir() else stack.repo
 
 
-def _compose(stack: Stack, *args: str) -> Result:
-    return _docker(["compose", "-p", stack.project, *args], _cwd(stack), _env(stack))
+def _compose(stack: Stack, *args: str, log: Path | None = None) -> Result:
+    command = ["compose", "-p", stack.project, *args]
+    if log is None:
+        return _docker(command, _cwd(stack), _env(stack))
+    return _docker(command, _cwd(stack), _env(stack), log)
 
 
 def _last_lines(text: str, count: int = 5) -> str:
@@ -163,48 +221,146 @@ def _check(result: Result, what: str) -> None:
 
 
 @contextmanager
-def _locked(stack: Stack) -> Iterator[None]:
-    """One Compose command at a time on a project, across the runner and the dashboard (D3)."""
+def _locked(stack: Stack, wait: float | None = None) -> Iterator[None]:
+    """One Compose command at a time on a project, across the runner and the dashboard (D3):
+    ``wait`` seconds for another, ``LOCK_WAIT`` by default. What the holder noted it is doing
+    (`_note`) goes as it lets the lock go."""
     stack.lock_file.parent.mkdir(parents=True, exist_ok=True)
     with stack.lock_file.open("a") as handle:
-        deadline = time.monotonic() + LOCK_WAIT
+        deadline = time.monotonic() + (LOCK_WAIT if wait is None else wait)
         while True:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise StackError(
+                    raise StackBusy(
                         f"{stack.project}'s app is busy with another command; try again soon"
                     ) from None
                 time.sleep(0.1)
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            try:
+                stack.doing_file.unlink(missing_ok=True)
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def start(stack: Stack) -> None:
+def _note(stack: Stack, doing: str) -> None:
+    """Write down what this process, the lock's holder, is doing (F284 D2). Whole or not at all:
+    `state` reads it from other processes."""
+    commit = ""
+    with suppress(GitError, OSError):
+        commit = Git(stack.repo).run("rev-parse", "--short", MAIN).strip()
+    record = {"doing": doing, "since": _stamp(), "pid": os.getpid(), "commit": commit}
+    part = stack.doing_file.with_name(f"{stack.doing_file.name}.part")
+    part.write_text(json.dumps(record), encoding="utf-8")
+    part.replace(stack.doing_file)
+
+
+def _doing(stack: Stack) -> dict[str, Any] | None:
+    """The record of a command still at work; one whose process is gone counts as absent."""
+    try:
+        record = json.loads(stack.doing_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("doing") not in _BUSY_WORDS:
+        return None
+    pid = record.get("pid")
+    # 0 and below name process groups, which are always "alive"
+    return record if isinstance(pid, int) and pid > 0 and procs._alive(pid) else None
+
+
+def build_lines(stack: Stack, lines: int = 40) -> str:
+    """The last ``lines`` lines of the last build's output (F284 D4); "" without one."""
+    return _last_lines(_end_of(stack.build_log), max(lines, 1))
+
+
+def _new_build_log(stack: Stack) -> None:
+    stack.build_log.write_bytes(b"")
+
+
+def start(stack: Stack, wait: float | None = None) -> None:
     """Run the app: the checkout at main if there is none yet, then ``up -d --build``. The build
     is there because `follow_main` moves a stopped app's checkout without building it: a plain
     ``up -d`` would start the image of an older main. A start that works clears a failed update
-    of that commit."""
-    with _locked(stack):
+    of that commit; one that fails keeps the end of its output as that commit's result."""
+    with _locked(stack, wait):
+        _new_build_log(stack)  # before the record: `state` never shows the last build's line
+        _note(stack, "start")
         if not stack.checkout.is_dir():
             try:
                 Git(stack.repo).run("worktree", "add", "--detach", str(stack.checkout), MAIN)
             except GitError as exc:
                 raise StackError(f"the checkout of {stack.project}'s main failed: {exc}") from exc
         stack.data.mkdir(parents=True, exist_ok=True)
-        _check(_compose(stack, "up", "-d", "--build"), f"starting {stack.project}'s app")
-        with suppress(GitError):  # the app runs; only the record of it would be missing
-            _write_result(stack, Git(stack.checkout).head(), True)
+        built = _compose(stack, "up", "-d", "--build", log=stack.build_log)
+        with suppress(GitError):  # only the record of how it went would be missing
+            tail = "" if built.code == 0 else _failure_tail(built)
+            _write_result(stack, Git(stack.checkout).head(), built.code == 0, tail)
+        _check(built, f"starting {stack.project}'s app")
 
 
-def stop(stack: Stack) -> None:
+def stop(stack: Stack, wait: float | None = None) -> None:
     """Stop the app; its containers stay, so the next start is quick."""
-    with _locked(stack):
+    with _locked(stack, wait):
+        _note(stack, "stop")
         _check(_compose(stack, "stop"), f"stopping {stack.project}'s app")
+
+
+class _Child(Protocol):
+    @property
+    def pid(self) -> int: ...
+
+    def poll(self) -> int | None: ...
+
+
+def _launch(args: Sequence[str], out: Path | None) -> _Child:
+    """``args`` in a session of its own, so it outlives a dashboard reload (F284 D1), its output
+    appended to ``out``, or left where ours goes. The tests replace it."""
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    handle = None if out is None else out.open("ab")
+    try:
+        proc = subprocess.Popen(
+            list(args),
+            cwd=config.HOME,
+            stdin=subprocess.DEVNULL,
+            stdout=handle,
+            stderr=None if handle is None else subprocess.STDOUT,
+            start_new_session=True,
+        )
+    finally:
+        if handle is not None:
+            handle.close()
+    # reaped when it ends: a zombie would still count as a live pid in its record
+    threading.Thread(target=proc.wait, daemon=True).start()
+    return proc
+
+
+_PRESSES = {"start": start, "stop": stop}
+
+
+def begin(stack: Stack, doing: str) -> None:
+    """Start or stop the app in a process of its own, this module's `main`, and return without
+    waiting for it (F284 D1): only until it has written what it is doing, or has ended."""
+    if doing not in _PRESSES:
+        raise ValueError(f"begin takes start or stop, not {doing!r}")
+    # -P: never the code of the folder it runs in (`cli._restart`)
+    args = [sys.executable, "-P", "-m", "runner.stacks", doing, str(stack.repo)]
+    try:
+        child = _launch(args, stack.build_log if doing == "start" else None)
+    except OSError as exc:
+        raise StackError(
+            f"the {doing} of {stack.project}'s app couldn't be launched: {exc}"
+        ) from exc
+    deadline = time.monotonic() + LAUNCH_WAIT
+    while child.poll() is None and time.monotonic() < deadline:
+        record = _doing(stack)
+        if record is not None and record["pid"] == child.pid:
+            return
+        time.sleep(0.05)
 
 
 def _stamp() -> str:
@@ -213,6 +369,10 @@ def _stamp() -> str:
 
 def _tail(text: str) -> str:
     return _last_lines(text, TAIL_LINES)
+
+
+def _failure_tail(result: Result) -> str:
+    return _tail(f"{result.out}\n{result.err}") or f"exit code {result.code}"
 
 
 def _write_result(stack: Stack, commit: str, ok: bool, tail: str = "") -> None:
@@ -272,17 +432,19 @@ def follow_main(stack: Stack) -> bool:
             Git(stack.checkout).run("checkout", "-q", "--detach", main)
             if not running:
                 return True
+            _new_build_log(stack)
+            _note(stack, "update")
             try:
                 _copy_data(stack, main)
             except StackError as exc:
                 _write_result(stack, main, False, str(exc))
                 print(f"[{_stamp()}] {stack.project}'s app didn't update: {exc}")
                 return True
-            built = _compose(stack, "up", "-d", "--build")
+            built = _compose(stack, "up", "-d", "--build", log=stack.build_log)
             if built.code == 0:
                 _write_result(stack, main, True)
             else:
-                tail = _tail(f"{built.out}\n{built.err}") or f"exit code {built.code}"
+                tail = _failure_tail(built)
                 _write_result(stack, main, False, tail)
                 print(f"[{_stamp()}] {stack.project}'s app didn't update: {_last_lines(tail)}")
             return True
@@ -370,8 +532,31 @@ def _crashed(stack: Stack, containers: list[dict[str, Any]]) -> dict[str, Any] |
     return None
 
 
+def _busy_state(stack: Stack, record: dict[str, Any]) -> StackState:
+    """The state of an app a command is at work on (F284 D3): its word from the record, the
+    build's last line, and for an update the port the old app still answers on."""
+    doing = str(record["doing"])
+    port = None
+    if doing == "update":
+        result = _compose(stack, "ps", "--all", "--format", "json")
+        with suppress(ValueError):
+            found = _containers(result.out) if result.code == 0 else []
+            port = next((_port(c) for c in found if c.get("Service") == stack.service), None)
+    return StackState(
+        _BUSY_WORDS[doing],
+        port,
+        str(record.get("since", "")),
+        "" if doing == "stop" else build_lines(stack, 1),
+        str(record.get("commit", "")),
+        busy=True,
+    )
+
+
 def state(stack: Stack) -> StackState:
-    """The app's state from ``ps``, in one word; Docker failing is a state, not an exception."""
+    """The app's state in one word: what a command at work on it wrote it is doing, else from
+    ``ps``. Docker failing is a state, not an exception."""
+    if record := _doing(stack):
+        return _busy_state(stack, record)
     result = _compose(stack, "ps", "--all", "--format", "json")
     if result.code != 0:
         return StackState(NO_DOCKER, detail=_last_lines(result.err or result.out))
@@ -401,3 +586,29 @@ def state(stack: Stack) -> StackState:
     if main.get("State") == "running" and main.get("Health", "") in ("", "healthy"):
         return StackState(RUNNING, port, since)
     return StackState(STARTING, port, since, _describe(main))
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """``python -m runner.stacks start|stop <repo>``: the process `begin` launches. When another
+    command keeps the project's lock it ends, having done and said nothing (F284 D5): what it
+    would print goes into that command's build log."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 2 or args[0] not in _PRESSES:
+        print("usage: python -m runner.stacks start|stop <repo>")
+        return 2
+    try:
+        stack = stack_for(Path(args[1]))
+        if stack is None:
+            print(f"no app to {args[0]} for {args[1]}")
+            return 2
+        _PRESSES[args[0]](stack, PRESS_WAIT)
+    except StackBusy:
+        return 0
+    except (StackError, ConfigError, GitError, OSError) as exc:
+        print(f"[{_stamp()}] {exc}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
