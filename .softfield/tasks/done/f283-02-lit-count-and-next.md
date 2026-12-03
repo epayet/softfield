@@ -27,3 +27,12 @@ Read D3 in `.softfield/cards/f283-the-current-planning-search-reloads-the.md`. T
 - at 390 px wide, Next › to a lit card in another stage shows that stage
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 7285
+gate_failures: ['task-tests', 'task-tests']
+tokens: 7088605
+```
