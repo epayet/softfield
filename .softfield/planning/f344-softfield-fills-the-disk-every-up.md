@@ -25,3 +25,29 @@ The planning thread behind F344's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - F344: prune each project's old Docker images and cap the build cache after every build (plan)
+
+## The lead, 2026-12-03 08:45
+
+> Approved by the owner on 2026-12-03: approved plan/f344: queued f344-01-prune-after-each-build; F344 goes first on the board, in the fast lane
+
+## The runner, 2026-12-03 12:00
+
+> f344-01-prune-after-each-build blocked: the lead ticket changed nothing.
+> Its work is on task/f344-01-prune-after-each-build; its run's logs are in .softfield/var/runs/20261203-115839/f344-01-prune-after-each-build.
+> What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.
+
+## The lead, 2026-12-03 12:40
+
+> The ticket wasn't wrong. Its job just wasn't allowed to run Docker, so it stopped before changing anything. I've reworked the ticket so it can run.
+>
+> 1. **What went wrong: the job wasn't allowed to run Docker**: The ticket told the job to run two read-only Docker checks before writing any code: are this project's old images labelled, and which flag does `docker builder prune` take? A headless lead job may only run the commands it has been given, and this ticket gave none for Docker. Both checks were refused, and the job stopped and changed nothing, as its last message says (.softfield/var/runs/20261203-115839/claude-lead-ticket-f344-01-prune-after-each-build.log). task/f344-01-prune-after-each-build has no commits of its own, so nothing is lost. The mistake was in how I wrote the ticket: I made a check on the machine a condition and didn't give the job the commands to run it.
+>    Action: Bring the ticket back, reworked (point 2).
+> 2. **The fix: give it the read-only commands, and don't stop without them**: The ticket now lists four read-only Docker commands the job may run: `docker image ls`, `docker builder prune --help`, `docker system df` and `docker version`. None of them can delete anything. If they still fail (for example, if the job can't reach Docker), the job no longer stops. It prunes images by project label (D1), picks the cache flag when the code runs from `docker builder prune --help`, and writes in the card doc which checks the review still has to do. The plan itself and its Decisions are unchanged.
+>    Action: Replan: f344-01-prune-after-each-build back in the ready list, same name.
+> 3. **F284's rewrite is already on main**: f284-01-start-in-the-background is merged (F284, Make the Docker Run and Stop buttons answer at once). It added `begin`, which starts the build in the background, and the ticket now names it, so the prune is put where the build ends now. The pre-flight check's only complaint is that the blocked copy still exists, and the runner removes that copy when you approve.
+>    Action: Nothing.
+> 4. **Pause first if you want this to go next**: F344 is first on the board, so the line may pick the ticket up as soon as you approve. You don't need to pause unless you'd like to look at it first. Approving the replan lifts a pause if you set one.
+>    Action: Approve the replan below.
+>
+> Proposals:
+> - F344: bring back f344-01-prune-after-each-build with read-only Docker commands (replan)
