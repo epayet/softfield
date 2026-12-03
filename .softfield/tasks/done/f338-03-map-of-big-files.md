@@ -28,3 +28,10 @@ A developer's prompt lists the long files its ticket names, with their length an
 - `runner/instructions/developer.md` has the new note, and still at most 15
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
