@@ -1,4 +1,4 @@
-# Milestone F344: Softfield fills the disk: every up --build in stacks.py…
+# Milestone F344: Prune each project's old Docker images and cap the build cache after a build
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
