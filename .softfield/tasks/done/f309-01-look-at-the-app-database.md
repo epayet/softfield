@@ -34,3 +34,10 @@ tests:
 - Tested on a database in WAL mode with a writer holding it open, as Stampu's is.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
