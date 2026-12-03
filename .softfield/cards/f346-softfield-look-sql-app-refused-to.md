@@ -1,4 +1,4 @@
-# Milestone F346: `softfield look sql --app` refused to run because an old…
+# Milestone F346: look sql --app finds the app's database from the app's own code
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-03.
