@@ -35,3 +35,10 @@ Read "What happens today" and D1 to D5 in `.softfield/cards/f284-i-find-the-dock
 - the guard still answers 403 before anything runs, and an unknown project 404
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
