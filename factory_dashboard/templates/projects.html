@@ -43,24 +43,17 @@
 </section>
 {% endif %}
 
-<section id="projects-order" class="panel">
+<section id="projects-order" class="panel" data-asked="{{ asked | tojson }}" data-project="{{ project }}">
   <h2>Projects <span class="src">the runner works in this order</span></h2>
-  {# its target is the form's own: a plate's request polls in its own place (f124-04) #}
-  <form id="order-form" hx-post="/requests" hx-target="#order-sent" hx-swap="innerHTML" hx-disinherit="hx-target hx-swap">
-    <input type="hidden" name="kind" value="project_order">
-    <input type="hidden" name="project" value="{{ project }}">
-    <input type="hidden" name="value" value="">
-    <ol class="rank">
-      {# a new project the runner hasn't taken yet, drawn from its request (F122 D6): not `.proj`,
-         which the order script reorders, and no place to change #}
-      {% for new in starting %}
-      <li class="proj-asked">{{ asked_plate(new.name, new.idea) }}</li>
-      {% endfor %}
-      {% for card in cards %}
-      <li class="proj{% if card.paused_by_you %} held{% endif %}" data-key="{{ card.name }}" data-name="{{ card.name }}">
-        <label class="place"><input type="number" min="1" max="{{ cards | length }}" value="{{ loop.index }}" inputmode="numeric"
-          aria-label="{{ card.name }}'s place" class="asked"><small>place</small></label>
-        <div class="plate">
+  <ol id="rows" class="rank">
+    {# a new project the runner hasn't taken yet, drawn from its request (F122 D6): not `.proj`,
+       which the order script reorders, and no place to change #}
+    {% for new in starting %}
+    <li class="proj-asked">{{ asked_plate(new.name, new.idea) }}</li>
+    {% endfor %}
+    {% for card in cards %}
+    <li class="proj{% if card.paused_by_you %} held{% endif %}" data-key="{{ card.name }}">
+      <div class="plate">
           <div class="head">
             <span class="rankno">#{{ loop.index }}</span>
             <span class="name">{{ card.name }}</span>
@@ -141,17 +134,31 @@
             </div>
           </div>
           {% endif %}
-          {% if asked %}<span class="way">on its way · at the runner's next pick</span>{% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ol>
-    <button type="submit" class="send-order btn go" disabled>Send new order</button>
-    <span id="order-sent" class="on-its-way">{% if asked %}On its way: the runner takes it at its next pick{% endif %}</span>
-  </form>
+          {% if asked %}<span class="way order-way">on its way · at the runner's next pick</span>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {# the moves held until sent, and a project's menu (F123 D2, D3), as the board's #}
+  <div id="order-bar" class="order-bar" role="region" aria-label="Moves not sent" hidden>
+    <p role="status"></p>
+    <button type="button" class="btn plain" data-order="cancel">Cancel</button>
+    <button type="button" class="btn go" data-order="send">Send new order</button>
+  </div>
+  <dialog id="order-sheet" class="order-sheet" aria-labelledby="order-sheet-title">
+    <h3 id="order-sheet-title"></h3>
+    <small>Move among the projects</small>
+    <div class="order-moves">
+      <button type="button" data-move="top">Top</button>
+      <button type="button" data-move="up">Up</button>
+      <button type="button" data-move="down">Down</button>
+      <button type="button" data-move="bottom">Bottom</button>
+    </div>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
 
-  {# the Archived bay (F262 D5): folded, under the list and outside the order form, whose script
-     reorders every `li.proj`; it shows only when a project is archived #}
+  {# the Archived bay (F262 D5): folded, under the list and outside it, whose script reorders
+     every `li.proj`; it shows only when a project is archived #}
   {% if archived %}
   <details id="projects-archived" class="archived">
     <summary>Archived <span class="count">· {{ archived | length }}</span><span class="src">off the picker · their tickets wait</span></summary>
@@ -247,33 +254,6 @@
 
 </div>
 <script>
-  // Send lights up only when the numbers say another order; it sends the names in that order,
-  // and the numbers show dashed orange, on their way, until the runner takes it (owner, 2026-10-07)
-  (() => {
-    // read each time, and listen on the document: a plate redrawn after its pause (f124-04)
-    // and the whole form redrawn after an archive (f262-04) are new elements
-    const form = () => document.getElementById("order-form");
-    const rows = () => [...form().querySelectorAll(".proj")];
-    const send = () => form().querySelector(".send-order");
-    const order = () => rows()
-      .map((row, i) => [Number(row.querySelector("input").value) || i + 1, i, row.dataset.name])
-      .sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((r) => r[2]);
-    const sameAsShown = () => order().every((name, i) => name === rows()[i].dataset.name);
-    document.addEventListener("input", (event) => {
-      if (event.target.closest("#order-form")) send().disabled = sameAsShown();
-    });
-    // the app rows' buttons post from inside this form too: their events are theirs (f239-05)
-    document.addEventListener("htmx:configRequest", (event) => {
-      if (event.target !== form()) return;
-      event.detail.parameters.value = JSON.stringify(order());
-    });
-    document.addEventListener("htmx:beforeRequest", (event) => {
-      if (event.target !== form()) return;
-      for (const input of form().querySelectorAll("input[type=number]")) { input.classList.add("asked"); input.disabled = true; }
-      send().disabled = true;
-      document.getElementById("order-sent").textContent = "On its way: the runner takes it at its next pick";
-    });
-  })();
   // Start a project (F122 D6): /requests keeps only kind, project, subject and value, so the
   // form's fields go as D2's JSON in `value`; the plate shows at once, on its way, from the words
   (() => {
@@ -313,7 +293,7 @@
       const name = field("name").value.trim();
       if (name) plate.querySelector(".name").textContent = name;
       plate.querySelector(".idea").textContent = field("idea").value;
-      document.querySelector("#order-form .rank").prepend(plate);
+      document.querySelector("#projects-order .rank").prepend(plate);
       for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = true;
     });
   })();
@@ -335,8 +315,8 @@
     });
   })();
   // Archive or unarchive the runner has taken: once its request's poll swaps in the done
-  // line, redraw the whole projects section (the form and the bay), unless a place is typed
-  // on another plate and not sent, because a reload would lose it. htmx fires afterSwap on
+  // line, redraw the whole projects section (the list and the bay), unless a project is moved
+  // and not sent, because a reload would lose it. htmx fires afterSwap on
   // the new done line itself, inside its plate's or crate's `.pause-sent`.
   (() => {
     document.addEventListener("htmx:afterSwap", (event) => {
@@ -344,7 +324,7 @@
       if (!(line instanceof Element) || !line.matches(".pause-sent p.request.done")) return;
       const id = line.parentElement.id;
       if (!id.startsWith("archive-sent-") && !id.startsWith("unarchive-sent-")) return;
-      if (!document.querySelector("#order-form .send-order").disabled) return;
+      if (!document.getElementById("order-bar").hidden) return;
       htmx.ajax("GET", location.pathname + location.search, {
         target: "#projects-order",
         swap: "outerHTML",
@@ -353,4 +333,6 @@
     });
   })();
 </script>
+<script src="{{ static('order.js') }}"></script>
+<script src="{{ static('projects.js') }}"></script>
 {% endblock %}

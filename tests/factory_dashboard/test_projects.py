@@ -12,7 +12,7 @@ from runner import config, metrics, stacks
 from runner.requests import home_path
 from runner.stacks import Result
 from tests.factory_dashboard import test_stacks_routes
-from tests.factory_dashboard.conftest import NOW, PROJECT, open_page
+from tests.factory_dashboard.conftest import NOW, ORIGIN, PROJECT, open_page
 from tests.factory_dashboard.test_stacks_routes import (
     APP,
     HTMX,
@@ -233,26 +233,148 @@ def test_the_projects_page_lays_out_at_phone_and_display_sizes(page, projects_cl
     open_page(page, projects_client, "/projects")
     page.evaluate("() => document.fonts.ready")
     assert layout_problems(page) == []
+    grip = page.locator("#projects-order .grip")
+    assert grip.count() > 0
+    box = grip.first.bounding_box()
+    assert box and box["height"] >= 44
+    more = page.locator("#projects-order .more")
+    assert more.count() > 0
+    box = more.first.bounding_box()
+    assert box and box["height"] >= 44
 
 
-def test_send_lights_up_only_for_another_order_and_sends_the_names(page, projects_client, db_path):
-    open_page(page, projects_client, "/projects")
-    send = page.locator(".send-order")
-    assert send.is_disabled()
-    page.get_by_label(f"{PROJECT}'s place").fill("1")
-    page.get_by_label("softfield's place").fill("2")
-    assert send.is_enabled()
-    send.click()
-    # "On its way" shows only until /requests answers, which then replaces it: wait for the
-    # answer, which stays (it raced the click and failed about one run in three)
-    page.locator("#order-sent").get_by_text("Asked").wait_for()
-    assert page.get_by_label("softfield's place").is_disabled()
+def _projects_three(page, client, db_path):
+    """Three projects: travel-companion, softfield, coucou."""
+    repo_tc = db_path.parent / "travel-companion"
+    repo_tc.mkdir(exist_ok=True)
+    repo_cc = db_path.parent / "coucou"
+    repo_cc.mkdir(exist_ok=True)
     conn = metrics.open_db(db_path)
     try:
-        rows = conn.execute("SELECT value FROM owner_requests WHERE kind = 'project_order'")
-        assert [json.loads(r[0]) for r in rows] == [[PROJECT, "softfield", "other"]]
+        metrics.upsert_project(conn, "travel-companion", repo=str(repo_tc), description="Travel.")
+        metrics.upsert_project(conn, "coucou", repo=str(repo_cc), description="Coucou.")
+        metrics.set_project_order(conn, ["travel-companion", "softfield", "coucou"])
     finally:
         conn.close()
+    open_page(page, client, "/projects")
+
+
+def _drag(page, key: str, onto: str, *, below: bool = False) -> None:
+    """Drag ``key``'s grip and drop it over the top (or bottom) of ``onto``."""
+    page.evaluate(
+        """([a, b]) => {
+            const box = (k) =>
+                document.querySelector(`li.proj[data-key="${k}"]`).getBoundingClientRect();
+            const top = Math.min(box(a).top, box(b).top);
+            const bottom = Math.max(box(a).bottom, box(b).bottom);
+            scrollBy(0, (top + bottom) / 2 - innerHeight / 2);
+        }""",
+        [key, onto],
+    )
+    grip = page.locator(f'li.proj[data-key="{key}"] .grip').bounding_box()
+    target = page.locator(f'li.proj[data-key="{onto}"]').bounding_box()
+    assert grip and target
+    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+    page.mouse.down()
+    y = target["y"] + target["height"] * (0.8 if below else 0.2)
+    page.mouse.move(target["x"] + target["width"] / 2, y, steps=8)
+    page.mouse.up()
+
+
+def _menu(page, key: str, move: str) -> None:
+    """Move ``key`` with its ⋯ menu."""
+    page.locator(f'li.proj[data-key="{key}"] .more').click()
+    page.locator(f'#order-sheet [data-move="{move}"]').click()
+
+
+def _bar(page) -> str | None:
+    bar = page.locator("#order-bar")
+    return " ".join(bar.locator("p").inner_text().split()) if bar.is_visible() else None
+
+
+def test_dragging_softfield_above_travel_companion_shows_the_moved_mark(
+    page, projects_client, db_path
+):
+    _projects_three(page, projects_client, db_path)
+    _drag(page, "softfield", "travel-companion")
+    moved = page.locator('li.proj[data-key="softfield"]')
+    assert "moved" in (moved.get_attribute("class") or "").split()
+    assert "moved · was #2 · not sent yet" in moved.inner_text()
+    assert _bar(page) == "1 project moved. Nothing is sent yet."
+    assert page.locator("#order-bar").is_visible()
+
+    # dragging it back removes the mark and hides the bar
+    _drag(page, "softfield", "coucou")
+    assert (
+        "moved"
+        not in (page.locator('li.proj[data-key="softfield"]').get_attribute("class") or "").split()
+    )
+    assert _bar(page) is None
+
+
+def test_the_menu_top_moves_a_project_to_number_one(page, projects_client, db_path):
+    _projects_three(page, projects_client, db_path)
+    _menu(page, "softfield", "top")
+    assert page.locator('li.proj[data-key="softfield"] .rankno').text_content() == "#1"
+    assert (
+        "moved"
+        in (page.locator('li.proj[data-key="softfield"]').get_attribute("class") or "").split()
+    )
+    assert (
+        "moved · was #2 · not sent yet"
+        in page.locator('li.proj[data-key="softfield"]').inner_text()
+    )
+    assert _bar(page) == "1 project moved. Nothing is sent yet."
+
+
+def _sent_orders(db_path) -> list[list[str]]:
+    """Every `project_order` posted, oldest first."""
+    conn = metrics.open_db(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT value FROM owner_requests WHERE kind = 'project_order' ORDER BY id"
+        )
+        return [json.loads(r[0]) for r in rows]
+    finally:
+        conn.close()
+
+
+def test_send_posts_the_whole_project_order_once_and_projects_show_it_on_its_way(
+    page, projects_client, db_path
+):
+    _projects_three(page, projects_client, db_path)
+    _drag(page, "softfield", "travel-companion")
+    posts: list[str] = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+    page.get_by_role("button", name="Send new order").click()
+    page.locator("#order-bar").wait_for(state="hidden")
+    assert posts == [f"{ORIGIN}/requests"]
+    assert _sent_orders(db_path) == [["softfield", "travel-companion", "coucou", "other"]]
+    ways = page.locator("#rows > li.proj .order-way")
+    assert ways.all_inner_texts() == ["on its way · at the runner's next pick"] * 4
+
+
+def test_with_an_order_waiting_a_project_is_dragged_and_sent_again(page, projects_client, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        value = json.dumps(["travel-companion", "softfield", "coucou", "other"])
+        metrics.add_request(conn, project, "project_order", None, value, NOW.isoformat())
+    finally:
+        conn.close()
+    _projects_three(page, projects_client, db_path)
+    _drag(page, "softfield", "travel-companion")
+    assert _bar(page) == "1 project moved. Nothing is sent yet."
+    page.get_by_role("button", name="Send new order").click()
+    page.locator("#order-bar").wait_for(state="hidden")
+    assert _sent_orders(db_path)[-1] == ["softfield", "travel-companion", "coucou", "other"]
+    assert len(_sent_orders(db_path)) == 2
+
+
+def test_the_page_has_no_input_type_number(projects_client):
+    html = projects_client.get("/projects").text
+    assert 'type="number"' not in html
 
 
 # --- starting a project from the page (F122 D6, .softfield/cards/f122-mockup/projects-new.html) --
@@ -473,10 +595,10 @@ def test_start_it_sends_the_forms_json_and_shows_the_plate_at_once(page, project
     page.get_by_label("Name").fill("bird-log")
     assert page.locator("#goes-in").inner_text() == f"{root}/bird-log"
     page.get_by_role("button", name="Start it").click()
-    plate_ = page.locator("#order-form .proj-asked")
+    plate_ = page.locator("#projects-order .proj-asked")
     plate_.get_by_text("On its way: the runner makes its folder at its next pick").wait_for()
     assert plate_.count() == 1, "expected exactly one plate"
-    # The plate is prepended: the first child of #order-form .rank (before project rows)
+    # The plate is prepended: the first child of #projects-order .rank (before project rows)
     assert plate_.evaluate("el => el === el.parentElement.firstElementChild")
     assert plate_.locator(".name").inner_text() == "bird-log"
     assert page.get_by_label("The idea").is_disabled()
@@ -715,16 +837,17 @@ def test_a_project_without_run_offers_a_stack_plant_and_no_run(
 
 
 def test_a_plant_press_is_its_own_request_not_the_orders(page, projects_client, db_path, tmp_path):
-    """The plate's buttons sit inside the order form: a plant sends a plant, says so, and leaves
-    the places editable."""
+    """The plate's buttons sit inside the ordered list: a plant sends a plant, says so, and moves
+    nothing."""
     _register(db_path, APP, _repo(tmp_path / "Coaster Ranker", run=False))
     open_page(page, projects_client, "/projects")
     row = page.locator(f'.proj[data-key="{APP}"]')
     row.get_by_role("button", name="Plant and ask the lead for a stack").click()
     row.locator(".app-sent").get_by_text("Asked: the runner will do it.").wait_for()
     assert row.get_by_role("button", name="Plant and ask the lead for a stack").is_hidden()
-    assert page.get_by_label("softfield's place").is_enabled()
-    assert page.locator("#order-sent").inner_text() == ""
+    assert page.get_by_role("button", name="Drag softfield").is_enabled()
+    assert page.locator("#order-bar").is_hidden()
+    assert page.locator("#rows .order-way").count() == 0
     conn = metrics.open_db(db_path)
     try:
         rows = conn.execute("SELECT kind, value FROM owner_requests").fetchall()
@@ -1107,20 +1230,22 @@ def test_the_resume_plate_redraws_when_done(page, projects_client, db_path):
 
 
 def test_a_drafted_order_on_another_plate_survives_the_redraw(page, projects_client, db_path):
-    """A new place typed on softfield's plate, not sent, stays after coucou's plate redraws."""
+    """softfield moved to the bottom, not sent, stays there after coucou's plate redraws, and the
+    redrawn plate has its place, grip and ⋯."""
     from playwright.sync_api import expect
 
     open_page(page, projects_client, "/projects")
-    page.get_by_label("softfield's place").fill("3")
-    send = page.locator(".send-order")
-    expect(send).to_be_enabled()
+    _menu(page, "softfield", "bottom")
     row = page.locator(f'.proj[data-key="{PROJECT}"]')
     row.locator(".hold").click()
     row.locator("#pause-sent-coucou").get_by_text("Asked").wait_for()
     _runner_takes(db_path, "pause_project", NOW.isoformat())
     expect(row.locator(".held-line")).to_be_visible(timeout=15_000)  # the redraw came
-    expect(page.get_by_label("softfield's place")).to_have_value("3")
-    expect(send).to_be_enabled()
+    expect(row.locator(".grip")).to_have_count(1)
+    expect(row.locator(".more")).to_have_count(1)
+    expect(row.locator(".rankno")).to_have_text("#1")
+    expect(page.locator('.proj[data-key="softfield"] .rankno')).to_have_text("#3")
+    expect(page.locator("#order-bar")).to_be_visible()
 
 
 # --- archive a project (F262 D5, .softfield/cards/f262-mockup/projects.html) -------------------
@@ -1146,8 +1271,8 @@ def _bay(html: str) -> str | None:
     return match.group(0) if match else None
 
 
-def _order_form(html: str) -> str:
-    match = re.search(r'<form id="order-form".*?</form>', html, re.S)
+def _order_list(html: str) -> str:
+    match = re.search(r'<ol id="rows".*?</ol>', html, re.S)
     assert match
     return match.group(0)
 
@@ -1159,18 +1284,18 @@ def test_with_none_archived_there_is_no_bay(projects_client):
 
 
 def test_an_archived_project_leaves_the_list_for_the_folded_bay(projects_client, db_path):
-    """softfield archived: off the ordered list and its order form, in a closed bay under it
-    with its description, "Archived by you", its counts, Planning, Board and Unarchive."""
+    """softfield archived: off the ordered list, in a closed bay under it with its description,
+    "Archived by you", its counts, Planning, Board and Unarchive."""
     _archive(db_path, "softfield")
     html = projects_client.get("/projects").text
-    form = _order_form(html)
-    assert 'data-key="softfield"' not in form and "The factory." not in form
-    listed = re.findall(r'<li class="proj[^"]*" data-key="([^"]+)"', form)
+    ordered = _order_list(html)
+    assert 'data-key="softfield"' not in ordered and "The factory." not in ordered
+    listed = re.findall(r'<li class="proj[^"]*" data-key="([^"]+)"', ordered)
     assert listed == [PROJECT, "other"]
-    assert re.findall(r'max="(\d+)"', form) == ["2", "2"]  # the places count the listed only
+    assert re.findall(r'class="rankno">#(\d+)<', ordered) == ["1", "2"]  # the listed only
     bay = _bay(html)
     assert bay is not None
-    assert html.index("</form>") < html.index('<details id="projects-archived"')
+    assert html.index(ordered) + len(ordered) <= html.index('<details id="projects-archived"')
     assert re.match(r'<details id="projects-archived" class="archived">', bay)  # closed
     summary = re.search(r"<summary>.*?</summary>", bay, re.S)
     assert summary and words(summary.group(0)).startswith("Archived · 1")
@@ -1290,7 +1415,7 @@ def test_pressing_unarchive_turns_it_unarchiving_and_asks_the_runner(
 
 
 def test_archive_redraws_the_bay_when_done(page, projects_client, db_path):
-    """After Archive is pressed and the runner finishes, coucou has no plate in #order-form and
+    """After Archive is pressed and the runner finishes, coucou has no plate in #rows and
     a crate in #projects-archived (closed, "Archived · 1"), without a reload."""
     from playwright.sync_api import expect
 
@@ -1307,17 +1432,15 @@ def test_archive_redraws_the_bay_when_done(page, projects_client, db_path):
     crate = bay.locator(".crate")
     expect(crate).to_have_count(1)
     expect(crate.locator(".name")).to_have_text(PROJECT)
-    form = page.locator("#order-form")
-    assert PROJECT not in form.inner_text()
+    assert PROJECT not in page.locator("#rows").inner_text()
     # only the section is swapped, not the whole page into it
-    for section in ("#projects-now", "#projects-order", "#projects-start", "#order-form"):
+    for section in ("#projects-now", "#projects-order", "#projects-start", "#rows"):
         expect(page.locator(section)).to_have_count(1)
 
 
 def test_unarchive_redraws_the_plate_when_done(page, projects_client, db_path):
     """After Unarchive is pressed and the runner finishes, the project's plate is back in
-    #order-form with an enabled Archive button, and with no other archived project there is
-    no bay."""
+    #rows with an enabled Archive button, and with no other archived project there is no bay."""
     from playwright.sync_api import expect
 
     _archive(db_path, "softfield")
@@ -1343,45 +1466,35 @@ def test_unarchive_redraws_the_plate_when_done(page, projects_client, db_path):
     expect(plate.locator(".shelve")).to_be_enabled(timeout=15_000)
     bay = page.locator("#projects-archived")
     expect(bay).to_be_hidden(timeout=15_000)
-    for section in ("#projects-now", "#projects-order", "#projects-start", "#order-form"):
+    for section in ("#projects-now", "#projects-order", "#projects-start", "#rows"):
         expect(page.locator(section)).to_have_count(1)
-    # the redrawn form is a new element: its places still light Send and post the new order
-    first, second = page.locator("#order-form li.proj").evaluate_all(
+    # the redrawn section is a new element: its rows still move and post the new order
+    expect(page.locator("#rows li.proj .grip")).to_have_count(3)
+    first, second = page.locator("#rows li.proj").evaluate_all(
         "rows => rows.slice(0, 2).map((row) => row.dataset.key)"
     )
-    page.get_by_label(f"{first}'s place").fill("3")  # behind the second
-    send = page.locator(".send-order")
-    expect(send).to_be_enabled()
-    send.click()
-    expect(page.locator("#order-sent")).to_contain_text("On its way")
-    conn = metrics.open_db(db_path)
-    try:
-        (value,) = conn.execute(
-            "SELECT value FROM owner_requests WHERE kind = 'project_order' AND done IS NULL"
-        ).fetchone()
-    finally:
-        conn.close()
-    assert json.loads(value)[:2] == [second, first]
+    _menu(page, first, "down")
+    page.get_by_role("button", name="Send new order").click()
+    expect(page.locator("#order-bar")).to_be_hidden()
+    assert _sent_orders(db_path)[-1][:2] == [second, first]
 
 
 def test_a_drafted_order_on_another_plate_survives_the_archive_redraw(
     page, projects_client, db_path
 ):
-    """With a place typed on another plate and not sent, the archive's done line shows and the
-    typed place and the enabled Send new order stay."""
+    """With another project moved and not sent, the archive's done line shows and the move and
+    its bar stay."""
     from playwright.sync_api import expect
 
     open_page(page, projects_client, "/projects")
-    page.get_by_label("softfield's place").fill("3")
-    send = page.locator(".send-order")
-    expect(send).to_be_enabled()
+    _menu(page, "softfield", "bottom")
     row = page.locator(f'.proj[data-key="{PROJECT}"]')
     row.locator(".shelve").click()
     row.locator(f"#archive-sent-{PROJECT}").get_by_text("Asked").wait_for()
     _runner_takes(db_path, "archive_project", metrics.ARCHIVED)
     row.locator(f"#archive-sent-{PROJECT} p.request.done").wait_for(timeout=15_000)
-    expect(page.get_by_label("softfield's place")).to_have_value("3")
-    expect(send).to_be_enabled()
+    expect(page.locator('.proj[data-key="softfield"] .rankno')).to_have_text("#3")
+    expect(page.locator("#order-bar")).to_be_visible()
 
 
 # --- forget a project from the Archived bay (F273 D5, f273-02) -------------------------------
