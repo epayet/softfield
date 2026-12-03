@@ -1,4 +1,4 @@
-# Milestone F339: Simpler: once every factory has a stored plan, drop the…
+# Milestone F339: The dashboard shows the runner's stored plan and orders no ticket itself
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-02.
