@@ -35,3 +35,12 @@ Read `.softfield/cards/f123-projects-page-drag-to-reorder.md` (D1 to D6). The pi
 - `test_send_lights_up_only_for_another_order_and_sends_the_names`, which relied on the number boxes, is replaced by the ones above
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 9554
+gate_failures: ['task-tests', 'task-tests']
+tokens: 10231473
+```
