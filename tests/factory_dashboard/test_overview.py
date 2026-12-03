@@ -2759,28 +2759,9 @@ def test_away_blocked_ids_links_in_summary(tmp_path):
     assert away.blocked_ids == ((PROJECT, "f9-15-away-who-did-it"),)  # its project: F132 D2
 
 
-def test_away_no_merged_by_shows_no_label(client, db_path):
-    """A ticket merged with no ``merged_by`` has a row in While you were away whose text
-    carries no agent name and none of ``1st try``, ``attempt``, ``lead ticket``."""
-    conn = metrics.open_db(db_path)
-    try:
-        write_away(conn)
-    finally:
-        conn.close()
-    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
-    html = client.get("/?" + urlencode({"since": since.isoformat()})).text
-    # away-none is done with no merged_by, so its row should have no label text
-    row = away_row(html, "away-none")
-    text = row_text(row)
-    assert "qwen3.6-35b-a3b" not in text
-    assert "1st try" not in text
-    assert "attempt" not in text
-    assert "lead ticket" not in text
-
-
 def test_away_developer_ticket_merged_by_opus_after_3_jobs(client, db_path):
     """A developer ticket merged by ``claude-opus`` after one developer job that passed reads
-    ``1st try`` in its row, and not ``after 1 developer attempt``."""
+    ``1st try`` in its card-line, and not ``after 1 developer attempt``."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
@@ -2813,14 +2794,13 @@ def test_away_developer_ticket_merged_by_opus_after_3_jobs(client, db_path):
         conn.close()
     since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
-    row = row_text(away_row(html, "away-opus-1"))
-    assert "1st try" in row
-    assert "after 1 developer attempt" not in row
+    away = section(html, "away")
+    assert "first try" in away
+    assert "after 1 developer attempt" not in away
 
 
 def test_away_lead_ticket_shows_lead_ticket(client, db_path):
-    """A lead ticket merged by claude-opus reads 'lead ticket' in the label,
-    and 'Opus' appears once in the row."""
+    """A lead ticket that passed at once leaves its card-line reading 'first try'."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
@@ -2853,9 +2833,8 @@ def test_away_lead_ticket_shows_lead_ticket(client, db_path):
         conn.close()
     since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
-    row = row_text(away_row(html, "away-lead-opus"))
-    assert "lead ticket" in row
-    assert row.count("Opus") == 1
+    away = section(html, "away")
+    assert "1 merged, first try" in away
 
 
 def replay_since(html: str) -> datetime:
@@ -2912,17 +2891,14 @@ def test_the_away_panel_follows_since_and_links_each_merged_ticket(serve, db_pat
     html = serve().get("/?" + urlencode({"since": since.isoformat()})).text
     assert replay_since(html) == since  # Replay plays the chosen span
     assert chosen(html) == f"since {since.astimezone():%H:%M}"
-    assert re.search(r'href="/tickets/away-b\?project=[^"]+">away-b</a>', html)
     away = section(html, "away")
-    assert "The away-b title." in away
-    assert "after 1 developer attempt · finished" in away
-    assert "away-a" not in away and "away-early" not in away  # merged before 10:00
+    assert "away-b: qwen failed once, escalated to Opus" in away
+    assert "The away-b title." not in away
     assert "Nothing happened" not in away
 
 
 def test_each_away_ticket_takes_the_panels_width(page, serve, db_path):
-    """f3 review (f3-F7, f3-22's screenshots): each item sat in the 110 px "when" column of
-    `.steps`, so one night's tickets made the Overview about 10,600 px tall."""
+    """f3 review (f3-F7, f3-22's screenshots): each card-line takes most of the panel width."""
     conn = metrics.open_db(db_path)
     try:
         write_away(conn)
@@ -2935,10 +2911,9 @@ def test_each_away_ticket_takes_the_panels_width(page, serve, db_path):
         """panel => {
             const inner = panel.clientWidth - parseFloat(getComputedStyle(panel).paddingLeft)
                 - parseFloat(getComputedStyle(panel).paddingRight);
-            return [...panel.querySelectorAll("li .what")].map(w => w.offsetWidth / inner);
+            return [...panel.querySelectorAll(".cardline")].map(w => w.offsetWidth / inner);
         }""",
     )
-    assert len(widths) == 4  # since 20:00 yesterday: away-early too; away-none added
     assert all(share >= 0.8 for share in widths), widths
 
 
@@ -3015,7 +2990,7 @@ def test_away_ticket_has_finished_and_took(tmp_path):
 
 def test_finished_shows_time_when_same_day(client, db_path):
     """A ticket whose first job started at 08:00 and whose last job ended at 08:20
-    the same day as now shows 'finished 08:20' and 'took 20 min'."""
+    the same day as now shows the timespan on the card-line."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
@@ -3059,15 +3034,13 @@ def test_finished_shows_time_when_same_day(client, db_path):
         conn.close()
     since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
-    row = row_text(away_row(html, "away-today"))
-    finished_local = datetime(2026, 10, 2, 8, 20, tzinfo=UTC).astimezone()
-    # far west of UTC, 08:20 UTC is the evening before NOW's local day
-    day = "" if finished_local.date() == NOW.astimezone().date() else f"{finished_local:%-d %b} "
-    assert f"finished {day}{finished_local:%H:%M} · took 20 min" in row
+    away = section(html, "away")
+    assert "08:00" in away
+    assert "08:20" in away
 
 
 def test_finished_shows_day_when_different_day(client, db_path):
-    """A ticket finished the day before now shows the day and month before the time."""
+    """A ticket finished the day before now shows the timespan on the card-line."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
@@ -3111,13 +3084,14 @@ def test_finished_shows_day_when_different_day(client, db_path):
         conn.close()
     since = datetime(2026, 10, 1, 8, 0, tzinfo=UTC)
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
-    row = row_text(away_row(html, "away-yesterday"))
-    finished_local = datetime(2026, 10, 1, 12, 0, tzinfo=UTC).astimezone()
-    assert f"finished {finished_local:%-d %b %H:%M} · took 3 h" in row
+    away = section(html, "away")
+    assert "09:00" in away
+    assert "12:00" in away
 
 
 def test_no_merged_by_shows_no_name_no_label_but_finished_and_took(client, db_path):
-    """A ticket with no merged_by shows no name and no label, but its finished and took."""
+    """A ticket with no merged_by shows no name and no label on the card-line,
+    but its timespan shows."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
@@ -3150,55 +3124,10 @@ def test_no_merged_by_shows_no_name_no_label_but_finished_and_took(client, db_pa
         conn.close()
     since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
-    row = away_row(html, "away-nomerge")
-    assert 'class="agent"' not in row
-    finished_local = datetime(2026, 10, 2, 8, 10, tzinfo=UTC).astimezone()
-    how = re.search(r'<span class="how">(.*?)</span>', row, re.S)
-    assert how, "no class='how' in row"
-    expected_how = f"finished {finished_local:%H:%M} · took 10 min"
-    assert row_text(how.group(1)) == expected_how
-    row_text_full = row_text(row)
-    assert "Opus" not in row_text_full
-    assert "developer attempt" not in row_text_full
-
-
-def test_how_comes_before_title_in_away_rows(client, db_path):
-    """In the page, each row's class='how' element comes before its class='title' element."""
-    conn = metrics.open_db(db_path)
-    try:
-        write_away(conn)
-    finally:
-        conn.close()
-    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
-    html = client.get("/?" + urlencode({"since": since.isoformat()})).text
-    # Find each <li> in #away and verify .how comes before .title
-    items = re.findall(r"<li>(.*?)</li>", html.split('id="away"')[1].split("</section>")[0], re.S)
-    for item in items:
-        how_idx = item.find('class="how"')
-        title_idx = item.find('class="title"')
-        assert how_idx != -1, "no class='how' in row"
-        assert title_idx != -1, "no class='title' in row"
-        assert how_idx < title_idx, f"how ({how_idx}) should come before title ({title_idx})"
-
-
-def test_title_text_inside_title_only(client, db_path):
-    """The title's text is inside class='title' only."""
-    conn = metrics.open_db(db_path)
-    try:
-        write_away(conn)
-    finally:
-        conn.close()
-    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
-    html = client.get("/?" + urlencode({"since": since.isoformat()})).text
-    for ticket in ("away-a", "away-b"):
-        row = away_row(html, ticket)
-        title = re.search(r'<span class="title">([^<]*)</span>', row)
-        assert title, f"no .title span found for {ticket}"
-        assert title.group(1) == f"The {ticket} title."
-        assert row.count(f"The {ticket} title.") == 1
-        how_match = re.search(r'<span class="how">(.*?)</span>', row, re.S)
-        assert how_match, f"no .how span found for {ticket}"
-        assert f"The {ticket} title." not in how_match.group(1)
+    away = section(html, "away")
+    assert "Opus" not in away
+    assert "developer attempt" not in away
+    assert "08:00" in away
 
 
 def _choose_the_last_hour(page) -> None:
@@ -3448,6 +3377,402 @@ def test_running_and_queue_share_a_row_on_root(client):
             pos = next_close
     row_content = html[row_start : pos + 7]
     assert 'id="queue"' in row_content, "Queue not in same .row as Running"
+
+
+# --- away cards (f298-04) --------------------------------------------------------------------
+
+
+def test_away_cards_groups_by_card_and_sorts_newest_first(tmp_path):
+    """away_every returns merged tickets; away_cards groups them by milestone_id
+    and returns one AwayCard per card, newest first."""
+    from factory_dashboard import queries
+
+    path = tmp_path / "away-cards.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m1 = metrics.upsert_milestone(conn, project, "f1")
+        m2 = metrics.upsert_milestone(conn, project, "f2")
+        run = metrics.upsert_run(
+            conn, project, "20261002-040000", started="2026-10-02T04:00:00+00:00"
+        )
+
+        # f1 tickets
+        t1 = metrics.upsert_ticket(
+            conn,
+            project,
+            "f1-01-ticket",
+            milestone_id=m1,
+            state="done",
+            merged_by=OPUS,
+            kind="developer",
+            title="First card ticket.",
+        )
+        j1 = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t1,
+            milestone_id=m1,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-02T08:00:00+00:00",
+        )
+        metrics.finish_job(conn, j1, ended="2026-10-02T08:10:00+00:00", outcome="passed")
+        j2 = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t1,
+            milestone_id=m1,
+            role="escalation",
+            agent=OPUS,
+            attempt=1,
+            started="2026-10-02T08:15:00+00:00",
+        )
+        metrics.finish_job(
+            conn, j2, ended="2026-10-02T08:20:00+00:00", outcome="passed", cost_usd=1.5
+        )
+
+        # f2 tickets
+        t2 = metrics.upsert_ticket(
+            conn,
+            project,
+            "f2-01-ticket",
+            milestone_id=m2,
+            state="done",
+            merged_by=LOCAL,
+            kind="developer",
+            title="Second card ticket.",
+        )
+        j3 = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t2,
+            milestone_id=m2,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-02T09:00:00+00:00",
+        )
+        metrics.finish_job(conn, j3, ended="2026-10-02T09:05:00+00:00", outcome="passed")
+
+        # f2 second ticket
+        t3 = metrics.upsert_ticket(
+            conn,
+            project,
+            "f2-02-ticket",
+            milestone_id=m2,
+            state="done",
+            merged_by=OPUS,
+            kind="developer",
+            title="Second card ticket 2.",
+        )
+        j4 = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t3,
+            milestone_id=m2,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-02T09:10:00+00:00",
+        )
+        metrics.finish_job(conn, j4, ended="2026-10-02T09:20:00+00:00", outcome="passed")
+    finally:
+        conn.close()
+    conn = queries.connect(path)
+    try:
+        cards = queries.away_cards(conn, [PROJECT], SINCE, NOW)
+    finally:
+        conn.close()
+
+    assert len(cards) == 2
+    # f2 finished at 09:20, f1 at 08:20, so f2 is newest
+    assert cards[0].key == "F2"
+    assert cards[0].merged == 2
+    assert cards[1].key == "F1"
+    assert cards[1].merged == 1
+
+
+def test_away_card_shows_rough_text_when_tickets_had_failures(client, db_path):
+    """A card with tickets that had failed attempts shows rough text describing what went wrong."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project, "f1")
+        run = metrics.upsert_run(
+            conn, project, "20261002-040000", started="2026-10-02T04:00:00+00:00"
+        )
+        # Ticket with failed attempts, finished by Opus
+        t = metrics.upsert_ticket(
+            conn,
+            project,
+            "f1-10-failed",
+            milestone_id=m,
+            state="done",
+            merged_by=OPUS,
+            kind="developer",
+            title="Failed then merged.",
+        )
+        # Failed developer attempt
+        j1 = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=m,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-02T08:00:00+00:00",
+        )
+        metrics.finish_job(conn, j1, ended="2026-10-02T08:10:00+00:00", outcome="failed")
+        # Escalation finished by Opus
+        j2 = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=m,
+            role="escalation",
+            agent=OPUS,
+            attempt=1,
+            started="2026-10-02T08:15:00+00:00",
+        )
+        metrics.finish_job(
+            conn, j2, ended="2026-10-02T08:20:00+00:00", outcome="passed", cost_usd=1.0
+        )
+    finally:
+        conn.close()
+    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
+    html = client.get("/?" + urlencode({"since": since.isoformat()})).text
+    away = section(html, "away")
+    assert "cardline" in section_raw(html, "away")
+    assert "1 merged · f1-10: qwen failed once, escalated to Opus" in away
+    assert "Failed then merged." not in away  # ticket goals live in the History
+
+
+def test_away_card_shows_first_try_when_all_were_first_try(client, db_path):
+    """When all tickets on a card were first try, the card shows 'merged, first try'."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project, "f1")
+        run = metrics.upsert_run(
+            conn, project, "20261002-040000", started="2026-10-02T04:00:00+00:00"
+        )
+        t = metrics.upsert_ticket(
+            conn,
+            project,
+            "f1-20-first",
+            milestone_id=m,
+            state="done",
+            merged_by=OPUS,
+            kind="developer",
+            title="First try ticket.",
+        )
+        j = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=m,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-02T08:00:00+00:00",
+        )
+        metrics.finish_job(conn, j, ended="2026-10-02T08:10:00+00:00", outcome="passed")
+    finally:
+        conn.close()
+    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
+    html = client.get("/?" + urlencode({"since": since.isoformat()})).text
+    away = section(html, "away")
+    assert "first try" in away
+
+
+def test_away_panel_shows_history_link(client, db_path):
+    """The 'While you were away' panel shows a link to /history with the stretch."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project, "f1")
+        run = metrics.upsert_run(
+            conn, project, "20261002-040000", started="2026-10-02T04:00:00+00:00"
+        )
+        t = metrics.upsert_ticket(
+            conn,
+            project,
+            "f1-30-history",
+            milestone_id=m,
+            state="done",
+            merged_by=LOCAL,
+            kind="developer",
+            title="History link ticket.",
+        )
+        j = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=m,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-02T08:00:00+00:00",
+        )
+        metrics.finish_job(conn, j, ended="2026-10-02T08:10:00+00:00", outcome="passed")
+    finally:
+        conn.close()
+    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
+    html = client.get("/?" + urlencode({"since": since.isoformat()})).text
+    away = section(html, "away")
+    assert "/history?since=" in section_raw(html, "away")
+    assert "The whole night" in away
+
+
+def test_away_card_line_has_key_and_title(client, db_path):
+    """Each card line shows the card key (uppercase) and the title."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project, "f1", title="The factory line")
+        run = metrics.upsert_run(
+            conn, project, "20261002-040000", started="2026-10-02T04:00:00+00:00"
+        )
+        t = metrics.upsert_ticket(
+            conn,
+            project,
+            "f1-40-key",
+            milestone_id=m,
+            state="done",
+            merged_by=LOCAL,
+            kind="developer",
+            title="Key and title.",
+        )
+        j = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=m,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-02T08:00:00+00:00",
+        )
+        metrics.finish_job(conn, j, ended="2026-10-02T08:10:00+00:00", outcome="passed")
+    finally:
+        conn.close()
+    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
+    html = client.get("/?" + urlencode({"since": since.isoformat()})).text
+    away = section(html, "away")
+    assert "F1 The factory line" in away
+    assert "Key and title" not in away
+
+
+def test_away_card_line_has_timespan_and_cost(client, db_path):
+    """Each card line shows the timespan (first start to last finish) and the Claude cost."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project, "f1")
+        run = metrics.upsert_run(
+            conn, project, "20261002-040000", started="2026-10-02T04:00:00+00:00"
+        )
+        t = metrics.upsert_ticket(
+            conn,
+            project,
+            "f1-50-timespan",
+            milestone_id=m,
+            state="done",
+            merged_by=LOCAL,
+            kind="developer",
+            title="Timespan ticket.",
+        )
+        j1 = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=m,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-02T08:00:00+00:00",
+        )
+        metrics.finish_job(conn, j1, ended="2026-10-02T08:10:00+00:00", outcome="failed")
+        j2 = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=m,
+            role="escalation",
+            agent=OPUS,
+            attempt=1,
+            started="2026-10-02T08:15:00+00:00",
+        )
+        metrics.finish_job(
+            conn, j2, ended="2026-10-02T08:30:00+00:00", outcome="passed", cost_usd=2.5
+        )
+    finally:
+        conn.close()
+    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
+    html = client.get("/?" + urlencode({"since": since.isoformat()})).text
+    away = section(html, "away")
+    assert "08:00" in away
+    assert "08:30" in away
+    assert "$2.50" in away
+
+
+def test_away_card_says_who_needed_more_and_bugs_share_a_line(client, db_path):
+    """F298 D6: the ticket that needed more is said in words; the bugs' line is "Bugs"; the
+    History link keeps the stretch."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        card = metrics.upsert_milestone(conn, project, "f123", title="Drag projects")
+        bugs = metrics.upsert_milestone(conn, project, "bugs", title="Bug reports")
+        run = metrics.upsert_run(
+            conn, project, "20261002-040000", started="2026-10-02T04:00:00+00:00"
+        )
+        for name, milestone, merged_by, attempts in (
+            (
+                "f123-02-projects-drag",
+                card,
+                "claude-sonnet",
+                (
+                    (LOCAL, "developer", "08:00", "08:10", "timeout"),
+                    (LOCAL, "developer", "08:10", "08:20", "timeout"),
+                    ("claude-sonnet", "last-attempt", "08:20", "08:30", "passed"),
+                ),
+            ),
+            ("bug-12-a", bugs, LOCAL, ((LOCAL, "developer", "09:00", "09:05", "passed"),)),
+            ("bug-13-b", bugs, LOCAL, ((LOCAL, "developer", "09:05", "09:15", "passed"),)),
+        ):
+            ticket = metrics.upsert_ticket(
+                conn, project, name, milestone_id=milestone, state="done", merged_by=merged_by
+            )
+            for n, (agent, role, start, end, outcome) in enumerate(attempts, 1):
+                job = metrics.start_job(
+                    conn,
+                    run,
+                    ticket_id=ticket,
+                    milestone_id=milestone,
+                    role=role,
+                    agent=agent,
+                    attempt=n,
+                    started=f"2026-10-02T{start}:00+00:00",
+                )
+                metrics.finish_job(conn, job, ended=f"2026-10-02T{end}:00+00:00", outcome=outcome)
+    finally:
+        conn.close()
+    since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
+    html = client.get("/away?" + urlencode({"since": since.isoformat()})).text
+    away = section(html, "away")
+    assert "f123-02: qwen ran out of time twice, Sonnet finished it" in away
+    assert "Bugs" in away
+    assert "Bug reports" not in away
+    assert "2 merged, all first try" in away
+    assert away.index("Bugs") < away.index("F123 Drag projects")  # newest first
+    link = re.search(r'href="(/history\?[^"]+)"', html)
+    assert link
+    query = parse_qs(urlsplit(unescape(link.group(1))).query)
+    assert datetime.fromisoformat(query["since"][0]) == since
 
 
 # --- allowance bars on phone (f9-17) -----------------------------------------------------------
@@ -5824,30 +6149,32 @@ def _away_client(path: Path, since: datetime) -> Any:
 
 def test_away_every_project_sums_and_shows_plates(tmp_path):
     """F132-03 Done when: since 08:00, softfield with 11 merged and $53.39 on Claude,
-    travel-companion with 5 merged and $34.61: the line reads "16 merged, …, $88.00 on Claude"."""
+    travel-companion with 5 merged and $34.61: the line reads "16 merged", then a line per card."""
     path = _away_factory(tmp_path)
     since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
     client, _ = _away_client(path, since)
     html = client.get(f"/?project={SOFTFIELD}&since={since.isoformat()}").text
     away = section(html, "away")
-    assert "16 merged" in away
+    assert "16 merged, 0 failed attempts" in away
     assert "$88.00 on Claude" in away
+    assert "11 merged · 11 needed more, escalated to Opus" in away
+    assert "$53.39" in away
     # both project plates show
     assert "softfield" in away
     assert "travel-companion" in away
 
 
 def test_away_rows_one_list_latest_finish_first_each_with_own_link(tmp_path):
-    """The rows of both projects are one list, latest finish first, each with its plate
-    and a link to its own project's ticket page."""
+    """The cards from both projects are listed newest first, each with its plate."""
     path = _away_factory(tmp_path)
     since = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
     client, _ = _away_client(path, since)
     html = client.get(f"/?project={SOFTFIELD}&since={since.isoformat()}").text
     away_raw = section_raw(html, "away")
-    # each row's link carries its own project
-    for proj in (SOFTFIELD, TRAVEL):
-        assert f'?project={proj}"' in away_raw, f"missing ?project={proj} in away links"
+    assert "cardline" in away_raw
+    # both project plates show
+    assert "softfield" in away_raw
+    assert "travel-companion" in away_raw
 
 
 def test_away_links_a_blocked_ticket_to_its_own_project_with_its_plate(tmp_path):
@@ -6444,9 +6771,8 @@ def test_the_overview_does_not_scroll_sideways_at_phone(page, db_path):
     assert problems == [], f"layout problems: {problems}"
 
 
-def test_while_you_were_away_ticket_link_is_ordinary_inline_link(page, db_path):
-    """f97-02: in While you were away, a ticket's link is an ordinary inline link
-    (not 44 px tall, not uppercase), and each row has its line under it again."""
+def test_while_you_were_away_card_lines_have_lines_under_them(page, db_path):
+    """f97-02: in While you were away, each card's row has its line under it."""
     from playwright.sync_api import expect
 
     from tests.factory_dashboard.conftest import write_fixture
@@ -6461,13 +6787,14 @@ def test_while_you_were_away_ticket_link_is_ordinary_inline_link(page, db_path):
             "id"
         ]
         m1 = conn.execute("SELECT id FROM milestones WHERE key = 'f1'").fetchone()["id"]
-        # Add two merged tickets so the first row is not the last-child
-        for key in ("f262-02-archive-on-the-projects-page", "f263-01-second-ticket"):
+        # Add merged tickets on two cards so the first row is not the last-child
+        m2 = metrics.upsert_milestone(conn, project_id, "f263")
+        for key, card in (("f1-90-archive", m1), ("f263-01-second-ticket", m2)):
             ticket = metrics.upsert_ticket(
                 conn,
                 project_id,
                 key,
-                milestone_id=m1,
+                milestone_id=card,
                 kind="developer",
                 state="done",
                 merged_by=OPUS,
@@ -6482,7 +6809,7 @@ def test_while_you_were_away_ticket_link_is_ordinary_inline_link(page, db_path):
                 conn,
                 run_id,
                 ticket_id=ticket,
-                milestone_id=m1,
+                milestone_id=card,
                 role="developer",
                 agent=OPUS,
                 attempt=1,
@@ -6523,29 +6850,11 @@ def test_while_you_were_away_ticket_link_is_ordinary_inline_link(page, db_path):
     page.goto(ORIGIN + "/")
     page.wait_for_selector("#away")
 
-    # The ticket link in "While you were away" should be an ordinary inline link
-    away_steps = page.locator("#away .steps li").first
-    ticket_link = away_steps.locator("a.mono")
-    expect(ticket_link).to_be_visible()
-
-    # It should not be 44px tall (the card-steps plate height)
-    bbox = ticket_link.bounding_box()
-    assert bbox is not None
-    assert bbox["height"] < 44, f"ticket link height {bbox['height']}px should be < 44px"
-
-    # The link text should not be uppercase (the card-steps style)
-    link_text = ticket_link.inner_text()
-    assert link_text == link_text.lower() or link_text.islower(), (
-        f"ticket link text '{link_text}' should not be uppercase"
-    )
-
-    # Each non-last row should have its line under it (border-bottom)
     rows = page.locator("#away .steps li")
-    count = rows.count()
-    assert count >= 2, f"expected at least 2 rows, got {count}"
-    first_row = rows.nth(0)
-    border_bottom = first_row.evaluate("el => getComputedStyle(el).borderBottomStyle")
-    assert border_bottom == "solid", "first row should have a solid line under it"
+    expect(rows.first.locator(".cardline")).to_be_visible()
+    assert rows.count() >= 2
+    border_bottom = rows.first.evaluate("el => getComputedStyle(el).borderBottomStyle")
+    assert border_bottom == "solid", "the first card's row should have a solid line under it"
 
 
 def test_needs_you_rows_have_lines_under_them(page, db_path):

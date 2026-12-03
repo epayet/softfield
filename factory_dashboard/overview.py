@@ -1395,6 +1395,7 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
             "replay": url("/line/replay", since),
             "replay_day": url("/line/replay", local - timedelta(days=1)),
             "away": queries.away_every(conn, every_project(conn, project), since, local),
+            "cards": queries.away_cards(conn, every_project(conn, project), since, local),
             "since": since,
             "choices": choices,
             "now": local,
@@ -1447,6 +1448,7 @@ def away_partial(request: Request, conn: Db, project: Project, now: Now) -> HTML
         {
             "since": since,
             "away": queries.away_every(conn, every_project(conn, project), since, local),
+            "cards": queries.away_cards(conn, every_project(conn, project), since, local),
             "now": local,
         },
         is_factory_wide=True,

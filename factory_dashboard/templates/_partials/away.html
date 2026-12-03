@@ -1,5 +1,5 @@
-{# While you were away (f3-21, f132-03): what the factory did in the chosen span (the replay bar's).
-   Swapped in place by the #replay-span handler; always updated when the span changes. #}
+{# While you were away (f3-21, f132-03, f298-04): what the factory did in the chosen span.
+   Shows one line per card instead of one row per ticket. #}
 <section id="away" class="panel">
   <h2>While you were away <span class="src">since {{ since.strftime("%H:%M") }}</span></h2>
   {% if away.merged or away.failed or away.escalations or away.needs_you or away.claude_usd %}
@@ -8,24 +8,20 @@
     {% if away.blocked_ids %}blocked now:
       {% for owner, bid in away.blocked_ids %}{% with name=owner %}{% include "_partials/project_plate.html" %}{% endwith %} <a href="/tickets/{{ bid }}?project={{ owner | urlencode }}">{{ bid }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ away.blocked }} blocked now{% endif %}, {{ "$%.2f" | format(away.claude_usd) }} on Claude
   </p>
-    {% if away.merged %}
+    {% if cards %}
     <ul class="steps">
-      {% for t in away.merged %}
+      {% for c in cards %}
       <li>
-        <span class="what">
-          {% if t.display_name %}<span class="agent">{{ t.display_name }}</span>{% endif %}
-          <a class="mono" href="/tickets/{{ t.ticket }}?project={{ t.project | urlencode }}">{{ t.ticket }}</a>
-          {% if t.label or t.finished %}
-          <span class="how">
-            {% if t.label %}{{ t.label }} · {% endif %}
-            {% if t.finished %}{% set ft = t.finished.astimezone() %}finished {% if ft.date() != now.astimezone().date() %}{{ ft.strftime('%-d %b ') }}{% endif %}{{ ft.strftime('%H:%M') }}{% if t.took %} · took {{ t.took | ago }}{% endif %}{% endif %}
-          </span>
-          {% endif %}
-          <span class="title">{{ t.title or "" }}</span>{% with name=t.project %}{% include "_partials/project_plate.html" %}{% endwith %}
-        </span>
+        <div class="cardline">
+          <span><span class="k">{{ c.key }}</span> <span class="t">{{ c.title }}</span> {% with name=c.project %}{% include "_partials/project_plate.html" %}{% endwith %}</span>
+          <span class="facts">{{ c.merged }} merged{% if c.rough %} · <span class="rough">{{ c.rough }}</span>{% else %}, {{ "first try" if c.merged == 1 else "all first try" }}{% endif %} · {{ c.started.strftime("%H:%M") }}–{{ c.finished.strftime("%H:%M") }}{% if c.claude_usd %} · {{ "$%.2f" | format(c.claude_usd) }}{% endif %}</span>
+        </div>
       </li>
       {% endfor %}
     </ul>
+    {% endif %}
+    {% if cards %}
+    <p class="away-more"><a href="/history?since={{ since.isoformat() | urlencode }}&amp;project={{ project | urlencode }}">The whole night, step by step, in the History ›</a></p>
     {% endif %}
   {% else %}
   <p class="sub">Nothing happened since {{ since.strftime("%H:%M") }}.</p>

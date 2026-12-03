@@ -1188,6 +1188,16 @@ class Away:
     blocked_ids: tuple[tuple[str, str], ...] = ()
 
 
+def _display_name(agent: str | None) -> str | None:
+    if not agent:
+        return None
+    if agent.startswith(LEAD_PREFIX):
+        return agent.removeprefix(LEAD_PREFIX).capitalize()
+    if agent.startswith("copilot-"):
+        return "Copilot"
+    return agent.removeprefix("local-").removeprefix("ollama-")
+
+
 def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime) -> Away:
     """Tickets that reached ``done`` in the span (latest first), failed developer jobs,
     escalations started, blocked tickets, owner items created, and Claude spend (f3-21)."""
@@ -1221,15 +1231,6 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
                 first_started[tid] = s
         if tid and j["role"] in LOCAL_ROLES:
             dev_outcomes.setdefault(tid, []).append(j["outcome"])
-
-    def _display_name(agent: str | None) -> str | None:
-        if not agent:
-            return None
-        if agent.startswith(LEAD_PREFIX):
-            return agent.removeprefix(LEAD_PREFIX).capitalize()
-        if agent.startswith("copilot-"):
-            return "Copilot"
-        return agent.removeprefix("local-").removeprefix("ollama-")
 
     def _label(
         merged_by: str | None, kind: str | None, dev_attempts: int, dev_outcomes: Sequence[str]
@@ -1324,3 +1325,144 @@ def away_every(
         claude_usd=sum(a.claude_usd for a in each),
         blocked_ids=tuple(b for a in each for b in a.blocked_ids),
     )
+
+
+# --- away cards (f298-04) -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AwayCard:
+    """One line per card in the Overview's "While you were away" (F298 D6): its key and
+    title ("Bugs" for the bugs), what merged, what went wrong in words (empty when every
+    ticket merged first try), its first start and last finish, and its Claude cost."""
+
+    project: str
+    key: str
+    title: str
+    merged: int
+    rough: str
+    started: datetime
+    finished: datetime
+    claude_usd: float
+
+
+def _short_agent(agent: str) -> str:
+    """An agent in a sentence: "Sonnet", "Copilot", a local model by its family ("qwen")."""
+    name = _display_name(agent) or agent
+    if is_claude(agent) or name == "Copilot":
+        return name
+    family = re.match(r"gpt-oss|[a-z]+", name)
+    return family[0] if family else name
+
+
+def _times(count: int) -> str:
+    return {1: "once", 2: "twice"}.get(count, f"{count} times")
+
+
+def _needed_more(jobs: Sequence[sqlite3.Row]) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
+    """A ticket's failed attempts (not those stopped short) and its escalations."""
+    failed = [
+        j
+        for j in jobs
+        if j["role"] in (*LOCAL_ROLES, "lead-ticket")
+        and j["outcome"] in ("failed", "timeout")
+        and j["note"] not in NOT_ATTEMPTS
+    ]
+    return failed, [j for j in jobs if j["role"] == "escalation"]
+
+
+def _rough_text(tickets: Sequence[AwayTicket], jobs: Mapping[str, list[sqlite3.Row]]) -> str:
+    """What went wrong on a card, in words: one ticket told whole, several counted. An
+    escalation names the lead."""
+    rough = []
+    for t in tickets:
+        failed, escalations = _needed_more(jobs.get(t.ticket, []))
+        if failed or escalations:
+            rough.append((t, failed, escalations))
+    if not rough:
+        return ""
+    finishers = sorted({_short_agent(t.merged_by) for t, _, _ in rough if t.merged_by})
+    leads = sorted({_short_agent(j["agent"]) for _, _, found in rough for j in found})
+    if len(rough) > 1:
+        if leads:
+            return f"{len(rough)} needed more, escalated to {' and '.join(leads)}"
+        if len(finishers) == 1:
+            return f"{len(rough)} needed {finishers[0]} after failed attempts"
+        return f"{len(rough)} needed more than one try"
+    ticket, failed, escalations = rough[0]
+    parts = []
+    for agent in dict.fromkeys(j["agent"] for j in failed):
+        own = [j for j in failed if j["agent"] == agent]
+        verb = "ran out of time" if all(j["outcome"] == "timeout" for j in own) else "failed"
+        parts.append(f"{_short_agent(agent)} {verb} {_times(len(own))}")
+    if leads:
+        parts.append(f"escalated to {' and '.join(leads)}")
+    if ticket.merged_by and _short_agent(ticket.merged_by) not in leads:
+        parts.append(f"{_short_agent(ticket.merged_by)} finished it")
+    short = re.match(r"[a-z]+-?\d+-\d+|bug-\d+", ticket.ticket)
+    return f"{short[0] if short else ticket.ticket}: {', '.join(parts)}"
+
+
+def away_cards(
+    conn: sqlite3.Connection, projects: list[str], since: datetime, now: datetime
+) -> tuple[AwayCard, ...]:
+    """``away_every``'s merged tickets by card (their ``milestone_id``), one ``AwayCard``
+    each, the latest finish first (F298 D6). A card's span and cost take in all its jobs of
+    the stretch, its own (checkpoint, review) too."""
+    merged = away_every(conn, projects, since, now).merged
+    found: list[AwayCard] = []
+    for project in projects:
+        tickets = {t.ticket: t for t in merged if t.project == project}
+        if not tickets:
+            continue
+        rows = conn.execute(
+            "SELECT j.role, j.agent, j.started, j.ended, j.outcome, j.note, j.cost_usd,"
+            " j.tokens_in, j.tokens_cached, j.tokens_out, t.ticket,"
+            " coalesce(t.milestone_id, j.milestone_id) AS card, m.key, m.title"
+            " FROM jobs j"
+            " JOIN runs r ON r.id = j.run_id JOIN projects p ON p.id = r.project_id"
+            " LEFT JOIN tickets t ON t.id = j.ticket_id"
+            " LEFT JOIN milestones m ON m.id = coalesce(t.milestone_id, j.milestone_id)"
+            " WHERE p.name = ? ORDER BY julianday(j.started), j.id",
+            (project,),
+        ).fetchall()
+        by_ticket: dict[str, list[sqlite3.Row]] = {}
+        by_card: dict[object, list[sqlite3.Row]] = {}
+        card_of: dict[str, object] = {}
+        for j in rows:
+            # a ticket with no card stands on its own line
+            card = j["card"] if j["card"] is not None else j["ticket"]
+            by_card.setdefault(card, []).append(j)
+            if j["ticket"]:
+                by_ticket.setdefault(j["ticket"], []).append(j)
+                card_of[j["ticket"]] = card
+        cards: dict[object, list[AwayTicket]] = {}
+        for name, t in tickets.items():
+            cards.setdefault(card_of[name], []).append(t)
+        for card, own in cards.items():
+            jobs = [
+                j
+                for j in by_card[card]
+                if since <= _time(j["started"]) <= now
+                or (j["ended"] and since <= _time(j["ended"]) <= now)
+            ]
+            key, title = jobs[0]["key"], jobs[0]["title"] or ""
+            if key == BUGS:
+                key, title = "Bugs", ""
+            else:
+                key = short_key(key).upper() if key else own[0].ticket
+            found.append(
+                AwayCard(
+                    project=project,
+                    key=key,
+                    title=title,
+                    merged=len(own),
+                    rough=_rough_text(sorted(own, key=lambda t: t.ticket), by_ticket),
+                    started=min(local(j["started"]) for j in jobs),
+                    finished=max(
+                        local(j["ended"]) for j in jobs if j["ended"] and _time(j["ended"]) <= now
+                    ),
+                    claude_usd=sum(dollars(j) for j in jobs if since <= _time(j["started"]) <= now),
+                )
+            )
+    return tuple(sorted(found, key=lambda c: c.finished, reverse=True))
