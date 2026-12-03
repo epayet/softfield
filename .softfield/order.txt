@@ -140,7 +140,6 @@ f112
 f258
 f256
 f292
-f298
 f295
 bug-66-a-pause-holds-planning
 bug-67-a-resume-starts-a-new-round
@@ -168,3 +167,5 @@ f351
 f342
 f341
 f340
+bug-69-planner-replies-waited-behind-tickets
+f298

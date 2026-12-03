@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F298 mock-up: the History page and a shorter While you were away</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --fail: #ec5458;
+    --opus: #ff9640; --sonnet: #ffc48a; --qwen: #8ccf62; --copilot: #7aa7ff; --haiku: #b4bec8;
+    --good: #5fd17a; --dev: #5b9cf5;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --ghost: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255,255,255,.07) 5px 7px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+    /* new for F298: the step a playback is on (ink, not a status colour) */
+    --now-ring: var(--fg);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  h1.mock { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; font-size: 14px; }
+  h3.part { font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
+  .switch { display: inline-flex; margin: 10px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; min-height: 44px; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: block; }
+  .version > h2.which { font: 700 15px var(--display); text-transform: uppercase; letter-spacing: .1em; margin: 0 0 6px; color: var(--ink-2); }
+  [hidden] { display: none !important; }
+  @media (min-width: 1000px) {
+    .switch { display: none; }
+    .versions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+    .version[hidden] { display: block !important; }
+  }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .note { display: block; font: 11.5px var(--mono); color: var(--good); margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 12px 0 0; }
+
+  /* ---- copied from dashboard.css: the panel, its plate header, the steps ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; min-width: 0; position: relative; margin: 0 0 14px; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px;
+    background: var(--plate); border-bottom: 1px solid var(--rule);
+    font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; order: 1; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .panel > h2 .src { order: 2; font: 11px var(--mono); text-transform: none; letter-spacing: 0; color: var(--muted); }
+  .sub { color: var(--ink-2); margin: 2px 0 8px; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .agent { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+  .steps { list-style: none; margin: 0; padding: 0; }
+  .steps li { padding: 7px 0; border-bottom: 1px solid var(--grid); }
+  .steps li:last-child { border-bottom: 0; }
+  .steps .what { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; min-width: 0; }
+  .how { color: var(--ink-2); font-size: 13.5px; }
+  .title { flex-basis: 100%; }
+  .proj { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--rule); padding: 0 5px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  .tablewrap { overflow-x: auto; }
+
+  /* ---- proposed: a card's line on the Overview ---- */
+  .cardline { display: grid; gap: 2px; }
+  .cardline .k { font: 700 13px var(--mono); color: var(--hazard); }
+  .cardline .t { font: 600 14.5px var(--display); letter-spacing: .02em; }
+  .cardline .facts { color: var(--ink-2); font-size: 13.5px; }
+  .cardline .rough { color: var(--fg); }
+  .more { margin: 10px 0 0; font: 600 13px var(--display); text-transform: uppercase; letter-spacing: .06em; }
+
+  /* ---- proposed: the History page ---- */
+  .h-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0 0 8px; }
+  .h-head h1 { font: 700 22px var(--display); text-transform: uppercase; letter-spacing: .06em; margin: 0; }
+  .h-head .src { font: 11px var(--mono); color: var(--muted); }
+  .playbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--plate); border: 1px solid var(--rule);
+    padding: 8px 10px; margin: 0 0 14px; clip-path: var(--notch); }
+  .playbar button, .playbar select { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 40px;
+    background: var(--bay); color: var(--fg); border: 1px solid var(--rule); padding: 0 14px; cursor: pointer; }
+  .playbar .play { background: var(--hazard); color: var(--hazard-ink); border-color: var(--hazard); }
+  .playbar .readout { font: 12px var(--mono); color: var(--ink-2); flex-basis: 100%; }
+
+  .chapter { border: 1px solid var(--rule); background: var(--bay); margin: 0 0 14px; position: relative; }
+  .chapter::before, .chapter::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .chapter::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .chapter::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .ch-head { background: var(--plate); border-bottom: 1px solid var(--rule); padding: 7px 12px; display: grid; gap: 2px; }
+  .ch-head .k { font: 700 12px var(--mono); color: var(--hazard); letter-spacing: .04em; }
+  .ch-head .t { font: 600 15px var(--display); letter-spacing: .03em; }
+  .ch-head .span { font: 11.5px var(--mono); color: var(--muted); }
+  .ch-body { padding: 4px 12px 10px; }
+  details.chapter > summary { list-style: none; cursor: pointer; }
+  details.chapter > summary::-webkit-details-marker { display: none; }
+  details.chapter > summary .ch-head::after { content: "tap to open ▾"; font: 11px var(--mono); color: var(--muted); }
+
+  .ticket { margin: 10px 0 4px; }
+  .t-name { font: 600 12.5px var(--mono); }
+  .t-goal { color: var(--ink-2); font-size: 13.5px; }
+
+  /* the start plate: the meter when the ticket was picked, and why then */
+  .start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; background: var(--floor); border: 1px solid var(--rule);
+    border-left: 3px solid var(--tick); padding: 7px 10px; margin: 6px 0; }
+  .start .lbl { font: 600 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .meters { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; font: 12px var(--mono); }
+  .meter { height: 8px; background: var(--bay); border: 1px solid var(--rule); position: relative; }
+  .meter > span { position: absolute; inset: 1px auto 1px 1px; background: var(--good); }
+  .meter > span.past { background: var(--hazard); }
+  .why { font-size: 13.5px; }
+  .why b { font-weight: 600; }
+  .passed { font-size: 12.5px; color: var(--ink-2); }
+
+  /* each job: a stamp (when), a role plate, the agent, what came of it */
+  .job { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 2px 10px; padding: 6px 0 6px 6px; border-bottom: 1px solid var(--grid); }
+  .job:last-child { border-bottom: 0; }
+  .job .at { font: 12px var(--mono); color: var(--muted); padding-top: 1px; }
+  .job .line { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  .role { font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--rule); color: var(--ink-2); }
+  .who { font: 600 12.5px var(--mono); }
+  .who.opus { color: var(--opus); } .who.sonnet { color: var(--sonnet); } .who.qwen { color: var(--qwen); } .who.haiku { color: var(--haiku); }
+  .out { font-size: 13px; }
+  .out.ok { color: var(--good); } .out.bad { color: var(--fail); }
+  .job .route { grid-column: 2; font-size: 12.5px; color: var(--muted); }
+  .job.small .line { font-size: 12.5px; color: var(--muted); }
+  .job.on { outline: 2px solid var(--now-ring); outline-offset: -2px; background: var(--plate); }
+  .phone { width: 390px; max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 class="mock">F298: History, the queue's reverse</h1>
+<p class="lede">Real jobs from last night (2–3 Dec) on softfield, from the metrics database: the agents, times, outcomes, costs, the meter readings and "why this agent" are as stored. The <b>Why then</b> lines are example words: the runner doesn't keep them yet (that is ticket 01).</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- ======================= TODAY ======================= -->
+<div class="version" data-version="today" hidden>
+  <h2 class="which">Today</h2>
+
+  <h3 class="part">Overview · copied from _partials/away.html</h3>
+  <section class="panel">
+    <h2>While you were away <span class="src">since 20:00</span></h2>
+    <p class="sub">15 merged, 5 failed attempts, 0 escalations, 9 new for you, 0 blocked now, $34.19 on Claude</p>
+    <ul class="steps">
+      <li><span class="what"><span class="agent">qwen3.6-35b-a3b</span> <a class="mono" href="#">f123-03-projects-order-taken</a>
+        <span class="how">1st try · finished 07:11 · took 27 min</span>
+        <span class="title">After "Send new order" on the Projects page, the "on its way" marks go by themselves once the runner takes the order, without a reload, as the card's Done when asks.</span><span class="proj">softfield</span></span></li>
+      <li><span class="what"><span class="agent">Sonnet</span> <a class="mono" href="#">f123-02-projects-drag</a>
+        <span class="how">3 attempts · finished 06:28 · took 2.7 h</span>
+        <span class="title">On the Projects page the owner reorders projects by dragging them, as on the board, and sends the new order once; the number boxes go.</span><span class="proj">softfield</span></span></li>
+      <li><span class="what"><span class="agent">Opus</span> <a class="mono" href="#">f123-01-shared-order-script</a>
+        <span class="how">lead ticket · finished 03:47 · took 4 min</span>
+        <span class="title">What the board does to order a list (what is out of place, a move, the menu's moves, the drag, the send) lives in one shared script that the Projects page can use next, and the board works exactly as before.</span><span class="proj">softfield</span></span></li>
+      <li><span class="what"><span class="agent">Sonnet</span> <a class="mono" href="#">f309-01-look-at-the-app-database</a>
+        <span class="how">finished 03:39 · took 5 min</span>
+        <span class="title">`softfield look sql --app "&lt;one SELECT&gt;"` reads the app database of the project the command runs in, read-only, for planner and review jobs (ADR 56).</span><span class="proj">softfield</span></span></li>
+      <li><span class="what"><span class="agent">Sonnet</span> <a class="mono" href="#">f321-02-plant-and-build-button</a>
+        <span class="how">3 attempts · finished 03:23 · took 2.8 h</span>
+        <span class="title">The owner can press "Plant and build" on the Plant box and on every review's idea, and the card's thread says whether its plan was approved on its own or held for them.</span><span class="proj">softfield</span></span></li>
+      <li><span class="what"><span class="agent">Opus</span> <a class="mono" href="#">f321-01-build-plants-approve-themselves</a>
+        <span class="how">lead ticket · finished 00:36 · took 8 min</span>
+        <span class="title">A plant sent with `"build": true` is planned by the lead and its plan approved by the runner on its own, unless the plan needs the owner (ADR 57).</span><span class="proj">softfield</span></span></li>
+      <li><span class="what"><span class="how">… 9 more rows like these (f338-01 to 03, m18-18 to 23)</span></span></li>
+    </ul>
+  </section>
+  <p class="legend">One row per ticket, each with a long goal: 15 rows to read. "5 failed attempts" says how many, not where; the reviews, the probes and Sonnet taking over don't show at all.</p>
+
+  <h3 class="part">Timeline page · copied from timeline.html (its table)</h3>
+  <section class="panel">
+    <h2>Jobs</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Ticket</th><th>Project</th><th>Agent</th><th>Role</th><th>Started</th><th>Ended</th><th>Outcome</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#">–</a></td><td>softfield</td><td>claude-haiku</td><td>probe</td><td>06:21</td><td>06:21</td><td>passed</td></tr>
+        <tr><td><a href="#">–</a></td><td>softfield</td><td>claude-opus</td><td>review</td><td>06:29</td><td>06:43</td><td>passed</td></tr>
+        <tr><td><a href="#">f123-02-projects-drag</a></td><td>softfield</td><td>claude-sonnet</td><td>last-attempt</td><td>06:21</td><td>06:28</td><td>passed</td></tr>
+        <tr><td><a href="#">f123-02-projects-drag</a></td><td>softfield</td><td>local-qwen3.6-35b-a3b</td><td>developer</td><td>05:05</td><td>06:21</td><td>timeout</td></tr>
+        <tr><td><a href="#">f123-02-projects-drag</a></td><td>softfield</td><td>local-qwen3.6-35b-a3b</td><td>developer</td><td>03:49</td><td>05:05</td><td>timeout</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+  <p class="legend">Every job is there, but grouped by agent, with no card, no meter and no reason: a review reads "–".</p>
+</div>
+
+<!-- ======================= PROPOSED ======================= -->
+<div class="version" data-version="proposed">
+  <h2 class="which">Proposed</h2>
+
+  <h3 class="part">Overview · While you were away, one line per card</h3>
+  <section class="panel">
+    <h2>While you were away <span class="src">since 20:00</span></h2>
+    <p class="sub">15 tickets merged on 5 cards · 5 failed attempts · 0 escalations · 9 new for you · $34.19 on Claude</p>
+    <ul class="steps new">
+      <li><div class="cardline"><span><span class="k">F123</span> <span class="t">Projects page: drag projects into order, as on the board</span></span>
+        <span class="facts">3 merged · <span class="rough">f123-02: qwen ran out of time twice, Sonnet finished it</span> · 03:43–07:21 · $4.93</span></div></li>
+      <li><div class="cardline"><span><span class="k">F309</span> <span class="t">Planning and review jobs can read a project's app database, read-only</span></span>
+        <span class="facts">1 merged, first try · 03:34–03:43 · $1.41</span></div></li>
+      <li><div class="cardline"><span><span class="k">F321</span> <span class="t">Plant and build: the lead plans it and approves it on its own</span></span>
+        <span class="facts">2 merged · <span class="rough">f321-02: qwen ran out of time twice, Sonnet finished it</span> · 00:27–03:33 · $5.83</span></div></li>
+      <li><div class="cardline"><span><span class="k">F338</span> <span class="t">Developer attempts lose what they read when big files fill the window</span></span>
+        <span class="facts">3 merged, all first try · 00:04–00:27 · $2.95</span></div></li>
+      <li><div class="cardline"><span><span class="k">M18</span> <span class="t">What stable price check APIs could the agents use, if you…</span> <span class="proj">travel-companion</span></span>
+        <span class="facts">6 merged · <span class="rough">3 needed Sonnet after failed attempts</span> · 20:40–23:59</span></div></li>
+    </ul>
+    <p class="more new"><a href="#">The whole night, step by step, in the History ›</a></p>
+    <span class="note">changed: a line per card, not per ticket; what went wrong is said on its line; the goals live in the History</span>
+  </section>
+
+  <h3 class="part">The History page · /history · phone width</h3>
+  <div class="phone new">
+    <div class="h-head"><h1>History</h1><span class="src">newest first · what ran, in order, and why</span></div>
+
+    <div class="playbar" id="playbar">
+      <button type="button" class="play" id="pb-play">▶ Play</button>
+      <button type="button" id="pb-prev" aria-label="Previous step">◀</button>
+      <button type="button" id="pb-next" aria-label="Next step">▶</button>
+      <select id="pb-span" aria-label="Which stretch"><option>since you last looked (20:00)</option><option>today</option><option>the last 24 h</option></select>
+      <span class="readout" id="pb-readout">Play steps through the jobs oldest first, one at a time, and opens the card it is on.</span>
+    </div>
+
+    <!-- chapter: F123 -->
+    <section class="chapter">
+      <div class="ch-head"><span class="k">F123 · softfield</span><span class="t">Projects page: drag projects into order, as on the board</span>
+        <span class="span">03:43 → 07:21 · 3 tickets · 9 jobs · $4.93</span></div>
+      <div class="ch-body">
+
+        <div class="ticket">
+          <a class="t-name" href="#">f123-01-shared-order-script</a>
+          <div class="t-goal">One shared script for ordering a list, so the Projects page can use the board's.</div>
+          <div class="start new">
+            <span class="lbl">When it was picked · 03:43</span>
+            <div class="meters">
+              <span>Claude 5-hour</span><span class="meter"><span style="width:42%"></span></span><span>42% · resets 05:20</span>
+              <span>Claude week</span><span class="meter"><span class="past" style="width:73%"></span></span><span>73%</span>
+              <span>Copilot month</span><span class="meter"><span style="width:9%"></span></span><span>9%</span>
+            </div>
+            <div class="why"><b>Why then:</b> fast lane: you put F123 there at 20:22, first ticket of the lane.</div>
+            <div class="passed">Passed over: your messages on F298, F340 and F341, waiting since 2 Dec 08:19 (example)</div>
+          </div>
+          <div class="job" data-t="03:43"><span class="at">03:43</span><div class="line"><span class="role">lead ticket</span><span class="who opus">Opus</span><span class="out ok">merged · 4 min · $1.12</span></div>
+            <span class="route">why Opus: a lead ticket of difficulty 5 (the second agent above 4)</span></div>
+        </div>
+
+        <div class="ticket">
+          <a class="t-name" href="#">f123-02-projects-drag</a>
+          <div class="t-goal">Reorder projects by dragging them, and send the new order once.</div>
+          <div class="start new">
+            <span class="lbl">When it was picked · 03:49</span>
+            <div class="meters">
+              <span>Claude 5-hour</span><span class="meter"><span style="width:48%"></span></span><span>48% · resets 05:20</span>
+              <span>Claude week</span><span class="meter"><span class="past" style="width:74%"></span></span><span>74%</span>
+            </div>
+            <div class="why"><b>Why then:</b> next in the fast lane; f123-01, which it waited for, merged at 03:47.</div>
+          </div>
+          <div class="job" data-t="03:49"><span class="at">03:49</span><div class="line"><span class="role">attempt 1</span><span class="who qwen">qwen3.6</span><span class="out bad">ran out of time · 76 min</span></div>
+            <span class="route">why qwen: the floor: no cloud agent listed</span></div>
+          <div class="job" data-t="05:05"><span class="at">05:05</span><div class="line"><span class="role">attempt 2</span><span class="who qwen">qwen3.6</span><span class="out bad">ran out of time · 76 min</span></div>
+            <span class="route">why qwen again: no permitted agent rated 3 or more</span></div>
+          <div class="job small" data-t="06:21"><span class="at">06:21</span><div class="line"><span class="role">probe</span><span class="who haiku">Haiku</span><span>checked Claude answers before the hand-over · 0 min</span></div></div>
+          <div class="job" data-t="06:21"><span class="at">06:21</span><div class="line"><span class="role">last attempt</span><span class="who sonnet">Sonnet</span><span class="out ok">merged · 7 min · $0.87</span></div>
+            <span class="route">why Sonnet: takes attempt 3 in the direction's place; week 74% used, under its cap (using the reserve)</span></div>
+        </div>
+
+        <div class="ticket">
+          <span class="t-name">F123's review</span>
+          <div class="job" data-t="06:29"><span class="at">06:29</span><div class="line"><span class="role">review</span><span class="who opus">Opus</span><span class="out ok">passed · 14 min · $2.02</span></div>
+            <span class="route">queued because F123's tickets were all done · why Opus: the first agent [roles] review names</span></div>
+        </div>
+
+        <div class="ticket">
+          <a class="t-name" href="#">f123-03-projects-order-taken</a>
+          <div class="start new">
+            <span class="lbl">When it was picked · 06:43</span>
+            <div class="meters">
+              <span>Claude 5-hour</span><span class="meter"><span style="width:16%"></span></span><span>16%</span>
+              <span>Claude week</span><span class="meter"><span class="past" style="width:75%"></span></span><span>75%</span>
+            </div>
+            <div class="why"><b>Why then:</b> the review filed it; fast lane, developer ticket.</div>
+          </div>
+          <div class="job" data-t="06:43"><span class="at">06:43</span><div class="line"><span class="role">attempt 1</span><span class="who qwen">qwen3.6</span><span class="out ok">merged · 28 min · first try</span></div>
+            <span class="route">why qwen: the floor: no cloud agent listed</span></div>
+          <div class="job small" data-t="07:11"><span class="at">07:11</span><div class="line"><span class="role">probe</span><span class="who haiku">Haiku</span><span>checked Claude answers · 0 min</span></div></div>
+          <div class="job" data-t="07:11"><span class="at">07:11</span><div class="line"><span class="role">review</span><span class="who opus">Opus</span><span class="out ok">passed, round 2 · 10 min · $0.92</span></div>
+            <span class="route">why Opus: the first agent [roles] review names</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- chapter: F309, folded -->
+    <details class="chapter">
+      <summary><div class="ch-head"><span class="k">F309 · softfield</span><span class="t">Planning and review jobs can read a project's app database, read-only</span>
+        <span class="span">03:34 → 03:43 · 1 ticket · 2 jobs · $1.41</span></div></summary>
+      <div class="ch-body">
+        <div class="job" data-t="03:34"><span class="at">03:34</span><div class="line"><span class="role">lead ticket</span><span class="who sonnet">Sonnet</span><span class="out ok">merged · 5 min · $0.63</span></div>
+          <span class="route">f309-01-look-at-the-app-database · why Sonnet: a lead ticket of difficulty 4 (the first agent up to 4)</span></div>
+        <div class="job" data-t="03:41"><span class="at">03:41</span><div class="line"><span class="role">review</span><span class="who opus">Opus</span><span class="out ok">passed · 2 min · $0.78</span></div></div>
+      </div>
+    </details>
+
+    <!-- chapter: F321 -->
+    <section class="chapter">
+      <div class="ch-head"><span class="k">F321 · softfield</span><span class="t">Plant and build: the lead plans it and approves it on its own</span>
+        <span class="span">00:27 → 03:33 · 2 tickets · 6 jobs · $5.83</span></div>
+      <div class="ch-body">
+        <div class="ticket">
+          <a class="t-name" href="#">f321-01-build-plants-approve-themselves</a>
+          <div class="start new">
+            <span class="lbl">When it was picked · 00:27</span>
+            <div class="meters">
+              <span>Claude 5-hour</span><span class="meter"><span style="width:4%"></span></span><span>4% · resets 05:20</span>
+              <span>Claude week</span><span class="meter"><span class="past" style="width:70%"></span></span><span>70%</span>
+            </div>
+            <div class="why"><b>Why then:</b> place 8 on the board, lead ticket; the 5-hour window had just reset.</div>
+          </div>
+          <div class="job" data-t="00:27"><span class="at">00:27</span><div class="line"><span class="role">lead ticket</span><span class="who opus">Opus</span><span class="out ok">merged · 9 min · $3.45</span></div>
+            <span class="route">why Opus: a lead ticket of difficulty 6 (the second agent above 4)</span></div>
+        </div>
+        <div class="ticket">
+          <a class="t-name" href="#">f321-02-plant-and-build-button</a>
+          <div class="job" data-t="00:37"><span class="at">00:37</span><div class="line"><span class="role">attempt 1</span><span class="who qwen">qwen3.6</span><span class="out bad">ran out of time · 78 min</span></div></div>
+          <div class="job" data-t="01:56"><span class="at">01:56</span><div class="line"><span class="role">attempt 2</span><span class="who qwen">qwen3.6</span><span class="out bad">ran out of time · 78 min</span></div></div>
+          <div class="job" data-t="03:14"><span class="at">03:14</span><div class="line"><span class="role">last attempt</span><span class="who sonnet">Sonnet</span><span class="out ok">merged · 8 min · $0.87</span></div>
+            <span class="route">why Sonnet: takes attempt 3 in the direction's place; week 72% used</span></div>
+          <div class="job" data-t="03:24"><span class="at">03:24</span><div class="line"><span class="role">review</span><span class="who opus">Opus</span><span class="out ok">passed · 9 min · $1.51</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <details class="chapter">
+      <summary><div class="ch-head"><span class="k">F338 · softfield</span><span class="t">Developer attempts lose what they read when big files fill the window</span>
+        <span class="span">00:04 → 00:27 · 3 tickets · 4 jobs · $2.95</span></div></summary>
+      <div class="ch-body"><div class="job" data-t="00:04"><span class="at">00:04</span><div class="line"><span class="role">lead ticket</span><span class="who sonnet">Sonnet</span><span class="out ok">f338-01 merged · 2 min</span></div></div></div>
+    </details>
+    <span class="note">new page: the queue's reverse. A chapter is one card's run of jobs in a row; each ticket opens with the meter when it was picked and why then; every job says who ran it and why that agent. The Timeline page goes: this covers it.</span>
+  </div>
+  <p class="legend"><span class="new">Dashed green</span> marks what is new or changed. A white ring marks the step Play is on. Agent names keep their colours as on every page.</p>
+</div>
+
+</div>
+
+<script>
+  function setUp() {
+    const buttons = document.querySelectorAll(".switch button");
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+
+    // Playback: the jobs oldest first, one at a time, the card opened and the step ringed
+    const steps = Array.from(document.querySelectorAll(".phone .job")).sort((a, b) => a.dataset.t.localeCompare(b.dataset.t));
+    const readout = document.getElementById("pb-readout");
+    const play = document.getElementById("pb-play");
+    let at = -1, timer = null;
+    function show(i) {
+      if (i < 0 || i >= steps.length) return;
+      steps.forEach((s) => s.classList.remove("on"));
+      at = i;
+      const step = steps[at];
+      const chapter = step.closest("details");
+      if (chapter) chapter.open = true;
+      step.classList.add("on");
+      step.scrollIntoView({ block: "nearest" });
+      const head = step.closest(".chapter").querySelector(".k").textContent;
+      readout.textContent = `Step ${at + 1} of ${steps.length} · ${step.dataset.t} · ${head} · ${step.querySelector(".line").textContent.replace(/\s+/g, " ").trim()}`;
+    }
+    function stop() { clearInterval(timer); timer = null; play.textContent = "▶ Play"; }
+    play.addEventListener("click", () => {
+      if (timer) { stop(); return; }
+      play.textContent = "❚❚ Pause";
+      if (at >= steps.length - 1) at = -1;
+      show(at + 1);
+      timer = setInterval(() => { if (at >= steps.length - 1) { stop(); return; } show(at + 1); }, 1500);
+    });
+    document.getElementById("pb-next").addEventListener("click", () => { stop(); show(at + 1); });
+    document.getElementById("pb-prev").addEventListener("click", () => { stop(); show(at - 1); });
+  }
+  setUp();
+</script>
+</body>
+</html>
