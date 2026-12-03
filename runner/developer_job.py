@@ -50,12 +50,14 @@ from runner.gitops import (
 from runner.local_model import ADAPTER as OPENCODE
 from runner.local_model import (
     OPENCODE_DB,
+    STOP_LOST,
     empty_cause,
     is_local,
     loaded_context_length,
     session_reasoning,
     stop_reason,
     warmup,
+    whole_reads,
 )
 from runner.rating_store import current_ratings, rate_finished
 from runner.report import TaskRecord
@@ -124,6 +126,22 @@ STOPPED_OUTPUT = (
     " changes so far are committed on this branch. Make one small edit at a time, starting now,"
     " and don't plan the whole change before the first."
 )
+# F338 D2: one stopped for losing what it read is told what filled its room.
+STOPPED_LOST_OUTPUT = (
+    "The attempt was stopped early ({why}): its room filled before its first edit, and part of"
+    " what it had read was dropped.{whole}\nThis time, read only the parts you need: Grep for a"
+    " name, then Read with offset and limit."
+)
+WHOLE_READS = "\nThese long files were read whole:\n{files}"
+
+
+def stopped_output(why: str, log: Path, repo: Path) -> str:
+    """What the attempt after a stopped one is told; ``log`` is the stopped one's stream."""
+    if why != STOP_LOST:
+        return STOPPED_OUTPUT.format(why=why)
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    files = "\n".join(f"- {name} ({length} lines)" for name, length in whole_reads(lines, repo))
+    return STOPPED_LOST_OUTPUT.format(why=why, whole=files and WHOLE_READS.format(files=files))
 
 
 def route_developer(
@@ -490,13 +508,13 @@ def _develop(
     directed: bool,
     failed: str | None = None,
     last_resort: bool = False,
-) -> tuple[str, JobResult, int | None, int | None]:
+) -> tuple[str, JobResult, int | None, int | None, Path]:
     """One developer attempt, on the agent the router picks (``failed``: the agent of the
     attempt before, for a step up). A refusal doesn't count (ADR 14 item 10, ADR 15 item 12):
     it is recorded and the same attempt reruns on the next agent the router picks; a cloud
     agent's passing error is skipped the same way. With no one left, the last result stands.
-    Only the local model is warmed up. Returns the agent, its result, its job row and its
-    context limit."""
+    Only the local model is warmed up. Returns the agent, its result, its job row, its
+    context limit and its log."""
     refused: set[str] = set()
     for n in itertools.count(1):
         agent, reason = route_developer(
@@ -560,14 +578,14 @@ def _develop(
         _tally(rec, run)
         skipped = run.refusal is not None or (run.transient and not local)
         if not skipped:
-            return agent.id, run, job_id, context_limit
+            return agent.id, run, job_id, context_limit, log
         _record_refusal(s, agent.id, run)
         refused.add(agent.id)
         if not any(
             a.id not in refused and a.harness not in router.READ_ONLY_HARNESSES
             for a in candidates(s, role)
         ):
-            return agent.id, run, job_id, context_limit
+            return agent.id, run, job_id, context_limit, log
         why = "refused" if run.refusal is not None else "transient"
         _attempt_end(s, agent.id, what, run, f"{why}, rerun on the next agent")
         _finish_attempt(s, job_id, run, "failed", note=why, context_limit=context_limit)
@@ -745,7 +763,7 @@ def run_task(
             earlier=earlier,
             kept=s.git.changed_files(MAIN) if timed_out and not reset else (),
         )
-        agent, run, job_id, context_limit = _develop(
+        agent, run, job_id, context_limit, log = _develop(
             s,
             task,
             rec,
@@ -784,7 +802,7 @@ def run_task(
         started = time.monotonic()
         stopped = stop_reason(run)
         if stopped:
-            results = [GateResult(STOPPED_GATE, False, STOPPED_OUTPUT.format(why=stopped))]
+            results = [GateResult(STOPPED_GATE, False, stopped_output(stopped, log, s.repo))]
         elif changed := s.git.changed_files(MAIN):
             # Formatting alone never costs an attempt (ADR 17 item 2).
             if autoformat(s.repo, changed, s.cfg.gate_timeout):

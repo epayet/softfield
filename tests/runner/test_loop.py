@@ -43,7 +43,7 @@ from runner.claude import ClaudeJob, LoginExpired, TransientError, UsageLimited
 from runner.config import Config
 from runner.gates import GateResult
 from runner.gitops import Git
-from runner.local_model import STOP_REPEATING, OpencodeRun, StreamFacts, TokenTotals
+from runner.local_model import STOP_LOST, STOP_REPEATING, OpencodeRun, StreamFacts, TokenTotals
 from runner.report import SessionReport, TaskRecord
 from runner.state import State, load_state, save_state
 from runner.tasks import load_dir, milestone_order, parse_task
@@ -1076,6 +1076,39 @@ def test_a_stopped_attempt_fails_with_its_reason_as_the_gate_output(repo, fake_m
     assert (stopped["outcome"], stopped["note"]) == ("failed", "stopped: repeating itself")
     assert json.loads(str(stopped["gates"]))[0]["name"] == "stopped"
     assert passed["outcome"] == "passed"
+
+
+def _lost_its_reading(repo: Path, prompt: str, log_path: Path) -> OpencodeRun:
+    state = {
+        "status": "completed",
+        "input": {"filePath": str(repo / "coucou" / "long.py")},
+        "metadata": {"display": {"totalLines": 900}},
+    }
+    read = {"type": "tool_use", "part": {"tool": "read", "state": state}}
+    log_path.write_text(json.dumps(read) + "\n")
+    return OpencodeRun(exit_code=None, duration_s=60.0, tokens=TokenTotals(), stopped=STOP_LOST)
+
+
+def test_a_retry_after_lost_reading_is_told_what_it_read_whole(repo, fake_model, monkeypatch):
+    """F338 D2: the runner reads the stopped attempt's own log for the next one's prompt."""
+    _add_task(repo, "m1-01-thing")
+    scripted = local_model.run_opencode
+
+    def run_opencode(repo_, model, title, prompt, timeout, log_path, **live):
+        if len(fake_model) == 2:
+            fake_model.pop(0)
+            return _lost_its_reading(repo_, prompt, log_path)
+        return scripted(repo_, model, title, prompt, timeout, log_path, **live)
+
+    def fix(repo, prompt):
+        assert "coucou/long.py (900 lines)" in prompt
+        assert "read only the parts you need" in prompt
+        _implement(repo, prompt)
+
+    monkeypatch.setattr(local_model, "run_opencode", run_opencode)
+    fake_model.extend([_implement, fix])
+    [task] = _run(repo, once=True).tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["stopped"])
 
 
 LAST_TRY = {**ROLES, "last-attempt": ("claude-sonnet", "local-m")}  # ADR 58 item 6

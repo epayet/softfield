@@ -92,20 +92,29 @@ class OpencodeRun:
         return self.exit_code is None and not self.stopped
 
 
+def _step_tokens(lines: Iterable[str]) -> Iterable[dict[str, Any]]:
+    for event in _events(lines):
+        if event.get("type") == "step_finish":
+            yield (event.get("part") or {}).get("tokens") or {}
+
+
+def _prompt_tokens(tokens: dict[str, Any]) -> int:
+    """The context one step sent, cached input included."""
+    cache = tokens.get("cache") or {}
+    return sum(
+        int(n) for n in (tokens.get("input", 0), cache.get("read", 0), cache.get("write", 0))
+    )
+
+
 def parse_events(lines: Iterable[str]) -> TokenTotals:
     """Sum token usage over OpenCode's ``--format json`` step_finish events."""
     inp = out = reasoning = steps = peak = 0
-    for event in _events(lines):
-        if event.get("type") != "step_finish":
-            continue
-        tokens = (event.get("part") or {}).get("tokens") or {}
-        cache = tokens.get("cache") or {}
-        step_in = int(tokens.get("input", 0))
-        inp += step_in
+    for tokens in _step_tokens(lines):
+        inp += int(tokens.get("input", 0))
         out += int(tokens.get("output", 0))
         reasoning += int(tokens.get("reasoning", 0))
         steps += 1
-        peak = max(peak, step_in + int(cache.get("read", 0)) + int(cache.get("write", 0)))
+        peak = max(peak, _prompt_tokens(tokens))
     return TokenTotals(input=inp, output=out, reasoning=reasoning, steps=steps, peak=peak)
 
 
@@ -141,6 +150,41 @@ def stream_facts(lines: Iterable[str]) -> StreamFacts:
             if (part.get("state") or {}).get("status") == "error":
                 refused += 1
     return StreamFacts(session_id=session, edit_streak=longest, refused=refused, edits=edits)
+
+
+LONG_FILE = 400  # lines: a longer file read whole is named to the retry (F338 D2)
+
+
+def _file_length(path: Path, repo: Path, said: int) -> int:
+    """A read's file's length: a capped read says only where it stopped, so a file of the
+    repo's is counted (unchanged, the attempt having made no edit)."""
+    if not (path.resolve().is_relative_to(repo.resolve()) and path.is_file()):
+        return said
+    with path.open("rb") as file:
+        return sum(1 for _ in file)
+
+
+def whole_reads(lines: Iterable[str], repo: Path) -> list[tuple[str, int]]:
+    """The long files an attempt read whole (no ``offset`` or ``limit``), each once, in the
+    order read: the path, from the repo's root if inside it, and its length."""
+    found: dict[str, int] = {}
+    for event in _events(lines):
+        part = event.get("part") or {}
+        if event.get("type") != "tool_use" or part.get("tool") != "read":
+            continue
+        state = part.get("state") or {}
+        asked = state.get("input") or {}
+        if state.get("status") != "completed" or {"offset", "limit"} & asked.keys():
+            continue
+        metadata = state.get("metadata") or {}
+        said = int((metadata.get("display") or metadata).get("totalLines") or 0)
+        if said <= LONG_FILE or not asked.get("filePath"):
+            continue
+        path = Path(str(asked["filePath"]))
+        inside = path.is_relative_to(repo)
+        name = (path.relative_to(repo) if inside else path).as_posix()
+        found[name] = _file_length(path, repo, said)
+    return list(found.items())
 
 
 def stream_errors(lines: Iterable[str]) -> str:
@@ -196,7 +240,11 @@ REPEAT_WINDOW = 4000  # the characters of reasoning, last first, that must all r
 MAX_PHRASE = 200  # how long the repeated phrase may be
 STOP_NO_EDIT = f"stopped: no edit after {NO_EDIT_AFTER / 60:.0f} min"  # stays true (stop_reason)
 STOP_REPEATING = "stopped: repeating itself"
-STOP_REASONS = (STOP_NO_EDIT, STOP_REPEATING)
+# F338 D2: a session's prompt only grows, so a step that sends much less has lost part of what
+# was read; before the first edit nothing holds it, and the model only reads it all again.
+STOP_LOST = "stopped: lost what it read"
+LOST_BELOW = 0.8  # of the largest earlier step's prompt
+STOP_REASONS = (STOP_NO_EDIT, STOP_REPEATING, STOP_LOST)
 
 
 def repeating(reasoning: str) -> bool:
@@ -208,10 +256,20 @@ def repeating(reasoning: str) -> bool:
     return any(tail[n:] == tail[:-n] for n in range(1, MAX_PHRASE + 1))
 
 
+def lost_reading(lines: Iterable[str]) -> bool:
+    """Whether the latest finished step's prompt is under ``LOST_BELOW`` of the largest earlier
+    one's. A step with no count says nothing."""
+    prompts = [n for n in map(_prompt_tokens, _step_tokens(lines)) if n]
+    return len(prompts) > 1 and prompts[-1] < LOST_BELOW * max(prompts[:-1])
+
+
 def stuck(lines: list[str], reasoning: str, elapsed: float) -> str:
     """Why an attempt so far should be stopped (one of ``STOP_REASONS``), or ''."""
-    if elapsed >= NO_EDIT_AFTER and not stream_facts(lines).edits:
-        return STOP_NO_EDIT
+    if not stream_facts(lines).edits:
+        if lost_reading(lines):
+            return STOP_LOST
+        if elapsed >= NO_EDIT_AFTER:
+            return STOP_NO_EDIT
     return STOP_REPEATING if repeating(reasoning) else ""
 
 

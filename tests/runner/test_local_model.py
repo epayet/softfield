@@ -10,6 +10,7 @@ from runner import local_model
 from runner.agents import FAILURE, LIMIT, TRANSIENT, Agent, JobSpec, adapter_for
 from runner.config import load_config
 from runner.local_model import (
+    STOP_LOST,
     STOP_NO_EDIT,
     STOP_REPEATING,
     StreamFacts,
@@ -22,6 +23,7 @@ from runner.local_model import (
     session_reasoning,
     stop_reason,
     stream_facts,
+    whole_reads,
 )
 
 REPO = Path(__file__).parents[2]
@@ -510,6 +512,101 @@ def test_a_stopped_attempt_fails_with_its_reason(tmp_path, monkeypatch):
     assert stop_reason(_run(LOCAL, tmp_path)) is not None
     _fake_stream(monkeypatch, [_step(100, 1)], code=None)
     assert stop_reason(_run(LOCAL, tmp_path)) is None  # a plain timeout
+
+
+# --- an attempt that lost what it read (F338 D2) ---------------------------------------------
+
+
+def _steps(*prompts: int, tool: str = "read") -> list[tuple[float, list[str]]]:
+    """One frame a minute: a tool call and the step that sent ``prompts``' next prompt."""
+    return [(n + 1, [_tool(tool), _step(p, 100)]) for n, p in enumerate(prompts)]
+
+
+@pytest.mark.parametrize(
+    ("prompts", "stopped_at"),
+    [
+        # f327-01: 83,751 is still 84% of the largest, so the step after it is the first under 80%
+        ((15_334, 100_277, 83_751, 20_529, 60_054), 4),
+        ((13_492, 49_726, 130_133, 23_797), 4),  # f194-01
+        ((14_375, 104_180, 63_999, 60_000), 3),  # f199-05
+    ],
+)
+def test_an_attempt_that_lost_what_it_read_is_stopped_at_that_step(
+    tmp_path, monkeypatch, prompts, stopped_at
+):
+    clock, ticked = _ticking(monkeypatch, _steps(*prompts))
+    _thinking(monkeypatch, VARIED)
+    run = _attempt(tmp_path, clock)
+    assert run.stopped == STOP_LOST == "stopped: lost what it read"
+    assert ticked[-1] == stopped_at and run.exit_code is None and not run.timed_out
+    assert f"--- {STOP_LOST} ---" in (tmp_path / "logs" / "opencode-1.jsonl").read_text()
+    assert (tmp_path / "logs" / "thinking-1.md").read_text() == VARIED + "\n"
+
+
+def test_a_lost_reading_stop_is_one_of_the_stop_reasons(tmp_path, monkeypatch):
+    _ticking(monkeypatch, _steps(100_000, 20_000))
+    _thinking(monkeypatch, VARIED)
+    assert stop_reason(_run(LOCAL, tmp_path)) == STOP_LOST
+
+
+@pytest.mark.parametrize(
+    "frames",
+    [
+        _steps(100_000, 20_000, tool="edit"),
+        [(1, [_tool("read"), _step(100_000, 1)]), (2, [_tool("edit")]), (3, [_step(20_000, 1)])],
+        _steps(15_000, 50_000, 90_000, 130_000),
+        _steps(100_000, 80_000),  # not under 80%
+        _steps(100_000, 0),  # a step with no count says nothing
+    ],
+    ids=["edited", "edited-before-the-cut", "only-grows", "at-80-percent", "no-count"],
+)
+def test_an_attempt_that_edited_or_kept_its_reading_runs_on(tmp_path, monkeypatch, frames):
+    clock, _ = _ticking(monkeypatch, frames)
+    _thinking(monkeypatch, VARIED)
+    run = _attempt(tmp_path, clock)
+    assert (run.stopped, run.exit_code) == ("", 0)
+
+
+def test_a_cached_prompt_is_not_a_lost_one(tmp_path, monkeypatch):
+    """A provider that caches sends a small ``input``: the whole prompt is what counts
+    (f1-18's probe: 6,536, then 1,259 with 6,608 read from the cache)."""
+    clock, _ = _ticking(monkeypatch, [(1, PROBE.read_text(encoding="utf-8").splitlines())])
+    _thinking(monkeypatch, VARIED)
+    assert _attempt(tmp_path, clock).stopped == ""
+
+
+def _read(path: Path | str, total: int | None, status: str = "completed", **window: int) -> str:
+    metadata = {} if total is None else {"display": {"type": "file", "totalLines": total}}
+    state = {"status": status, "input": {"filePath": str(path), **window}, "metadata": metadata}
+    return json.dumps({"type": "tool_use", "part": {"tool": "read", "state": state}})
+
+
+def test_whole_reads_names_each_long_file_read_whole_once_with_its_length(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "long.py").write_text("x = 1\n" * 1212)
+    (repo / "cut.css").write_text("a {}\n" * 1904)  # a capped read says only where it stopped
+    outside = tmp_path / "elsewhere.py"
+    outside.write_text("x\n")
+    lines = [
+        _read(repo / "long.py", 1212),
+        _read(repo / "cut.css", 692),
+        _read(repo / "long.py", 1212),
+        _read(repo / "gone.py", 500),
+        _read(outside, 900),  # not the repo's: its length is what the read said
+        _read(repo / "short.py", 400),
+        _read(repo / "from.py", 900, offset=200),
+        _read(repo / "first.py", 900, limit=200),
+        _read(repo / "failed.py", 900, status="error"),
+        _read(repo / "folder", None),
+        _tool("read"),
+    ]
+    assert whole_reads(lines, repo) == [
+        ("long.py", 1212),
+        ("cut.css", 1904),
+        ("gone.py", 500),
+        (str(outside), 900),
+    ]
 
 
 def test_the_runs_config_has_the_factorys_context_and_a_projects_additions(tmp_path):

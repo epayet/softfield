@@ -2,12 +2,16 @@
 earns a direction and how check-all runs. The tests that run a ticket end to end drive
 `work_queue`, and stay in `tests/runner/test_loop.py` (F290 D6)."""
 
+import json
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
+
 from runner import checks, developer_job, prompts, session, waits
 from runner.gates import GateResult
+from runner.local_model import STOP_LOST, STOP_NO_EDIT, STOP_REPEATING
 from runner.tasks import parse_task
 from tests.runner.conftest import write_task
 from tests.runner.test_loop import (
@@ -36,6 +40,52 @@ def test_retry_prompt_ends_with_the_gate_output(repo: Path):
     assert "uv run ruff check --fix" in retry  # the gate's hint
     assert retry.rstrip().endswith(".softfield/tasks/ready/m1-01-thing.md\n```")
     assert "CATEGORY: needs-file" in retry
+
+
+def _whole_read(path: Path, total: int) -> str:
+    state = {
+        "status": "completed",
+        "input": {"filePath": str(path)},
+        "metadata": {"display": {"totalLines": total}},
+    }
+    return json.dumps({"type": "tool_use", "part": {"tool": "read", "state": state}})
+
+
+def test_a_retry_after_lost_reading_names_the_files_read_whole(tmp_path):
+    """F338 D2: what filled the room, and how to read it this time."""
+    log = tmp_path / "opencode-1.jsonl"
+    reads = [
+        _whole_read(tmp_path / "milestones.py", 1212),
+        _whole_read(tmp_path / "idea.html", 36),
+        _whole_read(tmp_path / "test_thread.py", 2336),
+    ]
+    log.write_text("\n".join([*reads, f"--- {STOP_LOST} ---", ""]))
+    output = developer_job.stopped_output(STOP_LOST, log, tmp_path)
+    assert STOP_LOST in output
+    assert "milestones.py (1212 lines)" in output and "test_thread.py (2336 lines)" in output
+    assert "idea.html" not in output
+    assert (
+        "read only the parts you need: Grep for a name, then Read with offset and limit" in output
+    )
+    assert "starting now" not in output
+
+
+def test_a_retry_after_lost_reading_with_no_long_file_still_says_how_to_read(tmp_path):
+    log = tmp_path / "opencode-1.jsonl"
+    log.write_text("")
+    output = developer_job.stopped_output(STOP_LOST, log, tmp_path)
+    assert "read only the parts you need" in output and "whole" not in output
+
+
+@pytest.mark.parametrize("why", [STOP_NO_EDIT, STOP_REPEATING])
+def test_the_other_stops_keep_their_words(tmp_path, why):
+    log = tmp_path / "opencode-1.jsonl"
+    log.write_text(_whole_read(tmp_path / "milestones.py", 1212))
+    assert developer_job.stopped_output(why, log, tmp_path) == (
+        f"The attempt was stopped early ({why}): it was getting nowhere. Its"
+        " changes so far are committed on this branch. Make one small edit at a time, starting now,"
+        " and don't plan the whole change before the first."
+    )
 
 
 def test_mechanical_failures_get_no_direction():
