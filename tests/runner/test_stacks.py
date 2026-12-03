@@ -2,8 +2,10 @@
 on recorded ``docker compose`` output. No test runs Docker: ``_docker`` is replaced."""
 
 import contextlib
+import fcntl
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -316,7 +318,7 @@ def test_start_makes_the_checkout_at_main_then_brings_the_stack_up(stack, docker
     assert git(stack.checkout, "rev-parse", "HEAD").strip() == main
     assert git(stack.checkout, "branch", "--show-current").strip() == ""  # detached
     assert stack.data.is_dir()
-    args, cwd, env = docker.calls[-1]
+    [(args, cwd, env)] = [call for call in docker.calls if call[0][0] == "compose"]
     assert args == ["compose", "-p", "coaster-ranker", "up", "-d", "--build"]
     assert cwd == stack.checkout
     assert env["APP_DATA"] == str(stack.data)
@@ -771,7 +773,7 @@ def test_the_child_gets_a_session_of_its_own(monkeypatch, tmp_path):
 @pytest.mark.parametrize(("doing", "verb"), [("start", "up"), ("stop", "stop")])
 def test_the_entry_runs_the_command_on_the_projects_stack(stack, docker, doing, verb):
     assert stacks.main([doing, str(stack.repo)]) == 0
-    assert docker.calls[-1][0][3] == verb
+    assert [c[0][3] for c in docker.calls if c[0][0] == "compose"] == [verb]
 
 
 @pytest.mark.parametrize("doing", ["start", "stop"])
@@ -806,3 +808,199 @@ def test_the_entry_says_why_a_command_failed(stack, docker, capsys):
     docker.answers = {"up": Result(1, "", "port is already allocated")}
     assert stacks.main(["start", str(stack.repo)]) == 1
     assert "port is already allocated" in capsys.readouterr().out
+
+
+# --- the disk after a build (F344 D1 to D4) -----------------------------------------------
+
+IMAGES = ["image", "prune", "-f", "--filter", "label=com.docker.compose.project=coaster-ranker"]
+CACHE = ["builder", "prune", "-f", "--max-used-space", "10GB"]
+HELP = ["builder", "prune", "--help"]
+NEW_HELP = "  -f, --force\n      --max-used-space bytes   Maximum amount of disk space\n"
+OLD_HELP = "  -f, --force\n      --keep-storage bytes     Amount of disk space to keep\n"
+
+
+def _is_held(stack: Stack) -> bool:
+    """Whether someone holds the project's lock: another open of its file can't take it."""
+    stack.lock_file.parent.mkdir(parents=True, exist_ok=True)
+    with stack.lock_file.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+class Pruning(Docker):
+    """Docker whose ``builder prune --help`` lists ``help``'s flags; also notes, for each call,
+    whether the project's lock was held."""
+
+    def __init__(self, stack: Stack, answers: dict[str, Result] | None = None) -> None:
+        super().__init__(answers)
+        self.stack = stack
+        self.help = Result(0, NEW_HELP, "")
+        self.broken: dict[str, Result] = {}  # a prune's answer, by "image" or "builder"
+        self.held: list[tuple[list[str], bool]] = []
+
+    def __call__(self, args, cwd, env, log=None) -> Result:
+        self.held.append((list(args), _is_held(self.stack)))
+        found = super().__call__(args, cwd, env, log)
+        if list(args) == HELP:
+            return self.help
+        if "prune" in args:
+            return self.broken.get(args[0], found)
+        return found
+
+    def after_up(self) -> list[list[str]]:
+        """What was asked of Docker after the last ``up``, the help's reading aside."""
+        asked = [args for args, _, _ in self.calls]
+        last = max(i for i, args in enumerate(asked) if "up" in args)
+        return [args for args in asked[last + 1 :] if args != HELP]
+
+
+@pytest.fixture(autouse=True)
+def _flag_read_anew():
+    """The builder prune's flag is read once a process: each test reads its own."""
+    stacks._cache_flag.cache_clear()
+    yield
+    stacks._cache_flag.cache_clear()
+
+
+@pytest.fixture
+def pruning(stack, monkeypatch) -> Pruning:
+    fake = Pruning(stack)
+    monkeypatch.setattr(stacks, "_docker", fake)
+    return fake
+
+
+def _build(stack: Stack, how: str) -> None:
+    """One ``up --build``, of a start or of an update, whatever it comes to."""
+    if how == "start":
+        with contextlib.suppress(stacks.StackError):
+            stacks.start(stack)
+    else:
+        _checkout(stack)
+        _moves_main(stack)
+        assert stacks.follow_main(stack) is True
+
+
+@pytest.mark.parametrize("how", ["start", "update"])
+@pytest.mark.parametrize("code", [0, 1])
+def test_after_a_build_the_old_images_go_then_the_cache_is_trimmed(stack, pruning, how, code):
+    pruning.answers = {"up": Result(code, "", "no"), "ps": _ps(_container())}
+    _build(stack, how)
+    assert pruning.after_up() == [IMAGES, CACHE]
+    assert all(held for args, held in pruning.held if "prune" in args)
+    assert stacks.BUILD_CACHE_LIMIT == "10GB"
+
+
+@pytest.mark.parametrize(
+    ("said", "flag"), [(NEW_HELP, "--max-used-space"), (OLD_HELP, "--keep-storage")]
+)
+def test_the_cache_flag_is_the_one_this_docker_lists_read_once(stack, pruning, said, flag):
+    pruning.help = Result(0, said, "")
+    stacks.start(stack)
+    stacks.start(stack)
+    asked = [args for args, _, _ in pruning.calls]
+    assert asked.count(HELP) == 1
+    assert asked.count(["builder", "prune", "-f", flag, "10GB"]) == 2
+
+
+def test_a_help_that_fails_is_read_again_and_nothing_is_guessed(stack, pruning, capsys):
+    pruning.help = Result(1, "", "daemon went away")
+    stacks.start(stack)
+    assert pruning.after_up() == [IMAGES]
+    assert len(capsys.readouterr().out.splitlines()) == 1
+    pruning.help = Result(0, NEW_HELP, "")
+    stacks.start(stack)
+    assert pruning.after_up() == [IMAGES, CACHE]
+
+
+@pytest.mark.parametrize("how", ["start", "update"])
+@pytest.mark.parametrize("what", ["image", "builder"])
+def test_a_prune_that_fails_prints_a_line_and_changes_nothing(stack, pruning, capsys, how, what):
+    pruning.answers = {"ps": _ps(_container())}
+    pruning.broken = {what: Result(1, "", "first\na prune operation is already running")}
+    if how == "start":
+        stacks.start(stack)  # no error: the app is up
+    else:
+        _build(stack, how)
+    assert _record(stack)["ok"] is True and _record(stack)["tail"] == ""
+    [line] = capsys.readouterr().out.splitlines()
+    assert "coaster-ranker" in line and line.endswith("a prune operation is already running")
+    assert pruning.after_up() == [IMAGES, CACHE]  # one failing doesn't spare the other
+
+
+def test_a_failed_build_keeps_its_own_error_when_the_prune_fails_too(stack, pruning):
+    pruning.answers = {"up": Result(1, "", "service web: build failed")}
+    pruning.broken = {"image": Result(1, "", "no"), "builder": Result(1, "", "no")}
+    with pytest.raises(stacks.StackError, match="build failed"):
+        stacks.start(stack)
+    assert _record(stack)["tail"] == "service web: build failed"
+
+
+def test_a_prune_that_cannot_even_run_is_a_line_too(stack, monkeypatch, capsys):
+    def refused(args, cwd, env, log=None) -> Result:
+        if "prune" in args:
+            raise PermissionError("docker: permission denied")
+        return Result(0, "", "")
+
+    monkeypatch.setattr(stacks, "_docker", refused)
+    stacks.start(stack)
+    assert _record(stack)["ok"] is True
+    assert "permission denied" in capsys.readouterr().out
+
+
+def test_nothing_is_pruned_without_a_build(stack, pruning, monkeypatch):
+    stacks.stop(stack)
+    stacks.logs(stack)
+    _checkout(stack)
+    _moves_main(stack)
+    pruning.answers = {"ps": _ps()}
+    stacks.follow_main(stack)  # stopped: the checkout moves, nothing is built
+    pruning.answers = {"ps": _ps(_container())}
+    monkeypatch.setattr(shutil, "copytree", lambda *a, **k: (_ for _ in ()).throw(OSError("full")))
+    _moves_main(stack, "three")
+    stacks.follow_main(stack)
+    assert not [args for args, _, _ in pruning.calls if "prune" in args]
+
+
+def test_a_prune_only_ever_takes_this_projects_dangling_images(stack, pruning):
+    """Isolation: another project's images and the owner's own are never touched."""
+    stacks.start(stack)
+    docker = [args for args, _, _ in pruning.calls if args[0] != "compose"]
+    assert [args for args in docker if args[0] == "image"] == [IMAGES]
+    assert not [args for args in docker if {"-a", "--all", "system"} & set(args)]
+
+
+def test_the_runner_never_prunes_more_than_that():
+    """Isolation: no ``system prune``, no ``--all`` prune, no forced image removal anywhere."""
+    for path in (Path(stacks.__file__).parent).rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"""system["',\s]+prune""", text), path
+        assert not re.search(r"""prune["',\s]+(-a|-af|-fa|--all)\b""", text), path
+        assert not re.search(r"""(\brmi|image["',\s]+rm)\b[^\]\n]*(\s|["'])(-f|--force)\b""", text)
+
+
+def test_docker_space_is_what_system_df_prints(stack, docker):
+    table = "TYPE     TOTAL   SIZE\nImages   247     121.4GB\n\nBuild Cache  1067  76.45GB\n"
+    docker.answers = {"df": Result(0, table, "")}
+    assert stacks.docker_space() == [
+        "TYPE     TOTAL   SIZE",
+        "Images   247     121.4GB",
+        "Build Cache  1067  76.45GB",
+    ]
+    assert [args for args, _, _ in docker.calls] == [["system", "df"]]
+
+
+@pytest.mark.parametrize("code", [1, 124, 127])
+def test_docker_space_is_empty_when_docker_fails(stack, docker, code):
+    docker.answers = {"df": Result(code, "half a table", "no daemon")}
+    assert stacks.docker_space() == []
+
+
+def test_docker_space_is_empty_when_docker_cannot_run(monkeypatch):
+    def refused(*args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(stacks, "_docker", refused)
+    assert stacks.docker_space() == []

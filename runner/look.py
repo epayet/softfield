@@ -1,7 +1,7 @@
 """``softfield look``: what a planner or a review job may read (ADR 28). No AI in it.
 
-Three forms, all read-only (``look disk`` says where the disk space went, f175, and what each
-disk wrote since boot, f305):
+Three forms, all read-only (``look disk`` says where the disk space went, f175, Docker's with
+it, f344, and what each disk wrote since boot, f305):
 - ``look sql "<one SELECT>"`` prints rows of the metrics database. The file is opened
   read-only, and SQLite's authorizer allows reads only: a write, an ``ATTACH`` (which makes a
   file even on a read-only connection) or a ``PRAGMA`` that changes anything is refused by
@@ -358,8 +358,8 @@ def disk(
     user: str | None = None,
 ) -> str:
     """Where the factory's disk space went, a line a place with its size and file count, then
-    the deleted files still held open, largest first, then what each whole disk wrote since
-    boot. Read-only; what can't be read is skipped."""
+    Docker's own account of its space (F344), the deleted files still held open, largest first,
+    and what each whole disk wrote since boot. Read-only; what can't be read is skipped."""
     uid = os.getuid() if uid is None else uid
     user = user or getpass.getuser()
     try:
@@ -403,6 +403,8 @@ def disk(
         f"{'the metrics database':32} {_amount(_size(db))}",
         f"{'its write-ahead log (-wal)':32} {_amount(_size(db.with_name(db.name + '-wal')))}",
     ]
+    if docker := stacks.docker_space():
+        lines += ["Docker's space:", *(f"  {line}" for line in docker)]
     held = _holding(proc, uid)
     if not held:
         lines.append("deleted files still held open: none")

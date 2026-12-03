@@ -18,10 +18,11 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
@@ -38,6 +39,7 @@ PRESS_WAIT = 2.0
 LAUNCH_WAIT = 5.0  # seconds `begin` waits at most for its process to say what it is doing
 LOG_READ = 64 * 1024  # bytes read from the end of a build log
 DOCKER_TIMEOUT = 900  # an `up` may build the image first
+BUILD_CACHE_LIMIT = "10GB"  # Docker's build cache, the whole machine's, after a build (F344 D2)
 MAX_LINES = 2000
 TAIL_LINES = 40  # of a failed build, kept in the result file
 KEEP_COPIES = 3  # of the data folder, before the newest rebuilds (D8)
@@ -272,6 +274,50 @@ def _doing(stack: Stack) -> dict[str, Any] | None:
     return record if isinstance(pid, int) and pid > 0 and procs._alive(pid) else None
 
 
+@cache
+def _cache_flag() -> str:
+    """The option of this machine's ``docker builder prune`` that caps the cache's size: an older
+    Docker has only ``--keep-storage``. Read once; a help that fails is asked for again."""
+    result = _docker(["builder", "prune", "--help"], config.HOME, os.environ)
+    _check(result, "reading docker builder prune --help")
+    return "--max-used-space" if "--max-used-space" in result.out else "--keep-storage"
+
+
+def _prune(stack: Stack, what: str, args: Callable[[], list[str]]) -> None:
+    """One prune. A failure is a line, never an error: the app is up, a fuller disk is the
+    lesser harm."""
+    try:
+        _check(_docker(args(), _cwd(stack), _env(stack)), "docker")
+    except (StackError, OSError) as exc:
+        said = _last_lines(str(exc), 1)
+        print(f"[{_stamp()}] {stack.project}'s {what} wasn't pruned: {said}")
+
+
+def _tidy(stack: Stack) -> None:
+    """After an ``up --build``, under the project's lock (F344 D1 to D3): this project's untagged
+    images go (Compose labels what it builds with the project; one a container uses stays), then
+    the build cache is trimmed to ``BUILD_CACHE_LIMIT``."""
+    label = f"label=com.docker.compose.project={stack.project}"
+    _prune(stack, "old images", lambda: ["image", "prune", "-f", "--filter", label])
+    _prune(
+        stack,
+        "build cache",
+        lambda: ["builder", "prune", "-f", _cache_flag(), BUILD_CACHE_LIMIT],
+    )
+
+
+def docker_space() -> list[str]:
+    """Docker's own account of its disk space, ``system df``'s lines (F344 D4); none when Docker
+    is missing or fails."""
+    try:
+        result = _docker(["system", "df"], config.HOME, os.environ)
+    except OSError:
+        return []
+    if result.code != 0:
+        return []
+    return [line.rstrip() for line in result.out.splitlines() if line.strip()]
+
+
 def build_lines(stack: Stack, lines: int = 40) -> str:
     """The last ``lines`` lines of the last build's output (F284 D4); "" without one."""
     return _last_lines(_end_of(stack.build_log), max(lines, 1))
@@ -299,6 +345,7 @@ def start(stack: Stack, wait: float | None = None) -> None:
         with suppress(GitError):  # only the record of how it went would be missing
             tail = "" if built.code == 0 else _failure_tail(built)
             _write_result(stack, Git(stack.checkout).head(), built.code == 0, tail)
+        _tidy(stack)
         _check(built, f"starting {stack.project}'s app")
 
 
@@ -447,6 +494,7 @@ def follow_main(stack: Stack) -> bool:
                 tail = _failure_tail(built)
                 _write_result(stack, main, False, tail)
                 print(f"[{_stamp()}] {stack.project}'s app didn't update: {_last_lines(tail)}")
+            _tidy(stack)
             return True
     except (StackError, GitError, OSError) as exc:
         print(f"[{_stamp()}] {stack.project}'s app couldn't follow main: {exc}")

@@ -20,3 +20,20 @@ Softfield fills the disk: every up --build in stacks.py leaves the old image unt
 - **D3: when.** After every `up --build` in `start` and `follow_main`, success or failure (a failed build leaves cache too), inside `_locked`, through `_docker` like every other call. One helper, `_tidy(stack)`, does both D1 and D2 and returns nothing.
 - **D4: `softfield look disk` reads Docker through `stacks`** (the only module that runs Docker): `stacks.docker_space() -> list[str]`, plain lines from `docker system df` (images in all, reclaimable, build cache), empty when Docker is missing or fails.
 - **Builds on** `_docker` and `_locked` in `runner/stacks.py` and F175's `look disk`; adds one constant and one helper, and makes nothing removable.
+
+## As built
+`f344-01-prune-after-each-build`, 2026-12-03. All the read-only checks ran (Docker Engine 29.1.5).
+
+- **The label is there**, so D1 works by label and the fallback isn't built. `docker image ls --filter dangling=true --filter label=com.docker.compose.project=travel-companion` listed 46 untagged images of about 675 MB each (they share layers, so the sizes don't add up). `coaster-ranker`, `waifu-gallery`, `wardrobe-teller` and `duck-ascii-test` had none.
+- **The flag:** `docker builder prune --help` (it prints `docker buildx prune`'s) lists `--max-used-space` and not `--keep-storage`. It is still chosen at run time and read once a process (`stacks._cache_flag`); when the help can't be read, the cache isn't trimmed that time, a line says so, and the next build reads it again.
+- **`docker system df` before the change:**
+
+      TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+      Images          247       4         121.4GB   58.05GB (47%)
+      Containers      4         3         126B      0B (0%)
+      Local Volumes   213       2         13.45GB   13.14GB (97%)
+      Build Cache     1067      0         76.45GB   42.65GB
+
+- **`softfield look disk`** shows those lines under "Docker's space:", and nothing when Docker is missing or fails.
+- **What stays, for the review to expect:** a build prunes its own project's untagged images only. Untagged images with no Compose label (most of the years-old ones), or another project's label, stay, as do tagged images and volumes. So not all of the Images line's reclaimable space comes back.
+- **For the review to check** after the first build of `travel-companion`: its untagged images are gone, and the Build Cache line is down towards 10 GB. No prune was run by this job.

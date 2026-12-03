@@ -518,6 +518,37 @@ def test_no_get_route_of_the_dashboard_writes(db, tmp_path):
 # --- look disk --------------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def docker_df(monkeypatch) -> list[stacks.Result]:
+    """No test runs Docker: ``_docker`` answers with the last result put in this list, at first
+    a machine without Docker."""
+    answers = [stacks.Result(127, "", "docker is not installed on this machine")]
+    monkeypatch.setattr(stacks, "_docker", lambda args, cwd, env, log=None: answers[-1])
+    return answers
+
+
+def test_disk_shows_dockers_space_when_docker_answers(tmp_path, docker_df):
+    def out() -> list[str]:
+        return look.disk(
+            tmp_path / "m", tmp_path / "b", tmp_path / "r", tmp=tmp_path / "t",
+            proc=tmp_path / "noproc", uid=1, user="sam",
+        ).splitlines()  # fmt: skip
+
+    without = out()
+    table = [
+        "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE",
+        "Images          247       4         121.4GB   58.05GB (47%)",
+        "Build Cache     1067      0         76.45GB   42.65GB",
+    ]
+    docker_df.append(stacks.Result(0, "\n".join(table) + "\n", ""))
+    shown = out()
+    assert [line for line in shown if line not in without] == [
+        "Docker's space:",
+        *("  " + t for t in table),
+    ]
+    assert shown[-1] == without[-1] == "deleted files still held open: none"
+
+
 def _fill(path: Path, nbytes: int) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"x" * nbytes)
