@@ -29,3 +29,10 @@ Read `.softfield/cards/f123-projects-page-drag-to-reorder.md`, D5: it names `win
 - `factory_dashboard/static/board.js` no longer defines its own `outOfPlace`, drag or `fetch` to `/requests`
 - the listed `tests:` pass, and the new test fails without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
