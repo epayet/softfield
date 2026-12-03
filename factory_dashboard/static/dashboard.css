@@ -35,6 +35,7 @@
   --opus-ink: var(--opus);    /* Opus's colour as text: darkened in the light theme */
   --factory: #f2b10a; --product: #4fd1a5;     /* the board's default edge colour */
   --lit: #e6f4ff;             /* what the board's Find lights up (F283 D3) */
+  --lit-wash: color-mix(in srgb, var(--lit) 10%, var(--plate)); /* a lit card's plate, either theme */
   --good: #5fd17a; --dev: #5b9cf5; --a7: #9085e9;
   --good-ink: #5fd17a; --critical-ink: #ef6b6b;
   --accent-wash: #2a2416;
@@ -1300,6 +1301,8 @@ main:has(.board) { max-width: 1360px; }
 #field.finding .slot:not(.lit):is(:hover, :focus-within):not(.dragging) { opacity: .85; }
 #field.finding .slot.lit:not(.dragging) { opacity: 1; }
 .slot.lit { position: relative; }
+/* the plate turns to the wash; a bug's stripe, drawn from --plate, stays */
+#field.finding .slot.lit .card { --plate: var(--lit-wash); }
 #field.finding .slot.lit .card { box-shadow: 0 0 0 2px var(--lit), 0 0 14px color-mix(in srgb, var(--lit) 35%, transparent); }
 .slot.lit::after { content: "lit"; position: absolute; right: 4px; top: -7px; padding: 0 5px; pointer-events: none;
   font: 700 10px/14px var(--mono); letter-spacing: .1em; text-transform: uppercase;

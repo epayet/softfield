@@ -3594,6 +3594,29 @@ def test_find_matches_a_card_number_whole_and_other_words_anywhere(page, board_d
     assert _lit(page) == lit
 
 
+def test_a_lit_card_s_plate_takes_the_wash_and_a_bug_keeps_its_stripe(page, board_db):
+    box = _finder(page, board_db)
+
+    def plate(key: str) -> str:
+        card = page.locator(f".slot[data-key={key}] .card")
+        return str(card.evaluate("(c) => getComputedStyle(c).backgroundColor"))
+
+    def image(key: str) -> str:
+        card = page.locator(f".slot[data-key={key}] .card")
+        return str(card.evaluate("(c) => getComputedStyle(c).backgroundImage"))
+
+    dark, stripe = plate("f38"), image("bug-41-odd")
+    box.fill("bar bug-41")  # lights nothing: no card holds both
+    assert plate("f38") == dark
+    box.fill("top")
+    assert _lit(page) == ["f38", "f380", "f381"]
+    assert plate("f38") != dark
+    assert image("bug-41-odd") == stripe  # not lit, as it was
+    box.fill("bug-41")
+    assert "repeating-linear-gradient" in image("bug-41-odd")
+    assert image("bug-41-odd") != stripe  # the plate in it is the wash
+
+
 def test_find_marks_a_title_s_words_and_keeps_its_markup_as_text(page, board_db):
     box = _finder(page, board_db)
     box.fill("bar")
