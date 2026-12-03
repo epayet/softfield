@@ -61,6 +61,14 @@ class Factory:
         return job
 
 
+def test_history_names_agents_with_the_overviews_function():
+    """f298-F1: one display-name function, not a copy of it."""
+    from factory_dashboard import history, queries
+
+    assert vars(history)["display_name"] is queries.display_name
+    assert not hasattr(history, "agent_name")
+
+
 def write_night(conn: sqlite3.Connection) -> dict[str, int]:
     """F123 runs, then F9 of the other project, then F123 again."""
     f = Factory(conn)

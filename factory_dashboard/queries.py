@@ -1156,20 +1156,12 @@ def trends(conn: sqlite3.Connection, project: str) -> list[Trend]:
 
 @dataclass(frozen=True)
 class AwayTicket:
-    """A ticket that reached ``done`` in the span: its name (``/tickets/<ticket>``), title,
-    who merged it, the display name of the merger, how many developer attempts it had,
-    the ticket kind, a context label, the finish time, how long it took, and the project
-    it belongs to (its plate and its link, F132 D2)."""
+    """A ticket that reached ``done`` in the span: its key, who merged it, the finish time,
+    and the project it belongs to."""
 
     ticket: str
-    title: str | None
     merged_by: str | None
-    display_name: str | None = None
-    attempts: int = 0
-    kind: str | None = None
-    label: str = ""
     finished: datetime | None = None
-    took: timedelta | None = None
     project: str = ""
 
 
@@ -1188,7 +1180,7 @@ class Away:
     blocked_ids: tuple[tuple[str, str], ...] = ()
 
 
-def _display_name(agent: str | None) -> str | None:
+def display_name(agent: str | None) -> str | None:
     if not agent:
         return None
     if agent.startswith(LEAD_PREFIX):
@@ -1208,67 +1200,26 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
 
     jobs = conn.execute(
         "SELECT j.role, j.agent, j.started, j.ended, j.outcome, j.note, j.cost_usd, j.tokens_in,"
-        " j.tokens_cached, j.tokens_out, t.ticket, t.title, t.merged_by, t.state, t.kind"
+        " j.tokens_cached, j.tokens_out, t.ticket, t.merged_by, t.state"
         " FROM jobs j"
         " JOIN runs r ON r.id = j.run_id JOIN projects p ON p.id = r.project_id"
         " LEFT JOIN tickets t ON t.id = j.ticket_id WHERE p.name = ?",
         (project,),
     ).fetchall()
 
-    # One pass: last ended job, earliest start, developer outcomes per ticket
-    last: dict[str, tuple[datetime, sqlite3.Row]] = {}
-    first_started: dict[str, datetime] = {}
-    dev_outcomes: dict[str, list[str]] = {}
+    last: dict[str, tuple[datetime, sqlite3.Row]] = {}  # each done ticket's last ended job
     for j in jobs:
         tid = j["ticket"]
         if j["ended"] and j["state"] == "done" and tid:
             at = _time(j["ended"])
             if tid not in last or at > last[tid][0]:
                 last[tid] = (at, j)
-        if tid and j["started"]:
-            s = _time(j["started"])
-            if tid not in first_started or s < first_started[tid]:
-                first_started[tid] = s
-        if tid and j["role"] in LOCAL_ROLES:
-            dev_outcomes.setdefault(tid, []).append(j["outcome"])
-
-    def _label(
-        merged_by: str | None, kind: str | None, dev_attempts: int, dev_outcomes: Sequence[str]
-    ) -> str:
-        if not merged_by:
-            return ""
-        if merged_by == "claude-opus":
-            if kind == "lead":
-                return "lead ticket"
-            if dev_attempts > 0:
-                if dev_attempts == 1:
-                    if dev_outcomes and dev_outcomes[0] == "passed":
-                        return "1st try"
-                    return "after 1 developer attempt"  # the row's "finished 10:32" follows
-                return f"after {dev_attempts} developer attempts"
-            return ""
-        if dev_attempts > 0:
-            if dev_attempts == 1:
-                return "1st try"
-            return f"{dev_attempts} attempts"
-        return ""
 
     merged = tuple(
         AwayTicket(
-            j["ticket"],
-            j["title"],
-            j["merged_by"],
-            display_name=_display_name(j["merged_by"]),
-            attempts=len(dev_outcomes.get(j["ticket"], [])),
-            kind=j["kind"],
-            label=_label(
-                j["merged_by"],
-                j["kind"],
-                len(dev_outcomes.get(j["ticket"], [])),
-                dev_outcomes.get(j["ticket"], []),
-            ),
+            ticket=j["ticket"],
+            merged_by=j["merged_by"],
             finished=at,
-            took=(at - first_started[j["ticket"]]) if j["ticket"] in first_started else None,
             project=project,
         )
         for at, j in sorted(last.values(), key=lambda found: found[0], reverse=True)
@@ -1348,7 +1299,7 @@ class AwayCard:
 
 def _short_agent(agent: str) -> str:
     """An agent in a sentence: "Sonnet", "Copilot", a local model by its family ("qwen")."""
-    name = _display_name(agent) or agent
+    name = display_name(agent) or agent
     if is_claude(agent) or name == "Copilot":
         return name
     family = re.match(r"gpt-oss|[a-z]+", name)

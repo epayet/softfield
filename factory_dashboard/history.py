@@ -20,7 +20,7 @@ from fastapi.responses import HTMLResponse
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.line import SEEN, overnight
 from factory_dashboard.overview import every_project
-from factory_dashboard.queries import LEAD_PREFIX, dollars, is_claude, local
+from factory_dashboard.queries import display_name, dollars, is_claude, local
 from runner.tasks import BUGS, short_key
 
 router = APIRouter()
@@ -127,15 +127,6 @@ class Chapter:
         return sum(j.cost for j in self.jobs)
 
 
-def agent_name(agent: str) -> str:
-    """An agent as the Overview names it (``queries.away``)."""
-    if agent.startswith(LEAD_PREFIX):
-        return agent.removeprefix(LEAD_PREFIX).capitalize()
-    if agent.startswith("copilot-"):
-        return "Copilot"
-    return agent.removeprefix("local-").removeprefix("ollama-")
-
-
 def _colour(agent: str) -> str:
     for prefix, colour in (
         ("claude-opus", "opus"),
@@ -220,7 +211,7 @@ def _jobs(
                 goal=row["goal"],
                 role=row["role"],
                 role_words=_role_words(row["role"], row["attempt"]),
-                agent=agent_name(row["agent"]),
+                agent=display_name(row["agent"]) or row["agent"],
                 colour=_colour(row["agent"]),
                 outcome=OUTCOME_WORDS.get(outcome, outcome),
                 tone=tone.get(outcome, ""),
