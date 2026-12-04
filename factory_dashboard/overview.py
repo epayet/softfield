@@ -356,23 +356,6 @@ def queue(
     return sorted(ready_now, key=order) + sorted(waiting, key=order)
 
 
-# --- the stored queue plan (D7) -----------------------------------------------------------
-
-
-def _queue_plan(
-    conn: sqlite3.Connection,
-    live: Sequence[Running] = (),
-    max_attempts: Mapping[str, int] = {},
-) -> Any | None:
-    """The runner's stored plan built for the Overview's Queue panel (D7), or None."""
-    plan = metrics.latest_queue_plan(conn)
-    if plan is None:
-        return None
-    from factory_dashboard.queue import build
-
-    return build(plan, live, max_attempts)
-
-
 # --- queued support jobs ------------------------------------------------------------------
 
 
@@ -1235,16 +1218,9 @@ def _live_context(
             notice["title"] = f"{name}: {notice['title']}"
             notice_data[key] = notice
     # Live jobs and max_attempts for the queue plan (F343)
-    plan_raw = metrics.latest_queue_plan(conn)
-    live: Sequence[Running] = ()
-    max_attempts: Mapping[str, int] = {}
-    if plan_raw is not None:
-        projects = sorted({line["project"] for line in plan_raw["lines"]})
-        from factory_dashboard.queue import live_jobs as _live_jobs
+    from factory_dashboard.queue import lit_plan as _lit_plan
 
-        live = _live_jobs(conn, projects, now)
-        configs = {name: _config(conn, name) for name in {job.project for job in live}}
-        max_attempts = {name: c.max_attempts for name, c in configs.items() if c is not None}
+    plan = _lit_plan(conn, now)
     return {
         "needs": needs,
         "line_stops": line_stops,
@@ -1278,7 +1254,7 @@ def _live_context(
         "pace": pace.week,  # the week meter's post and plate (f9-29)
         "copilot_pace": copilot_pace(conn, now),
         "lead_holds": pace.row,  # what a held lead ticket's row says
-        "plan": _queue_plan(conn, live, max_attempts),
+        "plan": plan,
     }
 
 

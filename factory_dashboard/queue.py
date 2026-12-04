@@ -275,16 +275,21 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
     ]
 
 
+def lit_plan(conn: sqlite3.Connection, now: datetime) -> Queue | None:
+    """The stored plan with its rows at work lit, or None when no plan is stored."""
+    plan = metrics.latest_queue_plan(conn)
+    if plan is None:
+        return None
+    projects = sorted({line["project"] for line in plan["lines"]})
+    live = live_jobs(conn, projects, now)
+    configs = {name: _config(conn, name) for name in {job.project for job in live}}
+    max_attempts = {name: c.max_attempts for name, c in configs.items() if c is not None}
+    return build(plan, live, max_attempts)
+
+
 @router.get("/queue", response_class=HTMLResponse)
 def queue(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
-    plan = metrics.latest_queue_plan(conn)
-    built = None
-    if plan is not None:
-        projects = sorted({line["project"] for line in plan["lines"]})
-        live = live_jobs(conn, projects, now)
-        configs = {name: _config(conn, name) for name in {job.project for job in live}}
-        max_attempts = {name: c.max_attempts for name, c in configs.items() if c is not None}
-        built = build(plan, live, max_attempts)
+    plan = lit_plan(conn, now)
     return render(
         request,
         conn,
@@ -292,7 +297,7 @@ def queue(request: Request, conn: Db, project: Project, now: Now) -> HTMLRespons
         "queue.html",
         {
             "active": "/queue",
-            "plan": built,
+            "plan": plan,
             "no_plan": NO_PLAN,
             "pending": pending(conn),
         },
