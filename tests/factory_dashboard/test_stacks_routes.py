@@ -283,8 +283,9 @@ def test_a_busy_row_says_what_the_app_is_doing(client, docker, app_repo, launche
     response = client.post(f"/projects/{APP}/run", headers=HTMX)
     assert word in response.text
     assert launched == []
-    # the old app still runs while it updates; a stopping one is on its way down
-    assert (f'hx-post="/projects/{APP}/stop"' in response.text) == (doing == "update")
+    # no Run or Stop while busy (F284 D5)
+    assert f'hx-post="/projects/{APP}/run"' not in response.text
+    assert f'hx-post="/projects/{APP}/stop"' not in response.text
 
 
 def _with_services(services: list[str]) -> str:
@@ -493,3 +494,78 @@ def test_a_crashed_app_with_no_fix_shows_button_and_needs_you_line(db_path, tmp_
     assert "Plant and ask the lead to fix it" in html
     needs_you = _section(html, "projects-needs-you")
     assert APP in needs_you
+
+
+# --- GET /projects/{name}/app (F284 D6) -------------------------------------------------------
+
+
+def test_get_app_row_answers_the_row(client, docker, app_repo):
+    """GET /projects/{name}/app answers the app row (Done when 3)."""
+    docker.ps = _running()
+    response = client.get(f"/projects/{APP}/app")
+    assert response.status_code == 200
+    assert "App" in response.text
+    assert "Running" in response.text
+
+
+def test_get_app_row_answers_404_for_unknown_project(client, docker):
+    """GET /projects/{name}/app answers 404 for an unknown project (Done when 3)."""
+    assert client.get("/projects/nowhere/app").status_code == 404
+
+
+def test_a_busy_row_says_what_it_is_doing_with_elapsed_and_no_run_stop(
+    client, docker, app_repo, monkeypatch
+):
+    """A busy app's row says what it is doing, shows elapsed time, has no Run or Stop
+    button, and carries the 5 s trigger (Done when 1)."""
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    response = client.get(f"/projects/{APP}/app")
+    assert response.status_code == 200
+    html = response.text
+    assert "busy" in html
+    assert "Starting" in html
+    assert "Building the image" in html
+    assert "hx-get=" in html
+    assert "every 5s" in html
+    assert "window.liveIdle()" in html
+    # no Run or Stop while busy
+    assert f'hx-post="/projects/{APP}/run"' not in html
+    assert f'hx-post="/projects/{APP}/stop"' not in html
+    # Logs stays
+    assert f'href="/projects/{APP}/logs"' in html
+
+
+def test_a_busy_stopping_row_shows_stopping(client, docker, app_repo, monkeypatch):
+    """A stopping busy row shows 'Stopping' with elapsed time."""
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": "stop", "since": NOW.isoformat(), "pid": os.getpid(), "commit": ""}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    response = client.get(f"/projects/{APP}/app")
+    assert "Stopping" in response.text
+    assert "Building the image" not in response.text
+
+
+def test_a_busy_update_row_shows_commit(client, docker, app_repo, monkeypatch):
+    """An updating busy row shows 'Updating to main <commit>'."""
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": "update", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "a1b2c3d"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    response = client.get(f"/projects/{APP}/app")
+    assert "Updating" in response.text
+    assert "a1b2c3d" in response.text
+
+
+def test_a_settled_running_row_carries_no_trigger(client, docker, app_repo):
+    """A running app's row carries no trigger (Done when 2)."""
+    docker.ps = _running()
+    response = client.get(f"/projects/{APP}/app")
+    assert "hx-trigger" not in response.text
+    assert "hx-get=" not in response.text

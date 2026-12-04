@@ -14,6 +14,7 @@ once, without waiting for the runner.
 import json
 import sqlite3
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -170,6 +171,48 @@ class AppRow:
         """Whether this app needs the owner's attention (crashed or update failed)."""
         return self.app.word in BROKEN
 
+    @property
+    def busy(self) -> bool:
+        """Whether a command is currently at work on this app."""
+        return self.app.busy
+
+    @property
+    def elapsed(self) -> str:
+        """Elapsed time since the command started, formatted for display."""
+        if not self.app.since:
+            return "0 s"
+        try:
+            since_dt = datetime.fromisoformat(self.app.since)
+            delta = datetime.now(UTC) - since_dt
+            total = int(delta.total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return "0 s"
+        if total < 0:
+            return "0 s"
+        if total < 60:
+            return f"{total} s"
+        minutes = total // 60
+        seconds = total % 60
+        return f"{minutes} min {seconds:02d} s"
+
+    @property
+    def doing_text(self) -> str:
+        """What is happening: 'Building the image', 'Stopping', or 'Updating to main...'."""
+        if self.app.word == stacks.STARTING:
+            return "Building the image"
+        if self.app.word == stacks.STOPPING:
+            return "Stopping"
+        if self.app.word == stacks.UPDATING:
+            if self.app.commit:
+                return f"Updating to main {self.app.commit[:7]}"
+            return "Updating"
+        return ""
+
+    @property
+    def last_line(self) -> str:
+        """The build's last line, or empty string."""
+        return self.app.detail.strip() if self.app.detail.strip() else ""
+
 
 def _checkout_commit(stack: stacks.Stack) -> str:
     try:
@@ -260,6 +303,15 @@ def run_app(name: str, request: Request, conn: Db) -> HTMLResponse:
 def stop_app(name: str, request: Request, conn: Db) -> HTMLResponse:
     """Begin ``docker compose stop``; the project's row re-drawn."""
     return _press(request, conn, name, "stop")
+
+
+@router.get("/projects/{name}/app", response_class=HTMLResponse)
+def app_row_page(name: str, request: Request, conn: Db) -> HTMLResponse:
+    """The project's app row, from its state now; no guard (D6, a GET)."""
+    stack = stack_of(conn, name)
+    if stack is None:
+        raise HTTPException(404, "no project with an app the dashboard can run")
+    return app_row(request, conn, name, stack)
 
 
 @router.get("/projects/{name}/logs")

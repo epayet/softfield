@@ -1661,6 +1661,16 @@ body:has(.map-page) .to-top { display: none; }
 .order .st { flex: none; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg);
   border: 1px solid var(--rule); padding: 0 5px; }
 
+/* A busy app row (F284 D6): the hazard edge, the pulsing lamp, the doing text */
+.app-row.busy { border: 1px dashed var(--hazard); }
+.app-row.busy .app-state { color: var(--hazard); }
+.app-row.busy .app-lamp { background: var(--hazard); box-shadow: 0 0 8px var(--hazard); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .app-row.busy .app-lamp { animation: none; } }
+.app-row .doing { font: 600 12.5px var(--display); letter-spacing: .04em; color: var(--fg); flex-basis: 100%; }
+.app-row .doing b { font-family: var(--mono); font-weight: 600; color: var(--hazard); }
+.app-row .lastline { font: 12px var(--mono); color: var(--muted); flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* Mock-up gone message */
 .gone { background: var(--bay); border: 1px dashed var(--rule); padding: 10px 12px; font-size: 14px; color: var(--ink-2); }
 .gone code { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }

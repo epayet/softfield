@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from html import unescape
 from pathlib import Path
@@ -897,6 +898,42 @@ def test_a_project_without_run_offers_a_stack_plant_and_no_run(
         "ask": True,
     }
     assert docker.calls == []  # no stack, no Docker
+
+
+# --- F284 D6: busy app row on /projects --------------------------------------------------------
+
+
+def test_a_busy_starting_row_says_starting_with_doing_elapsed_and_trigger(
+    projects_client, docker, app_repo, tmp_path, monkeypatch
+):
+    """A busy app's row on /projects says 'Starting', shows 'Building the image' and its
+    elapsed time, has no Run or Stop button, and carries the 5 s trigger (Done when 1)."""
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    row = plate(projects_client.get("/projects").text, APP)
+    text = words(row)
+    assert "busy" in row
+    assert "Starting" in text
+    assert "Building the image" in text
+    assert "hx-get=" in row
+    assert "every 5s" in row
+    assert "window.liveIdle()" in row
+    # no Run or Stop while busy
+    assert f'/projects/{APP}/run"' not in row
+    assert f'/projects/{APP}/stop"' not in row
+    # Logs stays
+    assert f'href="/projects/{APP}/logs"' in row
+
+
+def test_a_running_row_carries_no_trigger(projects_client, docker, app_repo):
+    """A running app's row carries no trigger (Done when 2)."""
+    docker.ps = _running()
+    row = plate(projects_client.get("/projects").text, APP)
+    assert "hx-trigger" not in row
+    assert "hx-get=" not in row
 
 
 def test_a_plant_press_is_its_own_request_not_the_orders(page, projects_client, db_path, tmp_path):
