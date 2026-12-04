@@ -14,6 +14,9 @@
   {% else %}
   <q data-view>{{ idea.text }}</q>
   {% endif %}
+  {% if idea.sent and not plantable %}
+  <span class="lead-words">{{ lead_line }}</span>
+  {% endif %}
   {% if plantable %}
   {% if idea.state == "refused" %}
   <span class="done-note">Didn't go through: {{ idea.said }}</span>
@@ -36,14 +39,8 @@
   <span class="way" hidden>On its way · planted at the runner's next pick</span>
   <span class="done-note" id="idea-status-{{ slug }}"></span>
   {% elif idea.state == "on its way" %}
-  {% if idea.sent %}
-  <span class="lead-words">{{ lead_line }}</span>
-  {% endif %}
   <span class="way">On its way · planted at the runner's next pick</span>
   {% else %}
-  {% if idea.sent %}
-  <span class="lead-words">{{ lead_line }}</span>
-  {% endif %}
   <a class="planted" href="/planning/{{ idea.card }}?project={{ idea.project | urlencode }}"><span class="k">{{ idea.card | upper }}</span> Planted · open its thread ›</a>
   {% endif %}
 </div>
