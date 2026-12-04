@@ -26,3 +26,12 @@ The three pause and resume tests in `tests/factory_dashboard/test_app.py` share 
 - the three tests assert the same things as before
 - the listed `tests:` pass with the same number of tests as before
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 916
+gate_failures: []
+tokens: 930534
+```
