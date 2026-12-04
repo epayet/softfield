@@ -1217,10 +1217,8 @@ def _live_context(
             key = f"{name}/{oid}"
             notice["title"] = f"{name}: {notice['title']}"
             notice_data[key] = notice
-    # Live jobs and max_attempts for the queue plan (F343)
-    from factory_dashboard.queue import lit_plan as _lit_plan
+    from factory_dashboard.queue import lit_plan  # queue.py imports this module
 
-    plan = _lit_plan(conn, now)
     return {
         "needs": needs,
         "line_stops": line_stops,
@@ -1254,7 +1252,7 @@ def _live_context(
         "pace": pace.week,  # the week meter's post and plate (f9-29)
         "copilot_pace": copilot_pace(conn, now),
         "lead_holds": pace.row,  # what a held lead ticket's row says
-        "plan": plan,
+        "plan": lit_plan(conn, now),
     }
 
 

@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard.queries import local
-from factory_dashboard.queue import build, live_jobs
+from factory_dashboard.queue import build, lit_plan, live_jobs
 from runner import metrics
 from runner.dispatch import FactoryPlan, PlanLine
 from tests.factory_dashboard.conftest import NOW, OTHER, PROJECT, open_page, poll
@@ -509,6 +509,11 @@ def test_a_job_not_live_or_with_no_matching_row_lights_nothing(
 
 
 def test_live_jobs_gives_build_the_live_ones_of_the_named_projects(db_path: Path) -> None:
+    conn = metrics.open_db(db_path)
+    try:
+        assert lit_plan(conn, NOW) is None  # no plan stored yet
+    finally:
+        conn.close()
     store(db_path)
     at_work(db_path, "developer", ticket=TICKET_AT_WORK)
     conn = metrics.open_db(db_path)
@@ -518,11 +523,16 @@ def test_live_jobs_gives_build_the_live_ones_of_the_named_projects(db_path: Path
         assert live_jobs(conn, [OTHER], NOW) == []
         assert live_jobs(conn, [PROJECT], NOW + timedelta(minutes=5)) == []
         live = live_jobs(conn, [OTHER, PROJECT], NOW)
+        lit_now = lit_plan(conn, NOW)
     finally:
         conn.close()
     marked = [r for r in build(plan, live).belt if r.at_work]
     assert [(r.n, r.now_words) for r in marked] == [(4, "Working now · 4 min · attempt 1")]
     assert not any(r.at_work for r in build(plan).belt)
+    assert lit_now is not None
+    assert [(r.n, r.now_words) for r in lit_now.belt if r.at_work] == [
+        (4, "Working now · 4 min · attempt 1")
+    ]
 
 
 LOOK = """([selector, colour]) => {
