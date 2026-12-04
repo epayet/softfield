@@ -1,8 +1,9 @@
 {# What a plate's plant already asked the lead (F300 D2, D4, D6): on its way until the runner's
-   next pick, then the card it became as a work order linking to its thread.
-   `asked` is `stacks_routes.AskedCard`. #}
+    next pick, then the card it became as a work order linking to its thread.
+    `asked` is `stacks_routes.AskedCard`. #}
+{% from "_partials/plant_ask.html" import plant_way %}
 {% if asked.on_its_way %}
-<span class="way-words">On its way: the runner plants it and asks the lead at its next pick</span>
+{{ plant_way() }}
 {% else %}
 <a class="order" href="{{ asked.href }}">
   <span class="tab"></span>

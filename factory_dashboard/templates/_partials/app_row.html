@@ -5,6 +5,7 @@
    A busy row asks for itself every 5 s (F284 D6). The box under it (D7) is outside the row:
    every swap takes only the answer's `.app-row` (`hx-select`), so an open box stays open;
    projects.js opens and closes it, and its lines are asked for only while it is open. #}
+{% from "_partials/plant_ask.html" import plant_ask %}
 {% set broken = row.fix != "" %}
 {% set docker = row.app.word != "no docker" %}{# without Docker, its reason and nothing to press #}
 {% set swap %}hx-target="closest .app-row" hx-select=".app-row" hx-swap="outerHTML"{% endset %}
@@ -26,10 +27,7 @@
     {% if docker %}<button type="button" class="btn plain" data-tail aria-controls="tail-{{ row.name | lower }}" aria-expanded="false">Logs ▸</button>{% endif %}
     {% if row.asked %}{% with asked = row.asked %}{% include "_partials/asked_order.html" %}{% endwith %}
     {% elif broken %}
-    <button type="button" class="btn plain" hx-post="/requests" hx-target="next .app-sent" hx-swap="innerHTML"
-      hx-vals='{{ {"kind": "plant", "project": row.name, "value": row.fix} | tojson }}'
-      hx-on::before-request="this.hidden = true; this.nextElementSibling.textContent = 'On its way: the runner plants it and asks the lead at its next pick'">Plant and ask the lead to fix it</button>
-    <div class="app-sent way"></div>
+    {{ plant_ask(row.name, row.fix, "Plant and ask the lead to fix it") }}
     {% endif %}
   </div>
   {% if row.busy %}

@@ -2,6 +2,7 @@
 {% block title %}Projects{% endblock %}
 {% block crumbs %}{% endblock %}
 {% block content %}
+{% from "_partials/plant_ask.html" import plant_ask, plant_way %}
 {% macro asked_plate(name, idea) %}
 <div class="plate way-plate">
   <div class="head"><span class="name">{{ name or "(named from its idea)" }}</span></div>
@@ -31,9 +32,7 @@
   <ul class="steps">
     {% for card in needs_you %}
     {% if card.app and card.app.needs_you %}
-    <li class="app-broken"><a href="/projects/{{ card.name | urlencode }}/logs">{{ card.name }}</a>'s app {{ card.app.word_lower }} · {{ card.app.summary }} · <a href="/projects/{{ card.name | urlencode }}/logs">Logs</a> · <button type="button" class="btn plain" hx-post="/requests" hx-target="next .app-sent" hx-swap="innerHTML"
-        hx-vals='{{ {"kind": "plant", "project": card.name, "value": card.app.fix} | tojson }}'
-        hx-on::before-request="this.hidden = true; this.nextElementSibling.textContent = 'On its way: the runner plants it and asks the lead at its next pick'">Plant and ask the lead to fix it</button><div class="app-sent way"></div></li>
+    <li class="app-broken"><a href="/projects/{{ card.name | urlencode }}/logs">{{ card.name }}</a>'s app {{ card.app.word_lower }} · {{ card.app.summary }} · <a href="/projects/{{ card.name | urlencode }}/logs">Logs</a> · {{ plant_ask(card.name, card.app.fix, "Plant and ask the lead to fix it") }}</li>
     {% endif %}
     {% if card.for_you %}
     <li><a href="/planning?project={{ card.name | urlencode }}">{{ card.name }}</a> · {{ card.for_you }} item{{ "s" if card.for_you != 1 }} on the Planning desk</li>
@@ -117,21 +116,12 @@
           <div id="archive-sent-{{ card.name | lower }}" class="pause-sent"></div>
           {% endif %}
           {% if card.app %}{% with row = card.app %}{% include "_partials/app_row.html" %}{% endwith %}
-          {% elif card.stack_asked %}{% with asked = card.stack_asked %}
-          <div class="app-row none{% if asked.on_its_way %} way-row{% endif %}">
-            <span class="app-tag">App</span><span class="muted">No stack yet.</span>
-            {% include "_partials/asked_order.html" %}
-          </div>
-          {% endwith %}
-          {% elif card.stack_plant %}
-          <div class="app-row none">
-            <span class="app-tag">App</span><span class="muted">No stack yet: the factory can't run it.</span>
-            <div class="app-acts">
-              <button type="button" class="btn plain" hx-post="/requests" hx-target="next .app-sent" hx-swap="innerHTML"
-                hx-vals='{{ {"kind": "plant", "project": card.name, "value": card.stack_plant} | tojson }}'
-                hx-on::before-request="this.hidden = true; this.nextElementSibling.textContent = 'On its way: the runner plants it and asks the lead at its next pick'">Plant and ask the lead for a stack</button>
-              <div class="app-sent way"></div>
-            </div>
+          {% elif card.stack_asked or card.stack_plant %}
+          <div class="app-row none{% if card.stack_asked and card.stack_asked.on_its_way %} way-row{% endif %}">
+            <span class="app-tag">App</span><span class="muted">{{ "No stack yet." if card.stack_asked else "No stack yet: the factory can't run it." }}</span>
+            {% if card.stack_asked %}{% with asked = card.stack_asked %}{% include "_partials/asked_order.html" %}{% endwith %}{% else %}
+            <div class="app-acts">{{ plant_ask(card.name, card.stack_plant, "Plant and ask the lead for a stack") }}</div>
+            {% endif %}
           </div>
           {% endif %}
           {% if asked %}<span class="way order-way">on its way · at the runner's next pick</span>{% endif %}
