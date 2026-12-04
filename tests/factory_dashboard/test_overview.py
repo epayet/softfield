@@ -6956,3 +6956,136 @@ def test_next_in_line_as_before_when_no_project_paused(db_path):
     queue_section = _queue_with_other(db_path, None)
     assert "Paused by you" not in queue_section
     assert "m1-01-elsewhere" in queue_section and "f1-05-first" in queue_section
+
+
+def test_next_in_line_lights_its_row_when_a_job_runs(serve, db_path):
+    """f343-02: with a job running, the Overview's Next in line lights the matching row
+    with the same tag, edge and wash as on the queue page."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-01-alpha",
+                        "Alpha title.",
+                        "lead",
+                        "go",
+                        None,
+                        "goes when nothing else can",
+                        "f1",
+                    ),
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-02-beta",
+                        "Beta title.",
+                        "developer",
+                        "go",
+                        None,
+                        "place 1, developer ticket",
+                        "f1",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+    # Start a live job on the first ticket
+    live_conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(live_conn, PROJECT)
+        f1 = metrics.upsert_milestone(live_conn, project, "f1")
+        run = metrics.upsert_run(
+            live_conn,
+            project,
+            "20261002-120000",
+            command="run",
+            started=(NOW - timedelta(minutes=20)).isoformat(),
+            heartbeat=(NOW - timedelta(seconds=30)).isoformat(),
+        )
+        ticket_id = metrics.upsert_ticket(
+            live_conn, project, "f1-01-alpha", milestone_id=f1, state="running"
+        )
+        metrics.start_job(
+            live_conn,
+            run,
+            ticket_id=ticket_id,
+            milestone_id=f1,
+            role="lead-ticket",
+            agent="claude-opus",
+            attempt=1,
+            started=(NOW - timedelta(minutes=4)).isoformat(),
+        )
+    finally:
+        live_conn.close()
+    html = serve().get("/").text
+    queue_section = section(html, "queue")
+    # The first row has the at-work classes
+    assert re.search(r'<li class="[^"]*at-work[^"]*lead[^"]*"', html)
+    # The now-tag shows
+    assert 'class="now-tag"' in html
+    assert "Working now" in queue_section
+    # The lamp is lit
+    assert 'class="lamp lit"' in html
+
+
+def test_next_in_line_has_no_tag_when_nothing_runs(serve, db_path):
+    """f343-02: with nothing running, Next in line is as today: no at-work classes or tag."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-01-alpha",
+                        "Alpha title.",
+                        "lead",
+                        "go",
+                        None,
+                        "goes when nothing else can",
+                        "f1",
+                    ),
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-02-beta",
+                        "Beta title.",
+                        "developer",
+                        "go",
+                        None,
+                        "place 1, developer ticket",
+                        "f1",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+    html = serve(live=False).get("/").text
+    queue_section = section(html, "queue")
+    # No at-work classes on any row
+    assert "at-work" not in queue_section
+    # No now-tag
+    assert "now-tag" not in queue_section
+    # The rows still show with their normal classes
+    assert re.search(r'<li class="lead"', html)
+    assert re.search(r'<li class="developer"', html)
