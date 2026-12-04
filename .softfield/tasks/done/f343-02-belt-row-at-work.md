@@ -27,3 +27,12 @@ The Overview's Next in line lights the row being worked on right now, as the que
 - With nothing running, Next in line is as today.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1229
+gate_failures: []
+tokens: 2522166
+```
