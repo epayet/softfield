@@ -30,3 +30,12 @@ Read `.softfield/cards/f339-simpler-once-every-factory-has-a.md` (D1–D4) and `
 - `grep -n "queued_jobs\|fast_lane\|QueuedJob" factory_dashboard/` finds nothing
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: ruff)
+attempts: 3
+tokens: 34190697
+logs: .softfield/var/runs/20261204-072208/f339-01-queue-panel-plan-only
+```
