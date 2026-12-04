@@ -28,3 +28,12 @@ Read D1 and D2 in `.softfield/cards/f318-simpler-the-plant-button-and-its.md`. T
 - the "No stack yet: the factory can't run it." row is written once in `projects.html`
 - the listed `tests:` pass unchanged, and a new test in `tests/factory_dashboard/test_projects.py` checks the Projects page still shows "Plant and ask the lead for a stack" for a project without a stack and its on-its-way words once one is sent
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 3837
+gate_failures: ['tests-fail-on-main']
+tokens: 4776931
+```
