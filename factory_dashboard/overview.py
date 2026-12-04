@@ -729,6 +729,7 @@ class WindowAllowance:
 
 NO_DATA = "no data yet"
 RESET_SINCE = "reset since, no new reading"
+RAN_SINCE = "Copilot ran {count} times since, but its usage couldn't be read"
 
 
 def _reset_label(resets: datetime, now: datetime) -> str:
@@ -815,12 +816,33 @@ def _agent_allowances(
         at = None if row is None else row["at"]
         resets = queries.local(resets_at) if resets_at else None
         read_at = queries.local(at) if at else None
+
+        # Count Copilot jobs that ended after the latest reading
+        ran_count = 0
+        if agent_label == "Copilot":
+            latest_read = row["at"] if row else None
+            if latest_read:
+                cursor = conn.execute(
+                    "SELECT COUNT(*) FROM jobs WHERE agent LIKE 'copilot-%' AND ended > ?",
+                    (latest_read,),
+                )
+                ran_count = cursor.fetchone()[0]
+            else:
+                cursor = conn.execute(
+                    "SELECT COUNT(*) FROM jobs WHERE agent LIKE 'copilot-%' AND ended IS NOT NULL"
+                )
+                ran_count = cursor.fetchone()[0]
+
         if value is None:
             status: str | None = NO_DATA
         elif resets is not None and resets <= now:
             status, value = RESET_SINCE, None  # the reading is stale: no percentage
         else:
             status = None
+
+        # Override status for Copilot when jobs ran since reading
+        if agent_label == "Copilot" and ran_count > 0:
+            status = RAN_SINCE.format(count=ran_count)
         # F61 D5: Claude's two windows only, and only on a fresh reading (D3)
         # F314 D2: Copilot's month too, on the same fresh-reading rule.
         rate = None
