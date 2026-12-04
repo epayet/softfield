@@ -31,3 +31,12 @@ On the queue page, the row being worked on right now keeps its place and gets a 
 - The lamp breathes only without reduced motion; it looks as in the mock-up at 390 px and on a wide screen.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 8585
+gate_failures: ['ruff', 'task-tests']
+tokens: 14196328
+```
