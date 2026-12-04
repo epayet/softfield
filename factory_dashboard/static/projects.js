@@ -1,3 +1,78 @@
+// Start a project (F122 D6): /requests keeps only kind, project, subject and value, so the
+// form's fields go as D2's JSON in `value`; the plate shows at once, on its way, from the words
+(() => {
+  const form = document.getElementById("start-form");
+  const goesIn = document.getElementById("goes-in");
+  const field = (name) => form.elements.namedItem(name);
+  const taken = new Set(JSON.parse(goesIn.dataset.taken || "[]"));
+  const warning = document.getElementById("name-taken");
+  const start = form.querySelector("button[type=submit]");
+  // the folder the runner makes from the name (`_slug` in runner/setup.py)
+  const slug = (text) => (text.normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase()
+    .match(/[a-z0-9]+/g) || []).join("-").slice(0, 40).replace(/^-+|-+$/g, "");
+  form.addEventListener("input", () => {
+    const folder = slug(field("name").value);
+    goesIn.textContent = `${goesIn.dataset.root}/${folder}`;
+    const clash = folder !== "" && taken.has(folder);
+    warning.hidden = !clash;
+    warning.textContent = clash
+      ? `${goesIn.dataset.root}/${folder} already exists. Start it makes new projects only: pick another name.`
+      : "";
+    field("name").setCustomValidity(clash ? warning.textContent : "");
+    start.disabled = clash;
+  });
+  form.addEventListener("htmx:configRequest", (event) => {
+    if (event.target !== form) return;
+    event.detail.parameters.value = JSON.stringify({
+      name: field("name").value.trim(),
+      idea: field("idea").value,
+      built_with: field("built_with").value.trim(),
+      app: field("app").checked,
+    });
+    for (const name of ["idea", "name", "built_with", "app"]) delete event.detail.parameters[name];
+  });
+  form.addEventListener("htmx:beforeRequest", (event) => {
+    if (event.target !== form) return;
+    const plate = document.getElementById("start-plate").content.firstElementChild.cloneNode(true);
+    const name = field("name").value.trim();
+    if (name) plate.querySelector(".name").textContent = name;
+    plate.querySelector(".idea").textContent = field("idea").value;
+    document.querySelector("#projects-order .rank").prepend(plate);
+    for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = true;
+  });
+})();
+// A pause or resume the runner has taken (f124-04): once its request's poll swaps in the done
+// line, redraw that one plate from the page (its class too, for the hazard edge), never the
+// whole page, which would lose a new order dragged but not sent. htmx fires afterSwap on the
+// new done line itself, inside its plate's `.pause-sent`.
+// Archive or unarchive the runner has taken: once its request's poll swaps in the done
+// line, redraw the whole projects section (the list and the bay), unless a project is moved
+// and not sent, because a reload would lose it. htmx fires afterSwap on
+// the new done line itself, inside its plate's or crate's `.pause-sent`.
+// Merged listener: picks plate or section from the done line's parent id.
+(() => {
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const line = event.target;
+    if (!(line instanceof Element) || !line.matches(".pause-sent p.request.done")) return;
+    const id = line.parentElement.id;
+    if (id.startsWith("pause-sent-")) {
+      const plate = line.closest("li.proj");
+      if (!plate) return;
+      htmx.ajax("GET", location.pathname + location.search, {
+        target: plate,
+        swap: "outerHTML",
+        select: `li.proj[data-key="${CSS.escape(plate.dataset.key)}"]`,
+      });
+    } else if (id.startsWith("archive-sent-") || id.startsWith("unarchive-sent-")) {
+      if (!document.getElementById("order-bar").hidden) return;
+      htmx.ajax("GET", location.pathname + location.search, {
+        target: "#projects-order",
+        swap: "outerHTML",
+        select: "#projects-order",
+      });
+    }
+  });
+})();
 // The Projects page's order (F123 D1–D6): each project gets a grip to drag it by and a ⋯ for
 // Top, Up, Down and Bottom (order.js moves them). A project out of place reads "moved · was #N ·
 // not sent yet" and the bar holds the moves until "Send new order" posts every project's name

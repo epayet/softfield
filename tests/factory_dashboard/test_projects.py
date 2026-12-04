@@ -696,10 +696,12 @@ def test_the_start_form_htmx_listeners_guard_on_their_own_target(projects_client
     """bug-68 (2026-11-19): the start form's htmx listeners must act only on the form's
     own request, so polling from the request partial inside #start-sent doesn't bubble up
     and append duplicate plates (the order form's listeners already have this guard)."""
-    html = projects_client.get("/projects").text
-    # Find the start form's script block (the second IIFE)
-    start_script_match = re.search(r"// Start a project.*?\(\(\) => \{(.*?)\}\)\(\)", html, re.S)
-    assert start_script_match, "no start project script"
+    js = (
+        Path(__file__).resolve().parents[2] / "factory_dashboard" / "static" / "projects.js"
+    ).read_text()
+    # Find the start form's IIFE
+    start_script_match = re.search(r"// Start a project.*?\(\(\) => \{(.*?)\}\)\(\)", js, re.S)
+    assert start_script_match, "no start project script in projects.js"
     script = start_script_match.group(1)
     # Both listeners must carry the guard
     config_lines = re.findall(r'form\.addEventListener\("htmx:configRequest".*?\}\);', script, re.S)
