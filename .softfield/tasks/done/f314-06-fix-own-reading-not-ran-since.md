@@ -21,3 +21,12 @@ f314-05 added `RAN_SINCE` in `_agent_allowances` (`factory_dashboard/overview.py
 - a Copilot job that started after the latest reading counts; with no reading at all, every Copilot job counts, as now
 - one job reads "Copilot ran 1 time since, but its usage couldn't be read"; two or more say "times"
 - the listed `tests:` pass, and fail without the change; f314-05's two tests still pass with their fixtures moved so the job starts after the reading
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2671
+gate_failures: []
+tokens: 2576401
+```
