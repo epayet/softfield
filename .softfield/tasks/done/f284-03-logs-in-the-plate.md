@@ -30,3 +30,12 @@ The picture to build is the Proposed side of `.softfield/cards/f284-mockup/app-r
 - an unknown project answers 404 on the tail
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2172
+gate_failures: []
+tokens: 5114982
+```
