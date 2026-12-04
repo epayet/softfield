@@ -1062,6 +1062,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a UI ticket whose tests only read attributes can pass every gate and do nothing; Done when lines that say "pressed, it opens" or "refreshes" need a browser test named in `tests:`. The local model copied a mock-up's sample values as rules (`data-tail="duck"`).
 - **Decisions affected:** none.
 
+### F318 (2026-12-04): one Jinja macro for the plant-and-ask button and its words ([review](../reviews/f318-simpler-the-plant-button-and-its.md))
+
+- **Q1:** one developer ticket on Qwen (01, passed at attempt 2, 64 minutes). No checkpoint. Review round 1: one should-fix (the new test repeated two existing ones) and one nit (an unused import), both fixed by the review; one nit reported. Score 8.
+- **Q3:** see the review's numbers.
+- **Q5:** see the review's numbers.
+- **Anything else:** a refactor ticket that asks for a new test of unchanged behaviour sets up tests-fail-on-main to fail the first attempt; ask for a structural check that fails before the change.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

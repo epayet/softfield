@@ -1995,39 +1995,13 @@ def test_a_done_stack_plant_its_card_is_removed_shows_the_button(db_path, tmp_pa
     assert "Plant and ask the lead for a stack" in html
 
 
-def test_a_project_without_a_stack_shows_its_button_and_on_its_way_after_send(db_path, tmp_path):
-    """The Projects page shows "Plant and ask the lead for a stack" for a project without a
-    stack, and its on-its-way words once one is sent (Done when)."""
-    # A project never asked shows the button as today (Done when 3).
-    unasked = _unasked_client(db_path, tmp_path)
-    html = unasked.get("/projects").text
-    assert "Plant and ask the lead for a stack" in html
-
-    # A project with an open stack plant shows the on-its-way line and no button (Done when 2).
-    from runner import metrics as metrics_mod
-
-    conn = metrics.open_db(db_path)
-    try:
-        repo = _repo(tmp_path / "Coaster Ranker", run=False)
-        project_id = metrics.upsert_project(conn, APP, repo=str(repo))
-        metrics_mod.add_request(
-            conn,
-            project_id,
-            "plant",
-            "",
-            json.dumps({"text": stacks_routes.STACK_PLANT.format(name=APP), "ask": True}),
-            NOW.isoformat(),
-        )
-    finally:
-        conn.close()
-
-    from factory_dashboard.app import create_app, get_now
-
-    app = create_app(db_path, APP)
-    app.dependency_overrides[get_now] = lambda: NOW
-    client = TestClient(app, base_url="http://127.0.0.1:8765")
-    html2 = client.get("/projects").text
-    assert "On its way: the runner plants it and asks the lead at its next pick" in html2
+def test_the_stack_button_writes_the_on_its_way_words_when_pressed(db_path, tmp_path):
+    """F318: the macro's button swaps itself for the shared on-its-way sentence when pressed."""
+    html = _unasked_client(db_path, tmp_path).get("/projects").text
+    assert (
+        "this.nextElementSibling.textContent = "
+        "'On its way: the runner plants it and asks the lead at its next pick'"
+    ) in html
 
 
 def test_the_on_its_way_sentence_appears_in_exactly_one_template_file():

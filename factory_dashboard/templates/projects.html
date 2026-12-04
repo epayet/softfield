@@ -2,7 +2,7 @@
 {% block title %}Projects{% endblock %}
 {% block crumbs %}{% endblock %}
 {% block content %}
-{% from "_partials/plant_ask.html" import plant_ask, plant_way %}
+{% from "_partials/plant_ask.html" import plant_ask %}
 {% macro asked_plate(name, idea) %}
 <div class="plate way-plate">
   <div class="head"><span class="name">{{ name or "(named from its idea)" }}</span></div>
