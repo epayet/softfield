@@ -7029,14 +7029,58 @@ def test_next_in_line_lights_its_row_when_a_job_runs(serve, db_path):
     finally:
         live_conn.close()
     html = serve().get("/").text
-    queue_section = section(html, "queue")
-    # The first row has the at-work classes
-    assert re.search(r'<li class="[^"]*at-work[^"]*lead[^"]*"', html)
-    # The now-tag shows
-    assert 'class="now-tag"' in html
-    assert "Working now" in queue_section
-    # The lamp is lit
-    assert 'class="lamp lit"' in html
+    raw = section_raw(html, "queue")
+    # only the first row is lit, in the lead's colour, its tag and lit lamp before its id
+    assert re.findall(r'<li class="([^"]*)"', raw) == ["at-work lead", "developer"]
+    assert 'class="now-tag"><i class="lamp lit"></i>Working now · 4 min' in raw
+    assert raw.count("now-tag") == 1
+
+
+def test_next_in_line_lights_a_job_row_and_names_who_works(serve, db_path):
+    """f343-02: a ticketless job lights its job row on Next in line, which says "the lead"."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    conn = metrics.open_db(db_path)
+    try:
+        words = "your message on F1"
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(PROJECT, "planner", "f1#2050", words, None, "jobs", None, words, "f1"),
+                    PlanLine(PROJECT, "planner", "f2#2051", words, None, "jobs", None, words, "f2"),
+                ),
+            ),
+        )
+        project = metrics.upsert_project(conn, PROJECT)
+        run = metrics.upsert_run(
+            conn,
+            project,
+            "20261002-120000",
+            command="run",
+            started=(NOW - timedelta(minutes=20)).isoformat(),
+            heartbeat=(NOW - timedelta(seconds=30)).isoformat(),
+        )
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=metrics.upsert_milestone(conn, project, "f1"),
+            role="planner",
+            agent="claude-opus",
+            attempt=1,
+            started=(NOW - timedelta(minutes=4)).isoformat(),
+        )
+    finally:
+        conn.close()
+    raw = section_raw(serve().get("/").text, "queue")
+    assert re.findall(r'<li class="([^"]*)"', raw) == ["job at-work lead", "job"]
+    assert '<span class="who-lead">the lead</span>' in raw
+    assert '<span class="who-job">a job</span>' in raw
 
 
 def test_next_in_line_has_no_tag_when_nothing_runs(serve, db_path):
