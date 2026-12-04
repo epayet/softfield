@@ -535,8 +535,9 @@ def test_a_busy_row_says_what_it_is_doing_with_elapsed_and_no_run_stop(
     # no Run or Stop while busy
     assert f'hx-post="/projects/{APP}/run"' not in html
     assert f'hx-post="/projects/{APP}/stop"' not in html
-    # Logs stays
-    assert f'href="/projects/{APP}/logs"' in html
+    # Logs stays as a button
+    assert "Logs ▾" in html
+    assert 'aria-expanded="true"' in html
 
 
 def test_a_busy_stopping_row_shows_stopping(client, docker, app_repo, monkeypatch):
@@ -567,5 +568,97 @@ def test_a_settled_running_row_carries_no_trigger(client, docker, app_repo):
     """A running app's row carries no trigger (Done when 2)."""
     docker.ps = _running()
     response = client.get(f"/projects/{APP}/app")
-    assert "hx-trigger" not in response.text
-    assert "hx-get=" not in response.text
+    assert response.status_code == 200
+    html = response.text
+    # the app-row div itself has no trigger (the logs box does)
+    row_start = html.index('<div class="app-row running"')
+    row_end = html.index(">", row_start) + 1
+    row_tag = html[row_start:row_end]
+    assert "hx-trigger" not in row_tag
+    assert "hx-get=" not in row_tag
+
+
+# --- F284-03: logs in the plate --------------------------------------------------------------
+
+
+def test_logs_tail_unknown_project_answers_404(client, docker):
+    """An unknown project answers 404 on the tail (Done when 4)."""
+    assert client.get("/projects/nowhere/logs/tail").status_code == 404
+
+
+def test_logs_tail_busy_app_shows_build_lines(client, docker, app_repo):
+    """The tail of a busy app shows the build's lines under a "Build" label (Done when 1)."""
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    stack.build_log.write_text(
+        "#7 [web 4/5] RUN pip install --no-cache-dir -r requirements.txt\n", encoding="utf-8"
+    )
+    response = client.get(f"/projects/{APP}/logs/tail")
+    assert response.status_code == 200
+    assert "BUILD" in response.text
+    assert "pip install" in response.text
+
+
+def test_the_busy_row_logs_button_says_opened(client, docker, app_repo):
+    """A busy app's row has a Logs button with aria-expanded="true" and data-tail (Done when 2)."""
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    response = client.get(f"/projects/{APP}/app")
+    assert response.status_code == 200
+    assert 'aria-expanded="true"' in response.text
+    assert "data-tail=" in response.text
+    assert "Logs ▾" in response.text
+
+
+def test_the_settled_row_logs_button_says_closed(client, docker, app_repo):
+    """A settled row's Logs button has aria-expanded="false" (Done when 2)."""
+    docker.ps = _running()
+    response = client.get(f"/projects/{APP}/app")
+    assert response.status_code == 200
+    assert 'aria-expanded="false"' in response.text
+    assert "Logs ▸" in response.text
+
+
+def test_the_logs_box_survives_the_row_refresh(client, docker, app_repo):
+    """The tail box is outside the .app-row element so a refresh doesn't close it (Done when 3)."""
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    response = client.get(f"/projects/{APP}/app")
+    assert response.status_code == 200
+    assert 'class="tail"' in response.text
+    assert "tail-" in response.text
+
+
+def test_the_logs_page_of_a_busy_app_shows_the_build(client, docker, app_repo):
+    """The logs page of a busy app shows the build's lines (Done when 3)."""
+    docker.ps = _running()
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    stack.build_log.write_text(
+        "#7 [web 4/5] RUN pip install --no-cache-dir -r requirements.txt\n", encoding="utf-8"
+    )
+    response = client.get(f"/projects/{APP}/logs")
+    assert response.status_code == 200
+    assert "BUILD" in response.text
+    assert "pip install" in response.text
+
+
+def test_the_logs_page_of_an_app_with_no_lines_says_so(client, docker, app_repo):
+    """The logs page of an app with no lines says "No lines yet: the app hasn't started."
+    (Done when 3)."""
+    docker.ps = _running()
+    docker.logs = ""
+    response = client.get(f"/projects/{APP}/logs")
+    assert response.status_code == 200
+    assert "No lines yet: the app hasn't started." in response.text

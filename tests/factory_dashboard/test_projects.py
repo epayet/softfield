@@ -734,7 +734,8 @@ def test_a_running_app_shows_running_stop_open_and_logs(projects_client, docker,
     assert f'hx-post="/projects/{APP}/run"' not in row
     # the page's host, the main service's published port, `[run]`'s path ("/" by default)
     assert '<a class="btn go" href="http://127.0.0.1:8123/" target="_blank" rel="noopener">' in row
-    assert f'href="/projects/{APP}/logs">Logs</a>' in row
+    assert "Logs ▸" in row
+    assert 'aria-expanded="false"' in row
     assert "Plant and ask" not in row
 
 
@@ -924,16 +925,19 @@ def test_a_busy_starting_row_says_starting_with_doing_elapsed_and_trigger(
     # no Run or Stop while busy
     assert f'/projects/{APP}/run"' not in row
     assert f'/projects/{APP}/stop"' not in row
-    # Logs stays
-    assert f'href="/projects/{APP}/logs"' in row
+    # Logs stays as a button
+    assert "Logs ▾" in row
 
 
 def test_a_running_row_carries_no_trigger(projects_client, docker, app_repo):
     """A running app's row carries no trigger (Done when 2)."""
     docker.ps = _running()
-    row = plate(projects_client.get("/projects").text, APP)
-    assert "hx-trigger" not in row
-    assert "hx-get=" not in row
+    plate_text = plate(projects_client.get("/projects").text, APP)
+    row_start = plate_text.index('<div class="app-row running"')
+    row_end = plate_text.index(">", row_start) + 1
+    row_tag = plate_text[row_start:row_end]
+    assert "hx-trigger" not in row_tag
+    assert "hx-get=" not in row_tag
 
 
 def test_a_plant_press_is_its_own_request_not_the_orders(page, projects_client, db_path, tmp_path):
@@ -1776,7 +1780,7 @@ def test_an_archived_project_whose_app_runs_holds_forget(
     _archive(db_path, APP)
     crate = _crate(projects_client.get("/projects").text, APP)
     assert "App Running" in words(crate)
-    assert f'hx-post="/projects/{APP}/stop"' in crate and f'href="/projects/{APP}/logs"' in crate
+    assert f'hx-post="/projects/{APP}/stop"' in crate and "Logs ▸" in crate
     assert '<button type="button" class="forget" disabled>Forget</button>' in crate
     assert f'<div class="why">{RUNNING_WHY}</div>' in crate
 

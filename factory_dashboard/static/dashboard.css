@@ -2000,3 +2000,14 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .cardline .facts { color: var(--ink-2); font-size: 13.5px; }
 .cardline .rough { color: var(--fg); }
 .away-more { margin: 10px 0 0; font: 600 13px var(--display); text-transform: uppercase; letter-spacing: .06em; }
+
+/* Logs tail box (f284-03): opens under the app row, 12 lines tall */
+.tail { margin-top: -1px; background: var(--floor); border: 1px solid var(--rule); border-top: 0; }
+.tail::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border: 0 solid var(--tick); border-right-width: 2px; border-bottom-width: 2px; }
+.tail .bar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 4px 10px; background: var(--plate);
+  border-bottom: 1px solid var(--grid); font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tail .bar a { margin-left: auto; font: 600 12px var(--display); letter-spacing: .06em; }
+.tail pre { margin: 0; padding: 8px 10px; font: 12px/1.5 var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: calc(12 * 1.5em + 16px); overflow: auto; }
+.tail .part { display: block; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hazard); margin: 2px 0; }
+.tail .part.app { color: var(--muted); margin-top: 8px; }

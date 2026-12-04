@@ -31,7 +31,12 @@
         <span class="app-state{% if app.word == 'running' %} running{% elif app.word in ('crashed', 'update failed') %} broken{% endif %}" role="status"><span class="app-lamp" aria-hidden="true"></span>{{ word }}</span>
         <span class="muted">updated at {{ updated | local("%H:%M:%S") }} · every 5 s</span>
       </div>
-      <pre>{{ logs }}</pre>
+      <pre>
+{% if show_build %}<span style="color:var(--hazard)">BUILD</span>
+{{ build_lines }}
+{% endif %}<span class="muted">APP</span>
+{% if logs and logs.strip() %}{{ logs }}{% else %}No lines yet: the app hasn't started.{% endif %}
+</pre>
     </div>
   </div>
 </section>

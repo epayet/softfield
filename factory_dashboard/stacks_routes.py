@@ -29,6 +29,12 @@ from runner.tasks import short_key
 
 router = APIRouter()
 
+
+def _tail_key(name: str) -> str:
+    """A short identifier for the project, used as the tail box's ``data-tail`` value."""
+    return name.split("-")[0]
+
+
 FIX_LOG_LINES = 30  # of the app's logs, in the plant that asks for a fix (D7)
 # What a project without a stack can plant (D7)
 STACK_PLANT = (
@@ -268,7 +274,9 @@ def app_row(
 ) -> HTMLResponse:
     """The project's app row, from its state now; ``error`` says why a press failed."""
     return templates.TemplateResponse(
-        request, "_partials/app_row.html", {"row": row_of(conn, name, stack, error)}
+        request,
+        "_partials/app_row.html",
+        {"row": row_of(conn, name, stack, error), "_tail_key": _tail_key},
     )
 
 
@@ -327,6 +335,7 @@ def logs_page(
     if service and service not in services:
         raise HTTPException(404, "service not in stack")
     app_state = stacks.state(stack)
+    show_build = app_state.busy or app_state.word == stacks.UPDATE_FAILED
     return render(
         request,
         conn,
@@ -337,8 +346,37 @@ def logs_page(
             "app": app_state,
             "word": STATE_WORDS.get(app_state.word, app_state.word),
             "logs": stacks.logs(stack, service=service or None),
+            "show_build": show_build,
+            "build_lines": stacks.build_lines(stack) if show_build else "",
             "service": service or "",
             "services": services,
             "updated": now,
+        },
+    )
+
+
+@router.get("/projects/{name}/logs/tail")
+def logs_tail(name: str, request: Request, conn: Db) -> HTMLResponse:
+    """A partial: the last 40 lines of the app's logs, and when the app is busy or its
+    state is ``update failed``, ``build_lines(stack)`` above them under a ``Build`` label."""
+    stack = stack_of(conn, name)
+    if stack is None:
+        raise HTTPException(404, "no project with an app the dashboard can run")
+    app_state = stacks.state(stack)
+    app_logs = stacks.logs(stack, lines=40)
+    show_build = app_state.busy or app_state.word == stacks.UPDATE_FAILED
+    return render(
+        request,
+        conn,
+        name,
+        "app_logs.html",
+        {
+            "name": name,
+            "app": app_state,
+            "word": STATE_WORDS.get(app_state.word, app_state.word),
+            "logs": app_logs,
+            "show_build": show_build,
+            "build_lines": stacks.build_lines(stack) if show_build else "",
+            "updated": datetime.now(UTC),
         },
     )

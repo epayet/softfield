@@ -19,7 +19,7 @@
     <button type="button" class="btn go" hx-post="/projects/{{ row.name | urlencode }}/run" hx-target="closest .app-row" hx-swap="outerHTML" hx-indicator="closest .app-row">Run</button>
     {% endif %}
     {% endif %}
-    {% if docker %}<a class="btn plain" href="/projects/{{ row.name | urlencode }}/logs">Logs</a>{% endif %}
+    {% if docker %}<button type="button" class="btn plain" aria-expanded="{{ 'true' if row.busy else 'false' }}" data-tail="{{ _tail_key(row.name) }}">{{ 'Logs ▾' if row.busy else 'Logs ▸' }}</button>{% endif %}
     {% if row.asked %}{% with asked = row.asked %}{% include "_partials/asked_order.html" %}{% endwith %}
     {% elif broken %}
     <button type="button" class="btn plain" hx-post="/requests" hx-target="next .app-sent" hx-swap="innerHTML"
@@ -37,3 +37,9 @@
   {% endif %}
   {% if row.error %}<span class="app-error" role="alert">{{ row.error }}</span>{% endif %}
 </div>
+{% if docker %}
+<div class="tail" id="tail-{{ _tail_key(row.name) }}" hidden>
+  <div class="bar"><span>Logs · live every 5 s</span><a href="/projects/{{ row.name | urlencode }}/logs">All lines →</a></div>
+  <pre hx-get="/projects/{{ row.name | urlencode }}/logs/tail" hx-trigger="every 5s [window.liveIdle()]" hx-select="pre" hx-swap="innerHTML"></pre>
+</div>
+{% endif %}

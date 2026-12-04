@@ -21,6 +21,7 @@ from factory_dashboard.stacks_routes import (
     STACK_PLANT,
     AppRow,
     AskedCard,
+    _tail_key,
     asked_card,
     plant_value,
     row_of,
@@ -396,6 +397,7 @@ def projects_page(request: Request, conn: Db, project: Project, now: Now) -> HTM
             "needs_you_count": needs_you_count,
             "asked": asked is not None,
             "starting": projects_on_their_way(conn),
+            "_tail_key": _tail_key,
             "stations": STATIONS,
             "root": home_path(root),  # as the mock-up
             "taken": taken_names(conn, root),
