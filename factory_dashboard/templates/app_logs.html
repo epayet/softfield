@@ -28,15 +28,10 @@
     hx-trigger="every 5s [!window.logsPaused]" hx-select="#logs-live" hx-swap="innerHTML" hx-disinherit="hx-select">
     <div id="logs-live">
       <div class="logs-bar">
-        <span class="app-state{% if app.word == 'running' %} running{% elif app.word in ('crashed', 'update failed') %} broken{% endif %}" role="status"><span class="app-lamp" aria-hidden="true"></span>{{ word }}</span>
-        <span class="muted">updated at {{ updated | local("%H:%M:%S") }} · every 5 s</span>
+        <span class="app-state{% if app.busy %} busy{% elif app.word == 'running' %} running{% elif app.word in ('crashed', 'update failed') %} broken{% endif %}" role="status"><span class="app-lamp" aria-hidden="true"></span>{{ word }}</span>
+        <span class="muted">{% if since %}{{ word | lower }} for {{ since }} · {% endif %}updated at {{ updated | local("%H:%M:%S") }} · every 5 s</span>
       </div>
-      <pre>
-{% if show_build %}<span style="color:var(--hazard)">BUILD</span>
-{{ build_lines }}
-{% endif %}<span class="muted">APP</span>
-{% if logs and logs.strip() %}{{ logs }}{% else %}No lines yet: the app hasn't started.{% endif %}
-</pre>
+      <pre>{% include "_partials/log_lines.html" %}</pre>
     </div>
   </div>
 </section>

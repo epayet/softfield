@@ -1,0 +1,5 @@
+{# The lines inside a logs `pre` (F284 D7, D8): the build's under "Build" while the app is busy or
+   its last build failed, then the app's, or words when it has none. The logs page and the box
+   under the app's row (`/projects/<name>/logs/tail`) both draw it. #}
+{% if build_lines %}<span class="part">Build</span>{{ build_lines }}
+<span class="part app">App</span>{% endif %}{% if logs.strip() %}{{ logs }}{% else %}No lines yet: the app hasn't started.{% endif %}

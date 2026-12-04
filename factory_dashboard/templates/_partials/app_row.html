@@ -1,25 +1,29 @@
 {# A project's app (ADR 46 item 8, F239 D5 and D6, .softfield/cards/f239-mockup/projects-run.html):
    its state in words beside its lamp, Open while it runs, Run or Stop, which post to the dashboard
    at once and swap this row for the one they answer, Logs, and for a crashed app or a failed
-   update a plant that asks for a fix. `row` is `stacks_routes.AppRow`. #}
+   update a plant that asks for a fix. `row` is `stacks_routes.AppRow`.
+   A busy row asks for itself every 5 s (F284 D6). The box under it (D7) is outside the row:
+   every swap takes only the answer's `.app-row` (`hx-select`), so an open box stays open;
+   projects.js opens and closes it, and its lines are asked for only while it is open. #}
 {% set broken = row.fix != "" %}
 {% set docker = row.app.word != "no docker" %}{# without Docker, its reason and nothing to press #}
+{% set swap %}hx-target="closest .app-row" hx-select=".app-row" hx-swap="outerHTML"{% endset %}
 <div class="app-row{% if row.busy %} busy{% elif row.running %} running{% elif broken %} broken{% endif %}{% if row.asked and row.asked.on_its_way %} way-row{% endif %}"
-  {% if row.busy %}hx-get="/projects/{{ row.name | urlencode }}/app" hx-trigger="every 5s [window.liveIdle()]" hx-target="closest .app-row" hx-swap="outerHTML" hx-indicator="closest .app-row"{% endif %}>
+  {% if row.busy %}hx-get="/projects/{{ row.name | urlencode }}/app" hx-trigger="every 5s [window.liveIdle()]" {{ swap }} hx-disinherit="*"{% endif %}>
   <span class="app-tag">App</span>
   <span class="app-state" role="status"><span class="app-lamp" aria-hidden="true"></span>{{ row.word }}</span>
   <div class="app-acts">
-    {% if row.running and row.app.url_port %}
+    {% if row.app.url_port and (row.running or row.app.word == "updating") %}
     <a class="btn go" href="http://{{ request.url.hostname }}:{{ row.app.url_port }}{{ row.path }}" target="_blank" rel="noopener">Open ↗ :{{ row.app.url_port }}</a>
     {% endif %}
     {% if not row.busy %}
     {% if row.up %}
-    <button type="button" class="btn plain" hx-post="/projects/{{ row.name | urlencode }}/stop" hx-target="closest .app-row" hx-swap="outerHTML" hx-indicator="closest .app-row">Stop</button>
+    <button type="button" class="btn plain" hx-post="/projects/{{ row.name | urlencode }}/stop" {{ swap }} hx-indicator="closest .app-row">Stop</button>
     {% elif docker %}
-    <button type="button" class="btn go" hx-post="/projects/{{ row.name | urlencode }}/run" hx-target="closest .app-row" hx-swap="outerHTML" hx-indicator="closest .app-row">Run</button>
+    <button type="button" class="btn go" hx-post="/projects/{{ row.name | urlencode }}/run" {{ swap }} hx-indicator="closest .app-row">Run</button>
     {% endif %}
     {% endif %}
-    {% if docker %}<button type="button" class="btn plain" aria-expanded="{{ 'true' if row.busy else 'false' }}" data-tail="{{ _tail_key(row.name) }}">{{ 'Logs ▾' if row.busy else 'Logs ▸' }}</button>{% endif %}
+    {% if docker %}<button type="button" class="btn plain" data-tail aria-controls="tail-{{ row.name | lower }}" aria-expanded="false">Logs ▸</button>{% endif %}
     {% if row.asked %}{% with asked = row.asked %}{% include "_partials/asked_order.html" %}{% endwith %}
     {% elif broken %}
     <button type="button" class="btn plain" hx-post="/requests" hx-target="next .app-sent" hx-swap="innerHTML"
@@ -29,17 +33,19 @@
     {% endif %}
   </div>
   {% if row.busy %}
-  <span class="doing">{{ row.doing_text }} · <b>{{ row.elapsed }}</b>{% if row.app.commit %} · main {{ row.app.commit[:7] }}{% endif %}</span>
-  {% if row.last_line %}<span class="lastline">{{ row.last_line }}</span>{% endif %}
-  {% elif docker %}<span class="app-wait way">{{ "stopping…" if row.up else "starting…" }}</span>{% endif %}
+  <span class="doing">{{ row.doing_text }} · <b>{{ row.elapsed }}</b>{% if row.app.word == "updating" %} · the old app still answers{% elif row.app.commit %} · main {{ row.app.commit[:7] }}{% endif %}</span>
+  {% if row.summary %}<span class="lastline">{{ row.summary }}</span>{% endif %}
+  {% else %}
+  {% if docker %}<span class="app-wait way">{{ "stopping…" if row.up else "starting…" }}</span>{% endif %}
   {% if row.app.detail or row.commit %}
   <span class="app-detail">{{ row.summary }}{% if row.app.detail and row.commit %} · {% endif %}{% if row.commit %}main {{ row.commit[:7] }}{% endif %}</span>
+  {% endif %}
   {% endif %}
   {% if row.error %}<span class="app-error" role="alert">{{ row.error }}</span>{% endif %}
 </div>
 {% if docker %}
-<div class="tail" id="tail-{{ _tail_key(row.name) }}" hidden>
+<div class="tail" id="tail-{{ row.name | lower }}" hidden>
   <div class="bar"><span>Logs · live every 5 s</span><a href="/projects/{{ row.name | urlencode }}/logs">All lines →</a></div>
-  <pre hx-get="/projects/{{ row.name | urlencode }}/logs/tail" hx-trigger="every 5s [window.liveIdle()]" hx-select="pre" hx-swap="innerHTML"></pre>
+  <pre hx-get="/projects/{{ row.name | urlencode }}/logs/tail" hx-trigger="tail-open, every 5s [!this.closest('.tail').hidden &amp;&amp; window.liveIdle()]" hx-swap="innerHTML"></pre>
 </div>
 {% endif %}

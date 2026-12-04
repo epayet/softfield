@@ -11,8 +11,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from factory_dashboard import stacks_routes
 from factory_dashboard.app import create_app, get_now
 from runner import config, metrics, stacks
+from runner.gitops import Git
 from runner.stacks import Result
 from tests.factory_dashboard.conftest import NOW, PROJECT
 
@@ -513,55 +515,103 @@ def test_get_app_row_answers_404_for_unknown_project(client, docker):
     assert client.get("/projects/nowhere/app").status_code == 404
 
 
-def test_a_busy_row_says_what_it_is_doing_with_elapsed_and_no_run_stop(
-    client, docker, app_repo, monkeypatch
-):
-    """A busy app's row says what it is doing, shows elapsed time, has no Run or Stop
-    button, and carries the 5 s trigger (Done when 1)."""
-    docker.ps = _running()
+BUILD_LINE = "#7 [web 4/5] RUN pip install --no-cache-dir -r requirements.txt"
+
+
+def _busy(app_repo: Path, doing: str = "start", commit: str = "5e1d2c7", build: str = "") -> None:
+    """A command at work on the app, as `stacks._note` writes it, with its build's output."""
     stack = stacks.stack_for(app_repo)
     assert stack is not None
-    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
+    record = {"doing": doing, "since": NOW.isoformat(), "pid": os.getpid(), "commit": commit}
     stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    stack.build_log.write_text(build, encoding="utf-8")
+
+
+def _row_tag(html: str) -> str:
+    start = html.index('<div class="app-row')
+    return html[start : html.index(">", start) + 1]
+
+
+def test_a_busy_row_says_what_it_is_doing_with_elapsed_and_no_run_stop(client, docker, app_repo):
+    """A busy app's row says what it is doing, shows elapsed time, has no Run or Stop
+    button, and carries the 5 s trigger (Done when 1); its build's last line shows once."""
+    docker.ps = _running()
+    _busy(app_repo, build=f"#6 [web 3/5] COPY requirements.txt .\n{BUILD_LINE}\n")
     response = client.get(f"/projects/{APP}/app")
     assert response.status_code == 200
     html = response.text
-    assert "busy" in html
-    assert "Starting" in html
-    assert "Building the image" in html
-    assert "hx-get=" in html
-    assert "every 5s" in html
-    assert "window.liveIdle()" in html
-    # no Run or Stop while busy
+    tag = _row_tag(html)
+    assert 'class="app-row busy"' in tag
+    assert f'hx-get="/projects/{APP}/app"' in tag
+    assert 'hx-trigger="every 5s [window.liveIdle()]"' in tag
+    # the refresh takes only the row: the logs box under it stays as it is (D7)
+    assert 'hx-select=".app-row"' in tag and 'hx-disinherit="*"' in tag
+    assert "hx-indicator" not in tag  # its own refresh hides no button
+    text = " ".join(re.sub(r"<[^>]+>", " ", html).split())
+    assert "Starting" in text
+    assert "Building the image · " in text and " min " in text
+    assert text.count("main 5e1d2c7") == 1
+    assert text.count("RUN pip install") == 1
+    # no Run or Stop while busy; Logs stays, closed
     assert f'hx-post="/projects/{APP}/run"' not in html
     assert f'hx-post="/projects/{APP}/stop"' not in html
-    # Logs stays as a button
-    assert "Logs ▾" in html
-    assert 'aria-expanded="true"' in html
+    assert 'aria-expanded="false">Logs ▸' in html
 
 
-def test_a_busy_stopping_row_shows_stopping(client, docker, app_repo, monkeypatch):
+def test_a_busy_stopping_row_shows_stopping(client, docker, app_repo):
     """A stopping busy row shows 'Stopping' with elapsed time."""
     docker.ps = _running()
-    stack = stacks.stack_for(app_repo)
-    assert stack is not None
-    record = {"doing": "stop", "since": NOW.isoformat(), "pid": os.getpid(), "commit": ""}
-    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    _busy(app_repo, "stop", commit="")
     response = client.get(f"/projects/{APP}/app")
-    assert "Stopping" in response.text
+    assert "Stopping · " in response.text
     assert "Building the image" not in response.text
 
 
-def test_a_busy_update_row_shows_commit(client, docker, app_repo, monkeypatch):
-    """An updating busy row shows 'Updating to main <commit>'."""
+def test_a_busy_update_row_shows_commit_once_and_opens_the_old_app(client, docker, app_repo):
+    """An updating busy row shows 'Updating to main <commit>', and Open while the old app
+    still answers (the mock-up's travel-companion)."""
     docker.ps = _running()
-    stack = stacks.stack_for(app_repo)
-    assert stack is not None
-    record = {"doing": "update", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "a1b2c3d"}
-    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
-    response = client.get(f"/projects/{APP}/app")
-    assert "Updating" in response.text
-    assert "a1b2c3d" in response.text
+    _busy(app_repo, "update", commit="a1b2c3d")
+    html = client.get(f"/projects/{APP}/app").text
+    text = " ".join(re.sub(r"<[^>]+>", " ", html).split())
+    assert "Updating to main a1b2c3d · " in text and "the old app still answers" in text
+    assert text.count("a1b2c3d") == 1
+    assert "Open ↗ :8123" in text
+
+
+@pytest.mark.parametrize("action", ["run", "stop"])
+def test_a_press_swaps_only_the_row(client, docker, app_repo, action):
+    """Run and Stop answer the row and the box under it: they take the row alone (D7)."""
+    docker.ps = "" if action == "run" else _running()
+    html = client.get(f"/projects/{APP}/app").text
+    press = re.search(rf'<button[^>]*hx-post="/projects/{APP}/{action}"[^>]*>', html)
+    assert press, html
+    assert 'hx-select=".app-row"' in press.group(0)
+    assert 'hx-indicator="closest .app-row"' in press.group(0)
+
+
+@pytest.mark.parametrize(
+    "since",
+    [
+        "2099-01-01T00:00:00+00:00",  # a clock behind the record's
+        "2026-11-23T10:00:00",  # a time without its zone: not guessed
+        "",
+        "not a time",
+    ],
+)
+def test_elapsed_never_fails(since):
+    assert stacks_routes.elapsed(since) == "0 s"
+
+
+def test_elapsed_reads_seconds_then_minutes():
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    assert stacks_routes.elapsed((now - timedelta(seconds=42)).isoformat()) in ("42 s", "43 s")
+    assert stacks_routes.elapsed((now - timedelta(seconds=100)).isoformat()) in (
+        "1 min 40 s",
+        "1 min 41 s",
+    )
 
 
 def test_a_settled_running_row_carries_no_trigger(client, docker, app_repo):
@@ -586,79 +636,80 @@ def test_logs_tail_unknown_project_answers_404(client, docker):
     assert client.get("/projects/nowhere/logs/tail").status_code == 404
 
 
-def test_logs_tail_busy_app_shows_build_lines(client, docker, app_repo):
-    """The tail of a busy app shows the build's lines under a "Build" label (Done when 1)."""
+def test_logs_tail_busy_app_shows_build_lines_then_the_apps(client, docker, app_repo):
+    """The tail of a busy app: the build's lines under "Build", then the app's under "App"
+    (Done when 1), escaped, and nothing of the page around them."""
     docker.ps = _running()
-    stack = stacks.stack_for(app_repo)
-    assert stack is not None
-    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
-    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
-    stack.build_log.write_text(
-        "#7 [web 4/5] RUN pip install --no-cache-dir -r requirements.txt\n", encoding="utf-8"
-    )
+    docker.logs = "web-1 | <b>up</b>\n"
+    _busy(app_repo, build=f"{BUILD_LINE}\n")
     response = client.get(f"/projects/{APP}/logs/tail")
     assert response.status_code == 200
-    assert "BUILD" in response.text
-    assert "pip install" in response.text
+    html = response.text
+    assert html.index('<span class="part">Build</span>') < html.index(BUILD_LINE)
+    assert html.index(BUILD_LINE) < html.index('<span class="part app">App</span>')
+    assert "web-1 | &lt;b&gt;up&lt;/b&gt;" in html
+    assert "<pre" not in html and "<html" not in html and "<nav" not in html
+    assert docker.calls[-1][3:6] == ["logs", "--no-color", "--tail"]
+    assert docker.calls[-1][6] == "40"
 
 
-def test_the_busy_row_logs_button_says_opened(client, docker, app_repo):
-    """A busy app's row has a Logs button with aria-expanded="true" and data-tail (Done when 2)."""
+def test_logs_tail_of_a_settled_app_shows_its_lines_alone(client, docker, app_repo):
     docker.ps = _running()
+    docker.logs = "web-1 | line\n"
     stack = stacks.stack_for(app_repo)
     assert stack is not None
-    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
-    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
-    response = client.get(f"/projects/{APP}/app")
-    assert response.status_code == 200
-    assert 'aria-expanded="true"' in response.text
-    assert "data-tail=" in response.text
-    assert "Logs ▾" in response.text
+    stack.build_log.write_text(f"{BUILD_LINE}\n", encoding="utf-8")  # a start that went well
+    html = client.get(f"/projects/{APP}/logs/tail").text
+    assert "web-1 | line" in html
+    assert "Build" not in html and BUILD_LINE not in html
 
 
-def test_the_settled_row_logs_button_says_closed(client, docker, app_repo):
-    """A settled row's Logs button has aria-expanded="false" (Done when 2)."""
-    docker.ps = _running()
-    response = client.get(f"/projects/{APP}/app")
-    assert response.status_code == 200
-    assert 'aria-expanded="false"' in response.text
-    assert "Logs ▸" in response.text
-
-
-def test_the_logs_box_survives_the_row_refresh(client, docker, app_repo):
-    """The tail box is outside the .app-row element so a refresh doesn't close it (Done when 3)."""
-    docker.ps = _running()
+def test_a_stopped_apps_failed_start_shows_its_build(client, docker, app_repo, monkeypatch):
+    """D7: "or its last start failed": the row says Stopped, the box says why."""
     stack = stacks.stack_for(app_repo)
     assert stack is not None
-    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
-    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
-    response = client.get(f"/projects/{APP}/app")
-    assert response.status_code == 200
-    assert 'class="tail"' in response.text
-    assert "tail-" in response.text
-
-
-def test_the_logs_page_of_a_busy_app_shows_the_build(client, docker, app_repo):
-    """The logs page of a busy app shows the build's lines (Done when 3)."""
-    docker.ps = _running()
-    stack = stacks.stack_for(app_repo)
-    assert stack is not None
-    record = {"doing": "start", "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
-    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
-    stack.build_log.write_text(
-        "#7 [web 4/5] RUN pip install --no-cache-dir -r requirements.txt\n", encoding="utf-8"
+    commit = "c" * 40
+    monkeypatch.setattr(Git, "head", lambda self: commit)  # the checkout's commit
+    stack.result_file.write_text(
+        json.dumps({"commit": commit, "ok": False, "at": "", "tail": "boom"}), encoding="utf-8"
     )
+    stack.build_log.write_text("port is already allocated\n", encoding="utf-8")
+    assert "Stopped" in client.get(f"/projects/{APP}/app").text
+    html = client.get(f"/projects/{APP}/logs/tail").text
+    assert "port is already allocated" in html
+    assert "No lines yet: the app hasn't started." in html
+
+
+def test_each_apps_logs_box_has_its_own_id(client, docker, app_repo, db_path, tmp_path):
+    """Two projects whose names start alike don't share a box (the first draft keyed the box
+    by the name's first word)."""
+    other = "coaster-other"
+    _register(db_path, other, _repo(tmp_path / "Other"))
+    ids = {
+        name: re.findall(r'id="(tail-[^"]+)"', client.get(f"/projects/{name}/app").text)
+        for name in (APP, other)
+    }
+    assert ids == {APP: [f"tail-{APP}"], other: [f"tail-{other}"]}
+
+
+def test_the_logs_page_of_a_busy_app_shows_the_build_and_how_long(client, docker, app_repo):
+    """D8: the busy word and time, and the build's lines."""
+    docker.ps = _running()
+    _busy(app_repo, build=f"{BUILD_LINE}\n")
     response = client.get(f"/projects/{APP}/logs")
     assert response.status_code == 200
-    assert "BUILD" in response.text
-    assert "pip install" in response.text
+    html = response.text
+    assert '<span class="app-state busy" role="status">' in html
+    assert "starting for " in html
+    assert '<span class="part">Build</span>' in html and BUILD_LINE in html
 
 
 def test_the_logs_page_of_an_app_with_no_lines_says_so(client, docker, app_repo):
     """The logs page of an app with no lines says "No lines yet: the app hasn't started."
-    (Done when 3)."""
+    (Done when 3), and no Build or App label when nothing is building."""
     docker.ps = _running()
     docker.logs = ""
     response = client.get(f"/projects/{APP}/logs")
     assert response.status_code == 200
     assert "No lines yet: the app hasn't started." in response.text
+    assert 'class="part' not in response.text

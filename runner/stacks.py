@@ -206,10 +206,7 @@ def _cwd(stack: Stack) -> Path:
 
 
 def _compose(stack: Stack, *args: str, log: Path | None = None) -> Result:
-    command = ["compose", "-p", stack.project, *args]
-    if log is None:
-        return _docker(command, _cwd(stack), _env(stack))
-    return _docker(command, _cwd(stack), _env(stack), log)
+    return _docker(["compose", "-p", stack.project, *args], _cwd(stack), _env(stack), log)
 
 
 def _last_lines(text: str, count: int = 5) -> str:
@@ -562,6 +559,12 @@ def _failed_update(stack: Stack) -> dict[str, Any] | None:
     if not isinstance(record, dict) or record.get("ok") is not False:
         return None
     return record if commit and record.get("commit") == commit else None
+
+
+def build_failed(stack: Stack) -> bool:
+    """Whether the last start or update of the commit the checkout is at failed: its build's
+    lines are worth showing, even on a stopped app (F284 D7)."""
+    return _failed_update(stack) is not None
 
 
 def _describe(container: dict[str, Any]) -> str:

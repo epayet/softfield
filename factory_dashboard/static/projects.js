@@ -148,3 +148,36 @@
   document.addEventListener("htmx:afterSettle", setUp);
   setUp();
 })();
+
+// An app's Logs (F284 D7): a press opens or closes the box under its row, which asks for its
+// lines at once and then every 5 s while open (its hx-trigger reads `hidden`). The row is swapped
+// on its own, so its button is set again from the box after every swap. The lines stay at the
+// bottom unless the owner scrolled up, as on the logs page.
+(() => {
+  const boxOf = (button) => document.getElementById(button.getAttribute("aria-controls"));
+  const sync = () => {
+    for (const button of document.querySelectorAll("[data-tail]")) {
+      const open = !boxOf(button)?.hidden;
+      button.setAttribute("aria-expanded", String(open));
+      button.textContent = open ? "Logs ▾" : "Logs ▸";
+    }
+  };
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-tail]");
+    const box = button && boxOf(button);
+    if (!box) return;
+    box.hidden = !box.hidden;
+    sync();
+    if (!box.hidden) htmx.trigger(box.querySelector("pre"), "tail-open");
+  });
+  const lines = (event) => event.detail.target.closest?.(".tail pre");
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    const pre = lines(event);
+    if (pre) pre.dataset.atBottom = String(pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8);
+  });
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const pre = lines(event);
+    if (pre && pre.dataset.atBottom !== "false") pre.scrollTop = pre.scrollHeight;
+  });
+  document.addEventListener("htmx:afterSettle", sync);
+})();

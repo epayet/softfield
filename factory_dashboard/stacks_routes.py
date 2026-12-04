@@ -29,12 +29,6 @@ from runner.tasks import short_key
 
 router = APIRouter()
 
-
-def _tail_key(name: str) -> str:
-    """A short identifier for the project, used as the tail box's ``data-tail`` value."""
-    return name.split("-")[0]
-
-
 FIX_LOG_LINES = 30  # of the app's logs, in the plant that asks for a fix (D7)
 # What a project without a stack can plant (D7)
 STACK_PLANT = (
@@ -184,22 +178,7 @@ class AppRow:
 
     @property
     def elapsed(self) -> str:
-        """Elapsed time since the command started, formatted for display."""
-        if not self.app.since:
-            return "0 s"
-        try:
-            since_dt = datetime.fromisoformat(self.app.since)
-            delta = datetime.now(UTC) - since_dt
-            total = int(delta.total_seconds())
-        except (ValueError, TypeError, OverflowError):
-            return "0 s"
-        if total < 0:
-            return "0 s"
-        if total < 60:
-            return f"{total} s"
-        minutes = total // 60
-        seconds = total % 60
-        return f"{minutes} min {seconds:02d} s"
+        return elapsed(self.app.since)
 
     @property
     def doing_text(self) -> str:
@@ -214,10 +193,16 @@ class AppRow:
             return "Updating"
         return ""
 
-    @property
-    def last_line(self) -> str:
-        """The build's last line, or empty string."""
-        return self.app.detail.strip() if self.app.detail.strip() else ""
+
+def elapsed(since: str) -> str:
+    """How long since ``since``, an ISO time: under a minute in seconds, then "N min SS s"."""
+    try:
+        total = int((datetime.now(UTC) - datetime.fromisoformat(since)).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return "0 s"
+    if total < 60:
+        return f"{max(total, 0)} s"
+    return f"{total // 60} min {total % 60:02d} s"
 
 
 def _checkout_commit(stack: stacks.Stack) -> str:
@@ -274,9 +259,7 @@ def app_row(
 ) -> HTMLResponse:
     """The project's app row, from its state now; ``error`` says why a press failed."""
     return templates.TemplateResponse(
-        request,
-        "_partials/app_row.html",
-        {"row": row_of(conn, name, stack, error), "_tail_key": _tail_key},
+        request, "_partials/app_row.html", {"row": row_of(conn, name, stack, error)}
     )
 
 
@@ -335,7 +318,6 @@ def logs_page(
     if service and service not in services:
         raise HTTPException(404, "service not in stack")
     app_state = stacks.state(stack)
-    show_build = app_state.busy or app_state.word == stacks.UPDATE_FAILED
     return render(
         request,
         conn,
@@ -345,9 +327,8 @@ def logs_page(
             "name": name,
             "app": app_state,
             "word": STATE_WORDS.get(app_state.word, app_state.word),
-            "logs": stacks.logs(stack, service=service or None),
-            "show_build": show_build,
-            "build_lines": stacks.build_lines(stack) if show_build else "",
+            "since": elapsed(app_state.since) if app_state.busy else "",
+            **_lines(stack, app_state, stacks.logs(stack, service=service or None)),
             "service": service or "",
             "services": services,
             "updated": now,
@@ -355,28 +336,21 @@ def logs_page(
     )
 
 
-@router.get("/projects/{name}/logs/tail")
+TAIL_LINES = 40  # in the box under the row (D7)
+
+
+def _lines(stack: stacks.Stack, app: stacks.StackState, logs: str) -> dict[str, str]:
+    """``_partials/log_lines.html``'s context: the app's lines, and the build's while the app
+    is busy or its last build failed (D7, D8)."""
+    build = app.busy or stacks.build_failed(stack)
+    return {"logs": logs, "build_lines": stacks.build_lines(stack, TAIL_LINES) if build else ""}
+
+
+@router.get("/projects/{name}/logs/tail", response_class=HTMLResponse)
 def logs_tail(name: str, request: Request, conn: Db) -> HTMLResponse:
-    """A partial: the last 40 lines of the app's logs, and when the app is busy or its
-    state is ``update failed``, ``build_lines(stack)`` above them under a ``Build`` label."""
+    """The lines of the box under the app's row (D7), without the page around them."""
     stack = stack_of(conn, name)
     if stack is None:
         raise HTTPException(404, "no project with an app the dashboard can run")
-    app_state = stacks.state(stack)
-    app_logs = stacks.logs(stack, lines=40)
-    show_build = app_state.busy or app_state.word == stacks.UPDATE_FAILED
-    return render(
-        request,
-        conn,
-        name,
-        "app_logs.html",
-        {
-            "name": name,
-            "app": app_state,
-            "word": STATE_WORDS.get(app_state.word, app_state.word),
-            "logs": app_logs,
-            "show_build": show_build,
-            "build_lines": stacks.build_lines(stack) if show_build else "",
-            "updated": datetime.now(UTC),
-        },
-    )
+    lines = _lines(stack, stacks.state(stack), stacks.logs(stack, lines=TAIL_LINES))
+    return templates.TemplateResponse(request, "_partials/log_lines.html", lines)

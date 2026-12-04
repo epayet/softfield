@@ -1054,6 +1054,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the seventh Projects-page ticket with browser tests to fail on the local model this month; 02 was rated 4 and corrected to 6. Replacing an htmx form with a `fetch` loses what the htmx answer did (here, polling the request until done): such a ticket should name what the old answer showed. F124 and F262 needed the same "redraw when done" fix.
 - **Decisions affected:** none.
 
+### F284 (2026-12-04): Run and Stop show what the app is doing, with its logs on its plate ([review](../reviews/f284-i-find-the-docker-run-buttons.md))
+
+- **Q1:** one lead ticket on Sonnet (01, the detached start, the record and the build log, $1.09, 8 minutes) and two developer tickets on Qwen, each passed at its first attempt (02 the busy row, 30 minutes; 03 logs in the plate, 36 minutes). No checkpoint. Review round 1: four blocking and six should-fix, all on 02 and 03, all fixed by the review: the row's refresh never ran on the real page (an old `liveIdle` bug: a checkbox without a value attribute held every poll on /projects), the Logs box had no script, polled Docker every 5 s while hidden and was added again at every refresh. Score 4.
+- **Q3:** Qwen 2 of 2 first time on its gates, 0 of 2 working in a browser.
+- **Q5:** see the review's numbers.
+- **Anything else:** a UI ticket whose tests only read attributes can pass every gate and do nothing; Done when lines that say "pressed, it opens" or "refreshes" need a browser test named in `tests:`. The local model copied a mock-up's sample values as rules (`data-tail="duck"`).
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

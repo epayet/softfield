@@ -13,7 +13,14 @@ from runner import config, metrics, stacks
 from runner.requests import home_path
 from runner.stacks import Result
 from tests.factory_dashboard import test_stacks_routes
-from tests.factory_dashboard.conftest import NOW, ORIGIN, PROJECT, open_page
+from tests.factory_dashboard.conftest import (
+    NOW,
+    ORIGIN,
+    PROJECT,
+    open_page,
+    poll,
+    watch_requests,
+)
 from tests.factory_dashboard.test_stacks_routes import (
     APP,
     HTMX,
@@ -925,19 +932,72 @@ def test_a_busy_starting_row_says_starting_with_doing_elapsed_and_trigger(
     # no Run or Stop while busy
     assert f'/projects/{APP}/run"' not in row
     assert f'/projects/{APP}/stop"' not in row
-    # Logs stays as a button
-    assert "Logs ▾" in row
+    # Logs stays, closed until pressed
+    assert f'aria-controls="tail-{APP}" aria-expanded="false">Logs ▸' in row
 
 
 def test_a_running_row_carries_no_trigger(projects_client, docker, app_repo):
-    """A running app's row carries no trigger (Done when 2)."""
+    """A running app's row carries no trigger (Done when 2), and its closed logs box asks for
+    nothing (D7: its trigger reads ``hidden``)."""
     docker.ps = _running()
     plate_text = plate(projects_client.get("/projects").text, APP)
     row_start = plate_text.index('<div class="app-row running"')
-    row_end = plate_text.index(">", row_start) + 1
-    row_tag = plate_text[row_start:row_end]
+    row_tag = plate_text[row_start : plate_text.index(">", row_start) + 1]
     assert "hx-trigger" not in row_tag
     assert "hx-get=" not in row_tag
+    assert f'<div class="tail" id="tail-{APP}" hidden>' in plate_text
+    trigger = "tail-open, every 5s [!this.closest('.tail').hidden &amp;&amp; window.liveIdle()]"
+    assert f'hx-trigger="{trigger}"' in plate_text
+
+
+def _busy(app_repo, doing: str = "start", build: str = "") -> stacks.Stack:
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    record = {"doing": doing, "since": NOW.isoformat(), "pid": os.getpid(), "commit": "5e1d2c7"}
+    stack.doing_file.write_text(json.dumps(record), encoding="utf-8")
+    stack.build_log.write_text(build, encoding="utf-8")
+    return stack
+
+
+def test_logs_open_and_close_in_the_plate_and_stay_open_through_the_rows_refresh(
+    page, projects_client, docker, app_repo
+):
+    """D7 in the browser: Logs opens the box under the row with the build's and the app's lines,
+    the busy row's own refresh keeps one box, still open, and a second press closes it."""
+    from playwright.sync_api import expect
+
+    docker.ps = _running()
+    docker.logs = "web-1 | Uvicorn running"
+    stack = _busy(app_repo, build="#7 [web 4/5] RUN pip install\n")
+    page.clock.install()
+    open_page(page, projects_client, "/projects")
+    logs = page.locator(f'[aria-controls="tail-{APP}"]')
+    box = page.locator(f"#tail-{APP}")
+    expect(box).to_be_hidden()
+    logs.click()
+    expect(logs).to_have_attribute("aria-expanded", "true")
+    expect(logs).to_have_text("Logs ▾")
+    expect(box.locator("pre")).to_contain_text("#7 [web 4/5] RUN pip install")
+    expect(box.locator("pre")).to_contain_text("web-1 | Uvicorn running")
+    expect(box.locator("pre pre")).to_have_count(0)  # the lines alone, not a page
+    # the page's own "It's an app" box, ticked as it came, holds no poll (liveIdle read its
+    # value, "on", against its missing value attribute); the click's scroll holds them 10 s
+    page.clock.run_for(10_001)
+    assert page.evaluate("() => window.liveIdle()") is True
+    stack.doing_file.unlink()  # the start is over: the next refresh settles the row
+    poll(page)
+    expect(page.locator(f'.proj[data-key="{APP}"] .app-row.running')).to_have_count(1)
+    expect(page.locator(".tail")).to_have_count(1)
+    expect(box).to_be_visible()
+    expect(logs).to_have_text("Logs ▾")
+    logs.click()
+    expect(box).to_be_hidden()
+    expect(logs).to_have_attribute("aria-expanded", "false")
+    # closed, it asks for nothing more
+    page.clock.run_for(10_001)
+    watch_requests(page)
+    poll(page)  # the page's other live parts
+    assert not [r for r in page.evaluate("() => window.requests") if "/logs/tail" in r]
 
 
 def test_a_plant_press_is_its_own_request_not_the_orders(page, projects_client, db_path, tmp_path):
@@ -976,7 +1036,7 @@ def test_softfields_plate_has_neither_run_nor_a_plant(
 def test_docker_missing_shows_its_reason_and_the_page_still_draws(
     projects_client, docker, app_repo, monkeypatch
 ):
-    def missing(args, cwd, env) -> Result:
+    def missing(args, cwd, env, log=None) -> Result:
         return Result(127, "", "docker is not installed on this machine")
 
     monkeypatch.setattr(stacks, "_docker", missing)
