@@ -764,7 +764,7 @@ def test_copilots_month_says_ran_since_with_stale_reading(serve, db_path):
             "reading",
             window="month",
             value=0.5,
-            resets_at="2026-10-01T09:00:00+00:00",
+            resets_at="2026-10-16T09:00:00+00:00",
         )
         run = conn.execute("SELECT id FROM runs ORDER BY id DESC LIMIT 1").fetchone()[0]
         job_id = metrics.start_job(
@@ -775,7 +775,7 @@ def test_copilots_month_says_ran_since_with_stale_reading(serve, db_path):
             role="checkpoint",
             agent="copilot-auto",
             attempt=1,
-            started="2026-10-01T08:00:00+00:00",
+            started="2026-10-01T11:00:00+00:00",
         )
         metrics.finish_job(
             conn,
@@ -787,8 +787,9 @@ def test_copilots_month_says_ran_since_with_stale_reading(serve, db_path):
         conn.close()
     row = allowance_rows(client.get("/").text)["copilot-month"]
     assert row == (
-        "Copilot month Copilot ran 1 times since, but its usage couldn&#39;t be read"
-        " read on Oct 1 10:00"
+        "Copilot month: 50% Copilot ran 1 time since, but its usage couldn&#39;t be read"
+        " read on Oct 1 10:00 on pace · today's 68%"
+        " at this rate: lasts to the reset, about 100% by then"
     )
 
 
@@ -824,7 +825,7 @@ def test_copilots_month_says_ran_since_with_no_reading(serve, db_path):
     finally:
         conn.close()
     row = allowance_rows(client.get("/").text)["copilot-month"]
-    assert row == ("Copilot month Copilot ran 1 times since, but its usage couldn&#39;t be read")
+    assert row == ("Copilot month Copilot ran 1 time since, but its usage couldn&#39;t be read")
 
 
 def test_a_stale_reading_still_shows_its_read_timestamp(serve, db_path):

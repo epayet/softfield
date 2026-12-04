@@ -823,7 +823,7 @@ def _agent_allowances(
             latest_read = row["at"] if row else None
             if latest_read:
                 cursor = conn.execute(
-                    "SELECT COUNT(*) FROM jobs WHERE agent LIKE 'copilot-%' AND ended > ?",
+                    "SELECT COUNT(*) FROM jobs WHERE agent LIKE 'copilot-%' AND started > ?",
                     (latest_read,),
                 )
                 ran_count = cursor.fetchone()[0]
@@ -842,15 +842,16 @@ def _agent_allowances(
 
         # Override status for Copilot when jobs ran since reading
         if agent_label == "Copilot" and ran_count > 0:
-            status = RAN_SINCE.format(count=ran_count)
+            word = "time" if ran_count == 1 else "times"
+            status = f"Copilot ran {ran_count} {word} since, but its usage couldn't be read"
         # F61 D5: Claude's two windows only, and only on a fresh reading (D3)
         # F314 D2: Copilot's month too, on the same fresh-reading rule.
         rate = None
-        if agent_label == "Claude" and status is None and value and read_at and resets:
+        if agent_label == "Claude" and value and read_at and resets:
             rate = _rate_line(
                 value, read_at, resets, FIVE_HOUR if wkey == "five_hour" else WEEK, now
             )
-        elif agent_label == "Copilot" and status is None and value and read_at and resets:
+        elif agent_label == "Copilot" and value and read_at and resets:
             rate = _rate_line(value, read_at, resets, allowance.MONTH, now)
         rows.append(
             WindowAllowance(
