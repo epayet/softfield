@@ -2761,8 +2761,8 @@ def test_pause_survives_a_stale_live_poll(page, serve, db_path):
     stale_fragment = _bar("Running: f1-04-live", "good", "pause", "developer")
     # Fresh /live fragment showing Pausing and Resume.
     fresh_fragment = _bar("Pausing after this job", "warn asked", "resume", "developer")
-    posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
     page.clock.install()
+    posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
     words = page.locator("#factory-status [role=status]")
     assert words.inner_text() == "Running: coucou · f1-04-live"  # the job's line is hidden
     _count_bar_polls(page)
@@ -2795,8 +2795,8 @@ def test_resume_survives_a_stale_live_poll(page, serve, db_path):
     stale_fragment = _bar("Paused by you since 11:40", "warn", "resume", "idle")
     # Fresh /live fragment showing Running and Pause.
     fresh_fragment = _bar("Running: f1-04-live", "good", "pause", "developer")
-    posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
     page.clock.install()
+    posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
     words = page.locator("#factory-status [role=status]")
     assert words.text_content() == "Paused by you since 11:40"
     _count_bar_polls(page)
