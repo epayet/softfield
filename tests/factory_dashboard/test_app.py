@@ -2669,9 +2669,11 @@ def test_the_top_bar_refreshes_on_any_page_without_notifications(page, serve, db
     assert page.get_by_role("button", name="Resume", exact=True).text_content() == "▶"
 
 
-def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serve, db_path):
-    client = serve()
+def _open_with_bars(page, client, bars: list[str]) -> list[str]:
+    """Open ``/tickets``, route ``/live`` with *bars*, record ``/requests``,
+    return posted bodies."""
     posted: list[str] = []
+    live_count = [0]
 
     def route(r) -> None:
         url = r.request.url.removeprefix(ORIGIN)
@@ -2679,7 +2681,13 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
         if path.startswith("/static/"):
             r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
         elif path == "/live":
-            r.abort()  # no poll: only the click can change the bar
+            if not bars:
+                r.abort()
+            elif live_count[0] < len(bars):
+                r.fulfill(body=bars[live_count[0]], content_type="text/html; charset=utf-8")
+            else:
+                r.fulfill(body=bars[-1], content_type="text/html; charset=utf-8")
+            live_count[0] += 1
         elif path == "/requests":
             posted.append(r.request.post_data or "")
             answer = client.post("/requests", content=r.request.post_data, headers=ASK)
@@ -2689,6 +2697,21 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
 
     page.route(f"{ORIGIN}/**", route)
     page.goto(ORIGIN + "/tickets")
+    return posted
+
+
+def _posted_kinds(page, posted) -> list[list[str]]:
+    """Wait up to 5 s for *posted* to fill, then return ``kind`` of each body."""
+    for _ in range(50):
+        if posted:
+            break
+        page.wait_for_timeout(100)
+    return [parse_qs(body)["kind"] for body in posted]
+
+
+def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serve, db_path):
+    client = serve()
+    posted = _open_with_bars(page, client, [])
     words = page.locator("#factory-status [role=status]")
     assert words.inner_text() == "Running: coucou · f1-04-live"  # the job's line is hidden
     page.get_by_role("button", name="Pause after this job", exact=True).click()
@@ -2701,11 +2724,7 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
     edge = page.locator("#factory-status").evaluate("e => getComputedStyle(e).borderTopStyle")
     assert edge == "dashed"
     page.wait_for_function("document.querySelector('#factory-status .sign') === null")
-    for _ in range(50):
-        if posted:
-            break
-        page.wait_for_timeout(100)
-    assert [parse_qs(body)["kind"] for body in posted] == [["pause"]]
+    assert _posted_kinds(page, posted) == [["pause"]]
     conn = connect(db_path)
     try:
         kinds = [row["kind"] for row in conn.execute("SELECT kind FROM owner_requests")]
@@ -2738,34 +2757,12 @@ def test_pause_survives_a_stale_live_poll(page, serve, db_path):
     """A /live answer still showing Running and Pause leaves Pausing after this job and no button;
     a later /live with Pausing after this job and Resume is swapped in (f28-01 D1)."""
     client = serve()
-    live_count = [0]
-    posted = []
     # A stale /live fragment showing Running and Pause (kind: pause).
     stale_fragment = _bar("Running: f1-04-live", "good", "pause", "developer")
     # Fresh /live fragment showing Pausing and Resume.
     fresh_fragment = _bar("Pausing after this job", "warn asked", "resume", "developer")
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        elif path == "/live":
-            if live_count[0] == 0:
-                r.fulfill(body=stale_fragment, content_type="text/html; charset=utf-8")
-            else:
-                r.fulfill(body=fresh_fragment, content_type="text/html; charset=utf-8")
-            live_count[0] += 1
-        elif path == "/requests":
-            posted.append(r.request.post_data or "")
-            answer = client.post("/requests", content=r.request.post_data, headers=ASK)
-            r.fulfill(status=answer.status_code, body=answer.text, content_type="text/html")
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
+    posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
     page.clock.install()
-    page.goto(ORIGIN + "/tickets")
     words = page.locator("#factory-status [role=status]")
     assert words.inner_text() == "Running: coucou · f1-04-live"  # the job's line is hidden
     _count_bar_polls(page)
@@ -2776,11 +2773,7 @@ def test_pause_survives_a_stale_live_poll(page, serve, db_path):
         timeout=1_000,
     )
     page.wait_for_function("document.querySelector('#factory-status .sign') === null")
-    for _ in range(50):
-        if posted:
-            break
-        page.wait_for_timeout(100)
-    assert [parse_qs(body)["kind"] for body in posted] == [["pause"]]
+    assert _posted_kinds(page, posted) == [["pause"]]
 
     # the stale poll came back and was kept out: still the asked words, no sign
     poll(page)
@@ -2798,34 +2791,12 @@ def test_resume_survives_a_stale_live_poll(page, serve, db_path):
     """A stale Paused by you bar doesn't replace Resuming…; a fresh Running bar is swapped in
     (f28-01 D1)."""
     client = _pause_held_client(serve, serve_between=lambda **k: None, db_path=db_path)
-    live_count = [0]
-    posted = []
     # A stale /live fragment showing Paused by you and Resume (kind: resume).
     stale_fragment = _bar("Paused by you since 11:40", "warn", "resume", "idle")
     # Fresh /live fragment showing Running and Pause.
     fresh_fragment = _bar("Running: f1-04-live", "good", "pause", "developer")
-
-    def route(r) -> None:
-        url = r.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        elif path == "/live":
-            if live_count[0] == 0:
-                r.fulfill(body=stale_fragment, content_type="text/html; charset=utf-8")
-            else:
-                r.fulfill(body=fresh_fragment, content_type="text/html; charset=utf-8")
-            live_count[0] += 1
-        elif path == "/requests":
-            posted.append(r.request.post_data or "")
-            answer = client.post("/requests", content=r.request.post_data, headers=ASK)
-            r.fulfill(status=answer.status_code, body=answer.text, content_type="text/html")
-        else:
-            r.fulfill(body=client.get(url).text, content_type="text/html; charset=utf-8")
-
-    page.route(f"{ORIGIN}/**", route)
+    posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
     page.clock.install()
-    page.goto(ORIGIN + "/tickets")
     words = page.locator("#factory-status [role=status]")
     assert words.text_content() == "Paused by you since 11:40"
     _count_bar_polls(page)
@@ -2836,11 +2807,7 @@ def test_resume_survives_a_stale_live_poll(page, serve, db_path):
         timeout=1_000,
     )
     page.wait_for_function("document.querySelector('#factory-status .sign') === null")
-    for _ in range(50):
-        if posted:
-            break
-        page.wait_for_timeout(100)
-    assert [parse_qs(body)["kind"] for body in posted] == [["resume"]]
+    assert _posted_kinds(page, posted) == [["resume"]]
 
     # the stale poll came back and was kept out: still Resuming…, on its way, no sign
     poll(page)
