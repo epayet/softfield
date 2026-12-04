@@ -28,3 +28,12 @@ One function in `factory_dashboard/queue.py` reads the stored plan with the rows
 - `factory_dashboard/overview.py` no longer reads `latest_queue_plan` itself.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 801
+gate_failures: []
+tokens: 1144324
+```
