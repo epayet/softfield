@@ -25,3 +25,12 @@ Read D1–D4 in `.softfield/cards/f347-simpler-in-factory-dashboard-templates-pr
 - `projects.js` registers exactly one `htmx:afterSwap` listener, which redraws one plate after a pause or resume and the whole projects section after an archive or unarchive, unless moves wait unsent
 - the listed `tests:` pass unchanged (they cover the pause and archive redraws and the start form)
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1136
+gate_failures: []
+tokens: 1568182
+```
