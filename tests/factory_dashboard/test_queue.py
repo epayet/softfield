@@ -2,16 +2,19 @@
 
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard.queries import local
+from factory_dashboard.queue import build, live_jobs
 from runner import metrics
 from runner.dispatch import FactoryPlan, PlanLine
-from tests.factory_dashboard.conftest import OTHER, PROJECT, open_page, poll
+from tests.factory_dashboard.conftest import NOW, OTHER, PROJECT, open_page, poll
 
 AT = datetime(2026, 10, 2, 11, 40, tzinfo=UTC)
 SENTENCE = "Over pace: developers first, the lead when nothing else can."
@@ -114,7 +117,7 @@ def text(html: str) -> str:
 
 def row(html: str, n: int) -> str:
     """Row ``n``'s whole list item, its details included."""
-    found = re.search(rf'<li class="[a-z]+" id="row-{n}">(.*?)</details></li>', html, re.S)
+    found = re.search(rf'<li class="[^"]+" id="row-{n}">(.*?)</details></li>', html, re.S)
     assert found, f"no row {n}"
     return found.group(1)
 
@@ -337,3 +340,230 @@ def test_a_row_opened_after_a_refresh_stays_open_across_the_next_and_the_page_ke
     assert is_open(page, ROW)
     assert not is_open(page, GROUP)
     assert page.evaluate("() => window.scrollY") == before
+
+
+# --- The row at work (F343) ---------------------------------------------------------------
+
+TICKET_AT_WORK = "f132-02-overview-live"  # row 4 of LINES
+
+
+def planner_line(subject: str, card: str) -> PlanLine:
+    words = f"your message on {card.upper()}"
+    return PlanLine(PROJECT, "planner", subject, words, None, "jobs", None, words, card)
+
+
+PLANNERS = (
+    planner_line("f344#2049", "f344"),
+    planner_line("f343#2050", "f343"),
+    planner_line("f343#2051", "f343"),
+)
+
+
+def at_work(
+    db_path: Path,
+    role: str,
+    *,
+    ticket: str | None = None,
+    card: str | None = None,
+    attempt: int = 1,
+    beat: timedelta = timedelta(seconds=30),
+    waiting_until: str | None = None,
+) -> None:
+    """A job of ``PROJECT`` running for 4 min at ``NOW``, its run's heartbeat ``beat`` old."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run = metrics.upsert_run(
+            conn,
+            project,
+            "at-work",
+            command="run",
+            started=(NOW - timedelta(minutes=20)).isoformat(),
+            heartbeat=(NOW - beat).isoformat(),
+        )
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=metrics.upsert_ticket(conn, project, ticket) if ticket else None,
+            milestone_id=metrics.upsert_milestone(conn, project, card) if card else None,
+            role=role,
+            agent="claude-opus",
+            attempt=attempt,
+            started=(NOW - timedelta(minutes=4)).isoformat(),
+        )
+        if waiting_until:
+            metrics.update_run_activity(conn, run, "waiting for Claude", waiting_until)
+    finally:
+        conn.close()
+
+
+def classes(html: str, n: int) -> set[str]:
+    found = re.search(rf'<li class="([^"]+)" id="row-{n}">', html)
+    assert found, f"no row {n}"
+    return set(found.group(1).split())
+
+
+def lit(html: str) -> list[int]:
+    return [int(n) for n in re.findall(r'<li class="[^"]*at-work[^"]*" id="row-(\d+)">', html)]
+
+
+def test_a_developers_ticket_at_work_is_tagged_before_its_id_with_its_attempt(
+    db_path: Path, serve: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = SimpleNamespace(max_attempts=3)
+    monkeypatch.setattr("factory_dashboard.queue._config", lambda conn, project: config)
+    store(db_path)
+    at_work(db_path, "developer", ticket=TICKET_AT_WORK)
+    html = serve(live=False).get("/queue").text
+    assert lit(html) == [4]
+    assert classes(html, 4) == {"at-work", "developer"}
+    words = f"4 Working now · 4 min · attempt 1 of 3 {TICKET_AT_WORK}"  # one project: no plate
+    assert text(row(html, 4)).startswith(words)
+    assert 'class="lamp lit"' in row(html, 4)
+    assert classes(html, 3) == {"developer"}
+    assert classes(html, 5) == {"lead"}
+
+
+def test_the_leads_ticket_at_work_takes_the_leads_colour(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path)
+    at_work(db_path, "lead-ticket", ticket=TICKET_AT_WORK, attempt=2)
+    html = serve(live=False).get("/queue").text
+    assert classes(html, 4) == {"at-work", "lead"}
+    assert text(row(html, 4)).startswith(f"4 Working now · 4 min · attempt 2 {TICKET_AT_WORK}")
+
+
+def test_an_escalations_job_row_on_the_ticket_is_lit(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    line = PlanLine(
+        PROJECT, "escalation", TICKET_AT_WORK, "Stuck.", None, "jobs", None, "stuck", "f132"
+    )
+    store(db_path, (line,))
+    at_work(db_path, "escalation", ticket=TICKET_AT_WORK)
+    html = serve(live=False).get("/queue").text
+    assert classes(html, 1) == {"job", "at-work", "lead"}
+    assert "the lead · F132" in text(row(html, 1))
+
+
+def test_a_ticketless_job_lights_the_first_row_of_its_kind_and_card_and_says_the_lead(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, PLANNERS)
+    at_work(db_path, "planner", card="f343")
+    html = serve(live=False).get("/queue").text
+    assert lit(html) == [2]
+    assert classes(html, 2) == {"job", "at-work", "lead"}
+    words = text(row(html, 2))
+    assert words.startswith("2 Working now · 4 min planner · f343#2050 the lead · F343")
+    assert "attempt" not in words
+    assert 'class="who-lead"' in row(html, 2)
+    assert "a job · F343" in text(row(html, 3))
+
+
+def test_a_ticketless_job_matches_a_card_by_its_whole_key(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path)
+    at_work(db_path, "review", card="f279-i-would-like-to-be-able")
+    assert lit(serve(live=False).get("/queue").text) == [2]
+
+
+def test_a_job_waiting_for_claude_shows_the_unlit_waits_tag(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path)
+    at_work(
+        db_path, "lead-ticket", ticket=TICKET_AT_WORK, waiting_until="2026-10-02T14:00:00+00:00"
+    )
+    html = serve(live=False).get("/queue").text
+    assert classes(html, 4) == {"at-work", "lead", "held"}
+    assert text(row(html, 4)).startswith(f"4 Waits for Claude until 14:00 {TICKET_AT_WORK}")
+    assert "lamp" not in row(html, 4)
+
+
+@pytest.mark.parametrize(
+    ("role", "ticket", "card", "beat"),
+    [
+        ("developer", TICKET_AT_WORK, None, timedelta(minutes=3)),  # not live
+        ("developer", "f1-99-not-in-the-plan", None, timedelta(seconds=30)),
+        ("planner", None, "f279", timedelta(seconds=30)),  # F279's row is a review
+        ("review", None, "f2", timedelta(seconds=30)),
+        ("setup", None, None, timedelta(seconds=30)),
+    ],
+)
+def test_a_job_not_live_or_with_no_matching_row_lights_nothing(
+    db_path: Path,
+    serve: Callable[..., TestClient],
+    role: str,
+    ticket: str | None,
+    card: str | None,
+    beat: timedelta,
+) -> None:
+    store(db_path)
+    at_work(db_path, role, ticket=ticket, card=card, beat=beat)
+    html = serve(live=False).get("/queue").text
+    assert lit(html) == []
+    assert "now-tag" not in html
+
+
+def test_live_jobs_gives_build_the_live_ones_of_the_named_projects(db_path: Path) -> None:
+    store(db_path)
+    at_work(db_path, "developer", ticket=TICKET_AT_WORK)
+    conn = metrics.open_db(db_path)
+    try:
+        plan = metrics.latest_queue_plan(conn)
+        assert plan is not None
+        assert live_jobs(conn, [OTHER], NOW) == []
+        assert live_jobs(conn, [PROJECT], NOW + timedelta(minutes=5)) == []
+        live = live_jobs(conn, [OTHER, PROJECT], NOW)
+    finally:
+        conn.close()
+    marked = [r for r in build(plan, live).belt if r.at_work]
+    assert [(r.n, r.now_words) for r in marked] == [(4, "Working now · 4 min · attempt 1")]
+    assert not any(r.at_work for r in build(plan).belt)
+
+
+LOOK = """([selector, colour]) => {
+    const li = document.querySelector(selector);
+    const probe = li.appendChild(document.createElement("i"));
+    probe.style.color = `var(${colour})`;
+    const wanted = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(li);
+    const plain = getComputedStyle(document.querySelector("#row-3"));
+    return {
+        edge: style.borderLeftWidth,
+        coloured: style.borderLeftColor === wanted,
+        washed: style.backgroundColor !== plain.backgroundColor,
+        lamp: getComputedStyle(li.querySelector(".lamp")).animationName,
+        wide: document.documentElement.scrollWidth > window.innerWidth,
+    };
+}"""
+
+
+@pytest.mark.parametrize(
+    ("role", "colour", "width", "motion", "lamp"),
+    [
+        ("developer", "--dev", 390, "no-preference", "breathe"),
+        ("lead-ticket", "--opus", 1200, "reduce", "none"),
+    ],
+)
+def test_the_row_at_work_has_its_edge_wash_and_a_lamp_that_minds_reduced_motion(
+    page,
+    db_path: Path,
+    serve: Callable[..., TestClient],
+    role: str,
+    colour: str,
+    width: int,
+    motion: str,
+    lamp: str,
+) -> None:
+    store(db_path)
+    at_work(db_path, role, ticket=TICKET_AT_WORK)
+    page.set_viewport_size({"width": width, "height": 800})
+    page.emulate_media(reduced_motion=motion)
+    open_page(page, serve(live=False), "/queue")
+    look = page.evaluate(LOOK, ["#row-4", colour])
+    assert look == {"edge": "6px", "coloured": True, "washed": True, "lamp": lamp, "wide": False}

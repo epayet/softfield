@@ -5,14 +5,21 @@ Factory-wide (F132 D2): ``?project=`` changes the top bar only, each row links w
 """
 
 import sqlite3
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Project, render
+from factory_dashboard import machine
+from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.board import Work
+from factory_dashboard.line import DEVELOPER_ROLES, _config
+from factory_dashboard.overview import Running, attempt_words, running_jobs
 from runner import metrics
+from runner.tasks import short_key
 
 router = APIRouter()
 
@@ -50,6 +57,8 @@ class Row:
     card: str | None
     early_for: str | None
     preflight: tuple[str, ...]
+    at_work: Work | None = None  # the live job on this row (F343 D2)
+    attempt: str | None = None  # that job's attempt, as `overview.attempt_words` gives it
 
     @property
     def is_ticket(self) -> bool:
@@ -60,8 +69,32 @@ class Row:
         return self.who if self.is_ticket and self.who else "job"
 
     @property
+    def classes(self) -> str:
+        """The list item's classes; a row at work takes the colour of who works on it."""
+        if self.at_work is None:
+            return self.css
+        held = " held" if self.at_work.waiting_clock else ""
+        job = "" if self.is_ticket else "job "
+        return f"{job}at-work {self.at_work.who}{held}"
+
+    @property
+    def who_css(self) -> str:
+        return self.at_work.who if self.at_work and not self.is_ticket else self.css
+
+    @property
     def who_words(self) -> str:
-        return {"lead": "the lead", "developer": "a developer"}.get(self.who or "", "a job")
+        who = self.at_work.who if self.at_work and not self.is_ticket else self.who
+        return {"lead": "the lead", "developer": "a developer"}.get(who or "", "a job")
+
+    @property
+    def now_words(self) -> str | None:
+        """The tag of a row at work (F343 D3), or None."""
+        if self.at_work is None:
+            return None
+        if self.at_work.waiting_clock:
+            return f"Waits for Claude until {self.at_work.waiting_clock}"
+        words = f"Working now · {machine.on_for_delta(self.at_work.elapsed)}"
+        return f"{words} · {self.attempt}" if self.attempt else words
 
 
 @dataclass(frozen=True)
@@ -125,8 +158,53 @@ def _waited_for(waits: str | None) -> tuple[str, bool]:
     return waits or "", False
 
 
-def build(plan: dict[str, Any]) -> Queue:
-    """The page's groups from a stored plan, its rows numbered in its order."""
+def _works_on(job: Running, row: Row) -> bool:
+    """F343 D1: whether ``job`` is the work this row stands for: its ticket's row, or, with no
+    ticket, a job row of its role on its milestone's card (the subject before any ``#``)."""
+    if row.project != job.project:
+        return False
+    if job.ticket:
+        return row.subject == job.ticket
+    if not job.milestone or row.is_ticket or row.kind != job.role:
+        return False
+    # a row names its card by its short key (``f343#2050``) or its whole key
+    card = row.subject.split("#")[0].split("-")[0]
+    return card == short_key(job.milestone)
+
+
+def _at_work(
+    rows: list[Row], live: Sequence[Running], max_attempts: Mapping[str, int]
+) -> list[Row]:
+    """The rows, the first one each live job works on marked; the oldest job keeps a row."""
+    marked = list(rows)
+    for job in live:
+        if not job.live:
+            continue
+        at = next((i for i, row in enumerate(marked) if _works_on(job, row)), None)
+        if at is None or marked[at].at_work is not None:
+            continue
+        work = Work(
+            job.ticket,
+            job.title,
+            job.agent,
+            job.attempt,
+            "developer" if job.role in DEVELOPER_ROLES else "lead",
+            job.role,
+            job.elapsed,
+            job.waiting_clock,
+        )
+        attempt = attempt_words(job, max_attempts.get(job.project))
+        marked[at] = replace(marked[at], at_work=work, attempt=attempt)
+    return marked
+
+
+def build(
+    plan: dict[str, Any],
+    live: Sequence[Running] = (),
+    max_attempts: Mapping[str, int] | None = None,
+) -> Queue:
+    """The page's groups from a stored plan, its rows numbered in its order; ``live`` jobs mark
+    the rows they work on, ``max_attempts`` (by project) completes their attempt."""
     rows = [
         Row(
             n=i,
@@ -144,6 +222,7 @@ def build(plan: dict[str, Any]) -> Queue:
         )
         for i, line in enumerate(plan["lines"], start=1)
     ]
+    rows = _at_work(rows, live, max_attempts or {})
     numbers = {(r.project, r.subject): r.n for r in rows if r.is_ticket}
     folds: dict[tuple[str, str], Fold] = {}
     for row in (r for r in rows if r.group == "waits"):
@@ -176,6 +255,12 @@ def build(plan: dict[str, Any]) -> Queue:
     )
 
 
+def live_jobs(conn: sqlite3.Connection, projects: list[str], now: datetime) -> list[Running]:
+    """Every live job of the given projects, oldest first."""
+    found = [job for name in projects for job in running_jobs(conn, name, now) if job.live]
+    return sorted(found, key=lambda job: (-job.elapsed, job.job))
+
+
 def pending(conn: sqlite3.Connection) -> list[Pending]:
     """The owner's requests that change the order and the runner hasn't applied yet."""
     rows = conn.execute(
@@ -191,8 +276,15 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
 
 
 @router.get("/queue", response_class=HTMLResponse)
-def queue(request: Request, conn: Db, project: Project) -> HTMLResponse:
+def queue(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     plan = metrics.latest_queue_plan(conn)
+    built = None
+    if plan is not None:
+        projects = sorted({line["project"] for line in plan["lines"]})
+        live = live_jobs(conn, projects, now)
+        configs = {name: _config(conn, name) for name in {job.project for job in live}}
+        max_attempts = {name: c.max_attempts for name, c in configs.items() if c is not None}
+        built = build(plan, live, max_attempts)
     return render(
         request,
         conn,
@@ -200,7 +292,7 @@ def queue(request: Request, conn: Db, project: Project) -> HTMLResponse:
         "queue.html",
         {
             "active": "/queue",
-            "plan": None if plan is None else build(plan),
+            "plan": built,
             "no_plan": NO_PLAN,
             "pending": pending(conn),
         },

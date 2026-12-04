@@ -3,9 +3,9 @@
 {% block crumbs %} › The queue{% endblock %}
 {% macro plate(name) %}{% if many_projects %}<span class="proj">{{ name }}</span>{% endif %}{% endmacro %}
 {% macro row(r) %}
-<li class="{{ r.css }}" id="row-{{ r.n }}"><details id="q-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"><summary><span class="n">{{ r.n }}</span><span>{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
+<li class="{{ r.classes }}" id="row-{{ r.n }}"><details id="q-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"><summary><span class="n">{{ r.n }}</span><span>{% if r.at_work %}<span class="now-tag">{% if not r.at_work.waiting_clock %}<i class="lamp lit"></i>{% endif %}{{ r.now_words }}</span>{% endif %}{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
   {% if r.is_ticket and r.title %}<span class="t">{{ r.title }}</span>{% endif %}
-  <span class="why"><span class="who-{{ r.css }}">{{ r.who_words }}</span>{% if r.card %} · {{ r.card | upper }}{% endif %} · {{ r.reason }}{% if r.waits %} · {{ r.waits }}{% endif %}</span></span></summary>
+  <span class="why"><span class="who-{{ r.who_css }}">{{ r.who_words }}</span>{% if r.card %} · {{ r.card | upper }}{% endif %} · {{ r.reason }}{% if r.waits %} · {{ r.waits }}{% endif %}</span></span></summary>
   <div class="more-row">
     <dl>
       {% if r.title %}<dt>{% if r.is_ticket %}Goal{% else %}What{% endif %}</dt><dd>{{ r.title }}</dd>{% endif %}
