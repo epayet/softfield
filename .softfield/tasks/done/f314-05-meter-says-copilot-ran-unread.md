@@ -20,3 +20,12 @@ Read "Copilot's reading stopped (2026-12-01)" in `.softfield/cards/f314-if-copil
 - for Copilot's month, when one or more Copilot jobs ended after the latest reading (or there is no reading at all), the status reads "Copilot ran N times since, but its usage couldn't be read", with the latest reading's time beside it as now
 - with no Copilot job since the reading, the status words are as before; Claude's meters are unchanged
 - the listed `tests:` pass, and fail without the change
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2146
+gate_failures: []
+tokens: 4104836
+```
