@@ -1542,6 +1542,7 @@ def test_a_plate_planted_with_changed_words_shows_them_and_the_leads(
     assert unescape(quote) == _MINE
     text = _text(review)
     assert f"for {PROJECT} · your words" in text
+    assert text.count("The lead wrote:") == 1  # F341 D1: one line, whichever branch draws it
     assert f"The lead wrote: “{_IDEA}”" in text
     assert "From F28's review" not in text
     assert text.index("The lead wrote:") > text.index("My own note.")
