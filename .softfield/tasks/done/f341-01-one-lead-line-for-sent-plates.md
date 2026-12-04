@@ -24,3 +24,12 @@ The idea plate draws the lead's line for a sent plate that can no longer be plan
 - a planted, an on-its-way, a refused and a plantable plate, with and without the owner's words, render as they do today, the lead's line once and in the same place
 - `tests/factory_dashboard/test_thread.py` passes unchanged
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 343
+gate_failures: []
+tokens: 154030
+```
