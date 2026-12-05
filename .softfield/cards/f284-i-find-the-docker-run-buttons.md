@@ -1,6 +1,7 @@
 # Milestone F284: Run and Stop show what the app is doing, with its logs on its plate
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-05. Base: git tag `f284-i-find-the-docker-run-buttons-start`. Report: [`.softfield/reviews/f284-i-find-the-docker-run-buttons.md`](../reviews/f284-i-find-the-docker-run-buttons.md).
 > Planted by the owner on 2026-11-21.
 
 ## Notes

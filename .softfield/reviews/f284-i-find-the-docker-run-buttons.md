@@ -1,5 +1,7 @@
 # Review: F284, Run and Stop show what the app is doing, with its logs on its plate
 
+- **Status:** done, signed off by the owner on 2026-12-05.
+
 > **Status:** round 1 done, ready for your sign-off.
 
 ### 1. What changed
