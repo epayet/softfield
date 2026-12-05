@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F349 mock-up: each app's data folder on the Projects page</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --warn: var(--hazard); --fail: #ec5458;
+    --good: #5fd17a; --opus: #ff9640; --opus-ink: var(--opus); --sonnet: #ffc48a;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; }
+  @media (min-width: 1000px) { .versions { grid-template-columns: 1fr 1fr; } .versions > [hidden] { display: block !important; } .switch { display: none; } }
+  .col { max-width: 480px; }
+  .col > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--hazard); margin: 0 0 8px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .note { display: block; font: 12px var(--mono); color: var(--good); margin: 6px 0 0; }
+  [hidden] { display: none !important; }
+
+  /* ---- copied: the Projects page's plate and app row (dashboard.css) ---- */
+  .rank { list-style: none; margin: 0; padding: 0; }
+  .proj { margin: 0 0 10px; }
+  .proj > .plate { position: relative; background: var(--plate); border: 1px solid var(--rule); padding: 10px 12px; display: grid; gap: 3px; }
+  .proj > .plate::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px;
+    border-top: 1px solid var(--muted); border-right: 1px solid var(--muted); }
+  .proj .head { display: flex; align-items: baseline; gap: 10px; }
+  .proj .rankno { font: 700 20px var(--display); color: var(--hazard); min-width: 30px; }
+  .name { font: 700 17px var(--display); letter-spacing: .03em; }
+  .what { color: var(--ink-2); font-size: 13.5px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; }
+  .facts b { font-family: var(--display); }
+  .muted { color: var(--muted); }
+  .links { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 600 13px var(--display); align-items: center; }
+  .hold { margin-left: auto; font: 700 12px var(--display); letter-spacing: .08em; text-transform: uppercase;
+    padding: 7px 12px; background: var(--plate); color: var(--fg); border: 1px solid var(--rule); }
+  .shelve { margin-left: auto; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase;
+    background: transparent; color: var(--muted); border: 1px solid var(--rule); padding: 5px 10px; }
+  .btn { font: 700 12px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px;
+    border: 1px solid var(--rule); background: var(--plate); color: var(--fg); }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); border-color: var(--hazard); }
+  .app-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 6px;
+    padding: 6px 8px 6px 12px; background: var(--plate); border: 1px solid var(--rule); position: relative; }
+  .app-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--stripe); }
+  .app-tag { font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .app-state { display: inline-flex; align-items: center; gap: 7px; font: 700 13px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .app-lamp { width: 10px; height: 10px; border: 1px solid var(--rule); background: var(--floor); }
+  .app-row.running .app-lamp { background: var(--good); box-shadow: 0 0 6px var(--good); }
+  .app-acts { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; align-items: center; }
+
+  /* ---- proposed: the Data row, a bay of drums under the app row ---- */
+  .data-row { margin-top: 6px; border: 1px solid var(--rule); background: var(--bay); position: relative; }
+  .data-row::before { content: ""; position: absolute; left: -1px; top: -1px; width: 8px; height: 8px;
+    border-left: 2px solid var(--ink-2); border-top: 2px solid var(--ink-2); }
+  .data-row > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+    padding: 7px 10px 7px 12px; min-height: 44px; box-sizing: border-box; }
+  .data-row > summary::-webkit-details-marker { display: none; }
+  .data-row > summary::after { content: "▸"; margin-left: auto; color: var(--muted); font: 12px var(--mono); }
+  .data-row[open] > summary::after { content: "▾"; }
+  .data-row .db { font: 600 13px var(--mono); color: var(--fg); }
+  .data-row .size { font: 700 13px var(--display); letter-spacing: .04em; }
+  .data-row .why { font: 12px var(--mono); color: var(--muted); }
+  .data-row .over { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2);
+    border: 1px dashed var(--rule); padding: 1px 6px; }
+  .data-row .inside { border-top: 1px solid var(--grid); padding: 8px 12px 10px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 16px 16px; background-position: -1px -1px; display: grid; gap: 8px; }
+  .data-row .folder { font: 12px var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+  .drums { display: flex; flex-wrap: wrap; gap: 8px; }
+  .drum { display: grid; gap: 1px; padding: 6px 10px 6px 14px; background: var(--plate); border: 1px solid var(--ink-2);
+    position: relative; min-width: 150px; clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%); }
+  .drum::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--stripe); }
+  .drum.spare { border-style: dashed; border-color: var(--rule); background: transparent; }
+  .drum.spare::before { background: var(--rule); }
+  .drum .fn { font: 600 13px var(--mono); }
+  .drum .meta { font: 12px var(--mono); color: var(--muted); }
+  .drum .stamp { font: 700 10.5px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+  .tables { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0 14px; font: 12px var(--mono); }
+  .tables li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--grid); padding: 2px 0; background: var(--bay); }
+  .tables li span:last-child { color: var(--muted); }
+  .tables-head { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .data-row.needs { border-color: var(--warn); }
+  .data-row.needs .say { color: var(--warn); font: 600 13px var(--body); flex-basis: 100%; }
+  .data-row.empty > summary::after { display: none; }
+  .data-row.empty { border-style: dashed; background: transparent; }
+</style>
+</head>
+<body>
+<h1>F349: each app's data folder on the Projects page</h1>
+<p class="lede">Two plates from the Projects page. File names are real (travel-companion's folder holds <code>stampu.sqlite3</code> and <code>tabi.sqlite3</code>, from F309's review); the sizes, dates, table names and row counts are examples, since a planner can't list that folder. Proposed assumes F346 is built: the look reads the file the app's code names.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- Today: copied from factory_dashboard/templates/projects.html and _partials/app_row.html -->
+<div class="col" data-version="today" hidden>
+  <h2>Today</h2>
+  <ol class="rank">
+    <li class="proj"><div class="plate">
+      <div class="head"><span class="rankno">#2</span><span class="name">coaster-ranker</span><button type="button" class="hold">Pause</button></div>
+      <div class="what">Rank the Universal Orlando coasters you've ridden by dragging them into order, and compare your list with your partner's.</div>
+      <div class="facts"><span><b>1</b> ready</span><span><b>13</b> done</span><span class="muted">nothing for you</span></div>
+      <div class="links"><a href="#">Planning</a><a href="#">Board</a><a href="#">Overview</a><button type="button" class="shelve">Archive</button></div>
+      <div class="app-row"><span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Stopped</span>
+        <div class="app-acts"><button type="button" class="btn go">Run</button><a class="btn" href="#">Logs</a></div></div>
+    </div></li>
+    <li class="proj"><div class="plate">
+      <div class="head"><span class="rankno">#3</span><span class="name">travel-companion</span><button type="button" class="hold">Pause</button></div>
+      <div class="what">Stampu: trip ideas from a prompt, shown visually, remembering what you like and where you've been.</div>
+      <div class="facts"><span><b>20</b> ready</span><span><b>6</b> ideas</span><span><b>18</b> done</span><span><b>3</b> for you</span></div>
+      <div class="links"><a href="#">Planning</a><a href="#">Board</a><a href="#">Overview</a><button type="button" class="shelve">Archive</button></div>
+      <div class="app-row running"><span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Running</span>
+        <div class="app-acts"><a class="btn go" href="#">Open ↗ :8110</a><button type="button" class="btn">Stop</button><a class="btn" href="#">Logs</a></div></div>
+    </div></li>
+  </ol>
+  <p class="what">Nothing says where the app keeps its data, which file a lead's look reads, or that an old <code>tabi.sqlite3</code> sits beside it.</p>
+</div>
+
+<!-- Proposed -->
+<div class="col" data-version="proposed">
+  <h2>Proposed</h2>
+  <ol class="rank">
+    <li class="proj"><div class="plate">
+      <div class="head"><span class="rankno">#2</span><span class="name">coaster-ranker</span><button type="button" class="hold">Pause</button></div>
+      <div class="what">Rank the Universal Orlando coasters you've ridden by dragging them into order, and compare your list with your partner's.</div>
+      <div class="facts"><span><b>1</b> ready</span><span><b>13</b> done</span><span class="muted">nothing for you</span></div>
+      <div class="links"><a href="#">Planning</a><a href="#">Board</a><a href="#">Overview</a><button type="button" class="shelve">Archive</button></div>
+      <div class="app-row"><span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Stopped</span>
+        <div class="app-acts"><button type="button" class="btn go">Run</button><a class="btn" href="#">Logs</a></div></div>
+      <details class="data-row new">
+        <summary><span class="app-tag">Data</span><span class="db">db.sqlite3</span><span class="size">0.3 MB</span><span class="why">the only database</span></summary>
+        <div class="inside">
+          <div class="folder">~/.local/share/softfield/data/coaster-ranker/</div>
+          <div class="drums"><div class="drum"><span class="stamp">The app's</span><span class="fn">db.sqlite3</span><span class="meta">0.3 MB · written 1 Dec 21:40</span></div></div>
+          <div class="tables-head">12 tables · rows</div>
+          <ul class="tables"><li><span>ranker_coaster</span><span>14</span></li><li><span>ranker_ranking</span><span>2</span></li><li><span>ranker_place</span><span>23</span></li><li><span>auth_user</span><span>2</span></li><li><span>django_session</span><span>6</span></li><li><span>… 7 more</span><span></span></li></ul>
+        </div>
+      </details>
+      <span class="note">1. New Data row under App: the file a look reads, its size, why that one. Closed by default, one line on a phone.</span>
+    </div></li>
+
+    <li class="proj"><div class="plate">
+      <div class="head"><span class="rankno">#3</span><span class="name">travel-companion</span><button type="button" class="hold">Pause</button></div>
+      <div class="what">Stampu: trip ideas from a prompt, shown visually, remembering what you like and where you've been.</div>
+      <div class="facts"><span><b>20</b> ready</span><span><b>6</b> ideas</span><span><b>18</b> done</span><span><b>3</b> for you</span></div>
+      <div class="links"><a href="#">Planning</a><a href="#">Board</a><a href="#">Overview</a><button type="button" class="shelve">Archive</button></div>
+      <div class="app-row running"><span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Running</span>
+        <div class="app-acts"><a class="btn go" href="#">Open ↗ :8110</a><button type="button" class="btn">Stop</button><a class="btn" href="#">Logs</a></div></div>
+      <details class="data-row new" open>
+        <summary><span class="app-tag">Data</span><span class="db">stampu.sqlite3</span><span class="size">2.4 MB</span><span class="why">named in config/settings.py</span><span class="over">+1 left over</span></summary>
+        <div class="inside">
+          <div class="folder">~/.local/share/softfield/data/travel-companion/</div>
+          <div class="drums">
+            <div class="drum"><span class="stamp">The app's</span><span class="fn">stampu.sqlite3</span><span class="meta">2.4 MB · written 3 Dec 10:12</span></div>
+            <div class="drum spare"><span class="stamp">Left over · not read</span><span class="fn">tabi.sqlite3</span><span class="meta">1.1 MB · written 14 Nov 18:03</span></div>
+          </div>
+          <div class="tables-head">14 tables in stampu.sqlite3 · rows</div>
+          <ul class="tables"><li><span>stampu_ask</span><span>9</span></li><li><span>stampu_idea</span><span>61</span></li><li><span>stampu_photo</span><span>0</span></li><li><span>stampu_place</span><span>37</span></li><li><span>stampu_taste</span><span>12</span></li><li><span>auth_user</span><span>1</span></li><li><span>… 8 more</span><span></span></li></ul>
+        </div>
+      </details>
+      <span class="note">2. Open: the folder, a drum per database file (the live one striped, a left-over one dashed) and the live one's tables with their rows, read when you open it.</span>
+    </div></li>
+
+    <li class="proj"><div class="plate">
+      <div class="head"><span class="rankno">#3</span><span class="name">travel-companion</span><span class="muted" style="font-size:12px">if the code named neither file</span></div>
+      <details class="data-row needs new">
+        <summary><span class="app-tag">Data</span><span class="db">2 databases</span><span class="why">the code names neither</span>
+          <span class="say">A look can't tell which file is the app's, so the lead can't read its data. It needs naming with <code>db</code> under <code>[run]</code>.</span>
+          <span class="app-acts" style="margin-left:0"><button type="button" class="btn">Plant and ask the lead to name it</button></span></summary>
+        <div class="inside">
+          <div class="drums">
+            <div class="drum spare"><span class="stamp">Not named</span><span class="fn">stampu.sqlite3</span><span class="meta">2.4 MB · written 3 Dec 10:12</span></div>
+            <div class="drum spare"><span class="stamp">Not named</span><span class="fn">tabi.sqlite3</span><span class="meta">1.1 MB · written 14 Nov 18:03</span></div>
+          </div>
+        </div>
+      </details>
+      <span class="note">3. Only when a look would refuse: the hazard edge, why, and a plant with the fix (the newest-written file named in it as the likely one).</span>
+    </div></li>
+
+    <li class="proj"><div class="plate">
+      <div class="head"><span class="rankno">#1</span><span class="name">wardrobe-teller</span><span class="muted" style="font-size:12px">an app that never ran</span></div>
+      <div class="data-row empty new"><div style="padding:7px 12px; display:flex; gap:10px; align-items:center"><span class="app-tag">Data</span><span class="muted">No database yet: the folder is made the first time it runs.</span></div></div>
+      <span class="note">4. No folder or no file: one calm line, nothing to open.</span>
+    </div></li>
+  </ol>
+</div>
+</div>
+
+<script>
+  (function () {
+    var buttons = document.querySelectorAll(".switch button");
+    buttons.forEach(function (b) {
+      b.addEventListener("click", function () {
+        buttons.forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+        document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== b.dataset.show; });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
