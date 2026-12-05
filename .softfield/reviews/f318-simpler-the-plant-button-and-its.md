@@ -1,5 +1,7 @@
 # Review: F318, one Jinja macro for the Projects page's plant-and-ask button and its words
 
+- **Status:** done, signed off by the owner on 2026-12-05.
+
 **Status:** review round 1 done, no stop · score 8/10
 
 ### 1. What changed
