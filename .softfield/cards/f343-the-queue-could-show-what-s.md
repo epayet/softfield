@@ -1,6 +1,7 @@
 # Milestone F343: The queue lights the row being worked on right now
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-05. Base: git tag `f343-the-queue-could-show-what-s-start`. Report: [`.softfield/reviews/f343-the-queue-could-show-what-s.md`](../reviews/f343-the-queue-could-show-what-s.md).
 > Planted by the owner on 2026-12-03.
 
 ## Notes

@@ -1,5 +1,7 @@
 # Review: F343, the queue lights the row being worked on right now
 
+- **Status:** done, signed off by the owner on 2026-12-05.
+
 **Status:** round 2 done; every finding fixed or reported. Ready for your sign-off.
 
 ### 1. What changed
