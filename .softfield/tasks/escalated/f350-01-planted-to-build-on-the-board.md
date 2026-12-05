@@ -30,3 +30,12 @@ On the board, a card whose plan was approved on its own (planted to build) has a
 - It looks as in the mock-up at 390 px and on a wide screen.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: stopped)
+attempts: 3
+tokens: 191024
+logs: .softfield/var/runs/20261205-135327/f350-01-planted-to-build-on-the-board
+```
