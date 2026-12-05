@@ -1,5 +1,7 @@
 # Review: F344, each build now prunes its project's old Docker images and caps the build cache
 
+- **Status:** done, signed off by the owner on 2026-12-05.
+
 **Status:** reviewed, round 1. No blocking or should-fix findings, so it's ready for sign-off.
 
 ### 1. What changed

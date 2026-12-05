@@ -1,6 +1,7 @@
 # Milestone F344: Prune each project's old Docker images and cap the build cache after a build
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-05. Base: git tag `f344-softfield-fills-the-disk-every-up-start`. Report: [`.softfield/reviews/f344-softfield-fills-the-disk-every-up.md`](../reviews/f344-softfield-fills-the-disk-every-up.md).
 > Planted by the owner on 2026-12-03.
 
 ## Notes
