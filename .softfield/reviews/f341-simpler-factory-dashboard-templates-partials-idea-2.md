@@ -1,5 +1,7 @@
 # F341: Idea plate: draw the lead's line under your words once, not in two branches
 
+- **Status:** done, signed off by the owner on 2026-12-05.
+
 > **Status:** review round 1 done, one nit fixed by the review; ready for sign-off.
 
 ### 1. What changed

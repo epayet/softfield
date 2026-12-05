@@ -1,6 +1,7 @@
 # Milestone F341: Idea plate: draw the lead's line under your words once, not in two branches
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-05. Base: git tag `f341-simpler-factory-dashboard-templates-partials-idea-2-start`. Report: [`.softfield/reviews/f341-simpler-factory-dashboard-templates-partials-idea-2.md`](../reviews/f341-simpler-factory-dashboard-templates-partials-idea-2.md).
 > Planted by the owner on 2026-12-02.
 
 ## Notes
