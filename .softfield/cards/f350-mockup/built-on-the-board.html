@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F350 mock-up: cards planted to build, on the board</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --fail: #ec5458;
+    --opus: #ff9640; --sonnet: #ffc48a; --dev: #5b9cf5; --good: #5fd17a;
+    --factory: #f2b10a; --product: #4fd1a5; --warn-ink: var(--hazard);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3.cap { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; min-height: 44px; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }   /* what this card adds */
+  .note { color: var(--good); font: 12px var(--mono); margin: 6px 0 0; }
+  .legend-m { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; max-width: 820px; }
+  [hidden] { display: none !important; }
+  .versions { display: grid; gap: 24px; }
+  @media (min-width: 900px) { .versions.both { grid-template-columns: 1fr 1fr; } .versions.both > [hidden] { display: block !important; } }
+  .phone { width: 390px; max-width: 100%; }
+
+  /* ---- the board's stage and cards, copied from dashboard.css ---- */
+  .stage { background: var(--bay); border: 1px solid var(--rule); }
+  .stage-head { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+  .stage-head h3 { margin: 0; font: 700 15px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .stage-head span { font-size: 12.5px; color: var(--muted); }
+  .cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+  .card { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-height: 44px;
+    padding: 9px 10px; background: var(--plate); border: 1px solid var(--rule);
+    border-left: 4px solid var(--c, var(--factory)); color: var(--fg); overflow-wrap: anywhere; position: relative; }
+  .card.bug { border-left: 0; padding-left: 14px;
+    background: linear-gradient(var(--plate), var(--plate)) right / calc(100% - 4px) 100% no-repeat,
+      repeating-linear-gradient(-45deg, var(--fail) 0 4px, var(--plate) 4px 8px); }
+  .card-meta { font: 600 11px var(--mono); color: var(--muted); }
+  .card-meta b { color: var(--fg); }
+  .card-title { font: 600 14px/1.25 var(--body); }
+  .meter { display: block; height: 8px; background: var(--grid); }
+  .meter span { display: block; height: 100%; background: var(--good); }
+  .card-count { font: 12px var(--mono); color: var(--muted); }
+  .card.started { border-color: var(--opus); border-left-color: var(--c, var(--factory)); }
+  .card-growing { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; padding: 1px 6px;
+    font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--opus); border: 1px solid var(--opus); background: var(--floor); }
+  .card-reserve { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 0;
+    background: var(--floor); font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--fg); }
+  .card-reserve i { width: 14px; align-self: stretch;
+    background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 8px 12px; font-size: 12.5px; color: var(--muted);
+    border-top: 1px solid var(--rule); background: var(--plate); }
+  .swatch { display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+  .swatch.bug { background: repeating-linear-gradient(-45deg, var(--fail) 0 3px, var(--plate) 3px 6px); }
+  .swatch.started { background: var(--opus); }
+  /* the card at work (F209) */
+  .at-work-head { display: flex; align-items: center; gap: 8px; margin: -9px -10px 2px; padding: 5px 10px;
+    background: var(--opus); color: var(--hazard-ink); font: 700 12px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+  .lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--hazard-ink); }
+  .slot.at-work { box-shadow: 0 0 0 2px var(--opus), 0 0 18px color-mix(in srgb, var(--opus) 40%, transparent); }
+  .slot.at-work .card { border-color: var(--opus); border-left-color: var(--factory);
+    background: color-mix(in srgb, var(--opus) 12%, var(--plate)); }
+  .at-work-doing { font-size: 13px; line-height: 1.35; }
+  .card code { background: var(--floor); color: var(--warn-ink); padding: 1px 4px; font: 600 12px var(--mono); }
+
+  /* ---- Proposed: planted to build (F350). The hazard stripe across the card's top, and its words
+     in the meta line; no new token, no status colour, nothing moves or counts ---- */
+  .card.built { padding-top: 15px; }
+  .card.built::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 6px;
+    background: var(--stripe); border-bottom: 1px solid var(--hazard); }
+  .card-built { display: inline-flex; align-items: center; margin-left: 4px; padding: 1px 6px;
+    font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--fg); border: 1px solid var(--hazard); background: var(--floor); }
+  .slot.at-work .card.built .at-work-head { margin-top: -15px; padding-top: 10px; }
+  .swatch.built { background: var(--stripe); border-top: 0; height: 10px; }
+  /* the calmer variant: the words alone */
+  .calm .card.built { padding-top: 9px; }
+  .calm .card.built::before { content: none; }
+</style>
+</head>
+<body>
+<h1>F350: cards planted to build, on the board</h1>
+<p class="lede">The end of the board's Planted column on softfield, today. F346 and F347 were planted to build on 3 Dec and approved on their own (their threads say "Approved on its own: you planted it to build"); F339 and F298 the owner approved by hand. F344 is shown for the fast lane's stripe, and bug-69 for the bug's.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions both">
+
+<!-- Today: copied from factory_dashboard/templates/board.html (card_link) and dashboard.css -->
+<div data-version="today" hidden>
+  <h3 class="cap">Today</h3>
+  <section class="stage phone">
+    <div class="stage-head"><div><h3>Planted</h3><span>in line for the factory, #1 first · 100, 32 growing</span></div></div>
+    <div class="cards">
+      <div class="slot"><a class="card started" href="#"><span class="card-meta"><b>#1</b> <span>F344</span> <span class="card-growing">growing</span></span><span class="card-title">Prune each project's old Docker images and cap the build cache after a build</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span><span class="card-reserve"><i></i>fast lane</span></a></div>
+      <div class="slot"><a class="card bug" href="#"><span class="card-meta"><b>#96</b> <span>bug-69-planner-replies-waited-behind-tickets</span> <span>bug</span></span><span class="card-title">A queued planner reply goes before every ticket, as dispatch.plan orders it.</span></a></div>
+      <div class="slot"><a class="card" href="#"><span class="card-meta"><b>#97</b> <span>F298</span></span><span class="card-title">History: what ran, card by card, with the meter and the reason at each pick</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 6 tickets</span></a></div>
+      <div class="slot"><a class="card" href="#"><span class="card-meta"><b>#98</b> <span>F339</span></span><span class="card-title">The dashboard shows the runner's stored plan and orders no ticket itself</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 2 tickets</span></a></div>
+      <div class="slot"><a class="card" href="#"><span class="card-meta"><b>#99</b> <span>F346</span></span><span class="card-title">look sql --app finds the app's database from the app's own code</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a></div>
+      <div class="slot"><a class="card" href="#"><span class="card-meta"><b>#100</b> <span>F347</span></span><span class="card-title">Projects page: its script in projects.js, one afterSwap listener</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a></div>
+    </div>
+    <p class="legend"><span><i class="swatch bug"></i>bug (striped edge, and says "bug")</span><span><i class="swatch started"></i>growing (orange edge: a ticket has started)</span></p>
+  </section>
+  <p class="legend-m">Nothing tells F346 and F347, which you never read the plan of, from F339 and F298, which you approved.</p>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <h3 class="cap">Proposed</h3>
+  <section class="stage phone">
+    <div class="stage-head"><div><h3>Planted</h3><span>in line for the factory, #1 first · 100, 32 growing</span></div></div>
+    <div class="cards">
+      <div class="slot"><a class="card started" href="#"><span class="card-meta"><b>#1</b> <span>F344</span> <span class="card-growing">growing</span></span><span class="card-title">Prune each project's old Docker images and cap the build cache after a build</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span><span class="card-reserve"><i></i>fast lane</span></a></div>
+      <div class="slot"><a class="card bug" href="#"><span class="card-meta"><b>#96</b> <span>bug-69-planner-replies-waited-behind-tickets</span> <span>bug</span></span><span class="card-title">A queued planner reply goes before every ticket, as dispatch.plan orders it.</span></a></div>
+      <div class="slot"><a class="card" href="#"><span class="card-meta"><b>#97</b> <span>F298</span></span><span class="card-title">History: what ran, card by card, with the meter and the reason at each pick</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 6 tickets</span></a></div>
+      <div class="slot"><a class="card" href="#"><span class="card-meta"><b>#98</b> <span>F339</span></span><span class="card-title">The dashboard shows the runner's stored plan and orders no ticket itself</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 2 tickets</span></a></div>
+      <div class="slot"><a class="card built new" href="#"><span class="card-meta"><b>#99</b> <span>F346</span> <span class="card-built">planted to build</span></span><span class="card-title">look sql --app finds the app's database from the app's own code</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a></div>
+      <div class="slot"><a class="card built new" href="#"><span class="card-meta"><b>#100</b> <span>F347</span> <span class="card-built">planted to build</span></span><span class="card-title">Projects page: its script in projects.js, one afterSwap listener</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a></div>
+    </div>
+    <p class="legend"><span><i class="swatch bug"></i>bug (striped edge, and says "bug")</span><span><i class="swatch started"></i>growing (orange edge: a ticket has started)</span><span class="new"><i class="swatch built"></i>planted to build (striped top: its plan was approved without you)</span></p>
+  </section>
+  <p class="note">New: a hazard stripe across the top and "planted to build" beside the key, on F346 and F347 only.</p>
+
+  <h3 class="cap">Other states</h3>
+  <section class="stage phone">
+    <div class="stage-head"><div><h3>Planted</h3><span>at work, growing: if F346 were running</span></div></div>
+    <div class="cards">
+      <div class="slot at-work"><a class="card built started new" href="#"><span class="at-work-head"><i class="lamp"></i>Working now · the lead</span><span class="card-meta"><b>#99</b> <span>F346</span> <span class="card-built">planted to build</span> <span class="card-growing">growing</span></span><span class="card-title">look sql --app finds the app's database from the app's own code</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span><span class="at-work-doing"><code>f346-01-the-app-names-its-database</code> · claude-opus, attempt 1</span></a></div>
+    </div>
+    <div class="stage-head" style="border-top:1px solid var(--rule)"><div><h3>Ripe · Harvested</h3><span>the mark stays after its tickets ran, to the sign-off and after it</span></div></div>
+    <div class="cards">
+      <div class="slot"><a class="card built new" href="#" style="border-color:var(--hazard);border-left-color:var(--factory)"><span class="card-meta"><span>F346</span> <span class="card-built">planted to build</span></span><span class="card-title">look sql --app finds the app's database from the app's own code</span><span class="meter"><span style="width:100%"></span></span><span class="card-count">1 of 1 ticket</span></a></div>
+    </div>
+  </section>
+
+  <h3 class="cap">Calmer, if the stripe is too much</h3>
+  <section class="stage phone calm">
+    <div class="cards">
+      <div class="slot"><a class="card built new" href="#"><span class="card-meta"><b>#99</b> <span>F346</span> <span class="card-built">planted to build</span></span><span class="card-title">look sql --app finds the app's database from the app's own code</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a></div>
+    </div>
+  </section>
+  <p class="note">The words alone, no stripe across the top.</p>
+</div>
+
+</div>
+
+<p class="legend-m"><span class="new">Dashed green</span> marks what this card adds. A card is planted to build when its thread has the runner's line "Approved on its own: you planted it to build". The stripe runs across the top, so it can't be read as the bug's red edge on the left or the fast lane's small square; and it always comes with its words. A later plan you approve by hand on the same card leaves the mark: the first plan still ran without you.</p>
+
+<script>
+(function () {
+  var buttons = document.querySelectorAll(".switch button");
+  var wrap = document.querySelector(".versions");
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      wrap.classList.remove("both");
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+})();
+</script>
+</body>
+</html>

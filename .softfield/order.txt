@@ -11,7 +11,6 @@ f202
 f255
 f308
 f283
-f284
 f275
 f277
 f179
@@ -149,7 +148,6 @@ bug-68-the-plan-reads-the-pause-from-the-database
 f301
 f263
 f313
-f318
 f319
 f320
 f334
@@ -158,14 +156,16 @@ f337
 f336
 f348
 f349
-f350
 f345
 f343
 f351
-f341
 f340
 bug-69-planner-replies-waited-behind-tickets
 f339
 f346
 f347
 f5
+f352
+f353
+f354
+f350
