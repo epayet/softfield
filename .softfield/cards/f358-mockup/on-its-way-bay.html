@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F358 mock-up: everything on its way, on the queue</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --opus: #ff9640; --opus-ink: var(--opus); --dev: #5b9cf5; --tick: var(--ink-2);
+    --warn-ink: var(--hazard);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .sub { color: var(--muted); }
+  h1.mock { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; font-size: 14px; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    min-height: 44px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; }
+  .ver { width: 390px; max-width: 100%; }
+  .ver > h2.which { font: 700 14px var(--display); letter-spacing: .12em; text-transform: uppercase; margin: 0 0 6px;
+    padding: 4px 8px; background: var(--plate); border-left: 6px solid var(--rule); }
+  [hidden] { display: none !important; }
+  @media (min-width: 860px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 390px 390px; }
+    .ver[hidden] { display: block !important; }
+  }
+  /* the marks: what this card changes */
+  .mark { outline: 2px dashed var(--good); outline-offset: 3px; }
+  .note { display: block; margin: 6px 0 10px; font: 12px var(--mono); color: var(--good); }
+  .note::before { content: "▲ "; }
+
+  /* ---- copied from dashboard.css: the queue page ---- */
+  .proj { font: 600 10.5px var(--mono); padding: 0 5px; margin-right: 6px; border: 1px solid var(--rule); color: var(--ink-2); }
+  .queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }
+  .queue-page .q-head .src { font: 11px var(--mono); color: var(--muted); }
+  .queue-page .mode { position: relative; margin: 10px 0 12px; padding: 12px 14px 12px 22px; background: var(--plate);
+    border: 1px solid var(--rule); clip-path: var(--notch); }
+  .queue-page .mode::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
+    background: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px); }
+  .queue-page .mode .key { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .queue-page .mode .say { font: 700 19px/1.25 var(--display); letter-spacing: .02em; margin: 2px 0 6px; }
+  .queue-page .mode ul { margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-2); }
+  .queue-page .mode li::before { content: "▸ "; color: var(--muted); }
+  .queue-page .readouts { display: grid; gap: 4px; grid-template-columns: repeat(3, 1fr); margin: 0 0 12px; }
+  .queue-page .readouts div { background: var(--bay); padding: 7px 8px; }
+  .queue-page .readouts b { display: block; font: 700 22px/1 var(--display); }
+  .queue-page .readouts span { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .queue-page .way { border: 1px dashed var(--opus); padding: 6px 10px; font-size: 13px; margin: 0 0 12px; background: var(--bay); }
+  .queue-page .way b { font: 600 11.5px var(--mono); color: var(--warn-ink); }
+  .queue-page .bay-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px;
+    font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .queue-page .bay-head::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  .queue-page .bay-head small { font: 400 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .queue-page .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .queue-page .rows > li { background: var(--plate); border-left: 3px solid var(--rule); min-width: 0; }
+  .queue-page .rows > li.lead { border-left-color: var(--opus); }
+  .queue-page .rows > li.developer { border-left-color: var(--dev); }
+  .queue-page .rows details > summary, .queue-page .rows .line { list-style: none; display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 6px 8px 6px 0; cursor: pointer; }
+  .queue-page .rows details > summary::-webkit-details-marker { display: none; }
+  .queue-page .rows .n { font: 600 12px var(--mono); color: var(--muted); text-align: right; padding-top: 1px; }
+  .queue-page .rows .id { font: 600 12px var(--mono); overflow-wrap: anywhere; }
+  .queue-page .rows .t { display: block; font-size: 13.5px; color: var(--fg); }
+  .queue-page .rows .why { display: block; font-size: 12.5px; color: var(--muted); }
+  .queue-page .rows .why .who-lead { color: var(--opus-ink); }
+  .queue-page .rows .why .who-developer { color: var(--dev); }
+  .queue-page .rows > li.group > details > summary { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; }
+  .queue-page .rows > li.group > details > .rows { padding: 0 0 6px 10px; }
+  .queue-page .rows .c { font: 700 15px var(--display); color: var(--fg); }
+  .at-work.lead { --who: var(--opus); } .at-work.developer { --who: var(--dev); }
+  .queue-page .rows > li.at-work { border-left: 6px solid var(--who);
+    background: color-mix(in srgb, var(--who) 12%, var(--plate));
+    box-shadow: 0 0 0 1px var(--who), 0 0 14px color-mix(in srgb, var(--who) 35%, transparent); }
+  .now-tag { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 2px 0; padding: 1px 8px;
+    background: var(--who); color: var(--hazard-ink); font: 700 11px var(--display); letter-spacing: .1em;
+    text-transform: uppercase; white-space: nowrap; vertical-align: 1px; }
+  .now-tag .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--hazard-ink); }
+
+  /* ---- proposed: the On its way bay (F358 D4). No new token: the dashed --opus is the page's "on its way" ---- */
+  .queue-page .way-bay { position: relative; margin: 14px 0 4px; padding: 0 10px 10px; background: var(--bay);
+    border: 1px dashed var(--opus); }
+  .queue-page .way-bay::before, .queue-page .way-bay::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .queue-page .way-bay::before { top: -2px; left: -2px; border-top-width: 2px; border-left-width: 2px; }
+  .queue-page .way-bay::after { bottom: -2px; right: -2px; border-bottom-width: 2px; border-right-width: 2px; }
+  .queue-page .way-bay > .bay-head { margin: 0 -10px 8px; padding: 6px 10px; background: var(--plate); border-bottom: 1px solid var(--rule); }
+  .queue-page .way-bay > .bay-head::after { height: 8px; background: var(--stripe); opacity: .45; }
+  .queue-page .way-bay > .bay-head .count { font: 700 15px var(--display); color: var(--fg); }
+  .queue-page .way-sub { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 8px 0 4px; }
+  .queue-page .rows > li.way-row { border: 1px dashed var(--opus); border-left: 3px dashed var(--opus); background: var(--plate); }
+  .queue-page .rows > li.way-row .n { color: var(--opus); font-weight: 700; }
+  .queue-page .rows > li.way-row .becomes { display: block; font-size: 12.5px; color: var(--muted); }
+  .queue-page .rows > li.way-row .becomes::before { content: "→ "; color: var(--ink-2); }
+  .queue-page .way-tag { display: inline-block; margin-left: 6px; padding: 0 6px; font: 600 10.5px var(--mono);
+    color: var(--ink-2); border: 1px solid var(--rule); vertical-align: 1px; }
+</style>
+</head>
+<body>
+<h1 class="mock">F358: everything on its way, on the queue</h1>
+<p class="lede">The queue at 15:18 on Saturday 5 December. A developer was on f350-01, and the plan dated from 15:01. By then you had sent 2 plan approvals, an ADR acceptance, 2 sign-offs and 5 plants, and changed one of the plants. Today shows only the two approvals. Proposed lists all of them, in a bay above the line, each saying what the runner's next pick turns it into. Their rows were drawn from <code>owner_requests</code> 2137 to 2147.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: copied from factory_dashboard/templates/queue.html -->
+<div class="ver" data-version="today" hidden>
+  <h2 class="which">Today</h2>
+  <div class="queue-page">
+    <div class="q-head"><h1>The queue</h1><span class="src">worked out at 15:01, the runner's last pick · refreshes every 30 s</span></div>
+    <div class="mode"><div class="key">What drives the order now</div>
+      <div class="say">Developers first, the lead when nothing else can</div>
+      <ul><li>Next: f350-01-planted-to-build-on-the-board (softfield)</li></ul></div>
+    <div class="readouts"><div><b>203</b><span>tickets · 0 jobs</span></div><div><b>118</b><span>can go</span></div><div><b>85</b><span>wait</span></div></div>
+
+    <div class="way"><b>On its way</b> · <span class="proj">softfield</span>Approve plan: f349 · applied at the next pick</div>
+    <div class="way"><b>On its way</b> · <span class="proj">softfield</span>Approve plan: f348 · applied at the next pick</div>
+
+    <div class="bay-head">Can go <small>tickets, in the order the runner takes them</small></div>
+    <ol class="rows">
+      <li class="developer at-work"><details><summary><span class="n">1</span><span><span class="now-tag"><i class="lamp"></i>Working now · 17 min · attempt 1 of 3</span><span class="proj">softfield</span><span class="id">f350-01-planted-to-build-on-the-board</span>
+        <span class="t">On the board, a card whose plan was approved on its own (planted to build) has a hazard stripe across its top…</span>
+        <span class="why"><span class="who-developer">a developer</span> · F350 · place 170, developer ticket</span></span></summary></details></li>
+      <li class="lead"><details><summary><span class="n">2</span><span><span class="proj">softfield</span><span class="id">f180-11-preferences-apart-from-craft</span>
+        <span class="why"><span class="who-lead">the lead</span> · F180 · place 1, lead ticket · goes when nothing else can</span></span></summary></details></li>
+    </ol>
+  </div>
+  <p class="sub" style="font-size:13px">Your 5 plants, the ADR, the 2 sign-offs and the change are nowhere on the page until the 15:43 pick.</p>
+</div>
+
+<!-- Proposed -->
+<div class="ver" data-version="proposed">
+  <h2 class="which" style="border-left-color: var(--hazard)">Proposed</h2>
+  <div class="queue-page">
+    <div class="q-head"><h1>The queue</h1><span class="src">worked out at 15:01, the runner's last pick · refreshes every 30 s</span></div>
+    <div class="mode"><div class="key">What drives the order now</div>
+      <div class="say">Developers first, the lead when nothing else can</div>
+      <ul><li>Next: f350-01-planted-to-build-on-the-board (softfield)</li></ul></div>
+    <div class="readouts"><div><b>203</b><span>tickets · 0 jobs</span></div><div><b>118</b><span>can go</span></div><div><b>85</b><span>wait</span></div></div>
+
+    <section class="way-bay mark">
+      <div class="bay-head">On its way <span class="count">10</span> <small>at the runner's next pick, after the job it is on</small></div>
+
+      <div class="way-sub">Joins the line</div>
+      <ol class="rows">
+        <li class="way-row"><a class="line" href="#"><span class="n">+</span><span><span class="proj">softfield</span><span class="t">Approve plan · F349, Projects page shows each app's database</span>
+          <span class="becomes">its tickets join the line</span></span></a></li>
+        <li class="way-row"><a class="line" href="#"><span class="n">+</span><span><span class="proj">softfield</span><span class="t">Approve plan · F348, look sql --app reads another project's app database</span>
+          <span class="becomes">its tickets join the line</span></span></a></li>
+        <li class="way-row"><a class="line" href="#"><span class="n">+</span><span><span class="proj">softfield</span><span class="t">Plant · the queue page put 'Jobs go before any ticket' before the 'can go tickets'…<span class="way-tag">changed</span></span>
+          <span class="becomes">a new card; the lead answers it</span></span></a></li>
+        <li class="way-row"><a class="line" href="#"><span class="n">+</span><span><span class="proj">softfield</span><span class="t">Plant · Old untagged images without a Compose label still hold about 58 GB…</span>
+          <span class="becomes">a new card; the lead answers it</span></span></a></li>
+        <li class="group"><details open><summary><span>6 more on its way</span><span class="c">6</span></summary>
+          <ol class="rows">
+            <li class="way-row"><a class="line" href="#"><span class="n">+</span><span><span class="proj">softfield</span><span class="t">Plant · I currently just ignore the ideas from the reviews that I don't think are worth it…</span>
+              <span class="becomes">a new card; the lead answers it</span></span></a></li>
+            <li class="way-row"><a class="line" href="#"><span class="n">+</span><span><span class="proj">softfield</span><span class="t">Plant · the queue page has a couple of 'on its way' orange dotted boxes…</span>
+              <span class="becomes">a new card; the lead answers it</span></span></a></li>
+            <li class="way-row"><a class="line" href="#"><span class="n">+</span><span><span class="proj">softfield</span><span class="t">Plant · I can only edit ideas i've planted but the runner hasn't picked them up yet…</span>
+              <span class="becomes">a new card; the lead answers it</span></span></a></li>
+          </ol>
+          <div class="way-sub">Changes, nothing runs</div>
+          <ol class="rows">
+            <li class="way-row"><a class="line" href="#"><span class="n"></span><span><span class="proj">softfield</span><span class="t">Accept ADR 60 · F348</span>
+              <span class="becomes">accepted; nothing runs</span></span></a></li>
+            <li class="way-row"><a class="line" href="#"><span class="n"></span><span><span class="proj">softfield</span><span class="t">Sign off · F343, The queue lights the row being worked on right now</span>
+              <span class="becomes">signed off; nothing runs</span></span></a></li>
+            <li class="way-row"><a class="line" href="#"><span class="n"></span><span><span class="proj">softfield</span><span class="t">Sign off · F344, Prune each project's old Docker images</span>
+              <span class="becomes">signed off; nothing runs</span></span></a></li>
+          </ol>
+        </details></li>
+      </ol>
+    </section>
+    <span class="note">One bay replaces the one-line strip. It lists every request the runner hasn't applied yet, oldest first: what will start work under "Joins the line" (marked +), the rest under "Changes, nothing runs". A row has no number, because the runner sets its place at the next pick. Each row opens where the request lives: the thread, the ticket, or the Planning page for a plant. Beyond 4 rows the rest fold away (shown open here).</span>
+    <span class="note">The plant you changed at 15:17 says "changed" on its own row. The change doesn't get a row of its own.</span>
+
+    <div class="bay-head">Can go <small>tickets, in the order the runner takes them</small></div>
+    <ol class="rows">
+      <li class="developer at-work"><details><summary><span class="n">1</span><span><span class="now-tag"><i class="lamp"></i>Working now · 17 min · attempt 1 of 3</span><span class="proj">softfield</span><span class="id">f350-01-planted-to-build-on-the-board</span>
+        <span class="t">On the board, a card whose plan was approved on its own (planted to build) has a hazard stripe across its top…</span>
+        <span class="why"><span class="who-developer">a developer</span> · F350 · place 170, developer ticket</span></span></summary></details></li>
+      <li class="lead"><details><summary><span class="n">2</span><span><span class="proj">softfield</span><span class="id">f180-11-preferences-apart-from-craft</span>
+        <span class="why"><span class="who-lead">the lead</span> · F180 · place 1, lead ticket · goes when nothing else can</span></span></summary></details></li>
+    </ol>
+  </div>
+  <p class="sub" style="font-size:13px"><span class="mark" style="padding:0 4px">Dashed green</span> marks what this card changes; it is not on the page. The dashed orange is the page's own "on its way" mark.</p>
+</div>
+
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
