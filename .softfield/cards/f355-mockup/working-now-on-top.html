@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F355 mock-up: what works now, at the top of the queue</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --opus: #ff9640; --opus-ink: var(--opus); --dev: #5b9cf5; --tick: var(--ink-2);
+    --warn-ink: var(--hazard);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .sub { color: var(--muted); }
+  h1.mock { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; font-size: 14px; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    min-height: 44px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; }
+  .ver { width: 390px; max-width: 100%; }
+  .ver > h2.which { font: 700 14px var(--display); letter-spacing: .12em; text-transform: uppercase; margin: 0 0 6px;
+    padding: 4px 8px; background: var(--plate); border-left: 6px solid var(--rule); }
+  [hidden] { display: none !important; }
+  @media (min-width: 860px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 390px 390px; }
+    .ver[hidden] { display: block !important; }
+  }
+  /* the marks: what this card changes (not on the page) */
+  .mark { outline: 2px dashed var(--good); outline-offset: 3px; }
+  .note { display: block; margin: 6px 0 10px; font: 12px var(--mono); color: var(--good); }
+  .note::before { content: "▲ "; }
+  .cut { font: 11.5px var(--mono); color: var(--muted); padding: 4px 8px; border: 1px dashed var(--rule); }
+
+  /* ---- copied from dashboard.css: the queue page and the row at work (F343) ---- */
+  .queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }
+  .queue-page .q-head .src { font: 11px var(--mono); color: var(--muted); }
+  .queue-page .mode { position: relative; margin: 10px 0 12px; padding: 12px 14px 12px 22px; background: var(--plate);
+    border: 1px solid var(--rule); clip-path: var(--notch); }
+  .queue-page .mode::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
+    background: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px); }
+  .queue-page .mode .key { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .queue-page .mode .say { font: 700 19px/1.25 var(--display); letter-spacing: .02em; margin: 2px 0 6px; text-wrap: balance; }
+  .queue-page .mode ul { margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-2); }
+  .queue-page .mode li::before { content: "▸ "; color: var(--muted); }
+  .readouts { display: grid; gap: 4px; }
+  .queue-page .readouts { grid-template-columns: repeat(3, 1fr); margin: 0 0 12px; }
+  .queue-page .readouts div { background: var(--bay); padding: 7px 8px; }
+  .queue-page .readouts b { display: block; font: 700 22px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .queue-page .readouts span { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .queue-page .q-projects { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
+  .queue-page .bay-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px;
+    font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .queue-page .bay-head::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  .queue-page .bay-head small { font: 400 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .queue-page .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .queue-page .rows > li { background: var(--plate); border-left: 3px solid var(--rule); min-width: 0; }
+  .queue-page .rows > li.lead { border-left-color: var(--opus); }
+  .queue-page .rows > li.developer { border-left-color: var(--dev); }
+  .queue-page .rows > li.job { border-left-color: var(--ink-2); border-left-style: double; }
+  .queue-page .rows details > summary { list-style: none; display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 6px 8px 6px 0; cursor: pointer; }
+  .queue-page .rows details > summary::-webkit-details-marker { display: none; }
+  .queue-page .rows .n { font: 600 12px var(--mono); color: var(--muted); text-align: right; padding-top: 1px; }
+  .queue-page .rows .id { font: 600 12px var(--mono); overflow-wrap: anywhere; }
+  .queue-page .rows .t { display: block; font-size: 13.5px; color: var(--fg); }
+  .queue-page .rows .why { display: block; font-size: 12.5px; color: var(--muted); }
+  .queue-page .rows .why .who-lead { color: var(--opus-ink); }
+  .queue-page .rows .why .who-developer { color: var(--dev); }
+  .queue-page .rows > li.group > details > summary { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; }
+  .queue-page .rows .c { font: 700 15px var(--display); color: var(--fg); }
+  .proj { font: 600 10.5px var(--mono); padding: 0 5px; margin-right: 6px; border: 1px solid var(--rule); color: var(--ink-2); }
+  .at-work.lead { --who: var(--opus); } .at-work.developer { --who: var(--dev); }
+  .queue-page .rows > li.at-work {
+    border-left: 6px solid var(--who); border-left-style: solid;
+    background: color-mix(in srgb, var(--who) 12%, var(--plate));
+    box-shadow: 0 0 0 1px var(--who), 0 0 14px color-mix(in srgb, var(--who) 35%, transparent); }
+  .now-tag { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 2px 0; padding: 1px 8px;
+    background: var(--who); color: var(--hazard-ink); font: 700 11px var(--display); letter-spacing: .1em;
+    text-transform: uppercase; vertical-align: 1px; }
+  .lamp { display: inline-block; border-radius: 50%; }
+  .now-tag .lamp { width: 8px; height: 8px; background: var(--hazard-ink);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--hazard-ink) 25%, transparent); }
+  @media (prefers-reduced-motion: no-preference) { .now-tag .lamp.lit { animation: breathe 2.6s ease-in-out infinite; } }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 6px transparent; } }
+
+  /* ---- proposed: the Working now plate (F355 D2), a bay with corner ticks and a plate head ---- */
+  .q-now { position: relative; margin: 10px 0 12px; background: var(--bay); border: 1px solid var(--rule); padding: 0 10px 10px; }
+  .q-now::before, .q-now::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .q-now::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .q-now::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .q-now > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -10px 8px; padding: 6px 10px;
+    background: var(--plate); border-bottom: 1px solid var(--rule);
+    font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .q-now > h2::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .q-now .to-row { display: block; padding: 0 10px 6px 38px; font: 600 12px var(--mono); }
+</style>
+</head>
+<body>
+<h1 class="mock">F355: what works now, at the top of the queue</h1>
+<p class="lede">The queue as it was at 15:07 on Sat 5 Dec, when you planted this: Claude's week was full until Mon 7 Dec 16:00, every one of the 15 queued jobs was parked until then, and a developer had been on f350-01 for 6 minutes. Today the 15 parked jobs sit under "Jobs go before any ticket" and the ticket at work is row 16, below all of them. Proposed puts what works now at the top and moves a job that can't go now to Waits, as F279 meant.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: copied from factory_dashboard/templates/queue.html -->
+<div class="ver" data-version="today" hidden>
+  <h2 class="which">Today</h2>
+  <div class="queue-page">
+    <div class="q-head"><h1>The queue</h1><span class="src">worked out at 15:07, the runner's last pick · refreshes every 30 s</span></div>
+    <div class="mode"><div class="key">What drives the order now</div>
+      <div class="say">Claude at its limit until Mon 7 Dec 16:00: developers only</div>
+      <ul><li>Claude's week 100% used; resets Mon 7 Dec 16:00</li><li>Next: the next developer ticket</li></ul></div>
+    <div class="cut">the readouts and the projects' counts, as now (cut from the picture)</div>
+    <div class="bay-head">Jobs <small>go before any ticket</small></div>
+    <ol class="rows">
+      <li class="job"><details><summary><span class="n">1</span><span><span class="proj">softfield</span><span class="id">planner · m28#2109</span>
+        <span class="why"><span>a job</span> · your message on M28 · waits until Mon 7 Dec 16:00</span></span></summary></details></li>
+      <li class="job"><details><summary><span class="n">2</span><span><span class="proj">softfield</span><span class="id">planner · m29#2110</span>
+        <span class="why"><span>a job</span> · your message on M29 · waits until Mon 7 Dec 16:00</span></span></summary></details></li>
+      <li class="job"><details><summary><span class="n">3</span><span><span class="proj">softfield</span><span class="id">planner · m30#2115</span>
+        <span class="why"><span>a job</span> · your message on M30 · waits until Mon 7 Dec 16:00</span></span></summary></details></li>
+      <li class="cut">… rows 4 to 13: ten more planner jobs, each "waits until Mon 7 Dec 16:00" (cut from the picture)</li>
+      <li class="job"><details><summary><span class="n">14</span><span><span class="proj">softfield</span><span class="id">escalation · f339-01-queue-panel-plan-only</span>
+        <span class="why"><span>a job</span> · f339-01-queue-panel-plan-only: gates failed 3x (last: ruff) · waits until Mon 7 Dec 16:00</span></span></summary></details></li>
+      <li class="job"><details><summary><span class="n">15</span><span><span class="proj">softfield</span><span class="id">review · f340-simpler-in-tests-factory-dashboard-test</span>
+        <span class="why"><span>a job</span> · F340 · F340's tickets are all done · waits until Mon 7 Dec 16:00</span></span></summary></details></li>
+    </ol>
+    <div class="bay-head">Can go <small>tickets, in the order the runner takes them</small></div>
+    <ol class="rows">
+      <li class="developer at-work"><details><summary><span class="n">16</span><span><span class="now-tag"><i class="lamp lit"></i>Working now · 6 min · attempt 1 of 3</span><span class="proj">softfield</span><span class="id">f350-01-planted-to-build-on-the-board</span>
+        <span class="t">On the board, a card whose plan was approved on its own (planted to build) has a hazard stripe across its top…</span>
+        <span class="why"><span class="who-developer">a developer</span> · F350 · place 1, developer ticket</span></span></summary></details></li>
+      <li class="developer"><details><summary><span class="n">17</span><span><span class="proj">travel-companion</span><span class="id">m29-01-one-print-colour-group</span>
+        <span class="t">The `@media print` block of `stampu/static/stampu.css` keeps a stamp's and a photo's colours</span>
+        <span class="why"><span class="who-developer">a developer</span> · M29 · place 23, developer ticket</span></span></summary></details></li>
+    </ol>
+    <div class="bay-head">Waits <small>by what they wait for, jobs and tickets</small></div>
+    <ol class="rows">
+      <li class="cut">the tickets' folds, as now (cut from the picture); no job is here</li>
+    </ol>
+  </div>
+</div>
+
+<!-- Proposed -->
+<div class="ver" data-version="proposed">
+  <h2 class="which" style="border-left-color: var(--hazard)">Proposed</h2>
+  <div class="queue-page">
+    <div class="q-head"><h1>The queue</h1><span class="src">worked out at 15:07, the runner's last pick · refreshes every 30 s</span></div>
+
+    <section class="q-now mark" id="q-now">
+      <h2>Working now</h2>
+      <ol class="rows">
+        <li class="developer at-work"><details><summary><span class="n">16</span><span><span class="now-tag"><i class="lamp lit"></i>Working now · 6 min · attempt 1 of 3</span><span class="proj">softfield</span><span class="id">f350-01-planted-to-build-on-the-board</span>
+          <span class="t">On the board, a card whose plan was approved on its own (planted to build) has a hazard stripe across its top…</span>
+          <span class="why"><span class="who-developer">a developer</span> · F350 · place 1, developer ticket</span></span></summary></details>
+          <a class="to-row" href="#row-16">Row 16 in the queue ↓</a></li>
+      </ol>
+    </section>
+    <span class="note">New, first under the title, only while something works: each job at work, as its lit row, with a link down to its row (opening its fold). Nothing works: no plate.</span>
+
+    <div class="mode"><div class="key">What drives the order now</div>
+      <div class="say">Claude at its limit until Mon 7 Dec 16:00: developers only</div>
+      <ul><li>Claude's week 100% used; resets Mon 7 Dec 16:00</li><li>Next: the next developer ticket</li></ul></div>
+    <div class="cut">the readouts, as now; "wait" counts the 15 jobs too</div>
+
+    <div class="bay-head mark">Can go <small>tickets, in the order the runner takes them</small></div>
+    <span class="note">"Jobs" is gone: no job can go now. It comes back, above Can go, as soon as one can.</span>
+    <ol class="rows">
+      <li class="developer at-work" id="row-16"><details><summary><span class="n">16</span><span><span class="now-tag"><i class="lamp lit"></i>Working now · 6 min · attempt 1 of 3</span><span class="proj">softfield</span><span class="id">f350-01-planted-to-build-on-the-board</span>
+        <span class="t">On the board, a card whose plan was approved on its own (planted to build) has a hazard stripe across its top…</span>
+        <span class="why"><span class="who-developer">a developer</span> · F350 · place 1, developer ticket</span></span></summary></details></li>
+      <li class="developer"><details><summary><span class="n">17</span><span><span class="proj">travel-companion</span><span class="id">m29-01-one-print-colour-group</span>
+        <span class="t">The `@media print` block of `stampu/static/stampu.css` keeps a stamp's and a photo's colours</span>
+        <span class="why"><span class="who-developer">a developer</span> · M29 · place 23, developer ticket</span></span></summary></details></li>
+    </ol>
+    <span class="note">The row keeps its place, its number and its light (F343).</span>
+    <div class="bay-head">Waits <small>by what they wait for, jobs and tickets</small></div>
+    <ol class="rows">
+      <li class="cut">the tickets' folds, as now (cut from the picture)</li>
+      <li class="group mark"><details open><summary><span>waits until Mon 7 Dec 16:00</span><span class="c">15</span></summary>
+        <ol class="rows" style="padding:0 0 6px 10px">
+          <li class="job"><details><summary><span class="n">1</span><span><span class="proj">softfield</span><span class="id">planner · m28#2109</span>
+            <span class="why"><span>a job</span> · your message on M28 · waits until Mon 7 Dec 16:00</span></span></summary></details></li>
+          <li class="cut">… rows 2 to 13, the other planner jobs</li>
+          <li class="job"><details><summary><span class="n">14</span><span><span class="proj">softfield</span><span class="id">escalation · f339-01-queue-panel-plan-only</span>
+            <span class="why"><span>a job</span> · gates failed 3x (last: ruff) · waits until Mon 7 Dec 16:00</span></span></summary></details></li>
+          <li class="job"><details><summary><span class="n">15</span><span><span class="proj">softfield</span><span class="id">review · f340-simpler-in-tests-factory-dashboard-test</span>
+            <span class="why"><span>a job</span> · F340's tickets are all done · waits until Mon 7 Dec 16:00</span></span></summary></details></li>
+        </ol></details></li>
+    </ol>
+    <span class="note">The 15 parked jobs fold here, under what they wait for, keeping their numbers: they still go first once Claude is back.</span>
+  </div>
+  <p class="sub" style="font-size:13px"><span class="mark" style="padding:0 4px">Dashed green</span> marks what this card changes; it is not on the page.</p>
+</div>
+
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
