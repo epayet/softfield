@@ -1,4 +1,4 @@
-# Milestone F353: Simpler: in `runner/stacks.py`, `state`, `_busy_state` and…
+# Milestone F353: One `_ps` helper for runner/stacks.py's three `docker compose ps` calls
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
