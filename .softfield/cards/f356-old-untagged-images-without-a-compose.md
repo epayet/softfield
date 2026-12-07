@@ -1,6 +1,6 @@
 # Milestone F356: Look disk: split Docker's unused image space into three kinds
 
-> **State:** idea · **Area:** factory
+> **State:** ready · **Area:** factory
 > Planted by the owner on 2026-12-05.
 
 ## Notes
@@ -178,3 +178,17 @@ sda written since boot           12.9 GB in 1.4 hours, 228.1 GB a day
 sr0 written since boot           0.0 GB in 1.4 hours, 0.0 GB a day
 sdb written since boot           0.0 GB in 1.4 hours, 0.0 GB a day
 sdc written since boot           0.0 GB in 1.4 hours, 0.0 GB a day -- the review suggested to post
+
+## Plan (lead, 2026-12-07)
+- **What the 58 GB is:** the Images line's RECLAIMABLE is Docker's sum for every image no container uses, tagged or not, not only the untagged ones. 201 images, 5 in use: the rest mixes untagged images with a Compose label (the next build of their project prunes them, F344 D1), untagged images with no label (only a hand can clear them), and tagged images nothing runs (base images, old tools, and a stopped app's own image, which its next Run would otherwise rebuild).
+- **The change:** `softfield look disk` adds, under Docker's table, one line for each of those three kinds: how many images and the space removing them would free, with the command that clears it by hand. Read-only: nothing is pruned.
+- **Machine-wide:** Docker's lines are the same in every project, as the four runs in the notes show; one run anywhere is enough.
+- Ticket: `f356-01-unused-images-by-kind` (lead: `runner/` is protected).
+- No mock-up: nothing on a page changes, only the terminal's text.
+
+## Decisions
+- **D1: `stacks.unused_images() -> list[str]`**, beside `docker_space`, through `_docker` (`stacks` stays the only module that runs Docker); `[]` when Docker is missing or fails. `look.disk` prints its lines right after Docker's table.
+- **D2: three kinds, of images no container uses** (stopped containers count as using): `untagged, with a Compose label`, `untagged, no Compose label`, `tagged, not in use`. A line each, in that order, even at 0: `  <kind:32> <count> images, <size> GB at least  <hint>`. Hints: `the next build of its project prunes them`; `by hand: docker image prune`; `by hand, one by one: docker image rm <name>` (never `prune -a`: it would take a stopped app's own image too).
+- **D3: the size is each image's unique size** (what removing it alone frees, Docker's UNIQUE SIZE), summed per kind, hence "at least": layers shared only between images of one kind are counted in none. The ticket chooses the calls (`docker system df -v`, `docker image ls`, `docker image inspect` for the label) after trying them, and writes which in "## As built".
+- **D4: read-only.** No prune, no `rm`: `test_the_runner_never_prunes_more_than_that` keeps holding.
+- **Builds on** `stacks._docker`, `stacks.docker_space` and F175's `look disk`; adds one function and makes nothing removable.
