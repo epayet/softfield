@@ -1,4 +1,4 @@
-# Milestone F356: Old untagged images without a Compose label still hold…
+# Milestone F356: Look disk: split Docker's unused image space into three kinds
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
