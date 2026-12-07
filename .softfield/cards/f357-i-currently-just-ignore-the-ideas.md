@@ -1,4 +1,4 @@
-# Milestone F357: I currently just ignore the ideas from the reviews that I…
+# Milestone F357: Turn down a review's idea, with an optional reason the next reviews read
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
