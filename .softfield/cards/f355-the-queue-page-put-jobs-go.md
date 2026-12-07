@@ -1,4 +1,4 @@
-# Milestone F355: the queue page put 'Jobs go before any ticket' before the…
+# Milestone F355: The queue shows what works now first, and puts jobs that can't go with Waits
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
