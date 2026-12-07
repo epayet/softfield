@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F359 mock-up: edit a waiting idea as often as you like</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .version { width: 390px; max-width: 100%; }
+  .version > h3:first-child { margin-top: 18px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }   /* what this card changes */
+  .note { display: block; font: 12px var(--mono); color: var(--good); margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; max-width: 820px; }
+  @media (min-width: 860px) { .switch { display: none; } .version[hidden] { display: block !important; } }
+  [hidden] { display: none !important; }
+
+  /* ---- copied from dashboard.css: the panel, Coming seeds, the editor ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; }
+  .panel h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
+  .desk-coming { border: 1px dashed var(--hazard); }
+  .desk-coming > h2 { color: var(--hazard); }
+  .desk-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--grid); }
+  .desk-group:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+  .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); color: var(--fg); min-height: 44px; box-sizing: border-box; }
+  .desk-title { font-size: 14px; }
+  .desk-words { font: 11.5px var(--mono); color: var(--muted); }
+  .desk-item.on-its-way-item { border: 1px dashed var(--hazard); }
+  .on-its-way-item .desk-words { color: var(--hazard); }
+  .waiting-plant > summary { display: block; cursor: pointer; list-style: none; }
+  .waiting-plant > summary::-webkit-details-marker { display: none; }
+  .edit-box { display: flex; flex-direction: column; gap: 8px; padding: 9px; border: 1px solid var(--rule); border-top: 0; }
+  .edit-label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+  .edit-input { font: 15px var(--body); color: var(--fg); background: var(--floor); border: 1px solid var(--rule); padding: 9px 10px; min-height: 44px; box-sizing: border-box; width: 100%; }
+  .waiting-buttons { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 16px; min-height: 44px; border: 1px solid var(--rule); background: var(--plate); color: var(--fg); }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); border-color: var(--hazard); }
+  .request { margin: 0; font: 12px var(--mono); color: var(--hazard); }
+
+  /* ---- proposed: an edited row still opens, its edge stays dashed, a hazard tab says how many edits wait ---- */
+  .waiting-plant.on-its-way-plant .desk-item { border: 1px dashed var(--hazard); border-left: 3px solid var(--hazard); }
+  .waiting-plant.on-its-way-plant .desk-words { color: var(--hazard); }
+  .waiting-plant.on-its-way-plant .edit-box { border: 1px dashed var(--hazard); border-top: 0; }
+  .again { display: inline-block; margin-top: 3px; padding: 1px 8px 1px 14px; font: 600 11px var(--display); letter-spacing: .08em;
+    text-transform: uppercase; color: var(--hazard-ink); background: var(--hazard); clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); align-self: flex-start; }
+</style>
+</head>
+<body>
+<h1>F359: edit a waiting idea as often as you like</h1>
+<p class="lede">Coming seeds on the Planning page, from 5 December at 15:18: F355's note was planted at 15:07 and edited at 15:17 (requests 2141 and 2146), and F359's was just planted. The runner took all of them at 15:43.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- Today: copied from factory_dashboard/templates/planning.html, the #desk-coming section -->
+<div class="version" data-version="today" hidden>
+  <h3>Today</h3>
+  <section class="panel desk-coming" aria-label="Coming seeds">
+    <h2>Coming seeds · 2</h2>
+    <div class="desk-group">
+      <div class="desk-item on-its-way-item">
+        <span class="desk-title">the queue page put 'Jobs go before any ticket' before the 'can go tickets' but this…</span>
+        <span class="desk-words">changed · planting at the runner's next pick</span>
+        <p class="request" role="status">Asked: the runner will do it.</p>
+      </div>
+    </div>
+    <div class="desk-group">
+      <details class="waiting-plant">
+        <summary>
+          <div class="desk-item">
+            <span class="desk-title">I can only edit ideas i've planted but the runner hasn't picked them up yet only once.</span>
+            <span class="desk-words">planting at the runner's next pick</span>
+          </div>
+        </summary>
+      </details>
+    </div>
+  </section>
+  <p class="legend">Once you've saved one edit, F355's row no longer opens: the next edit has to wait for the runner's pick, 26 minutes later here.</p>
+</div>
+
+<!-- Proposed -->
+<div class="version" data-version="proposed">
+  <h3>Proposed</h3>
+  <section class="panel desk-coming" aria-label="Coming seeds">
+    <h2>Coming seeds · 2</h2>
+    <div class="desk-group">
+      <details class="waiting-plant on-its-way-plant new" open>
+        <summary>
+          <div class="desk-item">
+            <span class="desk-title">the queue page put 'Jobs go before any ticket' before the 'can go tickets' but this…</span>
+            <span class="desk-words">changed · planting at the runner's next pick</span>
+            <span class="again">Tap to edit again</span>
+          </div>
+        </summary>
+        <div class="edit-box">
+          <label class="edit-label">Your note
+            <textarea rows="5" class="edit-input">the queue page put 'Jobs
+go before any ticket' before the 'can go tickets' but this is a bit confusing when none of the jobs can run right now due to claude being out, and a ticket is being worked on i have to scroll down to see it. i wonder if what's being worked on should be at the top a bit like the board page and/or if the tickets should be before the 'jobs go before anything' whenever there are no jobs that can actually run but there are tickets that can?</textarea>
+          </label>
+          <p class="waiting-buttons">
+            <button type="button" class="btn go">Save</button>
+            <button type="button" class="btn">Cancel it</button>
+          </p>
+          <p class="request" role="status">Asked: the runner will do it.</p>
+        </div>
+      </details>
+      <span class="note">The row still opens after an edit, holding your latest words. Save sends another edit; the last one wins. The edge stays dashed orange: it is still on its way.</span>
+    </div>
+    <div class="desk-group">
+      <details class="waiting-plant">
+        <summary>
+          <div class="desk-item">
+            <span class="desk-title">I can only edit ideas i've planted but the runner hasn't picked them up yet only once.</span>
+            <span class="desk-words">planting at the runner's next pick</span>
+          </div>
+        </summary>
+      </details>
+    </div>
+  </section>
+  <p class="legend"><span class="new">Dashed green</span> marks the change. A cancelled idea stays closed and struck through, as today. A message waiting on a thread gets the same: its Edit button stays after a saved edit.</p>
+</div>
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach(function (button) {
+      button.addEventListener("click", function () {
+        document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+        document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
