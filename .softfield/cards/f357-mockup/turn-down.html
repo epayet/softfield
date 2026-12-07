@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F357 mock-up: turn down a review's idea, and say why</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --factory: #f2b10a; --product: #4fd1a5;
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 48px 48px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .col > h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; min-height: 44px; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }   /* what this card adds (mock-up only) */
+  .note { font: 12px var(--mono); color: var(--good); margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; max-width: 560px; }
+  [hidden] { display: none !important; }
+  .versions { display: grid; gap: 28px; }
+  .col { min-width: 0; max-width: 560px; }
+  .col > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 18px 0 0; color: var(--hazard); }
+  @media (min-width: 1000px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 1fr 1fr; }
+    .versions > [data-version] { display: block !important; }
+  }
+
+  /* ---- Copied: the thread's "The review" (thread.html, #review) ---- */
+  .review { background: var(--bay); border: 1px solid var(--rule); border-left: 3px solid var(--hazard); padding: 12px 16px;
+    display: flex; flex-direction: column; gap: 8px; }
+  .review > h2 { margin: 0; font: 600 14px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .review > h3 { margin: 4px 0 0; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .sheet ul { margin: 0; padding-left: 20px; }
+  .whole { display: inline-flex; align-items: center; min-height: 44px; }
+
+  /* ---- Copied: buttons (f81-03) and the idea plate (F164, F302) ---- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em;
+    text-transform: uppercase; min-height: 44px; padding: 0 14px; border: 0; cursor: pointer; text-decoration: none; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.build { background: transparent; color: var(--hazard); border: 1px solid var(--hazard); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .ideas-head { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 0; font: 600 12px var(--display);
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .ideas-head .count { font-family: var(--mono); color: var(--fg); }
+  .idea { position: relative; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--c, var(--factory));
+    padding: 10px 12px 10px 14px; display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+  .idea.factory { --c: var(--factory); }
+  .idea::before, .idea::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--muted); }
+  .idea::before { top: -1px; right: -1px; border-width: 1px 1px 0 0; }
+  .idea::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+  .idea .tag { font: 600 11px var(--mono); letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+  .idea .tag b { color: var(--ink-2); font-weight: 600; }
+  .idea q { quotes: none; font-size: 15px; color: var(--fg); }
+  .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .idea.on-its-way { border-style: dashed; border-color: var(--hazard); border-left-style: solid; }
+  .idea .way { font: 600 12px/1.35 var(--mono); color: var(--hazard); }
+
+  /* ---- Proposed: Turn down… and the turned-down plate (no new token: ink, rules, muted) ---- */
+  .idea details.no { width: 100%; }
+  .idea details.no > summary, .idea details.again > summary { list-style: none; display: inline-flex; align-items: center; min-height: 44px;
+    font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+  .idea details > summary::-webkit-details-marker { display: none; }
+  .idea details.no[open] > summary { color: var(--fg); }
+  .idea .why { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0 2px; border-top: 1px solid var(--rule); }
+  .idea .why input { flex: 1 1 220px; min-height: 44px; box-sizing: border-box; background: var(--bay); color: var(--fg);
+    border: 1px solid var(--rule); font: 15px var(--body); padding: 0 10px; }
+  .idea .why input::placeholder { color: var(--muted); }
+  .idea .why small { flex-basis: 100%; font: 11px var(--mono); color: var(--muted); }
+  .idea.declined { --c: var(--rule); background: var(--bay); }
+  .idea.declined q { font-size: 13.5px; color: var(--muted); text-decoration: line-through; text-decoration-color: var(--rule); }
+  .idea .verdict { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+  .idea .verdict q { display: block; margin-top: 2px; font: italic 14px var(--body); letter-spacing: 0; text-transform: none; color: var(--fg); text-decoration: none; }
+  .phone { width: 390px; max-width: 100%; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<h1>F357: turn down a review's idea, and say why</h1>
+<p class="lede">F343's review (the queue lights the row at work), as you read it on its thread today. Neither of its two ideas has been planted; nothing tells the next review whether you skipped them or haven't read them yet.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: copied from factory_dashboard/templates/thread.html (#review) and _partials/idea.html -->
+<div class="col" data-version="today" hidden>
+  <h2>Today</h2>
+  <h3>The card's thread · /planning/f343 · phone width</h3>
+  <section class="review phone">
+    <h2>The review</h2>
+    <h3>What changed</h3>
+    <div class="sheet"><ul>
+      <li>On the queue page, the row being worked on keeps its place and number, and gets a filled "Working now · 4 min" tag with a breathing lamp.</li>
+    </ul></div>
+    <div class="ideas-head">Ideas from this review · <span class="count">2</span></div>
+    <div class="idea factory">
+      <span class="tag">Idea 1 · factory · <b>for softfield</b></span>
+      <q>On the queue and the Overview, the lit row's "Working now" tag could open that job's page, so I go from the queue straight to what it's doing.</q>
+      <div class="actions">
+        <button type="button" class="btn go">Plant and ask the lead</button>
+        <button type="button" class="btn build">Plant and build</button>
+        <button type="button" class="btn plain">Plant</button>
+        <button type="button" class="btn plain">Edit first</button>
+      </div>
+    </div>
+    <div class="idea factory">
+      <span class="tag">Idea 2 · factory · <b>for softfield</b></span>
+      <q>The runner's gates could refuse a ticket's branch that changes none of the test files its `tests:` lists, since f343-03 merged a new helper with no test of its own.</q>
+      <div class="actions">
+        <button type="button" class="btn go">Plant and ask the lead</button>
+        <button type="button" class="btn build">Plant and build</button>
+        <button type="button" class="btn plain">Plant</button>
+        <button type="button" class="btn plain">Edit first</button>
+      </div>
+    </div>
+    <a class="whole" href="#">The whole review</a>
+  </section>
+  <p class="legend">An idea you don't want just stays, with all its buttons, on every page that shows the review.</p>
+</div>
+
+<!-- Proposed -->
+<div class="col" data-version="proposed">
+  <h2>Proposed</h2>
+  <h3>The card's thread · /planning/f343 · phone width</h3>
+  <section class="review phone">
+    <h2>The review</h2>
+    <h3>What changed</h3>
+    <div class="sheet"><ul>
+      <li>On the queue page, the row being worked on keeps its place and number, and gets a filled "Working now · 4 min" tag with a breathing lamp.</li>
+    </ul></div>
+    <div class="ideas-head">Ideas from this review · <span class="count">2</span> · <span class="count">1</span> turned down</div>
+
+    <div class="idea factory" id="idea-1">
+      <span class="tag">Idea 1 · factory · <b>for softfield</b></span>
+      <q>On the queue and the Overview, the lit row's "Working now" tag could open that job's page, so I go from the queue straight to what it's doing.</q>
+      <div class="actions">
+        <button type="button" class="btn go">Plant and ask the lead</button>
+        <button type="button" class="btn build">Plant and build</button>
+        <button type="button" class="btn plain">Plant</button>
+        <button type="button" class="btn plain">Edit first</button>
+        <details class="no new" open>
+          <summary>Turn down…</summary>
+          <div class="why">
+            <input type="text" aria-label="Why not? (optional)" placeholder="Why not? (optional)" value="">
+            <button type="button" class="btn plain" data-turn>Turn it down</button>
+            <small>Your reason, if you give one, is read by every review after this one.</small>
+          </div>
+        </details>
+      </div>
+      <span class="way" hidden>On its way · turned down at the runner's next pick</span>
+    </div>
+    <p class="note">New: Turn down…, opened here. Type a reason or leave it empty, then Turn it down: the plate goes on its way at once.</p>
+
+    <div class="idea factory declined new">
+      <span class="tag">Idea 2 · factory · <b>for softfield</b></span>
+      <span class="verdict">Turned down<q>“Not another gate: a missing test is the review's job, and it caught this one.”</q></span>
+      <q>The runner's gates could refuse a ticket's branch that changes none of the test files its `tests:` lists, since f343-03 merged a new helper with no test of its own.</q>
+      <details class="again">
+        <summary>Plant after all…</summary>
+        <div class="actions">
+          <button type="button" class="btn go">Plant and ask the lead</button>
+          <button type="button" class="btn build">Plant and build</button>
+          <button type="button" class="btn plain">Plant</button>
+          <button type="button" class="btn plain">Edit first</button>
+        </div>
+      </details>
+    </div>
+    <p class="note">New: a turned-down idea, after the runner's pick. Grey edge, struck words, your reason on top; it can still be planted.</p>
+    <a class="whole" href="#">The whole review</a>
+  </section>
+  <p class="legend"><span class="new">Dashed green</span> marks what this card adds (the mock-up's mark, not the page's). Idea 2's reason is an example; it shows only when you write one. The plate uses ink, rules and muted grey only: turning an idea down is an answer, not a failure. The same plate shows on the milestone page's review, and on F59's weekly report once it's built.</p>
+</div>
+
+</div>
+
+<script>
+  function wire() {
+    document.querySelectorAll(".switch button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+    const plate = document.getElementById("idea-1");
+    plate.querySelector("[data-turn]").addEventListener("click", () => {
+      plate.querySelector("input").readOnly = true;
+      plate.classList.add("on-its-way");
+      plate.querySelector(".actions").remove();
+      plate.querySelector(".way").hidden = false;
+    });
+  }
+  wire();
+</script>
+</body>
+</html>
