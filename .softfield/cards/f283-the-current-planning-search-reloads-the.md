@@ -23,9 +23,12 @@ The picture to build: `.softfield/cards/f283-mockup/board-highlight.html` (Propo
 - **D3 How it looks.** Cards that don't match stay in their place, at opacity .28, and come back to .85 under the pointer or the focus (as the developer's view's faded cards do). A lit card gets a new token, `--lit` (a cold white, `#e6f4ff`; in the light theme a dark ink, `#1b2633`), as a 2 px edge and a soft glow, a small `lit` tag, and its matching words wrapped in `<mark>`. Not a status colour, not an agent's. Beside the box: "N lit" and a **Next ›** button that scrolls the next lit card to the middle of the screen, in the page's order, round again after the last. Each plot gets an "N lit" tag while the box holds text, since a phone shows one stage at a time.
 - **D4 It stays on.** The light survives a drag, moves not sent, the ⋯ menu, the developer's view (the light decides the fading while the box holds text; the developer tags stay) and the 10 s refresh (applied again after `.stages` is swapped). It isn't in the address: a reload of the page starts dark. Esc or the box's × clears it.
 
+- **D5 Next › stays in reach** (the owner, 2026-12-07: "the next button stays on top and i can't click next when i start scrolling"). The picture: `.softfield/cards/f283-mockup/find-afloat.html`. While the box holds text and `#board-filter` is out of sight, a plate floats at the bottom left of the screen, beside Back to top (f320-01): ‹, what was typed, "2 of 4 lit", Next ›, ×. It leaves when the box scrolls back into sight, and when × clears the light (as Esc does). ‹ and Next › move through the same list and share the same place (`at` in `board.js`), so the box's Next › and the plate's agree. It sits above the Send new order bar when that shows (`footOf`), and keeps Back to top's corner free. It builds on f283-02's Next › and count; it makes nothing removable.
+
 ## Tickets
 - f283-01-find-lights-up (developer): D1, D2, D3's fading, edge, tag and marks, D4.
 - f283-02-lit-count-and-next (developer): D3's "N lit", Next › and the plots' tags.
+- f283-03-next-afloat (developer): D5.
 
 ## Before and after
 - `/board`

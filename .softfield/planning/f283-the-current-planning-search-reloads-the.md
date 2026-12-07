@@ -33,3 +33,28 @@ The planning thread behind F283's plan, oldest first, as it was when the owner a
 > Proposals:
 > - The board's Find box: Today (filtered) and Proposed (lit in place) (mockup)
 > - F283: light up matching cards on the board as you type (plan)
+
+## The lead, 2026-11-24 08:26
+
+> Approved by the owner on 2026-11-24: approved plan/f283: queued f283-01-find-lights-up, f283-02-lit-count-and-next; F283 goes last on the board
+
+## The owner, 2026-12-05 14:25
+
+> it works and i like the next button to go to the next lit milestone when typing, but the next button stays on top and i can't click next when i start scrolling
+
+## The lead, 2026-12-07 20:19
+
+> I've drawn a Find plate that floats at the bottom of the screen and drafted one more developer ticket for it. The ticket check passes. Nothing is queued until you approve.
+>
+> 1. **Next › scrolls away with the box**: You're right. The count and Next › sit beside the Find box near the top of the board, so once you scroll down to a lit card they're out of reach. I'd rather not make the whole Find box stick to the top. On a phone the top bar already sticks there, and the box would take a good part of the screen.
+>    Action: Add a small plate at the bottom of the screen instead (point 2).
+> 2. **A Find plate at the bottom of the screen**: When the Find box holds text and has scrolled out of sight, a plate appears at the bottom left, next to the Back to top button. It shows ‹, the words you typed, where you are ("2 of 4 lit"), Next › and ×. It goes away when the box scrolls back into view. When you have moves not yet sent, it sits above the Send new order bar. It works the same on a phone and on a wide screen.
+>    Action: New decision D5 in the card's doc. The mock-up `find-afloat.html` has a phone screen you can scroll to try it.
+> 3. **Two small extras: ‹ and ×**: ‹ goes back to the previous lit card when Next › takes you one too far. × switches the highlighting off from where you are, as Esc does in the box. Both are cheap to build and leave Next › unchanged. If you'd rather keep the plate to Next › alone, say so and I'll drop them.
+>    Action: Both are in ticket f283-03.
+> 4. **Who builds it, and when**: f283-03 is one developer ticket, built on f283-02's Next › and its count. The plate's Next › and the box's Next › move through the same list, so they never disagree. At about 33 minutes per ticket, it's under an hour of work once its turn comes.
+>    Action: Ticket f283-03-next-afloat goes into the queue when you approve the plan.
+>
+> Proposals:
+> - Next › stays in reach: the Find plate at the bottom of the screen (mockup)
+> - F283: Next › stays in reach while you scroll (plan)

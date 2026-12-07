@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F283 mock-up: Next › stays in reach while you scroll</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --tick: var(--ink-2);
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --fail: #ec5458;
+    --opus: #ff9640; --factory: #f2b10a; --good: #5fd17a;
+    --lit: #e6f4ff; --lit-wash: color-mix(in srgb, var(--lit) 10%, var(--plate));
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3.shot { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  button { font: inherit; color: var(--fg); background: var(--plate); border: 1px solid var(--rule); cursor: pointer; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 28px; }
+  @media (min-width: 900px) { .versions { grid-template-columns: 1fr 1fr; } .versions > [hidden] { display: block !important; } .switch { display: none; } }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .note { display: block; font: 600 11.5px/1.35 var(--mono); color: var(--good); margin: 8px 0 0; max-width: 390px; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; max-width: 820px; }
+  [hidden] { display: none !important; }
+
+  /* a phone's screen: 390 × 640, the page scrolls inside it */
+  .screen { position: relative; width: 390px; max-width: 100%; height: 640px; overflow: auto; border: 1px solid var(--rule);
+    background: var(--floor); }
+  .screen .bar { position: sticky; top: 0; z-index: 5; background: var(--floor); border-bottom: 1px solid var(--rule);
+    padding: 10px 14px; font: 700 13px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .screen .page { padding: 10px; }
+  .screen .gap-top { font: 12px var(--mono); color: var(--muted); padding: 6px 0; }
+
+  /* ---- copied from dashboard.css ---- */
+  .board-filter { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 0 0 10px; }
+  .board-filter label { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; font: 500 12px var(--display);
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .board-filter input[type=search] { font: 15px var(--body); padding: 9px 12px; width: 100%; min-height: 44px;
+    background: var(--bay); color: var(--fg); border: 1px solid var(--rule); }
+  .board-filter .only { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0 14px; min-height: 44px; }
+  .stage { background: var(--bay); border: 1px solid var(--rule); }
+  .stage-head { padding: 10px 12px; background: var(--plate); border-bottom: 1px solid var(--rule); }
+  .stage-head h3 { margin: 0; font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .stage-head span { font: 12px var(--mono); color: var(--muted); }
+  .cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+  .slot { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; position: relative; }
+  .slot .grip, .slot .more { padding: 0; background: var(--plate); color: var(--muted); border: 1px solid var(--rule); font: 600 18px var(--mono); }
+  .slot .grip { border-right: 0; } .slot .more { border-left: 0; }
+  .card { display: flex; flex-direction: column; gap: 5px; min-height: 44px; padding: 9px 10px; background: var(--plate);
+    border: 1px solid var(--rule); border-left: 4px solid var(--factory); color: var(--fg); }
+  .card.started { border-color: var(--opus); border-left-color: var(--factory); }
+  .card-meta { font: 600 11px var(--mono); color: var(--muted); }
+  .card-meta b { color: var(--fg); }
+  .card-title { font: 600 14px/1.25 var(--body); }
+  .card-count { font: 12px var(--mono); color: var(--muted); }
+  .finding .slot:not(.lit) { opacity: .28; }
+  .finding .slot.lit .card { --plate: var(--lit-wash); background: var(--lit-wash);
+    box-shadow: 0 0 0 2px var(--lit), 0 0 14px color-mix(in srgb, var(--lit) 35%, transparent); }
+  .slot.lit::after { content: "lit"; position: absolute; right: 48px; top: -7px; padding: 0 5px;
+    font: 700 10px/14px var(--mono); letter-spacing: .1em; text-transform: uppercase; background: var(--lit); color: var(--floor); }
+  mark { background: var(--lit); color: var(--floor); }
+  .found { display: inline-flex; align-items: center; border: 1px solid var(--lit); min-height: 44px; }
+  .found output { font: 600 12px var(--mono); padding: 0 10px; color: var(--lit); }
+  .found button { border: 0; border-left: 1px solid var(--lit); min-height: 42px; background: var(--lit); color: var(--floor);
+    font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 0 14px; }
+  /* the Back to top button (f320-01), bottom right */
+  .to-top { position: sticky; float: right; bottom: 16px; margin-right: 4px; z-index: 6; width: 56px; height: 64px;
+    display: grid; place-items: center; align-content: center; gap: 2px; border: 1px solid var(--rule); background: var(--plate);
+    color: var(--fg); clip-path: var(--notch); box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+  .to-top::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--stripe); }
+  .to-top svg { width: 26px; height: 22px; color: var(--hazard); }
+  .to-top b { font: 700 11px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+
+  /* ---- proposed: the Find plate afloat, bottom left, beside Back to top ---- */
+  .afloat { position: sticky; bottom: 16px; margin-left: 4px; z-index: 6; float: left;
+    display: inline-flex; align-items: stretch; min-height: 64px; background: var(--plate);
+    border: 1px solid var(--lit); clip-path: var(--notch); box-shadow: 0 6px 18px rgba(0,0,0,.45), 0 0 14px color-mix(in srgb, var(--lit) 25%, transparent); }
+  .afloat .what { display: flex; flex-direction: column; justify-content: center; padding: 0 10px; min-width: 0; }
+  .afloat .what small { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .afloat .what span { font: 600 12px var(--mono); color: var(--lit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+  .afloat button { border: 0; border-left: 1px solid var(--lit); min-width: 44px; font: 600 12px var(--display);
+    letter-spacing: .06em; text-transform: uppercase; }
+  .afloat .prev, .afloat .clear { background: var(--plate); color: var(--lit); font-size: 16px; }
+  .afloat .next { background: var(--lit); color: var(--floor); padding: 0 14px; }
+  .clearfix { clear: both; }
+</style>
+</head>
+<body>
+<h1>F283: Next › stays in reach while you scroll</h1>
+<p class="lede">The board on a phone, Planted open, the owner looking for <b>top bar</b>, scrolled down to #57. Real cards and places from 7 Dec's board. On a wide screen the two versions sit side by side.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- ===================== TODAY ===================== -->
+<div data-version="today" hidden>
+  <h3 class="shot">Today · scrolled to #57</h3>
+  <div class="screen">
+    <div class="bar">Board · softfield</div>
+    <div class="page finding">
+      <div class="gap-top">↑ the Find box, "4 lit" and Next › are up there, out of sight</div>
+      <section class="stage"><div class="stage-head"><h3>Planted</h3> <span>#1 first</span></div><div class="cards">
+        <div class="slot"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#56</b> <span>F37</span></span><span class="card-title">Every number the lead writes says what it is, and links to it</span><span class="card-count">1 of 3 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot lit"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#57</b> <span>F38</span></span><span class="card-title">The new-version notice becomes a tag on the <mark>top</mark> <mark>bar</mark>, so no page moves</span><span class="card-count">2 of 3 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#58</b> <span>F69</span></span><span class="card-title">I want a button to switch from light to night theme</span><span class="card-count">10 of 13 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#59</b> <span>F81</span></span><span class="card-title">Bring the factory theme to the older pages, the Planning room first</span><span class="card-count">11 of 17 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card"><span class="card-meta"><b>#60</b> <span>F121</span></span><span class="card-title">Projects on any main branch, in any language</span><span class="card-count">0 of 6 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card"><span class="card-meta"><b>#61</b> <span>F138</span></span><span class="card-title">Run again right after Ctrl-C, without the 2-minute refusal</span><span class="card-count">0 of 1 ticket</span></a><button class="more">⋯</button></div>
+      </div></section>
+      <div class="clearfix"></div>
+      <button class="to-top" type="button"><svg viewBox="0 0 26 22"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" opacity=".45"/></svg><b>Top</b></button>
+    </div>
+  </div>
+  <p class="legend">To reach the next lit card, you scroll back up to Next ›, press it, and the page jumps down again.</p>
+</div>
+
+<!-- ===================== PROPOSED ===================== -->
+<div data-version="proposed">
+  <h3 class="shot">Proposed · scroll it: the plate comes once the box is out of sight</h3>
+  <div class="screen" data-screen>
+    <div class="bar">Board · softfield</div>
+    <div class="page finding">
+      <form class="board-filter" data-form onsubmit="return false">
+        <label>Find <input type="search" value="top bar" aria-label="Light up cards"></label>
+        <span class="found"><output>4 lit</output><button type="button">Next ›</button></span>
+        <button type="button" class="only">Show only these</button>
+      </form>
+      <section class="stage"><div class="stage-head"><h3>Planted</h3> <span>#1 first</span></div><div class="cards">
+        <div class="slot"><button class="grip">⠿</button><a class="card"><span class="card-meta"><b>#16</b> <span>F268</span></span><span class="card-title">Add pictures to a plant or a thread message</span><span class="card-count">0 of 4 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot lit"><button class="grip">⠿</button><a class="card"><span class="card-meta"><b>#17</b> <span>F272</span></span><span class="card-title">The <mark>top</mark> <mark>bar</mark> says how long the job has run and which attempt it is</span><span class="card-count">0 of 1 ticket</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#18</b> <span>F267</span></span><span class="card-title">Add notes to a thread while the lead is still writing its reply</span><span class="card-count">1 of 2 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#19</b> <span>F265</span></span><span class="card-title">Planning's top tiles refresh by themselves</span><span class="card-count">3 of 7 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card"><span class="card-meta"><b>#20</b> <span>F274</span></span><span class="card-title">Pre-flight refuses a commands: prefix that can only match itself</span><span class="card-count">0 of 1 ticket</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#56</b> <span>F37</span></span><span class="card-title">Every number the lead writes says what it is, and links to it</span><span class="card-count">1 of 3 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot lit"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#57</b> <span>F38</span></span><span class="card-title">The new-version notice becomes a tag on the <mark>top</mark> <mark>bar</mark>, so no page moves</span><span class="card-count">2 of 3 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#58</b> <span>F69</span></span><span class="card-title">I want a button to switch from light to night theme</span><span class="card-count">10 of 13 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#59</b> <span>F81</span></span><span class="card-title">Bring the factory theme to the older pages, the Planning room first</span><span class="card-count">11 of 17 tickets</span></a><button class="more">⋯</button></div>
+        <div class="slot"><button class="grip">⠿</button><a class="card"><span class="card-meta"><b>#73</b> <span>F112</span></span><span class="card-title">Plain words for "replan"</span><span class="card-count">0 of 1 ticket</span></a><button class="more">⋯</button></div>
+        <div class="slot lit"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#74</b> <span>F256</span></span><span class="card-title">The <mark>top</mark> <mark>bar</mark> on a wide screen: every part on one line, one height, edges matched</span><span class="card-count">0 of 1 ticket</span></a><button class="more">⋯</button></div>
+        <div class="slot lit"><button class="grip">⠿</button><a class="card started"><span class="card-meta"><b>#75</b> <span>F276</span></span><span class="card-title">The <mark>top</mark> <mark>bar</mark>'s dot and words see the lead's setup jobs</span><span class="card-count">0 of 1 ticket</span></a><button class="more">⋯</button></div>
+      </div></section>
+      <div class="clearfix"></div>
+      <div class="afloat new" data-afloat role="group" aria-label="Lit cards">
+        <button type="button" class="prev" data-step="-1" aria-label="Previous lit card">‹</button>
+        <span class="what"><small>Find · <span>top bar</span></small><span data-where>2 of 4 lit</span></span>
+        <button type="button" class="next" data-step="1">Next ›</button>
+        <button type="button" class="clear" data-clear aria-label="Clear Find">×</button>
+      </div>
+      <button class="to-top" type="button"><svg viewBox="0 0 26 22"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" opacity=".45"/></svg><b>Top</b></button>
+    </div>
+  </div>
+  <span class="note">The plate floats bottom left, beside Back to top, only while the Find box holds text and is out of sight; it leaves when the box scrolls back in. It says what you typed and where you are ("2 of 4 lit"). ‹ goes back, Next › on, × clears the light. It sits above the Send new order bar when that shows. On a wide screen, the same plate in the same corner.</span>
+</div>
+</div>
+
+<script>
+function setUpSwitch() {
+  document.querySelectorAll(".switch button").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+}
+
+// The proposed plate, live inside the phone's screen
+function setUpAfloat() {
+  const screen = document.querySelector("[data-screen]");
+  const form = screen.querySelector("[data-form]");
+  const plate = screen.querySelector("[data-afloat]");
+  const where = plate.querySelector("[data-where]");
+  const page = screen.querySelector(".page");
+  let at = -1;
+  const lit = () => [...screen.querySelectorAll(".slot.lit")];
+  const say = () => { where.textContent = (at < 0 ? "–" : at + 1) + " of " + lit().length + " lit"; };
+  new IntersectionObserver(([entry]) => {
+    plate.hidden = entry.isIntersecting || !page.classList.contains("finding");
+  }, { root: screen }).observe(form);
+  plate.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
+    const all = lit();
+    at = (at + Number(b.dataset.step) + all.length) % all.length;
+    const target = all[at];
+    screen.scrollTo({ top: target.offsetTop - screen.clientHeight / 2 + target.offsetHeight / 2, behavior: "smooth" });
+    say();
+  }));
+  plate.querySelector("[data-clear]").addEventListener("click", () => {
+    page.classList.remove("finding");
+    screen.querySelectorAll(".slot.lit").forEach((s) => s.classList.remove("lit"));
+    screen.querySelectorAll("mark").forEach((m) => m.replaceWith(m.textContent));
+    form.querySelector("input").value = "";
+    form.querySelector(".found").hidden = true;
+    plate.hidden = true;
+  });
+  say();
+}
+
+setUpSwitch();
+try { setUpAfloat(); } catch (e) { /* the picture stands without the live plate */ }
+</script>
+</body>
+</html>
