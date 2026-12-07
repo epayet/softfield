@@ -24,3 +24,12 @@ Read "Expected outcome", "Done when" and D1–D3 in `.softfield/cards/f352-on-th
 - a box already open stays open when Run is pressed; Logs still opens and closes it; the row's HTML carries `data-opens-tail` on Run only (not on Stop or Open)
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2327
+gate_failures: []
+tokens: 3396540
+```
