@@ -21,7 +21,7 @@
     {% if row.up %}
     <button type="button" class="btn plain" hx-post="/projects/{{ row.name | urlencode }}/stop" {{ swap }} hx-indicator="closest .app-row">Stop</button>
     {% elif docker %}
-    <button type="button" class="btn go" hx-post="/projects/{{ row.name | urlencode }}/run" {{ swap }} hx-indicator="closest .app-row">Run</button>
+    <button type="button" class="btn go" hx-post="/projects/{{ row.name | urlencode }}/run" {{ swap }} hx-indicator="closest .app-row" data-opens-tail="tail-{{ row.name | lower }}">Run</button>
     {% endif %}
     {% endif %}
     {% if docker %}<button type="button" class="btn plain" data-tail aria-controls="tail-{{ row.name | lower }}" aria-expanded="false">Logs ▸</button>{% endif %}

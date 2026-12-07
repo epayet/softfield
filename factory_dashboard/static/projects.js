@@ -237,6 +237,13 @@
       button.textContent = open ? "Logs ▾" : "Logs ▸";
     }
   };
+  const openTail = (button) => {
+    const box = boxOf(button);
+    if (!box) return;
+    box.hidden = false;
+    sync();
+    htmx.trigger(box.querySelector("pre"), "tail-open");
+  };
   document.addEventListener("click", (event) => {
     const button = event.target.closest("[data-tail]");
     const box = button && boxOf(button);
@@ -244,6 +251,11 @@
     box.hidden = !box.hidden;
     sync();
     if (!box.hidden) htmx.trigger(box.querySelector("pre"), "tail-open");
+  });
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-opens-tail]");
+    if (!button) return;
+    openTail(button);
   });
   const lines = (event) => event.detail.target.closest?.(".tail pre");
   document.addEventListener("htmx:beforeSwap", (event) => {
@@ -253,6 +265,15 @@
   document.addEventListener("htmx:afterSwap", (event) => {
     const pre = lines(event);
     if (pre && pre.dataset.atBottom !== "false") pre.scrollTop = pre.scrollHeight;
+  });
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const row = event.target.closest?.(".app-row");
+    if (!row || !row.classList.contains("busy")) return;
+    const btn = row.querySelector("[data-opens-tail]");
+    if (!btn) return;
+    const box = boxOf(btn);
+    if (!box || box.hidden) return;
+    htmx.trigger(box.querySelector("pre"), "tail-open");
   });
   document.addEventListener("htmx:afterSettle", sync);
 })();
