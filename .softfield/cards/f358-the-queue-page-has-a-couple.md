@@ -1,4 +1,4 @@
-# Milestone F358: the queue page has a couple of 'on its way' orange dotted…
+# Milestone F358: The queue lists everything you sent that the runner's next pick will apply
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
