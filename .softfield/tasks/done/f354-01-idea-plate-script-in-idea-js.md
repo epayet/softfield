@@ -30,3 +30,12 @@ The idea plate's inline scripts live in one static file, `factory_dashboard/stat
 - a plantable plate, with and without the owner's earlier words, still opens Edit first with the right text, greys the Plant buttons on an empty box, puts the lead's words back, sends the box's words and turns "on its way" at the press
 - `tests/factory_dashboard/test_thread.py` passes unchanged
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 518
+gate_failures: []
+tokens: 527167
+```
