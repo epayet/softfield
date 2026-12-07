@@ -22,19 +22,19 @@
   <span class="done-note">Didn't go through: {{ idea.said }}</span>
   {% endif %}
   <textarea data-editing hidden aria-label="Your words for idea {{ idea.id.split('/')[1] }}"
-    oninput="for (const b of this.closest('.idea').querySelectorAll('[data-press]')) b.disabled = !this.value.trim()"></textarea>
+    oninput="ideaWordsChanged(this)"></textarea>
   <span class="lead-words"{% if not idea.sent %} data-editing hidden{% endif %}>{{ lead_line }} <button type="button" class="linkish" data-undo{% if idea.sent %} data-editing hidden{% endif %}
-    onclick="const box = this.closest('.idea').querySelector('textarea'); box.value = box.defaultValue; box.dispatchEvent(new Event('input'))">Put them back</button></span>
+    onclick="ideaPutBack(this)">Put them back</button></span>
   <div class="actions">
     {% for label, vals, cls in (("Plant and ask the lead", vals_ask, "go"), ("Plant and build", vals_build, "build"), ("Plant", vals_plant, "plain")) %}
     <button type="button" class="btn {{ cls }}" data-press
       hx-post="/requests" hx-target="#idea-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals }}'
-      hx-on::config-request="const box = this.closest('.idea').querySelector('textarea'); if (!box.hidden) { const p = event.detail.parameters; const v = JSON.parse(p.value); v.text = box.value; p.value = JSON.stringify(v) }"
-      hx-on::before-request="const plate = this.closest('.idea'); plate.classList.add('on-its-way'); plate.querySelector('.way').hidden = false; plate.querySelector('textarea').readOnly = true; plate.querySelector('.lead-words').remove(); plate.querySelector('.actions').remove()">{{ label }}</button>
+      hx-on::config-request="ideaSendWords(this, event)"
+      hx-on::before-request="ideaOnItsWay(this)">{{ label }}</button>
     {% endfor %}
     <button type="button" class="btn plain" data-edit{% if idea.sent %} data-sent="{{ idea.sent }} From {{ idea.id.split('/')[0] | upper }}'s review."{% endif %}
-      onclick="const plate = this.closest('.idea'); const box = plate.querySelector('textarea'); box.defaultValue = JSON.parse(JSON.parse(plate.querySelector('[data-press]').getAttribute('hx-vals')).value).text; box.value = this.dataset.sent || box.defaultValue; for (const el of plate.querySelectorAll('[data-editing]')) el.hidden = false;plate.querySelector('[data-view]').hidden = true; this.hidden = true; box.focus()">Edit first</button>
+      onclick="ideaEdit(this)">Edit first</button>
   </div>
   <span class="way" hidden>On its way · planted at the runner's next pick</span>
   <span class="done-note" id="idea-status-{{ slug }}"></span>

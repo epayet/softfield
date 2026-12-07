@@ -1,0 +1,52 @@
+// Idea plate handlers (F302: Edit first, Plant buttons' config-request; F327: Put them back;
+// F321: on its way at the press; F302 D3: empty box greys Plant buttons).
+// Each function is called from the template with a single attribute, e.g. onclick="ideaEdit(this)".
+
+function ideaWordsChanged(box) {
+  // F302 D3: an empty box greys out the Plant buttons.
+  for (const b of box.closest('.idea').querySelectorAll('[data-press]')) {
+    b.disabled = !box.value.trim();
+  }
+}
+
+function ideaPutBack(button) {
+  // F327: Put them back resets the box to its default (the lead's words).
+  var box = button.closest('.idea').querySelector('textarea');
+  box.value = box.defaultValue;
+  box.dispatchEvent(new Event('input'));
+}
+
+function ideaSendWords(button, event) {
+  // F302 D3: if the box is open, its value replaces the text in the plant's value JSON.
+  var box = button.closest('.idea').querySelector('textarea');
+  if (!box.hidden) {
+    var p = event.detail.parameters;
+    var v = JSON.parse(p.value);
+    v.text = box.value;
+    p.value = JSON.stringify(v);
+  }
+}
+
+function ideaOnItsWay(button) {
+  // F321: the plate turns "on its way" at the press, before the answer comes.
+  var plate = button.closest('.idea');
+  plate.classList.add('on-its-way');
+  plate.querySelector('.way').hidden = false;
+  plate.querySelector('textarea').readOnly = true;
+  plate.querySelector('.lead-words').remove();
+  plate.querySelector('.actions').remove();
+}
+
+function ideaEdit(button) {
+  // F302 D4: Edit first opens a box holding the text the plant sends.
+  var plate = button.closest('.idea');
+  var box = plate.querySelector('textarea');
+  box.defaultValue = JSON.parse(JSON.parse(plate.querySelector('[data-press]').getAttribute('hx-vals')).value).text;
+  box.value = button.dataset.sent || box.defaultValue;
+  for (const el of plate.querySelectorAll('[data-editing]')) {
+    el.hidden = false;
+  }
+  plate.querySelector('[data-view]').hidden = true;
+  button.hidden = true;
+  box.focus();
+}
