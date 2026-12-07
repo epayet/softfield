@@ -1,4 +1,4 @@
-# Milestone F352: On the Projects page, open the Logs box by itself when I…
+# Milestone F352: Pressing Run on the Projects page opens the app's Logs box by itself
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
