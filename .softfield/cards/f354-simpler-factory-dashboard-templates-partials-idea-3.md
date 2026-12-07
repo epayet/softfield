@@ -1,4 +1,4 @@
-# Milestone F354: Simpler: factory_dashboard/templates/_partials/idea.html…
+# Milestone F354: Idea plate: its inline scripts move to one static idea.js
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
