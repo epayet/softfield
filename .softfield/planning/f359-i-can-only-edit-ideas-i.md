@@ -24,3 +24,27 @@ The planning thread behind F359's plan, oldest first, as it was when the owner a
 > Proposals:
 > - F359: edit a waiting idea or message again (plan)
 > - F359 mock-up: edit a waiting idea as often as you like (mockup)
+
+## The lead, 2026-12-07 23:28
+
+> Approved by the owner on 2026-12-07: approved plan/f359: queued f359-01-edit-a-plant-again, f359-02-edit-a-message-again; F359 goes last on the board
+
+## The owner, 2026-12-08 19:09
+
+> the box keeps collapsing back when i click it, even with my cursor in it
+
+## The lead, 2026-12-08 19:12
+
+> I found why the box folds back and drafted one ticket to fix it. You approve it from this page. A few things to check are below.
+>
+> 1. **Why the box folds back**: Once an idea has an edit on its way, its row in Coming seeds has a status line inside it ('Asked: the runner will do it.'). That line checks with the runner every 5 seconds. The page has an older piece of code from F14, Coming planted ideas clickable, that redraws Coming seeds after any request sent from inside an idea's row. It was meant for Save and Cancel it, but it also fires on those 5-second checks. So every 5 seconds the row is redrawn folded, even with your cursor in it, and the words you had typed are lost. An idea with no edit on its way stays open, because it has no status line inside it. Messages on a thread don't have this problem: their status line sits outside the edit box.
+>    Action: Fix it with the ticket in point 2.
+> 2. **The fix: only Save or Cancel redraws the row**: The page will redraw Coming seeds only after you press Save or Cancel it, not after the 5-second checks. The status line keeps updating in place. A browser test will open an edited row, type in it, let 15 seconds pass, and check that the row is still open with the words still there.
+>    Action: Ticket f359-07-edited-row-stays-open, done by the lead. The last ticket that changed this row (f359-05) failed three times with the developer and was finished by the lead.
+> 3. **Move F359 up the board so it runs sooner**: F359, Edit a waiting idea or message as often as you like, sits near the end of the board, behind about 200 ready tickets. Its fix would run only after them. Until then, every time you edit an idea a second time you lose what you type after 5 seconds. Until it lands, write your edit somewhere else and paste it in, then press Save within 5 seconds.
+>    Action: After you approve, drag F359 to the top of the board and press send. The fix is one short lead ticket.
+> 4. **No new mock-up**: The fix makes the row behave the way the existing mock-up (edit-again.html) already shows it: open while you type. Nothing on screen looks different, so there's nothing new to draw.
+>    Action: Nothing.
+>
+> Proposals:
+> - F359: an edited idea's row stays open while you type (plan)

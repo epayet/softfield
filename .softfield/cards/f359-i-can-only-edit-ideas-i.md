@@ -24,6 +24,8 @@ A plant in Coming seeds, or a message waiting on a thread, can be edited as ofte
 - **D3. The box holds the latest words.** `Change` (`factory_dashboard/overview.py`) also carries the latest edit's text, so the plant's editor opens on what was last saved, not on the first words. The thread already shows an edited message's latest text (`thread.py`, `_edited`).
 - **D4. No limit, no merge of edits.** Each Save is one more `change` request; the runner finishes them all at its pick. No cap on edits is needed: each is a small row the owner sent by hand.
 
+- **D5. Only a Save or a Cancel redraws Coming** (owner, 2026-12-08: "the box keeps collapsing back when i click it, even with my cursor in it"). The edit's status line inside the row polls every 5 s, and the page's F14 listener redrew Coming after any request from inside a waiting plant, so the row folded and lost the words typed in it. The listener now acts on a POST only (f359-07).
+
 ## Before and after
 - `/planning`
 - `/planning/f359`
@@ -31,3 +33,4 @@ A plant in Coming seeds, or a message waiting on a thread, can be edited as ofte
 ## Tickets
 - `f359-01-edit-a-plant-again` (developer)
 - `f359-02-edit-a-message-again` (developer)
+- `f359-07-edited-row-stays-open` (lead: f359-05, on the same row and its browser tests, escalated from the developer after 6.8M tokens)
