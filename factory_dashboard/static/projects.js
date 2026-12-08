@@ -39,6 +39,8 @@
     plate.querySelector(".idea").textContent = field("idea").value;
     document.querySelector("#projects-order .rank").prepend(plate);
     for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = true;
+    // record pre-press keys so handle_start_done can find the new project
+    sent.dataset.keys = JSON.stringify([...document.querySelectorAll("#rows > li.proj")].map(r => r.dataset.key));
     // show the slip around #start-sent
     const slip = document.getElementById("start-slip").content.firstElementChild.cloneNode(true);
     const sent = document.getElementById("start-sent");
@@ -59,7 +61,9 @@
 // order waits unsent, which a redraw would lose.
 document.addEventListener("htmx:afterSwap", (event) => {
   const line = event.target;
-  if (!(line instanceof Element) || !line.matches(".pause-sent p.request.done")) return;
+  if (!(line instanceof Element) ||
+      !line.matches(".pause-sent p.request.done") &&
+      !line.matches("#start-sent p.request.done")) return;
   const id = line.parentElement.id;
   if (id.startsWith("pause-sent-")) {
     const plate = line.closest("li.proj");
@@ -83,47 +87,54 @@ document.addEventListener("htmx:afterSwap", (event) => {
 
 function handle_start_done(done_line) {
   const sent = document.getElementById("start-sent");
+  const form = document.getElementById("start-form");
   let slip = sent.querySelector(".slip");
   const result = done_line.textContent.trim();
-  // find the new project as the li.proj whose data-key wasn't in the list before the press
-  const rank = document.querySelector("#projects-order .rank");
-  const new_proj = rank?.querySelector("li.proj-asked");
-  if (new_proj) {
-    // the runner took it: redraw the order, update the slip
-    const name = new_proj.querySelector(".name")?.textContent || "";
-    if (!document.getElementById("order-bar").hidden) {
-      new_proj.remove();
-      return;
+  // distinguish success (runner took it) from refusal
+  const is_success = result.startsWith("Set up");
+  if (is_success) {
+    // find the new project: li.proj whose data-key wasn't in the list before the press
+    const pre_keys = new Set(JSON.parse(sent.dataset.keys || "[]"));
+    const rank = document.querySelector("#projects-order .rank");
+    const asked = [...rank?.querySelectorAll("li.proj-asked") || []].find(r => !pre_keys.has(r.dataset.key));
+    const new_proj = asked || [...rank?.querySelectorAll("li.proj") || []].find(r => !pre_keys.has(r.dataset.key));
+    if (new_proj) {
+      // the runner took it: redraw the order, settle the slip
+      const name = new_proj.querySelector(".name")?.textContent || "";
+      if (!document.getElementById("order-bar").hidden) {
+        new_proj.remove();
+        return;
+      }
+      htmx.ajax("GET", location.pathname + location.search, {
+        target: "#projects-order",
+        swap: "outerHTML",
+        select: "#projects-order",
+      });
+      if (!slip) {
+        slip = document.getElementById("start-slip").content.firstElementChild.cloneNode(true);
+        sent.appendChild(slip);
+      }
+      slip.classList.remove("way");
+      slip.classList.add("started");
+      slip.querySelector(".slip-tag").textContent = `Started · ${name}`;
+      const stations = slip.querySelector(".slip-stations");
+      stations.innerHTML = `<span class="st past">Asked</span><span class="st here">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span>`;
+      let words_el = slip.querySelector(".slip-words");
+      if (!words_el) {
+        words_el = document.createElement("span");
+        words_el.className = "words";
+        slip.insertBefore(words_el, slip.querySelector(".slip-links"));
+      }
+      words_el.textContent = result;
+      const links = slip.querySelector(".slip-links");
+      links.innerHTML = `<a href="/planning/m1?project=${encodeURIComponent(name)}">Answer on its first card →</a><a href="#projects-order">See its plate ↑</a>`;
+      // reset the form
+      form.reset();
+      for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = false;
+      // re-check the app checkbox
+      form.elements.namedItem("app").checked = true;
+      slip.hidden = true;
     }
-    htmx.ajax("GET", location.pathname + location.search, {
-      target: "#projects-order",
-      swap: "outerHTML",
-      select: "#projects-order",
-    });
-    if (!slip) {
-      slip = document.getElementById("start-slip").content.firstElementChild.cloneNode(true);
-      sent.appendChild(slip);
-    }
-    slip.classList.remove("way");
-    slip.classList.add("started");
-    slip.querySelector(".slip-tag").textContent = `Started · ${name}`;
-    const stations = slip.querySelector(".slip-stations");
-    stations.innerHTML = `<span class="st past">Asked</span><span class="st here">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span>`;
-    let words_el = slip.querySelector(".slip-words");
-    if (!words_el) {
-      words_el = document.createElement("span");
-      words_el.className = "words";
-      slip.insertBefore(words_el, slip.querySelector(".slip-links"));
-    }
-    words_el.textContent = result;
-    const links = slip.querySelector(".slip-links");
-    links.innerHTML = `<a href="/planning/m1?project=${encodeURIComponent(name)}">Answer on its first card →</a><a href="#projects-order">See its plate ↑</a>`;
-    // reset the form
-    form.reset();
-    for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = false;
-    // re-check the app checkbox
-    form.elements.namedItem("app").checked = true;
-    slip.hidden = true;
   } else {
     // no new project: not started
     if (!slip) {

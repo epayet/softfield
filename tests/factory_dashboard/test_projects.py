@@ -732,6 +732,135 @@ def test_the_start_form_htmx_listeners_guard_on_their_own_target(page, projects_
     assert page.get_by_label("The idea").is_enabled()
 
 
+def test_done_handling_identifies_the_new_project_and_settles_the_slip(
+    page, projects_client, db_path
+):
+    """f360-02: done handling records pre-press data-key values and finds the new li.proj
+    whose data-key wasn't in the list before the press, so a pre-existing dashed project
+    is not misclassified and the slip shows the correct result."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        value = json.dumps(
+            {"name": "bird-log", "idea": "Test project.", "built_with": "", "app": True}
+        )
+        metrics.add_request(conn, project, "new_project", None, value, NOW.isoformat())
+        conn.commit()
+    finally:
+        conn.close()
+    open_page(page, projects_client, "/projects")
+    # pick a name that is not in the taken list
+    taken_raw = page.locator("#goes-in").get_attribute("data-taken")
+    taken: list[str] = json.loads(taken_raw) if taken_raw else []
+    name = "bird-log"
+    while name in taken:
+        name = f"bird-log-{len(taken)}"
+    page.get_by_label("The idea").fill("A tiny app for the birds on the balcony.")
+    page.get_by_label("Name").fill(name)
+    page.get_by_role("button", name="Start it").click()
+    # wait for the plate from our request (the one with our name)
+    page.locator(f'#projects-order .proj-asked .name:has-text("{name}")').wait_for()
+    # simulate the done line being swapped in (the runner's response)
+    # the done line is a <p class="request done"> swapped into #start-sent
+    page.evaluate(f"""() => {{
+        const sent = document.getElementById('start-sent');
+        const p = document.createElement('p');
+        p.className = 'request done';
+        p.textContent = 'Set up in ~/code/{name}; …';
+        sent.appendChild(p);
+        console.log('parent id:', p.parentElement.id);
+        console.log('matches:', p.matches('.pause-sent p.request.done'));
+        console.log('matches2:', p.matches('#start-sent p.request.done'));
+        console.log('form keys:', document.querySelector('#start-form')?.dataset.keys);
+        const rank = document.querySelectorAll('#projects-order .rank li.proj');
+        console.log('rank li count:', rank.length);
+        p.dispatchEvent(new CustomEvent('htmx:afterSwap', {{
+            bubbles: true,
+            detail: {{
+                target: p,
+                resolvedPath: p,
+                path: p,
+                xhr: {{ responseText: '' }},
+                failed: false,
+                aborted: false,
+                requestConfig: [],
+                parameters: {{}}
+            }}
+        }}));
+        return document.getElementById('start-sent').innerHTML;
+    }}""")
+    page.wait_for_selector(".slip.started", state="attached", timeout=5000)
+    slip = page.locator(".slip.started")
+    assert "Started" in slip.inner_text()
+    assert name in slip.inner_text()
+    assert slip.locator(".slip-tag").inner_text() == f"Started · {name}"
+    # the form is reset
+    assert page.get_by_label("The idea").evaluate("el => el.value") == ""
+    assert page.get_by_label("Name").evaluate("el => el.value") == ""
+    assert page.get_by_label("Built with").evaluate("el => el.value") == ""
+    assert page.get_by_label("It's an app I open in a browser").is_checked()
+
+
+def test_done_handling_refusal_keeps_form_enabled_with_words(page, projects_client, db_path):
+    """f360-02: when the runner refuses the request, done handling shows "Not started"
+    and keeps the form enabled with the words kept."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        value = json.dumps(
+            {"name": "bird-log", "idea": "Test project.", "built_with": "", "app": True}
+        )
+        metrics.add_request(conn, project, "new_project", None, value, NOW.isoformat())
+        conn.commit()
+    finally:
+        conn.close()
+    open_page(page, projects_client, "/projects")
+    # pick a name that is not in the taken list
+    taken_raw = page.locator("#goes-in").get_attribute("data-taken")
+    taken: list[str] = json.loads(taken_raw) if taken_raw else []
+    name = "bird-log"
+    while name in taken:
+        name = f"bird-log-{len(taken)}"
+    page.get_by_label("The idea").fill("A tiny app for the birds on the balcony.")
+    page.get_by_label("Name").fill(name)
+    page.get_by_role("button", name="Start it").click()
+    page.locator(f'#projects-order .proj-asked .name:has-text("{name}")').wait_for()
+    page.evaluate("""() => {
+        const sent = document.getElementById('start-sent');
+        const p = document.createElement('p');
+        p.className = 'request done';
+        p.textContent = 'GitError: no git';
+        sent.appendChild(p);
+        p.dispatchEvent(new CustomEvent('htmx:afterSwap', {
+            bubbles: true,
+            detail: {
+                target: p,
+                resolvedPath: p,
+                path: p,
+                xhr: { responseText: '' },
+                failed: false,
+                aborted: false,
+                requestConfig: [],
+                parameters: {}
+            }
+        }));
+    }""")
+    page.wait_for_selector(".slip.fail", state="attached", timeout=5000)
+    slip = page.locator(".slip.fail")
+    assert "NOT STARTED" in slip.inner_text()
+    assert "GitError: no git" in slip.inner_text()
+    assert not slip.evaluate("el => el.hidden")
+    # the form is enabled, words kept
+    assert not page.get_by_label("The idea").is_disabled()
+    assert (
+        page.get_by_label("The idea").evaluate("el => el.value")
+        == "A tiny app for the birds on the balcony."
+    )
+    assert page.get_by_label("Name").evaluate("el => el.value") == name
+
+
 def test_the_projects_template_has_no_inline_script():
     """F347: the page's own script lives in projects.js, loaded after order.js."""
     template = (
