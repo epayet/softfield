@@ -1,5 +1,7 @@
 # F340: Pause and resume tests share one route helper
 
+- **Status:** done, signed off by the owner on 2026-12-08.
+
 **Status:** review done, round 1: no blocking or should-fix findings; ready for sign-off.
 
 ### 1. What changed
