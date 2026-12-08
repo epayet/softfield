@@ -467,7 +467,8 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
 
             # Extract card key from subject
             subject = str(r["subject"] or "")
-            card_key = short_key(subject) if subject else ""
+            # For send_back/reject the subject is "<thread>/<proposal id>"; extract the thread part
+            card_key = short_key(subject.partition("/")[0]) if subject else ""
             card_title = ""
             if card_key:
                 card_row = conn.execute(
@@ -483,7 +484,7 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
                     key=card_key.upper() if card_key else "",
                     title=card_title,
                     ticket=subject,
-                    proposal=subject,
+                    proposal=subject.partition("/")[2] if "/" in subject else subject,
                     name=r["project"],
                     subject=subject,
                     value=str(r["value"] or ""),
@@ -502,9 +503,41 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
                     if isinstance(data, dict):
                         if data.get("ask") is False:
                             becomes = "a new card, kept as an idea"
+                            joins = False
                         elif data.get("build") is True:
                             becomes = "a new card the lead plans; approved on its own"
                 except (json.JSONDecodeError, TypeError):
+                    pass
+
+            # Override `what` for archive with value "off" (unarchive → "Bring back")
+            if kind == "archive":
+                try:
+                    val = r["value"] or ""
+                    if isinstance(val, str) and val.strip() == "off":
+                        what = f"Bring back {card_key}"
+                except (TypeError, ValueError):
+                    pass
+
+            # Override `name` for new_project: use the new project name from
+            # value, not the existing project
+            if kind == "new_project":
+                try:
+                    data = json.loads(r["value"] or "") if isinstance(r["value"], str) else None
+                    if isinstance(data, dict):
+                        new_name = data.get("name", "")
+                        if isinstance(new_name, str) and new_name:
+                            way_what = cast(str, way["what"])
+                            what = way_what.format(
+                                key=card_key.upper() if card_key else "",
+                                title=card_title,
+                                ticket=subject,
+                                proposal=subject,
+                                name=new_name,
+                                subject=subject,
+                                value=str(r["value"] or ""),
+                                card=card_key.upper() if card_key else "",
+                            )
+                except (json.JSONDecodeError, TypeError, KeyError, ValueError):
                     pass
 
         found.append(

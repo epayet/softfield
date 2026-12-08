@@ -917,3 +917,99 @@ def test_done_and_dismissed_requests_never_show(
     assert "plant" in kinds
     # But done and dismissed don't
     assert len(result) == 1
+
+
+# --- f358-03: pending implements all D2 request words, flags, and subject formats ---
+
+
+def test_a_pending_plant_with_ask_false_sets_joins_false(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """A plant with ask: false sets joins=False and the right becomes text."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn,
+            project,
+            "plant",
+            None,
+            '{"title": "test", "thoughts": "x", "ask": false}',
+            AT.isoformat(),
+        )
+    finally:
+        conn.close()
+    result = pending(metrics.open_db(db_path))
+    assert len(result) == 1
+    row = result[0]
+    assert row.kind == "plant"
+    assert row.joins is False
+    assert row.becomes == "a new card, kept as an idea"
+
+
+def test_send_back_with_thread_slash_proposal_subject_does_not_crash(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """send_back and reject subjects are <thread>/<proposal>; short_key must not crash on them."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn, project, "send_back", "f7/adr-23", '{"text": "Not yet."}', AT.isoformat()
+        )
+        metrics.add_request(conn, project, "reject", "f9/plan-f9", None, AT.isoformat())
+    finally:
+        conn.close()
+    result = pending(metrics.open_db(db_path))
+    kinds = [r.kind for r in result]
+    assert "send_back" in kinds
+    assert "reject" in kinds
+    send_back = next(r for r in result if r.kind == "send_back")
+    assert send_back.what == "Sent back on F7: adr-23"
+    reject = next(r for r in result if r.kind == "reject")
+    assert reject.what == "Won't do · plan-f9 on F9"
+
+
+def test_new_project_labels_the_new_project_name_not_the_existing_one(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """new_project uses the new project name from value, not the existing project."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn,
+            project,
+            "new_project",
+            None,
+            '{"name": "Alpha", "idea": "New project."}',
+            AT.isoformat(),
+        )
+    finally:
+        conn.close()
+    result = pending(metrics.open_db(db_path))
+    assert len(result) == 1
+    row = result[0]
+    assert row.kind == "new_project"
+    assert row.what == "New project · Alpha"
+
+
+def test_archive_with_value_off_says_bring_back(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """archive with value='off' says 'Bring back' instead of 'Archive'."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(conn, project, "archive", "f21", "off", AT.isoformat())
+    finally:
+        conn.close()
+    result = pending(metrics.open_db(db_path))
+    assert len(result) == 1
+    row = result[0]
+    assert row.kind == "archive"
+    assert row.what == "Bring back f21"
