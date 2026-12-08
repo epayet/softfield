@@ -27,3 +27,12 @@ f368-show-planted-to-build-on-the-P3514-1: built_cards neither normalizes keys n
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 653
+gate_failures: []
+tokens: 384149
+```
