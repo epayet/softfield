@@ -6,6 +6,9 @@
 ## Notes
 The review notes on the planning sign off are a sub part of the whole review but it's a big part and when I look at the whole review I have to scroll down a lot. Keep the important info on planning conversation and then I can dig through the whole review
 
+### From F370: Decisions made along the way don't belong to the planning… (merged by the lead on 2026-12-08)
+Decisions made along the way don't belong to the planning sign off card, they belong in the whole review
+
 ## What we know (2026-11-17)
 - The thread draws the review between "Your note" and the conversation, every part open: What changed, How to test, Decisions waiting for you (`_SHEET` in `factory_dashboard/thread.py`, the `{% if review %}` section of `factory_dashboard/templates/thread.html`). F251's is about 1,900 characters, the lead's latest message comes under it.
 - "Decisions waiting for you" says "None." on every one of the last 12 reviews.
