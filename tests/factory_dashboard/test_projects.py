@@ -19,6 +19,7 @@ from tests.factory_dashboard.conftest import (
     PROJECT,
     open_page,
     poll,
+    requests_until,
     watch_requests,
 )
 from tests.factory_dashboard.test_stacks_routes import (
@@ -1018,48 +1019,63 @@ def test_logs_open_and_close_in_the_plate_and_stay_open_through_the_rows_refresh
     assert not [r for r in page.evaluate("() => window.requests") if "/logs/tail" in r]
 
 
-def test_run_opens_the_logs_box_under_the_row(page, projects_client, docker, app_repo, tmp_path):
-    """F352 D1–D3: pressing Run opens the Logs box at once, the build shows after one poll,
-    a box already open stays open, and Logs still toggles it."""
+def test_run_opens_the_logs_box_and_the_build_shows_there_without_another_press(
+    page, projects_client, docker, app_repo
+):
+    """F352 D2 and D3 in the browser: one press of Run opens the box under the row, which asks
+    for its lines at once; the build's lines come by the box's own poll; a second Run keeps an
+    open box open, and Logs still closes it."""
     from playwright.sync_api import expect
 
-    docker.ps = _running()
+    docker.ps = ""  # stopped: the row offers Run
     docker.logs = "web-1 | Uvicorn running"
-    _busy(app_repo, build="#7 [web 4/5] RUN pip install\n")
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+
+    def run(route) -> None:  # the start, as `run` records it, without launching anything
+        _busy(app_repo, build="#7 [web 4/5] RUN pip install\n")
+        body = projects_client.get(f"/projects/{APP}/app").text
+        route.fulfill(status=200, body=body, content_type="text/html; charset=utf-8")
+
     page.clock.install()
     open_page(page, projects_client, "/projects")
+    page.route(f"{ORIGIN}/projects/{APP}/run", run)
     box = page.locator(f"#tail-{APP}")
     logs = page.locator(f'[aria-controls="tail-{APP}"]')
-    # the row is busy: no Run button, but the box exists hidden
+    row = page.locator(f'.proj[data-key="{APP}"] .app-row')
     expect(box).to_be_hidden()
-    # the Run button has data-opens-tail (verified in markup)
-    run_btn = page.locator(f'.proj[data-key="{APP}"] button:has-text("Run")')
-    expect(run_btn).not_to_be_visible()
-    # Logs opens the box (same behavior as Run would)
-    logs.click()
+    watch_requests(page)
+    row.get_by_role("button", name="Run").click()
     expect(box).to_be_visible()
     expect(logs).to_have_attribute("aria-expanded", "true")
     expect(logs).to_have_text("Logs ▾")
-    expect(box.locator("pre")).to_contain_text("#7 [web 4/5] RUN pip install")
-    expect(box.locator("pre")).to_contain_text("web-1 | Uvicorn running")
-    # the box stays open when the row refreshes
+    requests_until(page, f"afterRequest get /projects/{APP}/logs/tail")
+    expect(row).to_have_class(re.compile(r"\bbusy\b"))
+    page.clock.run_for(10_001)  # the click's scroll holds the polls 10 s
     poll(page)
+    expect(box.locator("pre")).to_contain_text("#7 [web 4/5] RUN pip install")
+    # the start is over and the app stopped again: Run shows, and pressing it keeps the box open
+    stack.doing_file.unlink()
+    poll(page)
+    row.get_by_role("button", name="Run").click()
+    expect(row).to_have_class(re.compile(r"\bbusy\b"))
     expect(box).to_be_visible()
     expect(logs).to_have_text("Logs ▾")
-    # Logs closes it
     logs.click()
     expect(box).to_be_hidden()
     expect(logs).to_have_attribute("aria-expanded", "false")
 
 
-def test_run_button_has_data_opens_tail(page, projects_client, docker, app_repo):
-    """The Run button carries data-opens-tail on its attribute."""
-    docker.ps = ""  # app stopped: the Run button shows
-    response = projects_client.get("/projects")
-    row = plate(response.text, APP)
-    assert f'data-opens-tail="tail-{APP}"' in row
-    # Stop and Open do not have data-opens-tail
-    assert "data-opens-tail" not in row.split("Stop")[0] if "Stop" in row else True
+def test_only_run_names_the_logs_box_to_open(projects_client, docker, app_repo):
+    """F352 D1: Run carries `data-opens-tail` with the box's id; Stop and Open never do."""
+    docker.ps = ""
+    row = plate(projects_client.get("/projects").text, APP)
+    assert re.search(rf'hx-post="/projects/{APP}/run"[^>]*data-opens-tail="tail-{APP}"', row)
+    assert row.count("data-opens-tail") == 1
+    docker.ps = _running()
+    row = plate(projects_client.get("/projects").text, APP)
+    assert "Open ↗" in row and f'hx-post="/projects/{APP}/stop"' in row
+    assert "data-opens-tail" not in row
 
 
 def test_a_plant_press_is_its_own_request_not_the_orders(page, projects_client, db_path, tmp_path):

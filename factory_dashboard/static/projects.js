@@ -221,9 +221,11 @@ document.addEventListener("htmx:afterSwap", (event) => {
 // An app's Logs (F284 D7): a press opens or closes the box under its row, which asks for its
 // lines at once and then every 5 s while open (its hx-trigger reads `hidden`). The row is swapped
 // on its own, so its button is set again from the box after every swap. The lines stay at the
-// bottom unless the owner scrolled up, as on the logs page.
+// bottom unless the owner scrolled up, as on the logs page. Run opens the same box (F352 D2),
+// never closes it; the build's lines come by the box's own poll (D3).
 (() => {
-  const boxOf = (button) => document.getElementById(button.getAttribute("aria-controls"));
+  const boxOf = (button) =>
+    document.getElementById(button.dataset.opensTail || button.getAttribute("aria-controls"));
   const sync = () => {
     for (const button of document.querySelectorAll("[data-tail]")) {
       const open = !boxOf(button)?.hidden;
@@ -231,25 +233,13 @@ document.addEventListener("htmx:afterSwap", (event) => {
       button.textContent = open ? "Logs ▾" : "Logs ▸";
     }
   };
-  const openTail = (button) => {
-    const box = boxOf(button);
-    if (!box) return;
-    box.hidden = false;
-    sync();
-    htmx.trigger(box.querySelector("pre"), "tail-open");
-  };
   document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-tail]");
+    const button = event.target.closest("[data-tail], [data-opens-tail]");
     const box = button && boxOf(button);
-    if (!box) return;
+    if (!box || (!box.hidden && button.dataset.opensTail)) return;
     box.hidden = !box.hidden;
     sync();
     if (!box.hidden) htmx.trigger(box.querySelector("pre"), "tail-open");
-  });
-  document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-opens-tail]");
-    if (!button) return;
-    openTail(button);
   });
   const lines = (event) => event.detail.target.closest?.(".tail pre");
   document.addEventListener("htmx:beforeSwap", (event) => {
@@ -259,15 +249,6 @@ document.addEventListener("htmx:afterSwap", (event) => {
   document.addEventListener("htmx:afterSwap", (event) => {
     const pre = lines(event);
     if (pre && pre.dataset.atBottom !== "false") pre.scrollTop = pre.scrollHeight;
-  });
-  document.addEventListener("htmx:afterSwap", (event) => {
-    const row = event.target.closest?.(".app-row");
-    if (!row || !row.classList.contains("busy")) return;
-    const btn = row.querySelector("[data-opens-tail]");
-    if (!btn) return;
-    const box = boxOf(btn);
-    if (!box || box.hidden) return;
-    htmx.trigger(box.querySelector("pre"), "tail-open");
   });
   document.addEventListener("htmx:afterSettle", sync);
 })();
