@@ -23,3 +23,12 @@ Make the thread's edit-again tests exact again, and cover two edits open at once
 - the second-edit test has two open changes on one message and checks that the later one's text and comments show, its box holds that text, and its status polls the later change
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 5764
+gate_failures: ['task-tests', 'stopped']
+tokens: 4064376
+```
