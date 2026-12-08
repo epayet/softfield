@@ -697,43 +697,35 @@ def test_the_start_form_htmx_listeners_guard_on_their_own_target(page, projects_
     own request, so polling from the request partial inside #start-sent doesn't bubble up
     and append duplicate plates (the order form's listeners already have this guard).
 
-    This test checks the guard's behavior, not just its source text: it triggers a nested
-    request event from within #start-sent and verifies no plate is added and the form stays
-    enabled. It also checks that projects.html has no inline script and that the two external
-    scripts load in the required order."""
+    A poll's request events are fired on an element inside #start-sent and bubble through
+    the form: they must leave its parameters, the plates and the fields alone."""
     open_page(page, projects_client, "/projects")
-    # Dispatch a nested htmx:configRequest from inside #start-sent
-    page.evaluate("""() => {
-        const nested = document.createElement('div');
-        nested.setAttribute('hx-trigger', 'click');
-        nested.setAttribute('hx-get', '/projects');
-        nested.dispatchEvent(new CustomEvent('htmx:configRequest', {
-            bubbles: true,
-            cancelable: true,
-            detail: { target: nested, parameters: {} }
-        }));
+    parameters = page.evaluate("""() => {
+        const poll = document.createElement('div');
+        document.getElementById('start-sent').append(poll);
+        const fire = (name) => {
+            const detail = {parameters: {}};
+            poll.dispatchEvent(new CustomEvent(name, {bubbles: true, detail}));
+            return detail.parameters;
+        };
+        fire('htmx:beforeRequest');
+        return fire('htmx:configRequest');
     }""")
-    # The guard on htmx:configRequest prevents the listener from running
-    # when event.target is not the form, so no plate is added and inputs stay enabled
-    plate_count = page.evaluate(
-        'document.querySelectorAll("#projects-order .rank > li.proj-asked").length'
-    )
-    assert plate_count == 0, "guard should prevent duplicate plate from nested request"
-    form_disabled = page.evaluate(
-        'document.getElementById("start-form")'
-        '.querySelectorAll("textarea, input:not([type=hidden]), button").length > 0 && '
-        'document.getElementById("start-form").querySelector("textarea")?.disabled'
-    )
-    assert not form_disabled, "form inputs should stay enabled when guard blocks"
-    # No inline script in projects.html
-    projects_html = (
+    assert parameters == {}
+    assert page.locator("#projects-order .proj-asked").count() == 0
+    assert page.get_by_label("The idea").is_enabled()
+
+
+def test_the_projects_template_has_no_inline_script():
+    """F347: the page's own script lives in projects.js, loaded after order.js."""
+    template = (
         Path(__file__).resolve().parents[2] / "factory_dashboard" / "templates" / "projects.html"
     ).read_text()
-    assert "<script>" not in projects_html, "projects.html must not contain inline scripts"
-    # The two external scripts in the required order
-    script_tags = re.findall(r'<script src="[^"]*static\(([^)]+)\)[^"]*">', projects_html)
-    scripts = [s.strip("'") for s in script_tags]
-    assert scripts == ["order.js", "projects.js"], "scripts must be in the required order"
+    assert "<script>" not in template
+    assert re.findall(r"<script src=\"\{\{ static\('([\w.]+)'\) \}\}\"", template) == [
+        "order.js",
+        "projects.js",
+    ]
 
 
 # --- each plate's app (F239 D6, f239-05) -----------------------------------------------------

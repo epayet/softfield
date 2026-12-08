@@ -41,38 +41,32 @@
     for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = true;
   });
 })();
-// A pause or resume the runner has taken (f124-04): once its request's poll swaps in the done
-// line, redraw that one plate from the page (its class too, for the hazard edge), never the
-// whole page, which would lose a new order dragged but not sent. htmx fires afterSwap on the
-// new done line itself, inside its plate's `.pause-sent`.
-// Archive or unarchive the runner has taken: once its request's poll swaps in the done
-// line, redraw the whole projects section (the list and the bay), unless a project is moved
-// and not sent, because a reload would lose it. htmx fires afterSwap on
-// the new done line itself, inside its plate's or crate's `.pause-sent`.
-// Merged listener: picks plate or section from the done line's parent id.
-(() => {
-  document.addEventListener("htmx:afterSwap", (event) => {
-    const line = event.target;
-    if (!(line instanceof Element) || !line.matches(".pause-sent p.request.done")) return;
-    const id = line.parentElement.id;
-    if (id.startsWith("pause-sent-")) {
-      const plate = line.closest("li.proj");
-      if (!plate) return;
-      htmx.ajax("GET", location.pathname + location.search, {
-        target: plate,
-        swap: "outerHTML",
-        select: `li.proj[data-key="${CSS.escape(plate.dataset.key)}"]`,
-      });
-    } else if (id.startsWith("archive-sent-") || id.startsWith("unarchive-sent-")) {
-      if (!document.getElementById("order-bar").hidden) return;
-      htmx.ajax("GET", location.pathname + location.search, {
-        target: "#projects-order",
-        swap: "outerHTML",
-        select: "#projects-order",
-      });
-    }
-  });
-})();
+// A request the runner has taken: htmx fires afterSwap on the done line its poll swaps in,
+// inside the plate's or crate's `.pause-sent`, whose id says what to redraw (F347 D1).
+// A pause or resume (f124-04) redraws that one plate (its class too, for the hazard edge);
+// an archive or unarchive redraws the whole section (the list and the bay), unless a new
+// order waits unsent, which a redraw would lose.
+document.addEventListener("htmx:afterSwap", (event) => {
+  const line = event.target;
+  if (!(line instanceof Element) || !line.matches(".pause-sent p.request.done")) return;
+  const id = line.parentElement.id;
+  if (id.startsWith("pause-sent-")) {
+    const plate = line.closest("li.proj");
+    if (!plate) return;
+    htmx.ajax("GET", location.pathname + location.search, {
+      target: plate,
+      swap: "outerHTML",
+      select: `li.proj[data-key="${CSS.escape(plate.dataset.key)}"]`,
+    });
+  } else if (id.startsWith("archive-sent-") || id.startsWith("unarchive-sent-")) {
+    if (!document.getElementById("order-bar").hidden) return;
+    htmx.ajax("GET", location.pathname + location.search, {
+      target: "#projects-order",
+      swap: "outerHTML",
+      select: "#projects-order",
+    });
+  }
+});
 // The Projects page's order (F123 D1–D6): each project gets a grip to drag it by and a ⋯ for
 // Top, Up, Down and Bottom (order.js moves them). A project out of place reads "moved · was #N ·
 // not sent yet" and the bar holds the moves until "Send new order" posts every project's name
