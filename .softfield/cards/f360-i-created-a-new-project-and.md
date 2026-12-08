@@ -1,4 +1,4 @@
-# Milestone F360: I created a new project and after clicking start it I had…
+# Milestone F360: Start it answers where it was pressed, and the page redraws itself
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
