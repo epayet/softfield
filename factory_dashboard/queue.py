@@ -150,6 +150,11 @@ class Queue:
         """Total non-waiting rows in the plan."""
         return len([r for r in self._all if r.group != "waits"])
 
+    @property
+    def working(self) -> list[Row]:
+        """The rows whose ``at_work`` is set, in plan order."""
+        return [r for r in self._all if r.at_work is not None]
+
 
 def _waited_for(waits: str | None) -> tuple[str, bool]:
     """The first ticket a waiting row waits for, or its reason when it waits for no ticket."""
