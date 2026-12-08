@@ -8,7 +8,7 @@
   <div class="main">
 
     <header id="card" class="card-head">
-      {% if card_meta %}<span class="stamp">{{ card_meta }}</span>{% endif %}
+      {% if card_meta %}<span class="stamp">{{ card_meta }}{% if built %} <span class="card-built">planted to build</span>{% endif %}</span>{% elif built %}<span class="stamp"><span class="card-built">planted to build</span></span>{% endif %}
       <h2>{{ card_title }}</h2>
       {% for link in merged_into %}
       <a href="{{ link.link }}{{ q }}" class="merged-into">{% if card_on_main %}An earlier {{ thread | upper }} was merged into {% else %}Merged into {% endif %}{{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>

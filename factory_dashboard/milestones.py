@@ -28,7 +28,7 @@ from markupsafe import Markup
 
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, templates
-from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, milestone_card
+from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, built_cards, milestone_card
 from factory_dashboard.line import _natural
 from runner import metrics
 from runner.config import ConfigError, project_shots
@@ -101,6 +101,7 @@ class MilestoneRow:
     review_rounds: int
     claude_dollars: float
     net_savings: float
+    built: bool = False
 
 
 def _short(key: str) -> str:
@@ -115,11 +116,14 @@ def milestone_rows(
     conn: sqlite3.Connection,
     project: str,
     trends: list[queries.Trend] | None = None,
+    built: set[str] | None = None,
 ) -> list[MilestoneRow]:
     """Every milestone's summary, grouped and sorted: in progress first (by latest job),
     then not started (in the queue's order, F222 D5), then done (by end date)."""
     if trends is None:
         trends = queries.trends(conn, project)
+    if built is None:
+        built = built_cards(conn, project)
     # Lookup table for milestone status and dates.
     milestone_meta = conn.execute(
         "SELECT m.key, m.status, m.started, m.ended, m.id, m.state FROM milestones m"
@@ -182,6 +186,7 @@ def milestone_rows(
                 review_rounds=r.review_rounds,
                 claude_dollars=r.claude.dollars,
                 net_savings=s.net,
+                built=_short(r.key) in built,
             )
         )
 
@@ -226,6 +231,7 @@ def milestone_rows(
                     review_rounds=0,
                     claude_dollars=0.0,
                     net_savings=0.0,
+                    built=_short(m["key"]) in built,
                 )
             )
 
@@ -318,7 +324,8 @@ def _savings_chart(
 @router.get("/milestones", response_class=HTMLResponse)
 def milestones_list(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     trends = queries.trends(conn, project)
-    rows = milestone_rows(conn, project, trends)
+    built = built_cards(conn, project)
+    rows = milestone_rows(conn, project, trends, built)
     return render(
         request,
         conn,

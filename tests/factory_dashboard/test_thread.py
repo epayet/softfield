@@ -2577,3 +2577,36 @@ def test_a_refused_build_approval_shows_the_hold_plate_with_why(db_path, plannin
     _write(db_path, write)
     card = " ".join(_text(_card_section(_thread(serve(), "f6"))).split())
     assert f"held for you approving it on its own didn't go through: {refused}" in card
+
+
+def test_a_built_thread_shows_the_card_built_tag_in_the_stamp(planning, db_path, serve):
+    """F368 D4: a thread whose card is in built_cards has the card-built tag inside its
+    stamp line; other threads have none."""
+    from runner.planner import RUNNER
+    from runner.requests import BUILT
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(conn, thread["id"], RUNNER, NOW.isoformat(), BUILT)
+
+    _write(db_path, write)
+    client = serve()
+    page = client.get("/planning/f6").text
+    stamp_match = re.search(r'<span class="stamp">(.*?)</span>', page, re.S)
+    assert stamp_match, "no stamp found"
+    stamp_text = stamp_match.group(1)
+    assert 'class="card-built"' in stamp_text, "built thread should have card-built class in stamp"
+    assert "planted to build" in stamp_text, (
+        "built thread should have planted to build text in stamp"
+    )
+
+
+def test_a_non_built_thread_has_no_card_built_tag_in_stamp(planning, serve):
+    """F368 D4: a non-built thread has no card-built tag in its stamp."""
+    client = serve()
+    page = client.get("/planning/f6").text
+    card_header = re.search(r'<header id="card"[^>]*>(.*?)</header>', page, re.S)
+    assert card_header, "no card header"
+    assert 'class="card-built"' not in card_header.group(1), (
+        "non-built thread should not have card-built class"
+    )

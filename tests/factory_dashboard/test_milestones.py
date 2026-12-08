@@ -3384,3 +3384,50 @@ def test_idea_vals_build_sets_ask_to_true(db_path):
     vals = json.loads(idea_vals(idea, True, build=True))
     value = json.loads(vals["value"])
     assert value["ask"] is True
+
+
+def test_a_built_milestone_row_shows_the_planted_to_build_tag(milestones_client, db_path):
+    """F368 D3: a milestone whose card is in built_cards has the card-built tag before its
+    title in the Milestones list; other rows have none."""
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        _say_planted_to_build(conn, project, "f1")
+    finally:
+        conn.close()
+
+    page = milestones_client.get("/milestones").text
+    rows = re.findall(r"<tr>(.*?)</tr>", page, re.S)
+    f1_row = None
+    f2_row = None
+    for row in rows:
+        tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)
+        if tds and "F1" in tds[0]:
+            f1_row = row
+        if tds and "F2" in tds[0]:
+            f2_row = row
+
+    assert f1_row, "f1 row not found"
+    assert f2_row, "f2 row not found"
+
+    # f1 is built: its title cell starts with the card-built tag
+    assert 'class="card-built"' in f1_row, "built milestone should have card-built class"
+    assert "planted to build" in f1_row, "built milestone should have planted to build text"
+
+    # f2 is not built: no card-built tag
+    assert 'class="card-built"' not in f2_row, (
+        "non-built milestone should not have card-built class"
+    )
+
+
+def test_a_non_built_milestone_row_has_no_planted_to_build_tag(milestones_client):
+    """F368 D3: a non-built milestone row has no card-built tag in the Milestones list."""
+    page = milestones_client.get("/milestones").text
+    rows = re.findall(r"<tr>(.*?)</tr>", page, re.S)
+    for row in rows:
+        tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)
+        if tds and "F1" in tds[0]:
+            assert 'class="card-built"' not in row, (
+                "non-built milestone should not have card-built class"
+            )

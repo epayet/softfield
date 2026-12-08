@@ -17,6 +17,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.board import built_cards
 from factory_dashboard.coming import (
     _MAX_REQUEST_ID,
     GENERAL,
@@ -568,6 +569,7 @@ def thread_page(
             "thread": thread,
             "card_title": title,
             "card_meta": meta,
+            "built": thread in built_cards(conn, project) if project_id is not None else False,
             "note": _note(repo, thread),
             "seed": seed,
             "has_thread": bool(messages),

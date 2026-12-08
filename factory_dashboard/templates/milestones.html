@@ -12,7 +12,7 @@
       {% for m in milestones %}
       <tr>
         <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.key | upper }}</a></td>
-        <td>{{ m.title or "" }}</td>
+        <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
         <td>{{ m.status or "–" }}</td>
         <td class="num">{{ m.merged }}</td>
         <td class="num">{{ "%.1f"|format(m.pass_rate * 100) + "%" if m.pass_rate is not none else "–" }}</td>
