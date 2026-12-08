@@ -1,5 +1,7 @@
 # F350: Cards planted to build carry the hazard stripe on the board
 
+- **Status:** done, signed off by the owner on 2026-12-08.
+
 > **Status:** review round 1 done, no findings to fix; ready for sign-off.
 
 ### 1. What changed
