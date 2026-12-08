@@ -332,12 +332,30 @@ def test_approve_first_is_a_closed_fold_between_approve_plan_and_reject(
     assert " disabled" not in _button(fold, "approve-first-button")
 
 
-def test_approve_first_is_disabled_while_the_cards_adr_waits(planning, db_path, serve):
+def test_approve_first_is_disabled_while_the_cards_adr_waits(page, planning, db_path, serve):
     """As Approve plan is: ADR 20 isn't on main, so both wait."""
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
-    html = _review_page(serve(), "/planning/f6/proposals/plan")
-    assert " disabled" in _button(html, "approve-plan")
-    assert " disabled" in _button(html, "approve-first-button")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#approve-first > summary")
+    plan_btn = page.locator("#approve-plan")
+    first_btn = page.locator("#approve-first-button")
+    assert plan_btn.evaluate("e => getComputedStyle(e).color") == first_btn.evaluate(
+        "e => getComputedStyle(e).color"
+    )
+    assert plan_btn.evaluate("e => getComputedStyle(e).backgroundColor") == first_btn.evaluate(
+        "e => getComputedStyle(e).backgroundColor"
+    )
+    assert plan_btn.evaluate("e => getComputedStyle(e).borderTopStyle") == first_btn.evaluate(
+        "e => getComputedStyle(e).borderTopStyle"
+    )
+    assert first_btn.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"
+    first_i = first_btn.locator("i")
+    assert not first_i.is_visible()
+    css = (STATIC / "dashboard.css").read_text()
+    assert ".idea .btn.solid" not in css
+    assert ".idea .btn.line" not in css
+    assert ".btn.first:disabled {" not in css
 
 
 @pytest.mark.parametrize(

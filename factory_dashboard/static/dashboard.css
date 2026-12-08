@@ -933,7 +933,6 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page #approve-first .words-phone { display: none; }
 .btn.first { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); gap: 10px; padding-left: 0; }
 .btn.first i { width: 18px; align-self: stretch; background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
-.btn.first:disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
 .btn.first:disabled i { display: none; }
 .proposal-page .way-title { margin: 0; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--hazard); }
 .proposal-page #review-count { font: 12.5px var(--mono); }
@@ -1950,8 +1949,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .idea .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; padding: 0 14px;
   min-height: 44px; cursor: pointer; }
-.idea .btn.solid { color: var(--hazard-ink); background: var(--hazard); }
-.idea .btn.line { color: var(--hazard); background: transparent; border: 1px solid var(--hazard); }
+
 .idea .planted { display: inline-flex; align-items: center; min-height: 44px; font: 600 12px var(--display);
   letter-spacing: .08em; text-transform: uppercase; }
 .idea .planted .k { font-family: var(--mono); color: var(--fg); margin-right: 6px; }
