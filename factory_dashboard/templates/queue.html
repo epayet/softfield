@@ -55,21 +55,21 @@
 {% if pending %}
 <section class="way-bay">
 <div class="bay-head">On its way <span class="count">{{ pending | length }}</span> <small>at the runner's next pick, after the job it is on</small></div>
-{% set joins = pending | selectattr("joins", "equalto", true) | list %}
-{% set changes = pending | selectattr("joins", "equalto", false) | list %}
-{% if joins %}
-<div class="way-sub">Joins the line</div>
-<ol class="rows">{% for p in joins[:4] %}{{ way_row(p) }}{% endfor %}{% if joins | length > 4 %}<li class="group"><details id="q-more-way"><summary><span>{{ joins | length - 4 }} more on its way</span><span class="c">{{ joins | length - 4 }}</span></summary>
-<ol class="rows">{% for p in joins[4:] %}{{ way_row(p) }}{% endfor %}{% if changes %}<div class="way-sub">Changes, nothing runs</div><ol class="rows">{% for p in changes %}{{ way_row(p) }}{% endfor %}</ol>{% endif %}</ol></details></li>{% endif %}</ol>
-{% elif changes %}
-<div class="way-sub">Changes, nothing runs</div>
-<ol class="rows">{% for p in changes[:4] %}{{ way_row(p) }}{% endfor %}{% if changes | length > 4 %}<li class="group"><details id="q-more-way"><summary><span>{{ changes | length - 4 }} more on its way</span><span class="c">{{ changes | length - 4 }}</span></summary>
-<ol class="rows">{% for p in changes[4:] %}{{ way_row(p) }}{% endfor %}</ol></details></li>{% endif %}</ol>
-{% endif %}
-{% if joins and changes and joins | length <= 4 %}
-<div class="way-sub">Changes, nothing runs</div>
-<ol class="rows">{% for p in changes %}{{ way_row(p) }}{% endfor %}</ol>
-{% endif %}
+{# D4: what starts work first, then the rest; four rows show, whichever group they are in, and the others fold #}
+{% set joins = pending | selectattr("joins") | list %}
+{% set changes = pending | rejectattr("joins") | list %}
+{% set shown_changes = changes[:(4 - (joins[:4] | length))] %}
+{% set folded_changes = changes[(shown_changes | length):] %}
+{% set folded = joins[4:] | length + folded_changes | length %}
+{% if joins %}<div class="way-sub">Joins the line</div>
+<ol class="rows">{% for p in joins[:4] %}{{ way_row(p) }}{% endfor %}</ol>{% endif %}
+{% if shown_changes %}<div class="way-sub">Changes, nothing runs</div>
+<ol class="rows">{% for p in shown_changes %}{{ way_row(p) }}{% endfor %}</ol>{% endif %}
+{% if folded %}<ol class="rows"><li class="group"><details id="q-more-way"><summary><span>{{ folded }} more on its way</span><span class="c">{{ folded }}</span></summary>
+{% if joins[4:] %}<ol class="rows">{% for p in joins[4:] %}{{ way_row(p) }}{% endfor %}</ol>{% endif %}
+{% if folded_changes %}{% if not shown_changes %}<div class="way-sub">Changes, nothing runs</div>{% endif %}
+<ol class="rows">{% for p in folded_changes %}{{ way_row(p) }}{% endfor %}</ol>{% endif %}
+</details></li></ol>{% endif %}
 </section>
 {% endif %}
 
