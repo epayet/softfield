@@ -26,3 +26,12 @@ f355-the-queue-page-put-jobs-go-C3411-1: pending does not implement all D2 reque
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 939
+gate_failures: []
+tokens: 2048116
+```
