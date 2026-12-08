@@ -179,6 +179,9 @@ sr0 written since boot           0.0 GB in 1.4 hours, 0.0 GB a day
 sdb written since boot           0.0 GB in 1.4 hours, 0.0 GB a day
 sdc written since boot           0.0 GB in 1.4 hours, 0.0 GB a day -- the review suggested to post
 
+### From F365: I've been suggested to plant this: softfield look disk:… (merged by the lead on 2026-12-08)
+I've been suggested to plant this: softfield look disk: say which of Docker's 211 unused volumes are anonymous leftovers and which are named (could be an app's data), so I can clear the leftovers once.
+
 ## Plan (lead, 2026-12-07)
 - **What the 58 GB is:** the Images line's RECLAIMABLE is Docker's sum for every image no container uses, tagged or not, not only the untagged ones. 201 images, 5 in use: the rest mixes untagged images with a Compose label (the next build of their project prunes them, F344 D1), untagged images with no label (only a hand can clear them), and tagged images nothing runs (base images, old tools, and a stopped app's own image, which its next Run would otherwise rebuild).
 - **The change:** `softfield look disk` adds, under Docker's table, one line for each of those three kinds: how many images and the space removing them would free, with the command that clears it by hand. Read-only: nothing is pruned.
