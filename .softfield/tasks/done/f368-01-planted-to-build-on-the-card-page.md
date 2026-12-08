@@ -30,3 +30,12 @@ A card planted to build says so on its own page, as on the board: the hazard str
 - It looks as in the mock-up at 390 px and on a wide screen.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1421
+gate_failures: []
+tokens: 4365073
+```
