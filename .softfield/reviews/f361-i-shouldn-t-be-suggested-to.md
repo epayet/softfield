@@ -1,5 +1,7 @@
 # F361 review: No stack plant on the Projects page while the lead is setting a project up
 
+- **Status:** done, signed off by the owner on 2026-12-08.
+
 **Status:** review round 1 done. The review found 1 should-fix and 1 nit and fixed both itself; ready for sign-off.
 
 ### 1. What changed

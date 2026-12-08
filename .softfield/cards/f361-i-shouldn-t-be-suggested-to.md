@@ -1,6 +1,7 @@
 # Milestone F361: No stack plant on the Projects page while the lead is setting a project up
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-08. Base: git tag `f361-i-shouldn-t-be-suggested-to-start`. Report: [`.softfield/reviews/f361-i-shouldn-t-be-suggested-to.md`](../reviews/f361-i-shouldn-t-be-suggested-to.md).
 > Planted by the owner on 2026-12-05.
 
 ## Notes
