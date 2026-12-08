@@ -2610,3 +2610,27 @@ def test_a_non_built_thread_has_no_card_built_tag_in_stamp(planning, serve):
     assert 'class="card-built"' not in card_header.group(1), (
         "non-built thread should not have card-built class"
     )
+
+
+def test_a_built_thread_shows_the_card_built_tag_when_card_meta_is_absent(planning, db_path, serve):
+    """F368 D4: when card_meta is empty but the card is built, the stamp still
+    shows the card-built tag."""
+    from runner.planner import RUNNER
+    from runner.requests import BUILT
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(conn, thread["id"], RUNNER, NOW.isoformat(), BUILT)
+
+    _write(db_path, write)
+    client = serve()
+    page = client.get("/planning/f6").text
+    stamp_match = re.search(r'<span class="stamp">(.*?)</span>', page, re.S)
+    assert stamp_match, "no stamp found"
+    stamp_text = stamp_match.group(1)
+    assert 'class="card-built"' in stamp_text, (
+        "built thread with no card_meta should have card-built class in stamp"
+    )
+    assert "planted to build" in stamp_text, (
+        "built thread with no card_meta should have planted to build text in stamp"
+    )

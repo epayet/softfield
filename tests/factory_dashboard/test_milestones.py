@@ -3440,6 +3440,7 @@ def test_a_built_milestone_row_shows_the_planted_to_build_tag(milestones_client,
     try:
         project = metrics.upsert_project(conn, PROJECT)
         _say_planted_to_build(conn, project, "f1")
+        _say_planted_to_build(conn, project, "f2")
     finally:
         conn.close()
 
@@ -3458,12 +3459,38 @@ def test_a_built_milestone_row_shows_the_planted_to_build_tag(milestones_client,
     assert f2_row, "f2 row not found"
 
     # f1 is built: its title cell starts with the card-built tag
-    assert 'class="card-built"' in f1_row, "built milestone should have card-built class"
-    assert "planted to build" in f1_row, "built milestone should have planted to build text"
+    f1_tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", f1_row, re.S)
+    f1_title = f1_tds[1] if len(f1_tds) > 1 else ""
+    assert 'class="card-built"' in f1_title, (
+        "built milestone should have card-built class in title cell"
+    )
+    assert "planted to build" in f1_title, (
+        "built milestone should have planted to build text in title cell"
+    )
 
-    # f2 is not built: no card-built tag
-    assert 'class="card-built"' not in f2_row, (
-        "non-built milestone should not have card-built class"
+    # f2 is built: tag appears before the milestone title text in the title cell
+    f2_tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", f2_row, re.S)
+    f2_title = f2_tds[1] if len(f2_tds) > 1 else ""
+    assert 'class="card-built"' in f2_title, (
+        "built milestone should have card-built class in title cell"
+    )
+    title_start = f2_title.find("The factory reviews itself")
+    assert title_start > 0, "title text not found in title cell"
+    assert f2_title.index('class="card-built"') < title_start, (
+        "card-built tag must appear before the milestone title in the title cell"
+    )
+
+    # f10 is not built: no card-built tag
+    f10_row = None
+    for row in rows:
+        tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)
+        if tds and "F10" in tds[0]:
+            f10_row = row
+    assert f10_row, "f10 row not found"
+    f10_tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", f10_row, re.S)
+    f10_title = f10_tds[1] if len(f10_tds) > 1 else ""
+    assert 'class="card-built"' not in f10_title, (
+        "non-built milestone should not have card-built class in title cell"
     )
 
 
