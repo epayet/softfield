@@ -1215,6 +1215,17 @@ main:has(.board) { max-width: 1360px; }
   color: var(--opus); border: 1px solid var(--opus); background: var(--floor); }
 .card-growing svg { flex: none; }
 .swatch.started { background: var(--opus); }
+/* a card planted to build (F350 D3, after .softfield/cards/f350-mockup/built-on-the-board.html):
+   the hazard stripe across its top and its words beside the key; no status colour. A card at
+   work keeps its "Working now" head under the stripe */
+.card.built { position: relative; padding-top: 15px; }
+.card.built::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 6px;
+  background: var(--stripe); border-bottom: 1px solid var(--hazard); }
+.card-built { display: inline-flex; align-items: center; margin-left: 4px; padding: 1px 6px;
+  vertical-align: middle; font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--fg); border: 1px solid var(--hazard); background: var(--floor); }
+.card.built .at-work-head { margin-top: -15px; padding-top: 10px; }
+.swatch.built { background: var(--stripe); }
 #stage-ripe .card { border-color: var(--hazard); border-left-color: var(--c, var(--factory)); }
 #stage-harvested .card { border-style: dashed; border-left-style: solid; color: var(--ink-2); }
 /* a card an order sent from the board moves, until the runner takes it (F15 D4): the

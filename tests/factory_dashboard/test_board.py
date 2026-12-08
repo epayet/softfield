@@ -27,6 +27,8 @@ from factory_dashboard.board import (
 from factory_dashboard.line import live_line
 from factory_dashboard.queries import connect
 from runner import metrics
+from runner.planner import RUNNER
+from runner.requests import BUILT
 from runner.tasks import milestone_order, short_key
 from tests.factory_dashboard.conftest import (
     LOCAL,
@@ -1231,6 +1233,75 @@ def test_a_started_card_carries_the_growing_tag_and_one_not_started_none(board_c
         assert (" growing " in f"{words} ") is started, link
 
 
+def _plant_to_build(board_db: Path) -> None:
+    """F350 D1: F23's archived thread has the runner's ``BUILT`` line and then the owner's
+    and the lead's words; F24 (at work) and m3 (harvested) have it on an open thread. F25's
+    thread has a runner line that isn't it, and the owner's own words copying it; a thread
+    named after bug-02-stale has it too."""
+
+    def plant(conn: sqlite3.Connection, project: int) -> None:
+        def say(card: str, *lines: tuple[str, str]) -> int:
+            thread = metrics.planner_thread(conn, project, card, NOW.isoformat())
+            for author, text in lines:
+                metrics.add_planner_message(conn, thread["id"], author, NOW.isoformat(), text)
+            return int(thread["id"])
+
+        archived = say("f23", (RUNNER, BUILT), ("owner", "Thanks."), ("lead", "A new plan."))
+        metrics.set_thread_archived(conn, archived, NOW.isoformat())
+        say("f24", ("owner", "Build it."), (RUNNER, BUILT))
+        say("m3", (RUNNER, BUILT))
+        say("f25", (RUNNER, "Approved: you approved it"), ("owner", BUILT))
+        say("bug-02-stale", (RUNNER, BUILT))
+
+    write(board_db, plant)
+
+
+def test_a_card_planted_to_build_is_built_in_any_stage_and_no_other_card_is(board_db):
+    """F350 D1: archived or not, whatever follows the line, planted, at work or harvested;
+    F25 has only a runner line that isn't ``BUILT`` and the owner's copy of it; bugs never."""
+    _plant_to_build(board_db)
+    found = read(board_db)
+    built = sorted(c.key for cards in found.stages.values() for c in cards if c.built)
+    assert built == ["F23", "F24", "M3"]
+    assert card(found, "F24").at_work is not None
+    assert card(found, "M3").stage == "harvested"
+    assert not card(found, "F25").built
+    assert not any(c.built for cards in found.stages.values() for c in cards if c.bug)
+
+
+def test_a_built_card_carries_the_stripe_class_and_its_tag_before_growing(board_db, board_client):
+    """F350 D2: the class ``built`` and "planted to build" after the key, before "growing";
+    neither on a card without the line, nor on a bug."""
+    _plant_to_build(board_db)
+    html = _page(board_client)
+    for link, built in (
+        ("/milestones/f23-planted", True),
+        ("/milestones/f24-growing", True),
+        ("/milestones/m3", True),
+        ("/milestones/f25-unreviewed", False),
+        ("/tickets/bug-02-stale", False),
+        ("/tickets/bug-03-working", False),
+    ):
+        classes, words, raw = _card(html, link)
+        assert ("built" in classes) is built, link
+        assert ('class="card-built"' in raw) is built, link
+        assert ("planted to build" in words) is built, link
+    _, words, _ = _card(html, "/milestones/f24-growing")
+    assert words.index("F24") < words.index("planted to build") < words.index("growing")
+    assert words.startswith("Working now")  # the head stays first, under the stripe
+
+
+def test_the_legend_says_what_the_striped_top_means(board_client):
+    """F350 D4: a third swatch, after the bug's and the growing one."""
+    html = _page(board_client)
+    legend = re.search(r'<div class="field-foot">\s*<p class="legend">(.*?)</p>', html, re.S)
+    assert legend
+    items = re.findall(r'<i class="swatch ([a-z-]+)"></i>([^<]*)</span>', legend[1])
+    assert [name for name, _ in items][:3] == ["bug", "started", "built"]
+    words = "planted to build (striped top: its plan was approved without you)"
+    assert dict(items)["built"] == words
+
+
 def test_a_card_s_link_opens_its_page(board_client):
     for link in _links(_page(board_client)):
         assert board_client.get(link).status_code == 200, link
@@ -1597,6 +1668,46 @@ def _shown(page) -> list[str]:
         ".map((el) => el.id.replace('stage-', ''))"
     )
     return shown
+
+
+@pytest.mark.parametrize("size", [PHONE, DISPLAY], ids=["phone", "display"])
+def test_a_built_card_has_a_striped_top_over_its_working_now_head(
+    page, board_db, board_client, size
+):
+    """F350 D3: a 6 px stripe across the card's top, its tag in the meta line, and on F24,
+    at work, the "Working now" words below the stripe; F23 (planted to build) and F25 (not)
+    stay laid out as the rest."""
+    _plant_to_build(board_db)
+    page.set_viewport_size(size)
+    open_page(page, board_client, "/board")  # a phone shows Planted first
+    page.evaluate("() => document.fonts.ready")
+    assert layout_problems(page) == []
+    looks = page.evaluate(
+        """() => Object.fromEntries(['f23', 'f24'].map((key) => {
+            const card = document.querySelector(`.slot[data-key="${key}"] .card`);
+            const box = card.getBoundingClientRect();
+            const stripe = getComputedStyle(card, '::before');
+            const head = card.querySelector('.at-work-head');
+            const words = head && document.createRange();
+            if (words) words.selectNodeContents(head.lastChild);
+            return [key, {
+                height: stripe.height, image: stripe.backgroundImage,
+                top: card.querySelector('.card-built').getBoundingClientRect().top - box.top,
+                head: head && Math.round(head.getBoundingClientRect().top - box.top),
+                words: words && words.getBoundingClientRect().top - box.top,
+            }];
+        }))"""
+    )
+    for key in ("f23", "f24"):
+        assert looks[key]["height"] == "6px", key
+        assert "repeating-linear-gradient" in looks[key]["image"], key
+        assert looks[key]["top"] > 6, key  # the tag sits below the stripe
+    assert looks["f24"]["head"] == 1  # the head fills the card's top inside its border, as before
+    assert looks["f24"]["words"] > 6  # its words below the stripe
+    assert page.evaluate(
+        "() => getComputedStyle(document.querySelector('.slot[data-key=\"f25\"] .card'),"
+        " '::before').content"
+    ) in ("none", "normal")
 
 
 def test_a_tap_on_a_plot_shows_its_stage_alone_on_a_phone(page, board_client):

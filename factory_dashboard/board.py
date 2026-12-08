@@ -41,8 +41,9 @@ from factory_dashboard.queries import board_places, depends_on, local, place
 from runner import dispatch, metrics
 from runner.config import read_protected
 from runner.milestone import card as milestone_header
+from runner.planner import RUNNER
 from runner.planner_job import ticket_minutes
-from runner.requests import REORDER, RESERVE
+from runner.requests import BUILT, REORDER, RESERVE
 from runner.router import lead_only
 from runner.tasks import BUGS, milestone_file, short_key
 
@@ -134,6 +135,9 @@ class Card:
     developers: DevWork | None = None  # its developer work; None outside the developers' view
     thread: str = ""  # its conversation's short key, lower case; "" for a bug or none (f15-06)
     setting_aside: bool = False  # an open request sets its thread aside
+    # a milestone whose thread, archived or not, has the runner's ``BUILT`` line: its plan was
+    # approved on its own, planted to build (F350 D1); never a bug
+    built: bool = False
 
     @property
     def kind(self) -> str:
@@ -530,6 +534,18 @@ def _cards(
         (project,),
     ):
         latest_messages[r["card"]] = r
+    # the cards whose plan was approved on its own (F350 D1): any runner line starting with
+    # ``BUILT`` on the card's thread, archived or not, whatever follows it
+    built = {
+        r["card"]
+        for r in conn.execute(
+            "SELECT DISTINCT t.card FROM planner_messages m"
+            " JOIN planner_threads t ON t.id = m.thread_id"
+            " WHERE t.project_id IN (SELECT id FROM projects WHERE name = ?)"
+            " AND m.author = ? AND substr(m.text, 1, ?) = ?",
+            (project, RUNNER, len(BUILT), BUILT),
+        )
+    }
     # each ticket's jobs: that it has one, whether one still runs, when the latest ended
     worked: set[int] = set()
     at_work: set[int] = set()
@@ -650,6 +666,7 @@ def _cards(
             developers=dev_work(stage, own),
             thread=thread,
             setting_aside=bool(thread) and thread in setting_aside,
+            built=key.lower() in built,
             review_step=_review_step(
                 m["key"],
                 started,
