@@ -26,3 +26,12 @@ f360-i-created-a-new-project-and-P3459-2: The new tests check markup presence bu
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 801
+gate_failures: []
+tokens: 563497
+```
