@@ -29,3 +29,12 @@ area: factory
 - Done or dismissed requests never show.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 3226
+gate_failures: ['ruff']
+tokens: 8941341
+```
