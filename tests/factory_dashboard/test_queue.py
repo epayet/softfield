@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard.queries import local
-from factory_dashboard.queue import WAY, build, lit_plan, live_jobs
+from factory_dashboard.queue import WAY, build, lit_plan, live_jobs, pending
 from runner import metrics
 from runner.dispatch import FactoryPlan, PlanLine
 from tests.factory_dashboard.conftest import NOW, OTHER, PROJECT, open_page, poll
@@ -235,20 +235,100 @@ def test_a_pending_approve_plan_shows_on_its_way_and_goes_once_done(
     finally:
         conn.close()
     html = serve().get("/queue").text
-    ways = [text(w) for w in re.findall(r'<div class="way">(.*?)</div>', html, re.S)]
-    # The what field: "Approve plan · F279, {title}"
-    # The becomes field: "its tickets join the line"
-    assert any(
-        "Approve plan" in w and "F279" in w and "its tickets join the line" in w for w in ways
-    )
+    # The old one-line strip is gone
+    assert 'class="way"' not in html
+    # The new bay shows the count and the request
+    bay = re.search(r'<section class="way-bay">(.*?)</section>', html, re.S)
+    assert bay
+    assert 'class="count">1</span>' in bay.group(1)
+    assert 'class="way-sub">Joins the line' in bay.group(1)
+    assert "Approve plan" in bay.group(1) and "F279" in bay.group(1)
+    assert "its tickets join the line" in bay.group(1)
     conn = metrics.open_db(db_path)
     try:
         metrics.finish_request(conn, asked, AT.isoformat(), "approved")
     finally:
         conn.close()
     html = serve().get("/queue").text
-    ways = [text(w) for w in re.findall(r'<div class="way">(.*?)</div>', html, re.S)]
-    assert not any("Approve plan" in w and "F279" in w for w in ways)
+    assert 'class="way-bay"' not in html
+    assert "Approve plan" not in html
+
+
+def test_the_bay_shows_count_and_sub_heads_with_pending(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """D4: the bay headed "On its way" with its count, and the two sub-heads."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        for _ in range(3):
+            metrics.add_request(conn, project, "approve_plan", "f279", None, AT.isoformat())
+    finally:
+        conn.close()
+    html = serve().get("/queue").text
+    bay = re.search(r'<section class="way-bay">(.*?)</section>', html, re.S)
+    assert bay
+    group = bay.group(1)
+    assert 'class="count">3</span>' in group
+    assert 'class="way-sub">Joins the line' in group
+    assert "Changes, nothing runs" not in group
+
+
+def test_no_bay_when_pending_is_empty(db_path: Path, serve: Callable[..., TestClient]) -> None:
+    """With no pending requests, there is no bay."""
+    store(db_path)
+    html = serve().get("/queue").text
+    assert 'class="way-bay"' not in html
+
+
+def test_beyond_four_rows_fold_under_q_more_way(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """Beyond 4 rows, the rest fold under details with id q-more-way."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        for _ in range(5):
+            metrics.add_request(conn, project, "approve_plan", "f279", None, AT.isoformat())
+    finally:
+        conn.close()
+    html = serve().get("/queue").text
+    bay = re.search(r'<section class="way-bay">(.*?)</section>', html, re.S)
+    assert bay
+    group = bay.group(1)
+    assert 'id="q-more-way"' in group
+    assert "1 more on its way" in group
+    # 4 visible rows (before the fold)
+    before_fold = group.split('id="q-more-way"')[0]
+    way_rows = re.findall(r'<li class="way-row"', before_fold)
+    assert len(way_rows) == 4
+
+
+def test_joins_and_changes_sub_heads_show_correctly(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """Joins the line shows when there are joins;
+    Changes, nothing runs shows when there are changes."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        # 2 joins (approve_plan has joins=True)
+        for _ in range(2):
+            metrics.add_request(conn, project, "approve_plan", "f279", None, AT.isoformat())
+        # 2 changes (pause has joins=False)
+        for _ in range(2):
+            metrics.add_request(conn, project, "pause", None, None, AT.isoformat())
+    finally:
+        conn.close()
+    html = serve().get("/queue").text
+    bay = re.search(r'<section class="way-bay">(.*?)</section>', html, re.S)
+    assert bay
+    group = bay.group(1)
+    assert 'class="way-sub">Joins the line' in group
+    assert 'class="way-sub">Changes, nothing runs' in group
 
 
 def test_with_no_plan_stored_the_page_says_so(serve: Callable[..., TestClient]) -> None:
@@ -830,8 +910,6 @@ def test_done_and_dismissed_requests_never_show(
         metrics.dismiss_request(conn, dismissed_id, now_str)
     finally:
         conn.close()
-
-    from factory_dashboard.queue import pending
 
     result = pending(metrics.open_db(db_path))
     kinds = [p.kind for p in result]

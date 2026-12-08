@@ -2,6 +2,9 @@
 {% block title %}The queue{% endblock %}
 {% block crumbs %} › The queue{% endblock %}
 {% macro plate(name) %}{% if many_projects %}<span class="proj">{{ name }}</span>{% endif %}{% endmacro %}
+{% macro way_row(p) %}
+<li class="way-row">{% if p.link %}<a class="line" href="{{ p.link }}">{% endif %}<span class="n">{% if p.joins %}+{% endif %}</span><span>{{ plate(p.project) }}<span class="t">{{ p.what }}{% if p.change %} <span class="way-tag">{{ p.change }}</span>{% endif %}</span><span class="becomes">{{ p.becomes }}</span></span>{% if p.link %}</a>{% endif %}</li>
+{% endmacro %}
 {% macro row(r, link=None) %}
 <li class="{{ r.classes }}"{% if not link %} id="row-{{ r.n }}"{% endif %}><details{% if not link %} id="q-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"{% endif %}><summary><span class="n">{{ r.n }}</span><span>{% if r.at_work %}<span class="now-tag">{% if not r.at_work.waiting_clock %}<i class="lamp lit"></i>{% endif %}{{ r.now_words }}</span>{% endif %}{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
   {% if r.is_ticket and r.title %}<span class="t">{{ r.title }}</span>{% endif %}
@@ -49,9 +52,26 @@
 </div>
 {% endif %}
 
-{% for p in pending %}
-<div class="way"><b>On its way</b> · {{ plate(p.project) }}{{ p.what }}{% if p.change %} <span class="change">{{ p.change }}</span>{% endif %} · {{ p.becomes }}</div>
-{% endfor %}
+{% if pending %}
+<section class="way-bay">
+<div class="bay-head">On its way <span class="count">{{ pending | length }}</span> <small>at the runner's next pick, after the job it is on</small></div>
+{% set joins = pending | selectattr("joins", "equalto", true) | list %}
+{% set changes = pending | selectattr("joins", "equalto", false) | list %}
+{% if joins %}
+<div class="way-sub">Joins the line</div>
+<ol class="rows">{% for p in joins[:4] %}{{ way_row(p) }}{% endfor %}{% if joins | length > 4 %}<li class="group"><details id="q-more-way"><summary><span>{{ joins | length - 4 }} more on its way</span><span class="c">{{ joins | length - 4 }}</span></summary>
+<ol class="rows">{% for p in joins[4:] %}{{ way_row(p) }}{% endfor %}{% if changes %}<div class="way-sub">Changes, nothing runs</div><ol class="rows">{% for p in changes %}{{ way_row(p) }}{% endfor %}</ol>{% endif %}</ol></details></li>{% endif %}</ol>
+{% elif changes %}
+<div class="way-sub">Changes, nothing runs</div>
+<ol class="rows">{% for p in changes[:4] %}{{ way_row(p) }}{% endfor %}{% if changes | length > 4 %}<li class="group"><details id="q-more-way"><summary><span>{{ changes | length - 4 }} more on its way</span><span class="c">{{ changes | length - 4 }}</span></summary>
+<ol class="rows">{% for p in changes[4:] %}{{ way_row(p) }}{% endfor %}</ol></details></li>{% endif %}</ol>
+{% endif %}
+{% if joins and changes and joins | length <= 4 %}
+<div class="way-sub">Changes, nothing runs</div>
+<ol class="rows">{% for p in changes %}{{ way_row(p) }}{% endfor %}</ol>
+{% endif %}
+</section>
+{% endif %}
 
 {% if plan is not none %}
 
