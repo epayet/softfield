@@ -23,3 +23,12 @@ Read D1 to D4 in `.softfield/cards/f359-i-can-only-edit-ideas-i.md` and the mock
 - a waiting message with a cancel on its way shows no Edit and no Cancel it
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1167
+gate_failures: []
+tokens: 1910994
+```
