@@ -38,3 +38,9 @@ attempts: 3
 tokens: 6774160
 logs: .softfield/var/runs/20261208-145448/f359-05-one-waiting-plant-row
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
