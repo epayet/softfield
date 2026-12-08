@@ -71,12 +71,52 @@
     {% for item in coming.items %}
     <div class="desk-group">
       {% if item.change %}
-      {# F14: a change on a waiting plant is on its way, dashed orange; the row opens no more #}
+      {# F359: an edit on its way still opens; a cancel or too-late stays closed #}
+      {% if item.cancelled or item.words == "your change came too late: the runner had taken it" %}
       <div class="desk-item on-its-way-item" id="waiting-{{ item.id }}">
         <span class="desk-title{% if item.cancelled %} strikethrough{% endif %}">{{ item.title }}</span>
         <span class="desk-words">{{ item.words }}</span>
         {% with asked = {"id": item.change, "done": none} %}{% include "_partials/request.html" %}{% endwith %}
       </div>
+      {% else %}
+      <details class="waiting-plant on-its-way-plant" id="waiting-{{ item.id }}" open>
+        <summary>
+          <div class="desk-item">
+            <span class="desk-title">{{ item.title }}</span>
+            <span class="desk-words">{{ item.words }}</span>
+            <span class="again">Tap to edit again</span>
+          </div>
+        </summary>
+        <div class="edit-box">
+          {% if not item.seed %}
+          <form id="edit-{{ item.id }}" class="edit-form" hx-post="/requests" hx-target="#waiting-status-{{ item.id }}" hx-swap="innerHTML"
+            hx-vals='js:{kind: "change", project: {{ project | tojson }}, subject: "{{ item.id }}", value: JSON.stringify({% if item.titled %}{title: this.elements.title.value, thoughts: this.elements.thoughts.value}{% else %}{text: this.elements.text.value}{% endif %})}'>
+            {% if item.titled %}
+            <label class="edit-label">Title
+              <input name="title" required value="{{ item.title }}" class="edit-input">
+            </label>
+            <label class="edit-label">Thoughts
+              <textarea name="thoughts" rows="4" class="edit-input">{{ item.text }}</textarea>
+            </label>
+            {% else %}
+            <label class="edit-label">Your note
+              <textarea name="text" rows="4" required class="edit-input">{{ item.text }}</textarea>
+            </label>
+            {% endif %}
+          </form>
+          {% endif %}
+          <p class="waiting-buttons">
+            {% if not item.seed %}
+            <button type="submit" form="edit-{{ item.id }}" id="save-{{ item.id }}" class="btn go">Save</button>
+            {% endif %}
+            <button type="button" id="cancel-{{ item.id }}" class="btn plain" hx-post="/requests" hx-target="#waiting-status-{{ item.id }}" hx-swap="innerHTML"
+              hx-vals='{"kind": "change", "project": {{ project | tojson }}, "subject": {{ item.id | string | tojson }}, "value": {{ '{"cancel": true}' | tojson }}}'>Cancel it</button>
+            <span id="waiting-status-{{ item.id }}" class="waiting-status"></span>
+          </p>
+          {% with asked = {"id": item.change, "done": none} %}{% include "_partials/request.html" %}{% endwith %}
+        </div>
+      </details>
+      {% endif %}
       {% else %}
       {# F14: a waiting plant opens in place, to edit or cancel it before the runner takes it #}
       <details class="waiting-plant" id="waiting-{{ item.id }}">

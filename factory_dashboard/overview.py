@@ -369,6 +369,7 @@ class Change:
     id: int  # the change's own request: its status polls
     cancel: bool
     title: str  # an edit's new title; "" for a cancel, or for words that give none
+    text: str = ""  # an edit's latest text; "" for a cancel
 
 
 def open_changes(conn: sqlite3.Connection, project_id: int) -> dict[str, Change]:
@@ -390,7 +391,12 @@ def open_changes(conn: sqlite3.Connection, project_id: int) -> dict[str, Change]
             cancel = False
         # an edit carries a plant's words: read as leniently as the plant's own
         words = owners_words({"kind": PLANT, "subject": None, "value": r["value"]})
-        found[subject] = Change(r["id"], cancel, words.title if words and not cancel else "")
+        found[subject] = Change(
+            r["id"],
+            cancel,
+            words.title if words and not cancel else "",
+            words.text if words else "",
+        )
     return found
 
 

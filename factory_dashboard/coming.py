@@ -305,7 +305,10 @@ def coming(conn: sqlite3.Connection, project: str, now: datetime) -> DeskGroup:
                 plant = replace(plant, words=CANCELLING, cancelled=True)
             elif change is not None:
                 plant = replace(
-                    plant, title=change.title or plant.title, words=f"changed · {plant.words}"
+                    plant,
+                    title=change.title or plant.title,
+                    words=f"changed · {plant.words}",
+                    text=change.text,
                 )
             if change is not None:
                 plant = replace(plant, change=change.id, on_its_way=True)

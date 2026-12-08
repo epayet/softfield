@@ -1849,6 +1849,11 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .desk-words { font: 11.5px var(--mono); color: var(--muted); }
 .desk-item.on-its-way-item { border: 1px dashed var(--hazard); }
 .on-its-way-item .desk-words { color: var(--hazard); }
+.waiting-plant.on-its-way-plant .desk-item { border: 1px dashed var(--hazard); border-left: 3px solid var(--hazard); }
+.waiting-plant.on-its-way-plant .desk-words { color: var(--hazard); }
+.waiting-plant.on-its-way-plant .edit-box { border: 1px dashed var(--hazard); border-top: 0; }
+.again { display: inline-block; margin-top: 3px; padding: 1px 8px 1px 14px; font: 600 11px var(--display); letter-spacing: .08em;
+  text-transform: uppercase; color: var(--hazard-ink); background: var(--hazard); clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); align-self: flex-start; }
 .writing .desk-words { color: var(--opus-ink); }
 .writing-elapsed { font: 10.5px var(--mono); color: var(--muted); }
 .parts { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }

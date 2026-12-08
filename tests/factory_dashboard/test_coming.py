@@ -886,13 +886,32 @@ def test_an_edit_on_its_way_shows_the_new_title_and_the_row_opens_no_more(planni
     change = _finished(db_path, planning, "change", str(note), edit, None)
     html = _page(serve())
     tag, row = _waiting(html, note)
-    assert tag == "div" and "on-its-way-item" in row
-    assert _text(row) == f"Calmer colours Nothing bright. changed · {PICK} {ASKED}"
+    assert tag == "details" and "on-its-way-plant" in row
+    assert "on-its-way-item" not in row
+    assert "Tap to edit again" in row
+    assert re.search(r'<textarea name="text"[^>]*>Calmer colours\nNothing bright\.</textarea>', row)
+    assert f'id="save-{note}"' in row and f'id="cancel-{note}"' in row
     assert f'hx-get="/requests/{change}"' in row
-    assert "<details" not in row and "<form" not in row and "<button" not in row
     tag, row = _waiting(html, ducks)
     assert tag == "details" and _text(row).startswith(f"Rubber ducks {PICK} ")
     assert _coming_items(html) == [("", "Calmer colours Nothing bright."), ("", "Rubber ducks")]
+
+
+def test_a_plant_with_two_edits_on_its_way_shows_the_later_edit(planning, db_path, serve):
+    """Two edits on the same plant: the later one's title and words show, the editor holds
+    them, Save and Cancel it still appear."""
+    note = _finished(db_path, planning, "plant", None, NOTE, None)
+    first = json.dumps({"text": "First edit"})
+    second = json.dumps({"text": "Second edit"})
+    _finished(db_path, planning, "change", str(note), first, None)
+    change = _finished(db_path, planning, "change", str(note), second, None)
+    html = _page(serve())
+    tag, row = _waiting(html, note)
+    assert tag == "details" and "on-its-way-plant" in row
+    assert re.search(r'<textarea name="text"[^>]*>Second edit</textarea>', row)
+    assert f'id="save-{note}"' in row and f'id="cancel-{note}"' in row
+    assert f'hx-get="/requests/{change}"' in row
+    assert _coming_items(html) == [("", "Second edit")]
 
 
 def test_a_cancel_on_its_way_strikes_the_plant_through(planning, db_path, serve):
@@ -969,16 +988,30 @@ def test_save_posts_a_change_and_the_row_shows_it_at_once(page, planning, db_pat
     page.fill('#plant textarea[name="text"]', "Half a new note")
     page.fill(f'#edit-{note} textarea[name="text"]', "Calmer colours")
     page.click(f"#save-{note}")
-    page.wait_for_selector(f"div#waiting-{note}")
+    page.wait_for_selector(f"details#waiting-{note}.on-its-way-plant")
     changed = ["Calmer colours", f"changed · {PICK}", ASKED]
-    assert _coming_lines(page) == ["COMING SEEDS · 2", *changed, "Rubber ducks", PICK]
-    assert page.locator(f"#waiting-{note} summary, #save-{note}, #cancel-{note}").count() == 0
+    lines = _coming_lines(page)
+    assert "COMING SEEDS · 2" in lines
+    for item in changed:
+        assert item in lines
+    assert "Rubber ducks" in lines
+    assert PICK in lines
+    assert "TAP TO EDIT AGAIN" in lines
+    assert "SAVE" in lines
+    assert "CANCEL IT" in lines
+    assert page.locator(f"details#waiting-{note}").count() == 1
+    assert page.locator(f"#save-{note}").count() == 1
+    assert page.locator(f"#cancel-{note}").count() == 1
     assert page.locator(f"details#waiting-{ducks}").count() == 1
     assert page.input_value('#plant textarea[name="text"]') == "Half a new note"
     assert _asked_changes(db_path) == [(str(note), {"text": "Calmer colours"})]
     assert _values(db_path, "plant") == [json.loads(NOTE), json.loads(DUCKS)]  # never edited
     page.reload()
-    assert _coming_lines(page) == ["COMING SEEDS · 2", *changed, "Rubber ducks", PICK]
+    lines = _coming_lines(page)
+    assert lines[0] == "COMING SEEDS · 2"
+    for item in [*changed, "TAP TO EDIT AGAIN", "SAVE", "CANCEL IT", "Rubber ducks", PICK]:
+        assert item in lines
+    assert lines.index("Calmer colours") < lines.index("Rubber ducks")
 
 
 def test_save_on_an_older_plant_posts_its_title_and_thoughts(page, planning, db_path, serve):
@@ -990,13 +1023,15 @@ def test_save_on_an_older_plant_posts_its_title_and_thoughts(page, planning, db_
     assert page.input_value(f'#edit-{ducks} textarea[name="thoughts"]') == thoughts
     page.fill(f'#edit-{ducks} input[name="title"]', 'Rubber "duck" keys')
     page.click(f"#save-{ducks}")
-    page.wait_for_selector(f"div#waiting-{ducks}")
-    assert _coming_lines(page) == [
-        "COMING SEEDS · 1",
-        'Rubber "duck" keys',
-        f"changed · {PICK}",
-        ASKED,
-    ]
+    page.wait_for_selector(f"details#waiting-{ducks}.on-its-way-plant")
+    lines = _coming_lines(page)
+    assert "COMING SEEDS · 1" in lines
+    assert 'Rubber "duck" keys' in lines
+    assert f"changed · {PICK}" in lines
+    assert ASKED in lines
+    assert "TAP TO EDIT AGAIN" in lines
+    assert "SAVE" in lines
+    assert "CANCEL IT" in lines
     words = {"title": 'Rubber "duck" keys', "thoughts": thoughts}
     assert _asked_changes(db_path) == [(str(ducks), words)]
 
