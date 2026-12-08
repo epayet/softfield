@@ -23,3 +23,12 @@ Read `.softfield/cards/f374-simpler-in-factory-dashboard-static-dashboard.md` (D
 - `dashboard.css` contains none of `.idea .btn.solid`, `.idea .btn.line` or a `.btn.first:disabled {` rule
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 1545
+gate_failures: ['tests-fail-on-main']
+tokens: 1769330
+```
