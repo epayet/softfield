@@ -1856,6 +1856,24 @@ def test_an_edit_on_its_way_shows_edit_and_cancel_and_holds_the_edited_text(
     _note_box(html)
 
 
+def test_a_second_edit_replaces_the_first_and_stays_editable(planning, db_path, serve):
+    """After saving an edit, a second edit replaces the first and the message keeps its Edit
+    button so the owner can edit again."""
+    said = _finished(db_path, planning, "plan_message", "f6", COMMENTED, None)
+    first = json.dumps({"text": "Make it bright.", "comments": {"3": "Shorter."}})
+    change = _finished(db_path, planning, "change", str(said), first, None)
+    client = serve()
+    _write(db_path, lambda conn: metrics.finish_request(conn, change, NOW.isoformat(), "changed"))
+    second = json.dumps({"text": "Make it calm.", "comments": {"3": "Again."}})
+    change2 = _finished(db_path, planning, "change", str(said), second, None)
+    changed, _ = _said(_thread(client, "f6"))
+    assert "Make it calm." in _text(changed) and "Make it bright." not in _text(changed)
+    assert "On 3: Again." in _text(changed)
+    assert f'id="edit-{said}"' in changed and f'id="cancel-{said}"' in changed
+    assert re.search(r'<textarea name="text"[^>]*>Make it calm.</textarea>', changed)
+    assert f'hx-get="/requests/{change2}"' in changed
+
+
 def test_an_edit_the_runner_will_refuse_keeps_the_messages_words(planning, db_path, serve):
     """A refused edit keeps the message's original words, but the row still opens so the
     owner can try again."""
