@@ -1,4 +1,4 @@
-# Milestone F373: A new project's setup should make its end-to-end tests…
+# Milestone F373: The review runs a project's end-to-end tests with the project's own command
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-08.
