@@ -1,4 +1,4 @@
-# Milestone F366: Let a ticket the planner marks as a refactor skip the…
+# Milestone F366: A ticket marked as a refactor skips the "tests fail on main" check
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-08.
