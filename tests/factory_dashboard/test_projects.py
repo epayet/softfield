@@ -1114,12 +1114,16 @@ def test_a_setting_up_project_with_stack_plant_on_its_way_shows_no_way_row(
         metrics.set_project_paused(conn, APP, metrics.SETTING_UP)
         project_id = metrics.find_project(conn, APP)
         assert project_id is not None
-        metrics.add_request(conn, project_id, "plant", None, None, NOW.isoformat())
+        stack_plant = stacks_routes.plant_value(stacks_routes.STACK_PLANT.format(name=APP))
+        metrics.add_request(conn, project_id, "plant", None, stack_plant, NOW.isoformat())
+        row = plate(projects_client.get("/projects").text, APP)
+        assert "No stack yet" not in words(row)
+        assert "way-row" not in row
+        # once setup ends, the same plant shows on its way: the fixture is the real shape
+        metrics.set_project_paused(conn, APP, None)
     finally:
         conn.close()
-    row = plate(projects_client.get("/projects").text, APP)
-    assert "No stack yet" not in words(row)
-    assert "way-row" not in row
+    assert "way-row" in plate(projects_client.get("/projects").text, APP)
 
 
 # --- F284 D6: busy app row on /projects --------------------------------------------------------

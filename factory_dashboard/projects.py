@@ -193,14 +193,11 @@ def project_cards(conn: sqlite3.Connection, now: datetime) -> list[ProjectCard]:
         paused_by_you = metrics.paused_by_you(row.paused)
         paused_its_way = paused_on_its_way(conn, project_id) if project_id else None
         has_stack = stack is not None or softfield
-        stack_plant_val = (
-            ""
-            if has_stack or not row.repo or row.paused == metrics.SETTING_UP
-            else plant_value(STACK_PLANT.format(name=row.name))
-        )
-        stack_asked = None
-        if not has_stack and row.repo and row.paused != metrics.SETTING_UP:
-            stack_asked = asked_card(conn, row.name, STACK_PLANT.format(name=row.name))
+        # no stack row while the lead sets the project up: its setup makes the stack (F361 D1)
+        offers_stack = not has_stack and row.repo and row.paused != metrics.SETTING_UP
+        stack_text = STACK_PLANT.format(name=row.name)
+        stack_plant_val = plant_value(stack_text) if offers_stack else ""
+        stack_asked = asked_card(conn, row.name, stack_text) if offers_stack else None
         cards.append(
             ProjectCard(
                 name=row.name,
