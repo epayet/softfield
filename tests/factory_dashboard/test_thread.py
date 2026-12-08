@@ -1838,15 +1838,16 @@ def test_an_edit_on_its_way_shows_edit_and_cancel_and_holds_the_edited_text(
     edit = json.dumps({"text": "Make it bright.", "comments": {"3": "Shorter."}})
     change = _finished(db_path, planning, "change", str(said), edit, None)
     html = _thread(serve(), "f6")
-    untouched, changed, _ = _said(html)  # newest first (F30)
-    assert "data-waiting" in changed and "line-through" not in changed
-    assert (
-        "Make it bright." in _text(changed)
-        and CHANGED in _text(changed)
-        and ASKED in _text(changed)
+    messages = _said(html)
+    changed = next(m for m in messages if f'id="edit-{said}"' in m)
+    untouched = next(m for m in messages if f'id="edit-{other}"' in m)
+    assert "line-through" not in changed
+    text = _text(changed)
+    assert text == (
+        "You · 2026-10-02 11:40 Make it bright. changed · the runner picks it up at its "
+        "next pick Asked: the runner will do it. On 3: Shorter. Your message Make it "
+        "bright. Edit Save Cancel it"
     )
-    assert "On 3: Shorter." in _text(changed)
-    assert "Make it calm." not in changed and "On 2:" not in changed
     assert f'hx-get="/requests/{change}"' in changed
     assert (
         f'id="edit-{said}"' in changed
@@ -1860,20 +1861,23 @@ def test_an_edit_on_its_way_shows_edit_and_cancel_and_holds_the_edited_text(
 
 
 def test_a_second_edit_replaces_the_first_and_stays_editable(planning, db_path, serve):
-    """After saving an edit, a second edit replaces the first and the message keeps its Edit
-    button so the owner can edit again."""
+    """Two edits stay open on one message: the page shows the later change's text and comments,
+    its box holds that text, and its status polls the later change."""
     said = _finished(db_path, planning, "plan_message", "f6", COMMENTED, None)
     first = json.dumps({"text": "Make it bright.", "comments": {"3": "Shorter."}})
-    change = _finished(db_path, planning, "change", str(said), first, None)
-    client = serve()
-    _write(db_path, lambda conn: metrics.finish_request(conn, change, NOW.isoformat(), "changed"))
-    second = json.dumps({"text": "Make it calm.", "comments": {"3": "Again."}})
+    _finished(db_path, planning, "change", str(said), first, None)
+    second = json.dumps({"text": "Make it quiet.", "comments": {"3": "Again."}})
     change2 = _finished(db_path, planning, "change", str(said), second, None)
+    client = serve()
     changed, _ = _said(_thread(client, "f6"))
-    assert "Make it calm." in _text(changed) and "Make it bright." not in _text(changed)
-    assert "On 3: Again." in _text(changed)
+    text = _text(changed)
+    assert text == (
+        "You · 2026-10-02 11:40 Make it quiet. changed · the runner picks it up at its "
+        "next pick Asked: the runner will do it. On 3: Again. Your message Make it "
+        "quiet. Edit Save Cancel it"
+    )
     assert f'id="edit-{said}"' in changed and f'id="cancel-{said}"' in changed
-    assert re.search(r'<textarea name="text"[^>]*>Make it calm.</textarea>', changed)
+    assert re.search(r'<textarea name="text"[^>]*>Make it quiet.</textarea>', changed)
     assert f'hx-get="/requests/{change2}"' in changed
 
 
@@ -1883,10 +1887,11 @@ def test_an_edit_the_runner_will_refuse_keeps_the_messages_words(planning, db_pa
     said = _finished(db_path, planning, "plan_message", "f6", COMMENTED, None)
     _finished(db_path, planning, "change", str(said), '{"comments": {"x": "?"}}', None)
     changed, _ = _said(_thread(serve(), "f6"))
-    assert (
-        "Make it calm." in _text(changed) and CHANGED in _text(changed) and ASKED in _text(changed)
+    assert _text(changed).endswith(
+        "Make it calm. changed · the runner picks it up at its next pick "
+        'Asked: the runner will do it. On 2: Say "how". Your message Make it '
+        "calm. Edit Save Cancel it"
     )
-    assert "On 2: Say" in _text(changed)
     assert f'id="edit-{said}"' in changed and f'id="cancel-{said}"' in changed
     assert re.search(r'<textarea name="text"[^>]*>Make it calm.</textarea>', changed)
 
@@ -1955,9 +1960,14 @@ def test_edit_then_save_posts_a_change_and_the_message_shows_it_at_once(
     page.wait_for_selector("#conversation .on-its-way")
     assert page.url.endswith("/planning/f6")
     message = page.locator("#conversation .message").first
-    lines = _lines(message)
-    assert "Make it bright." in lines and CHANGED in lines and ASKED in lines
-    assert any("On 2: Say" in line for line in lines)
+    assert _lines(message)[1:] == [
+        "Make it bright.",
+        CHANGED,
+        ASKED,
+        'On 2: Say "how".',
+        "EDIT",
+        "CANCEL IT",
+    ]
     assert page.locator(f"#edit-{said}, #cancel-{said}").count() == 2
     assert page.locator("#conversation").count() == 1
     assert page.locator("#waiting").is_visible() and page.locator("#reply.plated").is_visible()
