@@ -1,6 +1,7 @@
 # Milestone F364: Plant buttons stay switched off until the box has words
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-08. Base: git tag `f364-the-buttons-to-plant-stuff-should-start`. Report: [`.softfield/reviews/f364-the-buttons-to-plant-stuff-should.md`](../reviews/f364-the-buttons-to-plant-stuff-should.md).
 > Planted by the owner on 2026-12-07.
 
 ## Notes
