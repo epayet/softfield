@@ -1,4 +1,4 @@
-# Milestone F374: Simpler: in factory_dashboard/static/dashboard.css, drop…
+# Milestone F374: Drop three unused button rules from the dashboard stylesheet
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-08.
