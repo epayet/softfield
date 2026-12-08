@@ -11,17 +11,17 @@ function ideaWordsChanged(box) {
 
 function ideaPutBack(button) {
   // F327: Put them back resets the box to its default (the lead's words).
-  var box = button.closest('.idea').querySelector('textarea');
+  const box = button.closest('.idea').querySelector('textarea');
   box.value = box.defaultValue;
   box.dispatchEvent(new Event('input'));
 }
 
 function ideaSendWords(button, event) {
   // F302 D3: if the box is open, its value replaces the text in the plant's value JSON.
-  var box = button.closest('.idea').querySelector('textarea');
+  const box = button.closest('.idea').querySelector('textarea');
   if (!box.hidden) {
-    var p = event.detail.parameters;
-    var v = JSON.parse(p.value);
+    const p = event.detail.parameters;
+    const v = JSON.parse(p.value);
     v.text = box.value;
     p.value = JSON.stringify(v);
   }
@@ -29,7 +29,7 @@ function ideaSendWords(button, event) {
 
 function ideaOnItsWay(button) {
   // F321: the plate turns "on its way" at the press, before the answer comes.
-  var plate = button.closest('.idea');
+  const plate = button.closest('.idea');
   plate.classList.add('on-its-way');
   plate.querySelector('.way').hidden = false;
   plate.querySelector('textarea').readOnly = true;
@@ -39,8 +39,8 @@ function ideaOnItsWay(button) {
 
 function ideaEdit(button) {
   // F302 D4: Edit first opens a box holding the text the plant sends.
-  var plate = button.closest('.idea');
-  var box = plate.querySelector('textarea');
+  const plate = button.closest('.idea');
+  const box = plate.querySelector('textarea');
   box.defaultValue = JSON.parse(JSON.parse(plate.querySelector('[data-press]').getAttribute('hx-vals')).value).text;
   box.value = button.dataset.sent || box.defaultValue;
   for (const el of plate.querySelectorAll('[data-editing]')) {
