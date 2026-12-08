@@ -25,3 +25,12 @@ f360-i-created-a-new-project-and-P3459-1: Done handling does not identify or fin
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 6158
+gate_failures: ['ruff']
+tokens: 6846385
+```
