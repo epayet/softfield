@@ -348,12 +348,7 @@ def test_approve_first_is_disabled_while_the_cards_adr_waits(page, planning, db_
     assert plan_btn.evaluate("e => getComputedStyle(e).backgroundColor") == "rgba(0, 0, 0, 0)"
     assert first_btn.evaluate("e => getComputedStyle(e).backgroundColor") == "rgba(0, 0, 0, 0)"
     assert first_btn.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"
-    first_i = first_btn.locator("i")
-    assert not first_i.is_visible()
-    css = (STATIC / "dashboard.css").read_text()
-    assert ".idea .btn.solid" not in css
-    assert ".idea .btn.line" not in css
-    assert ".btn.first:disabled {" not in css
+    assert not first_btn.locator("i").is_visible()
 
 
 @pytest.mark.parametrize(

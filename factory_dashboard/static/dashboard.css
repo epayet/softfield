@@ -1949,7 +1949,6 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .idea .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; padding: 0 14px;
   min-height: 44px; cursor: pointer; }
-
 .idea .planted { display: inline-flex; align-items: center; min-height: 44px; font: 600 12px var(--display);
   letter-spacing: .08em; text-transform: uppercase; }
 .idea .planted .k { font-family: var(--mono); color: var(--fg); margin-right: 6px; }
