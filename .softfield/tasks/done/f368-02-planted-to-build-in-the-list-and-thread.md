@@ -33,3 +33,12 @@ A card planted to build says "planted to build" in the Milestones list, before i
 - It looks as in the mock-up at 390 px and on a wide screen.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1999
+gate_failures: []
+tokens: 7446960
+```
