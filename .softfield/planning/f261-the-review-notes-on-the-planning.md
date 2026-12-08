@@ -28,3 +28,28 @@ The planning thread behind F261's plan, oldest first, as it was when the owner a
 > Proposals:
 > - A short review on the card's thread (plan)
 > - F261 mock-up: the review on a card's thread (mockup)
+
+## The lead, 2026-11-17 20:28
+
+> Approved by the owner on 2026-11-17: approved plan/f261: queued f261-01-review-writes-in-short, f261-02-thread-review-short-plate; F261 goes last on the board
+
+## The lead, 2026-12-08 12:28
+
+> Merged F370 here: Decisions made along the way don't belong to the planning…
+
+## The owner, 2026-12-08 12:28
+
+> From F370, merged here:
+> Decisions made along the way don't belong to the planning sign off card, they belong in the whole review
+
+## The lead, 2026-12-08 12:34
+
+> I agree with your note from F370. The F261 plan already takes "Decisions made along the way" off the thread, but its ticket didn't say so outright, so I've drafted a replan that adds it. The edited ticket passes the ticket check.
+>
+> 1. **Decisions made along the way leave the thread**: Agreed. Today they show in full on the thread's review plate, because F216, A shorter, consistent review page, added them there (its decision D13). F261's plan already took them out: they stay in full on the card's page, and the thread only counts them in the link ('The whole review › … 2 decisions made along the way …'). But ticket f261-02's Done when only said What changed leaves the thread, so a developer could have kept the decisions.
+>    Action: A replan of ticket f261-02-thread-review-short-plate: its Done when now says that What changed and Decisions made along the way both leave the thread and stay only on the card's page. F261's decision D2 says the same, with your words from F370.
+> 2. **No need to pause**: F261 is about 30th on the board and its tickets wait for nothing else now (F216 is done), so the runner won't reach f261-02 before you approve. Only its Done when changes; the mock-up already showed the decisions as a count in the link.
+>    Action: Approve the replan.
+>
+> Proposals:
+> - Decisions made along the way stay in the whole review (replan)

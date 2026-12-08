@@ -23,7 +23,7 @@ Read `.softfield/cards/f261-the-review-notes-on-the-planning.md` (D2, D3, D4) an
 
 ### Done when
 - a sheet with `in_short` shows it in the In short plate; a sheet without it shows the first sentence of What changed there
-- What changed is no longer on the thread; "The whole review ›" links to the card's page and its gist names what is there
+- What changed and Decisions made along the way (F216 D13's `along_the_way` in `_SHEET`) are no longer on the thread, only on the card's page; "The whole review ›" links to the card's page and its gist names what is there
 - How to test is a closed fold whose summary says "n steps"; ideas from the review are a closed fold with their count, only when there are some
 - a `decisions` starting "None" shows nothing; any other shows "Needs your answer" open, above In short
 - a sheet with `done_check` shows the tally and only its Your check and Not yet lines; a sheet without it shows no tally
