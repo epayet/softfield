@@ -39,3 +39,9 @@ attempts: 3
 tokens: 191024
 logs: .softfield/var/runs/20261205-135327/f350-01-planted-to-build-on-the-board
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
