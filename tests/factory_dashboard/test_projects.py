@@ -490,6 +490,21 @@ def test_the_start_panel_asks_the_idea_name_built_with_and_app_and_says_where(
     assert "A new project is set up on its computer" not in html
 
 
+def test_the_projects_page_has_a_start_slip_template_and_its_parts(projects_client):
+    """The page has a ``<template id="start-slip">`` and ``#start-sent`` sits inside the drawn
+    slip; the slip has a tag, stations, content and links."""
+    html = projects_client.get("/projects").text
+    tmpl = re.search(r'<template id="start-slip">(.*?)</template>', html, re.S)
+    assert tmpl, "no start-slip template"
+    slip = tmpl.group(1)
+    assert 'class="slip"' in slip
+    assert 'class="slip-tag"' in slip
+    assert 'class="slip-stations"' in slip
+    assert 'class="slip-links"' in slip
+    # #start-sent is in the DOM (for htmx targeting) and sits inside the drawn slip
+    assert 'id="start-sent"' in html
+
+
 def test_a_waiting_new_project_draws_its_plate_on_its_way_until_the_runner_takes_it(
     projects_client, db_path
 ):

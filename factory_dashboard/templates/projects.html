@@ -237,8 +237,15 @@
       <button type="submit" class="btn go">Start it</button>
       <span class="muted">Its plate shows at once; the lead's questions and ADR 00 come on its first card.</span>
     </div>
-    <div id="start-sent" class="on-its-way"></div>
+    <div id="start-sent" class="slip-wrap"></div>
   </form>
+  <template id="start-slip">
+    <div class="slip">
+      <span class="slip-tag"></span>
+      <div class="slip-stations"></div>
+      <div class="slip-links"></div>
+    </div>
+  </template>
   <template id="start-plate"><li class="proj-asked">{{ asked_plate("", "") }}</li></template>
 </section>
 

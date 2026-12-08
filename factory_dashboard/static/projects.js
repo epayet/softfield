@@ -39,6 +39,17 @@
     plate.querySelector(".idea").textContent = field("idea").value;
     document.querySelector("#projects-order .rank").prepend(plate);
     for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = true;
+    // show the slip around #start-sent
+    const slip = document.getElementById("start-slip").content.firstElementChild.cloneNode(true);
+    const sent = document.getElementById("start-sent");
+    slip.querySelector(".slip-tag").textContent = `Sent · ${name || "project"}`;
+    const stations = slip.querySelector(".slip-stations");
+    stations.innerHTML = `<span class="st here">Asked</span><span class="st">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span>`;
+    const links = slip.querySelector(".slip-links");
+    links.innerHTML = `<span class="way-words"><span class="spin lamp" aria-hidden="true"></span>On its way: the runner makes its folder at its next pick. Seconds when it is free; after the job it is running otherwise.</span><div class="links"><a href="#projects-order">Its plate is at the top of the list ↑</a></div>`;
+    slip.classList.add("way");
+    slip.hidden = false;
+    sent.appendChild(slip);
   });
 })();
 // A request the runner has taken: htmx fires afterSwap on the done line its poll swaps in,
@@ -65,8 +76,76 @@ document.addEventListener("htmx:afterSwap", (event) => {
       swap: "outerHTML",
       select: "#projects-order",
     });
+  } else if (id === "start-sent") {
+    handle_start_done(line);
   }
 });
+
+function handle_start_done(done_line) {
+  const sent = document.getElementById("start-sent");
+  let slip = sent.querySelector(".slip");
+  const result = done_line.textContent.trim();
+  // find the new project as the li.proj whose data-key wasn't in the list before the press
+  const rank = document.querySelector("#projects-order .rank");
+  const new_proj = rank?.querySelector("li.proj-asked");
+  if (new_proj) {
+    // the runner took it: redraw the order, update the slip
+    const name = new_proj.querySelector(".name")?.textContent || "";
+    if (!document.getElementById("order-bar").hidden) {
+      new_proj.remove();
+      return;
+    }
+    htmx.ajax("GET", location.pathname + location.search, {
+      target: "#projects-order",
+      swap: "outerHTML",
+      select: "#projects-order",
+    });
+    if (!slip) {
+      slip = document.getElementById("start-slip").content.firstElementChild.cloneNode(true);
+      sent.appendChild(slip);
+    }
+    slip.classList.remove("way");
+    slip.classList.add("started");
+    slip.querySelector(".slip-tag").textContent = `Started · ${name}`;
+    const stations = slip.querySelector(".slip-stations");
+    stations.innerHTML = `<span class="st past">Asked</span><span class="st here">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span>`;
+    let words_el = slip.querySelector(".slip-words");
+    if (!words_el) {
+      words_el = document.createElement("span");
+      words_el.className = "words";
+      slip.insertBefore(words_el, slip.querySelector(".slip-links"));
+    }
+    words_el.textContent = result;
+    const links = slip.querySelector(".slip-links");
+    links.innerHTML = `<a href="/planning/m1?project=${encodeURIComponent(name)}">Answer on its first card →</a><a href="#projects-order">See its plate ↑</a>`;
+    // reset the form
+    form.reset();
+    for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = false;
+    // re-check the app checkbox
+    form.elements.namedItem("app").checked = true;
+    slip.hidden = true;
+  } else {
+    // no new project: not started
+    if (!slip) {
+      slip = document.getElementById("start-slip").content.firstElementChild.cloneNode(true);
+      sent.appendChild(slip);
+    }
+    slip.classList.remove("way");
+    slip.classList.add("fail");
+    slip.querySelector(".slip-tag").textContent = "Not started";
+    let words_el = slip.querySelector(".slip-words");
+    if (!words_el) {
+      words_el = document.createElement("span");
+      words_el.className = "words";
+      slip.insertBefore(words_el, slip.querySelector(".slip-links"));
+    }
+    words_el.textContent = result;
+    const links = slip.querySelector(".slip-links");
+    links.innerHTML = "";
+    // enable the form, keep the words
+    for (const input of form.querySelectorAll("textarea, input:not([type=hidden]), button")) input.disabled = false;
+  }
+}
 // The Projects page's order (F123 D1–D6): each project gets a grip to drag it by and a ⋯ for
 // Top, Up, Down and Bottom (order.js moves them). A project out of place reads "moved · was #N ·
 // not sent yet" and the bar holds the moves until "Send new order" posts every project's name

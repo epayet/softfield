@@ -1537,7 +1537,28 @@ body:has(.map-page) .to-top { display: none; }
 .projects-page .facts b { font-family: var(--display); }
 .projects-page .links { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 600 13px var(--display);
   letter-spacing: .04em; text-transform: uppercase; }
-.projects-page .on-its-way { color: var(--hazard); font-size: 13px; margin-left: 10px; }
+/* The answer slip under Start it (F360) */
+.projects-page .slip-wrap { margin: 0 0 10px; }
+.projects-page .slip { position: relative; background: var(--plate); border: 1px solid var(--rule);
+  padding: 10px 12px 10px 20px; display: grid; gap: 4px; }
+.projects-page .slip::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
+  background: var(--stripe); }
+.projects-page .slip.way { outline: 2px dashed var(--opus); outline-offset: 2px; }
+.projects-page .slip.fail { border-left: 3px solid var(--fail); }
+.projects-page .slip.fail::before { background: var(--fail); opacity: .6; }
+.projects-page .slip .slip-tag { font: 600 10.5px var(--mono); letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted); }
+.projects-page .slip .slip-content { font-size: 14px; color: var(--ink-2); }
+.projects-page .slip .slip-stations { margin: 0; }
+.projects-page .slip .slip-links { display: flex; flex-wrap: wrap; gap: 6px 14px;
+  font: 600 13px var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.projects-page .slip .slip-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.projects-page .slip .way-words { font-size: 12.5px; color: var(--ink-2); }
+.projects-page .slip .way-words .spin { display: inline-block; width: 10px; height: 10px;
+  border: 2px solid var(--opus); border-right-color: transparent;
+  animation: turn 1s linear infinite; vertical-align: -1px; margin-right: 6px; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .projects-page .slip .way-words .spin { animation: none; } }
 /* The hold switch on each project (F124 D5): Pause / Resume, on its way, and the held state */
 .projects-page .hold { font: 700 12px var(--display); letter-spacing: .08em; text-transform: uppercase;
   padding: 7px 12px; background: var(--plate); color: var(--fg); border: 1px solid var(--rule);
