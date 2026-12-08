@@ -29,3 +29,12 @@ Draw a waiting plant in Coming seeds with one `<details>` row, whether or not an
 - the two browser tests above assert the exact list of Coming's lines again
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: stopped)
+attempts: 3
+tokens: 6774160
+logs: .softfield/var/runs/20261208-145448/f359-05-one-waiting-plant-row
+```
