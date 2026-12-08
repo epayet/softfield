@@ -340,15 +340,13 @@ def test_approve_first_is_disabled_while_the_cards_adr_waits(page, planning, db_
     page.click("#approve-first > summary")
     plan_btn = page.locator("#approve-plan")
     first_btn = page.locator("#approve-first-button")
-    assert plan_btn.evaluate("e => getComputedStyle(e).color") == first_btn.evaluate(
-        "e => getComputedStyle(e).color"
-    )
-    assert plan_btn.evaluate("e => getComputedStyle(e).backgroundColor") == first_btn.evaluate(
-        "e => getComputedStyle(e).backgroundColor"
-    )
-    assert plan_btn.evaluate("e => getComputedStyle(e).borderTopStyle") == first_btn.evaluate(
-        "e => getComputedStyle(e).borderTopStyle"
-    )
+    assert plan_btn.is_disabled()
+    assert first_btn.is_disabled()
+    muted = _muted(page)
+    assert plan_btn.evaluate("e => getComputedStyle(e).color") == muted
+    assert first_btn.evaluate("e => getComputedStyle(e).color") == muted
+    assert plan_btn.evaluate("e => getComputedStyle(e).backgroundColor") == "rgba(0, 0, 0, 0)"
+    assert first_btn.evaluate("e => getComputedStyle(e).backgroundColor") == "rgba(0, 0, 0, 0)"
     assert first_btn.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"
     first_i = first_btn.locator("i")
     assert not first_i.is_visible()
@@ -1131,6 +1129,15 @@ def _hazard(page) -> str:
     """``--hazard`` as the browser computes a colour."""
     colour: str = page.evaluate(
         "() => { const p = document.createElement('p'); p.style.color = 'var(--hazard)';"
+        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
+    )
+    return colour
+
+
+def _muted(page) -> str:
+    """``--muted`` as the browser computes a colour."""
+    colour: str = page.evaluate(
+        "() => { const p = document.createElement('p'); p.style.color = 'var(--muted)';"
         " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
     )
     return colour
