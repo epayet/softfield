@@ -50,7 +50,7 @@
 {% endif %}
 
 {% for p in pending %}
-<div class="way"><b>On its way</b> · {{ plate(p.project) }}{{ p.words }}{% if p.subject %}: {{ p.subject }}{% endif %} · applied at the next pick</div>
+<div class="way"><b>On its way</b> · {{ plate(p.project) }}{{ p.what }}{% if p.change %} <span class="change">{{ p.change }}</span>{% endif %} · {{ p.becomes }}</div>
 {% endfor %}
 
 {% if plan is not none %}

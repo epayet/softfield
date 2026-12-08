@@ -4,11 +4,13 @@ pick (`metrics.latest_queue_plan`). The page orders nothing itself: it groups th
 Factory-wide (F132 D2): ``?project=`` changes the top bar only, each row links with its own.
 """
 
+import json
 import sqlite3
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -28,16 +30,147 @@ TICKET = "ticket"
 WAITING_ON = "waiting on "  # `loop._tickets`'s words for a ticket whose dependencies aren't done
 SHOWN = 8  # the rows that can go drawn open; the rest fold into one group
 NEXT_IN_LINE = 6  # the Overview's "Next in line" panel: first N non-waiting rows
-# The owner's requests that change the order (D6), as the page names them
-ORDER_KINDS = {
-    "approve_plan": "Approve plan",
-    "reorder": "The board's new order",
-    "project_order": "The projects' new order",
-    "queue": "Queue",
-    "set_aside": "Set aside",
-    "pause": "Pause",
-    "resume": "Resume",
-    "reserve": "Reserve",
+# The owner's requests and what the page says of each (D2): kind → (what, becomes, joins, link)
+# `key` is the card's upper-case short key, `title` its title from the card's heading.
+WAY: dict[str, dict[str, str | bool | None]] = {
+    "plant": {
+        "what": "Plant · {title}",
+        "becomes": "a new card; the lead answers it",
+        "joins": True,
+        "link": "/planning",
+    },
+    "plan_message": {
+        "what": "Your message on {key}, {title}",
+        "becomes": "the lead answers it",
+        "joins": True,
+        "link": "/planning/{card}",
+    },
+    "send_back": {
+        "what": "Sent back on {key}: {proposal}",
+        "becomes": "the lead revises it",
+        "joins": True,
+        "link": "/planning/{card}",
+    },
+    "approve_plan": {
+        "what": "Approve plan · {key}, {title}",
+        "becomes": "its tickets join the line",
+        "joins": True,
+        "link": "/planning/{card}",
+    },
+    "review_again": {
+        "what": "Review {key} again",
+        "becomes": "its review runs again",
+        "joins": True,
+        "link": "/planning/{card}",
+    },
+    "queue": {
+        "what": "Try again · {ticket}",
+        "becomes": "the ticket joins the line",
+        "joins": True,
+        "link": "/tickets/{ticket}",
+    },
+    "new_project": {
+        "what": "New project · {name}",
+        "becomes": "its setup runs first",
+        "joins": True,
+        "link": "/projects",
+    },
+    "reorder": {
+        "what": "The board's new order",
+        "becomes": "the line follows it",
+        "joins": False,
+        "link": "/board",
+    },
+    "project_order": {
+        "what": "The projects' new order",
+        "becomes": "the line follows it",
+        "joins": False,
+        "link": "/projects",
+    },
+    "pause": {
+        "what": "Pause",
+        "becomes": "the line holds",
+        "joins": False,
+        "link": None,
+    },
+    "resume": {
+        "what": "Resume",
+        "becomes": "the line goes on",
+        "joins": False,
+        "link": None,
+    },
+    "reserve": {
+        "what": "Reserve · {subject} {value}",
+        "becomes": "the line follows it",
+        "joins": False,
+        "link": None,
+    },
+    "set_aside": {
+        "what": "Set aside · {ticket}",
+        "becomes": "it leaves the line",
+        "joins": False,
+        "link": "/tickets/{ticket}",
+    },
+    "accept_adr": {
+        "what": "Accept ADR {value} · {key}",
+        "becomes": "accepted; nothing runs",
+        "joins": False,
+        "link": "/planning/{card}",
+    },
+    "signoff": {
+        "what": "Sign off · {key}, {title}",
+        "becomes": "signed off; nothing runs",
+        "joins": False,
+        "link": "/planning/{card}",
+    },
+    "reject": {
+        "what": "Won't do · {proposal} on {key}",
+        "becomes": "closed; nothing runs",
+        "joins": False,
+        "link": "/planning/{card}",
+    },
+    "archive": {
+        "what": "Archive {key}",
+        "becomes": "nothing runs",
+        "joins": False,
+        "link": "/planning/{card}",
+    },
+    "drop_seed": {
+        "what": "Remove seed · {key}",
+        "becomes": "nothing runs",
+        "joins": False,
+        "link": "/board",
+    },
+    "pause_project": {
+        "what": "Pause {name}",
+        "becomes": "its tickets wait",
+        "joins": False,
+        "link": "/projects",
+    },
+    "resume_project": {
+        "what": "Resume {name}",
+        "becomes": "its tickets go on",
+        "joins": False,
+        "link": "/projects",
+    },
+    "archive_project": {
+        "what": "Archive {name}",
+        "becomes": "it leaves the line",
+        "joins": False,
+        "link": "/projects",
+    },
+    "unarchive_project": {
+        "what": "Bring back {name}",
+        "becomes": "it comes back",
+        "joins": False,
+        "link": "/projects",
+    },
+    "forget_project": {
+        "what": "Forget {name}",
+        "becomes": "it leaves every list",
+        "joins": False,
+        "link": "/projects",
+    },
 }
 
 
@@ -111,8 +244,12 @@ class Fold:
 @dataclass(frozen=True)
 class Pending:
     project: str
-    words: str
-    subject: str | None
+    kind: str
+    what: str
+    becomes: str
+    joins: bool
+    link: str | None
+    change: str = ""
 
 
 @dataclass(frozen=True)
@@ -267,17 +404,122 @@ def live_jobs(conn: sqlite3.Connection, projects: list[str], now: datetime) -> l
 
 
 def pending(conn: sqlite3.Connection) -> list[Pending]:
-    """The owner's requests that change the order and the runner hasn't applied yet."""
+    """Every open owner request the runner hasn't applied yet, from every project, oldest first.
+
+    A ``change`` request marks the row it changes rather than producing its own row.
+    ``dismiss`` and ``priority`` are excluded: they make no row.
+    Kinds missing from ``WAY`` show as their kind name with "at the next pick".
+    """
     rows = conn.execute(
-        "SELECT r.kind, r.subject, p.name FROM owner_requests r"
+        "SELECT r.id, r.kind, r.subject, r.value, r.project_id, p.name AS project"
+        " FROM owner_requests r"
         " JOIN projects p ON p.id = r.project_id"
         " WHERE r.done IS NULL AND r.dismissed IS NULL ORDER BY r.id"
     ).fetchall()
-    return [
-        Pending(row["name"], ORDER_KINDS[row["kind"]], row["subject"])
-        for row in rows
-        if row["kind"] in ORDER_KINDS
-    ]
+
+    # Collect change requests: mark the target request if it's a plant or message
+    change_targets: dict[int, str] = {}  # request id → "changed" or "cancelling"
+    for r in rows:
+        if r["kind"] != "change":
+            continue
+        subject = str(r["subject"] or "")
+        if not (subject.isascii() and subject.isdigit() and len(subject) <= 12):
+            continue
+        target_id = int(subject)
+        target = conn.execute(
+            "SELECT kind, done FROM owner_requests WHERE id = ?", (target_id,)
+        ).fetchone()
+        if target is None or target["done"] is not None:
+            continue
+        if target["kind"] not in ("plant", "plan_message"):
+            continue
+        try:
+            data = json.loads(r["value"] or "") if isinstance(r["value"], str) else None
+        except json.JSONDecodeError:
+            data = None
+        cancel = isinstance(data, dict) and data.get("cancel") is True
+        change_targets[target_id] = "cancelling" if cancel else "changed"
+
+    # Build Pending rows
+    found: list[Pending] = []
+    for r in rows:
+        kind = r["kind"]
+        # Skip change, dismiss, and priority: they make no row
+        if kind in ("change", "dismiss"):
+            continue
+        # Retired priority also excluded
+        if kind == "priority":
+            continue
+
+        row_id = r["id"]
+        change = change_targets.get(row_id, "")
+        what = kind + " at the next pick"
+        becomes = "at the next pick"
+        joins: bool = False
+        link: str | None = None
+
+        way = WAY.get(kind)
+        if way is not None:
+            what = cast(str, way["what"])
+            becomes = cast(str, way["becomes"])
+            joins = cast(bool, way["joins"])
+            link = cast(str | None, way["link"])
+
+            # Extract card key from subject
+            subject = str(r["subject"] or "")
+            card_key = short_key(subject) if subject else ""
+            card_title = ""
+            if card_key:
+                card_row = conn.execute(
+                    "SELECT title FROM milestones WHERE key LIKE ? AND project_id = ?"
+                    " ORDER BY id LIMIT 1",
+                    (f"{card_key}%", r["project_id"]),
+                ).fetchone()
+                card_title = card_row["title"] if card_row and card_row["title"] else ""
+
+            # Format `what`
+            with suppress(KeyError, ValueError):
+                what = what.format(
+                    key=card_key.upper() if card_key else "",
+                    title=card_title,
+                    ticket=subject,
+                    proposal=subject,
+                    name=r["project"],
+                    subject=subject,
+                    value=str(r["value"] or ""),
+                    card=card_key.upper() if card_key else "",
+                )
+
+            # Format `link`
+            if link is not None:
+                with suppress(KeyError, ValueError):
+                    link = link.format(card=card_key, ticket=subject)
+
+            # Override `becomes` for plants with ask/build flags
+            if kind == "plant":
+                try:
+                    data = json.loads(r["value"] or "") if isinstance(r["value"], str) else None
+                    if isinstance(data, dict):
+                        if data.get("ask") is False:
+                            becomes = "a new card, kept as an idea"
+                        elif data.get("build") is True:
+                            becomes = "a new card the lead plans; approved on its own"
+                except (json.JSONDecodeError, TypeError):
+                    pass
+
+        found.append(
+            Pending(
+                project=str(r["project"]),
+                kind=kind,
+                what=what,
+                becomes=becomes,
+                joins=joins,
+                link=link,
+                change=change,
+            )
+        )
+
+    return found
 
 
 def lit_plan(conn: sqlite3.Connection, now: datetime) -> Queue | None:

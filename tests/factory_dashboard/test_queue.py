@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard.queries import local
-from factory_dashboard.queue import build, lit_plan, live_jobs
+from factory_dashboard.queue import WAY, build, lit_plan, live_jobs
 from runner import metrics
 from runner.dispatch import FactoryPlan, PlanLine
 from tests.factory_dashboard.conftest import NOW, OTHER, PROJECT, open_page, poll
@@ -236,7 +236,11 @@ def test_a_pending_approve_plan_shows_on_its_way_and_goes_once_done(
         conn.close()
     html = serve().get("/queue").text
     ways = [text(w) for w in re.findall(r'<div class="way">(.*?)</div>', html, re.S)]
-    assert f"On its way · {PROJECT} Approve plan: f279 · applied at the next pick" in ways
+    # The what field: "Approve plan · F279, {title}"
+    # The becomes field: "its tickets join the line"
+    assert any(
+        "Approve plan" in w and "F279" in w and "its tickets join the line" in w for w in ways
+    )
     conn = metrics.open_db(db_path)
     try:
         metrics.finish_request(conn, asked, AT.isoformat(), "approved")
@@ -244,7 +248,7 @@ def test_a_pending_approve_plan_shows_on_its_way_and_goes_once_done(
         conn.close()
     html = serve().get("/queue").text
     ways = [text(w) for w in re.findall(r'<div class="way">(.*?)</div>', html, re.S)]
-    assert not any("Approve plan: f279" in w for w in ways)
+    assert not any("Approve plan" in w and "F279" in w for w in ways)
 
 
 def test_with_no_plan_stored_the_page_says_so(serve: Callable[..., TestClient]) -> None:
@@ -732,3 +736,106 @@ def test_a_live_job_on_a_ticket_in_no_row_gives_no_plate(
     at_work(db_path, "developer", ticket="f999-gone-ticket")
     html = serve(live=True).get("/queue").text
     assert plate(html) is None
+
+
+# --- pending: every request kind has a row in WAY -------------------------------
+
+
+def test_every_request_kind_in_runner_has_a_row_in_way(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A test checks that every request kind constant in runner/requests.py
+    (except dismiss and the retired priority) has a row in WAY."""
+    import runner.requests as req
+
+    # Request kind constants from runner/requests.py (uppercase names with string values)
+    request_kind_names = [
+        "PLANT",
+        "PLAN_MESSAGE",
+        "SEND_BACK",
+        "APPROVE_PLAN",
+        "REORDER",
+        "PROJECT_ORDER",
+        "QUEUE",
+        "SET_ASIDE",
+        "PAUSE",
+        "RESUME",
+        "RESERVE",
+        "SIGNOFF",
+        "ACCEPT_ADR",
+        "REJECT",
+        "ARCHIVE",
+        "DROP_SEED",
+        "PAUSE_PROJECT",
+        "RESUME_PROJECT",
+        "ARCHIVE_PROJECT",
+        "UNARCHIVE_PROJECT",
+        "FORGET_PROJECT",
+        "NEW_PROJECT",
+        "REVIEW_AGAIN",
+    ]
+
+    # Get the actual kind values
+    kinds = set()
+    for name in request_kind_names:
+        val = getattr(req, name, None)
+        if isinstance(val, str):
+            kinds.add(val)
+
+    # Also check from module for any we might have missed
+    for name in dir(req):
+        if name.startswith("_"):
+            continue
+        val = getattr(req, name)
+        # Only check attributes defined in runner.requests (not imported from other modules)
+        if getattr(val, "__module__", None) != req.__name__:
+            continue
+        if isinstance(val, str) and val.islower() and " " not in val and val not in kinds:
+            kinds.add(val)
+
+    # Excluded: dismiss and priority (request kinds that make no row)
+    # Also "first" (approval value, not a request kind)
+    excluded = {"dismiss", "priority", "first"}
+
+    way_kinds = set(WAY.keys())
+    for kind in kinds - excluded:
+        assert kind in way_kinds, f"{kind!r} is missing from WAY"
+
+
+# --- pending: done and dismissed requests never show ----------------------------
+
+
+def test_done_and_dismissed_requests_never_show(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """Done or dismissed requests never show in pending."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        now_str = AT.isoformat()
+        # Add an open request
+        metrics.add_request(
+            conn, project, "plant", None, '{"title": "test", "thoughts": "x"}', now_str
+        )
+        # Add a done request
+        done_id = metrics.add_request(
+            conn, project, "plant", None, '{"title": "done", "thoughts": "x"}', now_str
+        )
+        metrics.finish_request(conn, done_id, now_str, "planted")
+        # Add a dismissed request
+        dismissed_id = metrics.add_request(
+            conn, project, "plant", None, '{"title": "dismissed", "thoughts": "x"}', now_str
+        )
+        metrics.dismiss_request(conn, dismissed_id, now_str)
+    finally:
+        conn.close()
+
+    from factory_dashboard.queue import pending
+
+    result = pending(metrics.open_db(db_path))
+    kinds = [p.kind for p in result]
+    # The open request shows
+    assert "plant" in kinds
+    # But done and dismissed don't
+    assert len(result) == 1
