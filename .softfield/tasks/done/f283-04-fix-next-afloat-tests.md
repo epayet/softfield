@@ -28,3 +28,12 @@ The Find plate's tests check what f283-03's Done when asks: each press of ‹ an
 - the plate's words are asserted whole (`==`), never with `in`
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 779
+gate_failures: []
+tokens: 386835
+```
