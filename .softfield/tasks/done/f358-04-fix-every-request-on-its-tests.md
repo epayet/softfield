@@ -27,3 +27,12 @@ f355-the-queue-page-put-jobs-go-C3411-2: Pending tests do not verify D2 content 
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 806
+gate_failures: []
+tokens: 814120
+```
