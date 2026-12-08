@@ -27,3 +27,12 @@ Read D1 to D4 in `.softfield/cards/f359-i-can-only-edit-ideas-i.md`, and the pic
 - a plant with a cancel on its way still renders closed, struck through, with no Save
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 4480
+gate_failures: ['stopped', 'task-tests']
+tokens: 4327972
+```
