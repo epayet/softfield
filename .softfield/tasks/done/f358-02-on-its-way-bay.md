@@ -29,3 +29,12 @@ The queue page shows the owner's requests on their way in one "On its way" bay a
 - Today's strip and its CSS are gone; the page looks as in the mock-up at 390 px and on a wide screen.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1308
+gate_failures: []
+tokens: 3641550
+```
