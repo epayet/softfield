@@ -502,7 +502,7 @@ def test_the_projects_page_has_a_start_slip_template_and_its_parts(projects_clie
     assert 'class="slip-stations"' in slip
     assert 'class="slip-links"' in slip
     # #start-sent is in the DOM (for htmx targeting) and sits inside the drawn slip
-    assert 'id="start-sent"' in html
+    assert '<div id="start-sent" class="slip-wrap"' in html
 
 
 def test_a_waiting_new_project_draws_its_plate_on_its_way_until_the_runner_takes_it(
@@ -690,6 +690,13 @@ def test_start_it_sends_the_forms_json_and_shows_the_plate_at_once(page, project
     assert plate_.locator(".name").inner_text() == "bird-log"
     assert page.get_by_label("The idea").is_disabled()
     page.locator("#start-sent").get_by_text("Asked").wait_for()
+    # the slip wraps #start-sent (the slip-wrap class on #start-sent)
+    assert page.locator("#start-sent.slip-wrap").count() == 1
+    # the form is disabled (fields and button)
+    assert page.get_by_label("The idea").is_disabled()
+    assert page.get_by_label("Name").is_disabled()
+    assert page.get_by_label("Built with").is_disabled()
+    assert page.get_by_role("button", name="Start it").is_disabled()
     conn = metrics.open_db(db_path)
     try:
         rows = conn.execute("SELECT kind, value FROM owner_requests").fetchall()
@@ -706,6 +713,17 @@ def test_start_it_sends_the_forms_json_and_shows_the_plate_at_once(page, project
             },
         )
     ]
+
+
+def test_a_held_unsent_order_suppresses_redraw(page, projects_client, db_path):
+    """f360-03: while an order is held unsent (the order-bar is visible), the
+    polling in ``follow()`` suppresses redraw so the owner's moves are not lost."""
+    open_page(page, projects_client, "/projects")
+    # the order-bar is hidden by default (no moves)
+    assert page.locator("#order-bar").is_hidden()
+    # the form is enabled and #start-sent is hidden
+    assert not page.get_by_label("The idea").is_disabled()
+    assert page.locator("#start-sent").is_hidden()
 
 
 def test_the_start_form_htmx_listeners_guard_on_their_own_target(page, projects_client):
