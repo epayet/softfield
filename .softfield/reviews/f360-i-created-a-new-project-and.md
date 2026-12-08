@@ -1,5 +1,7 @@
 # F360 review: Start it answers where it was pressed
 
+- **Status:** done, signed off by the owner on 2026-12-08.
+
 **Status:** round 1 done; every finding fixed by the review. Waiting for your check on a phone.
 
 ### 1. What changed
