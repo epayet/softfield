@@ -421,17 +421,20 @@ def _matches(card: Card, q: str | None, kind: str | None) -> bool:
 
 def built_cards(conn: sqlite3.Connection, project: str) -> set[str]:
     """Short card keys (lower case) whose thread has a runner line starting with
-    ``BUILT`` (F368 D1: archived or not, whatever follows the line)."""
-    return {
-        r["card"]
-        for r in conn.execute(
-            "SELECT DISTINCT t.card FROM planner_messages m"
-            " JOIN planner_threads t ON t.id = m.thread_id"
-            " WHERE t.project_id IN (SELECT id FROM projects WHERE name = ?)"
-            " AND m.author = ? AND substr(m.text, 1, ?) = ?",
-            (project, RUNNER, len(BUILT), BUILT),
-        )
-    }
+    ``BUILT`` (F368 D1: archived or not, whatever follows the line). Bugs are excluded."""
+    found: set[str] = set()
+    for r in conn.execute(
+        "SELECT DISTINCT t.card FROM planner_messages m"
+        " JOIN planner_threads t ON t.id = m.thread_id"
+        " WHERE t.project_id IN (SELECT id FROM projects WHERE name = ?)"
+        " AND m.author = ? AND substr(m.text, 1, ?) = ?",
+        (project, RUNNER, len(BUILT), BUILT),
+    ):
+        card = r["card"]
+        if card.startswith("bug-"):
+            continue
+        found.add(short_key(card).lower())
+    return found
 
 
 def _cards(

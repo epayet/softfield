@@ -1266,7 +1266,7 @@ def test_built_cards_returns_short_keys_of_cards_with_a_runner_built_line(board_
         found = built_cards(conn, PROJECT)
     finally:
         conn.close()
-    assert found == {"f23", "f24", "m3", "bug-02-stale"}
+    assert found == {"f23", "f24", "m3"}
 
 
 def test_a_card_planted_to_build_is_built_in_any_stage_and_no_other_card_is(board_db):
