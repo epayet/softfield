@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F195 mock-up: a clogged local model</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --clog: #ec5458;
+    --opus: #ff9640; --qwen: #8ccf62; --good: #5fd17a; --critical-ink: #ef6b6b; --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; background-color: var(--floor);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .lede { color: var(--ink-2); max-width: 820px; margin: 0 0 10px; }
+  .switch { display: inline-flex; margin: 4px 0 12px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px; min-height: 44px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; align-items: start; }
+  .version { min-width: 0; }
+  .versions[data-show="today"] .proposed, .versions[data-show="proposed"] .today { display: none; }
+  @media (min-width: 1100px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 1fr 1fr; }
+    .versions[data-show] .today, .versions[data-show] .proposed { display: block; }
+  }
+  .version > h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 2px; }   /* what this card adds */
+  .why { font: 12px var(--mono); color: var(--good); margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; }
+  .legend .new { padding: 0 4px; }
+
+  /* ---- the top bar as drawn (base.html, bar_status.html, dashboard.css) ---- */
+  .bar { background: var(--floor); border: 1px solid var(--rule); display: grid; gap: 10px; padding: 12px 12px 10px; }
+  .bar-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .brand { font: 700 22px/1.1 var(--display); letter-spacing: .04em; }
+  .brand .s { color: var(--hazard); } .brand .f { color: var(--good); }
+  .factory-status { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; margin: 0 7px; flex: none; }
+  .dot.lead { background: var(--opus); box-shadow: 0 0 0 4px color-mix(in srgb, var(--opus) 18%, transparent); }
+  .words { font: 600 15px/1.3 var(--display); letter-spacing: .03em; padding-right: 6px; }
+  .sign { width: 36px; height: 36px; display: grid; place-items: center; flex: none; border: 1px solid var(--hazard);
+    background: var(--hazard); color: var(--hazard-ink); font-size: 18px; }
+  .pick { font: 13px var(--body); color: var(--fg); background: var(--plate); border: 1px solid var(--rule); padding: 3px 6px; }
+  .hazard { height: 6px; background: repeating-linear-gradient(-45deg, var(--hazard) 0 10px, var(--floor) 10px 20px); opacity: .85; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 2px; font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .tabs span { padding: 6px 8px; background: var(--bay); }
+  .tabs .on { background: var(--hazard); color: var(--hazard-ink); }
+
+  /* ---- new: the strip under the stripe, and its panel ---- */
+  .clog-strip { display: flex; align-items: center; gap: 10px; min-height: 44px; width: 100%; padding: 6px 10px 6px 0; text-align: left;
+    font: 600 14px/1.3 var(--display); letter-spacing: .02em; color: var(--fg); background: var(--plate);
+    border: 1px solid var(--hazard); cursor: pointer; }
+  .clog-strip::before { content: ""; align-self: stretch; width: 18px; flex: none; margin: -6px 0; background-image: var(--stripe); }
+  .clog-strip .more { margin-left: auto; color: var(--hazard); font-size: 16px; flex: none; }
+  .clog-panel { background: var(--bay); border: 1px solid var(--hazard); border-top: 0; padding: 0 12px 12px; position: relative; }
+  .clog-panel[hidden] { display: none; }
+  .clog-panel h4 { font: 700 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2);
+    margin: 12px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 8px 0 0; }
+  dt { color: var(--muted); font-size: 13px; } dd { margin: 0; font: 500 13px var(--mono); }
+  dd.bad { color: var(--hazard); }
+  .crates { display: flex; flex-wrap: wrap; gap: 6px; }
+  .crate { font: 500 11px var(--mono); border: 1px dashed var(--muted); padding: 3px 6px; color: var(--ink-2); }
+  .mem { display: grid; grid-template-columns: max-content 1fr max-content; gap: 3px 8px; align-items: center; font: 12px var(--mono); }
+  .mem i { display: block; height: 8px; background: var(--ink-2); }
+  .mem i.model { background: var(--qwen); }
+  ol { margin: 0; padding-left: 20px; font-size: 14px; }
+  .note { font-size: 13px; color: var(--ink-2); margin: 8px 0 0; }
+  .states { display: grid; gap: 6px; margin-top: 6px; }
+
+  /* ---- the floor's developer bay as drawn (factory.js, dashboard.css) ---- */
+  .bay { background: var(--bay); border: 1px solid var(--rule); padding: 10px 12px; margin-top: 14px; position: relative; }
+  .bay::before, .bay::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .bay::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .bay::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .bay h3 { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; margin: 0 0 8px; }
+  svg { display: block; width: 100%; max-width: 340px; height: auto; }
+  svg text { font: 600 11px var(--mono); fill: var(--fg); }
+  svg .dim { fill: var(--muted); font-weight: 400; }
+  svg .unit { fill: var(--plate); stroke: var(--rule); stroke-width: 2; }
+  svg .clogged .unit { stroke: var(--clog); }
+  svg .sign { fill: var(--clog); }
+  svg .mark { fill: var(--bay); font: 700 9px var(--body); }
+  svg .local { fill: var(--qwen); } svg .ptext { fill: var(--floor); font: 600 8px var(--mono); }
+</style>
+</head>
+<body>
+<h1>F195: a clogged local model</h1>
+<p class="lede">On real numbers: 29 Oct's speed (3.8 tokens a second, normally 24), memory readings from 2 Nov, and today's waiting tickets. Tap the strip in Proposed to fold its panel. This file couldn't be opened in a browser from here.</p>
+<div class="switch" role="group" aria-label="Which picture">
+  <button type="button" id="show-today" aria-pressed="false">Today</button>
+  <button type="button" id="show-proposed" aria-pressed="true">Proposed</button>
+</div>
+<div class="versions" id="versions" data-show="proposed">
+  <section class="version today">
+    <h3>Today</h3>
+    <div class="bar">
+      <div class="bar-top">
+        <span class="brand"><span class="s">Soft</span><span class="f">Field</span></span>
+        <div class="factory-status"><i class="dot lead"></i><span class="words">Running: softfield · f186-01-sign-off-stays-signed</span><span class="sign">⏸</span></div>
+        <span class="pick">softfield ▾</span>
+      </div>
+      <div class="hazard"></div>
+      <div class="tabs"><span>Projects</span><span class="on">Overview</span><span>Planning · 39</span><span>Board</span><span>Tickets</span><span>Jobs</span></div>
+    </div>
+    <div class="bay">
+      <h3>The developer's bay</h3>
+      <svg viewBox="0 0 340 112" role="img" aria-label="Qwen's machine, standing idle">
+        <rect class="unit" x="296" y="4" width="18" height="30"/>
+        <rect class="unit" x="10" y="34" width="320" height="72"/>
+        <text x="20" y="54">QWEN3.6-35B-A3B</text>
+        <rect class="local" x="20" y="61" width="66" height="14"/><text class="ptext" x="26" y="71.5">LOCAL GPU</text>
+        <text class="dim" x="20" y="95">idle</text>
+      </svg>
+      <p class="note">Nothing says Qwen is slow. Each attempt runs anyway, and the last can spend a direction from Claude. If the model is down, the attempt goes ahead and fails.</p>
+    </div>
+  </section>
+
+  <section class="version proposed">
+    <h3>Proposed: the same page, with Qwen clogged</h3>
+    <div class="bar">
+      <div class="bar-top">
+        <span class="brand"><span class="s">Soft</span><span class="f">Field</span></span>
+        <div class="factory-status"><i class="dot lead"></i><span class="words">Running: softfield · f186-01-sign-off-stays-signed</span><span class="sign">⏸</span></div>
+        <span class="pick">softfield ▾</span>
+      </div>
+      <div class="hazard"></div>
+      <div class="new">
+        <button type="button" class="clog-strip" id="strip" aria-expanded="true" aria-controls="panel">
+          <span>Local model slow: 3.8 tokens a second, normally 24. Its tickets wait</span><span class="more" aria-hidden="true">▾</span>
+        </button>
+        <div class="clog-panel" id="panel">
+          <h4>What it read</h4>
+          <dl>
+            <dt>Writing</dt><dd class="bad">3.8 tokens a second (normally 24)</dd>
+            <dt>Reading</dt><dd class="bad">75 tokens a second (normally 145)</dd>
+            <dt>Since</dt><dd>29 Oct, 09:14</dd>
+            <dt>Checks</dt><dd>every 5 minutes, then goes on by itself</dd>
+          </dl>
+          <h4>What waits</h4>
+          <div class="crates"><span class="crate">f81-04 waits</span><span class="crate">f81-06 waits</span><span class="crate">f89-02 waits</span></div>
+          <p class="note">Lead tickets carry on, and no attempt or Claude is spent on these.</p>
+          <h4>GPU memory: 7.9 GB of 8 GB in use</h4>
+          <div class="mem" role="img" aria-label="GPU memory by what uses it">
+            <span>Qwen</span><i class="model" style="width:100%"></i><span>4.9 GB</span>
+            <span>Desktop</span><i style="width:29%"></i><span>1.4 GB</span>
+            <span>Remote desktop</span><i style="width:18%"></i><span>0.9 GB</span>
+            <span>Chrome</span><i style="width:14%"></i><span>0.7 GB</span>
+          </div>
+          <h4>What you can do</h4>
+          <ol>
+            <li>Lower the context a little in LM Studio, and keep the KV cache on the GPU.</li>
+            <li>Or set your screens to a whole-number scale.</li>
+          </ol>
+          <p class="note">Softfield only reads your LM Studio settings. They stay yours.</p>
+        </div>
+      </div>
+      <p class="why">New: its own row, so it shows on a phone and beside a lead ticket's running status. It goes by itself when Qwen recovers.</p>
+      <div class="tabs"><span>Projects</span><span class="on">Overview</span><span>Planning · 39</span><span>Board</span><span>Tickets</span><span>Jobs</span></div>
+    </div>
+    <div class="bay new">
+      <h3>The developer's bay</h3>
+      <svg viewBox="0 0 340 112" role="img" aria-label="Qwen's machine, clogged">
+        <g class="clogged">
+          <rect class="unit" x="296" y="4" width="18" height="30"/>
+          <rect class="unit" x="10" y="34" width="320" height="72"/>
+          <text x="20" y="54">QWEN3.6-35B-A3B</text>
+          <rect class="local" x="20" y="61" width="66" height="14"/><text class="ptext" x="26" y="71.5">LOCAL GPU</text>
+          <path class="sign" d="M27 85 l7 12 h-14 Z"/><text class="mark" x="27" y="96" text-anchor="middle">!</text>
+          <text x="40" y="95">slow: 3.8 tokens a second, normally 24</text>
+        </g>
+      </svg>
+      <p class="why">New: the floor's clog sign on Qwen, while the lead's machine keeps working. Tapping it opens the same panel.</p>
+    </div>
+    <div class="bay new">
+      <h3>The strip's other words</h3>
+      <div class="states">
+        <div class="clog-strip"><span>Local model won't load: the GPU is out of memory. Its tickets wait</span></div>
+        <div class="clog-strip"><span>Local model isn't answering: LM Studio says "Channel Error". Its tickets wait</span></div>
+        <div class="clog-strip"><span>Local model slow: f350-01 stopped at minute 5, reading 54 tokens a second, normally 320. Its tickets wait</span></div>
+      </div>
+      <p class="why">The second is what LM Studio really answered when its engine crashed on 3 Nov. The third is f350-01 on 5 Dec as it would have gone: stopped during the attempt (D7), its attempt not counted. The panel below each is the same.</p>
+    </div>
+    <p class="legend"><span class="new">Dashed outline</span>: what this card adds.</p>
+  </section>
+</div>
+<script>
+  (function () {
+    var versions = document.getElementById("versions");
+    var today = document.getElementById("show-today");
+    var proposed = document.getElementById("show-proposed");
+    function show(which) {
+      versions.setAttribute("data-show", which);
+      today.setAttribute("aria-pressed", String(which === "today"));
+      proposed.setAttribute("aria-pressed", String(which === "proposed"));
+    }
+    today.addEventListener("click", function () { show("today"); });
+    proposed.addEventListener("click", function () { show("proposed"); });
+    var strip = document.getElementById("strip");
+    var panel = document.getElementById("panel");
+    strip.addEventListener("click", function () {
+      panel.hidden = !panel.hidden;
+      strip.setAttribute("aria-expanded", String(!panel.hidden));
+    });
+  })();
+</script>
+</body>
+</html>
