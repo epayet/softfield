@@ -914,6 +914,25 @@ def test_a_plant_with_two_edits_on_its_way_shows_the_later_edit(planning, db_pat
     assert _coming_items(html) == [("", "Second edit")]
 
 
+def test_a_titled_plant_with_two_edits_shows_the_later_edit(planning, db_path, serve):
+    """A titled plant with two edits on its way shows the later edit's title and thoughts
+    in the editor, and the summary holds the later title."""
+    plant = _finished(db_path, planning, "plant", None, DUCKS, None)
+    first = json.dumps({"title": "First title", "thoughts": "First thoughts"})
+    second = json.dumps({"title": "Second title", "thoughts": "Second thoughts"})
+    _finished(db_path, planning, "change", str(plant), first, None)
+    change = _finished(db_path, planning, "change", str(plant), second, None)
+    html = _page(serve())
+    tag, row = _waiting(html, plant)
+    assert tag == "details" and "on-its-way-plant" in row
+    assert re.search(r'<input name="title" required value="Second title"', row)
+    assert re.search(r'<textarea name="thoughts"[^>]*>Second thoughts</textarea>', row)
+    assert 'name="text"' not in row
+    assert f'id="save-{plant}"' in row and f'id="cancel-{plant}"' in row
+    assert f'hx-get="/requests/{change}"' in row
+    assert _coming_items(html) == [("", "Second title")]
+
+
 def test_a_cancel_on_its_way_strikes_the_plant_through(planning, db_path, serve):
     """A cancel wins over an edit made before or after it, as the runner applies them."""
     ducks = _finished(db_path, planning, "plant", None, DUCKS, None)
