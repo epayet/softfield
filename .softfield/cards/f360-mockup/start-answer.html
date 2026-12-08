@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F360 mock-up: what Start it answers</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --opus-ink: var(--opus); --sonnet: #ffc48a;
+    --good: #5fd17a; --fail: #ec5458;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; grid-template-columns: 1fr; margin-top: 14px; }
+  @media (min-width: 900px) { .versions { grid-template-columns: 1fr 1fr; } .versions > [data-version] { display: block !important; } .switch { display: none; } }
+  .version-title { font: 700 14px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--hazard); margin: 0 0 6px; }
+  .phone { max-width: 390px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; position: relative; }
+  .note { display: block; font: 600 11px/1.35 var(--mono); color: var(--good); margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; }
+  [hidden] { display: none !important; }
+
+  /* ---- the panel and the Projects page as drawn (dashboard.css) ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; margin: 0 0 12px; }
+  .panel h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
+  .panel h2 .src { font: 400 12px var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
+  .rank { list-style: none; margin: 0; padding: 0; }
+  .muted { color: var(--muted); }
+  .proj { margin: 0 0 8px; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .proj > .plate { grid-column: 2; position: relative; background: var(--plate); border: 1px solid var(--rule);
+    border-left: 3px solid var(--hazard); padding: 8px 10px 9px; min-width: 0; display: grid; gap: 3px; }
+  .proj > .plate::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px;
+    border-top: 1px solid var(--muted); border-right: 1px solid var(--muted); }
+  .head { display: flex; align-items: baseline; gap: 10px; }
+  .rankno { font: 700 20px var(--display); color: var(--hazard); min-width: 30px; }
+  .name { font: 700 17px var(--display); letter-spacing: .03em; }
+  .what { color: var(--ink-2); font-size: 13.5px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; }
+  .facts b { font-family: var(--display); }
+  .links { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 600 13px var(--display); letter-spacing: .04em; text-transform: uppercase; }
+  .proj-asked { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; padding: 4px 0 12px; }
+  .proj-asked > .plate { grid-column: 2; min-width: 0; background: var(--plate); border: 1px solid var(--rule); padding: 8px 10px 9px; display: grid; gap: 3px; }
+  .way-plate { outline: 2px dashed var(--opus); outline-offset: 2px; }
+  .way-plate .idea { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--ink-2); font-size: 13.5px; }
+  .way-words { font: 12px var(--mono); color: var(--opus-ink); }
+  .stations { display: flex; margin: 6px 0 2px; counter-reset: st; }
+  .stations .st { flex: 1; position: relative; padding: 6px 6px 6px 10px; font: 600 10.5px/1.25 var(--display);
+    letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--floor);
+    border: 1px solid var(--rule); border-right: 0; min-width: 0; overflow-wrap: anywhere; }
+  .stations .st:last-child { border-right: 1px solid var(--rule); }
+  .stations .st::before { counter-increment: st; content: counter(st); display: block; font: 700 14px var(--display); color: var(--rule); }
+  .stations .st.past, .stations .st.past::before { color: var(--ink-2); }
+  .stations .st.here, .stations .st.here::before { color: var(--hazard-ink); }
+  .stations .st.here { background: var(--hazard); }
+  .intake { display: grid; gap: 10px; }
+  .intake label.f { display: grid; gap: 4px; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .intake input[type=text], .intake textarea { font: 15px var(--body); color: var(--fg); background: var(--floor);
+    border: 1px solid var(--rule); padding: 10px; min-height: 44px; box-sizing: border-box; width: 100%; }
+  .intake textarea { min-height: 90px; resize: none; line-height: 1.45; }
+  .intake :disabled { color: var(--muted); }
+  .intake .hopper { position: relative; padding: 10px 10px 12px; background: var(--plate); border: 1px solid var(--rule); }
+  .intake .hopper::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--stripe); opacity: .6; }
+  .intake .where { font: 12.5px var(--mono); color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 8px; }
+  .intake .where .tag { font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .intake .send { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .intake .send .muted { font-size: 13px; }
+  .btn { font: 700 13px var(--display); letter-spacing: .08em; text-transform: uppercase; padding: 10px 16px; min-height: 44px; border: 1px solid var(--hazard); cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); }
+  .btn.go:disabled { background: var(--plate); color: var(--muted); border-color: var(--rule); cursor: default; }
+  p.request { margin: 0; color: var(--hazard); font-size: 13px; }
+
+  /* ---- proposed: the answer slip under Start it ---- */
+  .slip { position: relative; background: var(--plate); border: 1px solid var(--rule); padding: 10px 12px 10px 20px; display: grid; gap: 4px; }
+  .slip::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--stripe); }
+  .slip.way { outline: 2px dashed var(--opus); outline-offset: 2px; }
+  .slip .slip-tag { font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .slip .words { font-size: 14px; color: var(--ink-2); }
+  .slip .way-words { font-size: 12.5px; }
+  .slip .links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .slip .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--opus); border-right-color: transparent; border-radius: 50%; animation: turn 1s linear infinite; vertical-align: -1px; margin-right: 6px; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .slip .spin { animation: none; } }
+  .moment { display: inline-block; font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hazard-ink); background: var(--hazard); padding: 2px 8px; margin: 18px 0 6px; }
+</style>
+</head>
+<body>
+<h1>F360: what Start it answers</h1>
+<p class="lede">The Projects page after "Start it", from the owner's start of video-game-guide on 2026-12-05 (request 2153: sent 17:36:10, taken by the runner 17:36:13, 3 seconds later; its result was "set up in ~/projects/epayet/video-game-guide; its setup comes on M1's thread"). Each version shows the list's top and the Start a project panel at two moments: just after the press, and once the runner has taken it.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- Today: copied from factory_dashboard/templates/projects.html and _partials/request.html -->
+<div data-version="today" class="phone" hidden>
+  <p class="version-title">Today</p>
+
+  <span class="moment">Just after the press</span>
+  <section class="panel">
+    <h2>Projects <span class="src">the runner works in this order</span></h2>
+    <ol class="rank">
+      <li class="proj-asked"><div class="plate way-plate">
+        <div class="head"><span class="name">video-game-guide</span></div>
+        <div class="what idea">I asked an agent to build me a guide to help me understand current story of Yakuza 0 of where I was because I haven't played in a while…</div>
+        <div class="stations"><span class="st here">Asked</span><span class="st">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span></div>
+        <span class="way-words">On its way: the runner makes its folder at its next pick</span>
+      </div></li>
+      <li class="proj"><div class="plate"><div class="head"><span class="rankno">#1</span><span class="name">wardrobe-teller</span></div>
+        <div class="what">What to wear today in London, from the day's weather, learning what she likes.</div></div></li>
+    </ol>
+  </section>
+  <p class="muted" style="font-size:12px;margin:-4px 0 8px">⋮ four more projects, the Archived bay: out of sight on a phone</p>
+  <section class="panel">
+    <h2>Start a project <span class="src">the lead sets it up from your words</span></h2>
+    <div class="intake">
+      <div class="hopper"><label class="f">The idea<textarea disabled>I asked an agent to build me a guide to help me understand current story of Yakuza 0…</textarea></label></div>
+      <label class="f">Name<input type="text" value="video-game-guide" disabled></label>
+      <div class="where"><span class="tag">Goes in</span><span>~/projects/epayet/video-game-guide</span></div>
+      <div class="send"><button class="btn go" disabled>Start it</button>
+        <span class="muted">Its plate shows at once; the lead's questions and ADR 00 come on its first card.</span></div>
+      <div><p class="request">Asked: the runner will do it.</p></div>
+    </div>
+  </section>
+
+  <span class="moment">3 seconds later, and ever after until a reload</span>
+  <section class="panel">
+    <h2>Projects <span class="src">the runner works in this order</span></h2>
+    <ol class="rank">
+      <li class="proj-asked"><div class="plate way-plate">
+        <div class="head"><span class="name">video-game-guide</span></div>
+        <div class="what idea">I asked an agent to build me a guide to help me understand current story of Yakuza 0 of where I was because I haven't played in a while…</div>
+        <div class="stations"><span class="st here">Asked</span><span class="st">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span></div>
+        <span class="way-words">On its way: the runner makes its folder at its next pick</span>
+      </div></li>
+    </ol>
+  </section>
+  <section class="panel">
+    <h2>Start a project <span class="src">the lead sets it up from your words</span></h2>
+    <div class="intake">
+      <div class="send"><button class="btn go" disabled>Start it</button>
+        <span class="muted">Its plate shows at once; the lead's questions and ADR 00 come on its first card.</span></div>
+      <div><p class="request">set up in ~/projects/epayet/video-game-guide; its setup comes on M1's thread</p></div>
+    </div>
+  </section>
+  <p class="legend">The plate the press drew sits at the top of the list, out of sight from the button. When the runner takes the request it is never redrawn: it still says "on its way" and step 1, while the project is already #1 with its setup queued. Under the button, a small line in plain text, a grey Start it and a form that stays locked until a reload.</p>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed" class="phone">
+  <p class="version-title">Proposed</p>
+
+  <span class="moment">Just after the press</span>
+  <section class="panel">
+    <h2>Projects <span class="src">the runner works in this order</span></h2>
+    <ol class="rank">
+      <li class="proj-asked"><div class="plate way-plate">
+        <div class="head"><span class="name">video-game-guide</span></div>
+        <div class="what idea">I asked an agent to build me a guide to help me understand current story of Yakuza 0 of where I was because I haven't played in a while…</div>
+        <div class="stations"><span class="st here">Asked</span><span class="st">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span></div>
+        <span class="way-words">On its way: the runner makes its folder at its next pick</span>
+      </div></li>
+    </ol>
+  </section>
+  <section class="panel">
+    <h2>Start a project <span class="src">the lead sets it up from your words</span></h2>
+    <div class="intake">
+      <div class="send"><button class="btn go" disabled>Start it</button></div>
+      <div class="new">
+        <div class="slip way">
+          <span class="slip-tag">Sent · video-game-guide</span>
+          <div class="stations"><span class="st here">Asked</span><span class="st">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span></div>
+          <span class="way-words"><span class="spin" aria-hidden="true"></span>On its way: the runner makes its folder at its next pick. Seconds when it is free; after the job it is running otherwise.</span>
+          <div class="links"><a href="#">Its plate is at the top of the list ↑</a></div>
+        </div>
+        <span class="note">new: the answer sits under the button, where the press was, not only at the top</span>
+      </div>
+    </div>
+  </section>
+
+  <span class="moment">3 seconds later: the runner took it</span>
+  <section class="panel">
+    <h2>Projects <span class="src">the runner works in this order</span></h2>
+    <ol class="rank">
+      <li class="proj new"><div class="plate">
+        <div class="head"><span class="rankno">#1</span><span class="name">video-game-guide</span></div>
+        <div class="stations"><span class="st past">Asked</span><span class="st here">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span></div>
+        <div class="facts"><span><b>0</b> ready</span><span><b>1</b> ideas</span><span class="muted">nothing for you</span></div>
+        <div class="links"><a href="#">Planning</a><a href="#">Answer on its first card →</a></div>
+      </div></li>
+      <li class="proj"><div class="plate"><div class="head"><span class="rankno">#2</span><span class="name">wardrobe-teller</span></div>
+        <div class="what">What to wear today in London, from the day's weather, learning what she likes.</div></div></li>
+    </ol>
+    <span class="note">new: the list redraws by itself; the dashed plate becomes the project's real plate, #1, at step 2</span>
+  </section>
+  <section class="panel">
+    <h2>Start a project <span class="src">the lead sets it up from your words</span></h2>
+    <div class="intake">
+      <div class="new">
+        <div class="slip">
+          <span class="slip-tag">Started · video-game-guide</span>
+          <div class="stations"><span class="st past">Asked</span><span class="st here">Set up by the lead</span><span class="st">ADR 00 for you</span><span class="st">In the factory</span></div>
+          <span class="words">Set up in <span style="font-family:var(--mono);font-size:12.5px">~/projects/epayet/video-game-guide</span>; its setup comes on M1's thread.</span>
+          <div class="links"><a href="#">Answer on its first card →</a><a href="#">See its plate ↑</a></div>
+        </div>
+        <span class="note">new: the runner's own answer (as today, now readable), its stations, and the way on. Refused (a name taken meanwhile): the slip reads "Not started", the runner's words, a red edge, and the form opens again with the words kept</span>
+      </div>
+      <div class="hopper"><label class="f">The idea<textarea placeholder="As long or short as you like. Kept word for word as the project's seed."></textarea></label></div>
+      <label class="f">Name<input type="text" placeholder="from the idea's first words"></label>
+      <div class="send"><button class="btn go">Start it</button>
+        <span class="muted">Its plate shows at once; the lead's questions and ADR 00 come on its first card.</span></div>
+      <span class="note">new: the form is empty and open again, for another project</span>
+    </div>
+  </section>
+  <p class="legend"><span class="new" style="padding:0 4px">Dashed green</span> marks what changes. Dashed orange is the dashboard's "on its way" (unchanged). The striped edge is ornament, the hazard stripe of the intake bay.</p>
+</div>
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach(function (button) {
+      button.addEventListener("click", function () {
+        document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+        document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
