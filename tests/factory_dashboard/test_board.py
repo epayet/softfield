@@ -1267,6 +1267,9 @@ def test_built_cards_returns_short_keys_of_cards_with_a_runner_built_line(board_
     finally:
         conn.close()
     assert found == {"f23", "f24", "m3"}
+    assert "bug-02-stale" not in found  # D1: bugs are never marked
+    for k in found:
+        assert k == k.lower()  # short keys are lower case
 
 
 def test_a_card_planted_to_build_is_built_in_any_stage_and_no_other_card_is(board_db):

@@ -28,6 +28,13 @@ def _say_planted_to_build(conn, project, card: str = "f1"):
     conn.commit()
 
 
+def _say_hand_approved(conn, project, card: str = "f1"):
+    """Add a lead approval to a card's thread without a runner BUILT line."""
+    thread = metrics.planner_thread(conn, project, card, NOW.isoformat())
+    metrics.add_planner_message(conn, thread["id"], "lead", NOW.isoformat(), "Approved.")
+    conn.commit()
+
+
 def section(html_content: str, name: str) -> str:
     """The text of the page's ``<section id="name">``, or its fold (``<details>``, F216 D8),
     tags stripped and unescaped."""
@@ -641,6 +648,45 @@ def test_a_built_milestone_page_has_the_built_class_on_card_head(milestone_detai
     assert head_match
     attrs = head_match.group(0)
     assert "built" in attrs
+
+
+def test_a_hand_approved_milestone_page_has_no_built_class(milestone_detail_client, db_path):
+    """F368 D2: a hand-approved milestone has neither the built class nor the tag."""
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        _say_hand_approved(conn, project)
+    finally:
+        conn.close()
+
+    page = milestone_detail_client.get("/milestones/f1").text
+    head_match = re.search(r'<header id="card-head"[^>]*>', page)
+    assert head_match
+    attrs = head_match.group(0)
+    assert "built" not in attrs
+    assert "planted to build" not in _words(head_match.group(0))
+
+
+def test_the_stripe_spans_the_card_head_width(milestone_detail_client, db_path):
+    """F368 D2: the 6 px var(--stripe) band spans the card head."""
+    import pathlib
+
+    css_path = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "factory_dashboard"
+        / "static"
+        / "dashboard.css"
+    )
+    css = css_path.read_text()
+    m = re.search(
+        r"#card-head\.built::before\s*\{([^}]*)\}",
+        css,
+    )
+    assert m, "no #card-head.built::before rule"
+    props = m.group(1)
+    assert "left: -6px" in props
+    assert "right: -1px" in props
 
 
 def test_a_ripe_or_harvested_card_has_no_place(card_client):
