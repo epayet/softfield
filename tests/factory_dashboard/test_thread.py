@@ -1825,9 +1825,11 @@ def test_a_waiting_message_has_edit_and_cancel_it_and_a_stored_one_neither(
     assert "on-its-way" not in waiting and "line-through" not in waiting
 
 
-def test_an_edit_on_its_way_shows_the_new_message_and_no_buttons(planning, db_path, serve):
-    """The edit's own words and comments show, its status polling; the other waiting message
-    still has its buttons, and the thread still waits for the lead."""
+def test_an_edit_on_its_way_shows_edit_and_cancel_and_holds_the_edited_text(
+    planning, db_path, serve
+):
+    """The edit's own words and comments show, its status polling, and the row still opens
+    so the owner can edit again: Edit, the box with the edited text, and Cancel it."""
     said = _finished(db_path, planning, "plan_message", "f6", COMMENTED, None)
     other = _finished(db_path, planning, "plan_message", "f6", MESSAGE, None)
     edit = json.dumps({"text": "Make it bright.", "comments": {"3": "Shorter."}})
@@ -1835,21 +1837,37 @@ def test_an_edit_on_its_way_shows_the_new_message_and_no_buttons(planning, db_pa
     html = _thread(serve(), "f6")
     untouched, changed, _ = _said(html)  # newest first (F30)
     assert "data-waiting" in changed and "line-through" not in changed
-    assert _text(changed).endswith(f"Make it bright. {CHANGED} {ASKED} On 3: Shorter.")
+    assert (
+        "Make it bright." in _text(changed)
+        and CHANGED in _text(changed)
+        and ASKED in _text(changed)
+    )
+    assert "On 3: Shorter." in _text(changed)
     assert "Make it calm." not in changed and "On 2:" not in changed
     assert f'hx-get="/requests/{change}"' in changed
-    assert "<button" not in changed and "<form" not in changed
+    assert (
+        f'id="edit-{said}"' in changed
+        and f'id="save-{said}"' in changed
+        and f'id="cancel-{said}"' in changed
+    )
+    assert re.search(r'<textarea name="text"[^>]*>Make it bright.</textarea>', changed)
     assert f'id="edit-{other}"' in untouched and "on-its-way" not in untouched
     assert '<p id="waiting"' in html
     _note_box(html)
 
 
 def test_an_edit_the_runner_will_refuse_keeps_the_messages_words(planning, db_path, serve):
+    """A refused edit keeps the message's original words, but the row still opens so the
+    owner can try again."""
     said = _finished(db_path, planning, "plan_message", "f6", COMMENTED, None)
     _finished(db_path, planning, "change", str(said), '{"comments": {"x": "?"}}', None)
     changed, _ = _said(_thread(serve(), "f6"))
-    assert _text(changed).endswith(f'Make it calm. {CHANGED} {ASKED} On 2: Say "how".')
-    assert "<button" not in changed
+    assert (
+        "Make it calm." in _text(changed) and CHANGED in _text(changed) and ASKED in _text(changed)
+    )
+    assert "On 2: Say" in _text(changed)
+    assert f'id="edit-{said}"' in changed and f'id="cancel-{said}"' in changed
+    assert re.search(r'<textarea name="text"[^>]*>Make it calm.</textarea>', changed)
 
 
 def test_a_cancel_on_its_way_strikes_the_message_and_the_send_form_comes_back(
@@ -1899,7 +1917,7 @@ def test_edit_then_save_posts_a_change_and_the_message_shows_it_at_once(
 ):
     """On a phone: Edit opens the text in place with Save; Save posts one change naming the
     message, with the new text and its comments as they were; the message is drawn again
-    with no reload, on its way and without its buttons."""
+    with no reload, on its way and with its buttons so the owner can edit again."""
     said = _finished(db_path, planning, "plan_message", "f6", COMMENTED, None)
     page.set_viewport_size(PHONE)
     open_page(page, serve(), "/planning/f6")
@@ -1916,8 +1934,10 @@ def test_edit_then_save_posts_a_change_and_the_message_shows_it_at_once(
     page.wait_for_selector("#conversation .on-its-way")
     assert page.url.endswith("/planning/f6")
     message = page.locator("#conversation .message").first
-    assert _lines(message)[1:] == ["Make it bright.", CHANGED, ASKED, 'On 2: Say "how".']
-    assert page.locator(f"#editor-{said}, #save-{said}, #cancel-{said}").count() == 0
+    lines = _lines(message)
+    assert "Make it bright." in lines and CHANGED in lines and ASKED in lines
+    assert any("On 2: Say" in line for line in lines)
+    assert page.locator(f"#edit-{said}, #cancel-{said}").count() == 2
     assert page.locator("#conversation").count() == 1
     assert page.locator("#waiting").is_visible() and page.locator("#reply.plated").is_visible()
     words = {"text": "Make it bright.", "comments": {"2": 'Say "how".'}}

@@ -94,9 +94,10 @@
       {% for c in msg.points %}
       <p class="comment-on"><b>On {{ c.n }}:</b> {{ c.comment }}</p>
       {% endfor %}
-      {% if msg.waiting and not msg.change %}
+      {% if msg.waiting and (not msg.change or not msg.change.cancel) %}
       {# F14: a waiting message is edited or cancelled until the runner takes it. Save sends the
-         whole message: the new text, and its comments as they were #}
+         whole message: the new text, and its comments as they were. F359: an edit on its way
+         still opens so the owner can edit again; a cancel stays closed #}
       <div class="waiting-message">
         <form id="editor-{{ msg.id }}" hidden hx-post="/requests" hx-target="#waiting-status-{{ msg.id }}" hx-swap="innerHTML"
           hx-vals='js:{kind: "change", project: {{ project | tojson }}, subject: "{{ msg.id }}", value: JSON.stringify({text: this.elements.text.value, comments: Object.fromEntries({{ msg.points | tojson }}.map(function (c) { return [c.n, c.comment]; }))})}'>
