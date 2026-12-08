@@ -28,3 +28,12 @@ Read `.softfield/cards/f364-the-buttons-to-plant-stuff-should.md` (Done when, D1
 - pressing Try again on a refused note leaves the three buttons enabled
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1600
+gate_failures: []
+tokens: 2503525
+```
