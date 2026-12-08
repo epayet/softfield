@@ -1,4 +1,4 @@
-# Milestone F364: The buttons to plant stuff should be greyed out or…
+# Milestone F364: Plant buttons stay switched off until the box has words
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-07.
