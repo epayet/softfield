@@ -1,5 +1,7 @@
 # F358 review: The queue lists everything you sent that the runner's next pick will apply
 
+- **Status:** done, signed off by the owner on 2026-12-08.
+
 **Status:** review round 1 done. The review found 3 blocking and 5 should-fix problems and fixed them all itself; ready for sign-off.
 
 ### 1. What changed

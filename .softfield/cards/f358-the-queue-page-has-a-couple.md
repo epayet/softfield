@@ -1,6 +1,7 @@
 # Milestone F358: The queue lists everything you sent that the runner's next pick will apply
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-08. Base: git tag `f358-the-queue-page-has-a-couple-start`. Report: [`.softfield/reviews/f358-the-queue-page-has-a-couple.md`](../reviews/f358-the-queue-page-has-a-couple.md).
 > Planted by the owner on 2026-12-05.
 
 ## Notes
