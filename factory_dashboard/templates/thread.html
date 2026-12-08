@@ -85,7 +85,7 @@
       <span class="stamp owner">You · {{ msg.at | local("%Y-%m-%d %H:%M") }}</span>
       <p class="said{{ ' struck' if msg.change and msg.change.cancel }}">{{ msg.text }}</p>
       {% if msg.change %}
-      {# F14 D5: a change on a waiting message is on its way; the message is changed no more #}
+      {# F14: a change on a waiting message is on its way; an edit can be edited again (F359 D2) #}
       <p class="on-its-way">{{ "cancelling at the runner's next pick" if msg.change.cancel else "changed · the runner picks it up at its next pick" }}</p>
       {% with asked = {"id": msg.change.id, "done": none} %}{% include "_partials/request.html" %}{% endwith %}
       {% elif msg.waiting %}

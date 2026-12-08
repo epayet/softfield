@@ -102,8 +102,9 @@ class RefusedItem(DeskItem):
 
 @dataclass(frozen=True)
 class WaitingPlant(DeskItem):
-    """A plant the runner hasn't taken (F14): its row opens to edit or cancel it, until a
-    change is on its way; then it shows that change, whose status polls."""
+    """A plant the runner hasn't taken (F14): its row opens to edit or cancel it. A change on
+    its way shows, its status polling; after an edit the row still opens (F359), after a
+    cancel it doesn't."""
 
     id: int
     text: str  # what the editor's box holds: the note, or an older plant's thoughts

@@ -105,7 +105,7 @@ class Message:
     latest: bool  # the lead's latest message, with points: the ones the owner comments on
     waiting: bool = False  # an open plan_message request not yet picked up
     id: int = 0  # a waiting message's request: what a change names (F14 D1)
-    change: Change | None = None  # a waiting message's open change: on its way, no more edits
+    change: Change | None = None  # a waiting message's open change: on its way (F14, F359)
     text_html: str | None = None  # the lead's or the runner's text as linked HTML (F37 D3)
 
     @property
