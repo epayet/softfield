@@ -27,3 +27,12 @@ On the Projects page, a project the lead is still setting up shows no "No stack 
 - Projects that are paused by the owner, or not paused, are unchanged.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 639
+gate_failures: []
+tokens: 793544
+```
