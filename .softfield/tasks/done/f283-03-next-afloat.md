@@ -29,3 +29,12 @@ Read D3 and D5 in `.softfield/cards/f283-the-current-planning-search-reloads-the
 - at 390 px wide the plate and Back to top don't overlap, and with moves not sent the plate sits above the Send new order bar
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 437
+gate_failures: ['task-tests', 'stopped']
+tokens: 8447
+```
