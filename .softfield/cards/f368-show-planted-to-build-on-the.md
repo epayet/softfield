@@ -1,4 +1,4 @@
-# Milestone F368: Show "planted to build" on the card's own page header and…
+# Milestone F368: "Planted to build" on the card's page, the Milestones list and its thread
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-08.
