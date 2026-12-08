@@ -1008,29 +1008,35 @@ def test_save_posts_a_change_and_the_row_shows_it_at_once(page, planning, db_pat
     page.fill(f'#edit-{note} textarea[name="text"]', "Calmer colours")
     page.click(f"#save-{note}")
     page.wait_for_selector(f"details#waiting-{note}.on-its-way-plant")
-    changed = ["Calmer colours", f"changed · {PICK}", ASKED]
-    lines = _coming_lines(page)
-    assert "COMING SEEDS · 2" in lines
-    for item in changed:
-        assert item in lines
-    assert "Rubber ducks" in lines
-    assert PICK in lines
-    assert "TAP TO EDIT AGAIN" in lines
-    assert "SAVE" in lines
-    assert "CANCEL IT" in lines
-    assert page.locator(f"details#waiting-{note}").count() == 1
-    assert page.locator(f"#save-{note}").count() == 1
-    assert page.locator(f"#cancel-{note}").count() == 1
+    row = f"details#waiting-{note}"
+    folded = ["COMING SEEDS · 2", "Calmer colours", f"changed · {PICK}", "TAP TO EDIT AGAIN"]
+    assert _coming_lines(page) == [*folded, ASKED, "Rubber ducks", PICK]
+    assert page.locator(row).evaluate("e => e.open") is False  # drawn folded after Save
+    dashed = "e => getComputedStyle(e).borderTopStyle"
+    assert page.locator(f"{row} .desk-item").evaluate(dashed) == "dashed"
+    assert page.input_value('#plant textarea[name="text"]') == "Half a new note"
+    # the owner taps it again: the box holds the latest words, and a second Save goes out
+    page.click(f"{row} summary")
+    assert page.input_value(f'#edit-{note} textarea[name="text"]') == "Calmer colours"
+    assert page.locator(f"#save-{note}").is_visible()
+    assert page.locator(f"#cancel-{note}").is_visible()
+    page.fill(f'#edit-{note} textarea[name="text"]', "Even calmer")
+    page.click(f"#save-{note}")
+    # the row is already on its way: wait for the redraw that carries the second text
+    page.wait_for_selector(f"{row} .desk-title:text-is('Even calmer')")
+    assert _asked_changes(db_path) == [
+        (str(note), {"text": "Calmer colours"}),
+        (str(note), {"text": "Even calmer"}),
+    ]
+    again = ["COMING SEEDS · 2", "Even calmer", f"changed · {PICK}", "TAP TO EDIT AGAIN", ASKED]
+    assert _coming_lines(page) == [*again, "Rubber ducks", PICK]
+    assert page.locator(row).evaluate("e => e.open") is False
+    assert page.locator(f"#desk-coming form#edit-{note}").count() == 1
     assert page.locator(f"details#waiting-{ducks}").count() == 1
     assert page.input_value('#plant textarea[name="text"]') == "Half a new note"
-    assert _asked_changes(db_path) == [(str(note), {"text": "Calmer colours"})]
     assert _values(db_path, "plant") == [json.loads(NOTE), json.loads(DUCKS)]  # never edited
     page.reload()
-    lines = _coming_lines(page)
-    assert lines[0] == "COMING SEEDS · 2"
-    for item in [*changed, "TAP TO EDIT AGAIN", "SAVE", "CANCEL IT", "Rubber ducks", PICK]:
-        assert item in lines
-    assert lines.index("Calmer colours") < lines.index("Rubber ducks")
+    assert _coming_lines(page) == [*again, "Rubber ducks", PICK]
 
 
 def test_save_on_an_older_plant_posts_its_title_and_thoughts(page, planning, db_path, serve):
@@ -1043,16 +1049,21 @@ def test_save_on_an_older_plant_posts_its_title_and_thoughts(page, planning, db_
     page.fill(f'#edit-{ducks} input[name="title"]', 'Rubber "duck" keys')
     page.click(f"#save-{ducks}")
     page.wait_for_selector(f"details#waiting-{ducks}.on-its-way-plant")
-    lines = _coming_lines(page)
-    assert "COMING SEEDS · 1" in lines
-    assert 'Rubber "duck" keys' in lines
-    assert f"changed · {PICK}" in lines
-    assert ASKED in lines
-    assert "TAP TO EDIT AGAIN" in lines
-    assert "SAVE" in lines
-    assert "CANCEL IT" in lines
-    words = {"title": 'Rubber "duck" keys', "thoughts": thoughts}
-    assert _asked_changes(db_path) == [(str(ducks), words)]
+    changed = f"changed · {PICK}"
+    lines = ["COMING SEEDS · 1", 'Rubber "duck" keys', changed, "TAP TO EDIT AGAIN", ASKED]
+    assert _coming_lines(page) == lines
+    first = {"title": 'Rubber "duck" keys', "thoughts": thoughts}
+    assert _asked_changes(db_path) == [(str(ducks), first)]
+    page.click(f"#waiting-{ducks} summary")
+    assert page.input_value(f'#edit-{ducks} input[name="title"]') == 'Rubber "duck" keys'
+    assert page.input_value(f'#edit-{ducks} textarea[name="thoughts"]') == thoughts
+    page.fill(f'#edit-{ducks} input[name="title"]', "Rubber geese")
+    page.click(f"#save-{ducks}")
+    page.wait_for_selector(f"#waiting-{ducks} .desk-title:text-is('Rubber geese')")
+    second = {"title": "Rubber geese", "thoughts": thoughts}
+    assert _asked_changes(db_path) == [(str(ducks), first), (str(ducks), second)]
+    lines = ["COMING SEEDS · 1", "Rubber geese", changed, "TAP TO EDIT AGAIN", ASKED]
+    assert _coming_lines(page) == lines
 
 
 def test_cancel_it_posts_a_cancel_and_the_row_is_struck_through_at_once(

@@ -111,6 +111,7 @@ class WaitingPlant(DeskItem):
     titled: bool  # written as a title and thoughts, and edited as the two; else one note
     seed: bool  # a seed's words are the lead's: Cancel it only
     cancelled: bool = False
+    late: bool = False  # the runner had already taken the plant when the change was asked
     change: int | None = None  # the open change's request
 
 
@@ -331,6 +332,7 @@ def coming(conn: sqlite3.Connection, project: str, now: datetime) -> DeskGroup:
                     text="",
                     titled=False,
                     seed=bool(late["subject"]),
+                    late=True,
                     change=change.id,
                     on_its_way=True,
                 )
