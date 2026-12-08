@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F364 mock-up: the Plant buttons wait for your words</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --tick: var(--ink-2); --surface: var(--bay);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --stripe-dim: repeating-linear-gradient(135deg, var(--rule) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 48px 48px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .col > h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; min-height: 44px; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }   /* what this card changes */
+  .note { font: 12px var(--mono); color: var(--good); margin: 8px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; max-width: 560px; }
+  [hidden] { display: none !important; }
+  .versions { display: grid; gap: 28px; }
+  .col { min-width: 0; max-width: 560px; }
+  .col > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 18px 0 0; color: var(--hazard); }
+  .phone { width: 390px; max-width: 100%; box-sizing: border-box; }
+  @media (min-width: 1000px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 1fr 1fr; }
+    .versions > [data-version] { display: block !important; }
+  }
+
+  /* ---- Copied: the panel and its plate header (dashboard.css) ---- */
+  .panel { background: var(--surface); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel:has(> h2:first-child) { padding-top: 0; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px;
+    background: var(--plate); border-bottom: 1px solid var(--rule);
+    font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; order: 1; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  /* ---- Copied: the Plant box (dashboard.css, f81-04) ---- */
+  .plant-form { display: flex; flex-direction: column; gap: 8px; }
+  .plant-form > h2 { margin-bottom: 4px; }
+  .plant-actions { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .plant-status { font-size: 12.5px; color: var(--muted); }
+  .edit-label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+  .edit-input { font: 15px var(--body); color: var(--fg); background: var(--floor); border: 1px solid var(--rule); padding: 9px 10px;
+    min-height: 44px; box-sizing: border-box; width: 100%; resize: vertical; }
+  /* ---- Copied: buttons (f81-03, F321) ---- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em;
+    text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; cursor: pointer; text-decoration: none; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .btn.go:disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
+  .btn.build { background: transparent; color: var(--fg); border: 1px solid var(--hazard); position: relative; padding-left: 22px; }
+  .btn.build::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--stripe); }
+
+  /* ---- Proposed: one switched-off look for every .btn (go, build, plain): dashed muted
+     edge, muted words, and the build stripe drops to the rules' ink. No new token. ---- */
+  .proposed .btn:disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
+  .proposed .btn.build:disabled::before { background: var(--stripe-dim); }
+</style>
+</head>
+<body>
+<h1>F364: the Plant buttons wait for your words</h1>
+<p class="lede">The Planning room's Plant box, as it opens on /planning with nothing typed yet. Type in the Proposed box: the three buttons switch on at your first letter, and off again when you empty it.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: copied from factory_dashboard/templates/planning.html (#plant) -->
+<div class="col" data-version="today" hidden>
+  <h2>Today</h2>
+  <h3>/planning · the box empty · phone width</h3>
+  <div class="panel plant-form phone">
+    <h2>Plant an idea</h2>
+    <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
+      <textarea rows="4" placeholder="The pause button did nothing the first time…" class="edit-input"></textarea>
+    </label>
+    <div class="plant-actions">
+      <button type="button" class="btn go">Plant and ask the lead</button>
+      <button type="button" class="btn build">Plant and build</button>
+      <button type="button" class="btn plain">Plant</button>
+      <span class="plant-status">Plant and ask the lead: the lead answers it on its thread. Plant and build: the lead plans it and the plan is approved on its own, unless it needs your yes. Plant: a seed card that waits for you.</span>
+    </div>
+  </div>
+  <p class="legend">All three buttons look ready on an empty box. Pressing one only brings up the browser's "Please fill out this field".</p>
+</div>
+
+<!-- Proposed -->
+<div class="col proposed" data-version="proposed">
+  <h2>Proposed</h2>
+  <h3>/planning · the box empty · phone width</h3>
+  <div class="panel plant-form phone" id="box">
+    <h2>Plant an idea</h2>
+    <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
+      <textarea rows="4" placeholder="The pause button did nothing the first time…" class="edit-input"></textarea>
+    </label>
+    <div class="plant-actions">
+      <button type="button" class="btn go new" data-press disabled>Plant and ask the lead</button>
+      <button type="button" class="btn build new" data-press disabled>Plant and build</button>
+      <button type="button" class="btn plain new" data-press disabled>Plant</button>
+      <span class="plant-status">Plant and ask the lead: the lead answers it on its thread. Plant and build: the lead plans it and the plan is approved on its own, unless it needs your yes. Plant: a seed card that waits for you.</span>
+    </div>
+  </div>
+  <p class="note">Changed: the three buttons are switched off (dashed, grey) until the box holds a letter; spaces alone don't count.</p>
+  <p class="legend"><span class="new">Dashed green</span> marks what changes. Try again on a refused note fills the box, so its buttons switch on too. After a plant the box empties and the buttons switch off again. A review's idea plate gets the same look when you empty its box under Edit first: today its Plant and build button stays lit there.</p>
+</div>
+
+</div>
+
+<script>
+  function wire() {
+    document.querySelectorAll(".switch button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+    const box = document.querySelector("#box textarea");
+    box.addEventListener("input", () => {
+      document.querySelectorAll("#box [data-press]").forEach((b) => { b.disabled = !box.value.trim(); });
+    });
+  }
+  wire();
+</script>
+</body>
+</html>
