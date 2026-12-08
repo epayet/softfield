@@ -310,25 +310,23 @@
     // F198: Coming is drawn again on its own, beside #desk
     htmx.ajax("GET", window.location.href, {target: "#live-desk-coming", select: "#desk-coming", swap: "innerHTML"});
   });
-  // Re-check the buttons after a form redraw: Try again may have filled the box
-  document.addEventListener("htmx:afterSwap", (event) => {
-    if (event.detail.target.id !== "plant-row") return;
+  // F364 D2: the three Plant buttons wait for a letter in the box. The redrawn form comes
+  // back empty with them disabled, so only typing (and Try again's input event) and the
+  // load, for a box the browser restored, need the check.
+  function plantButtonsWait() {
     const form = document.getElementById("plant");
-    if (form) form.querySelectorAll("#plant-ask, #plant-build, #plant-only").forEach((b) => { b.disabled = !form.elements.text.value.trim(); });
-  });
+    if (!form) return;
+    const empty = !form.elements.text.value.trim();
+    for (const b of form.querySelectorAll("#plant-ask, #plant-build, #plant-only")) b.disabled = empty;
+  }
   // The box emptied: what comes next is a new note, and the refused one keeps its card
   document.addEventListener("input", (event) => {
     const form = document.getElementById("plant");
-    if (event.target === form.elements.text) {
-      if (!event.target.value.trim()) form.elements.again.value = "";
-      form.querySelectorAll("#plant-ask, #plant-build, #plant-only").forEach((b) => { b.disabled = !event.target.value.trim(); });
-    }
+    if (!form || event.target !== form.elements.text) return;
+    if (!event.target.value.trim()) form.elements.again.value = "";
+    plantButtonsWait();
   });
-  // Run the same check once at load so a browser-restored box keeps its buttons right
-  (function() {
-    const form = document.getElementById("plant");
-    if (form) form.querySelectorAll("#plant-ask, #plant-build, #plant-only").forEach((b) => { b.disabled = !form.elements.text.value.trim(); });
-  })();
+  plantButtonsWait();
 </script>
 
 {% if set_aside %}

@@ -1465,6 +1465,9 @@ def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, ser
     buttons = page.locator("#idea-f28-1 [data-press]")
     textarea.fill("  ")
     assert all(buttons.nth(i).is_disabled() for i in range(3))
+    # F364 D3: all three drawn dashed, Plant and build too; `.idea .btn` (border: 0) must not win
+    style = "b => getComputedStyle(b).borderTopStyle"
+    assert [buttons.nth(i).evaluate(style) for i in range(3)] == ["dashed"] * 3
     page.click("#idea-f28-1 [data-undo]")
     assert textarea.input_value() == f"{_IDEA} From F28's review."
     assert all(buttons.nth(i).is_enabled() for i in range(3))

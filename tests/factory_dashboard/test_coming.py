@@ -1369,6 +1369,9 @@ def test_the_plant_buttons_are_disabled_on_an_empty_box(page, planning, serve):
     open_page(page, serve(), "/planning")
     for btn in ("#plant-ask", "#plant-build", "#plant-only"):
         assert page.locator(btn).is_disabled()
+        # Drawn dashed: .btn.build's own solid hazard edge must not win (review of F364)
+        style = "b => getComputedStyle(b).borderTopStyle"
+        assert page.locator(btn).evaluate(style) == "dashed", btn
     page.fill('#plant textarea[name="text"]', "   ")
     for btn in ("#plant-ask", "#plant-build", "#plant-only"):
         assert page.locator(btn).is_disabled()

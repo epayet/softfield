@@ -4475,7 +4475,7 @@ def test_btn_has_44px_min_height():
 def test_btn_go_disabled_is_muted():
     """D5: .btn:disabled is muted, transparent, dashed border."""
     css = (STATIC / "dashboard.css").read_text()
-    disabled_block = re.search(r"\.btn:disabled\s*\{([^}]*)\}", css)
+    disabled_block = re.search(r"\.btn:disabled[^{]*\{([^}]*)\}", css)
     assert disabled_block, ".btn:disabled rule not found"
     assert "color: var(--muted)" in disabled_block[1]
     assert "background: transparent" in disabled_block[1]
