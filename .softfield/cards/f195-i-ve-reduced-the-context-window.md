@@ -1,4 +1,4 @@
-# Milestone F195: I've reduced the context window size recently due to…
+# Milestone F195: A slow local model stops its attempt, holds its tickets and says why
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-11-02.
