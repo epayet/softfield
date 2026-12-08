@@ -1307,3 +1307,49 @@ def test_a_pending_message_after_a_ticketless_review_says_after_review_f158(
     client = serve()
     html = _page(client)
     assert "after review F158" in _tile(html, "factory-now")
+
+
+def test_the_plant_buttons_are_disabled_on_an_empty_box(page, planning, serve):
+    """On /planning with an empty box, #plant-ask, #plant-build and #plant-only are disabled;
+    filling the box with spaces only leaves them disabled."""
+    open_page(page, serve(), "/planning")
+    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
+        assert page.locator(btn).is_disabled()
+    page.fill('#plant textarea[name="text"]', "   ")
+    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
+        assert page.locator(btn).is_disabled()
+
+
+def test_filling_the_box_with_a_word_enables_the_buttons(page, planning, serve):
+    """Filling the box with a word enables all three; clearing it disables them again."""
+    open_page(page, serve(), "/planning")
+    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
+        assert page.locator(btn).is_disabled()
+    page.fill('#plant textarea[name="text"]', "hello")
+    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
+        assert not page.locator(btn).is_disabled()
+    page.fill('#plant textarea[name="text"]', "")
+    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
+        assert page.locator(btn).is_disabled()
+
+
+def test_the_redrawn_form_buttons_are_disabled_after_a_plant(page, planning, db_path, serve):
+    """After a plant, the redrawn form's three buttons are disabled."""
+    open_page(page, serve(), "/planning")
+    page.fill('#plant textarea[name="text"]', "A note")
+    page.click("#plant-only")
+    page.wait_for_selector("#desk-coming", timeout=2000)
+    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
+        assert page.locator(btn).is_disabled()
+
+
+def test_try_again_on_a_refused_note_leaves_the_buttons_enabled(page, planning, db_path, serve):
+    """Pressing Try again on a refused note leaves the three buttons enabled."""
+    asked = _finished(db_path, planning, "plant", None, DUCKS, TAKEN)
+    open_page(page, serve(), "/planning")
+    page.click(f"#again-{asked}")
+    assert (
+        page.input_value('#plant textarea[name="text"]') == "Rubber ducks\n\nYellow ones.\nFor Mum."
+    )
+    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
+        assert not page.locator(btn).is_disabled()

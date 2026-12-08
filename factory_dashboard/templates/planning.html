@@ -56,9 +56,9 @@
       <input type="hidden" name="ask" value="">
       {# F48 D2: the refused note Try again put in the box; the send names it, once #}
       <input type="hidden" name="again" value="">
-      <button type="submit" id="plant-ask" class="btn go" onclick="this.form.elements.ask.value = '1'">Plant and ask the lead</button>
-      <button type="submit" id="plant-build" class="btn build" onclick="this.form.elements.ask.value = '1'">Plant and build</button>
-      <button type="submit" id="plant-only" class="btn plain" onclick="this.form.elements.ask.value = ''">Plant</button>
+      <button type="submit" id="plant-ask" class="btn go" disabled onclick="this.form.elements.ask.value = '1'">Plant and ask the lead</button>
+      <button type="submit" id="plant-build" class="btn build" disabled onclick="this.form.elements.ask.value = '1'">Plant and build</button>
+      <button type="submit" id="plant-only" class="btn plain" disabled onclick="this.form.elements.ask.value = ''">Plant</button>
       <span id="plant-status" class="plant-status">Plant and ask the lead: the lead answers it on its thread. Plant and build: the lead plans it and the plan is approved on its own, unless it needs your yes. Plant: a seed card that waits for you.</span>
     </div>
   </form>
@@ -142,7 +142,7 @@
             <a id="again-{{ item.id }}" href="{{ item.again }}{{ q }}&amp;again={{ item.id }}#reply" class="btn go">Try again</a>
             {% elif item.note %}
             <button type="button" id="again-{{ item.id }}" class="btn go" data-note="{{ item.note }}"
-              onclick="const f = document.getElementById('plant'); f.elements.text.value = this.dataset.note; f.elements.again.value = '{{ item.id }}'; f.scrollIntoView(); f.elements.text.focus()">Try again</button>
+              onclick="const f = document.getElementById('plant'); f.elements.text.value = this.dataset.note; f.elements.again.value = '{{ item.id }}'; f.scrollIntoView(); f.elements.text.focus(); f.elements.text.dispatchEvent(new Event('input', {bubbles: true}))">Try again</button>
             {% endif %}
             <button type="button" id="dismiss-{{ item.id }}" class="btn plain" hx-post="/requests" hx-target="#refused-status-{{ item.id }}" hx-swap="innerHTML"
               hx-vals='{"kind": "dismiss", "project": {{ project | tojson }}, "subject": {{ item.id | string | tojson }}}'
@@ -270,11 +270,25 @@
     // F198: Coming is drawn again on its own, beside #desk
     htmx.ajax("GET", window.location.href, {target: "#live-desk-coming", select: "#desk-coming", swap: "innerHTML"});
   });
+  // Re-check the buttons after a form redraw: Try again may have filled the box
+  document.addEventListener("htmx:afterSwap", (event) => {
+    if (event.detail.target.id !== "plant-row") return;
+    const form = document.getElementById("plant");
+    if (form) form.querySelectorAll("#plant-ask, #plant-build, #plant-only").forEach((b) => { b.disabled = !form.elements.text.value.trim(); });
+  });
   // The box emptied: what comes next is a new note, and the refused one keeps its card
   document.addEventListener("input", (event) => {
     const form = document.getElementById("plant");
-    if (event.target === form.elements.text && !event.target.value.trim()) form.elements.again.value = "";
+    if (event.target === form.elements.text) {
+      if (!event.target.value.trim()) form.elements.again.value = "";
+      form.querySelectorAll("#plant-ask, #plant-build, #plant-only").forEach((b) => { b.disabled = !event.target.value.trim(); });
+    }
   });
+  // Run the same check once at load so a browser-restored box keeps its buttons right
+  (function() {
+    const form = document.getElementById("plant");
+    if (form) form.querySelectorAll("#plant-ask, #plant-build, #plant-only").forEach((b) => { b.disabled = !form.elements.text.value.trim(); });
+  })();
 </script>
 
 {% if set_aside %}

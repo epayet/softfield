@@ -1796,10 +1796,11 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; cursor: pointer; text-decoration: none; }
 .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
 .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
-.btn.go:disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
+.btn:disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
 /* F321: "Plant and build" button: outlined in hazard with a stripe on its left edge */
 .btn.build { background: transparent; color: var(--fg); border: 1px solid var(--hazard); position: relative; padding-left: 22px; }
 .btn.build::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: repeating-linear-gradient(135deg, var(--hazard) 0 6px, transparent 6px 12px); }
+.btn.build:disabled::before { background: var(--stripe-dim); }
 /* The whole-proposal Note button (f308-06): folds the note box behind it */
 .note-btn {
   font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase;
@@ -1929,7 +1930,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
   border: 1px solid var(--hazard); font: 15px/1.45 var(--body); padding: 8px 10px; }
 .idea .lead-words { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--rule); padding-left: 8px; }
 .idea .linkish { background: none; border: 0; color: var(--sonnet); font: 600 12px var(--mono); padding: 0 4px; min-height: 44px; cursor: pointer; }
-.idea .btn.plain:disabled { color: var(--muted); border-style: dashed; cursor: default; }
+
 
 /* The queue (F279 D6): the whole factory's line, from the runner's stored plan */
 .queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }
