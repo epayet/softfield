@@ -26,3 +26,12 @@ The Working now plate's tests read as a person checks it: the plate first under 
 - a live job on a ticket that is in no row gives no plate
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 658
+gate_failures: []
+tokens: 933399
+```
