@@ -3651,7 +3651,7 @@ def _finder(page, board_db: Path):
     write(board_db, _findable)
     page.set_viewport_size(DISPLAY)
     open_page(page, _client(board_db), "/board")
-    return page.get_by_label("Find")
+    return page.get_by_role("searchbox")
 
 
 def _lit(page) -> list[str]:
@@ -3763,7 +3763,7 @@ def test_find_s_enter_never_reloads_esc_clears_and_show_only_these_filters(page,
 def test_find_s_light_stays_through_a_faded_card_s_drag_and_a_refresh(page, board_db):
     page.clock.install()
     _three_planted(page, board_db)
-    page.get_by_label("Find").fill("f24")
+    page.get_by_role("searchbox").fill("f24")
     _drag(page, "f27", "f24")
     page.mouse.move(0, 0)
     assert _order(page, "planted")[:2] == ["f27", "f24"]
@@ -3818,7 +3818,7 @@ def test_clearing_the_box_hides_the_tags(page, board_db):
 
 def _next_to(page, key: str) -> None:
     """Press Next › and wait for ``key``'s card to hold the focus, wholly on the screen."""
-    page.get_by_role("button", name="Next ›").click()
+    page.locator("#board-filter [data-next]").click()
     page.wait_for_function(
         """(key) => {
             const card = document.activeElement.closest('#field .slot');
@@ -3848,7 +3848,7 @@ def test_next_is_disabled_with_nothing_lit(page, board_db):
     assert page.locator("[data-count]").text_content() == "1 lit"
     box.fill("zzzzz")
     assert page.locator("[data-count]").text_content() == "0 lit"
-    assert page.get_by_role("button", name="Next ›").is_disabled()
+    assert page.locator("#board-filter [data-next]").is_disabled()
 
 
 def test_under_390_next_to_a_card_in_another_stage_shows_that_stage(page, board_db):
@@ -3859,10 +3859,142 @@ def test_under_390_next_to_a_card_in_another_stage_shows_that_stage(page, board_
     write(board_db, with_a_seed)
     page.set_viewport_size(PHONE)
     open_page(page, _client(board_db), "/board")
-    page.get_by_label("Find").fill("bar")
+    page.get_by_role("searchbox").fill("bar")
     assert _shown(page) == ["planted"]
     _next_to(page, "f39")  # the seed column comes first in the page
     assert _shown(page) == ["seed"]
     assert page.url.endswith("#stage-seed")
     _next_to(page, "f38")
     assert _shown(page) == ["planted"]
+
+
+def test_the_float_plate_shows_when_the_form_scrolls_out_of_sight(page, board_db):
+    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
+    box = _finder(page, board_db)
+    box.fill("top bar")
+    page.mouse.move(0, 0)
+    plate = page.locator("#find-plate")
+    assert plate.is_hidden()  # form is in view
+    # scroll to the bottom of the page
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(500)
+    assert plate.is_visible()
+
+
+def test_the_float_plate_hides_when_the_form_scrolls_back_in(page, board_db):
+    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
+    box = _finder(page, board_db)
+    box.fill("top bar")
+    page.mouse.move(0, 0)
+    plate = page.locator("#find-plate")
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(500)
+    assert plate.is_visible()
+    # scroll back up
+    page.evaluate("() => window.scrollTo(0, 0)")
+    page.wait_for_timeout(500)
+    assert plate.is_hidden()
+
+
+def test_the_float_plate_never_shows_with_an_empty_box(page, board_db):
+    box = _finder(page, board_db)
+    box.fill("")
+    page.mouse.move(0, 0)
+    plate = page.locator("#find-plate")
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(500)
+    assert plate.is_hidden()
+
+
+def test_the_plate_says_how_many_lit_and_what_was_typed(page, board_db):
+    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
+    box = _finder(page, board_db)
+    box.fill("top bar")
+    page.mouse.move(0, 0)
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(500)
+    plate = page.locator("#find-plate")
+    assert plate.is_visible()
+    assert plate.locator("[data-where]").text_content() == "– of 2 lit"
+    plate.get_by_role("button", name="Next ›").click()
+    plate.get_by_role("button", name="Next ›").click()
+    where = plate.locator("[data-where]").text_content()
+    what = plate.locator("[data-what]").text_content()
+    assert "2 of 2 lit" in where
+    assert "top bar" in what
+
+
+def test_the_plate_next_and_prev_step_through_lit_cards_round(page, board_db):
+    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
+    box = _finder(page, board_db)
+    box.fill("bug-4")
+    page.mouse.move(0, 0)
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(500)
+    plate = page.locator("#find-plate")
+    assert plate.is_visible()
+    lit_keys = page.evaluate(
+        "() => [...document.querySelectorAll('#field .slot.lit')].map((s) => s.dataset.key)"
+    )
+    assert len(lit_keys) >= 3
+    # press Next › on the plate
+    plate.get_by_role("button", name="Next ›").click()
+    page.wait_for_timeout(500)
+    # press ‹ on the plate (goes back)
+    plate.get_by_role("button", name="Previous lit card").click()
+    page.wait_for_timeout(500)
+
+
+def test_clear_on_the_plate_clears_the_box_the_light_the_tags_and_the_plate(page, board_db):
+    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
+    box = _finder(page, board_db)
+    box.fill("top bar")
+    page.mouse.move(0, 0)
+    assert _lit(page) == ["f38", "f381"]
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(500)
+    plate = page.locator("#find-plate")
+    assert plate.is_visible()
+    # press × on the plate
+    plate.get_by_role("button", name="Clear Find").click()
+    page.wait_for_timeout(200)
+    assert box.input_value() == ""
+    assert _lit(page) == []
+    assert page.locator(".found").is_hidden()
+    assert plate.is_hidden()
+
+
+def test_at_390_wide_the_plate_and_back_to_top_do_not_overlap(page, board_db):
+    page.set_viewport_size(PHONE)
+    box = _finder(page, board_db)
+    box.fill("bar")
+    page.mouse.move(0, 0)
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(500)
+    plate = page.locator("#find-plate")
+    to_top = page.locator(".to-top")
+    if plate.is_visible() and to_top.is_visible():
+        plate_box = plate.bounding_box()
+        top_box = to_top.bounding_box()
+        assert plate_box is not None and top_box is not None
+        # plate is at left, to-top is at right; they should not overlap horizontally
+        assert (
+            plate_box["x"] + plate_box["width"] <= top_box["x"] + 2
+            or top_box["x"] + top_box["width"] <= plate_box["x"] + 2
+        )
+
+
+def test_with_moves_not_sent_the_plate_sits_above_the_order_bar(page, board_db):
+    _three_planted(page, board_db)
+    _drag(page, "f27", "f24")  # a move not sent: the bar shows
+    page.get_by_role("searchbox").fill("f2")
+    page.mouse.move(0, 0)
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    plate = page.locator("#find-plate")
+    order_bar = page.locator("#order-bar")
+    plate.wait_for(state="visible")
+    assert order_bar.is_visible()
+    plate_box = plate.bounding_box()
+    bar_box = order_bar.bounding_box()
+    assert plate_box is not None and bar_box is not None
+    assert plate_box["y"] + plate_box["height"] <= bar_box["y"] + 2

@@ -101,6 +101,7 @@
     }
     bar.hidden = !moved.size;
     document.body.classList.toggle("has-order-bar", !bar.hidden);
+    document.body.style.setProperty("--order-bar-h", `${bar.hidden ? 0 : bar.offsetHeight}px`);
     bar.querySelector("p").textContent =
       `${moved.size} card${moved.size === 1 ? "" : "s"} moved. Nothing is sent yet.`;
     sayFresh();
@@ -158,7 +159,7 @@
   const count = found.querySelector("[data-count]");
   const next = found.querySelector("[data-next]");
   let words = [];
-  let at = null; // the key of the card Next › went to last
+  let at = null; // the index in the lit list that Next › went to last
   const NUMBER = /^f?(\d+)$/;
   const escape = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const tally = () => {
@@ -173,6 +174,15 @@
       tag.textContent = `${share} lit`;
       tag.classList.toggle("none", !share);
     }
+    // the floating plate (F283-03 D5): "N of M lit" and what was typed
+    const plate = document.getElementById("find-plate");
+    const where = plate.querySelector("[data-where]");
+    const what = plate.querySelector("[data-what]");
+    const pos = lit.findIndex((s) => s.dataset.key === at);
+    where.textContent = (pos < 0 ? "–" : pos + 1) + " of " + lit.length + " lit";
+    what.textContent = box.value;
+    // show the plate only while words aren't empty and the form is out of sight
+    plate.hidden = !words.length || plate._inView !== false;
   };
   const light = () => {
     field.classList.toggle("finding", words.length > 0);
@@ -204,23 +214,42 @@
     words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
     light();
   };
-  // the lit card after the last one gone to, in the page's order, and round again
-  next.addEventListener("click", () => {
+  // step through lit cards in the page's order, round at both ends; ``dir`` is -1 or 1
+  const step = (dir) => {
     const lit = [...field.querySelectorAll(".slot.lit")];
     if (!lit.length) return;
-    const target = lit[(lit.findIndex((s) => s.dataset.key === at) + 1) % lit.length];
-    at = target.dataset.key;
-    const stage = target.dataset.stage;
+    const idx = lit.findIndex((s) => s.dataset.key === at);
+    const nextIdx = (idx + dir + lit.length) % lit.length;
+    at = lit[nextIdx].dataset.key;
+    const stage = lit[nextIdx].dataset.stage;
     if (matchMedia("(max-width: 899px)").matches && field.dataset.shown !== stage) pick(stage);
     // the focus first, without its own jump, which would cut the smooth scroll short
-    target.querySelector(".card").focus({ preventScroll: true });
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
-  });
+    lit[nextIdx].querySelector(".card").focus({ preventScroll: true });
+    lit[nextIdx].scrollIntoView({ block: "center", behavior: "smooth" });
+    tally();
+  };
+  // the lit card after the last one gone to, in the page's order, and round again
+  next.addEventListener("click", () => step(1));
   box.addEventListener("input", () => { at = null; find(); });
   box.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== "Escape") return;
     e.preventDefault(); // Enter lights up and never reloads
     if (e.key === "Escape") box.value = "";
+    find();
+  });
+  // the floating plate (F283-03 D5): IntersectionObserver on the form
+  const plate = document.getElementById("find-plate");
+  const form = document.getElementById("board-filter");
+  new IntersectionObserver(([entry]) => {
+    plate._inView = entry.isIntersecting;
+    tally();
+  }, { root: null }).observe(form);
+  plate.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
+    step(Number(b.dataset.step));
+  }));
+  plate.querySelector("[data-clear]").addEventListener("click", () => {
+    box.value = "";
+    at = null;
     find();
   });
 

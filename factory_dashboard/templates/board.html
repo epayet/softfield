@@ -176,6 +176,13 @@
   </div>
 </section>
 
+{# The Find plate afloat (F283-03 D5): shows while the box holds text and is out of sight #}
+<div id="find-plate" class="afloat" hidden role="group" aria-label="Lit cards">
+  <button type="button" class="prev" data-step="-1" aria-label="Previous lit card">&#8249;</button>
+  <span class="what"><small>Find</small><span data-what></span><span data-where></span></span>
+  <button type="button" class="next" data-step="1">Next &#8250;</button>
+  <button type="button" class="clear" data-clear aria-label="Clear Find">&times;</button>
+</div>
 {# The moves held until sent (F15 D3), and a card's ⋯ menu (F15 D1); board.js shows them #}
 <div id="order-bar" class="order-bar" role="region" aria-label="Moves not sent" hidden>
   <p role="status"></p>

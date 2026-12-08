@@ -1328,6 +1328,23 @@ main:has(.board) { max-width: 1360px; }
   font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 0 14px; cursor: pointer; }
 .found button:disabled { opacity: .4; cursor: default; }
 
+/* the Find plate afloat (F283-03 D5): bottom left, clear of .to-top, above .order-bar */
+.afloat { position: fixed; left: 16px; bottom: 16px; z-index: 6;
+  display: inline-flex; align-items: stretch; min-height: 64px; background: var(--plate);
+  border: 1px solid var(--lit); clip-path: var(--notch);
+  box-shadow: 0 6px 18px rgba(0,0,0,.45), 0 0 14px color-mix(in srgb, var(--lit) 25%, transparent); }
+.afloat .what { display: flex; flex-direction: column; justify-content: center; padding: 0 10px; min-width: 0; }
+.afloat .what small { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.afloat .what span { font: 600 12px var(--mono); color: var(--lit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.afloat .what span + span { margin-top: 2px; }
+.afloat button { border: 0; border-left: 1px solid var(--lit); min-width: 44px; min-height: 44px;
+  font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.afloat .prev, .afloat .clear { background: var(--plate); color: var(--lit); font-size: 16px; }
+.afloat .next { background: var(--lit); color: var(--floor); padding: 0 14px; }
+.afloat[hidden] { display: none; }
+@media (max-width: 480px) { .afloat .what span { max-width: 70px; } }
+body.has-order-bar .afloat { bottom: calc(16px + var(--order-bar-h, 70px)); }
+
 /* plot hit tags (F283-02), on the plot's top edge so that typing moves nothing */
 .plot .hits { position: absolute; grid-area: auto; right: 6px; top: -9px; font: 700 10.5px/16px var(--mono); padding: 0 6px;
   letter-spacing: .06em; background: var(--lit); color: var(--floor); }
