@@ -1,6 +1,7 @@
 # Milestone F347: Projects page: its script in projects.js, one afterSwap listener
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-08. Base: git tag `f347-simpler-in-factory-dashboard-templates-projects-start`. Report: [`.softfield/reviews/f347-simpler-in-factory-dashboard-templates-projects.md`](../reviews/f347-simpler-in-factory-dashboard-templates-projects.md).
 > Planted by the owner on 2026-12-03.
 
 ## Notes
