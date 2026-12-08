@@ -221,16 +221,15 @@ def test_a_done_plant_does_not_show_in_coming(planning, db_path, serve):
 @pytest.mark.parametrize("value", ["not JSON", '["a list"]'])
 def test_a_plant_the_runner_will_refuse_still_shows(planning, db_path, serve, value):
     """``POST /requests`` stores any value: until the runner refuses it, the plant shows on
-    its way on the desk and Next in line, and neither page fails (f6-planning-room-F2)."""
+    its way on the desk, and neither the desk nor the Overview fails (f6-planning-room-F2;
+    since F339 the Overview's Queue is the runner's plan, which holds no plant)."""
     _write(
         db_path,
         lambda conn: metrics.add_request(conn, planning, "plant", None, value, NOW.isoformat()),
     )
     client = serve()
     assert _coming_items(_page(client)) == [("", "Your idea")]
-    response = client.get("/")
-    assert response.status_code == 200
-    assert "Plant: Your idea" in _text(response.text)
+    assert client.get("/").status_code == 200
 
 
 def _answers(html: str) -> str:

@@ -1194,26 +1194,23 @@ def test_what_the_dashboard_sees_itself_has_an_id_too(serve, db_path):
 def test_all_done_when_nothing_waits_or_runs(serve_between, db_path):
     client = serve_between(activity="check-all on main")
     assert _facts(client.get("/live").text) == ({}, "true")
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        metrics.queue_job(conn, project, "checkpoint", "f1", "A checkpoint", NOW.isoformat())
-        conn.commit()
-    finally:
-        conn.close()
-    assert _facts(client.get("/live").text) == ({}, "false")  # a queued job is work left
+    _plan_of(db_path)  # a plan with no line is no work
+    assert _facts(client.get("/live").text) == ({}, "true")
+    _plan_of(db_path, PROJECT)
+    assert _facts(client.get("/live").text) == ({}, "false")  # a plan line is work left
 
 
-def test_a_ready_ticket_is_work_left(serve_between, db_path):
+def test_another_projects_plan_line_is_work_left(serve_between, db_path):
+    """F132: all done is the whole factory's; F339 D3: work is a line of the stored plan."""
     client = serve_between(activity="check-all on main")
     conn = metrics.open_db(db_path)
     try:
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(conn, project, "f1-20-next", milestone_id=f1, state="ready")
+        metrics.upsert_project(conn, "other")
+        _store_plan(conn, "other")
     finally:
         conn.close()
     assert _facts(client.get("/live").text) == ({}, "false")
+    assert _facts(client.get(f"/live?project={PROJECT}").text) == ({}, "false")
 
 
 def test_every_page_has_the_notify_bar_and_polls_live_whether_or_not_allowed(client):
@@ -1286,8 +1283,7 @@ def test_the_page_notifies_once_per_new_item_and_once_when_all_is_done(
             text="A question that came later.",
             created=NOW.isoformat(),
         )
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(conn, project, "f1-20-next", milestone_id=f1, state="ready")
+        _store_plan(conn, PROJECT)
     finally:
         conn.close()
     poll(page)
@@ -1298,13 +1294,7 @@ def test_the_page_notifies_once_per_new_item_and_once_when_all_is_done(
     assert len(shown) == 1 and shown[0]["title"] == "A decision for you"
     assert "A question that came later." in shown[0]["body"]
 
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(conn, project, "f1-20-next", milestone_id=f1, state="done")
-    finally:
-        conn.close()
+    _plan_of(db_path)  # the runner's next plan: nothing left
     poll(page)
     assert page.evaluate("window.shown.length") == 2
     poll(page)  # and no third
@@ -1577,13 +1567,7 @@ def test_a_sign_off_in_the_same_look_as_all_done_is_not_lost(page, serve_between
     arrive in one look and make one bundle that names each; all done never hides the
     sign-off."""
     client = serve_between(activity="check-all on main")
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(conn, project, "f1-20-next", milestone_id=f1, state="ready")
-    finally:
-        conn.close()
+    _plan_of(db_path, PROJECT)
     page.add_init_script(FAKE_NOTIFICATION_GRANTED)
     page.add_init_script(FAKE_SERVICE_WORKER)
     page.clock.install()
@@ -1591,11 +1575,10 @@ def test_a_sign_off_in_the_same_look_as_all_done_is_not_lost(page, serve_between
     _first_look(page, '#live-facts[data-all-done="false"]')
     _seen_first_look(page)
 
+    _plan_of(db_path)  # the runner's next plan: nothing left
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(conn, project, "f1-20-next", milestone_id=f1, state="done")
         metrics.upsert_owner_item(
             conn, project, "signoff", "f1", text="Signoff item.", created=NOW.isoformat()
         )
@@ -1709,13 +1692,7 @@ def test_all_done_still_notifies_after_a_look_at_another_project(page, serve_bet
     """F142 review C1347-1: a look at another project between keeps this project's own
     "not done", so its work ending still says "All work done", once."""
     client = serve_between(activity="check-all on main")
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(conn, project, "f1-20-next", milestone_id=f1, state="ready")
-    finally:
-        conn.close()
+    _plan_of(db_path, PROJECT)
     page.add_init_script(FAKE_NOTIFICATION_GRANTED)
     page.add_init_script(FAKE_SERVICE_WORKER)
     page.clock.install()
@@ -1733,13 +1710,7 @@ def test_all_done_still_notifies_after_a_look_at_another_project(page, serve_bet
     poll(page)
     assert page.evaluate("window.sw_notifications.length") == 0
 
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(conn, project, "f1-20-next", milestone_id=f1, state="done")
-    finally:
-        conn.close()
+    _plan_of(db_path)  # the runner's next plan: nothing left
     _next_look(page, client)
     page.wait_for_function("window.sw_notifications.length > 0", timeout=REFRESH)
     poll(page)
@@ -2208,6 +2179,37 @@ def _idle(serve, serve_between, db_path):
     return serve_between(activity="picking the next ticket")
 
 
+def _store_plan(conn: sqlite3.Connection, *projects: str) -> None:
+    """A stored runner's plan of one ticket a project in ``projects``, none without (F339 D3)."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    lines = tuple(
+        PlanLine(name, "ticket", "f1-20-next", "", "developer", "go", None, "", "f1")
+        for name in projects
+    )
+    metrics.store_queue_plan(conn, FactoryPlan(NOW, 0, "Order.", (), lines))
+
+
+def _plan_of(db_path: Path, *projects: str) -> None:
+    conn = metrics.open_db(db_path)
+    try:
+        _store_plan(conn, *projects)
+    finally:
+        conn.close()
+
+
+def _picking_with_a_plan_line(serve, serve_between, db_path):
+    client = serve_between(activity="picking the next ticket")
+    _plan_of(db_path, PROJECT)
+    return client
+
+
+def _picking_with_another_projects_plan_line(serve, serve_between, db_path):
+    client = serve_between(activity="picking the next ticket")
+    _plan_of(db_path, "other")
+    return client
+
+
 def _pause_asked(serve, serve_between, db_path):
     client = serve()
     _ask(client, "pause")
@@ -2235,23 +2237,6 @@ def _waiting(serve, serve_between, db_path):
 
 def _stopped(serve, serve_between, db_path):
     return serve(live=False)
-
-
-def _idle_with_queue(serve, serve_between, db_path):
-    client = serve_between(
-        activity="Idle: 2 tickets wait for Claude's reserve · the week resets Mon 16:00",
-    )
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        for ticket, goal in (("f1-20-idle", "Idle first."), ("f1-21-idle", "Idle second.")):
-            metrics.upsert_ticket(
-                conn, project, ticket, milestone_id=f1, kind="developer", state="ready", title=goal
-            )
-    finally:
-        conn.close()
-    return client
 
 
 def _pause_held_planner(serve, serve_between, db_path):
@@ -2444,12 +2429,9 @@ PAUSE, RESUME = {"Pause after this job": "pause"}, {"Resume": "resume"}
         (_running, "Running: coucou · f1-04-live", "developer", PAUSE),  # its only live job
         (_lead_ticket, "Running: f1-30-lead", "lead", PAUSE),  # its only live job
         (_idle, "Idle: nothing to do", "idle", PAUSE),  # this setup has one project
-        (
-            _idle_with_queue,
-            "Idle: 2 tickets wait for Claude&#39;s reserve · the week resets Mon 16:00",
-            "idle",
-            PAUSE,
-        ),
+        # F339 D3: a plan line of its own is work; another project's is not
+        (_picking_with_a_plan_line, "Running: picking the next ticket", "runner", PAUSE),
+        (_picking_with_another_projects_plan_line, "Idle: nothing to do", "idle", PAUSE),
         # the job goes on: its dot stays until it ends
         (_pause_asked, "Pausing after f1-04-live · coucou", "developer", RESUME),
         (_pause_held_client, "Paused by you since 11:40", "idle", RESUME),
@@ -2492,7 +2474,8 @@ PAUSE, RESUME = {"Pause after this job": "pause"}, {"Resume": "resume"}
         "running",
         "lead-ticket",
         "idle",
-        "idle-with-queue",
+        "picking-with-a-plan-line",
+        "picking-with-another-projects-plan-line",
         "pause-asked",
         "paused",
         "paused-planner",
@@ -2906,6 +2889,7 @@ def test_factory_wide_status_ranks_live_job_before_between_jobs(db_path):
             metrics.upsert_ticket(
                 conn, tc, f"m1-0{i + 1}-ready", milestone_id=m1, kind="developer", state="ready"
             )
+        _store_plan(conn, "travel-companion")  # the runner's plan holds its work (F339 D3)
 
         # softfield: running a developer job
         sf_run = metrics.upsert_run(
@@ -3239,6 +3223,7 @@ def test_factory_wide_status_waiting_for_claude_before_between_jobs(db_path):
         metrics.upsert_ticket(
             conn, tc, "m1-01-ready", milestone_id=m1, kind="developer", state="ready"
         )
+        _store_plan(conn, "travel-companion")  # the runner's plan holds its work (F339 D3)
         tc_status = factory_status(conn, "travel-companion", NOW)
         assert tc_status.words == f"Running: {PICKING}"  # between jobs, not idle
         status = factory_wide_status(conn, PROJECT, NOW)
@@ -4354,10 +4339,10 @@ def test_queue_panel_title_is_h2():
 
 
 def test_queued_job_count_has_text_separator():
-    """f81-10: queued-job count has a whitespace separator so it does not touch the <small> text."""
+    """f81-10: the count has a whitespace separator so it does not touch the <small> text."""
     queue_html = (STATIC.parent / "templates" / "_partials" / "queue.html").read_text()
-    assert "{{ queued_jobs | length }} <small>" in queue_html, (
-        "queued_jobs count must be separated from <small> by a space",
+    assert "{{ plan.tickets }} <small>" in queue_html, (
+        "the plan's count must be separated from <small> by a space",
     )
 
 

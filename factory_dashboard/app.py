@@ -414,9 +414,7 @@ def factory_status(conn: sqlite3.Connection, project: str, now: datetime) -> Sta
             job_for=job_for,
             attempt=attempt,
         )
-    if activity == PICKING and not (
-        jobs or overview.queue(conn, project, now) or overview.queued_jobs(conn, project, now)
-    ):
+    if activity == PICKING and not (jobs or overview.has_work(conn, [project])):
         return Status("Idle: nothing to do", "", "pause")
     if activity.startswith(IDLE):
         return Status(activity, "", "pause")

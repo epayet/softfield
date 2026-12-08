@@ -10,7 +10,8 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import pytest
 
-from factory_dashboard.overview import queue, queued_jobs
+from factory_dashboard.overview import queue
+from factory_dashboard.queue import NO_PLAN
 from runner import developer_job, metrics
 from tests.factory_dashboard.conftest import (
     LOCAL,
@@ -21,7 +22,6 @@ from tests.factory_dashboard.conftest import (
     SONNET,
     poll,
     write_allowance,
-    write_other,
 )
 from tests.layout import layout_problems
 
@@ -268,12 +268,12 @@ def test_a_stale_heartbeat_stops_the_line_in_now_instead(serve):
 
 def test_a_project_the_runner_never_ran_shows_an_empty_queue(client):
     """f8 review: the queued jobs looked up the project's row, and a 500 replaced the page.
-    F132 D2: the Overview is the whole factory's, so it shows every project's queue."""
+    F339 D1: with no plan stored, the panel says so and lists no row."""
     assert client.get("/?project=nosuch").status_code == 200
     live = client.get("/live?project=nosuch")
     assert live.status_code == 200
-    queue_section = section(live.text, "queue")
-    assert "f1-05-first" in queue_section and "m1-01-elsewhere" in queue_section
+    assert section(live.text, "queue") == f"Queue {NO_PLAN}"
+    assert '<ol class="belt">' not in section_raw(live.text, "queue")
 
 
 def test_live_poller_has_no_hx_swap_oob(client):
@@ -644,25 +644,14 @@ def test_a_running_job_with_no_tokens_says_no_tokens_reported_yet(client, db_pat
     assert "0 tokens" not in now
 
 
-def test_now_holds_what_works_then_next_in_line_and_no_terminal_command(client):
+def test_now_holds_what_works_and_no_terminal_command(client):
     html = client.get("/").text
     now = section(html, "now")
     assert "f1-04-live" in now and "attempt 2" in now and "Running now." in now
+    # No terminal command on the page (the owner, 2026-10-13)
     queue_section = section(html, "queue")
-    _unused, next_in_line = queue_section.split("Next in line", 1)
-    assert re.search(r"\b1 f1-05-first Queued first\. · a developer\b", next_in_line)
-    assert next_in_line.index("1 f1-05-first") < next_in_line.index("2 f1-06-second")
-    # No terminal command on the page (the owner, 2026-10-13): the queue only counts
     assert "softfield run" not in queue_section and "softfield run" not in now
-    markup = html.split('id="queue"', 1)[1].split("</section>", 1)[0]
-    assert "<code>" not in markup
-    # the count, and each project's share on its plate (F132 D5)
-    assert re.search(
-        r"<p[^>]*>\s*<span class=\"count\">\d+\s*<small>[^<]+</small></span>"
-        r"(\s*<span class=\"proj\">[^<]+</span> \d+( · )?)*</p>",
-        markup,
-    )
-    assert "f1-01-first" not in next_in_line  # merged
+    assert "<code>" not in section_raw(html, "queue")
 
 
 def allowance_rows(html: str) -> dict[str, str]:
@@ -1255,48 +1244,35 @@ def _reserve_row(html: str) -> str:
     return row_text(panel.split('id="reserve-cards"', 1)[1].split(">", 1)[1].split("</div>", 1)[0])
 
 
-def test_the_lane_on_its_way_names_the_card_and_shows_its_tickets(board_db, tmp_path):
-    """F192 D4: the only card, asked in and not yet marked: named "on its way", and its tickets
-    in the lane's bay, every row saying so; on ``/`` and ``/live``."""
+def test_the_lane_on_its_way_names_the_card(board_db, tmp_path):
+    """F192 D4: the only card, asked in and not yet marked: named "on its way", on ``/`` and
+    ``/live``."""
     client = _reserve_client(board_db, tmp_path)
     _ask_lane(board_db, "f23", "on")
     for path in ("/", "/live"):
         html = client.get(path).text
         assert html.count('id="reserve-cards"') == 1, path
         assert _reserve_row(html) == "Fast lane: F23, Planted on its way", path
-        bay, after = _lane_bay(html)
-        rows = _rows(bay)
-        assert [r.split()[1] for r in rows] == ["f23-01-first", "f23-02-second"], path
-        assert all(r.endswith("· F23 on its way") for r in rows), path
-        assert "f23-01-first" not in after, path
 
 
 def test_a_marked_card_with_no_request_stays_as_today_beside_one_on_its_way(board_db, tmp_path):
-    """F192 D4: F24 is marked with no request, so nothing says it is on its way, on its line or
-    on its rows; F23, asked in, says so on both."""
+    """F192 D4: F24 is marked with no request, so nothing says it is on its way; F23, asked in,
+    says so."""
     client = _reserve_client(board_db, tmp_path, "f24-growing")
     _ask_lane(board_db, "f23", "on")
     for path in ("/", "/live"):
         html = client.get(path).text
         assert _reserve_row(html) == "Fast lane: F24, Growing · F23, Planted on its way", path
-        rows = _rows(_lane_bay(html)[0])
-        assert any(" f24-" in r for r in rows) and any(" f23-" in r for r in rows), path
-        for row in rows:
-            assert row.endswith("· F24" if " f24-" in row else "· F23 on its way"), path
 
 
-def test_the_lane_off_moves_tickets_back_to_the_rest(board_db, tmp_path):
-    """F192 D4: the only marked card, asked out: still named, "leaving · on its way", with no
-    bay and its tickets back among the rest; on ``/`` and ``/live``."""
+def test_the_lane_off_says_leaving(board_db, tmp_path):
+    """F192 D4: the only marked card, asked out: still named, "leaving · on its way", on ``/``
+    and ``/live``."""
     client = _reserve_client(board_db, tmp_path, "f23-planted")
     _ask_lane(board_db, "f23", "off")
     for path in ("/", "/live"):
         html = client.get(path).text
         assert _reserve_row(html) == "Fast lane: F23, Planted leaving · on its way", path
-        bay, after = _lane_bay(html)
-        assert bay == "", path
-        assert "f23-01-first" in after, path
-        assert "on its way" not in after, path
 
 
 def test_the_lane_goes_back_to_plain_once_the_runner_has_taken_the_request(board_db, tmp_path):
@@ -1313,7 +1289,6 @@ def test_the_lane_goes_back_to_plain_once_the_runner_has_taken_the_request(board
     for path in ("/", "/live"):
         html = client.get(path).text
         assert _reserve_row(html) == "Fast lane: F23, Planted", path
-        assert "on its way" not in _lane_bay(html)[0], path
 
 
 def test_each_claude_meter_has_its_switch_showing_the_stored_state(db_path, tmp_path):
@@ -1451,19 +1426,6 @@ def pace_client(db_path: Path, used: float, resets_in: timedelta, five_hour: flo
     return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
-def week_window(used: float, resets_in: timedelta):
-    from runner.allowance import WEEK, Window
-
-    return Window("seven_day", "fixed", WEEK, NOW + resets_in, 1.0, used, 0.3, measured=True)
-
-
-def _queue_rows(html: str) -> list[str]:
-    queue = re.search(r'<section[^>]*\bid="queue"[^>]*>(.*?)</section>', html, re.S)
-    assert queue
-    items = re.findall(r"<li[^>]*>(.*?)</li>", queue.group(1), re.S)
-    return [" ".join(unescape(re.sub(r"<[^>]+>", " ", i)).split()) for i in items]
-
-
 def _meter(html: str) -> str:
     found = re.search(
         r'<div id="allow-claude-seven_day">(.*?)(?=<div id="allow-|</section>)', html, re.S
@@ -1485,9 +1447,8 @@ def test_over_pace_the_week_shows_the_post_the_stripes_and_the_plate(db_path):
     assert "on pace" not in meter
 
 
-def test_over_pace_at_34_percent_shows_new_plate_words_and_row(db_path):
-    """A week at 34% used with a pace line of 26% shows the new plate words and the row
-    "goes when nothing else can"."""
+def test_over_pace_at_34_percent_shows_new_plate_words(db_path):
+    """A week at 34% used with a pace line of 26% shows the new plate words."""
     resets_in = timedelta(days=4, hours=16)
     html = pace_client(db_path, 0.34, resets_in).get("/").text
     meter = _meter(html)
@@ -1496,9 +1457,6 @@ def test_over_pace_at_34_percent_shows_new_plate_words_and_row(db_path):
     plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
     assert "developers first; the lead takes over when nothing else can run" in plate
     assert "lead tickets wait until" not in plate
-    rows = _queue_rows(html)
-    lead = next(r for r in rows if "f1-07-lead" in r)
-    assert "goes when nothing else can" in lead
 
 
 def test_over_pace_at_80_percent_shows_new_plate_not_a_wait(db_path):
@@ -1514,7 +1472,7 @@ def test_over_pace_at_80_percent_shows_new_plate_not_a_wait(db_path):
 
 
 def test_over_pace_at_100_percent_shows_lead_tickets_wait(db_path):
-    """A week at 100% shows "lead tickets wait until" its reset, and so does the lead row."""
+    """A week at 100% shows "lead tickets wait until" its reset."""
     resets_in = timedelta(days=4, hours=16)
     html = pace_client(db_path, 1.0, resets_in).get("/").text
     meter = _meter(html)
@@ -1524,18 +1482,6 @@ def test_over_pace_at_100_percent_shows_lead_tickets_wait(db_path):
     reset = (NOW + resets_in).astimezone()
     assert f"lead tickets wait until about {reset:%a} {reset.day} {reset:%b %H:%M}" in plate
     assert "developers first" not in plate
-    lead = next(r for r in _queue_rows(html) if "f1-07-lead" in r)
-    assert f"waits for Claude until about {reset:%a %H:%M}" in lead
-
-
-def test_over_the_weeks_pace_with_the_5_hour_window_full_the_lead_row_waits(db_path):
-    """ADR 50 item 3: the 5-hour window at 100% is a real limit, though the week is only over
-    its pace: the row says the wait and its reset, as the pick holds it."""
-    html = pace_client(db_path, 0.65, timedelta(days=4, hours=16), five_hour=1.0).get("/").text
-    lead = next(r for r in _queue_rows(html) if "f1-07-lead" in r)
-    reset = (NOW + timedelta(hours=5)).astimezone()
-    assert f"waits for Claude until about {reset:%a %H:%M}" in lead
-    assert "goes when nothing else can" not in lead
 
 
 def test_on_pace_the_week_shows_the_post_and_on_pace_but_no_plate(db_path):
@@ -1577,23 +1523,6 @@ def test_the_weeks_lever_on_draws_neither_post_nor_plate(db_path, tmp_path):
     client = allowance_client_with(db_path, tmp_path, {"week": "2026-10-02T09:30:00+00:00"})
     meter = _meter(client.get("/").text)
     assert 'class="pace"' not in meter and "stop-plate" not in meter
-
-
-def test_a_held_lead_row_says_it_waits_for_the_weeks_pace_and_a_developers_does_not(db_path):
-    from runner.allowance import lead_hold
-
-    resets_in = timedelta(days=4, hours=16)
-    window = week_window(0.65, resets_in)
-    assert lead_hold("claude", [window], 0.0, NOW) is not None
-    rows = _queue_rows(pace_client(db_path, 0.65, resets_in).get("/").text)
-    lead = next(r for r in rows if "f1-07-lead" in r)
-    assert "goes when nothing else can" in lead
-    assert not any("week pace" in r for r in rows if "f1-07-lead" not in r)
-
-
-def test_a_lead_row_under_the_line_says_nothing(db_path):
-    rows = _queue_rows(pace_client(db_path, 0.30, timedelta(days=4, hours=16)).get("/").text)
-    assert not any("week pace" in r for r in rows)
 
 
 def test_copilot_pace_on_under_pace_line(db_path):
@@ -1749,26 +1678,43 @@ def _live_part(html: str) -> list[str]:
     return [section(html, name) for name in ("needs-you", "now", "queue")]
 
 
-def test_another_project_shows_the_same_live_part(client):
+def _plan(db_path: Path, *tickets: tuple[str, str], extra: tuple[Any, ...] = ()) -> None:
+    """A stored runner's plan: each ``(project, ticket)`` a developer ticket of F1 that can go,
+    in order, then ``extra``'s ``PlanLine``s."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    lines = tuple(
+        PlanLine(name, "ticket", ticket, "", "developer", "go", None, "can go", "f1")
+        for name, ticket in tickets
+    )
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.store_queue_plan(conn, FactoryPlan(NOW, 0, "Order.", (), lines + extra))
+    finally:
+        conn.close()
+
+
+def test_another_project_shows_the_same_live_part(client, db_path):
     """F132 D2: the Overview's live part is the whole factory's, whichever project is picked:
-    coucou's job and both projects' tickets, each with its plate and its own project's link."""
+    coucou's job and both projects' plan lines, each with its own project's link."""
+    _plan(db_path, (PROJECT, "f1-05-first"), (OTHER, "m1-01-elsewhere"))
     mine, other = client.get("/").text, client.get(f"/?project={OTHER}").text
     assert _live_part(mine) == _live_part(other)
     now, queue_section = section(other, "now"), section(other, "queue")
     assert "coucou attempt 2 f1-04-live" in now  # the job, with its plate
     assert "m1-01-elsewhere" in queue_section and "f1-05-first" in queue_section
-    assert "3 tickets waiting: coucou 2 · other 1" in queue_section
     assert 'href="/tickets/f1-05-first?project=coucou"' in other
     assert 'href="/tickets/m1-01-elsewhere?project=other"' in mine
     assert 'href="/jobs/' in other and re.search(r'href="/jobs/\d+\?project=coucou"', other)
 
 
-def test_with_one_project_no_plate_shows_and_the_count_reads_as_before(queue_client):
+def test_with_one_project_no_plate_shows_and_the_count_reads_as_before(queue_client, db_path):
     """F132 D3: one project, no plate anywhere, and the Queue says only the total."""
+    _plan(db_path, (PROJECT, "f1-05-first"), (PROJECT, "f1-06-second"))
     for path in ("/", "/live"):
         html = queue_client.get(path).text
         assert 'class="proj"' not in html
-        assert "7 tickets waiting." in section(html, "queue")
+        assert "2 tickets waiting" in section(html, "queue")
 
 
 def waits(db_path: Path) -> dict[str, str | None]:
@@ -1816,52 +1762,10 @@ def test_ready_now_comes_before_waiting(queue_client, db_path):
     assert max(ready) < min(waiting)
 
 
-def test_next_in_line_names_a_due_review_first(client, db_path):
-    """f4-20: the review `runner run` takes next, as a batch, with no ticket page."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()
-        metrics.upsert_milestone(conn, project["id"], "f1", status=metrics.REVIEW_DUE)
-    finally:
-        conn.close()
-    html = client.get("/").text
-    rows = section(html, "queue").split("Next in line", 1)[1]
-    assert re.search(r"\b1 review F1 · The factory measures itself\b", rows)
-    assert "/tickets/None" not in html and 'href="/tickets/"' not in html
-    assert "2 f1-05-first" in rows
-
-
-def test_next_in_line_says_what_a_parked_review_waits_for(client, db_path):
-    """f53-02: parked until Claude's reset, it comes behind the tickets that can run."""
-    one_project(db_path)  # the other project's ticket that can run would come before it too
-    until = NOW + timedelta(hours=1)
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()
-        metrics.upsert_milestone(conn, project["id"], "f1", status=metrics.REVIEW_DUE)
-        metrics.queue_job(
-            conn,
-            project["id"],
-            "review",
-            "f1",
-            "F1's tickets are all done",
-            (NOW - timedelta(hours=1)).isoformat(),
-            until.isoformat(),
-        )
-    finally:
-        conn.close()
-    rows = section(client.get("/").text, "queue").split("Next in line", 1)[1]
-    assert rows.index("1 f1-05-first") < rows.index("2 f1-06-second") < rows.index("3 review F1")
-    reset = f"Claude's reset at {until.astimezone():%H:%M}"
-    assert rows.endswith(
-        "3 review F1 · The factory measures itself · the lead reads what it built"
-        f" · waits for {reset}"
-    )
-
-
-def test_next_in_line_li_sits_directly_in_ol_and_no_empty_n_spans(client):
+def test_next_in_line_li_sits_directly_in_ol_and_no_empty_n_spans(client, db_path):
     """F81-12: every <li> of Next in line sits directly in an <ol>/<ul>,
     with no <div> between them, no empty <small>, and no empty .n spans."""
+    _plan(db_path, (PROJECT, "f1-05-first"), (PROJECT, "f1-06-second"))
     html = client.get("/").text
     queue_section = html.split('id="queue"', 1)[1].split("</section>", 1)[0]
     # All <li> elements are direct children of <ol class="belt"> (no <div> wrapper).
@@ -1881,102 +1785,6 @@ def test_next_in_line_li_sits_directly_in_ol_and_no_empty_n_spans(client):
     assert not empty_n, f"empty .n spans found: {empty_n}"
 
 
-def test_next_in_line_is_the_first_three_of_the_run_order(queue_client, db_path):
-    now = section(queue_client.get("/").text, "queue")
-    rows = now.split("Next in line", 1)[1]
-    numbers = re.findall(r"\b(\d) (f1-\d\d-[a-z-]+)", rows)
-    ids = [t for _, t in numbers]
-    assert ids == list(waits(db_path))[:3]
-    assert "f1-04-live" not in ids
-    assert [n for n, _ in numbers] == ["1", "2", "3"]  # more than three wait: only three rows
-    assert "4 f1-" not in rows
-
-
-def test_next_in_line_shows_each_card_and_sends_reordering_to_the_board(queue_client):
-    """F15 D8: no ↑ and ↓ any more, the board is the one place to reorder; each ticket says
-    its card where it said a priority (F222 D6)."""
-    html = queue_client.get("/").text
-    rows = section(html, "queue").split("Next in line", 1)[1]
-    for ticket in ("f1-05-first", "f1-06-second", "f1-10-queued"):
-        assert re.search(rf"\b{ticket}\b[^·]*· [^·]+ · F1(?= \d|$)", rows), ticket
-    assert "priority" not in rows
-    assert "↑" not in rows and "↓" not in rows
-    markup = html.split("Next in line", 1)[1].split("</section>", 1)[0]
-    assert "move-button" not in markup and "<button" not in markup
-    assert "hx-post" not in markup and '"priority"' not in markup
-
-
-def test_next_in_line_says_whom_a_ticket_runs_early_for(client, db_path):
-    """F173 D7: f2-01-top (F2 first on the list) waits for f1-06-second, which comes first in
-    its place."""
-    one_project(db_path)  # each row as one project's reads, with no plate after its card
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[0]
-        card = metrics.upsert_milestone(conn, project, "f2")
-        metrics.set_board_order(conn, project, ["f2", "f3", "f5"])
-        metrics.upsert_ticket(
-            conn,
-            project,
-            "f2-01-top",
-            milestone_id=card,
-            state="ready",
-            depends_on=["f1-06-second"],
-        )
-    finally:
-        conn.close()
-    rows = section(client.get("/").text, "queue").split("Next in line", 1)[1]
-    assert rows.index("1 f1-06-second") < rows.index("2 f2-01-top")
-    assert re.search(r"\bf1-06-second\b[^·]*· [^·]+ · early: f2-01-top waits for it\b", rows)
-    assert re.search(r"\bf2-01-top\b[^·]*· [^·]+ · waits for f1-06-second · F2(?= \d|$)", rows)
-
-
-def _prioritise(db_path: Path, ticket: str, own: int) -> None:
-    """``ticket``'s own old ``priority:`` in its file."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[0]
-        body = f"---\nid: {ticket}\nmilestone: f1\npriority: {own}\n---\n\n### Goal\nFirst now.\n"
-        metrics.upsert_ticket(conn, project, ticket, body=body)
-    finally:
-        conn.close()
-
-
-def test_next_in_line_follows_the_card_not_a_feature_tickets_own_priority(queue_client, db_path):
-    """F173: a feature ticket runs in its card's place, whatever its own number says, as
-    `pick_next` takes them."""
-    _prioritise(db_path, "f1-10-queued", own=0)
-    html = queue_client.get("/").text
-    rows = section(html, "queue").split("Next in line", 1)[1]
-    shown = [t for _, t in re.findall(r"\b(\d) (f1-\d\d-[a-z-]+)", rows)]
-    assert shown == ["f1-05-first", "f1-06-second", "f1-10-queued"]
-    assert "priority" not in rows
-    assert list(waits(db_path))[: len(shown)] == shown
-
-
-def test_next_in_line_follows_the_queue_s_list_and_says_bug(queue_client, db_path):
-    """F222 D5, D6: the list's order, whatever the priorities say: a card and a bug the list
-    puts before F1 go first, and the bug's row says ``bug``."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[0]
-        card = metrics.upsert_milestone(conn, project, "f2")
-        metrics.upsert_ticket(conn, project, "f2-01-later", milestone_id=card, state="ready")
-        bugs = metrics.upsert_milestone(conn, project, "bugs")
-        body = "---\npriority: 999\n---\n"
-        metrics.upsert_ticket(
-            conn, project, "bug-09-fix", milestone_id=bugs, state="ready", body=body
-        )
-        metrics.set_board_order(conn, project, ["bug-09-fix", "f2", "f1"])
-    finally:
-        conn.close()
-    rows = section(queue_client.get("/").text, "queue").split("Next in line", 1)[1]
-    assert rows.index("1 bug-09-fix") < rows.index("2 f2-01-later") < rows.index("3 f1-05-first")
-    assert re.search(r"\bbug-09-fix\b[^·]*· [^·]+ · bug(?= \d|$)", rows)
-    assert re.search(r"\bf2-01-later\b[^·]*· [^·]+ · F2(?= \d|$)", rows)
-    assert "priority" not in rows
-
-
 def test_the_overview_shows_no_priority_number(queue_client, db_path):
     """F222 D6: neither the word nor a ``P<number>``, with or without a list."""
     for listed in ([], ["f1"]):
@@ -1990,13 +1798,13 @@ def test_the_overview_shows_no_priority_number(queue_client, db_path):
         assert not re.search(r"\bP\d+\b", words)
 
 
-def test_empty_queue_shows_message_once(serve):
-    """An empty queue shows "The queue is empty." once, not twice."""
+def test_no_plan_shows_its_message_once(serve):
+    """With no plan stored, the panel says so once, not twice."""
     client = serve(live=False)
     html = client.get("/").text
     queue_section = section(html, "queue")
     assert "Next in line" not in queue_section
-    count = queue_section.count("The queue is empty.")
+    count = queue_section.count(NO_PLAN)
     assert count == 1, f"expected 1, got {count}"
 
 
@@ -2236,92 +2044,16 @@ def test_next_in_line_excludes_waits_rows(serve, db_path):
     assert "f1-92-waits" not in next_in_line
 
 
-def test_overview_queue_panel_falls_back_to_old_rendering_when_no_plan(serve, db_path):
-    """f279-07: when no plan is stored, the Overview shows the older queue rendering."""
-    html = serve().get("/").text
-    queue_section = section(html, "queue")
-    # No plan: the exact older count, then the queue's own rows in the queue's order
+def test_overview_queue_panel_says_no_plan_yet_when_none_is_stored(serve, db_path):
+    """F339 D1: with no plan stored, the panel says the runner hasn't worked one out, and lists
+    no row, though the fixture holds ready tickets and a running job."""
+    client = serve()
     assert list(waits(db_path)) == ["f1-05-first", "f1-06-second"]
-    assert queue_section == (
-        "Queue 3 tickets waiting: coucou 2 · other 1 Next in line "
-        "1 1 f1-05-first Queued first. · a developer · F1 · coucou "
-        "2 2 f1-06-second Queued second. · a developer · F1 · coucou "
-        "3 3 m1-01-elsewhere · a developer · M1 · other"
-    )
-    # Each ticket links to its own page, in its own project, as the older rendering does
-    raw = section_raw(html, "queue")
-    for ticket, project in (
-        ("f1-05-first", PROJECT),
-        ("f1-06-second", PROJECT),
-        ("m1-01-elsewhere", OTHER),
-    ):
-        assert f'<a href="/tickets/{ticket}?project={quote(project)}">{ticket}</a>' in raw
-    # The plan-derived sentence does not appear
-    assert "Over pace." not in queue_section
-
-
-def test_tickets_and_a_queued_job_count_the_tickets(queue_client, db_path):
-    """F227 review: with tickets waiting, a queued job doesn't take over the count."""
-    conn = metrics.open_db(db_path)
-    try:
-        proj = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()["id"]
-        metrics.queue_job(conn, proj, "checkpoint", "f1", "A checkpoint", NOW.isoformat())
-        conn.commit()
-    finally:
-        conn.close()
     for path in ("/", "/live"):
-        queue_section = section(queue_client.get(path).text, "queue")
-        assert queue_section.startswith("Queue 7 tickets waiting. Next in line"), path
-        assert "job waiting" not in queue_section and "Checkpoint:" in queue_section, path
-
-
-def test_only_a_due_review_shows_its_row_and_no_count(queue_client, db_path):
-    """F227 Done when: a review due with no ticket or job waiting is still Next in line, under
-    no "0 tickets" and no "The queue is empty."."""
-    conn = metrics.open_db(db_path)
-    try:
-        conn.execute("UPDATE tickets SET state = 'done' WHERE state = 'ready'")
-        proj = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()["id"]
-        metrics.upsert_milestone(conn, proj, "f1", status=metrics.REVIEW_DUE)
-        conn.commit()
-    finally:
-        conn.close()
-    queue_section = section(queue_client.get("/").text, "queue")
-    assert re.search(
-        r"\b1 review F1 · The factory measures itself\b", queue_section.split("Next in line", 1)[1]
-    )
-    assert queue_section.startswith("Queue Next in line"), queue_section
-
-
-def test_queue_with_queued_jobs_says_how_many(queue_client, db_path):
-    """f9-20: when there are no tickets but queued jobs exist,
-    the queue's first line names the jobs waiting by count, never says "0 tickets"
-    and never shows None."""
-    # Remove all tickets from the queue so queue is empty
-    conn = metrics.open_db(db_path)
-    conn.execute("UPDATE tickets SET state = 'done' WHERE state = 'ready'")
-    conn.commit()
-    conn.close()
-    # Insert a queued checkpoint job
-    conn = metrics.open_db(db_path)
-    try:
-        proj = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()["id"]
-        metrics.queue_job(conn, proj, "checkpoint", "f1", "A checkpoint", NOW.isoformat())
-        conn.commit()
-    finally:
-        conn.close()
-    html = queue_client.get("/live").text
-    queue_section = section(html, "queue")
-    assert "The queue is empty." not in queue_section
-    assert "Checkpoint:" in queue_section
-    # The first <p> in the queue section: count jobs, not tickets
-    p_match = re.search(r"<p[^>]*>(.*?)</p>", html.split('id="queue"')[1].split("</section>")[0])
-    assert p_match, "no <p> in queue section"
-    p_text = unescape(re.sub(r"<[^>]+>", " ", p_match.group(1)))
-    p_text = " ".join(p_text.split())
-    assert "1 job waiting" in p_text, f"expected '1 job waiting' in '{p_text}'"
-    assert "None" not in p_text
-    assert "0 ticket" not in p_text
+        html = client.get(path).text
+        assert section(html, "queue") == f"Queue {NO_PLAN}", path
+        raw = section_raw(html, "queue")
+        assert "<li" not in raw and 'href="/queue"' not in raw, path
 
 
 def test_the_live_part_pauses_while_the_owner_scrolls_or_selects(client):
@@ -2499,22 +2231,8 @@ def test_overview_poll_refreshes_every_part(page, serve_between, db_path):
     poll(page)
     assert "Polling job." in page.locator("#now").text_content()
 
-    # 2. Queue: add a ready ticket and wait for the count.
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(
-            conn,
-            project,
-            "f1-99-queue",
-            milestone_id=f1,
-            kind="developer",
-            state="ready",
-            title="Queue item.",
-        )
-    finally:
-        conn.close()
+    # 2. Queue: the runner stores a plan of one ticket; wait for the count.
+    _plan(db_path, (PROJECT, "f1-99-queue"))
     poll(page)
     assert "1 ticket waiting" in page.locator("#queue").text_content()
 
@@ -3182,9 +2900,10 @@ def test_the_legend_sits_collapsed_after_the_floor_svg(client):
         assert details.start() > svg_match.end(), "details must come after all SVGs"
 
 
-def test_live_queue_matches_root(client):
+def test_live_queue_matches_root(client, db_path):
     """The Queue rows in /live contain the same ticket IDs as on the main page,
     in the same order, read from the queue section (not split on "Next in line")."""
+    _plan(db_path, (PROJECT, "f1-05-first"), (PROJECT, "f1-06-second"))
     root_html = client.get("/").text
     live_html = client.get("/live").text
     root_queue = section(root_html, "queue")
@@ -3199,99 +2918,15 @@ def test_live_queue_matches_root(client):
     assert root_ids.index("f1-05-first") < root_ids.index("f1-06-second")
 
 
-def test_next_in_line_says_why(queue_claude_client, db_path):
-    """f4-39: each Next in line row whose ticket waits says what it waits for."""
-    from runner import metrics
-
-    conn = metrics.open_db(db_path)
-    try:
-        f1 = conn.execute(
-            "SELECT id FROM milestones WHERE key = 'f1'",
-        ).fetchone()["id"]
-        proj = conn.execute(
-            "SELECT id FROM projects WHERE name = ?",
-            (PROJECT,),
-        ).fetchone()["id"]
-        for tid in ("f1-05-first", "f1-06-second", "f1-10-queued", "f1-11-waits-done"):
-            metrics.upsert_ticket(conn, proj, tid, milestone_id=f1, state="done")
-    finally:
-        conn.close()
-
-    html = queue_claude_client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    # f1-14-lead: lead ticket, waiting for Claude
-    assert "f1-14-lead" in next_section
-    assert "waits for Claude" in next_section
-    # f1-12-waits-running: depends on f1-04-live (running)
-    assert "f1-12-waits-running" in next_section
-    assert "waits for f1-04-live" in next_section
-    # f1-13-waits-escalated: depends on f1-12-escalated (escalated)
-    assert "f1-13-waits-escalated" in next_section
-    assert "waits for f1-12-escalated's escalation" in next_section
-    # No row carries another ticket's reason
-    for ticket, reason in [
-        ("f1-14-lead", "waits for Claude"),
-        ("f1-12-waits-running", "waits for f1-04-live"),
-        ("f1-13-waits-escalated", "waits for f1-12-escalated's escalation"),
-    ]:
-        rows = next_section.split("next-row")
-        for row in rows:
-            if ticket in row:
-                assert reason in row, f"{ticket} row should show '{reason}'"
-
-
-def test_next_in_line_no_waits_without_claude(queue_client, db_path):
-    """f4-39: with queue_client (no Claude waiting), no Next in line row says 'waits for'."""
-    html = queue_client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    assert "waits for" not in next_section
-
-
 def test_live_queue_updates_between_polls(queue_client, db_path):
-    """A ticket added to the database appears in the Queue on the next /live poll."""
-    client = queue_client
-    # Capture the queue count from the queue section before insertion.
-    before_html = client.get("/live").text
-    before_queue = section(before_html, "queue")
-    before_match = re.search(r"(\d+) ticket", before_queue)
-    assert before_match, "Queue count not found"
-    before_count = int(before_match.group(1))
-    # Insert a new queued ticket.
-    conn = metrics.open_db(db_path)
-    try:
-        proj = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()["id"]
-        f1 = conn.execute("SELECT id FROM milestones WHERE key = 'f1'").fetchone()["id"]
-        metrics.upsert_ticket(
-            conn,
-            proj,
-            "f1-99-new",
-            milestone_id=f1,
-            kind="developer",
-            state="ready",
-            title="New queued",
-        )
-    finally:
-        conn.close()
-    # Capture after insertion.
-    after_html = client.get("/live").text
-    after_queue = section(after_html, "queue")
-    after_match = re.search(r"(\d+) ticket", after_queue)
-    assert after_match, "Queue count not found after insertion"
-    after_count = int(after_match.group(1))
-    assert after_count == before_count + 1, (
-        f"expected queue count to increase from {before_count} to {before_count + 1}, "
-        f"got {after_count}"
-    )
-    # Verify the new ticket is in the queue (more items may exist than "Next in line" shows).
-    conn = metrics.open_db(db_path)
-    try:
-        queue_items = list(queue(conn, PROJECT, NOW))
-        tickets = [q.ticket for q in queue_items]
-        assert "f1-99-new" in tickets, "f1-99-new not in queue"
-    finally:
-        conn.close()
+    """A plan the runner stores between two /live polls shows on the second: its new line and
+    its count."""
+    _plan(db_path, (PROJECT, "f1-05-first"))
+    before = section(queue_client.get("/live").text, "queue")
+    assert "1 ticket waiting" in before and "f1-99-new" not in before
+    _plan(db_path, (PROJECT, "f1-05-first"), (PROJECT, "f1-99-new"))
+    after = section(queue_client.get("/live").text, "queue")
+    assert "2 tickets waiting" in after and "2 f1-99-new" in after
 
 
 def test_running_and_queue_share_a_row_on_root(client):
@@ -4142,243 +3777,6 @@ def test_no_data_yet_has_empty_bar(page, serve, db_path):
     assert found_empty, "no bar with width 0 found"
 
 
-def test_queued_checkpoint_comes_before_tickets_and_shows_reason(client, db_path):
-    """A queued checkpoint row comes first, before every ticket, with its reason."""
-    from factory_dashboard.overview import queued_jobs
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        now_iso = NOW.isoformat()
-        metrics.queue_job(conn, project, "checkpoint", "f1", "Checkpoint reason", now_iso)
-    finally:
-        conn.close()
-
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    assert "Checkpoint:" in next_section
-    assert "Checkpoint reason" in next_section
-    # The checkpoint row comes before any ticket row in the rendered HTML
-    ticket_rows = [m for m in re.findall(r"\b\d (f1-\d\d-[a-z-]+)", next_section)]
-    assert len(ticket_rows) >= 2
-    # Find the checkpoint row and verify it precedes all ticket rows
-    checkpoint_idx = next_section.find("Checkpoint:")
-    ticket_indices = [next_section.find(t) for t in ticket_rows]
-    for idx in ticket_indices:
-        assert checkpoint_idx < idx, (
-            f"Checkpoint row at {checkpoint_idx} should come before ticket row at {idx}"
-        )
-    # queued_jobs returns them in dispatch order: checkpoint before tickets
-    conn = metrics.open_db(db_path)
-    try:
-        jobs = queued_jobs(conn, PROJECT, NOW)
-    finally:
-        conn.close()
-    assert len(jobs) >= 1
-
-
-def test_queued_checkpoint_with_running_started_job_is_not_in_queue(client, db_path):
-    """f8-13: a queued job whose started_job is still running is left out of the queue."""
-    from runner import metrics
-
-    conn = metrics.open_db(db_path)
-    try:
-        # Get a running job id from the fixture's database.
-        running_job = conn.execute(
-            "SELECT j.id FROM jobs j "
-            "JOIN runs r ON r.id = j.run_id "
-            "JOIN projects p ON p.id = r.project_id "
-            "WHERE p.name = ? AND j.outcome = 'running' "
-            "LIMIT 1",
-            (PROJECT,),
-        ).fetchone()
-        assert running_job, "no running job in fixture"
-        running_job_id = running_job["id"]
-        # Queue a checkpoint and set its started_job to the running job.
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        now_iso = NOW.isoformat()
-        metrics.queue_job(conn, project, "checkpoint", "f1", "Should not show", now_iso)
-        row = conn.execute(
-            "SELECT id FROM work_queue "
-            "WHERE kind = 'checkpoint' AND subject = 'f1' "
-            "AND done IS NULL"
-        ).fetchone()
-        conn.execute(
-            "UPDATE work_queue SET started_job = ? WHERE id = ?",
-            (running_job_id, row["id"]),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    # The checkpoint should NOT appear in the queue.
-    assert "Should not show" not in next_section
-    assert "Checkpoint:" not in next_section
-
-    # queued_jobs also excludes it.
-    conn = metrics.open_db(db_path)
-    try:
-        jobs = queued_jobs(conn, PROJECT, NOW)
-    finally:
-        conn.close()
-    kinds = [j.kind for j in jobs]
-    assert "Checkpoint" not in kinds
-
-
-def test_queued_checkpoint_with_finished_started_job_is_in_queue(client, db_path):
-    """f8-13: a queued job whose started_job is finished is listed with its reason."""
-    from runner import metrics
-
-    conn = metrics.open_db(db_path)
-    try:
-        # Get a passed (finished) job id from the fixture's database.
-        finished_job = conn.execute(
-            "SELECT j.id FROM jobs j "
-            "JOIN runs r ON r.id = j.run_id "
-            "JOIN projects p ON p.id = r.project_id "
-            "WHERE p.name = ? AND j.outcome = 'passed' "
-            "LIMIT 1",
-            (PROJECT,),
-        ).fetchone()
-        assert finished_job, "no passed job in fixture"
-        finished_job_id = finished_job["id"]
-        # Queue a checkpoint and set its started_job to the finished job.
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        now_iso = NOW.isoformat()
-        metrics.queue_job(conn, project, "checkpoint", "f1", "Should show", now_iso)
-        row = conn.execute(
-            "SELECT id FROM work_queue "
-            "WHERE kind = 'checkpoint' AND subject = 'f1' "
-            "AND done IS NULL"
-        ).fetchone()
-        conn.execute(
-            "UPDATE work_queue SET started_job = ? WHERE id = ?",
-            (finished_job_id, row["id"]),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    # The checkpoint SHOULD appear in the queue with its reason.
-    assert "Should show" in next_section
-    assert "Checkpoint:" in next_section
-
-    # queued_jobs includes it.
-    conn = metrics.open_db(db_path)
-    try:
-        jobs = queued_jobs(conn, PROJECT, NOW)
-    finally:
-        conn.close()
-    kinds = [j.kind for j in jobs]
-    assert "Checkpoint" in kinds
-
-
-def test_escalation_comes_before_checkpoint(client, db_path):
-    """A queued escalation comes before an older queued checkpoint."""
-    from factory_dashboard.overview import queued_jobs
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        # Escalation created first (older)
-        metrics.queue_job(
-            conn, project, "escalation", "f1", "Escalation reason", "2026-10-01T10:00:00+00:00"
-        )
-        # Checkpoint created later (newer)
-        metrics.queue_job(
-            conn, project, "checkpoint", "f1", "Checkpoint reason", "2026-10-02T10:00:00+00:00"
-        )
-    finally:
-        conn.close()
-
-    conn = metrics.open_db(db_path)
-    try:
-        jobs = queued_jobs(conn, PROJECT, NOW)
-    finally:
-        conn.close()
-    kinds = [j.kind for j in jobs]
-    # Escalation should come before checkpoint in dispatch order
-    esc_idx = kinds.index("Escalation")
-    cp_idx = kinds.index("Checkpoint")
-    assert esc_idx < cp_idx, f"Escalation ({esc_idx}) should come before Checkpoint ({cp_idx})"
-
-
-def test_future_not_before_says_waits_until(client, db_path):
-    """A row with not_before in the future says "waits until" and that time."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        # not_before is after NOW (2026-10-02 12:00 UTC)
-        metrics.queue_job(
-            conn,
-            project,
-            "checkpoint",
-            "f1",
-            "A checkpoint",
-            "2026-10-02T10:00:00+00:00",
-            not_before="2026-10-05T17:00:00+00:00",
-        )
-    finally:
-        conn.close()
-
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    assert "waits until" in next_section
-    # The displayed time matches the not_before value (Mon 5 Oct 17:00)
-    assert "Mon 5 Oct 17:00" in next_section
-
-
-def test_done_row_isnt_shown(client, db_path):
-    """A done queued job row isn't shown."""
-    from factory_dashboard.overview import queued_jobs
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        now_iso = NOW.isoformat()
-        metrics.queue_job(conn, project, "checkpoint", "f1", "A checkpoint", now_iso)
-        # Mark it done
-        conn.execute(
-            "UPDATE work_queue SET done = ? WHERE kind = 'checkpoint' AND subject = 'f1'"
-            " AND done IS NULL",
-            (now_iso,),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    conn = metrics.open_db(db_path)
-    try:
-        jobs = queued_jobs(conn, PROJECT, NOW)
-    finally:
-        conn.close()
-    assert len(jobs) == 0
-    # The done row is absent from rendered HTML, not just the helper result
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    assert "A checkpoint" not in queue_section
-
-
 def lead_replies(db_path: Path, *cards: str) -> None:
     """A thread per card whose last message is the lead's, each raising its ``planning`` owner
     item as the runner does (f6-09)."""
@@ -4613,194 +4011,6 @@ def test_an_empty_desk_has_no_entry_and_a_plain_tab(serve_between, db_path):
     for html in (client.get("/").text, client.get("/live").text):
         assert 'id="desk-entry"' not in html
         assert planning_tab(html) == "Planning"
-
-
-def test_planning_row_shows_first_60_chars_and_title(client, db_path):
-    """A planner row for a 100-character message: first 60 chars + …, title holds all 100,
-    link is /planning/f11, on its own project (F132 D2)."""
-    from runner import metrics
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        # Insert an owner_requests row with a 100-char message
-        long_text = "a" * 100
-        conn.execute(
-            "INSERT INTO owner_requests (project_id, kind, subject, value, created)"
-            " VALUES (?, 'plan_message', ?, ?, ?)",
-            (project, "f11#1", json.dumps({"text": long_text, "comments": {}}), NOW.isoformat()),
-        )
-        conn.commit()
-        # Queue a planner job referencing that request
-        metrics.queue_job(conn, project, "planner", "f11#1", "A message", NOW.isoformat())
-    finally:
-        conn.close()
-
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    # The row should contain Planning:
-    assert "Planning:" in next_section
-    # Find the planning row in raw HTML (href/title can't be found in stripped text)
-    planning_row = html.split("Planning:")[1].split("</li>")[0]
-    assert 'href="/planning/f11?project=coucou"' in planning_row
-    # Title attribute is on the <li>, find it from the full row
-    next_html = html.split("Next in line", 1)[1]
-    title_match = re.search(r'<li title="([^"]*)"[^>]*>.*?Planning:', next_html)
-    assert title_match
-    assert title_match.group(1) == long_text
-    # Visible text: first 60 chars + …
-    row_text = " ".join(unescape(re.sub(r"<[^>]+>", " ", planning_row)).split())
-    expected_preview = "a" * 60 + "…"
-    assert expected_preview in row_text
-
-
-def test_planning_row_with_empty_text_shows_first_comment(client, db_path):
-    """A planner row with no text shows its first comment."""
-    from runner import metrics
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        # Insert an owner_requests row with empty text but a comment
-        conn.execute(
-            "INSERT INTO owner_requests (project_id, kind, subject, value, created)"
-            " VALUES (?, 'plan_message', ?, ?, ?)",
-            (
-                project,
-                "f11#1",
-                json.dumps({"text": "", "comments": {"2": "First comment."}}),
-                NOW.isoformat(),
-            ),
-        )
-        conn.commit()
-        metrics.queue_job(conn, project, "planner", "f11#1", "A message", NOW.isoformat())
-    finally:
-        conn.close()
-
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    assert "First comment." in next_section
-    # Title attribute is on the <li>, find it from the full row
-    next_html = html.split("Next in line", 1)[1]
-    title_match = re.search(r'<li title="([^"]*)"[^>]*>.*?Planning:', next_html)
-    assert title_match
-    assert title_match.group(1) == "First comment."
-
-
-def test_open_plant_shows_plant_row(client, db_path):
-    """An open plant request shows a Plant: <title> row."""
-    from runner import metrics
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        conn.execute(
-            "INSERT INTO owner_requests (project_id, kind, value, created)"
-            " VALUES (?, 'plant', ?, ?)",
-            (
-                project,
-                json.dumps({"title": "A new plant", "thoughts": "Thoughts here."}),
-                NOW.isoformat(),
-            ),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    assert "Plant:" in next_section
-    assert "A new plant" in next_section
-    plant_row = html.split("A new plant")[1].split("</div>")[0]
-    row_text = " ".join(unescape(re.sub(r"<[^>]+>", " ", plant_row)).split())
-    assert "at the runner's next pick" in row_text
-
-
-def test_done_plant_shows_no_row(client, db_path):
-    """A done plant request shows no row."""
-    from runner import metrics
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        conn.execute(
-            "INSERT INTO owner_requests (project_id, kind, value, created, done)"
-            " VALUES (?, 'plant', ?, ?, ?)",
-            (
-                project,
-                json.dumps({"title": "Done plant", "thoughts": "Done thoughts."}),
-                NOW.isoformat(),
-                NOW.isoformat(),
-            ),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    html = client.get("/live").text
-    queue_section = section(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    assert "Done plant" not in next_section
-
-
-def _next_in_line(client) -> str:
-    html: str = client.get("/live").text
-    return html.split("Next in line", 1)[1].split("</section>", 1)[0]
-
-
-def _plants(db_path: Path, *changes: tuple[int, str]) -> None:
-    """Two open plants, and a ``change`` on the first (0) or the second (1) for each given."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[0]
-        ids = [
-            metrics.add_request(conn, project, "plant", None, value, NOW.isoformat())
-            for value in (
-                json.dumps({"text": "Calm colours", "ask": True}),
-                json.dumps({"title": "Rubber ducks", "thoughts": "Yellow ones."}),
-            )
-        ]
-        for which, value in changes:
-            metrics.add_request(conn, project, "change", str(ids[which]), value, NOW.isoformat())
-    finally:
-        conn.close()
-
-
-def _plant_rows(markup: str) -> list[str]:
-    rows = re.findall(r"<li[^>]*>(.*?)</li>", markup, re.S)
-    return [" ".join(unescape(re.sub(r"<[^>]+>", " ", r)).split()) for r in rows if "Plant:" in r]
-
-
-def test_an_edited_plant_shows_its_new_title_in_next_in_line(client, db_path):
-    """F14: the Now page shows the change as the desk does; the other plant is as it was."""
-    _plants(db_path, (0, json.dumps({"text": "Calmer colours"})))
-    markup = _next_in_line(client)
-    assert _plant_rows(markup) == [  # each with its project's plate (F132)
-        "Plant: Calmer colours · changed · at the runner's next pick · coucou",
-        "Plant: Rubber ducks · at the runner's next pick · coucou",
-    ]
-    assert "<s>" not in markup
-
-
-def test_a_cancelled_plant_is_struck_through_in_next_in_line(client, db_path):
-    _plants(db_path, (1, '{"cancel": true}'))
-    markup = _next_in_line(client)
-    assert _plant_rows(markup) == [  # each with its project's plate (F132)
-        "Plant: Calm colours · at the runner's next pick · coucou",
-        "Plant: Rubber ducks · cancelling at the runner's next pick · coucou",
-    ]
-    assert re.findall(r"<s>(.*?)</s>", markup) == ["Rubber ducks"]
 
 
 def _live_facts(html: str) -> tuple[str, dict[str, dict[str, str]], str]:
@@ -5458,171 +4668,6 @@ def test_data_notices_ids_start_with_project_name(client, db_path):
     assert all(key.startswith(("coucou/", "other/")) for key in notices)
 
 
-def _lane_bay(html: str) -> tuple[str, str]:
-    """Next in line's raw HTML in the queue panel: the fast lane's bay ("" without one), and
-    what follows it."""
-    panel = html.split('<section id="queue"', 1)[1].split("</section>", 1)[0]
-    rows = panel.split("Next in line", 1)[1]
-    if '<li class="lane-label">' not in rows:
-        return "", rows
-    before, bay = rows.split('<li class="lane-label">', 1)
-    assert 'class="next-row"' not in before  # the bay comes first
-    inside, after = bay.split('<li class="bay-end">', 1)
-    return inside, after
-
-
-def _rows(markup: str) -> list[str]:
-    """The text of each ``.belt li`` in ``markup``."""
-    return [row_text(r) for r in re.findall(r"<li[^>]*>(.*?)</li>", markup)]
-
-
-def _queue_on(board_db: Path, kind: str, subject: str) -> None:
-    conn = metrics.open_db(board_db)
-    try:
-        project = metrics.find_project(conn, PROJECT)
-        assert project is not None
-        metrics.queue_job(conn, project, kind, subject, "Why", NOW.isoformat())
-    finally:
-        conn.close()
-
-
-def test_a_fast_lane_card_s_ticket_comes_first_in_its_bay_above_a_planner_job(board_db, tmp_path):
-    """F172 D9: with F23 in the fast lane, its first ready ticket is the first ticket of Next
-    in line, inside the striped Fast lane bay, naming its card; the planner job sits below it."""
-    _queue_on(board_db, "planner", "f11#1")
-    client = _reserve_client(board_db, tmp_path, "f23-planted")
-    for path in ("/", "/live"):
-        bay, after = _lane_bay(client.get(path).text)
-        assert bay, path
-        assert "Fast lane" in bay
-        tickets = re.findall(r'href="/tickets/([^"?]+)', bay)
-        assert tickets[0] == "f23-01-first", path
-        assert _rows(bay)[0].endswith("· F23"), path
-        assert "Planning:" not in bay
-        assert "Planning:" in after, path
-        # the rest of the line holds no F23 ticket a second time
-        assert not set(tickets) & set(re.findall(r'href="/tickets/([^"?]+)', after))
-
-
-def test_a_direction_for_a_fast_lane_ticket_shows_in_the_bay_before_its_tickets(board_db, tmp_path):
-    _queue_on(board_db, "last-attempt", "f23-01-first")
-    _queue_on(board_db, "direction", "f24-01-other")  # queued before ADR 58: its last attempt
-    bay, after = _lane_bay(_reserve_client(board_db, tmp_path, "f23-planted").get("/").text)
-    rows = _rows(bay)
-    assert rows[0] == "Last attempt: f23-01-first · Why"
-    assert rows[1].startswith("1 f23-01-first ")
-    assert "Last attempt: f23-01-first" not in after
-    assert "Last attempt: f24-01-other" in row_text(after)  # not in the lane: stays below
-
-
-def test_an_escalation_for_a_fast_lane_ticket_shows_in_the_bay_when_ticket_not_ready(
-    board_db, tmp_path
-):
-    """F191 D3: with F23 in the fast lane, an open escalation for ``f23-06-...`` shows in the
-    Fast lane bay even when the lane's ticket has left ``ready/``."""
-    _queue_on(board_db, "escalation", "f23-06-escalated")
-    _queue_on(board_db, "direction", "f24-01-other")  # not in the lane: stays below
-    _ask_lane(board_db, "f23", "on")
-    bay, after = _lane_bay(_reserve_client(board_db, tmp_path, "f23-planted").get("/").text)
-    rows = _rows(bay)
-    assert rows[0] == "Escalation: f23-06-escalated · Why"
-    assert "Escalation: f23-06-escalated" not in after
-    assert "Last attempt: f24-01-other" in row_text(after)
-
-
-def test_an_escalation_of_a_card_already_in_the_lane_shows_in_the_bay(board_db, tmp_path):
-    """F191 D3: F23 marked, with no request open (the usual case once the runner applied it):
-    its escalated ticket's row still goes in the bay, as its ticket rows do."""
-    _queue_on(board_db, "escalation", "f23-06-escalated")
-    bay, after = _lane_bay(_reserve_client(board_db, tmp_path, "f23-planted").get("/").text)
-    assert _rows(bay)[0] == "Escalation: f23-06-escalated · Why"
-    assert "Escalation: f23-06-escalated" not in after
-
-
-def test_an_escalation_of_a_card_asked_out_of_the_lane_stays_in_the_run_order(board_db, tmp_path):
-    """F191 D3, F192 D4: F23 marked but asked out: its escalation shows where it does today."""
-    _queue_on(board_db, "escalation", "f23-06-escalated")
-    _ask_lane(board_db, "f23", "off")
-    bay, after = _lane_bay(_reserve_client(board_db, tmp_path, "f23-planted").get("/").text)
-    assert "Escalation: f23-06-escalated" not in bay
-    assert "Escalation: f23-06-escalated" in row_text(after)
-
-
-def test_a_review_of_a_fast_lane_card_shows_in_the_bay(board_db, tmp_path):
-    """F242 D4: an open review row for F172's full key, with F172 in the fast lane, shows in the
-    Fast lane bay, above the planner jobs."""
-    conn = metrics.open_db(board_db)
-    try:
-        project_id = metrics.find_project(conn, PROJECT)
-        assert project_id is not None
-        metrics.upsert_milestone(
-            conn, project_id, "f172", title="The review of a fast lane", state="ready"
-        )
-    finally:
-        conn.close()
-    (tmp_path / ".softfield" / "cards").mkdir(parents=True, exist_ok=True)
-    (tmp_path / ".softfield" / "cards" / "f172.md").write_text(
-        "# Milestone f172: a card\n\n> **State:** ready · **Area:** factory"
-        " · **Reserve:** yes\n\n## Goal\nIt.\n",
-        encoding="utf-8",
-    )
-    _ask_lane(board_db, "f172", "on")
-    _queue_on(board_db, "review", "f172-the-review-of-a-fast-lane")
-    bay, _ = _lane_bay(_reserve_client(board_db, tmp_path, "f172", "f23-planted").get("/").text)
-    rows = _rows(bay)
-    assert "Review: f172-the-review-of-a-fast-lane" in rows[0]
-
-
-def test_a_review_of_a_card_asked_out_stays_in_the_run_order(board_db, tmp_path):
-    """F242 D4: the same row with F172 asked out of the lane shows where it does today."""
-    (tmp_path / ".softfield" / "cards").mkdir(parents=True, exist_ok=True)
-    (tmp_path / ".softfield" / "cards" / "f172.md").write_text(
-        "# Milestone f172: a card\n\n> **State:** ready · **Area:** factory"
-        " · **Reserve:** yes\n\n## Goal\nIt.\n",
-        encoding="utf-8",
-    )
-    _ask_lane(board_db, "f172", "off")
-    _queue_on(board_db, "review", "f172-the-review-of-a-fast-lane")
-    bay, after = _lane_bay(_reserve_client(board_db, tmp_path, "f172", "f23-planted").get("/").text)
-    assert "Review: f172-the-review-of-a-fast-lane" not in bay
-    assert "Review: f172-the-review-of-a-fast-lane" in row_text(after)
-
-
-def test_no_card_in_the_fast_lane_leaves_next_in_line_as_the_run_order(board_db, tmp_path):
-    from factory_dashboard.line import live_line
-
-    _queue_on(board_db, "direction", "f23-01-first")
-    html = _reserve_client(board_db, tmp_path).get("/").text
-    bay, rows = _lane_bay(html)
-    assert bay == ""
-    assert 'class="lane-bay"' not in html
-    conn = metrics.open_db(board_db)
-    try:
-        first_three = [r["ticket"] for r in live_line(conn, PROJECT, NOW.astimezone())["queue"][:3]]
-    finally:
-        conn.close()
-    assert re.findall(r'href="/tickets/([^"?]+)', rows) == [t for t in first_three if t]
-    assert "Last attempt: f23-01-first" in row_text(rows)
-
-
-def test_the_fast_lane_takes_the_tickets_a_lane_ticket_waits_for_in_the_run_order():
-    """As the runner's ``loop.reserve_cards``: a ticket another card's lane ticket waits for,
-    and the one that waits for it in turn, join the lane; the order is kept."""
-    from factory_dashboard.overview import fast_lane
-
-    rows: list[dict[str, Any]] = [
-        {"ticket": "f9-01-a", "milestone": "f9-other", "waits": []},
-        {"ticket": "f8-01-b", "milestone": "f8-other", "waits": []},
-        {"ticket": "f23-01-first", "milestone": "f23-planted", "waits": ["f8-01-b"]},
-        {"ticket": None, "milestone": "f23-planted", "waits": []},  # a review: never a lane row
-        {"ticket": "f23-02-second", "milestone": "f23-planted", "waits": ["f23-01-first"]},
-    ]
-    lane, rest = fast_lane(rows, {"F23"})
-    assert [r["ticket"] for r in lane] == ["f8-01-b", "f23-01-first", "f23-02-second"]
-    assert [r["ticket"] for r in rest] == ["f9-01-a", None]
-    assert fast_lane(rows, set()) == ([], rows)
-
-
 # --- F228-02: one floor per request -------------------------------------------------------
 
 
@@ -5692,69 +4737,6 @@ def test_a_card_that_turns_ripe_shows_on_the_next_refresh(serve_between, db_path
     after = client.get("/live").text
     assert desk_plate(after)[1] == "1 desk ›"
     assert planning_tab(after) == "Planning · 1"
-
-
-# --- queue rows full-width (f230-01) --------------------------------------------------------------
-
-
-def test_the_lane_label_sits_on_one_line_at_phone_width(page, board_db, tmp_path):
-    """F230 D1: the ``lane-label`` row's text fits on one line at 390 px viewport."""
-    _queue_on(board_db, "planner", "f11#1")
-    client = _reserve_client(board_db, tmp_path, "f23-planted")
-
-    ORIGIN = "http://127.0.0.1:8765"
-
-    def serve_route(route) -> None:
-        url = route.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        elif path in ("/", "/live"):
-            body = client.get(url).text
-            route.fulfill(body=body, content_type="text/html; charset=utf-8")
-        else:
-            route.fulfill(status=404, body="")
-
-    page.route(f"{ORIGIN}/**", serve_route)
-    page.set_viewport_size({"width": 390, "height": 1200})
-    page.goto(ORIGIN + "/")
-    page.wait_for_selector(".belt")
-
-    # One line: the text's box is shorter than two lines of its font
-    one_line = (
-        "el => el.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(el).fontSize)"
-    )
-    assert page.locator("li.lane-label .label").evaluate(one_line)
-    planning = page.locator(".belt li:not(.lane-row)", has_text="Planning:").locator("b").first
-    assert planning.evaluate(one_line)
-    # the label's text starts clear of the 5px hazard stripe
-    gap = page.locator("li.lane-label").evaluate(
-        "el => el.querySelector('.label').getBoundingClientRect().left"
-        " - el.getBoundingClientRect().left"
-    )
-    assert gap > 5 + 3
-    # a numbered row keeps its 28px number column
-    number = page.locator(".belt li .n").first
-    assert number.evaluate("el => el.getBoundingClientRect().width") == 28
-    # the count above the belt keeps its display size
-    count = page.locator("#queue .count").first
-    assert count.evaluate("el => getComputedStyle(el).fontSize") == "28px"
-
-
-def test_the_fast_lane_rows_carry_the_hazard_stripe(board_db, tmp_path):
-    """F230 D2: the fast lane's rows (lane-label, intermediate rows, bay-end) carry the
-    hazard stripe on their left, using only ``--hazard`` and ``--hazard-ink``."""
-    _queue_on(board_db, "planner", "f11#1")
-    client = _reserve_client(board_db, tmp_path, "f23-planted")
-    html = client.get("/").text
-
-    # lane-label and bay-end classes must be present unchanged
-    assert '<li class="lane-label">' in html, "lane-label class missing"
-    assert '<li class="bay-end">' in html, "bay-end class missing"
-    # lane-row class on intermediate rows (may appear as part of a multi-class attribute)
-    assert "lane-row" in html, "lane-row class missing on intermediate rows"
-    # No dead .lane-bay class left in the page
-    assert 'class="lane-bay"' not in html, ".lane-bay class should be removed"
 
 
 # --- F132: the live part, every project (f132-02) ----------------------------------------------
@@ -5894,42 +4876,15 @@ def test_needs_you_has_each_projects_desk_and_items_with_its_plate(tmp_path):
     assert planning_tab(html) == "Planning · 1"
 
 
-def test_next_in_line_is_the_runners_order_across_projects(tmp_path):
-    """D5: queued jobs first, a first project with nothing that can run passed over with its
-    first ticket's wait, then the tickets that can run project by project, then the waiting
-    ones; the count gives each project's share."""
-    client = _client(_factory(tmp_path))
-    for name in (TRAVEL, PROJECT):
-        queue_section = section(client.get(f"/live?project={name}").text, "queue")
-        assert queue_section.startswith(
-            "Queue 3 tickets waiting: travel-companion 1 · softfield 1 · coucou 1 Next in line"
-        ), queue_section
-        rows = queue_section.split("Next in line", 1)[1]
-        order = [
-            "Checkpoint: f1 · A checkpoint · coucou",
-            "Passed over: travel-companion goes first in your order, but its f1-06-replan"
-            " waits for f1-05-stuck's escalation.",
-            "1 1 f1-01-softfield softfield's next · a developer · F1 · softfield",
-            "2 2 f1-01-coucou coucou's next · a developer · F1 · coucou",
-            "3 3 f1-06-replan · the lead · waits for f1-05-stuck's escalation · F1"
-            " · travel-companion",
-        ]
-        places = [rows.index(row) for row in order]
-        assert places == sorted(places), rows
-    html = client.get("/").text
-    assert 'href="/tickets/f1-06-replan?project=travel-companion"' in html
-    assert 'href="/tickets/f1-01-softfield?project=softfield"' in html
-
-
 def _floor_projects(client: Any) -> set[str]:
     """The projects with a row in the floor's queue, from ``/line/live``'s document."""
     doc = client.get("/line/live", headers={"accept": "application/json"}).json()
     return {row["project"] for row in doc["queue"]}
 
 
-def test_an_archived_project_leaves_the_lanes_and_the_floor(tmp_path):
-    """f262-03 (F262 D4): coucou archived, the Queue and the floor have no coucou and the two
-    others as before; Needs you still lists coucou's ADR item."""
+def test_an_archived_project_leaves_the_floor(tmp_path):
+    """f262-03 (F262 D4): coucou archived, the floor has no coucou and the two others as
+    before; Needs you still lists coucou's ADR item."""
     path = _factory(tmp_path)
     client = _client(path)
     assert _floor_projects(client) == {TRAVEL, SOFTFIELD, PROJECT}  # before: all three
@@ -5941,20 +4896,12 @@ def test_an_archived_project_leaves_the_lanes_and_the_floor(tmp_path):
     assert _floor_projects(client) == {TRAVEL, SOFTFIELD}
     for name in (TRAVEL, SOFTFIELD, PROJECT):
         html = client.get(f"/?project={name}").text
-        queue_section = section(html, "queue")
-        assert queue_section.startswith(
-            "Queue 2 tickets waiting: travel-companion 1 · softfield 1 Next in line"
-        ), queue_section
-        assert "coucou" not in queue_section
-        first = "1 1 f1-01-softfield softfield's next · a developer · F1 · softfield"
-        assert first in queue_section
         assert "coucou Coucou's decision." in section(html, "needs-you")
 
 
 def test_an_archived_projects_running_job_shows_until_it_ends(tmp_path):
     """f262-03: softfield archived while its planner job runs: Now still shows the job and the
-    floor still has softfield, but its ticket leaves the Queue; once the job ends, softfield
-    leaves the floor."""
+    floor still has softfield; once the job ends, softfield leaves the floor."""
     from factory_dashboard.overview import every_project, on_the_floor
 
     path = _factory(tmp_path)
@@ -5968,8 +4915,6 @@ def test_an_archived_projects_running_job_shows_until_it_ends(tmp_path):
     html = client.get(f"/?project={TRAVEL}").text
     now = section(html, "now")
     assert now.startswith("Now refreshes every 5 s softfield F1 claude-opus planner"), now
-    queue_section = section(html, "queue")
-    assert "f1-01-softfield" not in queue_section and "f1-01-coucou" in queue_section
     conn = metrics.open_db(path)
     try:
         (job,) = conn.execute("SELECT id FROM jobs WHERE outcome = 'running'").fetchall()
@@ -6581,37 +5526,6 @@ def test_a_ticketless_job_with_no_card_keeps_role_job_in_top_bar(client, db_path
     assert "Running: developer, job" in words
 
 
-def test_a_due_review_in_next_shows_card_title_not_batch(queue_client, db_path):
-    """f62-02: a due review on f68-… with a title has Next in line show "review F68" linked
-    to /planning/f68, its title and "the lead reads what it built", and not "a batch"."""
-    from runner import metrics
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        metrics.upsert_milestone(
-            conn,
-            project,
-            "f68-the-factory-is-softfield",
-            title="The factory is softfield",
-            status=metrics.REVIEW_DUE,
-        )
-    finally:
-        conn.close()
-
-    html = queue_client.get("/live").text
-    queue_section = section(html, "queue")
-    queue_raw = section_raw(html, "queue")
-    next_section = queue_section.split("Next in line", 1)[1]
-    assert "review F68" in next_section
-    assert 'href="/planning/f68?' in queue_raw
-    assert "The factory is softfield" in next_section
-    assert "the lead reads what it built" in next_section
-    assert "a batch" not in next_section
-
-
 # --- f97-02: card steps styles stay in the strip ------------------------------------------------
 
 
@@ -6876,86 +5790,6 @@ def test_job_card_pre_review_returns_line():
     result = job_card("pre-review", "f5-board", "Board")
     assert result is not None
     assert result["line"] == "Copilot reads F5 before the lead's review"
-
-
-def _queue_with_other(db_path, paused: str | None, *, first: str = OTHER) -> str:
-    """The Overview's Queue, as text, with ``write_other``'s two projects, ``first`` first in
-    the owner's order and ``paused`` paused by you since 21:40."""
-    from fastapi.testclient import TestClient as _TestClient
-
-    from factory_dashboard.app import create_app, get_now
-
-    conn = metrics.open_db(db_path)
-    try:
-        write_other(conn)
-        metrics.set_project_order(conn, [first, PROJECT if first == OTHER else OTHER])
-        if paused is not None:
-            metrics.set_project_paused(conn, paused, "2026-10-02T21:40:00")
-    finally:
-        conn.close()
-    app = create_app(db_path, PROJECT)
-    app.dependency_overrides[get_now] = lambda: NOW
-    client = _TestClient(app, base_url="http://127.0.0.1:8765")
-    return section(client.get("/").text, "queue")
-
-
-@pytest.mark.parametrize("first", [OTHER, PROJECT])
-def test_next_in_line_says_paused_when_project_paused_by_you(db_path, first):
-    """F124-03: a project paused by you shows one line, with its plate, in Next in line; none
-    of its tickets is next, counted or passed over, whichever place it has in the order."""
-    queue_section = _queue_with_other(db_path, OTHER, first=first)
-    assert f"{OTHER} · Paused by you since 21:40: its tickets wait." in queue_section
-    assert "m1-01-elsewhere" not in queue_section
-    assert "Passed over" not in queue_section
-    assert "f1-05-first" in queue_section
-    assert f"{OTHER} 1" not in queue_section  # its share of the count
-
-
-def test_next_in_line_says_paused_with_one_project_and_nothing_else(db_path):
-    """F124-03: the factory's one project paused, its tickets wait: the Queue says why, not
-    "The queue is empty", and without a plate (one project has none)."""
-    from fastapi.testclient import TestClient as _TestClient
-
-    from factory_dashboard.app import create_app, get_now
-
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(
-            conn, project, "f1-05-first", milestone_id=f1, kind="developer", state="ready"
-        )
-        metrics.set_project_paused(conn, PROJECT, "2026-10-02T21:40:00")
-    finally:
-        conn.close()
-    app = create_app(db_path, PROJECT)
-    app.dependency_overrides[get_now] = lambda: NOW
-    client = _TestClient(app, base_url="http://127.0.0.1:8765")
-    queue_section = section(client.get("/").text, "queue")
-    assert "Paused by you since 21:40: its tickets wait." in queue_section
-    assert "f1-05-first" not in queue_section
-    assert "queue is empty" not in queue_section
-
-
-def test_next_in_line_keeps_paused_project_queued_jobs(db_path):
-    """F124-03: a paused project's queued planning replies are still listed in Next in line."""
-    conn = metrics.open_db(db_path)
-    try:
-        other = metrics.upsert_project(conn, OTHER)
-        metrics.queue_job(conn, other, "planner", "m1", "A planning reply", NOW.isoformat())
-    finally:
-        conn.close()
-    queue_section = _queue_with_other(db_path, OTHER)
-    assert f"{OTHER} · Paused by you since 21:40: its tickets wait." in queue_section
-    assert "A planning reply" in queue_section
-    assert "m1-01-elsewhere" not in queue_section
-
-
-def test_next_in_line_as_before_when_no_project_paused(db_path):
-    """F124-03: with no project paused, Next in line is as before: both projects' tickets."""
-    queue_section = _queue_with_other(db_path, None)
-    assert "Paused by you" not in queue_section
-    assert "m1-01-elsewhere" in queue_section and "f1-05-first" in queue_section
 
 
 def test_next_in_line_lights_its_row_when_a_job_runs(serve, db_path):

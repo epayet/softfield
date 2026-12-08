@@ -359,19 +359,6 @@ def queue(
 # --- queued support jobs ------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class QueuedJob:
-    kind: str  # plain words: "Checkpoint", "Review", etc.
-    subject: str
-    reason: str
-    waits: str | None = None
-    message: str | None = None  # truncated message preview for Planning rows
-    title: str | None = None  # plant title for Plant rows
-    cancelled: bool = False  # a plant the owner cancelled, the runner yet to take it (F14)
-    lane: bool = False  # a direction or escalation of a fast lane ticket: in its bay (F172 D9)
-    project: str = ""
-
-
 CANCELLING = "cancelling at the runner's next pick"
 
 
@@ -404,116 +391,6 @@ def open_changes(conn: sqlite3.Connection, project_id: int) -> dict[str, Change]
         # an edit carries a plant's words: read as leniently as the plant's own
         words = owners_words({"kind": PLANT, "subject": None, "value": r["value"]})
         found[subject] = Change(r["id"], cancel, words.title if words and not cancel else "")
-    return found
-
-
-def queued_jobs(
-    conn: sqlite3.Connection,
-    project: str,
-    now: datetime,
-    *,
-    first: Collection[str] = frozenset(),
-    card_keys: Collection[str] = frozenset(),
-) -> list[QueuedJob]:
-    """The project's open ``work_queue`` rows, minus those whose ``started_job`` is still
-    running, each with the order and wait from ``dispatch.plan``, a direction or escalation of
-    ``first``'s tickets (the fast lane's) on top. Also includes open plant requests from
-    ``owner_requests``. Escalations, directions and reviews whose subject starts with a
-    ``card_keys`` short key (F191 D3, F242 D4) are treated as fast-lane rows even when the lane
-    has no ready ticket."""
-    from runner import dispatch
-
-    found_project = conn.execute("SELECT id FROM projects WHERE name = ?", (project,)).fetchone()
-    # a project the runner never ran yet has no row, and nothing queued (f8 review)
-    rows = metrics.open_jobs(conn, found_project["id"]) if found_project else []
-    # Leave out a row whose started_job is a job still running.
-    running_jobs = {
-        row["id"]
-        for row in conn.execute(
-            "SELECT j.id FROM jobs j"
-            " JOIN runs r ON r.id = j.run_id"
-            " JOIN projects p ON p.id = r.project_id"
-            " WHERE p.name = ? AND j.outcome = 'running'",
-            (project,),
-        ).fetchall()
-    }
-    open_queues = [
-        row for row in rows if row["started_job"] is None or row["started_job"] not in running_jobs
-    ]
-    queued = [dispatch.Queued.from_row(row) for row in open_queues]
-    # Escalations, directions and reviews for a fast-lane card whose ticket has left ready/
-    # (F191 D3, F242 D4).
-    if card_keys:
-        lane_subjects: set[str] = set()
-        for q in queued:
-            if (
-                q.kind in dispatch.LANE_KINDS
-                and q.subject not in first
-                and any(q.subject.upper().startswith(k + "-") for k in card_keys)
-            ):
-                lane_subjects.add(q.subject)
-        first = set(first) | lane_subjects
-    plan = dispatch.plan(queued, [], dispatch.Windows(), now, first=first)
-    found: list[QueuedJob] = []
-    for line in plan:
-        pick = line.pick
-        kind_map = {
-            dispatch.CHECKPOINT: "Checkpoint",
-            dispatch.REVIEW: "Review",
-            dispatch.LAST_ATTEMPT: "Last attempt",
-            dispatch.ESCALATION: "Escalation",
-            dispatch.PLANNER: "Planning",
-        }
-        plain = kind_map.get(pick.kind, pick.kind)
-        # For Planning rows, look up the message from owner_requests.
-        message: str | None = None
-        if plain == "Planning" and pick.subject and "#" in pick.subject:
-            request_id_str = pick.subject.rpartition("#")[2]
-            if request_id_str.isdigit():
-                req = conn.execute(
-                    "SELECT value FROM owner_requests WHERE id = ?",
-                    (int(request_id_str),),
-                ).fetchone()
-                if req and req["value"]:
-                    data = (
-                        json.loads(req["value"]) if isinstance(req["value"], str) else req["value"]
-                    )
-                    if isinstance(data, dict):
-                        text = data.get("text", "")
-                        if not text:
-                            comments = data.get("comments", {})
-                            if comments:
-                                text = next(iter(comments.values()), "")
-                        if text:
-                            message = text
-        lane = pick.kind in dispatch.LANE_KINDS and pick.subject in first
-        found.append(
-            QueuedJob(
-                plain, pick.subject, pick.reason, line.waits, message, lane=lane, project=project
-            )
-        )
-    # Open plant requests from owner_requests.
-    plant_rows = conn.execute(
-        "SELECT owner_requests.id, kind, subject, value FROM owner_requests"
-        " JOIN projects p ON p.id = owner_requests.project_id"
-        " WHERE p.name = ? AND kind = 'plant' AND done IS NULL"
-        " ORDER BY owner_requests.id",
-        (project,),
-    ).fetchall()
-    changes = open_changes(conn, found_project["id"]) if found_project else {}
-    for pr in plant_rows:
-        words = owners_words(pr)  # leniently: the dashboard stores any value
-        title = (words.title if words else "") or "Your idea"
-        change = changes.get(str(pr["id"]))
-        if change is not None and change.cancel:
-            found.append(
-                QueuedJob("Plant", title, CANCELLING, title=title, cancelled=True, project=project)
-            )
-            continue
-        reason = "at the runner's next pick"
-        if change is not None:
-            title, reason = change.title or title, f"changed · {reason}"
-        found.append(QueuedJob("Plant", title, reason, title=title, project=project))
     return found
 
 
@@ -1068,24 +945,6 @@ def dispatch_windows(windows: list[allowance.Window], reserves: Collection[str])
     return dispatch.Windows(windows, None, reserves)
 
 
-def fast_lane(
-    rows: Sequence[dict[str, Any]], keys: Collection[str]
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The run order's ticket rows split into the fast lane's and the rest (F172 D9), each kept
-    in order: a ticket of a card in ``keys`` (short keys in capitals), and every ticket a lane
-    ticket still waits for, whatever its card, as the runner's ``loop.reserve_cards`` does."""
-    by_id = {str(r["ticket"]): r for r in rows if r.get("ticket")}
-    todo = [t for t, r in by_id.items() if short_key(str(r["milestone"])).upper() in keys]
-    found: set[str] = set()
-    while todo:
-        ticket = todo.pop()
-        if ticket in by_id and ticket not in found:
-            found.add(ticket)
-            todo.extend(by_id[ticket].get("waits") or [])
-    lane = [r for r in rows if r.get("ticket") in found]
-    return lane, [r for r in rows if r.get("ticket") not in found]
-
-
 # --- the routes ---------------------------------------------------------------------------
 
 
@@ -1110,7 +969,6 @@ def _live_context(
     names = every_project(conn, project)
     # F262 D4: an archived project's needs and its running job still show; its lanes don't
     floor = on_the_floor(conn, project, now)
-    shelved = {p.name for p in metrics.projects_in_order(conn) if metrics.is_archived(p)}
     boards = dict(cards or {})
     for name in names:
         if name not in boards:
@@ -1137,37 +995,6 @@ def _live_context(
     status = factory_wide_status(conn, project, now)
     leading = status.project or project
     runs = [] if jobs else live_runs(conn, leading, now)[:1]
-
-    # F124-03: a project paused by you gets one line; its tickets and reviews wait, so none of
-    # them is next (its planning replies, in `jobs_queued`, still go)
-    paused = [{"project": p.name, "paused_since": p.paused} for p in every if p.paused]
-    running = [p for p in every if not p.paused and p.name not in shelved]
-
-    # Next in line, in the runner's order (D5): every project's lane, its queued jobs, then the
-    # tickets that can run project by project, then the waiting ones
-    lane = [r for p in running for r in p.lane][:3]
-    # each project's own run order kept (live_line's): up to its last row that can run, the rest
-    ends = {
-        p.name: max(
-            (n for n, r in enumerate(p.rest, start=1) if not _held(r, p.waits, pace.row)),
-            default=0,
-        )
-        for p in running
-    }
-    free = [r for p in running for r in p.rest[: ends[p.name]]]
-    held = [r for p in running for r in p.rest[ends[p.name] :]]
-    upcoming = [{**r, "number": n} for n, r in enumerate([*lane, *free, *held][:3], start=1)]
-    passed = []
-    if free:  # a project ahead of the first that can run is passed over, with why
-        for p in running:
-            if ends[p.name]:
-                break
-            first = next((r for r in p.rest if r.get("ticket")), None)
-            if first is not None:
-                why = _held(first, p.waits, pace.row)
-                passed.append({"project": p.name, "ticket": first["ticket"], "waits": why})
-    tickets = [q for p in running for q in p.queued]
-    counts = [(p.name, len(p.queued)) for p in running if p.queued]
 
     # Needs you (D6, F97 D2): one desk plate a project with something on it (its count, no
     # titles), then every project's other items
@@ -1217,7 +1044,7 @@ def _live_context(
             key = f"{name}/{oid}"
             notice["title"] = f"{name}: {notice['title']}"
             notice_data[key] = notice
-    from factory_dashboard.queue import lit_plan  # queue.py imports this module
+    from factory_dashboard.queue import NO_PLAN, lit_plan  # queue.py imports this module
 
     return {
         "needs": needs,
@@ -1225,25 +1052,13 @@ def _live_context(
         "desks": desks,
         "planning_count": len(own.items),  # the Planning tab's count, refreshed by /live
         "notices": notice_data,
-        "all_done": not any(p.queued or p.jobs_queued or p.jobs for p in every),
+        "all_done": not (any(p.jobs for p in every) or has_work(conn, names)),
+        "no_plan": NO_PLAN,
         "running": jobs,
         "job_pills": job_pills,
         "runs": runs,
         # the owner's pause on Now (f5-18), as the top bar words it (f28-02)
         "pause_words": pause_words(conn, leading, now),
-        "queue": tickets,
-        "queue_counts": counts,  # each project's share of the count (D5)
-        "lane": upcoming[: len(lane)],
-        "next": upcoming[len(lane) :],
-        "passed": passed,
-        "paused": paused,
-        # an archived project's checkpoints and reviews wait; its replies to you still go (F262 D2)
-        "queued_jobs": [
-            j
-            for p in every
-            for j in p.jobs_queued
-            if p.name not in shelved or j.kind in ("Planning", "Plant")
-        ],
         # Claude's allowance and its reserve switches, below Now (f8-06)
         # Copilot's month pace (f314-01)
         "allowance": agent_allowances(conn, now),
@@ -1251,29 +1066,20 @@ def _live_context(
         "reserve_cards": own.reserve_cards,  # named under them (F172 D6)
         "pace": pace.week,  # the week meter's post and plate (f9-29)
         "copilot_pace": copilot_pace(conn, now),
-        "lead_holds": pace.row,  # what a held lead ticket's row says
         "plan": lit_plan(conn, now),
     }
 
 
 @dataclass(frozen=True)
 class _ProjectLive:
-    """One project's share of the live part (F132): its jobs, its tickets and queued jobs, its
-    Next in line rows (the lane's and the rest, each with its project and why it waits), its
-    open needs and its desk."""
+    """One project's share of the live part (F132): its jobs, its open needs and its desk."""
 
     name: str
     jobs: list[Running]
-    queued: list[Queued]
-    waits: dict[str, str]  # ticket -> what it waits for, as `queue` words it
-    jobs_queued: list[QueuedJob]
-    lane: list[dict[str, Any]]
-    rest: list[dict[str, Any]]
     open_needs: list[Need]
     needs: list[Need]  # what Needs you lists: the desk's line stands for the rest
     items: list["DeskItem"]  # the desk's items waiting for the owner
     reserve_cards: list[Any]
-    paused: str | None = None  # ISO time paused by you, None otherwise
 
 
 def _project_live(
@@ -1293,69 +1099,23 @@ def _project_live(
 
     jobs = running_jobs(conn, project, now)
     all_queued = queue(conn, project, now)
-    # Mapping from ticket id to its ``waits_for`` reason, for tickets whose dependency isn't done.
-    waits: dict[str, str] = {q.ticket: q.waits_for for q in all_queued if q.waits_for is not None}
     if cards is None:
         cards = board(conn, project, now)
     if line is None:
         line = live_line(conn, project, now.astimezone(), cards=cards)
-    # the fast lane's tickets, and their directions and escalations, go first (F172 D9)
     reserve_cards = reserve_marked(conn, project, now, found=cards)
-    # as the runner will once it applies the requests: a card asked out has left (F192 D4)
-    lane_keys = {c.key for c in reserve_cards if c.lane_asked != "off"}
-    lane, rest = fast_lane([r for r in line["queue"] if r["project"] == project], lane_keys)
-    lane_ids = {str(r["ticket"]) for r in lane}
-    # "on its way" only on a row of the card asked in, not on a ticket it waits for elsewhere
-    asked_in = {c.key for c in reserve_cards if c.lane_asked in ("on", "first")}
-    # an escalated lane ticket's row goes by the same cards as its ticket rows (F191 D3)
-    qjobs = queued_jobs(conn, project, now, first=lane_ids, card_keys=lane_keys)
-
-    def mine(r: dict[str, Any]) -> dict[str, Any]:
-        return {**r, "project": project, "waits_for": waits.get(str(r.get("ticket")))}
-
-    lane = [
-        {
-            **mine(r),
-            "card": r.get("card") or short_key(str(r["milestone"])).upper(),
-            "on_its_way": short_key(str(r["milestone"])).upper() in asked_in,
-        }
-        for r in lane[:3]
-    ]
     open_needs = needs_you(conn, project, now, jobs, all_queued)
     # the desk's entry stands for its answers wanted, its sign-offs and its blocked tickets, so no
     # lead reply (f6-09), no stored sign-off row (f95-01) and no blocked row shows on its own
     needs = [n for n in open_needs if n.kind not in ("planning", "signoff", "blocked")]
     items = waiting_for_you(desk(conn, project, now, line=line))  # acted on waits on no one
-    # F124-03: whether the project is paused by you
-    paused_row = conn.execute("SELECT paused FROM projects WHERE name = ?", (project,)).fetchone()
-    paused = metrics.paused_by_you(paused_row["paused"]) if paused_row else None
-    return _ProjectLive(
-        project,
-        jobs,
-        all_queued,
-        waits,
-        qjobs,
-        lane,
-        [mine(r) for r in rest],
-        open_needs,
-        needs,
-        items,
-        reserve_cards,
-        paused,
-    )
+    return _ProjectLive(project, jobs, open_needs, needs, items, reserve_cards)
 
 
-def _held(row: dict[str, Any], waits: dict[str, str], lead_holds: str | None) -> str | None:
-    """What keeps a Next in line row from running now, in its row's words, or None when it can
-    run: a ticket it waits for, Claude (the run waits for it, or the lead's tickets wait at
-    Claude's limit), or a parked review's reset."""
-    if row.get("ticket") and row["ticket"] in waits:
-        return waits[row["ticket"]]
-    if row.get("waits"):
-        return "waits for " + ", ".join(row["waits"])
-    if row.get("kind") == "lead" and lead_holds and lead_holds.startswith("waits for Claude"):
-        return lead_holds
-    return None
+def has_work(conn: sqlite3.Connection, projects: Collection[str]) -> bool:
+    """Whether the runner's stored plan has a line of one of ``projects`` (F339 D3)."""
+    plan = metrics.latest_queue_plan(conn)
+    return plan is not None and any(line["project"] in projects for line in plan["lines"])
 
 
 @router.get("/", response_class=HTMLResponse)

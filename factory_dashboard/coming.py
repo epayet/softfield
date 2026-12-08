@@ -509,7 +509,7 @@ def reply_line(
 ) -> dict[str, Place]:
     """F84 D1: each thread with an open planner row, by its short key: being written (its row's
     ``started_job`` is a live job, ``jobs``), or its place among the rows not started, in
-    ``dispatch.plan``'s order (``queued_jobs`` in overview.py). A row that waits (parked for a
+    ``dispatch.plan``'s order. A row that waits (parked for a
     Claude limit) has no place, and nothing has one while no job runs: they read as before."""
     from runner import dispatch
 
