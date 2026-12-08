@@ -490,19 +490,23 @@ def test_the_start_panel_asks_the_idea_name_built_with_and_app_and_says_where(
     assert "A new project is set up on its computer" not in html
 
 
-def test_the_projects_page_has_a_start_slip_template_and_its_parts(projects_client):
-    """The page has a ``<template id="start-slip">`` and ``#start-sent`` sits inside the drawn
-    slip; the slip has a tag, stations, content and links."""
+def test_the_start_slip_is_hidden_under_start_it_with_the_request_line_as_its_words(
+    projects_client,
+):
+    """F360 D1: the slip waits hidden in the form, with its tag, the four setup stations, then
+    ``#start-sent`` (the form's htmx target, so the request line lands inside it) and links."""
     html = projects_client.get("/projects").text
-    tmpl = re.search(r'<template id="start-slip">(.*?)</template>', html, re.S)
-    assert tmpl, "no start-slip template"
-    slip = tmpl.group(1)
-    assert 'class="slip"' in slip
-    assert 'class="slip-tag"' in slip
-    assert 'class="slip-stations"' in slip
-    assert 'class="slip-links"' in slip
-    # #start-sent is in the DOM (for htmx targeting) and sits inside the drawn slip
-    assert '<div id="start-sent" class="slip-wrap"' in html
+    slip = re.search(r'<div id="start-slip" class="slip-wrap" hidden>(.*?)</form>', html, re.S)
+    assert slip, "no hidden start slip in the form"
+    parts = re.findall(r'class="(slip-tag|stations|words|slip-links)"', slip.group(1))
+    assert parts == ["slip-tag", "stations", "words", "slip-links"]
+    assert '<div id="start-sent" class="words">' in slip.group(1)
+    assert re.findall(r'<span class="st">([^<]*)</span>', slip.group(1)) == [
+        "Asked",
+        "Set up by the lead",
+        "ADR 00 for you",
+        "In the factory",
+    ]
 
 
 def test_a_waiting_new_project_draws_its_plate_on_its_way_until_the_runner_takes_it(
@@ -690,8 +694,13 @@ def test_start_it_sends_the_forms_json_and_shows_the_plate_at_once(page, project
     assert plate_.locator(".name").inner_text() == "bird-log"
     assert page.get_by_label("The idea").is_disabled()
     page.locator("#start-sent").get_by_text("Asked").wait_for()
-    # the slip wraps #start-sent (the slip-wrap class on #start-sent)
-    assert page.locator("#start-sent.slip-wrap").count() == 1
+    # F360 D1: the dashed slip under Start it, at step 1, the request line as its words
+    slip = page.locator("#start-slip .slip.way")
+    assert slip.is_visible()
+    assert slip.locator(".slip-tag").inner_text().lower() == "sent · bird-log"
+    assert slip.locator(".st.here").inner_text().lower() == "asked"
+    assert "On its way: the runner makes its folder" in slip.inner_text()
+    assert slip.locator("#start-sent").count() == 1
     # the form is disabled (fields and button)
     assert page.get_by_label("The idea").is_disabled()
     assert page.get_by_label("Name").is_disabled()
@@ -713,17 +722,6 @@ def test_start_it_sends_the_forms_json_and_shows_the_plate_at_once(page, project
             },
         )
     ]
-
-
-def test_a_held_unsent_order_suppresses_redraw(page, projects_client, db_path):
-    """f360-03: while an order is held unsent (the order-bar is visible), the
-    polling in ``follow()`` suppresses redraw so the owner's moves are not lost."""
-    open_page(page, projects_client, "/projects")
-    # the order-bar is hidden by default (no moves)
-    assert page.locator("#order-bar").is_hidden()
-    # the form is enabled and #start-sent is hidden
-    assert not page.get_by_label("The idea").is_disabled()
-    assert page.locator("#start-sent").is_hidden()
 
 
 def test_the_start_form_htmx_listeners_guard_on_their_own_target(page, projects_client):
@@ -750,133 +748,94 @@ def test_the_start_form_htmx_listeners_guard_on_their_own_target(page, projects_
     assert page.get_by_label("The idea").is_enabled()
 
 
-def test_done_handling_identifies_the_new_project_and_settles_the_slip(
-    page, projects_client, db_path
+def _start_bird_log(page, client) -> None:
+    open_page(page, client, "/projects")
+    page.get_by_label("The idea").fill("A tiny app for the birds on the balcony.")
+    page.get_by_label("Name").fill("bird-log")
+    page.get_by_role("button", name="Start it").click()
+    page.locator("#start-sent").get_by_text("Asked").wait_for()
+
+
+def _new_project_takes(db_path, tmp_path, *, started: bool) -> None:
+    """Take the open ``new_project`` request as the runner does: register bird-log "setting
+    up" and answer with its real words (request 2153's), or refuse as a taken folder does."""
+    if started:
+        _setting_up(db_path, tmp_path, "bird-log")
+        result = "set up in ~/projects/bird-log; its setup comes on M1's thread"
+    else:
+        result = f"{tmp_path}/bird-log is a project already: `softfield doctor` says what"
+    conn = metrics.open_db(db_path)
+    try:
+        (request_id,) = conn.execute(
+            "SELECT id FROM owner_requests WHERE kind = 'new_project' AND done IS NULL"
+        ).fetchone()
+        assert metrics.finish_request(conn, request_id, NOW.isoformat(), result)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_a_start_the_runner_takes_reads_started_redraws_the_list_and_empties_the_form(
+    page, projects_client, db_path, tmp_path
 ):
-    """f360-02: done handling records pre-press data-key values and finds the new li.proj
-    whose data-key wasn't in the list before the press, so a pre-existing dashed project
-    is not misclassified and the slip shows the correct result."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.find_project(conn, PROJECT)
-        assert project is not None
-        value = json.dumps(
-            {"name": "bird-log", "idea": "Test project.", "built_with": "", "app": True}
-        )
-        metrics.add_request(conn, project, "new_project", None, value, NOW.isoformat())
-        conn.commit()
-    finally:
-        conn.close()
-    open_page(page, projects_client, "/projects")
-    # pick a name that is not in the taken list
-    taken_raw = page.locator("#goes-in").get_attribute("data-taken")
-    taken: list[str] = json.loads(taken_raw) if taken_raw else []
-    name = "bird-log"
-    while name in taken:
-        name = f"bird-log-{len(taken)}"
-    page.get_by_label("The idea").fill("A tiny app for the birds on the balcony.")
-    page.get_by_label("Name").fill(name)
-    page.get_by_role("button", name="Start it").click()
-    # wait for the plate from our request (the one with our name)
-    page.locator(f'#projects-order .proj-asked .name:has-text("{name}")').wait_for()
-    # simulate the done line being swapped in (the runner's response)
-    # the done line is a <p class="request done"> swapped into #start-sent
-    page.evaluate(f"""() => {{
-        const sent = document.getElementById('start-sent');
-        const p = document.createElement('p');
-        p.className = 'request done';
-        p.textContent = 'Set up in ~/code/{name}; …';
-        sent.appendChild(p);
-        console.log('parent id:', p.parentElement.id);
-        console.log('matches:', p.matches('.pause-sent p.request.done'));
-        console.log('matches2:', p.matches('#start-sent p.request.done'));
-        console.log('form keys:', document.querySelector('#start-form')?.dataset.keys);
-        const rank = document.querySelectorAll('#projects-order .rank li.proj');
-        console.log('rank li count:', rank.length);
-        p.dispatchEvent(new CustomEvent('htmx:afterSwap', {{
-            bubbles: true,
-            detail: {{
-                target: p,
-                resolvedPath: p,
-                path: p,
-                xhr: {{ responseText: '' }},
-                failed: false,
-                aborted: false,
-                requestConfig: [],
-                parameters: {{}}
-            }}
-        }}));
-        return document.getElementById('start-sent').innerHTML;
-    }}""")
-    page.wait_for_selector(".slip.started", state="attached", timeout=5000)
-    slip = page.locator(".slip.started")
-    assert "Started" in slip.inner_text()
-    assert name in slip.inner_text()
-    assert slip.locator(".slip-tag").inner_text() == f"Started · {name}"
-    # the form is reset
-    assert page.get_by_label("The idea").evaluate("el => el.value") == ""
-    assert page.get_by_label("Name").evaluate("el => el.value") == ""
-    assert page.get_by_label("Built with").evaluate("el => el.value") == ""
-    assert page.get_by_label("It's an app I open in a browser").is_checked()
+    """F360 D2: the request's own poll brings the runner's lowercase "set up in …" line; the
+    slip reads "Started · bird-log" at step 2 with its first card, the list shows its real
+    plate (no dashed one left), and the form is empty and open."""
+    from playwright.sync_api import expect
 
-
-def test_done_handling_refusal_keeps_form_enabled_with_words(page, projects_client, db_path):
-    """f360-02: when the runner refuses the request, done handling shows "Not started"
-    and keeps the form enabled with the words kept."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.find_project(conn, PROJECT)
-        assert project is not None
-        value = json.dumps(
-            {"name": "bird-log", "idea": "Test project.", "built_with": "", "app": True}
-        )
-        metrics.add_request(conn, project, "new_project", None, value, NOW.isoformat())
-        conn.commit()
-    finally:
-        conn.close()
-    open_page(page, projects_client, "/projects")
-    # pick a name that is not in the taken list
-    taken_raw = page.locator("#goes-in").get_attribute("data-taken")
-    taken: list[str] = json.loads(taken_raw) if taken_raw else []
-    name = "bird-log"
-    while name in taken:
-        name = f"bird-log-{len(taken)}"
-    page.get_by_label("The idea").fill("A tiny app for the birds on the balcony.")
-    page.get_by_label("Name").fill(name)
-    page.get_by_role("button", name="Start it").click()
-    page.locator(f'#projects-order .proj-asked .name:has-text("{name}")').wait_for()
-    page.evaluate("""() => {
-        const sent = document.getElementById('start-sent');
-        const p = document.createElement('p');
-        p.className = 'request done';
-        p.textContent = 'GitError: no git';
-        sent.appendChild(p);
-        p.dispatchEvent(new CustomEvent('htmx:afterSwap', {
-            bubbles: true,
-            detail: {
-                target: p,
-                resolvedPath: p,
-                path: p,
-                xhr: { responseText: '' },
-                failed: false,
-                aborted: false,
-                requestConfig: [],
-                parameters: {}
-            }
-        }));
-    }""")
-    page.wait_for_selector(".slip.fail", state="attached", timeout=5000)
-    slip = page.locator(".slip.fail")
-    assert "NOT STARTED" in slip.inner_text()
-    assert "GitError: no git" in slip.inner_text()
-    assert not slip.evaluate("el => el.hidden")
-    # the form is enabled, words kept
-    assert not page.get_by_label("The idea").is_disabled()
-    assert (
-        page.get_by_label("The idea").evaluate("el => el.value")
-        == "A tiny app for the birds on the balcony."
+    _start_bird_log(page, projects_client)
+    _new_project_takes(db_path, tmp_path, started=True)
+    slip = page.locator("#start-slip .slip")
+    expect(slip).to_have_class(re.compile(r"\bstarted\b"), timeout=15_000)
+    expect(slip.locator(".slip-tag")).to_have_text(re.compile("Started · bird-log", re.I))
+    expect(slip.locator(".st.here")).to_have_text(re.compile("Set up by the lead", re.I))
+    expect(slip).to_contain_text("set up in ~/projects/bird-log")
+    expect(slip.get_by_role("link", name="Answer on its first card →")).to_have_attribute(
+        "href", "/planning/m1?project=bird-log"
     )
-    assert page.get_by_label("Name").evaluate("el => el.value") == name
+    expect(page.locator('#projects-order li.proj[data-key="bird-log"]')).to_have_count(1)
+    expect(page.locator("#projects-order .proj-asked")).to_have_count(0)
+    expect(page.get_by_label("The idea")).to_have_value("")
+    expect(page.get_by_label("Name")).to_have_value("")
+    expect(page.get_by_label("The idea")).to_be_enabled()
+    expect(page.get_by_role("button", name="Start it")).to_be_enabled()
+    expect(page.get_by_label("It's an app I open in a browser")).to_be_checked()
+
+
+def test_a_start_with_an_order_held_unsent_reads_started_and_keeps_the_moves(
+    page, projects_client, db_path, tmp_path
+):
+    """F360 D2: with moves not sent, the list isn't redrawn (it would lose them), yet the slip
+    still finds the new project from the page as the dashboard draws it."""
+    from playwright.sync_api import expect
+
+    _start_bird_log(page, projects_client)
+    _menu(page, "softfield", "bottom")
+    _new_project_takes(db_path, tmp_path, started=True)
+    slip = page.locator("#start-slip .slip")
+    expect(slip).to_have_class(re.compile(r"\bstarted\b"), timeout=15_000)
+    expect(page.locator("#order-bar")).to_be_visible()
+    expect(page.locator('.proj[data-key="softfield"] .rankno')).to_have_text("#3")
+    expect(page.locator('#projects-order li.proj[data-key="bird-log"]')).to_have_count(0)
+
+
+def test_a_start_the_runner_refuses_reads_not_started_with_its_words_and_keeps_the_form(
+    page, projects_client, db_path, tmp_path
+):
+    """F360 D3: no new project in the list: "Not started", the runner's words, the fail edge,
+    and the form open again with the owner's words kept."""
+    from playwright.sync_api import expect
+
+    _start_bird_log(page, projects_client)
+    _new_project_takes(db_path, tmp_path, started=False)
+    slip = page.locator("#start-slip .slip")
+    expect(slip).to_have_class(re.compile(r"\bfail\b"), timeout=15_000)
+    expect(slip.locator(".slip-tag")).to_have_text(re.compile("Not started", re.I))
+    expect(slip).to_contain_text("is a project already")
+    expect(slip.locator(".stations")).to_be_hidden()
+    expect(page.get_by_label("The idea")).to_be_enabled()
+    expect(page.get_by_label("The idea")).to_have_value("A tiny app for the birds on the balcony.")
+    expect(page.get_by_label("Name")).to_have_value("bird-log")
 
 
 def test_the_projects_template_has_no_inline_script():

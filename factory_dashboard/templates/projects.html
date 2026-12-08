@@ -211,7 +211,8 @@
 
 <section id="projects-start" class="panel">
   <h2>Start a project <span class="src">the lead sets it up from your words</span></h2>
-  <form id="start-form" class="intake" hx-post="/requests" hx-target="#start-sent" hx-swap="innerHTML">
+  {# hx-disinherit: the request line's own poll must swap itself, not #start-sent (F360 review) #}
+  <form id="start-form" class="intake" hx-post="/requests" hx-target="#start-sent" hx-swap="innerHTML" hx-disinherit="hx-target hx-swap">
     <input type="hidden" name="kind" value="new_project">
     <input type="hidden" name="project" value="{{ project }}">
     <input type="hidden" name="value" value="">
@@ -237,15 +238,16 @@
       <button type="submit" class="btn go">Start it</button>
       <span class="muted">Its plate shows at once; the lead's questions and ADR 00 come on its first card.</span>
     </div>
-    <div id="start-sent" class="slip-wrap"></div>
-  </form>
-  <template id="start-slip">
-    <div class="slip">
-      <span class="slip-tag"></span>
-      <div class="slip-stations"></div>
-      <div class="slip-links"></div>
+    {# F360 D1: the answer under Start it; the request line (#start-sent) is its words #}
+    <div id="start-slip" class="slip-wrap" hidden>
+      <div class="slip">
+        <span class="slip-tag"></span>
+        <div class="stations">{% for station in stations %}<span class="st">{{ station }}</span>{% endfor %}</div>
+        <div id="start-sent" class="words"></div>
+        <div class="slip-links"></div>
+      </div>
     </div>
-  </template>
+  </form>
   <template id="start-plate"><li class="proj-asked">{{ asked_plate("", "") }}</li></template>
 </section>
 

@@ -1070,6 +1070,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a refactor ticket that asks for a new test of unchanged behaviour sets up tests-fail-on-main to fail the first attempt; ask for a structural check that fails before the change.
 - **Decisions affected:** none.
 
+### F360 (2026-12-08): Start it answers where it was pressed ([review](../reviews/f360-i-created-a-new-project-and.md))
+
+- **Q1:** three developer tickets on Qwen (01 passed first time; 02, a checkpoint fix, passed at attempt 2 after a 75-minute timeout; 03, a test fix, passed first time). One checkpoint (copilot-auto), two findings, both confirmed. Review round 1: three blocking and two should-fix, all fixed by the review. Score 3.
+- **Q3:** Qwen passed its gates, but its feature never worked on the real page.
+- **Q5:** see the review's numbers.
+- **Anything else:** tests that dispatch htmx events by hand, with tidier text than the runner writes, pass on a page whose real path is broken (an inherited `hx-target`, a TDZ error, a case-sensitive match). A done path must be tested through the request's own poll. A checkpoint's second fix to the same browser code belongs to the lead.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
