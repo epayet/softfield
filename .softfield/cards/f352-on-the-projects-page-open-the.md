@@ -1,6 +1,7 @@
 # Milestone F352: Pressing Run on the Projects page opens the app's Logs box by itself
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-08. Base: git tag `f352-on-the-projects-page-open-the-start`. Report: [`.softfield/reviews/f352-on-the-projects-page-open-the.md`](../reviews/f352-on-the-projects-page-open-the.md).
 > Planted by the owner on 2026-12-05.
 
 ## Notes

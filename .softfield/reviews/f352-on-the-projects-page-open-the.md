@@ -1,5 +1,7 @@
 # F352: Pressing Run on the Projects page opens the app's Logs box by itself
 
+- **Status:** done, signed off by the owner on 2026-12-08.
+
 > **Status:** review round 1 done; the review fixed its three findings itself. Ready for sign-off.
 
 ### 1. What changed
