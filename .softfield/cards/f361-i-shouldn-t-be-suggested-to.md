@@ -1,4 +1,4 @@
-# Milestone F361: I shouldn't be suggested to plant a card for the docker…
+# Milestone F361: No stack plant on the Projects page while the lead is setting a project up
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-05.
