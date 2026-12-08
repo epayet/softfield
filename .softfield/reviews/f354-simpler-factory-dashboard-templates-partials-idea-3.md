@@ -1,5 +1,7 @@
 # F354 review: Idea plate: its inline scripts move to one static idea.js
 
+- **Status:** done, signed off by the owner on 2026-12-08.
+
 **Status:** review round 1 done, no blocking or should-fix findings; ready for sign-off.
 
 ### 1. What changed

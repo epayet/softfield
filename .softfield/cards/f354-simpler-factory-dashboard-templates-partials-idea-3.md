@@ -1,6 +1,7 @@
 # Milestone F354: Idea plate: its inline scripts move to one static idea.js
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-08. Base: git tag `f354-simpler-factory-dashboard-templates-partials-idea-3-start`. Report: [`.softfield/reviews/f354-simpler-factory-dashboard-templates-partials-idea-3.md`](../reviews/f354-simpler-factory-dashboard-templates-partials-idea-3.md).
 > Planted by the owner on 2026-12-05.
 
 ## Notes
