@@ -687,58 +687,48 @@ def test_the_row_link_opens_its_fold_before_scrolling(
 ) -> None:
     """D3: clicking the link opens every details that holds #row-N before scrolling."""
     store(db_path)
-    # f132-05-floor (row 5) is in Waits, waiting for f132-02-overview-live.
-    # Put the live job on row 5 so it appears in a Waits fold.
     at_work(db_path, "developer", ticket="f132-05-floor")
-    # Debug: check if lit_plan finds the working row
-    conn = metrics.open_db(db_path)
-    try:
-        plan = lit_plan(conn, NOW)
-        assert plan is not None, "lit_plan returned None"
-        working_nos = [r.n for r in plan.working]
-        live = live_jobs(conn, [PROJECT], NOW)
-    finally:
-        conn.close()
-    assert 5 in working_nos, f"row-5 not in working. Working: {working_nos}"
-    assert len(live) > 0, f"No live jobs. live_jobs returned: {[(j.job, j.ticket) for j in live]}"
     page.set_viewport_size({"width": 390, "height": 800})
     client = serve(live=True)
-    # Debug: check what the route returns
-    resp = client.get("/queue")
-    q_now = re.search(r'<section class="q-now" id="q-now">(.*?)</section>', resp.text, re.S)
     open_queue(page, client)
-    assert q_now, f"No q-now in response. Response: {resp.text[:2000]}"
-    # Debug: check plate content in response
-    plate_html = q_now.group(0)
-    # The plate should have the link between </details> and </li>
-    assert "to-row" in plate_html, f"No to-row link in plate. Plate HTML: {plate_html}"
-    # Check if the link is in the full HTML
-    full_text = resp.text
-    link_idx = full_text.find("to-row")
-    context = full_text[max(0, link_idx - 50) : link_idx + 100] if link_idx >= 0 else "NOT FOUND"
-    # Verify the plate has the link.
-    plate_links = page.evaluate(
-        "() => Array.from(document.querySelectorAll('#q-now a.to-row')).map(a => a.href).join(', ')"
-    )
-    assert "row-5" in plate_links, (
-        f"No link for row-5 in plate. Context: {context}. Links: {plate_links}"
-    )
-    # Verify the fold is closed.
+    # The fold is closed before the click.
     fold_id = "#q-wait-" + PROJECT + "-f132-02-overview-live"
     assert not is_open(page, fold_id)
     # Click the link in the plate for row 5.
     page.click('a.to-row[href="#row-5"]')
-    # Debug: check if the fold exists and what's in it
-    fold_exists = page.evaluate(f"() => document.querySelector('{fold_id}') !== null")
-    q_waits_exists = page.evaluate("() => document.getElementById('q-waits') !== null")
-    fold_open = page.evaluate(
-        f"() => {{ const d = document.querySelector('{fold_id}'); return d ? d.open : false; }}"
+    # The fold is now open.
+    assert is_open(page, fold_id)
+    # #row-5 is within the viewport, waited for (not a fixed sleep).
+    page.wait_for_function(
+        "() => { const el = document.getElementById('row-5'); "
+        "if (!el) return false; const b = el.getBoundingClientRect(); "
+        "return b.top >= 0 && b.bottom <= window.innerHeight; }"
     )
-    q_waits_children = page.evaluate(
-        "() => { const w = document.getElementById('q-waits');"
-        " return w ? w.innerHTML.substring(0, 500) : 'NOT FOUND'; }"
-    )
-    assert fold_exists, f"Fold {fold_id} not found"
-    assert q_waits_exists, "q-waits not found"
-    # The fold should now be open.
-    assert fold_open, f"Fold not open. q-waits children: {q_waits_children}"
+
+
+def test_the_working_now_plate_comes_after_the_title_and_before_the_mode(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """#q-now sits in .q-top before #q-mode (\"What drives the order now\")."""
+    store(db_path)
+    at_work(db_path, "developer", ticket=TICKET_AT_WORK)
+    html = serve(live=True).get("/queue").text
+    h1_idx = html.find("<h1>The queue</h1>")
+    q_now_idx = html.find('id="q-now"')
+    q_mode_idx = html.find('id="q-mode"')
+    assert h1_idx >= 0
+    assert q_now_idx >= 0
+    assert q_mode_idx >= 0
+    assert h1_idx < q_now_idx < q_mode_idx
+
+
+def test_a_live_job_on_a_ticket_in_no_row_gives_no_plate(
+    db_path: Path, serve: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A live job on a ticket that is in no row of the plan gives no plate."""
+    config = SimpleNamespace(max_attempts=3)
+    monkeypatch.setattr("factory_dashboard.queue._config", lambda conn, project: config)
+    store(db_path)
+    at_work(db_path, "developer", ticket="f999-gone-ticket")
+    html = serve(live=True).get("/queue").text
+    assert plate(html) is None
