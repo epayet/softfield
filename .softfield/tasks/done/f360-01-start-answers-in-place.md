@@ -29,3 +29,12 @@ The picture to build: `.softfield/cards/f360-mockup/start-answer.html` (Proposed
 - when no new `li.proj` appears, the slip reads "Not started" with the runner's words and a `--fail` edge, and the form is enabled with its words kept
 - a test renders `/projects` and asserts the `start-slip` template and its parts are there; the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1519
+gate_failures: []
+tokens: 2660878
+```
