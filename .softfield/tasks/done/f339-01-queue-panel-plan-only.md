@@ -39,3 +39,9 @@ attempts: 3
 tokens: 34190697
 logs: .softfield/var/runs/20261204-072208/f339-01-queue-panel-plan-only
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
