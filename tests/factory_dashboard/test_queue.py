@@ -881,6 +881,155 @@ def test_every_request_kind_in_runner_has_a_row_in_way(
     for kind in kinds - excluded:
         assert kind in way_kinds, f"{kind!r} is missing from WAY"
 
+    # Verify exact content for every kind in WAY
+    expected: dict[str, dict[str, str | bool | None]] = {
+        "plant": {
+            "what": "Plant · {title}",
+            "becomes": "a new card; the lead answers it",
+            "joins": True,
+            "link": "/planning",
+        },
+        "plan_message": {
+            "what": "Your message on {key}, {title}",
+            "becomes": "the lead answers it",
+            "joins": True,
+            "link": "/planning/{card}",
+        },
+        "send_back": {
+            "what": "Sent back on {key}: {proposal}",
+            "becomes": "the lead revises it",
+            "joins": True,
+            "link": "/planning/{card}",
+        },
+        "approve_plan": {
+            "what": "Approve plan · {key}, {title}",
+            "becomes": "its tickets join the line",
+            "joins": True,
+            "link": "/planning/{card}",
+        },
+        "review_again": {
+            "what": "Review {key} again",
+            "becomes": "its review runs again",
+            "joins": True,
+            "link": "/planning/{card}",
+        },
+        "queue": {
+            "what": "Try again · {ticket}",
+            "becomes": "the ticket joins the line",
+            "joins": True,
+            "link": "/tickets/{ticket}",
+        },
+        "new_project": {
+            "what": "New project · {name}",
+            "becomes": "its setup runs first",
+            "joins": True,
+            "link": "/projects",
+        },
+        "reorder": {
+            "what": "The board's new order",
+            "becomes": "the line follows it",
+            "joins": False,
+            "link": "/board",
+        },
+        "project_order": {
+            "what": "The projects' new order",
+            "becomes": "the line follows it",
+            "joins": False,
+            "link": "/projects",
+        },
+        "pause": {
+            "what": "Pause",
+            "becomes": "the line holds",
+            "joins": False,
+            "link": None,
+        },
+        "resume": {
+            "what": "Resume",
+            "becomes": "the line goes on",
+            "joins": False,
+            "link": None,
+        },
+        "reserve": {
+            "what": "Reserve · {subject} {value}",
+            "becomes": "the line follows it",
+            "joins": False,
+            "link": None,
+        },
+        "set_aside": {
+            "what": "Set aside · {ticket}",
+            "becomes": "it leaves the line",
+            "joins": False,
+            "link": "/tickets/{ticket}",
+        },
+        "accept_adr": {
+            "what": "Accept ADR {value} · {key}",
+            "becomes": "accepted; nothing runs",
+            "joins": False,
+            "link": "/planning/{card}",
+        },
+        "signoff": {
+            "what": "Sign off · {key}, {title}",
+            "becomes": "signed off; nothing runs",
+            "joins": False,
+            "link": "/planning/{card}",
+        },
+        "reject": {
+            "what": "Won't do · {proposal} on {key}",
+            "becomes": "closed; nothing runs",
+            "joins": False,
+            "link": "/planning/{card}",
+        },
+        "archive": {
+            "what": "Archive {key}",
+            "becomes": "nothing runs",
+            "joins": False,
+            "link": "/planning/{card}",
+        },
+        "drop_seed": {
+            "what": "Remove seed · {key}",
+            "becomes": "nothing runs",
+            "joins": False,
+            "link": "/board",
+        },
+        "pause_project": {
+            "what": "Pause {name}",
+            "becomes": "its tickets wait",
+            "joins": False,
+            "link": "/projects",
+        },
+        "resume_project": {
+            "what": "Resume {name}",
+            "becomes": "its tickets go on",
+            "joins": False,
+            "link": "/projects",
+        },
+        "archive_project": {
+            "what": "Archive {name}",
+            "becomes": "it leaves the line",
+            "joins": False,
+            "link": "/projects",
+        },
+        "unarchive_project": {
+            "what": "Bring back {name}",
+            "becomes": "it comes back",
+            "joins": False,
+            "link": "/projects",
+        },
+        "forget_project": {
+            "what": "Forget {name}",
+            "becomes": "it leaves every list",
+            "joins": False,
+            "link": "/projects",
+        },
+    }
+    for kind, exp in expected.items():
+        way = WAY.get(kind)
+        assert way is not None, f"{kind!r} missing from WAY"
+        for field in ("what", "becomes", "joins", "link"):
+            assert way[field] == exp[field], (
+                f"{kind}.{field}: expected {exp[field]!r}, got {way[field]!r}"
+            )
+
 
 # --- pending: done and dismissed requests never show ----------------------------
 
@@ -913,8 +1062,14 @@ def test_done_and_dismissed_requests_never_show(
 
     result = pending(metrics.open_db(db_path))
     kinds = [p.kind for p in result]
-    # The open request shows
+    # The open request shows with correct content
     assert "plant" in kinds
+    assert len(result) == 1
+    row = result[0]
+    assert row.what == "Plant · "
+    assert row.becomes == "a new card; the lead answers it"
+    assert row.joins is True
+    assert row.link == "/planning"
     # But done and dismissed don't
     assert len(result) == 1
 
@@ -944,8 +1099,10 @@ def test_a_pending_plant_with_ask_false_sets_joins_false(
     assert len(result) == 1
     row = result[0]
     assert row.kind == "plant"
+    assert row.what == "Plant · "
     assert row.joins is False
     assert row.becomes == "a new card, kept as an idea"
+    assert row.link == "/planning"
 
 
 def test_send_back_with_thread_slash_proposal_subject_does_not_crash(
@@ -968,8 +1125,14 @@ def test_send_back_with_thread_slash_proposal_subject_does_not_crash(
     assert "reject" in kinds
     send_back = next(r for r in result if r.kind == "send_back")
     assert send_back.what == "Sent back on F7: adr-23"
+    assert send_back.becomes == "the lead revises it"
+    assert send_back.joins is True
+    assert send_back.link == "/planning/f7"
     reject = next(r for r in result if r.kind == "reject")
     assert reject.what == "Won't do · plan-f9 on F9"
+    assert reject.becomes == "closed; nothing runs"
+    assert reject.joins is False
+    assert reject.link == "/planning/f9"
 
 
 def test_new_project_labels_the_new_project_name_not_the_existing_one(
@@ -995,6 +1158,9 @@ def test_new_project_labels_the_new_project_name_not_the_existing_one(
     row = result[0]
     assert row.kind == "new_project"
     assert row.what == "New project · Alpha"
+    assert row.becomes == "its setup runs first"
+    assert row.joins is True
+    assert row.link == "/projects"
 
 
 def test_archive_with_value_off_says_bring_back(
@@ -1013,3 +1179,106 @@ def test_archive_with_value_off_says_bring_back(
     row = result[0]
     assert row.kind == "archive"
     assert row.what == "Bring back f21"
+    assert row.link == "/planning/f21"
+
+
+def test_a_pending_plant_with_build_sets_becomes_and_joins(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """A plant with build: true sets becomes to the build text and joins=True."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn,
+            project,
+            "plant",
+            None,
+            '{"title": "test", "thoughts": "x", "build": true}',
+            AT.isoformat(),
+        )
+    finally:
+        conn.close()
+    result = pending(metrics.open_db(db_path))
+    assert len(result) == 1
+    row = result[0]
+    assert row.kind == "plant"
+    assert row.joins is True
+    assert row.becomes == "a new card the lead plans; approved on its own"
+
+
+def test_unknown_kind_defaults_to_kind_name_and_joins_false(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """A request kind not in WAY defaults to 'kind at the next pick' with joins=False."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(conn, project, "some_unknown_kind", "f1", None, AT.isoformat())
+    finally:
+        conn.close()
+    result = pending(metrics.open_db(db_path))
+    assert len(result) == 1
+    row = result[0]
+    assert row.kind == "some_unknown_kind"
+    assert row.what == "some_unknown_kind at the next pick"
+    assert row.becomes == "at the next pick"
+    assert row.joins is False
+    assert row.link is None
+
+
+def test_cross_project_requests_show_their_own_project_names(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """Requests from different projects show their own project name in the Pending row."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project_a = metrics.upsert_project(conn, PROJECT)
+        project_b = metrics.upsert_project(conn, OTHER)
+        # First request (older) from PROJECT
+        metrics.add_request(
+            conn, project_a, "plant", None, '{"title": "a", "thoughts": "x"}', AT.isoformat()
+        )
+        # Second request (newer) from OTHER
+        later = AT + timedelta(minutes=1)
+        metrics.add_request(conn, project_b, "approve_plan", "f99", None, later.isoformat())
+    finally:
+        conn.close()
+    result = pending(metrics.open_db(db_path))
+    assert len(result) == 2
+    # Oldest first: PROJECT's plant comes first
+    assert result[0].project == PROJECT
+    assert result[0].kind == "plant"
+    # Then OTHER's approve_plan
+    assert result[1].project == OTHER
+    assert result[1].kind == "approve_plan"
+
+
+def test_change_tag_marks_target_and_disappears(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """A change request marks its target with 'changed'/'cancelling';
+    the change itself has no row."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        # A plant request (id=1)
+        plant_id = metrics.add_request(
+            conn, project, "plant", None, '{"title": "x", "thoughts": "y"}', AT.isoformat()
+        )
+        # A change request targeting the plant
+        later = AT + timedelta(minutes=1)
+        metrics.add_request(
+            conn, project, "change", str(plant_id), '{"cancel": true}', later.isoformat()
+        )
+    finally:
+        conn.close()
+    result = pending(metrics.open_db(db_path))
+    assert len(result) == 1
+    row = result[0]
+    assert row.kind == "plant"
+    assert row.change == "cancelling"
