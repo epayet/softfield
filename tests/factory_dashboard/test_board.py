@@ -3831,6 +3831,20 @@ def _next_to(page, key: str) -> None:
     )
 
 
+def _to(page, key: str) -> None:
+    """Wait for ``key``'s card to hold the focus, wholly on the screen."""
+    page.wait_for_function(
+        """(key) => {
+            const card = document.activeElement.closest('#field .slot');
+            if (card?.dataset.key !== key) return false;
+            const box = card.getBoundingClientRect();
+            return box.top >= 0 && box.bottom <= innerHeight;
+        }""",
+        arg=key,
+        timeout=5000,
+    )
+
+
 def test_next_brings_each_lit_card_into_view_in_turn_then_the_first_again(page, board_db):
     box = _finder(page, board_db)
     page.set_viewport_size({"width": DISPLAY["width"], "height": 300})  # one card or so shows
@@ -3920,8 +3934,8 @@ def test_the_plate_says_how_many_lit_and_what_was_typed(page, board_db):
     plate.get_by_role("button", name="Next ›").click()
     where = plate.locator("[data-where]").text_content()
     what = plate.locator("[data-what]").text_content()
-    assert "2 of 2 lit" in where
-    assert "top bar" in what
+    assert where == "2 of 2 lit"
+    assert what == "top bar"
 
 
 def test_the_plate_next_and_prev_step_through_lit_cards_round(page, board_db):
@@ -3937,12 +3951,14 @@ def test_the_plate_next_and_prev_step_through_lit_cards_round(page, board_db):
         "() => [...document.querySelectorAll('#field .slot.lit')].map((s) => s.dataset.key)"
     )
     assert len(lit_keys) >= 3
-    # press Next › on the plate
-    plate.get_by_role("button", name="Next ›").click()
-    page.wait_for_timeout(500)
-    # press ‹ on the plate (goes back)
+    _next_to(page, lit_keys[0])
+    _next_to(page, lit_keys[1])
+    where = plate.locator("[data-where]").text_content()
+    assert where == "2 of 3 lit"
+    _next_to(page, lit_keys[2])
+    _next_to(page, lit_keys[0])
     plate.get_by_role("button", name="Previous lit card").click()
-    page.wait_for_timeout(500)
+    _to(page, lit_keys[2])
 
 
 def test_clear_on_the_plate_clears_the_box_the_light_the_tags_and_the_plate(page, board_db):
@@ -3961,6 +3977,7 @@ def test_clear_on_the_plate_clears_the_box_the_light_the_tags_and_the_plate(page
     assert box.input_value() == ""
     assert _lit(page) == []
     assert page.locator(".found").is_hidden()
+    assert plate.locator(".plot .hits").is_hidden()
     assert plate.is_hidden()
 
 
@@ -3973,15 +3990,16 @@ def test_at_390_wide_the_plate_and_back_to_top_do_not_overlap(page, board_db):
     page.wait_for_timeout(500)
     plate = page.locator("#find-plate")
     to_top = page.locator(".to-top")
-    if plate.is_visible() and to_top.is_visible():
-        plate_box = plate.bounding_box()
-        top_box = to_top.bounding_box()
-        assert plate_box is not None and top_box is not None
-        # plate is at left, to-top is at right; they should not overlap horizontally
-        assert (
-            plate_box["x"] + plate_box["width"] <= top_box["x"] + 2
-            or top_box["x"] + top_box["width"] <= plate_box["x"] + 2
-        )
+    plate.wait_for(state="visible")
+    to_top.wait_for(state="visible")
+    plate_box = plate.bounding_box()
+    top_box = to_top.bounding_box()
+    assert plate_box is not None and top_box is not None
+    # plate is at left, to-top is at right; they should not overlap horizontally
+    assert (
+        plate_box["x"] + plate_box["width"] <= top_box["x"] + 2
+        or top_box["x"] + top_box["width"] <= plate_box["x"] + 2
+    )
 
 
 def test_with_moves_not_sent_the_plate_sits_above_the_order_bar(page, board_db):
