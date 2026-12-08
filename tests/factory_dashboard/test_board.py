@@ -21,6 +21,7 @@ from factory_dashboard.board import (
     DevWork,
     _hours,
     board,
+    built_cards,
     milestone_card,
     reserve_marked,
 )
@@ -1254,6 +1255,18 @@ def _plant_to_build(board_db: Path) -> None:
         say("bug-02-stale", (RUNNER, BUILT))
 
     write(board_db, plant)
+
+
+def test_built_cards_returns_short_keys_of_cards_with_a_runner_built_line(board_db):
+    """F368 D1: the new function returns the same set the inline query did,
+    short card keys in lower case, for archived and open threads."""
+    _plant_to_build(board_db)
+    conn = connect(board_db)
+    try:
+        found = built_cards(conn, PROJECT)
+    finally:
+        conn.close()
+    assert found == {"f23", "f24", "m3", "bug-02-stale"}
 
 
 def test_a_card_planted_to_build_is_built_in_any_stage_and_no_other_card_is(board_db):

@@ -6,6 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from runner import metrics
+from runner.planner import RUNNER
+from runner.requests import BUILT
 from tests.factory_dashboard.conftest import (
     LOCAL,
     NOW,
@@ -17,6 +19,13 @@ from tests.factory_dashboard.conftest import (
     write_signoff_button,
 )
 from tests.layout import DISPLAY, PHONE, layout_problems
+
+
+def _say_planted_to_build(conn, project, card: str = "f1"):
+    """Add a runner BUILT line to a card's thread so its card shows as built."""
+    thread = metrics.planner_thread(conn, project, card, NOW.isoformat())
+    metrics.add_planner_message(conn, thread["id"], RUNNER, NOW.isoformat(), BUILT)
+    conn.commit()
 
 
 def section(html_content: str, name: str) -> str:
@@ -596,6 +605,42 @@ def test_the_header_shows_the_card_s_stage_place_and_area(card_client, board_db)
 
     sprouting = _card_head(card_client.get("/milestones/f22-research").text)
     assert re.search(r"Place #\d in Sprouting", sprouting)
+
+
+def test_a_built_milestone_page_shows_the_stripe_and_tag(milestone_detail_client, db_path):
+    """F368 D2: a milestone approved on its own has the hazard stripe across the head's
+    top and "planted to build" after its keys; a hand-approved one has neither."""
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        _say_planted_to_build(conn, project)
+    finally:
+        conn.close()
+
+    page = milestone_detail_client.get("/milestones/f1").text
+    head_match = re.search(r'<header id="card-head"[^>]*>(.*?)</header>', page, re.S)
+    assert head_match, "no card header"
+    head_raw = head_match.group(0)
+    assert 'class="card-built"' in head_raw
+    assert "planted to build" in _words(head_raw)
+
+
+def test_a_built_milestone_page_has_the_built_class_on_card_head(milestone_detail_client, db_path):
+    """F368 D2: #card-head.built on a built milestone's page, absent on a hand-approved one."""
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        _say_planted_to_build(conn, project)
+    finally:
+        conn.close()
+
+    page = milestone_detail_client.get("/milestones/f1").text
+    head_match = re.search(r'<header id="card-head"[^>]*>', page)
+    assert head_match
+    attrs = head_match.group(0)
+    assert "built" in attrs
 
 
 def test_a_ripe_or_harvested_card_has_no_place(card_client):

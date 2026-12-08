@@ -419,6 +419,21 @@ def _matches(card: Card, q: str | None, kind: str | None) -> bool:
     return not word or word in card.key.lower() or word in (card.title or "").lower()
 
 
+def built_cards(conn: sqlite3.Connection, project: str) -> set[str]:
+    """Short card keys (lower case) whose thread has a runner line starting with
+    ``BUILT`` (F368 D1: archived or not, whatever follows the line)."""
+    return {
+        r["card"]
+        for r in conn.execute(
+            "SELECT DISTINCT t.card FROM planner_messages m"
+            " JOIN planner_threads t ON t.id = m.thread_id"
+            " WHERE t.project_id IN (SELECT id FROM projects WHERE name = ?)"
+            " AND m.author = ? AND substr(m.text, 1, ?) = ?",
+            (project, RUNNER, len(BUILT), BUILT),
+        )
+    }
+
+
 def _cards(
     conn: sqlite3.Connection, project: str, now: datetime, developers: bool = False
 ) -> list[tuple[Card, datetime]]:
@@ -536,16 +551,7 @@ def _cards(
         latest_messages[r["card"]] = r
     # the cards whose plan was approved on its own (F350 D1): any runner line starting with
     # ``BUILT`` on the card's thread, archived or not, whatever follows it
-    built = {
-        r["card"]
-        for r in conn.execute(
-            "SELECT DISTINCT t.card FROM planner_messages m"
-            " JOIN planner_threads t ON t.id = m.thread_id"
-            " WHERE t.project_id IN (SELECT id FROM projects WHERE name = ?)"
-            " AND m.author = ? AND substr(m.text, 1, ?) = ?",
-            (project, RUNNER, len(BUILT), BUILT),
-        )
-    }
+    built = built_cards(conn, project)
     # each ticket's jobs: that it has one, whether one still runs, when the latest ended
     worked: set[int] = set()
     at_work: set[int] = set()

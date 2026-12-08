@@ -1224,6 +1224,8 @@ main:has(.board) { max-width: 1360px; }
 .card-built { display: inline-flex; align-items: center; margin-left: 4px; padding: 1px 6px;
   vertical-align: middle; font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
   color: var(--fg); border: 1px solid var(--hazard); background: var(--floor); }
+td .card-built { margin: 0 6px 0 0; }
+.stamp .card-built { margin-left: 8px; }
 .card.built .at-work-head { margin-top: -15px; padding-top: 10px; }
 .swatch.built { background: var(--stripe); }
 #stage-ripe .card { border-color: var(--hazard); border-left-color: var(--c, var(--factory)); }
@@ -1431,6 +1433,9 @@ body:has(.map-page) .to-top { display: none; }
 #card-head dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 4px 14px; font: 13px var(--mono); }
 #card-head dt { color: var(--muted); } #card-head dd { margin: 0; min-width: 0; }
 #card-head .stage-name { color: var(--stage, var(--fg)); font-weight: 600; }
+#card-head.built { position: relative; padding-top: 20px; }
+#card-head.built::before { content: ""; position: absolute; left: -6px; right: -1px; top: -1px; height: 6px;
+  background: var(--stripe); border-bottom: 1px solid var(--hazard); }
 .card-thread { flex: 1 1 100%; display: inline-flex; align-items: center; min-height: 44px;
   font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; }
 .grew { list-style: none; margin: 0 0 8px; padding: 0; display: grid;

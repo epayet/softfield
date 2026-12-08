@@ -15,10 +15,10 @@
 {% set sheet = milestone.signoff %}
 <div class="page card-page">
 
-<header id="card-head" class="card-head{% if card %} at-{{ card.stage }}{% endif %}">
+<header id="card-head" class="card-head{% if card %} at-{{ card.stage }}{% endif %}{% if card and card.built %} built{% endif %}">
   {% if card %}{{ icon(card.stage, 48) }}{% endif %}
   <div class="card-name">
-    <span class="card-meta">{{ thread | upper }} · {{ milestone.key }}</span>
+    <span class="card-meta">{{ thread | upper }} · {{ milestone.key }}{% if card and card.built %} <span class="card-built">planted to build</span>{% endif %}</span>
     <h1>{{ milestone.title or milestone.key }}</h1>
   </div>
   {% if card %}
