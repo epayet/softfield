@@ -927,6 +927,57 @@ def test_a_project_without_run_offers_a_stack_plant_and_no_run(
     assert docker.calls == []  # no stack, no Docker
 
 
+def test_a_setting_up_project_shows_no_stack_row(projects_client, db_path, tmp_path):
+    """A project without [run] that is setting up shows neither 'No stack yet' nor the plant
+    button (F361 D1)."""
+    _register(db_path, APP, _repo(tmp_path / "Coaster Ranker", run=False))
+    metrics.set_project_paused(metrics.open_db(db_path), APP, metrics.SETTING_UP)
+    row = plate(projects_client.get("/projects").text, APP)
+    assert "No stack yet" not in words(row)
+    assert "Plant and ask the lead for a stack" not in row
+
+
+def test_a_project_shows_stack_row_again_once_setup_ends(projects_client, db_path, tmp_path):
+    """The same project, once no longer setting up (paused cleared), shows the row and the
+    button again (F361 D1)."""
+    _register(db_path, APP, _repo(tmp_path / "Coaster Ranker", run=False))
+    conn = metrics.open_db(db_path)
+    metrics.set_project_paused(conn, APP, metrics.SETTING_UP)
+    conn.commit()
+    conn.close()
+    # while setting up: no row
+    row = plate(projects_client.get("/projects").text, APP)
+    assert "No stack yet" not in words(row)
+    # after setup ends: the row and button return
+    conn = metrics.open_db(db_path)
+    metrics.set_project_paused(conn, APP, None)
+    conn.commit()
+    conn.close()
+    row = plate(projects_client.get("/projects").text, APP)
+    assert "No stack yet: the factory can't run it." in words(row)
+    plant = plant_of(row, "Plant and ask the lead for a stack")
+    assert plant["kind"] == "plant" and plant["project"] == APP
+
+
+def test_a_setting_up_project_with_stack_plant_on_its_way_shows_no_way_row(
+    projects_client, db_path, tmp_path
+):
+    """A setting-up project with an earlier stack plant on its way shows no 'on its way'
+    stack row either (F361 D1)."""
+    _register(db_path, APP, _repo(tmp_path / "Coaster Ranker", run=False))
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.set_project_paused(conn, APP, metrics.SETTING_UP)
+        project_id = metrics.find_project(conn, APP)
+        assert project_id is not None
+        metrics.add_request(conn, project_id, "plant", None, None, NOW.isoformat())
+    finally:
+        conn.close()
+    row = plate(projects_client.get("/projects").text, APP)
+    assert "No stack yet" not in words(row)
+    assert "way-row" not in row
+
+
 # --- F284 D6: busy app row on /projects --------------------------------------------------------
 
 
