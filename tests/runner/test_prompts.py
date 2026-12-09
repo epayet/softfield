@@ -793,6 +793,53 @@ def test_the_machines_file_replaces_the_authors(tmp_path: Path, monkeypatch):
     assert "- Lots of ceremony." in text and "Low ceremony" not in text
 
 
+@pytest.mark.parametrize("role", sorted(prompts.SECTIONS))
+def test_every_brief_holds_the_engineering_taste_right_after_owner_md(
+    tmp_path: Path, monkeypatch, role
+):
+    """ADR 59 item 1 (f180-13): the machine's engineering.md replaces the package's."""
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(tmp_path / "machine" / "factory.toml"))
+    (tmp_path / "machine").mkdir()
+    _lead_doc(tmp_path, tuple({n for names in prompts.SECTIONS.values() for n in names}))
+    (tmp_path / prompts.KNOWN_RANGE_DOC).write_text("## Known range\nQwen.\n")
+    (tmp_path / prompts.ENGINEERING_DOC).write_text("# Taste\n\n- Package taste.\n")
+    text = prompts.brief(tmp_path, role)[0]
+    assert text.index("- Low ceremony.") < text.index("- Package taste.")
+    assert text.index("- Package taste.") < text.index(prompts._BRIEF_SECTIONS)
+    (tmp_path / "machine" / "engineering.md").write_text("# Mine\n\n- Machine taste.\n")
+    text = prompts.brief(tmp_path, role)[0]
+    assert "- Machine taste." in text and "Package taste" not in text
+    (tmp_path / prompts.ENGINEERING_DOC).unlink()
+    (tmp_path / "machine" / "engineering.md").unlink()
+    assert prompts.brief(tmp_path, role)[1] == []
+
+
+def test_engineering_taste_comes_after_the_packages_developer_files_and_before_the_projects(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(tmp_path / "machine" / "factory.toml"))
+    home, repo = tmp_path / "home", tmp_path / "repo"
+    for path in (
+        home / "runner/instructions/rules.md",
+        home / "runner/instructions/developer.md",
+        home / prompts.ENGINEERING_DOC,
+        repo / ".softfield/project.md",
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+    assert prompts.developer_instructions(home, repo) == [
+        str(home / "runner/instructions/rules.md"),
+        str(home / "runner/instructions/developer.md"),
+        str(home / prompts.ENGINEERING_DOC),
+        str(repo / ".softfield/project.md"),
+    ]
+    (tmp_path / "machine").mkdir()
+    mine = tmp_path / "machine" / "engineering.md"
+    mine.write_text("y")
+    assert str(mine) in prompts.developer_instructions(home, repo)
+    assert str(home / prompts.ENGINEERING_DOC) not in prompts.developer_instructions(home, repo)
+
+
 def test_known_range_is_read_from_the_authors_file(tmp_path: Path):
     _lead_doc(tmp_path, ("Authority",))
     known = tmp_path / prompts.KNOWN_RANGE_DOC
@@ -823,8 +870,16 @@ def test_a_terminal_lead_session_holds_everything_a_lead_needs(tmp_path: Path):
     _lead_doc(tmp_path, ("Plan", "Tickets"))
     (tmp_path / prompts.KNOWN_RANGE_DOC).write_text("## Known range\nQwen.\n")
     (tmp_path / prompts.CLAUDE_DOC).write_text("# When the lead is Claude\n")
+    (tmp_path / prompts.ENGINEERING_DOC).write_text("# Taste\n\n- Small functions.\n")
     rules = tmp_path / "project.md"
     rules.write_text("# This project\n")
     text = prompts.lead_session(tmp_path, rules)
-    for said in ("Low ceremony", "## Plan", "Qwen.", "When the lead is Claude", "# This project"):
+    for said in (
+        "Low ceremony",
+        "Small functions.",
+        "## Plan",
+        "Qwen.",
+        "When the lead is Claude",
+        "# This project",
+    ):
         assert said in text

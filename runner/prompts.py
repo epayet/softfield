@@ -14,6 +14,7 @@ from runner.tasks import Task
 # lead.md). Sections are named by their `## ` heading; tests/runner/test_prompts.py reads the
 # real lead.md, so a renamed heading fails at commit.
 OWNER_DOC = "runner/instructions/author/owner.md"
+ENGINEERING_DOC = "runner/instructions/author/engineering.md"
 LEAD_DOC = "runner/instructions/lead.md"
 KNOWN_RANGE_DOC = "runner/instructions/author/known-range.md"
 CLAUDE_DOC = "runner/instructions/claude.md"
@@ -66,6 +67,9 @@ def brief(home: Path, role: str) -> tuple[str, list[str]]:
         parts.append(owner.read_text(encoding="utf-8").strip() + "\n\n")
     else:
         missing.append(OWNER_DOC)
+    engineering = _authors(home, ENGINEERING_DOC)
+    if engineering.is_file():
+        parts.append(engineering.read_text(encoding="utf-8").strip() + "\n\n")
     found = sections(lead.read_text(encoding="utf-8"))
     known = _authors(home, KNOWN_RANGE_DOC)
     if known.is_file():
@@ -79,7 +83,8 @@ def brief(home: Path, role: str) -> tuple[str, list[str]]:
 
 def lead_session(home: Path, project_rules: Path) -> str:
     """The system prompt of a terminal lead session (``softfield lead``, ADR 41 item 3)."""
-    docs = [_authors(home, OWNER_DOC), home / LEAD_DOC, _authors(home, KNOWN_RANGE_DOC)]
+    docs = [_authors(home, OWNER_DOC), _authors(home, ENGINEERING_DOC), home / LEAD_DOC]
+    docs.append(_authors(home, KNOWN_RANGE_DOC))
     docs += [home / CLAUDE_DOC, project_rules]
     return "\n\n".join(p.read_text(encoding="utf-8").strip() for p in docs if p.is_file()) + "\n"
 
@@ -90,6 +95,7 @@ def developer_instructions(home: Path, repo: Path) -> list[str]:
     files = [
         home / "runner/instructions/rules.md",
         home / "runner/instructions/developer.md",
+        _authors(home, ENGINEERING_DOC),
         repo / ".softfield/project.md",
         repo / ".softfield/developer.md",
     ]
