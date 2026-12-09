@@ -23,6 +23,9 @@ From the code: the board follows itself (F209, `factory_dashboard/static/board.j
 ### From F375: When a reply finishes on planning I have to refresh the… (merged by the lead on 2026-12-09)
 When a reply finishes on planning I have to refresh the page to see it
 
+### From F379: the 'Logs · live every 5 s' don't seem to update very… (merged by the lead on 2026-12-09)
+the 'Logs · live every 5 s' don't seem to update very well, it wasn't updating at all i had to refresh the page or go to all logs
+
 ## Expected outcome
 On `/planning`, the two tiles and the desk keep up by themselves: a job starting, a reply landing, an approval or an archive shows within about 5 seconds, without a reload, and without ever touching what the owner is typing. Coming back to the page, it shows the truth at once.
 
