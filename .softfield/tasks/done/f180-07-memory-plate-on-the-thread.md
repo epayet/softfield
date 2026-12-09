@@ -25,3 +25,12 @@ The picture is the memory plate in the Proposed of `.softfield/cards/f180-mockup
 - a point with any other outcome looks as it does today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1355
+gate_failures: []
+tokens: 3893566
+```
