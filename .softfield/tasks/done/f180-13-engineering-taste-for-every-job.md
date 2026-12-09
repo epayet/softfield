@@ -27,3 +27,10 @@ Read `.softfield/adr/59-the-factory-remembers-what-you-approve.md` item 1 and `.
 - `lead_session` holds it too
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
