@@ -1,6 +1,7 @@
 # Milestone F378: Idea plate buttons: drop the rule that repeats .btn and keep their edges
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-09. Base: git tag `f378-simpler-in-factory-dashboard-static-dashboard-2-start`. Report: [`.softfield/reviews/f378-simpler-in-factory-dashboard-static-dashboard-2.md`](../reviews/f378-simpler-in-factory-dashboard-static-dashboard-2.md).
 > Planted by the owner on 2026-12-09.
 
 ## Notes

@@ -1,5 +1,7 @@
 # F378 review: Idea plate buttons: drop the rule that repeats .btn and keep their edges
 
+- **Status:** done, signed off by the owner on 2026-12-09.
+
 **Status:** review round 1 done. The review found 2 nits, fixed one itself and left the other as said; ready for sign-off.
 
 ### 1. What changed
