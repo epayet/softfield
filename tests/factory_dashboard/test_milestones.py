@@ -1668,6 +1668,75 @@ def test_factory_idea_uses_factory_project_when_it_has_the_code(tmp_path):
     assert ideas[0].project == "factory"
 
 
+def test_simpler_line_under_factory_plants_on_review_project(tmp_path):
+    """On a project that isn't the factory's, a > Simpler: … line under - **Factory:**
+    gives an idea whose project is the review's project and whose area is product."""
+    from factory_dashboard.milestones import review_ideas
+    from runner import metrics
+
+    factory_repo = tmp_path / "factory_repo"
+    (factory_repo / "runner").mkdir(parents=True)
+    (factory_repo / "factory_dashboard").mkdir(parents=True)
+    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
+    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    db_path = tmp_path / "simpler-metrics.sqlite"
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.upsert_project(conn, "factory", repo=str(factory_repo))
+        metrics.upsert_project(conn, "review_proj")
+        review_pid = metrics.find_project(conn, "review_proj")
+        assert review_pid is not None
+        metrics.upsert_milestone(
+            conn,
+            review_pid,
+            "f377",
+            title="Milestone f377",
+            status="in progress",
+            signoff={
+                "what_next": "- **Factory:**\n  > Simpler: in stampu/views.py, do something.\n"
+            },
+        )
+    finally:
+        conn.close()
+    ideas = review_ideas(metrics.open_db(db_path), "review_proj", "f377")
+    assert len(ideas) == 1
+    assert ideas[0].area == "product"
+    assert ideas[0].project == "review_proj"
+
+
+def test_simpler_line_on_factory_project_keeps_factory_area(tmp_path):
+    """On the factory's own project, a > Simpler: … line under - **Factory:**
+    keeps area factory and the factory's project."""
+    from factory_dashboard.milestones import review_ideas
+    from runner import metrics
+
+    factory_repo = tmp_path / "factory_repo"
+    (factory_repo / "runner").mkdir(parents=True)
+    (factory_repo / "factory_dashboard").mkdir(parents=True)
+    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
+    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    db_path = tmp_path / "simpler-factory-metrics.sqlite"
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.upsert_project(conn, "factory", repo=str(factory_repo))
+        review_pid = metrics.find_project(conn, "factory")
+        assert review_pid is not None
+        metrics.upsert_milestone(
+            conn,
+            review_pid,
+            "f378",
+            title="Milestone f378",
+            status="in progress",
+            signoff={"what_next": "- **Factory:**\n  > Simpler: in dashboard.css, do something.\n"},
+        )
+    finally:
+        conn.close()
+    ideas = review_ideas(metrics.open_db(db_path), "factory", "f378")
+    assert len(ideas) == 1
+    assert ideas[0].area == "factory"
+    assert ideas[0].project == "factory"
+
+
 def test_factory_idea_state_from_factory_project_requests(db_path, tmp_path):
     """A factory idea whose plant request is stored on the factory's project shows
     its state from the review's page."""

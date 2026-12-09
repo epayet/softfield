@@ -1168,12 +1168,21 @@ def review_ideas(conn: sqlite3.Connection, project: str, key: str) -> list[Idea]
             if stripped.startswith(">") and len(stripped) > 1:
                 n += 1
                 text = stripped[1:].strip()
-                # Area: product when the nearest bullet above starts with **Product
-                area = "product" if last_bullet.startswith("- **Product") else "factory"
-                # Project: product → the review's own; factory → the factory's own
-                if area == "factory" and factory is None:
-                    factory = _factory_project(conn, project)
-                target_project = project if area == "product" else str(factory)
+                # Simpler: lines always plant on the review's own project (D1).
+                is_simpler = text.startswith("Simpler:")
+                if is_simpler:
+                    # Area is product unless the review's project is the factory's.
+                    if factory is None:
+                        factory = _factory_project(conn, project)
+                    area = "factory" if project == factory else "product"
+                    target_project = project
+                else:
+                    # Area: product when the nearest bullet above starts with **Product
+                    area = "product" if last_bullet.startswith("- **Product") else "factory"
+                    # Project: product → the review's own; factory → the factory's own
+                    if area == "factory" and factory is None:
+                        factory = _factory_project(conn, project)
+                    target_project = project if area == "product" else str(factory)
                 ideas.append(
                     Idea(
                         id=f"{short_key(key)}/{n}",
