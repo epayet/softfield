@@ -27,3 +27,10 @@ Read `.softfield/cards/f180-how-does-one-mould-their-taste.md`, runner/memory.py
 - `softfield check-tickets` passes on every waiting `f180-` ticket
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
