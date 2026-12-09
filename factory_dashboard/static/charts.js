@@ -11,6 +11,7 @@
     return {
       ink: get("--ink-2"), muted: get("--muted"), grid: get("--grid"), rule: get("--rule"),
       series: [get("--a2"), get("--a1"), get("--a3"), get("--a4"), get("--a7")],
+      opus: get("--opus"), qwen: get("--qwen"),
       font: get("--sans"),
     };
   }
@@ -107,6 +108,91 @@
           name: "Savings", type: "bar", data: data.savings, barMaxWidth: 36,
           itemStyle: { color: c.series[2], borderRadius: [3, 3, 0, 0] },
         }],
+      };
+    },
+
+    // The Reports page (F59 D4): Claude's dollars of the week shown, by kind of job, most
+    // first: {rows: [[name, dollars], ...], labels, weeks} (weeks: every week's rows).
+    "report-roles"(data, c) {
+      const rows = [...data.rows].reverse();  // ECharts draws a category axis bottom up
+      return {
+        grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
+        tooltip: { trigger: "axis", valueFormatter: dollars },
+        xAxis: { type: "value", show: false },
+        yAxis: {
+          type: "category", data: rows.map((r) => r[0]),
+          axisLine: { lineStyle: { color: c.rule } }, axisLabel: { color: c.ink }, axisTick: { show: false },
+        },
+        series: [{
+          name: "Claude's dollars", type: "bar", data: rows.map((r) => r[1]), barMaxWidth: 16,
+          itemStyle: { color: c.opus },
+          label: { show: true, position: "right", color: c.ink, formatter: (p) => dollars(p.value) },
+        }],
+      };
+    },
+
+    // The developers' pass rate by week, a gap where there was no attempt: {labels, rate}.
+    "report-pass"(data, c) {
+      return {
+        grid: { left: 40, right: 12, top: 16, bottom: 24 },
+        tooltip: { trigger: "axis", valueFormatter: (v) => v == null ? "no attempts" : v + "%" },
+        xAxis: {
+          type: "category", data: data.labels,
+          axisLine: { lineStyle: { color: c.rule } }, axisLabel: { color: c.ink },
+        },
+        yAxis: {
+          type: "value", min: 0, max: 100, axisLabel: { color: c.muted, formatter: (v) => v + "%" },
+          splitLine: { lineStyle: { color: c.grid } },
+        },
+        series: [{
+          name: "Passed", type: "line", data: data.rate, connectNulls: false, symbolSize: 7,
+          lineStyle: { color: c.qwen, width: 2 }, itemStyle: { color: c.qwen },
+        }],
+      };
+    },
+
+    // Hours worked by week, the free agents' under Claude's: {labels, local, claude}.
+    "report-hours"(data, c) {
+      return {
+        grid: { left: 40, right: 12, top: 16, bottom: 24 },
+        tooltip: { trigger: "axis", valueFormatter: (v) => v + " h" },
+        xAxis: {
+          type: "category", data: data.labels,
+          axisLine: { lineStyle: { color: c.rule } }, axisLabel: { color: c.ink },
+        },
+        yAxis: {
+          type: "value", axisLabel: { color: c.muted, formatter: (v) => v + " h" },
+          splitLine: { lineStyle: { color: c.grid } },
+        },
+        series: [
+          { name: "Local and other free agents", type: "bar", stack: "hours", data: data.local,
+            barMaxWidth: 28, itemStyle: { color: c.qwen } },
+          { name: "Claude", type: "bar", stack: "hours", data: data.claude,
+            barMaxWidth: 28, itemStyle: { color: c.opus } },
+        ],
+      };
+    },
+
+    // Claude's dollars by week, with the milestones done: {labels, dollars, done}.
+    "report-spend"(data, c) {
+      return {
+        grid: { left: 48, right: 36, top: 16, bottom: 24 },
+        tooltip: { trigger: "axis" },
+        xAxis: {
+          type: "category", data: data.labels,
+          axisLine: { lineStyle: { color: c.rule } }, axisLabel: { color: c.ink },
+        },
+        yAxis: [
+          { type: "value", axisLabel: { color: c.muted, formatter: (v) => `$${v}` },
+            splitLine: { lineStyle: { color: c.grid } } },
+          { type: "value", minInterval: 1, axisLabel: { color: c.muted }, splitLine: { show: false } },
+        ],
+        series: [
+          { name: "Claude's dollars", type: "bar", data: data.dollars, barMaxWidth: 28,
+            itemStyle: { color: c.opus }, tooltip: { valueFormatter: dollars } },
+          { name: "Milestones done", type: "line", yAxisIndex: 1, data: data.done, symbolSize: 6,
+            lineStyle: { color: c.ink, width: 2 }, itemStyle: { color: c.ink } },
+        ],
       };
     },
 

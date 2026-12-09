@@ -169,9 +169,9 @@ def test_the_page_shows_waiting_for_you_then_the_three_parts(memory_client):
     # the picker comes back to this page; Memory is lit, last in More
     assert '<form class="filters" method="get" action="/memory">' in html
     panel = _one(r'<div class="more-panel">(.*?)</details>', html)
-    links = re.findall(r'<a data-i="(\d)" href="([^"?]*)[^"]*"([^>]*)><b>([^<]*)</b>', panel)
+    links = re.findall(r'<a data-i="(\d+)" href="([^"?]*)[^"]*"([^>]*)><b>([^<]*)</b>', panel)
     assert links[-1][1:] == ("/memory", ' aria-current="page"', "Memory")
-    assert links[-1][0] == "9"
+    assert links[-1][0] == "10"  # after F59's Reports
 
 
 def test_an_own_file_shows_the_authors_default_until_the_owner_has_one(memory_client, machine):

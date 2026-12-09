@@ -473,6 +473,7 @@ def _get_addresses() -> list[str]:
         "request_id": "1",
         "key": "f1",
         "file": "after-phone-1.png",
+        "monday": "2026-09-28",
     }
     return [
         re.sub(r"\{([^}]+)\}", lambda m: values[m[1]], path)

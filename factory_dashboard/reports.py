@@ -5,15 +5,25 @@ Monday 00:00 to the next Monday 00:00 in the machine's local time; a job counts 
 its ``started`` falls in, a milestone in the week of its ``ended``.
 """
 
+import contextlib
 import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from statistics import median
+from typing import Any
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
+from factory_dashboard.app import Db, Now, Project, pct, render, usd
+
+router = APIRouter()
 
 MERGING_ROLES = ("developer", "last-attempt", "lead-ticket")  # a `passed` one merged a ticket
 
@@ -361,3 +371,321 @@ def weeks(conn: sqlite3.Connection, projects: list[str]) -> list[date]:
 def series(conn: sqlite3.Connection, projects: list[str]) -> list[Week]:
     """``weeks``' weeks with their numbers, oldest first."""
     return [week(conn, projects, monday) for monday in reversed(weeks(conn, projects))]
+
+
+# --- the Reports page (f59-02, F59 D4, D5, D7) -------------------------------------------
+
+
+@dataclass(frozen=True)
+class WhoRow:
+    """Who did what in a week: one agent's jobs of one role."""
+
+    agent: str
+    role: str
+    jobs: int = 0
+    passed: int = 0
+    hours: float = 0.0
+    dollars: float = 0.0
+
+
+def who_did_what(conn: sqlite3.Connection, projects: list[str], monday: date) -> list[WhoRow]:
+    """The week's jobs by agent and role, by agent then role; a running job counts, with no
+    hours yet."""
+    start, end = _midnight(monday), _midnight(monday + timedelta(days=7))
+    rows: dict[tuple[str, str], WhoRow] = {}
+    for job in _jobs(conn, projects):
+        if not start <= queries._time(job["started"]) < end:
+            continue
+        key = (job["agent"], job["role"])
+        row = rows.get(key, WhoRow(*key))
+        hours = 0.0
+        if job["ended"]:
+            took = queries._time(job["ended"]) - queries._time(job["started"])
+            hours = took.total_seconds() / 3600
+        rows[key] = replace(
+            row,
+            jobs=row.jobs + 1,
+            passed=row.passed + int(job["outcome"] == "passed"),
+            hours=row.hours + hours,
+            dollars=row.dollars + queries.dollars(job),
+        )
+    return [rows[key] for key in sorted(rows)]
+
+
+@dataclass(frozen=True)
+class Block:
+    """A piece of the lead's read: ``p`` a paragraph, ``li`` a list item, ``h`` a heading,
+    ``idea`` a quoted line (D7)."""
+
+    kind: str
+    text: str
+
+
+def read_blocks(text: str, heading: str) -> list[Block] | None:
+    """The ``## heading`` section of a written report (D5) in blocks, or None without one.
+    Lines next to each other make one paragraph; ``>`` lines are ideas, one each."""
+    lines = text.splitlines()
+    try:
+        at = next(i for i, line in enumerate(lines) if line.strip() == f"## {heading}")
+    except StopIteration:
+        return None
+    blocks: list[Block] = []
+    paragraph: list[str] = []
+
+    def close() -> None:
+        if paragraph:
+            blocks.append(Block("p", " ".join(paragraph)))
+            paragraph.clear()
+
+    for raw in lines[at + 1 :]:
+        line = raw.strip()
+        if line.startswith("## "):
+            break
+        if line.startswith("#"):
+            close()
+            blocks.append(Block("h", line.lstrip("#").strip()))
+        elif line.startswith(">"):
+            close()
+            blocks.append(Block("idea", line[1:].strip()))
+        elif (bullet := re.match(r"(?:[-*]|\d+\.)\s+(.*)", line)) is not None:
+            close()
+            blocks.append(Block("li", bullet.group(1)))
+        elif line:
+            paragraph.append(line)
+        else:
+            close()
+    close()
+    return blocks
+
+
+REPORTS = Path(".softfield") / "reports"  # the written reports, in the factory's own repo (D5)
+WHOLE_FACTORY = "The whole factory"  # the read's first section, as runner/prompts.py names it
+NO_READ = "No read for this week: numbers only"
+NO_READ_TAG = "numbers only"  # a week in the strip with no written read
+ROLE_NAMES = {
+    "planner": "Planning replies",
+    "lead-ticket": "Lead tickets",
+    "review": "Reviews",
+    "escalation": "Escalations",
+    "checkpoint": "Checkpoints",
+    "direction": "Directions",
+    "developer": "Developer attempts",
+    "last-attempt": "Last attempts",
+    "report": "Weekly reports",
+    "narrative": "Narratives",
+    "setup": "Setups",
+}
+
+
+def factory_repo(conn: sqlite3.Connection) -> Path | None:
+    """The factory's own project's repo (F164 D2): the registered one that holds
+    ``runner/loop.py`` and ``factory_dashboard/app.py``; None without one."""
+    for row in conn.execute("SELECT repo FROM projects WHERE repo IS NOT NULL").fetchall():
+        with contextlib.suppress(OSError, ValueError):
+            repo = Path(row["repo"])
+            if (repo / "runner" / "loop.py").is_file() and (
+                repo / "factory_dashboard" / "app.py"
+            ).is_file():
+                return repo
+    return None
+
+
+@dataclass(frozen=True)
+class Tile:
+    """One of The week in numbers: its number and what it was the week before."""
+
+    key: str
+    label: str
+    value: str
+    before: str
+
+
+def _day(day: date) -> str:
+    """``19 Oct``."""
+    return f"{day.day} {day:%b}"
+
+
+def _days(monday: date) -> str:
+    """``19 to 25 Oct``, ``28 Sep to 4 Oct``."""
+    sunday = monday + timedelta(days=6)
+    first = str(monday.day) if monday.month == sunday.month else _day(monday)
+    return f"{first} to {_day(sunday)}"
+
+
+def _rate(numbers: Week) -> str:
+    return "no attempts" if numbers.rate is None else pct(numbers.rate * 100)
+
+
+def tiles(shown: Week) -> list[Tile]:
+    """The week in numbers, each with the week before's; a rate with no attempts says so."""
+    before = shown.previous or Week(shown.monday - timedelta(days=7))
+
+    def counted(label: str, key: str, now: float | str, then: float | str) -> Tile:
+        return Tile(key, label, str(now), f"{then} the week before")
+
+    attempts = sum(shown.attempts.values())
+    rate_before = f"{_rate(before)} the week before"
+    passed = (
+        f"{sum(shown.passed.values())} of {attempts} attempts · {rate_before}"
+        if attempts
+        else rate_before
+    )
+    return [
+        counted("Milestones done", "milestones", shown.milestones_done, before.milestones_done),
+        counted(
+            "Tickets merged", "merged", sum(shown.merged.values()), sum(before.merged.values())
+        ),
+        counted(
+            "Claude's dollars",
+            "dollars",
+            usd(sum(shown.dollars.values())),
+            usd(sum(before.dollars.values())),
+        ),
+        Tile("passed", "Developer attempts passed", _rate(shown), passed),
+        counted("Timeouts", "timeouts", shown.timeouts, before.timeouts),
+        counted("Escalations", "escalations", shown.escalations, before.escalations),
+        counted("Saved by delegating", "savings", usd(shown.savings), usd(before.savings)),
+    ]
+
+
+def _role_rows(numbers: Week) -> list[tuple[str, float]]:
+    """Claude's dollars by kind of job, most first."""
+    rows = [(ROLE_NAMES.get(r, r), round(d, 2)) for r, d in numbers.dollars.items() if d >= 0.005]
+    return sorted(rows, key=lambda row: (-row[1], row[0]))
+
+
+def charts(numbers: list[Week], shown: Week) -> dict[str, dict[str, Any]]:
+    """The four graphs' data over every week of ``numbers`` (``series``), for charts.js."""
+    labels = [_day(w.monday) for w in numbers]
+
+    def hours(w: Week, claude: bool) -> float:
+        return round(sum(h for a, h in w.hours.items() if queries.is_claude(a) == claude), 1)
+
+    return {
+        "report-roles": {
+            "labels": labels,
+            "weeks": [_role_rows(w) for w in numbers],
+            "rows": _role_rows(shown),
+        },
+        "report-pass": {
+            "labels": labels,
+            "rate": [None if w.rate is None else round(w.rate * 100) for w in numbers],
+        },
+        "report-hours": {
+            "labels": labels,
+            "local": [hours(w, False) for w in numbers],
+            "claude": [hours(w, True) for w in numbers],
+        },
+        "report-spend": {
+            "labels": labels,
+            "dollars": [round(sum(w.dollars.values()), 2) for w in numbers],
+            "done": [w.milestones_done for w in numbers],
+        },
+    }
+
+
+def _grouped(blocks: list[Block]) -> list[tuple[str, Any]]:
+    """The read's blocks with list items gathered into one ``ul`` of their texts."""
+    grouped: list[tuple[str, Any]] = []
+    for block in blocks:
+        if block.kind == "li" and grouped and grouped[-1][0] == "ul":
+            grouped[-1][1].append(block.text)
+        elif block.kind == "li":
+            grouped.append(("ul", [block.text]))
+        else:
+            grouped.append((block.kind, block.text))
+    return grouped
+
+
+def _page(
+    request: Request,
+    conn: sqlite3.Connection,
+    project: str,
+    now: datetime,
+    day: date | None,
+    scope: str | None,
+) -> HTMLResponse:
+    from factory_dashboard import overview  # it imports the runner's modules, which import this
+
+    every = overview.every_project(conn, project)
+    name = scope if scope in every else None
+    projects = [name] if name else every
+    mondays = weeks(conn, every) or [_monday_of(now)]
+    if day is None:
+        day = mondays[1] if len(mondays) > 1 else mondays[0]
+    elif day not in mondays:
+        raise HTTPException(status_code=404, detail="No such week")
+    numbers = series(conn, projects)
+    shown = next((w for w in numbers if w.monday == day), None) or week(conn, projects, day)
+
+    def href(monday: date, scoped: str | None) -> str:
+        query = {"project": project, **({"scope": scoped} if scoped else {})}
+        return f"/reports/{monday.isoformat()}?{urlencode(query)}"
+
+    repo = factory_repo(conn)
+    written = {m for m in mondays if repo and (repo / REPORTS / f"{m.isoformat()}.md").is_file()}
+    strip = [
+        {
+            "label": "This week" if i == 0 else _day(m),
+            "words": f"from {_day(m)}"
+            if i == 0
+            else "read written"
+            if m in written
+            else NO_READ_TAG,
+            "href": href(m, name),
+            "on": m == day,
+            "live": i == 0,
+        }
+        for i, m in enumerate(mondays)
+    ]
+    scopes = [("Whole factory", href(day, None), name is None)] + [
+        (p, href(day, p), p == name) for p in every
+    ]
+    read, missing = None, NO_READ
+    if repo and day in written:
+        text = (repo / REPORTS / f"{day.isoformat()}.md").read_text()
+        blocks = read_blocks(text, name or WHOLE_FACTORY)
+        if blocks is None:
+            missing = f"No read for {name or 'the whole factory'} this week: numbers only"
+        else:
+            read = _grouped(blocks)
+    return render(
+        request,
+        conn,
+        project,
+        "reports.html",
+        {
+            "active": "/reports",
+            "title": f"Week of {_day(day)}",
+            "days": _days(day),
+            "scope_name": name or "Whole factory",
+            "scopes": scopes,
+            "strip": strip,
+            "tiles": tiles(shown),
+            "read": read,
+            "missing": missing,
+            "charts": charts(numbers, shown),
+            "who": who_did_what(conn, projects, day),
+        },
+        is_factory_wide=True,
+    )
+
+
+@router.get("/reports", response_class=HTMLResponse)
+def reports_page(
+    request: Request, conn: Db, project: Project, now: Now, scope: str | None = None
+) -> HTMLResponse:
+    """The newest finished week (F59 D4)."""
+    return _page(request, conn, project, now, None, scope)
+
+
+@router.get("/reports/{monday}", response_class=HTMLResponse)
+def report_page(
+    request: Request, conn: Db, project: Project, now: Now, monday: str, scope: str | None = None
+) -> HTMLResponse:
+    """The week of ``monday`` (``2026-10-19``); any other date, or none, is not found."""
+    try:
+        day = date.fromisoformat(monday)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="No such week") from None
+    return _page(request, conn, project, now, day, scope)

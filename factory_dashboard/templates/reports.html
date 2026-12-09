@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Reports · {{ title }}{% endblock %}
+{% block content %}
+{# F59 D4: the week strip, The week in numbers, The lead's read, the four graphs, Who did what #}
+<div class="page report">
+
+<section class="panel report-head">
+  <div class="report-title">
+    <h1>{{ title }}</h1>
+    <nav class="report-scope" aria-label="Whose numbers">
+      {%- for label, href, on in scopes %}<a href="{{ href }}"{% if on %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor -%}
+    </nav>
+  </div>
+  <nav class="report-strip" aria-label="Weeks">
+    {% for w in strip %}<a class="week{% if w.live %} live{% endif %}{% if w.on %} on{% endif %}" href="{{ w.href }}"{% if w.on %} aria-current="page"{% endif %}><b>{{ w.label }}</b> <span>{{ w.words }}</span></a>{% endfor %}
+  </nav>
+</section>
+
+<section class="panel report-numbers">
+  <h2>The week in numbers <span class="src">{{ scope_name }} · {{ days }}</span></h2>
+  <div class="report-tiles">
+    {% for t in tiles %}
+    <div class="report-tile" data-tile="{{ t.key }}"><span class="k">{{ t.label }}</span>
+      <b class="v">{{ t.value }}</b>
+      <span class="d">{{ t.before }}</span></div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel report-read">
+  <h2>The lead's read <span class="src">{{ scope_name }}</span></h2>
+  {% if read %}
+  {% for kind, text in read %}
+  {% if kind == "h" %}<h3>{{ text | md }}</h3>
+  {% elif kind == "idea" %}<blockquote class="idea"><q>{{ text | md }}</q></blockquote>
+  {% elif kind == "ul" %}<ul>{% for item in text %}<li>{{ item | md }}</li>{% endfor %}</ul>
+  {% else %}<p>{{ text | md }}</p>
+  {% endif %}
+  {% endfor %}
+  {% else %}
+  <p class="report-none">{{ missing }}</p>
+  {% endif %}
+</section>
+
+<div class="report-graphs">
+  <section class="panel">
+    <h2>Where Claude's dollars went <span class="src">this week, by kind of job</span></h2>
+    <div class="chart" data-chart="report-roles"></div>
+    <script type="application/json">{{ charts["report-roles"] | tojson }}</script>
+    <div class="key"><span><i class="swatch opus"></i>Claude's dollars (API-equivalent)</span></div>
+  </section>
+  <section class="panel">
+    <h2>How helpful the local developer is <span class="src">attempts that passed, by week</span></h2>
+    <div class="chart" data-chart="report-pass"></div>
+    <script type="application/json">{{ charts["report-pass"] | tojson }}</script>
+    <div class="key"><span><i class="swatch qwen"></i>Developer attempts that passed</span></div>
+  </section>
+  <section class="panel">
+    <h2>Hours worked <span class="src">by week</span></h2>
+    <div class="chart" data-chart="report-hours"></div>
+    <script type="application/json">{{ charts["report-hours"] | tojson }}</script>
+    <div class="key"><span><i class="swatch qwen"></i>Local and other free agents</span><span><i class="swatch opus"></i>Claude</span></div>
+  </section>
+  <section class="panel">
+    <h2>Claude's dollars and milestones done <span class="src">by week</span></h2>
+    <div class="chart" data-chart="report-spend"></div>
+    <script type="application/json">{{ charts["report-spend"] | tojson }}</script>
+    <div class="key"><span><i class="swatch opus"></i>Claude's dollars (API-equivalent)</span><span><i class="swatch ink"></i>Milestones done</span></div>
+  </section>
+</div>
+
+<section class="panel report-who">
+  <h2>Who did what <span class="src">{{ scope_name }} · {{ days }}</span></h2>
+  {% if who %}
+  <div class="scroll"><table>
+    <thead><tr><th>Agent</th><th>Job</th><th class="num">Jobs</th><th class="num">Passed</th><th class="num">Hours</th><th class="num">Dollars</th></tr></thead>
+    <tbody>
+    {% for r in who %}<tr><td class="mono">{{ r.agent }}</td><td>{{ r.role | replace("-", " ") }}</td><td class="num">{{ r.jobs }}</td><td class="num">{{ r.passed }}</td><td class="num">{{ "%.1f" | format(r.hours) }}</td><td class="num">{{ r.dollars | usd }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p>No job this week.</p>
+  {% endif %}
+</section>
+
+</div>
+{% endblock %}

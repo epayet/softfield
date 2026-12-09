@@ -1,12 +1,31 @@
-"""Tests for ``factory_dashboard.reports`` (f59-01): a week's numbers, by local Monday."""
+"""Tests for ``factory_dashboard.reports``: a week's numbers, by local Monday (f59-01), and the
+Reports page (f59-02)."""
 
+import json
+import re
 from datetime import date, datetime, timedelta
+from html import unescape
+from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from factory_dashboard import queries
-from factory_dashboard.reports import PLANTING, STEERING, CardTime, owner_time, series, week, weeks
+from factory_dashboard.reports import (
+    PLANTING,
+    STEERING,
+    CardTime,
+    WhoRow,
+    owner_time,
+    read_blocks,
+    series,
+    week,
+    weeks,
+    who_did_what,
+)
 from runner import metrics
+from tests.factory_dashboard.conftest import open_page
+from tests.layout import PHONE, layout_problems
 
 FACTORY = "softfield"
 TRAVEL = "travel-companion"
@@ -421,3 +440,307 @@ def test_series_has_the_owners_hours_from_the_first_recorded_week(db, tmp_path):
         pytest.approx(5 / 60),
     ]
     assert all(w.owner is not None and w.owner.hours == 0 for w in found[4:])
+
+
+# --- who did what (f59-02) -----------------------------------------------------------------
+
+
+def _who(rows: list[WhoRow]) -> list[tuple[str, str, int, int, float, float]]:
+    return [
+        (r.agent, r.role, r.jobs, r.passed, round(r.hours, 3), round(r.dollars, 3)) for r in rows
+    ]
+
+
+def test_who_did_what_is_by_agent_and_role(db):
+    assert _who(who_did_what(db, BOTH, date(2026, 10, 19))) == [
+        (OPUS, "escalation", 1, 1, 0.5, 2.0),
+        (OPUS, "lead-ticket", 1, 1, 0.5, 1.0),
+        # f1-07 still runs: a job, not passed, no hours yet
+        (QWEN, "developer", 3, 2, round(70 / 60, 3), 0.0),
+    ]
+    assert _who(who_did_what(db, [TRAVEL], date(2026, 10, 19))) == [
+        (OPUS, "lead-ticket", 1, 1, 0.5, 1.0),
+        (QWEN, "developer", 1, 1, 1.0, 0.0),
+    ]
+    assert who_did_what(db, BOTH, date(2026, 10, 5)) == []
+
+
+# --- the lead's read (f59-02, F59 D5, D7) -------------------------------------------------
+
+READ = """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week: 3 tickets merged.
+Timeouts fell to none.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+
+## softfield
+
+Softfield merged one ticket.
+
+## travel-companion
+
+Travel companion's first **milestone**.
+
+- one point
+
+### Ideas for travel-companion
+> Keep travel's tickets to one file.
+> Try a second <b>idea</b>.
+"""
+
+
+def test_the_read_is_the_scopes_section_in_paragraphs_headings_and_quoted_ideas():
+    assert [(b.kind, b.text) for b in read_blocks(READ, "The whole factory") or []] == [
+        ("p", "A quiet week: 3 tickets merged. Timeouts fell to none."),
+        ("h", "Ideas for the factory"),
+        ("idea", "Write Softfield's tickets smaller."),
+    ]
+    assert [(b.kind, b.text) for b in read_blocks(READ, TRAVEL) or []] == [
+        ("p", "Travel companion's first **milestone**."),
+        ("li", "one point"),
+        ("h", "Ideas for travel-companion"),
+        ("idea", "Keep travel's tickets to one file."),
+        ("idea", "Try a second <b>idea</b>."),
+    ]
+    assert read_blocks(READ, "nobody") is None
+
+
+# --- the page (f59-02, F59 D4) ------------------------------------------------------------
+
+
+def _factory_repo(tmp_path, reads=None):
+    """The factory's own repo (it holds runner/loop.py and factory_dashboard/app.py, F164 D2)
+    with ``reads`` (Monday's date → text) as its written reports, registered as softfield's."""
+    repo = tmp_path / "softfield-repo"
+    for part in ("runner/loop.py", "factory_dashboard/app.py"):
+        (repo / part).parent.mkdir(parents=True, exist_ok=True)
+        (repo / part).write_text("")
+    folder = repo / ".softfield" / "reports"
+    folder.mkdir(parents=True)
+    for monday, text in (reads or {}).items():
+        (folder / f"{monday}.md").write_text(text)
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        metrics.upsert_project(conn, FACTORY, repo=str(repo))
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def client(db, tmp_path):
+    """The dashboard over ``db``'s weeks, with a written read for the week of 19 Oct."""
+    from factory_dashboard.app import create_app
+
+    _factory_repo(tmp_path, {"2026-10-19": READ})
+    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def _strip(html: str) -> list[tuple[str, str, str]]:
+    """The week strip's plates: (label, words, classes)."""
+    found = re.findall(
+        r'<a class="(week[^"]*)" href="[^"]*"[^>]*><b>([^<]*)</b>\s*<span>([^<]*)</span></a>', html
+    )
+    return [(label, words, classes) for classes, label, words in found]
+
+
+def _tiles(html: str) -> dict[str, tuple[str, str]]:
+    """The week in numbers: each tile's (number, the week before)."""
+    found = re.findall(
+        r'<div class="report-tile" data-tile="([^"]+)">.*?<b class="v">([^<]*)</b>'
+        r'\s*<span class="d">([^<]*)</span>',
+        html,
+        re.S,
+    )
+    return {key: (unescape(value), unescape(before)) for key, value, before in found}
+
+
+def _charts(html: str) -> dict[str, dict[str, Any]]:
+    found = re.findall(
+        r'data-chart="(report-[a-z]+)"></div>\s*<script type="application/json">(.*?)</script>',
+        html,
+        re.S,
+    )
+    return {kind: json.loads(data) for kind, data in found}
+
+
+def _label(day: date) -> str:
+    return f"{day.day} {day:%b}"
+
+
+def test_reports_opens_the_newest_finished_week(client):
+    html = client.get("/reports").text
+    finished = _mondays_since(date(2026, 9, 28))[1]
+    assert f"<h1>Week of {_label(finished)}</h1>" in html
+    on = [label for label, _, classes in _strip(html) if " on" in classes]
+    assert on == [_label(finished)]
+
+
+def test_a_mondays_date_opens_that_week_and_anything_else_is_not_found(client):
+    html = client.get("/reports/2026-10-19").text
+    assert "<h1>Week of 19 Oct</h1>" in html
+    assert "19 to 25 Oct" in html
+    assert client.get("/reports/2026-10-20").status_code == 404  # a Tuesday
+    assert client.get("/reports/2026-09-21").status_code == 404  # before the first job's week
+    assert client.get("/reports/not-a-date").status_code == 404
+
+
+def test_the_strip_has_this_week_dashed_then_every_past_week_newest_first(client):
+    strip = _strip(client.get("/reports/2026-10-19").text)
+    mondays = _mondays_since(date(2026, 9, 28))
+    assert [label for label, _, _ in strip] == ["This week", *[_label(m) for m in mondays[1:]]]
+    assert "live" in strip[0][2]
+    assert strip[0][1] == f"from {_label(mondays[0])}"
+    words = {label: said for label, said, _ in strip[1:]}
+    assert words["19 Oct"] == "read written"
+    assert words["12 Oct"] == "numbers only"
+    assert words["28 Sep"] == "numbers only"
+    assert [label for label, _, classes in strip if " on" in classes] == ["19 Oct"]
+
+
+def test_each_tile_shows_its_number_and_the_week_befores(client):
+    tiles = _tiles(client.get("/reports/2026-10-19").text)
+    assert tiles["milestones"] == ("1", "1 the week before")
+    assert tiles["merged"] == ("3", "3 the week before")
+    assert tiles["dollars"] == ("$3.00", "$3.00 the week before")
+    assert tiles["passed"] == ("67%", "2 of 3 attempts · 67% the week before")
+    assert tiles["timeouts"] == ("0", "1 the week before")
+    assert tiles["escalations"] == ("1", "0 the week before")
+    assert tiles["savings"][1] == f"${100 * SEED:,.2f} the week before"
+
+
+def test_a_rate_with_no_attempts_says_so_not_zero(client):
+    tiles = _tiles(client.get("/reports/2026-10-05").text)
+    assert tiles["passed"] == ("no attempts", "0% the week before")  # t-00 failed, 28 Sep
+    assert _tiles(client.get("/reports/2026-10-12").text)["passed"][1] == (
+        "2 of 3 attempts · no attempts the week before"
+    )
+
+
+def test_a_scope_shows_only_its_project_and_an_unknown_one_the_whole_factory(client):
+    html = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
+    tiles = _tiles(html)
+    assert tiles["merged"] == ("2", "0 the week before")
+    assert tiles["dollars"][0] == "$1.00"
+    assert "Travel companion's first <strong>milestone</strong>." in html
+    assert "A quiet week" not in html
+    scope = re.search(r'<nav class="report-scope"[^>]*>(.*?)</nav>', html, re.S)
+    assert scope
+    links = re.findall(r'<a href="([^"]*)"( aria-current="page")?>([^<]*)</a>', scope[1])
+    assert [(unescape(href), name, bool(on)) for href, on, name in links] == [
+        ("/reports/2026-10-19?project=softfield", "Whole factory", False),
+        ("/reports/2026-10-19?project=softfield&scope=softfield", FACTORY, False),
+        ("/reports/2026-10-19?project=softfield&scope=travel-companion", TRAVEL, True),
+    ]
+    unknown = client.get("/reports/2026-10-19?scope=nobody").text
+    assert _tiles(unknown)["merged"][0] == "3"
+    assert "A quiet week" in unknown
+
+
+def test_the_strip_and_the_scope_keep_each_other(client):
+    html = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
+    assert 'href="/reports/2026-10-12?project=softfield&amp;scope=travel-companion"' in html
+
+
+def test_a_week_with_a_read_shows_it_with_its_ideas_as_plates(client):
+    html = client.get("/reports/2026-10-19").text
+    read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
+    assert read
+    assert "<p>A quiet week: 3 tickets merged. Timeouts fell to none.</p>" in read[0]
+    assert "<h3>Ideas for the factory</h3>" in read[0]
+    ideas = re.findall(r'<blockquote class="idea">\s*<q>(.*?)</q>\s*</blockquote>', read[0])
+    assert ideas == ["Write Softfield's tickets smaller."]
+    assert "<button" not in read[0]  # no buttons yet (F164's plates come later)
+    travel = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
+    assert "Try a second &lt;b&gt;idea&lt;/b&gt;." in travel  # the file's words, escaped
+
+
+def test_a_week_without_a_read_says_numbers_only(client):
+    html = client.get("/reports/2026-10-12").text
+    assert "No read for this week: numbers only" in html
+    assert '<blockquote class="idea">' not in html
+
+
+def test_a_scope_with_no_section_in_the_read_says_so(client, db, tmp_path):
+    path = tmp_path / "softfield-repo" / ".softfield" / "reports" / "2026-10-19.md"
+    path.write_text("## The whole factory\n\nOnly the factory.\n")
+    html = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
+    assert f"No read for {TRAVEL} this week: numbers only" in html
+
+
+def test_the_four_graphs_carry_every_week_and_name_their_colours(client):
+    html = client.get("/reports/2026-10-19").text
+    charts = _charts(html)
+    assert sorted(charts) == ["report-hours", "report-pass", "report-roles", "report-spend"]
+    labels = [_label(m) for m in _mondays_since(date(2026, 9, 28))[::-1]]
+    assert all(c["labels"] == labels for c in charts.values())
+    at = labels.index("19 Oct")
+    roles = charts["report-roles"]
+    assert len(roles["weeks"]) == len(labels)
+    assert roles["rows"] == roles["weeks"][at] == [["Escalations", 2.0], ["Lead tickets", 1.0]]
+    assert charts["report-pass"]["rate"][:4] == [0, None, 67, 67]
+    assert charts["report-hours"]["local"][at] == pytest.approx(round(70 / 60, 1))
+    assert charts["report-hours"]["claude"][at] == pytest.approx(1.0)
+    assert charts["report-spend"]["dollars"][at] == pytest.approx(3.0)
+    assert charts["report-spend"]["done"][:4] == [0, 0, 1, 1]
+    # each graph's colours are named beside it, from the existing tokens only
+    keys = re.findall(r'data-chart="(report-[a-z]+)".*?<div class="key">(.*?)</div>', html, re.S)
+    named = {
+        kind: re.findall(r'<i class="swatch ([a-z0-9-]+)"></i>([^<]+)</span>', key)
+        for kind, key in keys
+    }
+    assert named == {
+        "report-roles": [("opus", "Claude's dollars (API-equivalent)")],
+        "report-pass": [("qwen", "Developer attempts that passed")],
+        "report-hours": [("qwen", "Local and other free agents"), ("opus", "Claude")],
+        "report-spend": [("opus", "Claude's dollars (API-equivalent)"), ("ink", "Milestones done")],
+    }
+
+
+def test_a_scope_s_graphs_carry_its_own_weeks(client):
+    charts = _charts(client.get(f"/reports/2026-10-19?scope={FACTORY}").text)
+    labels = [_label(m) for m in _mondays_since(date(2026, 10, 12))[::-1]]
+    assert charts["report-spend"]["labels"] == labels
+
+
+def test_who_did_what_is_a_table_of_the_week(client):
+    html = client.get("/reports/2026-10-19").text
+    table = re.search(r'<section class="panel report-who".*?</section>', html, re.S)
+    assert table
+    rows = re.findall(r"<tr><td class=\"mono\">([^<]*)</td><td>([^<]*)</td>", table[0])
+    assert rows == [(OPUS, "escalation"), (OPUS, "lead ticket"), (QWEN, "developer")]
+    assert 'class="scroll"' in table[0]
+
+
+def test_the_reports_tab_comes_after_timeline(client):
+    html = client.get("/reports").text
+    tabs = re.search(r'<div class="more-panel">(.*?)</details>', html, re.S)
+    assert tabs
+    names = re.findall(r"<b>([^<]*)</b>", tabs[1])
+    assert names[names.index("Timeline") + 1] == "Reports"
+    assert re.search(r'<a data-i="\d+" href="/reports\?[^"]*" aria-current="page">', tabs[1])
+    crumbs = re.search(r'<nav class="crumbs"[^>]*>(.*?)</nav>', html, re.S)
+    assert crumbs
+    assert "The whole factory" in crumbs[1]
+
+
+def test_on_a_phone_only_the_strip_and_the_table_scroll_sideways(page, client):
+    page.set_viewport_size(PHONE)
+    open_page(page, client, f"/reports/2026-10-19?scope={TRAVEL}")
+    page.wait_for_selector(".report-strip", state="visible")
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 4"
+    )
+    page.evaluate("() => document.fonts.ready")
+    assert layout_problems(page) == []
+    scrollers = page.evaluate(
+        """() => [...document.querySelectorAll('main *')]
+          .filter((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)
+            && el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.className)"""
+    )
+    assert set(scrollers) <= {"report-strip", "scroll"}
