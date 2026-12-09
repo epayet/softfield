@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from runner import look, prompts
+from runner import look, memory, prompts
 from runner.tasks import (
     AREAS,
     BUGS,
@@ -53,7 +53,7 @@ APPLIED = "applied"  # a merge the runner applied after the job: no button (F49 
 REPLAN = "replan"  # a running milestone redirected: it may change its ready tickets (f6-13)
 PROPOSAL_KINDS = ("adr", "mockup", "plan", "seed", REPLAN, MERGE)
 # What a point leads to (F31 D4): `info` asks nothing of the owner, `question` wants their answer
-OUTCOMES = ("info", "ticket", "adr", "mockup", "roadmap", MERGE, "question")
+OUTCOMES = ("info", "ticket", "adr", "mockup", "roadmap", MERGE, "question", "remember")
 _MAX_CARD_TITLE = 80  # the title the lead gives a card still an idea (F31 D7)
 _MAX_KEY = 64
 _BLOCK_RE = re.compile(r"```json[ \t]*\n(.*?)\n?```", re.DOTALL)
@@ -860,7 +860,28 @@ def parse_reply(text: str, known: Collection[str] = ()) -> Reply:
     around = [whole[: block.start()].strip(), whole[block.end() :].strip()]
     title, ignored = _title(given)
     said = "\n\n".join(part for part in around if part)
-    return Reply(said, points, proposals, title=title, ignored=ignored)
+    points, note = _remembered(points)
+    return Reply(said, points, proposals, title=title, ignored=ignored, note=note)
+
+
+def _remembered(
+    points: tuple[dict[str, Any], ...],
+) -> tuple[tuple[dict[str, Any], ...], str | None]:
+    """F180 D5: a ``remember`` point carries one suggestion line in its ``action``. One whose
+    action isn't a line stays as an ``info`` point, and the note says which."""
+    read, bad = [], []
+    for point in points:
+        if point.get("outcome") == "remember":
+            line = point["action"].strip()
+            line = line if line.startswith(">") else f"> {line}"
+            if len(memory.suggestions(line, "reply")) != 1:
+                point = {**point, "outcome": "info"}
+                bad.append(point["n"])
+        read.append(point)
+    if not bad:
+        return tuple(read), None
+    which = ", ".join(f"point {n}" for n in bad)
+    return tuple(read), f"{which} had outcome remember without a suggestion line, so it is info"
 
 
 _MOCKUP_FILE_RE = re.compile(r"\.softfield/cards/[^/]+-mockup/[^/]+\.html")

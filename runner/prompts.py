@@ -467,7 +467,13 @@ already did itself is not quoted. Also at most two quoted feature ideas that fol
 milestone's work, in the owner's voice, each building on what it built (not a fix); none when
 nothing follows naturally.
 ### 7. Left for later
-### 8. How the work went: at most 3 lessons, one or two lines each, no line per session
+### 8. How the work went: at most 3 lessons, one or two lines each, no line per session. A
+lesson may end with a quoted memory line, and at most two memory suggestions in the whole
+review: `> Remember (everywhere): <the rule, in the owner's voice>`, `> Forget (everywhere):
+<the start of the line to drop>` or `> Change (everywhere): <the start of the old line> →
+<the new line>`, the scope being `everywhere` or this project's name. A lesson that can be a
+check is a quoted plant for that check instead; craft that any owner would want the same way
+is a quoted plant for a Softfield card, never a Remember (ADR 59 item 8).
 ### 9. What clogged the factory line: only hours with a fix, at most 3 lines
 A section with nothing to say is left out, heading and all, except 1 and 2. The numbers come
 from `softfield report {milestone}`, between the `<!-- runner report -->` markers: leave that
@@ -551,12 +557,16 @@ unchanged; and when they sent one back and you keep it as it is, list it again, 
 can't approve it. With nothing drafted or changed and nothing sent back, list none: the \
 last list stands. Give each point its \
 `outcome`, what it leads to: `info` (nothing for them to do), `ticket`, `adr`, `mockup`, \
-`roadmap`, `merge` or `question` (you need their answer); and, when it leads to a proposal \
+`roadmap`, `merge`, `question` (you need their answer) or `remember` (a point with that outcome \
+carries one suggestion line in its `action`, as `> Remember (everywhere): <rule in their voice>`, \
+or Forget or Change as in the review's brief, the scope being `everywhere`, `you`, \
+`engineering` or the project's name; use it when they say "always", "never" or "from now on", \
+or correct the lead the same way twice); and, when it leads to a proposal \
 in this block, that proposal's id as `proposal`:
 
 ```json
 {{"points": [{{"n": 1, "title": "…", "answer": "…", "action": "…",
-    "outcome": "info" | "ticket" | "adr" | "mockup" | "roadmap" | "merge" | "question",
+    "outcome": "info" | "ticket" | "adr" | "mockup" | "roadmap" | "merge" | "question" | "remember",
     "proposal": "…" (an id below, when it leads to one)}}],
   "proposals": [{{"id": "…", "kind": "adr" | "mockup" | "plan" | "seed" | "replan" | "merge",
     "title": "…", "path": "docs/…" | null, "into": "f10", "summary": "…" (a merge only),

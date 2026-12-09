@@ -678,6 +678,26 @@ def test_the_factorys_review_has_no_product_bullet_and_another_projects_keeps_it
     assert "under Product" not in own and "under Factory (Softfield is the product)." in own
 
 
+def test_the_review_and_planner_describe_the_memory_suggestion_and_its_limits():
+    """F180 D1 and D5, ADR 59 items 2 and 8."""
+    for review in (prompts.REVIEW, prompts.REVIEW_FACTORY):
+        text = " ".join(review.format(**_REVIEW_FIELDS).split())
+        assert "at most two memory suggestions" in text
+        assert "> Remember (" in text and "> Forget (" in text and "> Change (" in text
+        assert "everywhere" in text and "quoted plant" in text
+        assert "never a Remember" in text
+    for planner_prompt in (prompts.PLANNER, prompts.PLANNER_GENERAL):
+        flat = " ".join(planner_prompt.split())
+        assert '"remember"' in flat and "one suggestion line in its `action`" in flat
+        assert "from now on" in flat
+
+
+def test_lead_md_sign_off_item_8_carries_the_suggestion_rule():
+    lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
+    item = lead[lead.index("8. **How the work went:**") :].split("\n", 1)[0]
+    assert "Remember" in item and "Forget" in item and "ADR 59" in item
+
+
 def test_the_review_says_in_words_when_the_code_shrank():
     """ADR 52 item 4: a negative net is said in "What changed"."""
     for text in (prompts.REVIEW, prompts.REVIEW_FACTORY):

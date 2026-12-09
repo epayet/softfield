@@ -164,11 +164,14 @@ def _point(n: int, **more: object) -> dict[str, Any]:
 
 def test_a_block_whose_points_carry_each_outcome_is_read():
     """D4: every outcome, and a point that leads to a proposal names it by its id."""
-    points = [_point(n, outcome=outcome) for n, outcome in enumerate(planner.OUTCOMES, 1)]
-    points.append(_point(8, outcome="adr", proposal="adr-23"))
+    points = [
+        _point(n, outcome=outcome, **({"action": REMEMBER_LINE} if outcome == "remember" else {}))
+        for n, outcome in enumerate(planner.OUTCOMES, 1)
+    ]
+    points.append(_point(9, outcome="adr", proposal="adr-23"))
     reply = planner.parse_reply(_reply({"points": points, "proposals": [PROPOSAL]}))
     assert reply.note is None and reply.points == tuple(points)
-    assert [p["outcome"] for p in reply.points[:7]] == [
+    assert [p["outcome"] for p in reply.points[:8]] == [
         "info",
         "ticket",
         "adr",
@@ -176,8 +179,27 @@ def test_a_block_whose_points_carry_each_outcome_is_read():
         "roadmap",
         "merge",
         "question",
+        "remember",
     ]
-    assert reply.points[7]["proposal"] == "adr-23"
+    assert reply.points[8]["proposal"] == "adr-23"
+
+
+REMEMBER_LINE = "> Remember (everywhere): Never pipe a check through tail."
+
+
+def test_a_remember_point_with_a_valid_line_is_kept_as_it_is():
+    point = _point(1, outcome="remember", action=REMEMBER_LINE)
+    reply = planner.parse_reply(_reply({"points": [point]}))
+    assert reply.note is None and reply.points == (point,)
+
+
+@pytest.mark.parametrize("action", ["Nothing", "> Remember: no scope", "> Forget (you):", ""])
+def test_a_remember_point_without_a_valid_line_becomes_info_with_a_note(action):
+    point = _point(1, outcome="remember", action=action)
+    other = _point(2, outcome="ticket")
+    reply = planner.parse_reply(_reply({"points": [point, other]}))
+    assert reply.points == (_point(1, outcome="info", action=action), other)
+    assert reply.note is not None and "point 1" in reply.note and "remember" in reply.note
 
 
 @pytest.mark.parametrize(
