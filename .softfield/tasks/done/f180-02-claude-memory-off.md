@@ -28,3 +28,10 @@ Read `.softfield/cards/f180-how-does-one-mould-their-taste.md` D9 and `.softfiel
 - `lead.md`'s "Planning room" has the lesson, and `tests/runner/test_prompts.py` still passes
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
