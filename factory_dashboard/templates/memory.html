@@ -21,7 +21,7 @@
       <div class="name">{{ f.name }}</div>
       <div class="what">{{ f.what }}</div>
       <div class="facts"><span class="who">read by {{ f.who }}</span><span class="changed">{{ changed_words(f) }}</span><span class="words{% if f.over %} over{% endif %}">{{ words(f) }}</span>{% if whose(f) %}<span class="whose">{{ whose(f) }}</span>{% endif %}</div>
-      <details{% if loop.first %} open{% endif %}><summary>Read it</summary><div class="text">{{ f.text }}</div></details>
+      <details{% if loop.first %} open{% endif %}><summary>Read it</summary><div class="text">{{ text_html(f) }}</div></details>
     </div>
     {% else %}
     <p class="sub">No file here: {{ part.scope }} has no folder this machine can read.</p>

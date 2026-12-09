@@ -1991,6 +1991,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .mem-file .words.over { color: var(--warn-ink); font-weight: 600; }
 .mem-file details summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--sonnet); min-height: 44px; display: flex; align-items: center; }
 .mem-file .text { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--mono); color: var(--ink-2); background: var(--floor); border: 1px solid var(--grid); padding: 8px 10px; max-height: 320px; overflow: auto; }
+.mem-file .text .rem { color: var(--memory); }
 
 /* The queue (F279 D6): the whole factory's line, from the runner's stored plan */
 .queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }

@@ -271,6 +271,55 @@ def test_the_page_it_replaces_is_gone():
     assert not (ROOT / ".softfield/tasks/later/f127-02-who-reads-what.md").exists()
 
 
+def test_remembered_lines_are_drawn_in_the_memory_colour_and_link_their_review(
+    memory_client, repos, db_path
+):
+    """D7: each line under ``## Remembered`` sits in the ``rem`` span; "from F290's review" links
+    to that card's page, and a line from the backfill has no link."""
+    conn = metrics.open_db(db_path)
+    try:
+        # the card's full key, as a real review's milestone has it
+        conn.execute(
+            "UPDATE milestones SET key = 'f290-runner-loop-py-is-6-500'"
+            " WHERE key = 'f290-runner-loop'"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _write(
+        repos["softfield"] / ".softfield/project.md",
+        "# Rules <here>\n- Answer from the code (owner, 2026-10-06, from F290's review)\n\n"
+        "## Remembered\n\n"
+        "- Prove a move with a check (owner, 2026-12-02, from F290's review)\n"
+        "- Plan from /planning (owner, 2026-12-02, from the backfill)\n"
+        "- A & B (owner, 2026-12-03, from F999's review)\n\n"
+        "## After\n- not remembered\n",
+    )
+    html = memory_client.get("/memory?project=softfield").text
+    text = _files(_parts(html)["This project"])[0]["text"]
+    drawn = re.fullmatch(r'(.*)<span class="rem">(.*)</span>(.*)', text, re.S)
+    assert drawn, text
+    above, rem, below = drawn.groups()
+    # the text above the heading is drawn as before: escaped, no span, no link
+    assert above == (
+        "# Rules &lt;here&gt;\n"
+        "- Answer from the code (owner, 2026-10-06, from F290&#39;s review)\n\n"
+    )
+    assert below == "\n## After\n- not remembered\n"
+    assert rem.startswith("## Remembered\n")
+    links = re.findall(r'<a href="([^"]*)">([^<]*)</a>', rem)
+    assert links == [
+        ("/milestones/f290-runner-loop-py-is-6-500?project=softfield", "from F290&#39;s review")
+    ]
+    assert re.search(r"Prove a move with a check \(owner, 2026-12-02, <a ", rem)
+    backfill = _one(r"(- Plan from /planning[^\n]*)", rem)
+    assert backfill == "- Plan from /planning (owner, 2026-12-02, from the backfill)"
+    # a review whose card isn't known: words, no link
+    assert "- A &amp; B (owner, 2026-12-03, from F999&#39;s review)" in rem
+    css = (STATIC / "dashboard.css").read_text(encoding="utf-8")
+    assert re.search(r"\.mem-file \.text \.rem \{[^}]*color: var\(--memory\)", css)
+
+
 def test_nothing_on_a_phone_scrolls_sideways(page, memory_client):
     page.set_viewport_size({"width": 390, "height": 844})
     open_page(page, memory_client, "/memory?project=softfield")

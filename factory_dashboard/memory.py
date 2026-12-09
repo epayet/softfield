@@ -3,12 +3,15 @@ then each file a job is told, in three parts named for whose they are. Your pref
 Shipped with Softfield are the factory's; This project follows the picker. Read only: a
 suggestion's plate posts its Keep or Drop as everywhere else."""
 
+import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
+from markupsafe import Markup, escape
 
 from factory_dashboard.app import Db, Project, render
 from factory_dashboard.milestones import _factory_project, memory_plate, sheet_memories
@@ -86,6 +89,41 @@ def waiting_plates(conn: sqlite3.Connection, project: str) -> list[str]:
     ]
 
 
+_FROM_REVIEW = re.compile(r"from ([a-z]+\d+)'s review(?=\)\s*$)", re.I)
+
+
+def _card_href(conn: sqlite3.Connection, card: str, project: str) -> str | None:
+    """The card page of ``card`` ("f290"), the page's project's first; None when no card has it."""
+    row = conn.execute(
+        "SELECT m.key, p.name FROM milestones m JOIN projects p ON p.id = m.project_id"
+        " WHERE m.key = ? OR m.key LIKE ? ORDER BY p.name = ? DESC, m.id LIMIT 1",
+        (card, f"{card}-%", project),
+    ).fetchone()
+    return f"/milestones/{quote(row[0])}?project={quote(row[1])}" if row else None
+
+
+def _remembered_line(conn: sqlite3.Connection, line: str, project: str) -> Markup:
+    found = _FROM_REVIEW.search(line)
+    href = _card_href(conn, found[1].lower(), project) if found else None
+    if not (found and href):
+        return escape(line)
+    link = Markup('<a href="{}">{}</a>').format(href, found[0])
+    return escape(line[: found.start()]) + link + escape(line[found.end() :])
+
+
+def text_html(conn: sqlite3.Connection, text: str, project: str) -> Markup:
+    """``text`` escaped, its ``## Remembered`` section (to the next ``## `` heading) in a
+    ``rem`` span, each "from F290's review" there a link to that card's page (D7)."""
+    lines = text.split("\n")
+    at = next((n for n, row in enumerate(lines) if row.rstrip() == memory.HEADING), None)
+    if at is None:
+        return escape(text)
+    end = next((n for n in range(at + 1, len(lines)) if lines[n].startswith("## ")), len(lines))
+    section = Markup("\n").join(_remembered_line(conn, row, project) for row in lines[at:end])
+    rem = Markup('<span class="rem">{}</span>').format(section)
+    return Markup("\n").join([*map(escape, lines[:at]), rem, *map(escape, lines[end:])])
+
+
 def changed_words(file: memory.MemoryFile) -> str:
     day = file.changed
     return f"changed {day.day} {day:%b %Y}" if day else "never changed"
@@ -117,5 +155,6 @@ def memory_page(request: Request, conn: Db, project: Project) -> HTMLResponse:
             "changed_words": changed_words,
             "words": words,
             "whose": whose,
+            "text_html": lambda f: text_html(conn, f.text, project),
         },
     )
