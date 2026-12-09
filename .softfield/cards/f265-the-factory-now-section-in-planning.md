@@ -20,6 +20,9 @@ The owner, 2026-11-18: "the board tickets also don't refresh on the board page, 
 
 From the code: the board follows itself (F209, `factory_dashboard/static/board.js`): every 10 s, and on coming back to the page, it fetches itself and swaps what changed. It skips a turn while a card is dragged, moves wait to be sent, the ⋯ menu is open, or `liveIdle()` says no, so the same 10 s scroll hold stops it. On a phone the board is scrolled constantly, its stages sideways too, so a 10 s check lands inside a hold nearly every time. Its plate line still reads "refreshes every 10 s" while held by liveIdle: only unsent moves and a failed fetch change those words.
 
+### From F375: When a reply finishes on planning I have to refresh the… (merged by the lead on 2026-12-09)
+When a reply finishes on planning I have to refresh the page to see it
+
 ## Expected outcome
 On `/planning`, the two tiles and the desk keep up by themselves: a job starting, a reply landing, an approval or an archive shows within about 5 seconds, without a reload, and without ever touching what the owner is typing. Coming back to the page, it shows the truth at once.
 
