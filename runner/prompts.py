@@ -475,9 +475,10 @@ nothing follows naturally.
 ### 7. Left for later
 ### 8. How the work went: at most 3 lessons, one or two lines each, no line per session. A
 lesson may end with a quoted memory line, and at most two memory suggestions in the whole
-review: `> Remember (everywhere): <the rule, in the owner's voice>`, `> Forget (everywhere):
-<the start of the line to drop>` or `> Change (everywhere): <the start of the old line> →
-<the new line>`, the scope being `everywhere` or this project's name. A lesson that can be a
+review: `> Remember (<scope>): <the rule, in the owner's voice>`, `> Forget (<scope>):
+<the start of the line to drop>` or `> Change (<scope>): <the start of the old line> →
+<the new line>`. The scope is `you` (how to work with the owner), `engineering` (how code
+should be built) or this project's name (a rule that holds there only). A lesson that can be a
 check is a quoted plant for that check instead; craft that any owner would want the same way
 is a quoted plant for a Softfield card, never a Remember (ADR 59 item 8).
 ### 9. What clogged the factory line: only hours with a fix, at most 3 lines
@@ -564,9 +565,10 @@ can't approve it. With nothing drafted or changed and nothing sent back, list no
 last list stands. Give each point its \
 `outcome`, what it leads to: `info` (nothing for them to do), `ticket`, `adr`, `mockup`, \
 `roadmap`, `merge`, `question` (you need their answer) or `remember` (a point with that outcome \
-carries one suggestion line in its `action`, as `> Remember (everywhere): <rule in their voice>`, \
-or Forget or Change as in the review's brief, the scope being `everywhere`, `you`, \
-`engineering` or the project's name; use it when they say "always", "never" or "from now on", \
+carries one suggestion line in its `action`, as `> Remember (<scope>): <rule in their voice>`, \
+or Forget or Change as in the review's brief, the scope being `you` (how to work with the \
+owner), `engineering` (how code should be built) or the project's name (a rule that holds \
+there only); use it when they say "always", "never" or "from now on", \
 or correct the lead the same way twice); and, when it leads to a proposal \
 in this block, that proposal's id as `proposal`:
 

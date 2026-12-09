@@ -684,18 +684,28 @@ def test_the_review_and_planner_describe_the_memory_suggestion_and_its_limits():
         text = " ".join(review.format(**_REVIEW_FIELDS).split())
         assert "at most two memory suggestions" in text
         assert "> Remember (" in text and "> Forget (" in text and "> Change (" in text
-        assert "everywhere" in text and "quoted plant" in text
-        assert "never a Remember" in text
+        assert "quoted plant" in text and "never a Remember" in text
+        _names_the_scopes(text)
     for planner_prompt in (prompts.PLANNER, prompts.PLANNER_GENERAL):
         flat = " ".join(planner_prompt.split())
         assert '"remember"' in flat and "one suggestion line in its `action`" in flat
         assert "from now on" in flat
+        _names_the_scopes(flat)
+
+
+def _names_the_scopes(text: str) -> None:
+    """The scopes ``memory.target`` takes (f180-16): ``everywhere`` names no file."""
+    assert "`you` (how to work with the owner" in text
+    assert "`engineering` (how code should be built" in text
+    assert "(everywhere" not in text and "`everywhere`" not in text
 
 
 def test_lead_md_sign_off_item_8_carries_the_suggestion_rule():
     lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
     item = lead[lead.index("8. **How the work went:**") :].split("\n", 1)[0]
     assert "Remember" in item and "Forget" in item and "ADR 59" in item
+    _names_the_scopes(item)
+    assert "everywhere" not in item
 
 
 def test_the_review_says_in_words_when_the_code_shrank():
