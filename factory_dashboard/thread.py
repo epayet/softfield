@@ -49,6 +49,7 @@ from factory_dashboard.milestones import (
     _to_html,
     asks_nothing,
     idea_plate,
+    memory_plate,
     review_ideas,
     sheet_memories,
 )
@@ -61,7 +62,7 @@ from factory_dashboard.planning import (
     desk_trail,
     reading_order,
 )
-from runner import metrics
+from runner import memory, metrics
 from runner.planner import (
     APPROVED,
     HELD,
@@ -539,6 +540,11 @@ def thread_page(
         if msg.author == "lead":
             points = [_point_links(p, q, names) if isinstance(p, dict) else p for p in msg.points]
             text_html = _text_with_links(msg.text, q, names)
+            # Attach memory plates to points whose outcome is remember
+            for j, p in enumerate(points):
+                if isinstance(p, dict) and p.get("outcome") == "remember":
+                    plate = _remember_plate(p, thread, rows[i]["id"], conn)
+                    points[j] = {**p, "memory_plate": plate}
             messages[i] = replace(msg, points=points, text_html=text_html)
         elif msg.author == "runner":
             messages[i] = replace(msg, text_html=_text_with_links(msg.text, q, names))
@@ -650,6 +656,24 @@ def _names(conn: sqlite3.Connection, project_id: int | None, repo: Path | None) 
 
 
 _POINT_WORDS = ("title", "answer", "action")
+
+
+def _remember_plate(
+    point: dict[str, object], thread: str, msg_id: int, conn: sqlite3.Connection
+) -> str | None:
+    """A point whose outcome is ``remember`` returns its memory plate HTML, parsed from
+    its ``action`` as a suggestion line. The suggestion id is ``<thread>/m<msg_id>/r<n>``."""
+    if point.get("outcome") != "remember":
+        return None
+    action = str(point.get("action") or "").strip()
+    line = action if action.startswith(">") else f"> {action}"
+    found = memory.suggestions(line, f"{thread}/m{msg_id}")
+    if len(found) != 1:
+        return None
+    suggestion = found[0]
+    state = memory.state(conn, suggestion)
+    factory = _factory_project(conn, "")
+    return memory_plate(suggestion, state, factory)
 
 
 def _point_links(point: dict[str, object], q: str, names: Names) -> dict[str, object]:

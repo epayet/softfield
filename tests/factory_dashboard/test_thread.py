@@ -2650,3 +2650,185 @@ def test_a_built_thread_shows_the_card_built_tag_when_card_meta_is_absent(planni
     assert "planted to build" in stamp_text, (
         "built thread with no card_meta should have planted to build text in stamp"
     )
+
+
+def test_a_reply_with_a_remember_point_shows_the_memory_plate_inside_that_point(
+    planning, db_path, serve
+):
+    """A lead reply's point whose outcome is remember shows its line as the memory plate,
+    with Keep and Drop, inside that point."""
+    from runner.planner import RUNNER
+    from runner.requests import BUILT
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            RUNNER,
+            NOW.isoformat(),
+            BUILT,
+        )
+        # A lead reply with a remember point
+        remember_point = {
+            "n": 1,
+            "title": "A memory suggestion",
+            "answer": "Let's keep this.",
+            "action": "> Remember (engineering): Keep a replan ticket after any chain of moves.",
+            "outcome": "remember",
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=15)),
+            "Here's my reply.",
+            points=[remember_point],
+        )
+
+    _write(db_path, write)
+    client = serve()
+    page = client.get("/planning/f6").text
+
+    # The memory plate is inside the point
+    point_match = re.search(r'<li class="point" data-point="1">(.*?)</li>', page, re.S)
+    assert point_match, "point 1 not found"
+    point_html = point_match.group(1)
+    assert 'class="idea memory"' in point_html, "memory plate not rendered inside point"
+    assert "Keep" in point_html, "Keep button not found"
+    assert "Drop" in point_html, "Drop button not found"
+
+
+def test_a_remember_point_says_its_source_on_the_thread(planning, db_path, serve):
+    """The memory plate on a thread point says where it came from: the thread's name."""
+    from runner.planner import RUNNER
+    from runner.requests import BUILT
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            RUNNER,
+            NOW.isoformat(),
+            BUILT,
+        )
+        remember_point = {
+            "n": 2,
+            "title": "A memory suggestion",
+            "answer": "Let's keep this.",
+            "action": "> Remember (engineering): Keep a replan ticket after any chain of moves.",
+            "outcome": "remember",
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=15)),
+            "Here's my reply.",
+            points=[remember_point],
+        )
+
+    _write(db_path, write)
+    client = serve()
+    page = client.get("/planning/f6").text
+
+    # The memory plate's from text references the thread
+    assert "f6" in page.lower() or "F6" in page, (
+        "memory plate should reference the thread in its from text"
+    )
+
+
+def test_a_remember_point_posts_kind_remember_with_the_point_id(planning, db_path, serve):
+    """Assert what a Keep button posts: kind remember, the suggestion's id."""
+    from html import unescape
+
+    from runner.planner import RUNNER
+    from runner.requests import BUILT
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            RUNNER,
+            NOW.isoformat(),
+            BUILT,
+        )
+        remember_point = {
+            "n": 3,
+            "title": "A memory suggestion",
+            "answer": "Let's keep this.",
+            "action": "> Remember (engineering): Keep a replan ticket after any chain of moves.",
+            "outcome": "remember",
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=15)),
+            "Here's my reply.",
+            points=[remember_point],
+        )
+
+    _write(db_path, write)
+    client = serve()
+    page = client.get("/planning/f6").text
+
+    # Extract the Keep button's hx-vals
+    keep_match = re.search(
+        r'<button[^>]*class="btn go"[^>]*>Keep</button>',
+        page,
+        re.S,
+    )
+    assert keep_match, "Keep button not found"
+    button_block = keep_match.group(0)
+    vals_match = re.search(r"hx-vals='([^']*)'", button_block)
+    assert vals_match, "hx-vals not found on Keep button"
+    vals = json.loads(unescape(vals_match.group(1)))
+    assert vals["kind"] == "remember", f"kind should be 'remember', got {vals['kind']!r}"
+    assert "/r1" in vals["subject"], f"suggestion id should contain /r1, got {vals['subject']!r}"
+
+
+def test_a_point_with_no_remember_outcome_looks_as_it_does_today(planning, db_path, serve):
+    """A point with any other outcome looks as it does today: no memory plate rendered."""
+    from runner.planner import RUNNER
+    from runner.requests import BUILT
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            RUNNER,
+            NOW.isoformat(),
+            BUILT,
+        )
+        # A regular point with outcome "info" (not remember)
+        info_point = {
+            "n": 4,
+            "title": "Just info",
+            "answer": "Nothing to remember here.",
+            "action": "F5's notifications",
+            "outcome": "info",
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=15)),
+            "Here's my reply.",
+            points=[info_point],
+        )
+
+    _write(db_path, write)
+    client = serve()
+    page = client.get("/planning/f6").text
+
+    # No memory plate class in the point
+    point_match = re.search(r'<li class="point" data-point="4">(.*?)</li>', page, re.S)
+    assert point_match, "point 4 not found"
+    point_html = point_match.group(1)
+    assert 'class="idea memory"' not in point_html, (
+        "non-remember point should not have memory plate"
+    )

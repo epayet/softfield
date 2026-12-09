@@ -151,6 +151,9 @@
             <b>{{ p.title_html | safe if p.title_html else p.title }}</b>
             {% if p.answer %}<span class="answer">{{ p.answer_html | safe }}</span>{% endif %}
             {% if p.action %}<span class="action"><i>→ </i>{{ p.action_html | safe }}</span>{% endif %}
+            {% if p.memory_plate %}
+            {{ p.memory_plate | safe }}
+            {% endif %}
             {% if msg.latest and next_reply is none %}
             <details class="comment-box">
               <summary class="fold">Comment…</summary>
