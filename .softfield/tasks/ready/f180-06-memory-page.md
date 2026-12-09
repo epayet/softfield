@@ -14,6 +14,7 @@ files:
   - factory_dashboard/static/dashboard.css
   - tests/runner/test_memory.py
   - tests/factory_dashboard/test_memory.py
+  - .softfield/tasks/later/f127-02-who-reads-what.md
 tests:
   - tests/runner/test_memory.py
   - tests/factory_dashboard/test_memory.py

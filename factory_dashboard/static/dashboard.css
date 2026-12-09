@@ -211,7 +211,7 @@ nav.tabs.slots > .seam { width: 14px; border: solid var(--rule); border-width: 0
 nav.tabs.slots > a.also { font-size: 12.5px; }
 a.also[data-i="1"] { width: 86px; } a.also[data-i="2"] { width: 110px; } a.also[data-i="3"] { width: 100px; }
 a.also[data-i="4"] { width: 76px; } a.also[data-i="5"] { width: 76px; } a.also[data-i="6"] { width: 110px; }
-a.also[data-i="7"] { width: 96px; } a.also[data-i="8"] { width: 86px; }
+a.also[data-i="7"] { width: 96px; } a.also[data-i="8"] { width: 86px; } a.also[data-i="9"] { width: 100px; }
 /* each step (card D2, D4: 362 + 14 + the pages shown + 130 + 32 px) puts one more page in the row,
     takes it out of the sub menu, and, when it is the page shown, More stops naming and lighting it */
 @media (min-width: 640px) { nav.tabs.slots > .seam { display: block; } }
@@ -257,9 +257,16 @@ a.also[data-i="7"] { width: 96px; } a.also[data-i="8"] { width: 86px; }
   details.more > summary.here[data-i="6"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="6"]:hover, details.more[open] > summary.here[data-i="6"] { background: var(--plate); color: var(--ink); }
 }
-/* all eight fit: More goes */
-@media (min-width: 1150px) {
-  nav.tabs.slots > a.also[data-i="7"], nav.tabs.slots > a.also[data-i="8"] { display: flex; }
+@media (min-width: 1200px) {
+  nav.tabs.slots > a.also[data-i="7"] { display: flex; }
+  .more-panel a[data-i="7"], details.more > summary[data-i="7"] .slot-name { display: none; }
+  details.more > summary[data-i="7"] .slot-more { display: inline; }
+  details.more > summary.here[data-i="7"] { background: none; color: var(--muted); }
+  details.more > summary.here[data-i="7"]:hover, details.more[open] > summary.here[data-i="7"] { background: var(--plate); color: var(--ink); }
+}
+/* all nine fit (F180 added Memory): More goes */
+@media (min-width: 1250px) {
+  nav.tabs.slots > a.also[data-i="8"], nav.tabs.slots > a.also[data-i="9"] { display: flex; }
   nav.tabs.slots > details.more { display: none; }
 }
 details.more > summary::-webkit-details-marker { display: none; }
@@ -1964,6 +1971,26 @@ textarea { max-height: 60vh; overflow-y: auto; }
   border: 1px solid var(--hazard); font: 15px/1.45 var(--body); padding: 8px 10px; }
 .idea .lead-words { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--rule); padding-left: 8px; }
 .idea .linkish { background: none; border: 0; color: var(--sonnet); font: 600 12px var(--mono); padding: 0 4px; min-height: 44px; cursor: pointer; }
+
+/* The Memory page (F180 D7): what waits for the owner, then the files every job is told */
+.memory-page .mem-title { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }
+.memory-page .mem-title h2 { font: 700 18px var(--display); letter-spacing: .12em; text-transform: uppercase; margin: 0; }
+.memory-page .mem-title .stripe { flex: 1; min-width: 12px; height: 10px; background: var(--stripe); opacity: .6; clip-path: var(--notch); }
+.memory-page .mem-lede { color: var(--ink-2); margin: 0 0 12px; max-width: 820px; }
+.memory-page .card-plate { margin: 0 0 14px; }
+.memory-page .card-plate > header { flex-wrap: wrap; }
+.memory-page .card-plate > header .count { font: 600 12px var(--mono); color: var(--hazard-ink); background: var(--hazard); padding: 1px 7px; }
+.memory-page .scope { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 2px 8px; border: 1px solid var(--rule); color: var(--ink-2); }
+.memory-page .scope.here { border-color: var(--memory); color: var(--memory); }
+.mem-file { border-top: 1px solid var(--grid); padding: 10px 0; min-width: 0; }
+.mem-file:first-child { border-top: 0; padding-top: 2px; }
+.mem-file .name { font: 600 13px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+.mem-file .what { color: var(--ink-2); font-size: 14px; }
+.mem-file .facts { font: 11.5px var(--mono); color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; }
+.mem-file .facts .who { color: var(--ink-2); }
+.mem-file .words.over { color: var(--warn-ink); font-weight: 600; }
+.mem-file details summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--sonnet); min-height: 44px; display: flex; align-items: center; }
+.mem-file .text { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--mono); color: var(--ink-2); background: var(--floor); border: 1px solid var(--grid); padding: 8px 10px; max-height: 320px; overflow: auto; }
 
 /* The queue (F279 D6): the whole factory's line, from the runner's stored plan */
 .queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }

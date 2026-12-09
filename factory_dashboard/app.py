@@ -119,6 +119,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
         history,
         jobs,
         line,
+        memory,
         milestones,
         overview,
         planning,
@@ -160,6 +161,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     app.include_router(board.router)
     app.include_router(queue.router)
     app.include_router(history.router)
+    app.include_router(memory.router)
 
     @app.get("/version", response_class=HTMLResponse)
     def version(seen: str = "") -> str:

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Memory · {{ project }}{% endblock %}
+{% block content %}
+<div class="page memory-page">
+<div class="mem-title"><h2>Memory</h2><span class="stripe"></span></div>
+<p class="mem-lede">What every job is told: yours, Softfield's, and this project's. Read only: to change or forget a line, say so on any card's thread, or keep a suggestion below.</p>
+
+<section class="card-plate" id="waiting">
+  <header><h2>Waiting for you</h2><span class="count">{{ waiting | length }}</span><span class="stripe"></span><span class="src">nothing is written until you keep it</span></header>
+  <div class="body">
+    {% for plate in waiting %}{{ plate | safe }}{% else %}<p class="sub">Nothing waits for you: every suggestion is kept or dropped.</p>{% endfor %}
+  </div>
+</section>
+
+{% for part in parts %}
+<section class="card-plate" id="part-{{ part.key }}">
+  <header><h2>{{ part.title }}</h2><span class="scope{% if part.here %} here{% endif %}">{{ part.scope }}</span><span class="stripe"></span><span class="src">{{ part.src }}</span></header>
+  <div class="body">
+    {% for f in part.files %}
+    <div class="mem-file">
+      <div class="name">{{ f.name }}</div>
+      <div class="what">{{ f.what }}</div>
+      <div class="facts"><span class="who">read by {{ f.who }}</span><span class="changed">{{ changed_words(f) }}</span><span class="words{% if f.over %} over{% endif %}">{{ words(f) }}</span>{% if whose(f) %}<span class="whose">{{ whose(f) }}</span>{% endif %}</div>
+      <details{% if loop.first %} open{% endif %}><summary>Read it</summary><div class="text">{{ f.text }}</div></details>
+    </div>
+    {% else %}
+    <p class="sub">No file here: {{ part.scope }} has no folder this machine can read.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+</div>
+{% endblock %}

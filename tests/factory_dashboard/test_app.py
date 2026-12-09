@@ -67,6 +67,7 @@ TABS = [
     "/timeline",
     "/agents",
     "/bench",
+    "/memory",  # F180 D7: last
 ]
 PAGES = [*TABS, "/milestones"]  # the list has no tab since the board (f5-17), and still answers
 
@@ -88,7 +89,7 @@ def test_the_app_refuses_to_write(db_path):
 def test_the_top_bar_has_a_tab_per_page_that_keeps_the_project(client):
     html = client.get(f"/?project={OTHER}").text
     tabs = re.findall(r'<nav class="tabs slots"[^>]*>(.*?)</nav>', html, re.S)[0]
-    # the three, then the seven in the row (F281 D3), then the same seven in the sub menu
+    # the three, then the nine in the row (F281 D3), then the same nine in the sub menu
     rows = [*TABS, *TABS[3:]]
     assert re.findall(r'href="([^"]*)"', tabs) == [f"{path}?project=other" for path in rows]
     assert 'href="/?project=other" aria-current="page"' in tabs
@@ -134,6 +135,7 @@ def test_the_picker_sits_in_the_bar_s_top_row(client, path):
         ("/timeline", "Timeline", "/timeline"),
         ("/agents", "Agents", "/agents"),
         ("/bench", "Bench", "/bench"),
+        ("/memory", "Memory", "/memory"),
     ],
 )
 def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot, lit):
@@ -150,9 +152,9 @@ def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot,
     assert re.findall(lit_links, tabs[1]) == [lit]
 
 
-def test_the_sub_menu_lists_the_eight_pages_with_their_words(client):
-    """F194 D2: Queue, Projects, Tickets, Jobs, Runs, Timeline, Agents, Bench, in that order, each a
-    plain link keeping ?project= with the mock-up's few words."""
+def test_the_sub_menu_lists_the_nine_pages_with_their_words(client):
+    """F194 D2: Queue, Projects, Tickets, Jobs, Runs, Timeline, Agents, Bench and Memory (F180
+    D7), in that order, each a plain link keeping ?project= with the mock-up's few words."""
     html = client.get(f"/?project={OTHER}").text
     panel = re.search(r'<div class="more-panel">(.*?)</details>', html, re.S)
     assert panel
@@ -168,6 +170,7 @@ def test_the_sub_menu_lists_the_eight_pages_with_their_words(client):
         ("/timeline?project=other", "Timeline"),
         ("/agents?project=other", "Agents"),
         ("/bench?project=other", "Bench"),
+        ("/memory?project=other", "Memory"),
     ]
     assert (
         unescape(links[0][2])
@@ -176,11 +179,12 @@ def test_the_sub_menu_lists_the_eight_pages_with_their_words(client):
     assert links[1][2] == "every project, and the order the runner works in"
     assert links[5][2] == "the jobs along the day"
     assert links[7][2] == "finished tickets replayed by chosen agents"
+    assert unescape(links[8][2]) == "what every job is told: factory-wide and this project's"
     assert "Scroll the active tab" not in html  # the f3-30 script that moved the strip went (D1)
 
 
-def test_the_row_draws_the_eight_from_the_sub_menu_s_list_with_their_words(client):
-    """F281 D3: after Board a seam, then the eight as row links in the sub menu's order, each
+def test_the_row_draws_the_nine_from_the_sub_menu_s_list_with_their_words(client):
+    """F281 D3: after Board a seam, then the nine as row links in the sub menu's order, each
     keeping ?project=, its few words as its title and its index; only the page shown is current."""
     html = client.get(f"/jobs?project={OTHER}").text
     tabs = re.search(r'<nav class="tabs slots"[^>]*>(.*?)<details', html, re.S)
@@ -197,6 +201,7 @@ def test_the_row_draws_the_eight_from_the_sub_menu_s_list_with_their_words(clien
         ("/timeline?project=other", "Timeline"),
         ("/agents?project=other", "Agents"),
         ("/bench?project=other", "Bench"),
+        ("/memory?project=other", "Memory"),
     ]
     titles = [
         unescape(t[0]) for t in [re.findall(r'title="([^"]*)"', attrs) for _, attrs, _ in row]
@@ -205,7 +210,9 @@ def test_the_row_draws_the_eight_from_the_sub_menu_s_list_with_their_words(clien
     assert titles[1] == "every project, and the order the runner works in"
     assert titles[3] == "every job an agent ran, newest first"
     assert titles[7] == "finished tickets replayed by chosen agents"
-    assert [re.findall(r'data-i="(\d)"', attrs) for _, attrs, _ in row] == [[i] for i in "12345678"]
+    assert [re.findall(r'data-i="(\d)"', attrs) for _, attrs, _ in row] == [
+        [i] for i in "123456789"
+    ]
     assert [name for _, attrs, name in row if 'aria-current="page"' in attrs] == ["Jobs"]
 
 
@@ -672,10 +679,16 @@ def test_phone_brand_name_does_not_wrap(page, client):
     assert layout_problems(page) == []
 
 
+def _own_words(html: str) -> str:
+    """A page without the files the Memory page prints as they are (F180 D7): their words are
+    the files', not the page's."""
+    return re.sub(r'<div class="text">.*?</div>', "", html, flags=re.S)
+
+
 def test_no_page_shows_software_factory(client):
     """f68: no page shows "software-factory" in the owner-facing HTML."""
     for path in PAGES:
-        html = client.get(path).text
+        html = _own_words(client.get(path).text)
         assert "software-factory" not in html, f"{path} still shows software-factory"
 
 
@@ -3379,7 +3392,7 @@ FOUR = {"width": 645, "height": 800}
 
 @pytest.mark.parametrize(
     ("size", "count"),
-    [(PHONE, 4), (FOUR, 5), ({"width": 900, "height": 800}, 8), (DISPLAY, 12)],
+    [(PHONE, 4), (FOUR, 5), ({"width": 900, "height": 800}, 8), (DISPLAY, 13)],
     ids=["phone", "four", "900", "wide"],
 )
 def test_each_slot_keeps_its_place_on_every_page_and_whatever_the_count(page, serve, size, count):
@@ -3451,11 +3464,11 @@ _PLATE_PAGES = """() => [...document.querySelectorAll('.more-panel a')]
 _HAZARD = """() => { const d = document.createElement('div'); d.style.background = 'var(--hazard)';
   document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; }"""
 _BG = "el => getComputedStyle(el).backgroundColor"
-SEVEN = ["Queue", "Projects", "Tickets", "Jobs", "Runs", "Timeline", "Agents", "Bench"]
+SEVEN = ["Queue", "Projects", "Tickets", "Jobs", "Runs", "Timeline", "Agents", "Bench", "Memory"]
 
 
 def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
-    """F281 D1: at 1280 px the three, a striped seam, then the eight at fixed widths; no More."""
+    """F281 D1: at 1280 px the three, a striped seam, then the nine at fixed widths; no More."""
     page.set_viewport_size(DISPLAY)
     open_page(page, serve(), "/")
     page.evaluate("() => document.fonts.ready")
@@ -3474,6 +3487,7 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
         110,
         96,
         86,
+        100,
     ]
     for before, after in itertools.pairwise(slots):
         assert after["left"] == pytest.approx(before["right"], abs=1), (before, after)
@@ -3485,12 +3499,12 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
 
 @pytest.mark.parametrize(
     ("width", "row", "plate"),
-    [(645, [], SEVEN), (900, SEVEN[:3], SEVEN[3:])],
+    [(645, [], SEVEN), (900, SEVEN[:3], SEVEN[3:]), (1200, SEVEN[:7], SEVEN[7:])],
 )
 def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, row, plate):
     """F281 D2: at 900 px the row ends Tickets, More, and More's plate lists Jobs, Runs,
-    Timeline, Agents, Bench; at 645 px the row is the three and More,
-    with all eight in the plate."""
+    Timeline, Agents, Bench, Memory; at 645 px the row is the three and More, with all nine in
+    the plate; at 1200 px the row ends Agents, and the plate holds Bench and Memory."""
     page.set_viewport_size({"width": width, "height": 800})
     open_page(page, serve(), "/")
     page.evaluate("() => document.fonts.ready")
@@ -3500,7 +3514,7 @@ def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, r
     assert page.evaluate(_PLATE_PAGES) == plate
 
 
-@pytest.mark.parametrize("step", [650, 740, 840, 910, 990, 1100, 1150])
+@pytest.mark.parametrize("step", [650, 740, 840, 910, 990, 1100, 1200, 1250])
 def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_window(
     page, serve, step
 ):
@@ -3529,6 +3543,8 @@ def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_wind
         ("/projects", 900, "Projects", "More ▾"),
         ("/queue", 700, "Queue", "More ▾"),
         ("/queue", 1280, "Queue", None),
+        ("/memory", 1200, "Memory ▾", "Memory ▾"),
+        ("/memory", 1280, "Memory", None),
     ],
 )
 def test_the_page_shown_lights_its_own_slot_and_more_names_it_only_when_it_holds_it(
@@ -5121,7 +5137,7 @@ def test_no_page_shows_escaped_markup(client):
     """F158: a page that prints escaped ``&lt;ul&gt;``, ``&lt;li&gt;`` or ``&lt;p&gt;``
     means ``_to_html``'s output reached the template without ``| safe`` (f158-02)."""
     for path in PAGES:
-        html = client.get(path).text
+        html = _own_words(client.get(path).text)
         assert "&lt;ul&gt;" not in html, f"{path} shows escaped &lt;ul&gt;"
         assert "&lt;li&gt;" not in html, f"{path} shows escaped &lt;li&gt;"
         assert "&lt;p&gt;" not in html, f"{path} shows escaped &lt;p&gt;"

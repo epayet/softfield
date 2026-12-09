@@ -1,12 +1,14 @@
 """The factory's memory (F180 D1 to D4, ADR 59 items 2 and 3): the suggestion lines, the file a
 scope writes, a kept line applied to a file's text, and a suggestion's state."""
 
-from datetime import date
+import os
+import subprocess
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from runner import config, memory, metrics
+from runner import config, memory, metrics, prompts
 
 TODAY = date(2026, 12, 9)
 
@@ -178,6 +180,195 @@ def test_a_suggestions_state_comes_from_its_latest_request(tmp_path):
         assert memory.state(conn, rule) == memory.KEPT
         _remember(conn, project, rule.id, "2026-12-10", memory.DROPPED)
         assert memory.state(conn, rule) == memory.DROPPED
+    finally:
+        conn.close()
+
+
+# --- the files a job is told (D7) and what waits for the owner (D5) -----------------------------
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A package with every file a job is told, each with its own marker, and an empty machine
+    folder: the owner has none of their own files yet."""
+    monkeypatch.setenv(config.MACHINE_ENV, str(tmp_path / "machine" / "factory.toml"))
+    (tmp_path / "machine").mkdir()
+    home = tmp_path / "home"
+    lead = "".join(
+        f"## {name}\nmarker-lead\n\n" for names in prompts.SECTIONS.values() for name in names
+    )
+    _write(home / prompts.LEAD_DOC, lead)
+    _write(home / prompts.OWNER_DOC, "# The author's\nmarker-owner\n")
+    _write(home / prompts.ENGINEERING_DOC, "# Taste\nmarker-engineering\n")
+    _write(home / prompts.KNOWN_RANGE_DOC, "## Known range\nmarker-known\n")
+    for name in ("rules.md", "developer.md", "task-writing.md"):
+        _write(home / "runner/instructions" / name, f"marker-{name}\n")
+    return home
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "travel-companion"
+    _write(repo / ".softfield/project.md", "# Travel\nmarker-project\n")
+    _write(repo / ".softfield/developer.md", "marker-project-developer\n")
+    _write(repo / "AGENTS.md", "marker-agents\n")
+    return repo
+
+
+def test_the_files_come_in_three_parts_named_for_whose_they_are(home, repo):
+    found = memory.files(home, repo)
+    machine = config.author_override("x").parent  # not under ~ here: shown in full
+    assert [(f.part, f.name) for f in found] == [
+        (memory.YOURS, f"{machine}/owner.md"),
+        (memory.YOURS, f"{machine}/engineering.md"),
+        (memory.YOURS, f"{machine}/known-range.md"),
+        (memory.SHIPPED, "runner/instructions/lead.md"),
+        (memory.SHIPPED, "runner/instructions/rules.md"),
+        (memory.SHIPPED, "runner/instructions/task-writing.md"),
+        (memory.SHIPPED, "runner/instructions/developer.md"),
+        (memory.PROJECT, ".softfield/project.md"),
+        (memory.PROJECT, ".softfield/developer.md"),
+        (memory.PROJECT, "AGENTS.md"),
+    ]
+    owner, engineering = found[0], found[1]
+    assert owner.what.startswith("Working with you")
+    assert owner.who == "every Claude job"
+    assert engineering.what.startswith("Your engineering taste")
+    assert "read by the developers too" in engineering.what
+    assert found[7].text == "# Travel\nmarker-project\n"
+    assert found[7].who == "every job in this project"
+
+
+def test_an_own_file_not_there_yet_shows_the_authors_default_and_one_there_is_yours(home, repo):
+    mine = config.author_override("engineering.md")
+    mine.write_text("my taste\n", encoding="utf-8")
+    owner, engineering, known = memory.files(home, repo)[:3]
+    assert (owner.mine, owner.path, owner.text) == (
+        False,
+        home / prompts.OWNER_DOC,
+        "# The author's\nmarker-owner\n",
+    )
+    assert (engineering.mine, engineering.path, engineering.text) == (True, mine, "my taste\n")
+    assert known.mine is False
+    assert all(f.mine is None for f in memory.files(home, repo)[3:])
+
+
+def test_a_files_words_and_budget(home, repo):
+    config.author_override("owner.md").write_text("word " * 4_001, encoding="utf-8")
+    config.author_override("engineering.md").write_text("word " * 1_000, encoding="utf-8")
+    (repo / ".softfield/project.md").write_text("word " * 2_001, encoding="utf-8")
+    by_name = {
+        f.path.name if f.part == memory.YOURS else f.name: f for f in memory.files(home, repo)
+    }
+    owner, engineering = by_name["owner.md"], by_name["engineering.md"]
+    project = by_name[".softfield/project.md"]
+    assert (owner.words, owner.budget, owner.over) == (4_001, 4_000, True)
+    assert (engineering.words, engineering.budget, engineering.over) == (1_000, 1_000, False)
+    assert (project.words, project.budget, project.over) == (2_001, 2_000, True)
+    lead = by_name["runner/instructions/lead.md"]
+    assert (lead.budget, lead.over) == (None, False)
+
+
+def test_a_files_last_change_is_its_last_commit_else_its_own_date(home, repo):
+    agents = repo / "AGENTS.md"
+    os.utime(agents, (datetime(2026, 11, 2, 12).timestamp(),) * 2)
+    by_name = {f.name: f for f in memory.files(home, repo)}
+    assert by_name["AGENTS.md"].changed == date(2026, 11, 2)
+    env = {**os.environ, "GIT_COMMITTER_DATE": "2026-11-25T10:00:00+00:00"}
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(repo)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "AGENTS.md"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True, env=env)
+    by_name = {f.name: f for f in memory.files(home, repo)}
+    assert by_name["AGENTS.md"].changed == date(2026, 11, 25)
+
+
+def test_a_project_without_a_repo_or_a_file_lists_only_what_is_there(home, repo):
+    (repo / ".softfield/developer.md").unlink()
+    names = [f.name for f in memory.files(home, repo) if f.part == memory.PROJECT]
+    assert names == [".softfield/project.md", "AGENTS.md"]
+    assert [f for f in memory.files(home, None) if f.part == memory.PROJECT] == []
+
+
+def test_every_file_a_job_is_told_is_listed(home, repo):
+    """The list and what ``prompts.brief`` and ``prompts.developer_instructions`` read can't
+    drift apart: every file either one reads is on the Memory page."""
+    listed = {f.path for f in memory.files(home, repo)}
+    said = "".join(prompts.brief(home, role)[0] for role in prompts.SECTIONS).splitlines()
+
+    def marker(path: Path) -> str:
+        return next(x for x in path.read_text(encoding="utf-8").splitlines() if "marker-" in x)
+
+    on_disk = [p for root in (home, repo) for p in root.rglob("*.md")]
+    read = {p for p in on_disk if marker(p) in said}
+    read |= {Path(p) for p in prompts.developer_instructions(home, repo)}
+    assert read - listed == set()
+    # each of yours and the shipped files is read by a prompt, but task-writing.md, which the
+    # lead opens itself; AGENTS.md comes along by itself
+    assert {p.name for p in listed - read} == {"task-writing.md", "AGENTS.md"}
+    # and with the owner's own files, theirs are read, not the defaults
+    config.author_override("owner.md").write_text("mine-owner\n", encoding="utf-8")
+    config.author_override("engineering.md").write_text("mine-engineering\n", encoding="utf-8")
+    listed = {f.path for f in memory.files(home, repo)}
+    assert "mine-owner" in prompts.brief(home, "planner")[0]
+    assert config.author_override("owner.md") in listed
+    assert str(config.author_override("engineering.md")) in prompts.developer_instructions(
+        home, repo
+    )
+    assert config.author_override("engineering.md") in listed
+
+
+def _lines(sheet: dict[str, object], key: str) -> list[memory.Suggestion]:
+    return memory.suggestions(str(sheet.get("lessons") or ""), key.split("-")[0])
+
+
+def test_waiting_gathers_every_source_and_leaves_out_what_was_settled(tmp_path):
+    factory = tmp_path / "softfield"
+    _write(factory / ".softfield/reports/2026-11-30.md", "## Ideas\n> Forget (you): CPU\n")
+    _write(
+        factory / ".softfield/memory/backfill.md",
+        "> Remember (softfield): one\n> Remember (you): two\n",
+    )
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        project = metrics.upsert_project(conn, "softfield", repo=str(factory))
+        lessons = "- slow\n> Remember (engineering): a check anyone can run\n"
+        metrics.upsert_milestone(conn, project, "f290-runner-loop", signoff={"lessons": lessons})
+        metrics.upsert_milestone(conn, project, "f1-no-sheet")
+        thread = metrics.planner_thread(conn, project, "f180", "2026-12-01")
+        points = [
+            {"n": 1, "outcome": "info", "action": "> Remember (you): not a remember point"},
+            {"n": 2, "outcome": "remember", "action": "Remember (you): answer from the code"},
+        ]
+        reply = metrics.add_planner_message(
+            conn, thread["id"], "lead", "2026-12-01", "", points=points
+        )
+        metrics.add_planner_message(
+            conn, thread["id"], "owner", "2026-12-01", "> Remember (you): x"
+        )
+        found = memory.waiting(conn, factory, _lines)
+        assert [s.id for s in found] == [
+            "f290/r1",
+            f"f180/m{reply}/r1",
+            "report-2026-11-30/r1",
+            "backfill/r1",
+            "backfill/r2",
+        ]
+        assert found[1].text == "answer from the code"
+        _remember(conn, project, "backfill/r1", "2026-12-09", "kept in project.md")
+        _remember(conn, project, "f290/r1", "2026-12-09", memory.DROPPED)
+        _remember(conn, project, "backfill/r2", "2026-12-09", 'no line starts with "x"')
+        _remember(conn, project, "report-2026-11-30/r1", None, None)  # on its way: still shown
+        found = memory.waiting(conn, factory, _lines)
+        assert [s.id for s in found] == [f"f180/m{reply}/r1", "report-2026-11-30/r1"]
+        # no factory folder: the sheets and the replies alone
+        assert [s.id for s in memory.waiting(conn, None, _lines)] == [f"f180/m{reply}/r1"]
     finally:
         conn.close()
 

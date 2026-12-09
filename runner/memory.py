@@ -1,16 +1,20 @@
-"""The factory's memory (F180 D1 to D4, ADR 59 items 1 to 3): the suggestion lines Claude
-writes, the file each scope writes, a kept line applied to a file's text, and a suggestion's
-state from its ``remember`` requests.
+"""The factory's memory (F180 D1 to D7, ADR 59 items 1 to 5): the suggestion lines Claude
+writes, the file each scope writes, a kept line applied to a file's text, a suggestion's state
+from its ``remember`` requests, the suggestions still waiting, and the files a job is told.
 
 The runner applies a kept line (``requests``); the dashboard reads the lines and their states.
 Free of the dashboard, which imports it.
 """
 
+import json
 import re
 import sqlite3
+import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 from runner import config, metrics
 
@@ -227,3 +231,188 @@ def state(conn: sqlite3.Connection, suggestion: Suggestion) -> str:
     if result == DROPPED or result.startswith(KEPT):
         return result.split(" ", 1)[0]
     return REFUSED + result
+
+
+# --- what waits for the owner (D5) ---------------------------------------------------------------
+
+REPORTS_DIR = Path(".softfield") / "reports"
+BACKFILL = Path(".softfield") / "memory" / "backfill.md"
+SheetLines = Callable[[dict[str, Any], str], list[Suggestion]]
+
+
+def _sheets(conn: sqlite3.Connection, sheet_lines: SheetLines) -> list[Suggestion]:
+    found: list[Suggestion] = []
+    rows = conn.execute("SELECT key, signoff FROM milestones WHERE signoff IS NOT NULL ORDER BY id")
+    for key, signoff in rows.fetchall():
+        try:
+            sheet = json.loads(signoff)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(sheet, dict):
+            found += sheet_lines(sheet, key)
+    return found
+
+
+def _replies(conn: sqlite3.Connection) -> list[Suggestion]:
+    """A lead reply's ``remember`` points, its ``action`` the line (a ``> `` added when missing),
+    sourced ``<thread>/m<message id>``."""
+    found: list[Suggestion] = []
+    rows = conn.execute(
+        "SELECT m.id, m.points, t.card FROM planner_messages m"
+        " JOIN planner_threads t ON t.id = m.thread_id"
+        " WHERE m.author = 'lead' AND m.points IS NOT NULL ORDER BY m.id"
+    )
+    for message, points, card in rows.fetchall():
+        try:
+            listed = json.loads(points)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(listed, list):
+            continue
+        source = f"{card}/m{message}"
+        lines = [
+            action if action.startswith(">") else f"> {action}"
+            for point in listed
+            if isinstance(point, dict) and point.get("outcome") == REMEMBER
+            for action in [str(point.get("action") or "").strip()]
+        ]
+        found += suggestions("\n".join(lines), source)
+    return found
+
+
+def _files_of(factory_repo: Path) -> list[Suggestion]:
+    """The weekly reports' lines (``report-<monday>``), then the backfill's."""
+    found: list[Suggestion] = []
+    for report in sorted((factory_repo / REPORTS_DIR).glob("*.md")):
+        found += suggestions(report.read_text(encoding="utf-8"), f"report-{report.stem}")
+    backfill = factory_repo / BACKFILL
+    if backfill.is_file():
+        found += suggestions(backfill.read_text(encoding="utf-8"), "backfill")
+    return found
+
+
+def waiting(
+    conn: sqlite3.Connection, factory_repo: Path | None, sheet_lines: SheetLines
+) -> list[Suggestion]:
+    """Every suggestion not yet kept, dropped or refused (D5), on its way too: the stored
+    sign-off sheets' (read by ``sheet_lines(sheet, milestone key)``), the lead replies'
+    ``remember`` points, then the factory's weekly reports and its backfill. One id once."""
+    found = _sheets(conn, sheet_lines) + _replies(conn)
+    if factory_repo is not None:
+        found += _files_of(factory_repo)
+    unique = {s.id: s for s in reversed(found)}  # the first of an id
+    return [s for s in found if unique[s.id] is s and state(conn, s) in (WAITING, ON_ITS_WAY)]
+
+
+# --- the files a job is told (D7, ADR 59 item 5) ------------------------------------------------
+
+YOURS, SHIPPED, PROJECT = "yours", "shipped", "project"
+INSTRUCTIONS = Path("runner") / "instructions"
+KNOWN_RANGE = "known-range.md"
+# ADR 59 item 7: past its budget a file's word count shows in amber
+BUDGETS = {"owner.md": 4_000, "engineering.md": 1_000, "project.md": 2_000}
+# (file, what it is, who reads it), by part; runner/prompts.py's ``brief`` and
+# ``developer_instructions`` read these same paths (tests/runner/test_memory.py checks it)
+_YOURS = (
+    (
+        OWN_FILES[YOU],
+        "Working with you: how you like the factory and the lead to work with you, dated",
+        "every Claude job",
+    ),
+    (
+        OWN_FILES[ENGINEERING],
+        "Your engineering taste: how you like any software built, read by the developers too",
+        "every Claude job and every developer, before a project's own rules",
+    ),
+    (KNOWN_RANGE, "What your local model can and can't do", "the lead, on escalations"),
+)
+_SHIPPED = (
+    (
+        "lead.md",
+        "How the lead works: planning, tickets, escalations, reviews",
+        "Claude jobs, its sections by role",
+    ),
+    ("rules.md", "The factory's rules for every developer", "every developer"),
+    ("task-writing.md", "How tickets are written", "the lead, when it writes tickets"),
+    ("developer.md", "Notes for developers, in any project", "every developer"),
+)
+_PROJECT = (
+    (PROJECT_FILE, "The rules that hold here only", "every job in this project"),
+    (
+        Path(".softfield") / "developer.md",
+        "Worked examples and notes for developers here",
+        "every developer in this project",
+    ),
+    (
+        Path("AGENTS.md"),
+        "The repo's own code rules, for anyone working here",
+        "every developer and terminal session here",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class MemoryFile:
+    """One file a job is told. ``path``: the file read (the author's default while the owner
+    has none of their own); ``name``: where it is, as shown; ``mine``: for the owner's own
+    files, whether theirs is there, else None."""
+
+    path: Path
+    part: str
+    name: str
+    what: str
+    who: str
+    mine: bool | None
+    changed: date | None
+    words: int
+    text: str
+
+    @property
+    def budget(self) -> int | None:
+        return BUDGETS.get(self.path.name) if self.part != SHIPPED else None
+
+    @property
+    def over(self) -> bool:
+        return self.budget is not None and self.words > self.budget
+
+
+def _changed(path: Path) -> date | None:
+    """The file's last commit (``git log -1 --format=%cs``), else its own date."""
+    try:
+        done = subprocess.run(
+            ["git", "log", "-1", "--format=%cs", "--", path.name],
+            cwd=path.parent,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if done.returncode == 0 and done.stdout.strip():
+            return date.fromisoformat(done.stdout.strip())
+        return datetime.fromtimestamp(path.stat().st_mtime).astimezone().date()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _file(path: Path, part: str, name: str, what: str, who: str, mine: bool | None) -> MemoryFile:
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    changed = _changed(path) if path.is_file() else None
+    return MemoryFile(path, part, name, what, who, mine, changed, len(text.split()), text)
+
+
+def files(home: Path, repo: Path | None) -> list[MemoryFile]:
+    """Every file a job is told (D7): the owner's own (theirs, else the author's default from
+    ``home``), the ones shipped with Softfield in ``home``, and ``repo``'s own, those there."""
+    found: list[MemoryFile] = []
+    for name, what, who in _YOURS:
+        mine = config.author_override(name)
+        there = mine.is_file()
+        path = mine if there else home / AUTHOR_DIR / name
+        found.append(_file(path, YOURS, _where(mine), what, who, there))
+    for name, what, who in _SHIPPED:
+        shown = INSTRUCTIONS / name
+        found.append(_file(home / shown, SHIPPED, shown.as_posix(), what, who, None))
+    if repo is not None:
+        for shown, what, who in _PROJECT:
+            if (repo / shown).is_file():
+                found.append(_file(repo / shown, PROJECT, shown.as_posix(), what, who, None))
+    return found

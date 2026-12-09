@@ -1,0 +1,279 @@
+"""The Memory page (F180 D5, D7, D8; ADR 59 item 5): what waits for the owner, then every file a
+job is told, factory-wide and for the project the picker names."""
+
+import re
+from html import unescape
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from runner import config, memory, metrics
+from tests.factory_dashboard.conftest import MACHINE, STATIC, open_page
+
+ROOT = Path(__file__).resolve().parents[2]
+LONG = "x" * 300  # one unbroken word, wider than a phone
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """This machine's folder: the fixture's factory.toml, and none of the owner's own files."""
+    folder = tmp_path / "machine"
+    _write(folder / "factory.toml", MACHINE.read_text(encoding="utf-8"))
+    monkeypatch.setenv(config.MACHINE_ENV, str(folder / "factory.toml"))
+    return folder
+
+
+@pytest.fixture
+def repos(tmp_path: Path) -> dict[str, Path]:
+    factory = tmp_path / "softfield"
+    _write(factory / "runner/loop.py", "")
+    _write(factory / "factory_dashboard/app.py", "")
+    _write(
+        factory / ".softfield/project.md", f"# Softfield: the rules that hold here only\n{LONG}\n"
+    )
+    _write(factory / ".softfield/developer.md", "# Notes for developers on Softfield\n")
+    _write(factory / "AGENTS.md", "# Softfield's code rules\n")
+    _write(factory / ".softfield/reports/2026-11-30.md", "> Forget (you): CPU temperature\n")
+    _write(
+        factory / ".softfield/memory/backfill.md",
+        "> Change (you): Steering from the planning room → Plan from /planning\n"
+        "> Remember (softfield): a kept one\n"
+        "> Remember (softfield): a dropped one\n",
+    )
+    travel = tmp_path / "travel-companion"
+    _write(travel / ".softfield/project.md", "# Travel: maps first\n")
+    return {"softfield": factory, "travel-companion": travel}
+
+
+@pytest.fixture
+def memory_client(db_path, machine, repos) -> TestClient:
+    from factory_dashboard.app import create_app, get_now
+    from tests.factory_dashboard.conftest import NOW
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, "softfield", repo=str(repos["softfield"]))
+        metrics.upsert_project(conn, "travel-companion", repo=str(repos["travel-companion"]))
+        lessons = "- moves\n> Remember (engineering): a move is proved by a check anyone can run\n"
+        metrics.upsert_milestone(conn, project, "f290-runner-loop", signoff={"lessons": lessons})
+        at = "2026-10-01T10:00:00+00:00"
+        thread = metrics.planner_thread(conn, project, "f180", at)
+        points = [{"n": 1, "outcome": "remember", "action": "Remember (you): answer from the code"}]
+        metrics.add_planner_message(conn, thread["id"], "lead", at, "", points=points)
+        for subject, result in (("backfill/r2", "kept in project.md"), ("backfill/r3", "dropped")):
+            request = metrics.add_request(
+                conn, project, memory.REMEMBER, subject, "{}", "2026-12-09"
+            )
+            metrics.finish_request(conn, request, "2026-12-09", result)
+    finally:
+        conn.close()
+    app = create_app(db_path, "softfield")
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+@pytest.fixture
+def reply(memory_client: TestClient, db_path: Path) -> int:
+    """The id of the lead's message whose point is a remember."""
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute(
+            "SELECT id FROM planner_messages WHERE points LIKE '%answer from the code%'"
+        ).fetchone()
+        return int(row[0])
+    finally:
+        conn.close()
+
+
+def _one(pattern: str, text: str, group: int = 1) -> str:
+    found = re.search(pattern, text, re.S)
+    assert found, pattern
+    return found[group]
+
+
+def _parts(html: str) -> dict[str, str]:
+    """Each part's plate by its heading, in order."""
+    plates = re.findall(
+        r'<section class="card-plate[^"]*" id="([\w-]+)">(.*?)</section>', html, re.S
+    )
+    return {_one(r"<h2>([^<]*)</h2>", body): body for _, body in plates}
+
+
+def _files(part: str) -> list[dict[str, str]]:
+    """A part's files: name, who, changed, words (and its classes), whose, open, text."""
+    found = []
+    for block in re.findall(r'<div class="mem-file">(.*?)</details>', part, re.S):
+        whose = re.search(r'<span class="whose">([^<]*)</span>', block)
+        found.append(
+            {
+                "name": _one(r'<div class="name">([^<]*)</div>', block),
+                "who": _one(r'<span class="who">([^<]*)</span>', block),
+                "changed": _one(r'<span class="changed">([^<]*)</span>', block),
+                "words": _one(r'<span class="(words[^"]*)">([^<]*)</span>', block, 2),
+                "class": _one(r'<span class="(words[^"]*)">', block),
+                "whose": whose[1] if whose else "",
+                "open": "open" if "<details open>" in block else "",
+                "text": _one(r'<div class="text">(.*?)</div>', block),
+            }
+        )
+    return found
+
+
+def test_the_page_shows_waiting_for_you_then_the_three_parts(memory_client):
+    html = memory_client.get("/memory?project=softfield").text
+    parts = _parts(html)
+    assert list(parts) == [
+        "Waiting for you",
+        "Your preferences",
+        "Shipped with Softfield",
+        "This project",
+    ]
+    assert re.search(r'<span class="count">4</span>', parts["Waiting for you"])
+    yours = _files(parts["Your preferences"])
+    assert [f["name"].rsplit("/", 1)[1] for f in yours] == [
+        "owner.md",
+        "engineering.md",
+        "known-range.md",
+    ]
+    assert yours[0]["who"] == "read by every Claude job"
+    assert "read by the developers too" in parts["Your preferences"]
+    shipped = _files(parts["Shipped with Softfield"])
+    assert [f["name"] for f in shipped] == [
+        "runner/instructions/lead.md",
+        "runner/instructions/rules.md",
+        "runner/instructions/task-writing.md",
+        "runner/instructions/developer.md",
+    ]
+    lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
+    assert shipped[0]["words"] == f"{len(lead.split()):,} words"
+    assert re.fullmatch(r"changed \d{1,2} \w{3} \d{4}", shipped[0]["changed"])
+    here = _files(parts["This project"])
+    assert [f["name"] for f in here] == [
+        ".softfield/project.md",
+        ".softfield/developer.md",
+        "AGENTS.md",
+    ]
+    assert here[0]["text"].startswith("# Softfield: the rules that hold here only")
+    assert here[0]["words"] == "9 words of 2,000"
+    assert here[2]["who"] == "read by every developer and terminal session here"
+    # the first file of each part is open, the others folded
+    for part in ("Your preferences", "Shipped with Softfield", "This project"):
+        assert [f["open"] for f in _files(parts[part])][:2] == ["open", ""]
+    # the picker comes back to this page; Memory is lit, last in More
+    assert '<form class="filters" method="get" action="/memory">' in html
+    panel = _one(r'<div class="more-panel">(.*?)</details>', html)
+    links = re.findall(r'<a data-i="(\d)" href="([^"?]*)[^"]*"([^>]*)><b>([^<]*)</b>', panel)
+    assert links[-1][1:] == ("/memory", ' aria-current="page"', "Memory")
+    assert links[-1][0] == "9"
+
+
+def test_an_own_file_shows_the_authors_default_until_the_owner_has_one(memory_client, machine):
+    default = (
+        "The author's, shipped as a default: your first Keep, or your own file put in its place,"
+        " makes it yours"
+    )
+    yours = _files(_parts(memory_client.get("/memory?project=softfield").text)["Your preferences"])
+    assert [unescape(f["whose"]) for f in yours] == [default] * 3
+    owner = (ROOT / "runner/instructions/author/owner.md").read_text(encoding="utf-8")
+    assert yours[0]["words"] == f"{len(owner.split()):,} words of 4,000"
+    _write(machine / "engineering.md", "- Low ceremony, mine.\n")
+    yours = _files(_parts(memory_client.get("/memory?project=softfield").text)["Your preferences"])
+    assert [f["whose"].startswith("The author") for f in yours] == [True, False, True]
+    assert yours[1]["whose"] == "yours"
+    assert yours[1]["name"] == f"{machine}/engineering.md"
+    assert yours[1]["text"] == "- Low ceremony, mine.\n"
+
+
+@pytest.mark.parametrize(
+    ("where", "words", "over"),
+    [
+        ("engineering.md", 1_001, True),
+        ("engineering.md", 1_000, False),
+        ("owner.md", 4_001, True),
+        ("project.md", 2_001, True),
+        ("project.md", 2_000, False),
+    ],
+)
+def test_a_file_past_its_budget_shows_its_count_in_the_warn_ink(
+    memory_client, machine, repos, where, words, over
+):
+    path = (
+        repos["softfield"] / ".softfield/project.md" if where == "project.md" else machine / where
+    )
+    _write(path, "word " * words)
+    html = memory_client.get("/memory?project=softfield").text
+    found = [
+        f
+        for part in _parts(html).values()
+        for f in _files(part)
+        if f["name"].endswith("/" + where) or f["name"] == f".softfield/{where}"
+    ]
+    assert len(found) == 1
+    assert found[0]["words"].startswith(f"{words:,} words of ")
+    assert ("over" in found[0]["class"].split()) == over
+    css = (STATIC / "dashboard.css").read_text(encoding="utf-8")
+    assert re.search(r"\.mem-file \.words\.over \{[^}]*color: var\(--warn-ink\)", css)
+
+
+def test_the_picker_changes_this_project_only(memory_client):
+    ours = _parts(memory_client.get("/memory?project=softfield").text)
+    theirs = _parts(memory_client.get("/memory?project=travel-companion").text)
+    for part in ("Waiting for you", "Your preferences", "Shipped with Softfield"):
+        assert theirs[part] == ours[part], part
+    here = _files(theirs["This project"])
+    assert [(f["name"], f["text"]) for f in here] == [
+        (".softfield/project.md", "# Travel: maps first\n")
+    ]
+    assert "travel-companion" in theirs["This project"]
+
+
+def test_waiting_for_you_shows_each_source_and_not_what_was_kept_or_dropped(
+    memory_client: TestClient, reply: int
+):
+    waiting = _parts(memory_client.get("/memory?project=softfield").text)["Waiting for you"]
+    plates = re.findall(r'<div class="idea memory[^"]*" id="memory-([^"]+)">', waiting)
+    assert plates == [
+        "f290-r1",  # a sheet's line
+        f"f180-m{reply}-r1",  # a planner reply's remember point
+        "report-2026-11-30-r1",  # the weekly report
+        "backfill-r1",  # the backfill
+    ]
+    assert "a move is proved by a check anyone can run" in waiting
+    assert "a kept one" not in waiting and "a dropped one" not in waiting
+    # each a plate with Keep and Drop to the factory's project for an own scope
+    assert waiting.count(">Keep</button>") == 4
+    assert unescape(waiting).count('"project": "softfield"') == 8
+
+
+def test_nothing_waiting_says_so(memory_client, repos, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute("UPDATE milestones SET signoff = NULL")
+        conn.execute("DELETE FROM planner_messages")
+    finally:
+        conn.close()
+    for name in (".softfield/reports/2026-11-30.md", ".softfield/memory/backfill.md"):
+        (repos["softfield"] / name).unlink()
+    waiting = _parts(memory_client.get("/memory?project=softfield").text)["Waiting for you"]
+    assert re.search(r'<span class="count">0</span>', waiting)
+    assert "Nothing waits for you" in waiting
+
+
+def test_the_page_it_replaces_is_gone():
+    """D8: this page replaces f127-02, The files each job gets."""
+    assert not (ROOT / ".softfield/tasks/later/f127-02-who-reads-what.md").exists()
+
+
+def test_nothing_on_a_phone_scrolls_sideways(page, memory_client):
+    page.set_viewport_size({"width": 390, "height": 844})
+    open_page(page, memory_client, "/memory?project=softfield")
+    page.evaluate("() => document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+    wide = page.evaluate("() => document.documentElement.scrollWidth")
+    assert wide <= 390
