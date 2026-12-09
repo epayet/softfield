@@ -22,3 +22,12 @@ Read `.softfield/cards/f180-how-does-one-mould-their-taste.md` D7; the picture i
 - the text above `## Remembered` is drawn as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: BLOCKED: needs-file
+attempts: 2
+tokens: 13757032
+logs: .softfield/var/runs/20261209-180516/f180-10-remembered-lines-link-back
+```
