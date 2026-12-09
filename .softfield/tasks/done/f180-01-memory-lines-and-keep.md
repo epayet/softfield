@@ -35,3 +35,10 @@ Read `.softfield/cards/f180-how-does-one-mould-their-taste.md` D1 to D4, and `.s
 - a suggestion with no request is waiting; with an open one it is on its way; with a finished one it is kept, dropped or refused, with the result's words
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
