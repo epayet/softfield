@@ -36,6 +36,7 @@ from runner.requests import (
     PROJECT_ORDER,
     QUEUE,
     REJECT,
+    REMEMBER,
     REORDER,
     RESERVE,
     RESUME,
@@ -55,7 +56,8 @@ router = APIRouter()
 # cancelling a waiting plant or message (F14 D1), the board's order sent whole (F15 D3), and
 # the Projects page's order (ADR 30 item 6), a project started there (F122 D2) and one paused or
 # resumed alone (F124 D3), a blocked ticket set aside (F106 D3), and a stopped review started
-# again (F97); the runner checks each value, as for the first three
+# again (F97), and a review's memory plate kept or dropped (F180 D3); the runner checks each
+# value, as for the first three
 KINDS = (
     SIGNOFF,
     RESERVE,
@@ -82,6 +84,7 @@ KINDS = (
     FORGET_PROJECT,
     NEW_PROJECT,
     REVIEW_AGAIN,
+    REMEMBER,
 )
 
 

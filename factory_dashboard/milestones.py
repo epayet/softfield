@@ -371,8 +371,8 @@ def idea_plate(idea: Idea) -> str:
 
 def memory_vals(suggestion: memory.Suggestion, keep: bool, factory_project: str) -> str:
     """The JSON ``hx-vals`` of a memory Keep (``keep`` true) or Drop: a ``remember`` request
-    whose value is ``{keep, verb, scope, text, old}`` (D3), to the factory's project for
-    ``everywhere`` and own scopes, else to the named project."""
+    whose value is ``{keep, verb, scope, text, old}`` (D3), to the factory's project for its
+    own scopes, else to the named project."""
     value = {
         "keep": keep,
         "verb": suggestion.verb,
@@ -385,7 +385,7 @@ def memory_vals(suggestion: memory.Suggestion, keep: bool, factory_project: str)
             "kind": memory.REMEMBER,
             "subject": suggestion.id,
             "project": factory_project
-            if suggestion.scope in memory.OWN_FILES or suggestion.scope == "everywhere"
+            if suggestion.scope in memory.OWN_FILES
             else suggestion.scope,
             "value": json.dumps(value),
         }

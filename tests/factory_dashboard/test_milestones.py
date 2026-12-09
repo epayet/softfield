@@ -3793,47 +3793,60 @@ def test_a_project_scope_remember_posts_to_that_project(db_path):
         conn.close()
 
 
-def test_a_remember_plate_on_the_review_page_shows_its_tag(db_path):
-    """On a review page, a ``> Remember (you): …`` plate's tag reads
-    ``Remember \u00b7 you \u00b7 owner.md``."""
-    from factory_dashboard.milestones import _to_html, review_ideas, sheet_memories
+REMEMBER_LESSON = "> Remember (you): Keep a replan ticket after any chain of moves.\n"
 
-    lessons = "> Remember (you): Keep a replan ticket after any chain of moves.\n"
-    _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
+
+def _memory_client(db_path) -> TestClient:
+    """``db_path`` with ``f180-mem``, whose sheet's lessons hold one Remember line for you."""
+    from factory_dashboard.app import create_app, get_now
+
+    _make_milestone_with_lessons(db_path, PROJECT, "f180-mem", REMEMBER_LESSON)
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_a_remember_plate_on_the_review_page_shows_its_tag(db_path):
+    """F180-17: the review page itself, ``/milestones/<key>``, draws the plate in its
+    lessons; the tag reads exactly ``Remember · you · owner.md`` and Keep posts ``remember``
+    to the factory's project."""
+    response = _memory_client(db_path).get("/milestones/f180-mem")
+    assert response.status_code == 200
+    lessons = re.search(r'<details id="lessons">(.*?)</details>', response.text, re.S)
+    assert lessons, "no lessons fold on the page"
+    plates = re.findall(
+        r'<div class="idea memory"[^>]*>.*?<span class="done-note"', lessons[1], re.S
+    )
+    assert len(plates) == 1
+    tag = re.search(r'<span class="tag">(.*?)</span>\s*<q>', plates[0], re.S)
+    assert tag
+    assert " ".join(re.sub(r"<[^>]+>", "", tag[1]).split()) == "Remember · you · owner.md"
+    keep = re.search(r"hx-vals='([^']*)'[^>]*>Keep</button>", plates[0], re.S)
+    assert keep
+    vals = json.loads(html.unescape(keep[1]))
+    assert (vals["kind"], vals["subject"], vals["project"]) == ("remember", "f180/r1", PROJECT)
+
+
+def test_pressing_keep_on_a_memory_plate_stores_it_and_shows_it_on_its_way(page, db_path):
+    """F180-17, in Chromium on the review page: Keep stores one open ``remember`` request
+    whose value keeps it; the plate turns on its way, its buttons gone, its line shown."""
+    client = _memory_client(db_path)
+    open_page(page, client, "/milestones/f180-mem")
+    page.locator("#lessons > summary").click()
+    plate = page.locator("#memory-f180-r1")
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        plate.locator(".actions .btn.go").click()
+    assert "on-its-way" in (plate.get_attribute("class") or "")
+    assert plate.locator(".actions").count() == 0
+    assert plate.locator(".way").is_visible()
+    assert plate.locator(".way").inner_text().startswith("On its way")
     conn = metrics.open_db(db_path)
     try:
-        ideas = review_ideas(conn, PROJECT, "f1")
-        memories = sheet_memories({"lessons": lessons}, "f1")
-        page_html = _to_html(
-            lessons,
-            ideas=iter(ideas),
-            memories=iter(memories),
-            conn=conn,
-            factory_project=PROJECT,
-        )
-        # The tag text is escaped in HTML
-        assert "Remember" in page_html
-        assert "you" in page_html
-        assert "owner.md" in page_html
+        rows = conn.execute(
+            "SELECT p.name, r.subject, r.value, r.done FROM owner_requests r"
+            " JOIN projects p ON p.id = r.project_id WHERE r.kind = 'remember'"
+        ).fetchall()
     finally:
         conn.close()
-
-
-def test_idea_on_its_way_guards_textarea_and_lead_words(db_path):
-    """``ideaOnItsWay`` on a memory plate leaves no ``.actions`` in it and
-    shows its ``.way`` line. A test reads
-    ``factory_dashboard/static/idea.js`` and checks it guards the textarea
-    and lead words."""
-    from pathlib import Path
-
-    idea_js = Path(__file__).parent.parent.parent / "factory_dashboard" / "static" / "idea.js"
-    source = idea_js.read_text()
-
-    # ideaOnItsWay should guard the textarea access
-    assert "if (textarea)" in source or "textarea ?" in source, "textarea should be guarded"
-    # ideaOnItsWay should guard the lead-words access
-    assert "if (leadWords)" in source or "leadWords ?" in source, "lead-words should be guarded"
-    # ideaOnItsWay should always remove .actions
-    assert ".actions" in source, "should reference .actions"
-    # ideaOnItsWay should always show .way
-    assert ".way" in source, "should reference .way"
+    assert [(r[0], r[1], r[3]) for r in rows] == [(PROJECT, "f180/r1", None)]
+    assert json.loads(rows[0][2])["keep"] is True
