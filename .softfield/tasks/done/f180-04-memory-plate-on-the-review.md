@@ -29,3 +29,12 @@ The picture to build is the Proposed of `.softfield/cards/f180-mockup/memory.htm
 - a kept, dropped or refused line shows its state and the runner's words, without buttons
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 4080
+gate_failures: ['stopped', 'protected-paths']
+tokens: 8193151
+```
