@@ -543,7 +543,7 @@ def thread_page(
             # Attach memory plates to points whose outcome is remember
             for j, p in enumerate(points):
                 if isinstance(p, dict) and p.get("outcome") == "remember":
-                    plate = _remember_plate(p, thread, rows[i]["id"], conn)
+                    plate = _remember_plate(p, thread, rows[i]["id"], conn, project)
                     points[j] = {**p, "memory_plate": plate}
             messages[i] = replace(msg, points=points, text_html=text_html)
         elif msg.author == "runner":
@@ -659,7 +659,11 @@ _POINT_WORDS = ("title", "answer", "action")
 
 
 def _remember_plate(
-    point: dict[str, object], thread: str, msg_id: int, conn: sqlite3.Connection
+    point: dict[str, object],
+    thread: str,
+    msg_id: int,
+    conn: sqlite3.Connection,
+    project: str,
 ) -> str | None:
     """A point whose outcome is ``remember`` returns its memory plate HTML, parsed from
     its ``action`` as a suggestion line. The suggestion id is ``<thread>/m<msg_id>/r<n>``."""
@@ -672,7 +676,7 @@ def _remember_plate(
         return None
     suggestion = found[0]
     state = memory.state(conn, suggestion)
-    factory = _factory_project(conn, "")
+    factory = _factory_project(conn, project)
     return memory_plate(suggestion, state, factory)
 
 

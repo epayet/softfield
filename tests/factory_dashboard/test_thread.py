@@ -2733,10 +2733,43 @@ def test_a_remember_point_says_its_source_on_the_thread(planning, db_path, serve
     client = serve()
     page = client.get("/planning/f6").text
 
-    # The memory plate's from text references the thread
-    assert "f6" in page.lower() or "F6" in page, (
-        "memory plate should reference the thread in its from text"
-    )
+    point_match = re.search(r'<li class="point" data-point="2">(.*?)</li>', page, re.S)
+    assert point_match, "point 2 not found"
+    point_html = point_match.group(1)
+    # The plate's own from text references the thread (Jinja escapes ' to &#39;)
+    assert "from F6&#39;s thread" in point_html
+    # The suggestion shows once in the point: the plate replaces the action line
+    assert "Remember (engineering)" not in point_html
+    assert "Keep a replan ticket after any chain of moves." in point_html
+    assert 'class="action"' not in point_html
+
+
+def test_a_remember_point_with_no_memory_line_keeps_its_action(planning, db_path, serve):
+    """A remember point whose action is not a memory line shows its action, no plate."""
+    from runner.planner import RUNNER
+    from runner.requests import BUILT
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(conn, thread["id"], RUNNER, NOW.isoformat(), BUILT)
+        point = {
+            "n": 2,
+            "title": "Not a memory",
+            "answer": "Fine.",
+            "action": "Just do the plain thing",
+            "outcome": "remember",
+        }
+        metrics.add_planner_message(
+            conn, thread["id"], "lead", _at(timedelta(minutes=15)), "Reply.", points=[point]
+        )
+
+    _write(db_path, write)
+    page = serve().get("/planning/f6").text
+    point_match = re.search(r'<li class="point" data-point="2">(.*?)</li>', page, re.S)
+    assert point_match, "point 2 not found"
+    point_html = point_match.group(1)
+    assert "Just do the plain thing" in point_html
+    assert 'class="idea memory"' not in point_html
 
 
 def test_a_remember_point_posts_kind_remember_with_the_point_id(planning, db_path, serve):
@@ -2832,3 +2865,52 @@ def test_a_point_with_no_remember_outcome_looks_as_it_does_today(planning, db_pa
     assert 'class="idea memory"' not in point_html, (
         "non-remember point should not have memory plate"
     )
+
+
+def test_a_remember_point_with_non_memory_action_shows_action_without_plate(
+    planning, db_path, serve
+):
+    """A remember point whose action is not a memory line shows its action as
+    today, with no plate."""
+    from runner.planner import RUNNER
+    from runner.requests import BUILT
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            RUNNER,
+            NOW.isoformat(),
+            BUILT,
+        )
+        # A remember point with an action that doesn't parse as a memory line
+        remember_point = {
+            "n": 5,
+            "title": "A memory suggestion",
+            "answer": "Let's keep this.",
+            "action": "Not a memory line at all",
+            "outcome": "remember",
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=15)),
+            "Here's my reply.",
+            points=[remember_point],
+        )
+
+    _write(db_path, write)
+    client = serve()
+    page = client.get("/planning/f6").text
+
+    # No memory plate class in the point
+    point_match = re.search(r'<li class="point" data-point="5">(.*?)</li>', page, re.S)
+    assert point_match, "point 5 not found"
+    point_html = point_match.group(1)
+    assert 'class="idea memory"' not in point_html, (
+        "remember point with non-memory action should not have memory plate"
+    )
+    # The action text is shown as-is
+    assert "Not a memory line at all" in point_html, "action text should appear in the point"
