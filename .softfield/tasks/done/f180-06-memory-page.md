@@ -43,3 +43,10 @@ The picture to build is the Proposed of `.softfield/cards/f180-mockup/memory.htm
 - `.softfield/tasks/later/f127-02-who-reads-what.md` is gone
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
