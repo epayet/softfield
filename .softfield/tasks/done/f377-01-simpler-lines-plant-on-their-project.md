@@ -25,3 +25,12 @@ A review's quoted `Simpler:` line plants on the review's own project, whichever 
 - on the factory's own project, a `> Simpler: …` line under `- **Factory:**` keeps area `factory` and the factory's project
 - a quoted line under `- **Factory:**` that doesn't start with `Simpler:` still plants in the factory's project, as today
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 574
+gate_failures: []
+tokens: 480594
+```
