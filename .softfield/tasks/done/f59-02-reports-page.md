@@ -37,3 +37,10 @@ Read `.softfield/cards/f59-periodic-review-of-the-factory.md` (D4, D5, D7) and b
 - on a 390 px wide screen nothing scrolls sideways except the week strip and the Who did what table
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
