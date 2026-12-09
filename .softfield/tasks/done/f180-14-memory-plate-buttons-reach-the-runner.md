@@ -31,3 +31,12 @@ Facts from the checkpoint on f180-04:
 - `ideaOnItsWay` on a memory plate leaves no `.actions` in it and shows its `.way` line (a test reads `factory_dashboard/static/idea.js` and checks it guards the textarea and lead words, or a browser test if one exists)
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 980
+gate_failures: []
+tokens: 1227803
+```
