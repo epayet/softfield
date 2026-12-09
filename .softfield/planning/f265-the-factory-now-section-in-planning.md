@@ -90,3 +90,32 @@ The planning thread behind F265's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - F265: a finished reply on an open thread is tested too (replan)
+
+## The lead, 2026-12-09 09:04
+
+> Approved by the owner on 2026-12-09: approved plan/f265: queued nothing; changed f265-02-live-parts-catch-up
+
+## The lead, 2026-12-09 20:42
+
+> Merged F379 here: the 'Logs · live every 5 s' don't seem to update very…
+
+## The owner, 2026-12-09 20:42
+
+> From F379, merged here:
+> the 'Logs · live every 5 s' don't seem to update very well, it wasn't updating at all i had to refresh the page or go to all logs
+
+## The lead, 2026-12-09 20:43
+
+> The Logs box stops updating because it holds itself back: each time it jumps to the newest line, the page counts that as you scrolling and waits. I've added one small developer ticket to F265 for it; it passes the ticket check and waits for your approval.
+>
+> 1. **Why the Logs box stops updating**: The box under an app on the Projects page asks for new lines every 5 seconds, but only when the page thinks you're not busy. After each new batch, the box jumps to its last line. The page counts that jump as you scrolling and holds every live part for 10 seconds, the box included. So each update blocks the next ones, and any scroll of your own on the phone starts the 10 seconds again. All lines has its own Pause button instead of that check, which is why it kept up.
+>    Action: Ticket f265-08-logs-box-keeps-up, below.
+> 2. **The fix: the box updates whenever it's open, like All lines**: The box only shows lines, so a refresh can't lose anything you're typing. It will update every 5 seconds while it's open, unless you've selected text inside it. Its own jump to the bottom, and your scrolling inside it, will no longer hold the rest of the page. I recommend this over waiting for f265-02: the shorter 2-second hold there would still leave the box blocking itself after every update.
+>    Action: In f265-08 (developer, after f265-02, which changes the same scroll code).
+> 3. **Pause first if you want this exact version to run**: This replan adds a ready ticket to F265. Nothing runs it until f265-02 is done, and f265-02 hasn't started. Pausing isn't needed unless F265 is about to be picked; approving the replan lifts any pause you set.
+>    Action: Approve the replan.
+> 4. **F265 still sits about 40 cards down the board**: Three of your notes now land on this card: Planning, a reply on an open thread, and the Logs box. Its first fix, f265-02, is still waiting behind about 40 cards. Lately a ticket takes about 13 minutes, so moving F265 near the top would land all of these in about an hour of work.
+>    Action: Drag F265 near the top of the board, if you agree.
+>
+> Proposals:
+> - F265: an app's Logs box keeps up while it's open (replan)

@@ -26,6 +26,8 @@ When a reply finishes on planning I have to refresh the page to see it
 ### From F379: the 'Logs · live every 5 s' don't seem to update very… (merged by the lead on 2026-12-09)
 the 'Logs · live every 5 s' don't seem to update very well, it wasn't updating at all i had to refresh the page or go to all logs
 
+From the code: the box under an app's row on `/projects` (`.tail pre` in `factory_dashboard/templates/_partials/app_row.html`) polls every 5 s only when `liveIdle()` says yes. After each new batch of lines, `projects.js` scrolls the box to the bottom, and `base.html`'s scroll listener counts that as the owner scrolling: the box holds itself for 10 s after every update, and the page's own scrolling holds it too. All lines (`app_logs.html`) polls on its own Pause button only, which is why it kept up.
+
 ## Expected outcome
 On `/planning`, the two tiles and the desk keep up by themselves: a job starting, a reply landing, an approval or an archive shows within about 5 seconds, without a reload, and without ever touching what the owner is typing. Coming back to the page, it shows the truth at once.
 
@@ -39,6 +41,7 @@ On `/planning`, the two tiles and the desk keep up by themselves: a job starting
 - A reply that finishes while its thread is open shows in the conversation within a poll, scrolling or not (from F375).
 - Typing anywhere (the Plant box, a comment, a reply) is never redrawn: the hold stays for typing, a selection and an open editor.
 - On `/board`, a ticket that moves (a card's count, a stage, what's at work) shows within about 10 s of the owner stopping scrolling, and its plate line says when the refresh is held and why, instead of "refreshes every 10 s".
+- On `/projects`, an app's open Logs box shows new lines every 5 s, as All lines does, and its own scroll to the bottom holds no live part (from F379).
 
 ## How to test
 Open `/planning` on the phone while the runner is between jobs. When the next job starts, The factory now changes from "Nothing running right now." to "Running …" without a reload; "… min in" grows as you watch. Then open a card in Your answers wanted, approve its plan, and go Back: the card shows on its way at once. Scroll the desk while a reply is being written: once you stop, the box loses its orange dashes within a few seconds. Type half a note in the Plant box and wait: the note stays.
@@ -53,8 +56,10 @@ Open `/planning` on the phone while the runner is between jobs. When the next jo
 - **D7 Lead first, test-first.** f265-02 is the lead's: the cause is not proven from the code, and `liveIdle` is shared by every live page. It starts by reproducing the owner's three cases in a browser (Back after Approve, scrolling while a reply lands, an archive), so the fix is shown to change the failing case.
 
 - **D8 The board joins the catch-up.** `board.js`'s `follow` also runs on `live-resume`, so the board catches up when the scroll stops, not at its next 10 s tick. Its plate line (`sayFresh`) gets one more state: "Refresh held while you scroll or type" while `liveIdle()` held the last turn, back to "refreshes every 10 s" once a turn goes through. Unsent moves and a failed fetch keep their words and come first. Wording in an existing line, so no mock-up.
+- **D9 A read-only box doesn't wait on liveIdle** (F379). An app's Logs box swaps only its own lines, so it can lose nothing the owner types: it polls whenever it is open and no text inside it is selected, as All lines does. And `base.html`'s scroll listener ignores scrolls inside a `.tail pre`, so the box's jump to the bottom no longer holds the page's other live parts. Builds on D5's listener; removes nothing.
 
 ## Tickets
 1. `f265-01-tiles-refresh` (developer): the two tiles come from the desk's poll.
 2. `f265-02-live-parts-catch-up` (lead, after 01): the shorter scroll hold and the catch-up, test-first from the owner's cases.
 3. `f265-03-board-catches-up` (developer, after 02): the board follows on `live-resume` and says when it is held.
+4. `f265-08-logs-box-keeps-up` (developer, after 02): an app's Logs box polls whenever it is open, and its own scroll holds nothing (D9).
