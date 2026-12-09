@@ -31,3 +31,10 @@ Read `.softfield/cards/f180-how-does-one-mould-their-taste.md` D1 and D5, and `.
 - one whose line doesn't parse turns into an `info` point, and the reply's note says so
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
