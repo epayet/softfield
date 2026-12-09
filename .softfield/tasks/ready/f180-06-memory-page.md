@@ -2,7 +2,7 @@
 id: f180-06-memory-page
 milestone: f180-how-does-one-mould-their-taste
 difficulty: 6
-depends_on: [f180-04-memory-plate-on-the-review, f180-05-replan, f180-13-engineering-taste-for-every-job]
+depends_on: [f180-04-memory-plate-on-the-review, f180-05-replan, f180-13-engineering-taste-for-every-job, f180-14-memory-plate-buttons-reach-the-runner]
 agent: lead
 commands: [rm .softfield/tasks/later/f127-02-who-reads-what.md]
 files:

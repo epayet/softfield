@@ -2,7 +2,7 @@
 id: f180-08-weekly-report-suggests
 milestone: f180-how-does-one-mould-their-taste
 difficulty: 4
-depends_on: [f180-06-memory-page, f59-02-reports-page, f59-03-weekly-report-job]
+depends_on: [f180-06-memory-page, f59-02-reports-page, f59-03-weekly-report-job, f180-16-briefs-name-the-real-scopes]
 agent: lead
 files:
   - runner/prompts.py
@@ -24,6 +24,6 @@ Read `.softfield/adr/59-the-factory-remembers-what-you-approve.md` items 2, 4 an
 
 ### Done when
 - `REPORT` lists every memory file with its word count and budget, and asks for the Memory section in the line form
-- a report file holding a `> Change (everywhere): … → …` line shows it as a memory plate on its week, and in the Memory page's Waiting for you
+- a report file holding a `> Change (you): … → …` line (the scopes are `you`, `engineering` or a project's name; `everywhere` is refused by `memory.target`) shows it as a memory plate on its week, and in the Memory page's Waiting for you
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
