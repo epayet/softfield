@@ -25,3 +25,12 @@ Read `.softfield/cards/f378-simpler-in-factory-dashboard-static-dashboard-2.md` 
 - `dashboard.css`'s `.idea .btn` rule holds only `padding: 0 14px`, and no comment in `dashboard.css` or `test_thread.py` mentions `.idea .btn`'s `border: 0`
 - the listed `tests:` pass, and the new test fails without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 857
+gate_failures: []
+tokens: 574776
+```
