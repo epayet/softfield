@@ -61,3 +61,32 @@ The planning thread behind F265's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - F265, Live pages keep up by themselves: Planning, threads and the board (plan)
+
+## The lead, 2026-11-18 19:13
+
+> Approved by the owner on 2026-11-18: approved plan/f265: queued f265-01-tiles-refresh, f265-02-live-parts-catch-up, f265-03-board-catches-up; F265 goes last on the board
+
+## The lead, 2026-12-09 07:21
+
+> Merged F375 here: When a reply finishes on planning I have to refresh the…
+
+## The owner, 2026-12-09 07:21
+
+> From F375, merged here:
+> When a reply finishes on planning I have to refresh the page to see it
+
+## The lead, 2026-12-09 07:22
+
+> Your F375 note is the same problem as F265, and it isn't fixed yet: the fix ticket, f265-02-live-parts-catch-up, is still waiting in the queue. I've added your case to that ticket as a fourth browser test; the reworked ticket passes the ticket check.
+>
+> 1. **A finished reply needs a reload because the fix hasn't run yet**: An open thread does check for the lead's reply every 5 seconds. But it skips the check for 10 seconds after any scroll, and on a phone you scroll nearly all the time, so the check almost never runs. When you stop, it doesn't catch up straight away either. The fix is f265-02-live-parts-catch-up: the hold drops to 2 seconds, and the page catches up as soon as you stop scrolling or come back to it. It covers the thread as well as your desk, but it is still waiting in the queue, so the code still holds for 10 seconds today. Only f265-01, which keeps the two top tiles up to date, and two test fixes have landed.
+>    Action: Fixed by f265-02 when it runs.
+> 2. **Your case becomes a test in f265-02**: f265-02 already makes the thread catch up, but none of its tests checked the thread. I've added your case: a thread is open while its reply is being written, you scroll, the reply lands, and it must show without a reload within a few seconds of you stopping. The lead writes this test first, so it is shown to fail on today's code before the fix. The card's Done when gets the same line.
+>    Action: Replan: f265-02 gets a fourth case and the thread's test file.
+> 3. **Pause first if you want this exact version to run**: f265-02 is ready, and its dependency f265-01 is done, so the runner could start it before you approve. If it does, it runs without your new case. Pause the factory from the top bar before approving if that matters to you; approving lifts the pause.
+>    Action: Pause, then approve the replan.
+> 4. **F265 sits about 40 cards down the board**: F265 is about 40th of the ready cards, behind F180, How does one mould their taste, and most of the line. At about 22 minutes a ticket, that's many hours of work before it. You've hit this on Planning, threads and the board, so I recommend dragging F265 near the top. It has two ready tickets for the lead and one small developer ticket after them.
+>    Action: Drag F265 up the board, if you agree.
+>
+> Proposals:
+> - F265: a finished reply on an open thread is tested too (replan)

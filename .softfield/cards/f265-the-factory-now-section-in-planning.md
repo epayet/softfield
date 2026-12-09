@@ -33,6 +33,7 @@ On `/planning`, the two tiles and the desk keep up by themselves: a job starting
 - Scrolling the desk on a phone holds the refresh for about 2 s after the scroll stops, not 10 s, and the desk catches up as soon as it stops.
 - Coming Back to `/planning` after Approve or Archive on another page shows the item gone (or on its way) at once, not after a reload.
 - A lead reply that lands while the owner reads the desk takes the dashed orange off its box within a poll.
+- A reply that finishes while its thread is open shows in the conversation within a poll, scrolling or not (from F375).
 - Typing anywhere (the Plant box, a comment, a reply) is never redrawn: the hold stays for typing, a selection and an open editor.
 - On `/board`, a ticket that moves (a card's count, a stage, what's at work) shows within about 10 s of the owner stopping scrolling, and its plate line says when the refresh is held and why, instead of "refreshes every 10 s".
 
