@@ -1,4 +1,4 @@
-# Milestone F378: Simpler: in factory_dashboard/static/dashboard.css, cut…
+# Milestone F378: Idea plate buttons: drop the rule that repeats .btn and keep their edges
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-09.
