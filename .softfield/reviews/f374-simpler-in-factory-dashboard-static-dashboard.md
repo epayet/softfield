@@ -1,5 +1,7 @@
 # F374 review: Drop three unused button rules from the dashboard stylesheet
 
+- **Status:** done, signed off by the owner on 2026-12-09.
+
 **Status:** review round 1 done. The review found 2 nits and fixed both itself; ready for sign-off.
 
 ### 1. What changed
