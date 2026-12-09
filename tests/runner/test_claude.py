@@ -22,6 +22,7 @@ from runner.agents import (
 )
 from runner.claude import (
     ADAPTER,
+    MEMORY_OFF,
     STRIPPED_ENV,
     ClaudeJob,
     LoginExpired,
@@ -41,7 +42,14 @@ NOW = datetime(2026, 9, 27, 14, 0, tzinfo=UTC)
 
 def test_env_never_carries_api_credentials():
     env = {k: "x" for k in STRIPPED_ENV} | {"PATH": "/bin", "HOME": "/home/me"}
-    assert claude_env(env) == {"PATH": "/bin", "HOME": "/home/me"}
+    assert claude_env(env) == {"PATH": "/bin", "HOME": "/home/me", **MEMORY_OFF}
+
+
+def test_env_turns_claude_auto_memory_off():
+    assert MEMORY_OFF == {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+    env = claude_env({"PATH": "/bin", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "0"})
+    assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
+    assert env["PATH"] == "/bin"
 
 
 def test_not_a_limit():

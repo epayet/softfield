@@ -128,8 +128,12 @@ class LoginExpired(Exception):
         self.readings = readings
 
 
+# Claude Code's own per-folder auto memory stays off: the factory keeps its memory itself (ADR 59).
+MEMORY_OFF = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+
+
 def claude_env(environ: Mapping[str, str]) -> dict[str, str]:
-    return {k: v for k, v in environ.items() if k not in STRIPPED_ENV}
+    return {k: v for k, v in environ.items() if k not in STRIPPED_ENV} | MEMORY_OFF
 
 
 # Words that suggest a limit in an error the precise patterns below don't recognise.

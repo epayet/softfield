@@ -20,6 +20,7 @@ from datetime import date
 from pathlib import Path
 
 from runner import checks, config, metrics, planner, prompts
+from runner.claude import MEMORY_OFF
 from runner.config import PROJECT_TOML, ConfigError, load_config
 from runner.gitops import Git, GitError
 from runner.tasks import TaskError, milestone_key
@@ -503,6 +504,11 @@ def lead_command(folder: Path, args: list[str]) -> list[str]:
     system = prompts.lead_session(config.HOME, folder / config.PROJECT_MD)
     add = ["--add-dir", str(config.INSTRUCTIONS)]
     return ["claude", *add, "--append-system-prompt", system, *args]
+
+
+def claude_environment() -> dict[str, str]:
+    """The setup session's environment: the owner's own, with Claude's auto memory off (ADR 59)."""
+    return {**os.environ, **MEMORY_OFF}
 
 
 def claude_command(

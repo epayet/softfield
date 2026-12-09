@@ -210,6 +210,13 @@ def test_the_phone_steps_name_the_commands_as_the_cli_has_them():
     assert "1. " in steps and "Use another server" in steps
 
 
+def test_the_setup_session_has_claude_auto_memory_off(monkeypatch):
+    monkeypatch.setenv("HOME_MARKER", "kept")
+    env = setup.claude_environment()
+    assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
+    assert env["HOME_MARKER"] == "kept"
+
+
 def test_the_setup_session_gets_the_guide_as_its_instructions(monkeypatch):
     """The owner, 2026-10-14: told to read the guide, the first try said nothing and then
     built the idea. The guide is its instructions now, and it opens with the steps."""
