@@ -26,3 +26,10 @@ Read `.softfield/adr/59-the-factory-remembers-what-you-approve.md` items 1 and 2
 - no brief and no line of `runner/instructions/lead.md` offers `everywhere` as a memory scope; `tests/runner/test_prompts.py` checks the review and planner briefs name `you` and `engineering`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
