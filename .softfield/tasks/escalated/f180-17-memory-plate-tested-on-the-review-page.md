@@ -28,3 +28,12 @@ Facts from the checkpoint on f180-14:
 - `memory_vals` has no `everywhere` case
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: BLOCKED: needs-file
+attempts: 3
+tokens: 7413136
+logs: .softfield/var/runs/20261209-142402/f180-17-memory-plate-tested-on-the-review-page
+```
