@@ -1825,7 +1825,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .btn.build { background: transparent; color: var(--fg); border: 1px solid var(--hazard); position: relative; padding-left: 22px; }
 .btn.build::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: repeating-linear-gradient(135deg, var(--hazard) 0 6px, transparent 6px 12px); }
 /* F364 D3: one switched-off look for every .btn. The :is() list weighs three classes, so it
-   outweighs .btn.build and an idea plate's `.idea .btn` (border: 0), wherever they sit. */
+    outweighs .btn.build and .btn.plain, wherever they sit. */
 .btn:disabled, .btn:is(.go, .build, .plain):disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
 .btn.build:disabled::before { background: var(--stripe-dim); }
 /* The whole-proposal Note button (f308-06): folds the note box behind it */
@@ -1947,8 +1947,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .idea q { quotes: none; font-size: 15px; color: var(--fg); }
 .idea q.mine { white-space: pre-line; }
 .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.idea .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; padding: 0 14px;
-  min-height: 44px; cursor: pointer; }
+.idea .btn { padding: 0 14px; }
 .idea .planted { display: inline-flex; align-items: center; min-height: 44px; font: 600 12px var(--display);
   letter-spacing: .08em; text-transform: uppercase; }
 .idea .planted .k { font-family: var(--mono); color: var(--fg); margin-right: 6px; }

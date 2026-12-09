@@ -1465,12 +1465,28 @@ def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, ser
     buttons = page.locator("#idea-f28-1 [data-press]")
     textarea.fill("  ")
     assert all(buttons.nth(i).is_disabled() for i in range(3))
-    # F364 D3: all three drawn dashed, Plant and build too; `.idea .btn` (border: 0) must not win
+    # F364 D3: all three drawn dashed, Plant and build too
     style = "b => getComputedStyle(b).borderTopStyle"
     assert [buttons.nth(i).evaluate(style) for i in range(3)] == ["dashed"] * 3
     page.click("#idea-f28-1 [data-undo]")
     assert textarea.input_value() == f"{_IDEA} From F28's review."
     assert all(buttons.nth(i).is_enabled() for i in range(3))
+
+
+def test_a_lit_idea_plant_keeps_its_button_edges(page, planning, db_path, serve):
+    """Before any edit, the idea plate's Plant has a solid border
+    and Plant and build has the hazard colour."""
+    _sheet(db_path, "f28")
+    open_page(page, serve(), "/planning/f28")
+    plant = page.locator("#idea-f28-1").get_by_role("button", name="Plant", exact=True)
+    plant_build = page.locator("#idea-f28-1").get_by_role(
+        "button", name="Plant and build", exact=True
+    )
+    style = "b => getComputedStyle(b).borderTopStyle"
+    assert plant.evaluate(style) == "solid"
+    # --hazard is #f2b10a which the browser resolves to rgb(242, 177, 10)
+    plant_build_color = plant_build.evaluate("b => getComputedStyle(b).borderTopColor")
+    assert plant_build_color == "rgb(242, 177, 10)"
 
 
 def test_pressing_plant_without_edit_first_stores_the_leads_words(page, planning, db_path, serve):
