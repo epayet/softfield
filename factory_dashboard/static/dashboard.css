@@ -32,6 +32,7 @@
   --fail: #ec5458; --clog: #ec5458;
   --opus: #ff9640; --sonnet: #ffc48a; --qwen: #8ccf62; --oss: #4fd1a5; --nemo: #c3e06a;
   --copilot: #7aa7ff;
+  --memory: #b99cff;
   --opus-ink: var(--opus);    /* Opus's colour as text: darkened in the light theme */
   --factory: #f2b10a; --product: #4fd1a5;     /* the board's default edge colour */
   --lit: #e6f4ff;             /* what the board's Find lights up (F283 D3) */
@@ -71,6 +72,7 @@
   --fail: #c9363b; --clog: #c9363b;
   --opus-ink: #b25a14; --sonnet: #b8691f; --qwen: #4c9a26; --oss: #18977a; --nemo: #7d9a1d; --copilot: #3f6fd6;
   --product: #18977a;
+  --memory: #8a6fd6;
   --lit: #1b2633;
   --good: #2c9a46; --dev: #3a6fd8; --a7: #4a3aa7;
   --good-ink: #0a6e0a; --critical-ink: #b02d2d;
@@ -1939,6 +1941,9 @@ textarea { max-height: 60vh; overflow-y: auto; }
   padding: 10px 12px 10px 14px; display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
 .idea.factory { --c: var(--factory); }
 .idea.product { --c: var(--product); }
+.idea.memory { --c: var(--memory); }
+.idea.memory .old { font-size: 13px; color: var(--muted); text-decoration: line-through; }
+.idea.memory .from { font-size: 12.5px; color: var(--muted); }
 .idea::before, .idea::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--muted); }
 .idea::before { top: -1px; right: -1px; border-width: 1px 1px 0 0; }
 .idea::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }

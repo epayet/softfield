@@ -30,7 +30,7 @@ from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, templates
 from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, built_cards, milestone_card
 from factory_dashboard.line import _natural
-from runner import metrics
+from runner import memory, metrics
 from runner.config import ConfigError, project_shots
 from runner.milestone import milestone_doc
 from runner.requests import RESERVE
@@ -369,6 +369,63 @@ def idea_plate(idea: Idea) -> str:
     )
 
 
+def memory_vals(suggestion: memory.Suggestion, keep: bool, factory_project: str) -> str:
+    """The JSON ``hx-vals`` of a memory Keep (``keep`` true) or Drop: a ``remember`` request
+    whose value is ``{keep, verb, scope, text, old}`` (D3), to the factory's project for
+    ``everywhere``, else to the named project."""
+    value = {
+        "keep": keep,
+        "verb": suggestion.verb,
+        "scope": suggestion.scope,
+        "text": suggestion.text,
+        "old": suggestion.old,
+    }
+    return json.dumps(
+        {
+            "kind": memory.REMEMBER,
+            "subject": suggestion.id,
+            "project": factory_project if suggestion.scope == "everywhere" else suggestion.scope,
+            "value": json.dumps(value),
+        }
+    )
+
+
+def _memory_file(scope: str) -> str:
+    """The file a scope writes, as the plate's tag names it."""
+    if scope == "everywhere":
+        return memory.OWN_FILES[memory.YOU]
+    return memory.OWN_FILES.get(scope, "project.md")
+
+
+def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str) -> str:
+    """The memory suggestion drawn as a plate (``_partials/memory_line.html``), as HTML."""
+    return templates.get_template("_partials/memory_line.html").render(
+        memory=suggestion,
+        state=state,
+        file=_memory_file(suggestion.scope),
+        words=memory.source_words(suggestion.source),
+        vals_keep=memory_vals(suggestion, True, factory_project),
+        vals_drop=memory_vals(suggestion, False, factory_project),
+    )
+
+
+_IDEA_SECTIONS = (  # a sheet's sections, in reading order, that hold quoted lines
+    "changed",
+    "how_to_test",
+    "decisions",
+    "what_next",
+    "later",
+    "lessons",
+    "clogged",
+)
+
+
+def sheet_memories(sheet: dict[str, Any], key: str) -> list[memory.Suggestion]:
+    """The memory lines in a sheet's sections, in reading order, numbered ``<key>/r<n>``."""
+    text = "\n".join(str(sheet.get(k) or "") for k in _IDEA_SECTIONS)
+    return memory.suggestions(text, short_key(key))
+
+
 def asks_nothing(decisions: str) -> bool:
     """Whether a sheet's "Decisions waiting for you" starts "none", in any case (F216 D4): it
     shows no plate, on the card's page or its thread."""
@@ -497,12 +554,19 @@ def _inline_markup(text: str) -> str:
     return str(inline_html(text))
 
 
-def _to_html(text: str | None, ideas: Iterator[Idea] | None = None) -> str:
+def _to_html(
+    text: str | None,
+    ideas: Iterator[Idea] | None = None,
+    memories: Iterator[memory.Suggestion] | None = None,
+    *,
+    conn: sqlite3.Connection | None = None,
+    factory_project: str | None = None,
+) -> str:
     """Turn ``1. x`` numbered lines into ``<ol>``, an indented ``- x`` under a bullet into a
     nested ``<ul>``, `` **x** `` into ``<strong>x</strong>``, `` `x` `` into ``<code>x</code>``,
-    and ``[text](url)`` into links (http/https only). With ``ideas``, each
+    and ``[text](url)`` into links (http/https only). With *ideas*, each
     quoted line (``> …``) is drawn in place as the next idea's plate (F164 D5); with none
-    left it stays a plain line."""
+    left it stays a plain line. With *memories*, memory lines are drawn as memory plates."""
     if text is None:
         return ""
     out: list[str] = []
@@ -516,9 +580,15 @@ def _to_html(text: str | None, ideas: Iterator[Idea] | None = None) -> str:
 
     for line in text.split("\n"):
         stripped = line.strip()
-        if ideas is not None and stripped.startswith(">") and len(stripped) > 1:
-            idea = next(ideas, None)
-            if idea is not None:
+        if stripped.startswith(">") and len(stripped) > 1:
+            if memory.suggestions(stripped, ""):
+                # a memory line is a plate where the quote stood, never an idea
+                if memories is not None and (ms := next(memories, None)) is not None:
+                    close()
+                    state = memory.state(conn, ms) if conn else memory.WAITING
+                    out.append(memory_plate(ms, state, factory_project or ""))
+                    continue
+            elif ideas is not None and (idea := next(ideas, None)) is not None:
                 close()
                 out.append(idea_plate(idea))
                 continue
@@ -1035,18 +1105,14 @@ def milestone_detail(
         return HTMLResponse(status_code=404, content="Not found")
     signoff_html: dict[str, str] = {}
     ideas = iter(review_ideas(conn, project, key)) if detail.signoff else None
+    memories = iter(sheet_memories(detail.signoff, key)) if detail.signoff else None
+    factory = _factory_project(conn, project) if detail.signoff else project
     if detail.signoff:
-        for k in (
-            "changed",
-            "how_to_test",
-            "decisions",
-            "what_next",
-            "later",
-            "lessons",
-            "clogged",
-        ):
+        for k in _IDEA_SECTIONS:
             if k in detail.signoff:
-                signoff_html[k] = _to_html(detail.signoff[k], ideas)
+                signoff_html[k] = _to_html(
+                    detail.signoff[k], ideas, memories, conn=conn, factory_project=factory
+                )
         # F216: not among review_ideas' sections, so their quoted lines stay lines and the
         # ideas keep their numbers
         for k in ("done_check", "along_the_way"):
@@ -1135,9 +1201,14 @@ def _same_text(idea_text: str, request_text: str) -> bool:
     return bool(norm_idea) and _normalise_idea_text(request_text).startswith(norm_idea)
 
 
-def review_ideas(conn: sqlite3.Connection, project: str, key: str) -> list[Idea]:
+def review_ideas(
+    conn: sqlite3.Connection,
+    project: str,
+    key: str,
+) -> list[Idea]:
     """The review's ideas from its stored sign-off sheet, each with its area, the project it
-    plants in and whether it is planted, on its way or refused (D2, D3)."""
+    plants in and whether it is planted, on its way or refused (D2, D3). Memory lines are
+    not ideas: they are drawn as memory plates (``sheet_memories``)."""
     detail = get_milestone_detail(conn, project, key)
     if detail is None or detail.signoff is None:
         return []
@@ -1147,15 +1218,7 @@ def review_ideas(conn: sqlite3.Connection, project: str, key: str) -> list[Idea]
     n = 0
     factory: str | None = None  # looked up once, on the first factory idea
 
-    for section_key in (
-        "changed",
-        "how_to_test",
-        "decisions",
-        "what_next",
-        "later",
-        "lessons",
-        "clogged",
-    ):
+    for section_key in _IDEA_SECTIONS:
         section_text = sheet.get(section_key, "")
         if not section_text:
             continue
@@ -1168,6 +1231,8 @@ def review_ideas(conn: sqlite3.Connection, project: str, key: str) -> list[Idea]
             if stripped.startswith(">") and len(stripped) > 1:
                 n += 1
                 text = stripped[1:].strip()
+                if memory.suggestions(stripped, ""):
+                    continue  # a memory line: a plate of its own, never an idea
                 # Simpler: lines always plant on the review's own project (D1).
                 is_simpler = text.startswith("Simpler:")
                 if is_simpler:

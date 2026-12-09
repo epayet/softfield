@@ -1,0 +1,32 @@
+{# F180-04 D6: one memory suggestion drawn as a plate shaped like idea.html,
+   its left edge the --memory token. Needs `memory` (a Suggestion), `state`,
+   `vals_keep`, `vals_drop` (the remember request JSON). #}
+{% set slug = memory.id | replace("/", "-") %}
+<div class="idea memory{% if state == 'on its way' %} on-its-way{% endif %}" id="memory-{{ slug }}">
+  <span class="tag"><span class="verb">{{ memory.verb | capitalize }}</span> · <b>{{ memory.scope }}</b> · {{ file }}</span>
+  {% if memory.old %}
+  <span class="old">{{ memory.old }}</span>
+  {% endif %}
+  {% if memory.text %}
+  <q>{{ memory.text }}</q>
+  {% endif %}
+  <span class="from">from {{ words }}</span>
+  {% if state == "waiting" %}
+  <div class="actions">
+    <button type="button" class="btn go" data-press
+      hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
+      hx-vals='{{ vals_keep }}'
+      hx-on::before-request="ideaOnItsWay(this)">Keep</button>
+    <button type="button" class="btn plain" data-press
+      hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
+      hx-vals='{{ vals_drop }}'
+      hx-on::before-request="ideaOnItsWay(this)">Drop</button>
+  </div>
+  <span class="way" hidden>On its way · written at the runner's next pick</span>
+  <span class="done-note" id="memory-status-{{ slug }}"></span>
+  {% elif state == "on its way" %}
+  <span class="way">On its way · written at the runner's next pick</span>
+  {% else %}
+  <span class="done-note">{{ state }}</span>
+  {% endif %}
+</div>

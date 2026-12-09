@@ -3573,3 +3573,166 @@ def test_a_non_built_milestone_row_has_no_planted_to_build_tag(milestones_client
             assert 'class="card-built"' not in row, (
                 "non-built milestone should not have card-built class"
             )
+
+
+def _make_milestone_with_lessons(db_path, project_name, key, lessons):
+    """Create a milestone with a signoff sheet containing a lessons section."""
+    conn = metrics.open_db(db_path)
+    try:
+        pid = metrics.find_project(conn, project_name)
+        if pid is None:
+            pid = metrics.upsert_project(conn, project_name)
+        metrics.upsert_milestone(
+            conn,
+            pid,
+            key,
+            title=f"Milestone {key}",
+            status="in progress",
+            signoff={"lessons": lessons},
+        )
+    finally:
+        conn.close()
+    return db_path
+
+
+def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
+    """A sheet whose lessons hold \"> Remember (everywhere): Keep a replan ticket
+    after any chain of moves.\" shows one memory plate with Keep and Drop, and no
+    Plant idea for it."""
+    from factory_dashboard.milestones import _to_html, review_ideas, sheet_memories
+
+    lessons = (
+        "- The replan after the first two moves corrected five of the later tickets.\n"
+        "> Remember (everywhere): Keep a replan ticket after any chain of moves.\n"
+    )
+    _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
+    conn = metrics.open_db(db_path)
+    try:
+        ideas = review_ideas(conn, PROJECT, "f1")
+        assert len(ideas) == 0, "memory lines should not appear as ideas"
+
+        memories = sheet_memories({"lessons": lessons}, "f1")
+        assert len(memories) == 1
+        mem = memories[0]
+        assert mem.verb == "remember"
+        assert mem.scope == "everywhere"
+        assert "Keep a replan ticket" in mem.text
+
+        html = _to_html(
+            lessons,
+            memories=iter(memories),
+            conn=conn,
+            factory_project=PROJECT,
+        )
+        assert 'class="idea memory"' in html, "memory plate not rendered"
+        assert 'class="verb"' in html, "verb not in tag"
+        assert "Keep" in html, "Keep button not found"
+        assert "Drop" in html, "Drop button not found"
+        # No idea plate for the memory line
+        assert 'class="idea factory"' not in html
+        assert 'class="idea product"' not in html
+    finally:
+        conn.close()
+
+
+def test_keep_hx_vals_parses_as_remember_with_factory_project(db_path):
+    """Keep's ``hx-vals`` parse as JSON with kind ``remember``, the line's id,
+    ``keep: true`` and the factory's project."""
+    from factory_dashboard.milestones import _to_html, sheet_memories
+
+    lessons = "> Remember (everywhere): Keep a replan ticket after any chain of moves.\n"
+    _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
+    conn = metrics.open_db(db_path)
+    try:
+        memories = sheet_memories({"lessons": lessons}, "f1")
+        page_html = _to_html(
+            lessons,
+            memories=iter(memories),
+            conn=conn,
+            factory_project=PROJECT,
+        )
+        # Extract the Keep button's hx-vals
+        keep_match = re.search(
+            r'<button[^>]*class="btn go"[^>]*hx-vals=\'(.*?)\'[^>]*>Keep</button>',
+            page_html,
+            re.S,
+        )
+        assert keep_match, "Keep button not found"
+        vals = json.loads(html.unescape(keep_match.group(1)))
+        assert vals["kind"] == "remember"
+        assert vals["subject"] == "f1/r1"
+        inner = json.loads(vals["value"])
+        assert inner["keep"] is True
+        assert inner["verb"] == "remember"
+        assert inner["scope"] == "everywhere"
+        assert vals["project"] == PROJECT
+    finally:
+        conn.close()
+
+
+def test_drop_hx_vals_parses_as_remember_with_keep_false(db_path):
+    """Drop's ``hx-vals`` parse as JSON with kind ``remember``, the line's id
+    and ``keep: false``."""
+    from factory_dashboard.milestones import _to_html, sheet_memories
+
+    lessons = "> Remember (everywhere): Keep a replan ticket after any chain of moves.\n"
+    _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
+    conn = metrics.open_db(db_path)
+    try:
+        memories = sheet_memories({"lessons": lessons}, "f1")
+        page_html = _to_html(
+            lessons,
+            memories=iter(memories),
+            conn=conn,
+            factory_project=PROJECT,
+        )
+        # Extract the Drop button's hx-vals
+        drop_match = re.search(
+            r'<button[^>]*class="btn plain"[^>]*hx-vals=\'(.*?)\'[^>]*>Drop</button>',
+            page_html,
+            re.S,
+        )
+        assert drop_match, "Drop button not found"
+        vals = json.loads(html.unescape(drop_match.group(1)))
+        assert vals["kind"] == "remember"
+        assert json.loads(vals["value"])["keep"] is False
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("result", "done", "shown"),
+    [
+        (None, None, "On its way"),
+        ("kept in ~/owner.md", "2026-01-01", "kept"),
+        ("dropped", "2026-01-01", "dropped"),
+        ("no line starts with", "2026-01-01", "refused: no line starts with"),
+    ],
+)
+def test_a_memory_plate_shows_its_state_without_buttons(db_path, result, done, shown):
+    """An open request shows the plate on its way (dashed); a kept, dropped or refused one
+    shows its state and the runner's words, without buttons."""
+    from factory_dashboard.milestones import _to_html, sheet_memories
+
+    lessons = "> Remember (everywhere): Keep a replan ticket after any chain of moves.\n"
+    _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
+    conn = metrics.open_db(db_path)
+    try:
+        pid = metrics.find_project(conn, PROJECT)
+        assert pid is not None
+        rid = metrics.add_request(conn, pid, "remember", "f1/r1", "{}", "2026-01-01")
+        if done:
+            metrics.finish_request(conn, rid, done, result or "")
+        conn.commit()
+        page = _to_html(
+            lessons,
+            memories=iter(sheet_memories({"lessons": lessons}, "f1")),
+            conn=conn,
+            factory_project=PROJECT,
+        )
+        assert shown in page
+        assert "Keep</button>" not in page
+        assert "Drop</button>" not in page
+        assert ("on-its-way" in page) == (done is None)
+    finally:
+        conn.close()

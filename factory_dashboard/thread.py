@@ -43,7 +43,15 @@ from factory_dashboard.merges import (
     _merged_on,
     _text_with_links,
 )
-from factory_dashboard.milestones import _to_html, asks_nothing, idea_plate, review_ideas
+from factory_dashboard.milestones import (
+    _IDEA_SECTIONS,
+    _factory_project,
+    _to_html,
+    asks_nothing,
+    idea_plate,
+    review_ideas,
+    sheet_memories,
+)
 from factory_dashboard.overview import Change, open_changes, running_jobs
 from factory_dashboard.planning import (
     _closing,
@@ -198,8 +206,19 @@ def _review(
     if row is None:
         return None
     sheet = json.loads(row["signoff"])
+    ideas = [idea_plate(i) for i in review_ideas(conn, project, row["key"])]
+    memories = iter(sheet_memories(sheet, row["key"]))
+    factory = _factory_project(conn, project)
     sections = [
-        (heading, _to_html(sheet[key]))
+        (
+            heading,
+            _to_html(
+                sheet[key],
+                memories=memories if key in _IDEA_SECTIONS else None,
+                conn=conn,
+                factory_project=factory,
+            ),
+        )
         for key, heading in _SHEET
         if isinstance(sheet.get(key), str)
         and sheet[key].strip()
@@ -215,7 +234,6 @@ def _review(
     # a done sign-off on a card still ripe was refused (a dirty main, tickets left): its word
     # stays under the button after a reload (F50 D3)
     refused = last["result"] if last is not None and last["done"] and ripe else None
-    ideas = [idea_plate(i) for i in review_ideas(conn, project, row["key"])]
     return Review(row["key"], sections, ripe, signing_off, refused, ideas)
 
 
