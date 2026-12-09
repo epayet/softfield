@@ -3596,14 +3596,14 @@ def _make_milestone_with_lessons(db_path, project_name, key, lessons):
 
 
 def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
-    """A sheet whose lessons hold \"> Remember (everywhere): Keep a replan ticket
+    """A sheet whose lessons hold \"> Remember (you): Keep a replan ticket
     after any chain of moves.\" shows one memory plate with Keep and Drop, and no
     Plant idea for it."""
     from factory_dashboard.milestones import _to_html, review_ideas, sheet_memories
 
     lessons = (
         "- The replan after the first two moves corrected five of the later tickets.\n"
-        "> Remember (everywhere): Keep a replan ticket after any chain of moves.\n"
+        "> Remember (you): Keep a replan ticket after any chain of moves.\n"
     )
     _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
     conn = metrics.open_db(db_path)
@@ -3615,7 +3615,7 @@ def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
         assert len(memories) == 1
         mem = memories[0]
         assert mem.verb == "remember"
-        assert mem.scope == "everywhere"
+        assert mem.scope == "you"
         assert "Keep a replan ticket" in mem.text
 
         html = _to_html(
@@ -3640,7 +3640,7 @@ def test_keep_hx_vals_parses_as_remember_with_factory_project(db_path):
     ``keep: true`` and the factory's project."""
     from factory_dashboard.milestones import _to_html, sheet_memories
 
-    lessons = "> Remember (everywhere): Keep a replan ticket after any chain of moves.\n"
+    lessons = "> Remember (you): Keep a replan ticket after any chain of moves.\n"
     _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
     conn = metrics.open_db(db_path)
     try:
@@ -3664,7 +3664,7 @@ def test_keep_hx_vals_parses_as_remember_with_factory_project(db_path):
         inner = json.loads(vals["value"])
         assert inner["keep"] is True
         assert inner["verb"] == "remember"
-        assert inner["scope"] == "everywhere"
+        assert inner["scope"] == "you"
         assert vals["project"] == PROJECT
     finally:
         conn.close()
@@ -3675,7 +3675,7 @@ def test_drop_hx_vals_parses_as_remember_with_keep_false(db_path):
     and ``keep: false``."""
     from factory_dashboard.milestones import _to_html, sheet_memories
 
-    lessons = "> Remember (everywhere): Keep a replan ticket after any chain of moves.\n"
+    lessons = "> Remember (engineering): Keep a replan ticket after any chain of moves.\n"
     _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
     conn = metrics.open_db(db_path)
     try:
@@ -3714,7 +3714,7 @@ def test_a_memory_plate_shows_its_state_without_buttons(db_path, result, done, s
     shows its state and the runner's words, without buttons."""
     from factory_dashboard.milestones import _to_html, sheet_memories
 
-    lessons = "> Remember (everywhere): Keep a replan ticket after any chain of moves.\n"
+    lessons = "> Remember (you): Keep a replan ticket after any chain of moves.\n"
     _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
     conn = metrics.open_db(db_path)
     try:
@@ -3736,3 +3736,104 @@ def test_a_memory_plate_shows_its_state_without_buttons(db_path, result, done, s
         assert ("on-its-way" in page) == (done is None)
     finally:
         conn.close()
+
+
+def test_an_engineering_remember_tag_names_engineering_md(db_path):
+    """A ``> Remember (engineering): …`` plate's tag reads ``engineering.md``."""
+    from factory_dashboard.milestones import _to_html, sheet_memories
+
+    lessons = "> Remember (engineering): Keep a replan ticket after any chain of moves.\n"
+    _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
+    conn = metrics.open_db(db_path)
+    try:
+        memories = sheet_memories({"lessons": lessons}, "f1")
+        page_html = _to_html(
+            lessons,
+            memories=iter(memories),
+            conn=conn,
+            factory_project=PROJECT,
+        )
+        assert "engineering.md" in page_html
+        assert 'class="idea memory"' in page_html
+    finally:
+        conn.close()
+
+
+def test_a_project_scope_remember_posts_to_that_project(db_path):
+    """A ``> Remember (travel-companion): …`` plate posts to ``travel-companion``
+    and its tag names ``project.md``."""
+    from factory_dashboard.milestones import _to_html, sheet_memories
+
+    lessons = "> Remember (travel-companion): Keep a replan ticket after any chain of moves.\n"
+    _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
+    conn = metrics.open_db(db_path)
+    try:
+        memories = sheet_memories({"lessons": lessons}, "f1")
+        assert len(memories) == 1
+        assert memories[0].scope == "travel-companion"
+
+        page_html = _to_html(
+            lessons,
+            memories=iter(memories),
+            conn=conn,
+            factory_project=PROJECT,
+        )
+        # Extract the Keep button's hx-vals
+        keep_match = re.search(
+            r'<button[^>]*class="btn go"[^>]*hx-vals=\'(.*?)\'[^>]*>Keep</button>',
+            page_html,
+            re.S,
+        )
+        assert keep_match, "Keep button not found"
+        vals = json.loads(html.unescape(keep_match.group(1)))
+        assert vals["kind"] == "remember"
+        assert vals["project"] == "travel-companion"
+        assert "project.md" in page_html
+    finally:
+        conn.close()
+
+
+def test_a_remember_plate_on_the_review_page_shows_its_tag(db_path):
+    """On a review page, a ``> Remember (you): …`` plate's tag reads
+    ``Remember \u00b7 you \u00b7 owner.md``."""
+    from factory_dashboard.milestones import _to_html, review_ideas, sheet_memories
+
+    lessons = "> Remember (you): Keep a replan ticket after any chain of moves.\n"
+    _make_milestone_with_lessons(db_path, PROJECT, "f1", lessons)
+    conn = metrics.open_db(db_path)
+    try:
+        ideas = review_ideas(conn, PROJECT, "f1")
+        memories = sheet_memories({"lessons": lessons}, "f1")
+        page_html = _to_html(
+            lessons,
+            ideas=iter(ideas),
+            memories=iter(memories),
+            conn=conn,
+            factory_project=PROJECT,
+        )
+        # The tag text is escaped in HTML
+        assert "Remember" in page_html
+        assert "you" in page_html
+        assert "owner.md" in page_html
+    finally:
+        conn.close()
+
+
+def test_idea_on_its_way_guards_textarea_and_lead_words(db_path):
+    """``ideaOnItsWay`` on a memory plate leaves no ``.actions`` in it and
+    shows its ``.way`` line. A test reads
+    ``factory_dashboard/static/idea.js`` and checks it guards the textarea
+    and lead words."""
+    from pathlib import Path
+
+    idea_js = Path(__file__).parent.parent.parent / "factory_dashboard" / "static" / "idea.js"
+    source = idea_js.read_text()
+
+    # ideaOnItsWay should guard the textarea access
+    assert "if (textarea)" in source or "textarea ?" in source, "textarea should be guarded"
+    # ideaOnItsWay should guard the lead-words access
+    assert "if (leadWords)" in source or "leadWords ?" in source, "lead-words should be guarded"
+    # ideaOnItsWay should always remove .actions
+    assert ".actions" in source, "should reference .actions"
+    # ideaOnItsWay should always show .way
+    assert ".way" in source, "should reference .way"

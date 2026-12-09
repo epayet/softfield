@@ -32,8 +32,10 @@ function ideaOnItsWay(button) {
   const plate = button.closest('.idea');
   plate.classList.add('on-its-way');
   plate.querySelector('.way').hidden = false;
-  plate.querySelector('textarea').readOnly = true;
-  plate.querySelector('.lead-words').remove();
+  const textarea = plate.querySelector('textarea');
+  if (textarea) textarea.readOnly = true;
+  const leadWords = plate.querySelector('.lead-words');
+  if (leadWords) leadWords.remove();
   plate.querySelector('.actions').remove();
 }
 

@@ -372,7 +372,7 @@ def idea_plate(idea: Idea) -> str:
 def memory_vals(suggestion: memory.Suggestion, keep: bool, factory_project: str) -> str:
     """The JSON ``hx-vals`` of a memory Keep (``keep`` true) or Drop: a ``remember`` request
     whose value is ``{keep, verb, scope, text, old}`` (D3), to the factory's project for
-    ``everywhere``, else to the named project."""
+    ``everywhere`` and own scopes, else to the named project."""
     value = {
         "keep": keep,
         "verb": suggestion.verb,
@@ -384,7 +384,9 @@ def memory_vals(suggestion: memory.Suggestion, keep: bool, factory_project: str)
         {
             "kind": memory.REMEMBER,
             "subject": suggestion.id,
-            "project": factory_project if suggestion.scope == "everywhere" else suggestion.scope,
+            "project": factory_project
+            if suggestion.scope in memory.OWN_FILES or suggestion.scope == "everywhere"
+            else suggestion.scope,
             "value": json.dumps(value),
         }
     )
@@ -392,9 +394,9 @@ def memory_vals(suggestion: memory.Suggestion, keep: bool, factory_project: str)
 
 def _memory_file(scope: str) -> str:
     """The file a scope writes, as the plate's tag names it."""
-    if scope == "everywhere":
-        return memory.OWN_FILES[memory.YOU]
-    return memory.OWN_FILES.get(scope, "project.md")
+    if scope in memory.OWN_FILES:
+        return memory.OWN_FILES[scope]
+    return "project.md"
 
 
 def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str) -> str:
