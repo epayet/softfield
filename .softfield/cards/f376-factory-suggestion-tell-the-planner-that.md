@@ -1,4 +1,4 @@
-# Milestone F376: factory suggestion: Tell the planner that a headless lead…
+# Milestone F376: Tell the planner and lead tickets who has the web and who doesn't
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-09.
