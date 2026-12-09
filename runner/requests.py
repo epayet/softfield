@@ -25,6 +25,7 @@ from runner import (
     developer_job,
     dispatch,
     loop,
+    memory,
     metrics,
     milestone,
     notify,
@@ -69,6 +70,8 @@ FIRST = "first"  # an approval's value: the card also goes first, in the fast la
 BUILD = planner.BUILD
 BUILT = "Approved on its own: you planted it to build"  # the thread's runner line (F321 D4)
 PLANT = "plant"  # value: {title, thoughts, area}; or subject: general/<seed id>, value: {area}
+# subject: a memory suggestion's id; value: {keep, verb, scope, text, old} (F180 D3)
+REMEMBER = memory.REMEMBER
 DROP_SEED = "drop_seed"  # subject: the idea card's short key; no value (f6-17)
 ARCHIVE = "archive"  # subject: the thread; value: on or off (the owner, 2026-10-07)
 PAUSE = "pause"  # no subject, no value (f5-18); the runner's usage event while it holds too
@@ -93,7 +96,7 @@ NEW_PROJECT = "new_project"
 REVIEW_AGAIN = "review_again"
 _STATE_ONLY = (RESERVE, PAUSE, RESUME)  # they change state.json alone: a wait takes them
 _APPROVALS = (ACCEPT_ADR, APPROVE_PLAN)  # they commit on main: the only way drafts reach it
-_COMMITS = (SIGNOFF, QUEUE, SET_ASIDE, PLANT, DROP_SEED, REORDER, REJECT, *_APPROVALS)
+_COMMITS = (SIGNOFF, QUEUE, SET_ASIDE, PLANT, DROP_SEED, REORDER, REJECT, REMEMBER, *_APPROVALS)
 _PROPOSAL_ID_RE = re.compile(r"[\w.-]{1,64}")
 _SWITCHED = ("on", "off")
 QUEUED_FOR_THE_LEAD = "queued for the lead"
@@ -1439,6 +1442,65 @@ def _drop_seed(
     return f"removed {rel}"
 
 
+_REMEMBER_VALUE = 'a remember request is JSON with "keep" true or false, and the suggestion'
+
+
+def _remember(repo: Path, conn: sqlite3.Connection, now: datetime, row: sqlite3.Row) -> str:
+    """A memory suggestion kept or dropped (F180 D3, ADR 59 item 3), with no Claude job. Drop
+    changes nothing. Keep writes the line into its scope's file (``memory.target``): one of the
+    owner's own, started from the package's default, which is never written, and committed
+    alone only when the machine folder is a git repo; or this project's project.md, committed
+    alone on main. Refused, the file unchanged, with the reason."""
+    try:
+        data = json.loads(row["value"] or "")
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("keep"), bool):
+        return _REMEMBER_VALUE
+    if not data["keep"]:
+        return memory.DROPPED
+    words = (data.get(key) for key in ("verb", "scope", "text", "old"))
+    suggestion = memory.from_request(str(row["subject"] or ""), *words)
+    path = memory.target(suggestion.scope, conn)
+    today = now.astimezone().date()
+    if memory.is_own(suggestion.scope):
+        result = memory.apply(path, suggestion, today, default=memory.default(suggestion.scope))
+        if not result.startswith(memory.KEPT) or not (path.parent / ".git").exists():
+            return result
+        try:
+            _commit_alone(Git(path.parent), path.name, memory.commit_message(suggestion))
+        except GitError as exc:
+            return f"{result}; not committed: {exc}"
+        return result
+    if path.parents[1].resolve() != repo.resolve():
+        return f"a line for {suggestion.scope} is kept on {suggestion.scope}'s own requests"
+    if path.is_symlink():
+        return f"{memory.PROJECT_FILE} is a link: not written"
+    before = path.read_text(encoding="utf-8") if path.is_file() else None
+    result = memory.apply(path, suggestion, today)
+    if not result.startswith(memory.KEPT):
+        return result
+    rel = path.relative_to(path.parents[1]).as_posix()
+    git = Git(repo)
+    try:
+        _commit_alone(git, rel, memory.commit_message(suggestion))
+    except GitError:
+        git.run("reset", "-q", "--", rel, check=False)
+        if before is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_text(before, encoding="utf-8")
+        raise
+    return result
+
+
+def _commit_alone(git: Git, rel: str, message: str) -> None:
+    """``rel`` committed alone, whatever else the tree holds, as the runner's."""
+    git.run("add", "--", rel)
+    said = with_trailers(message, agent="runner")
+    git.run(*git.identity(), "commit", "-q", "--no-verify", "-m", said, "--", rel)
+
+
 # --- the owner's words a request refused: on the desk until dismissed (F31 D9) ---------------
 
 
@@ -2094,6 +2156,8 @@ def _apply(
             return _plant(repo, conn, project_id, now, row)
         if kind == DROP_SEED:
             return _drop_seed(repo, conn, project_id, now, subject)
+        if kind == REMEMBER:
+            return _remember(repo, conn, now, row)
         if kind == ARCHIVE:
             return _archive(conn, project_id, now, subject, value)
         if kind == _RETIRED_PRIORITY:
@@ -2124,6 +2188,7 @@ def _apply(
         TaskError,
         planner.PlannerError,
         setup.SetupError,
+        memory.Refused,
     ) as exc:
         return str(exc)
     except Exception as exc:

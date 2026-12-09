@@ -13,8 +13,10 @@ import pytest
 
 from runner import (
     cli,
+    config,
     dispatch,
     loop,
+    memory,
     metrics,
     milestone,
     notify,
@@ -4402,3 +4404,133 @@ def test_a_review_again_request_for_no_stopped_review_changes_nothing(repo, subj
     [line] = _apply(repo, state)
     assert said in line
     assert state.review_counts == {"f9": [1]} and state.review_stop == {}
+
+
+# --- remember: a kept memory line written by the runner (F180 D3, ADR 59 item 3) -------------
+
+
+def _keep(verb: str, scope: str, text: str = "", old: str = "", keep: bool = True) -> str:
+    return json.dumps({"keep": keep, "verb": verb, "scope": scope, "text": text, "old": old})
+
+
+def _machine(tmp_path_factory, monkeypatch) -> Path:
+    """The machine folder of the test's own, apart from the repo, and the package's default
+    owner.md and engineering.md in the test's Softfield home."""
+    folder: Path = tmp_path_factory.mktemp("machine")
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(folder / "factory.toml"))
+    author = config.HOME / "runner" / "instructions" / "author"
+    author.mkdir(parents=True, exist_ok=True)
+    (author / "owner.md").write_text("# The author's owner.md\n\n- Phone first\n")
+    (author / "engineering.md").write_text("# The author's engineering.md\n\n- Low ceremony\n")
+    return folder
+
+
+def _project_md(repo: Path, text: str) -> None:
+    (repo / ".softfield" / "project.md").write_text(text, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "project.md")
+
+
+def test_keeping_a_remember_writes_the_projects_file_and_commits_it_alone(repo):
+    _project_md(repo, "# Coucou\n\n- Blue buttons\n")
+    (repo / "coucou" / "thing.py").write_text("# the owner's own edit\n")
+    asked = _ask(repo, "remember", "f290/r1", _keep("remember", repo.name, "Green links"))
+    _apply(repo)
+    said = _request(repo, asked)[1]
+    assert str(said).startswith(memory.KEPT)
+    assert (repo / ".softfield" / "project.md").read_text() == (
+        "# Coucou\n\n- Blue buttons\n\n## Remembered\n\n"
+        "- Green links (owner, 2026-10-01, from F290's review)\n"
+    )
+    assert git(repo, "log", "-1", "--format=%s") == "Memory: remember f290/r1\n"
+    assert git(repo, "show", "--name-only", "--format=", "HEAD") == ".softfield/project.md\n"
+    assert git(repo, "status", "--porcelain") == " M coucou/thing.py\n"
+
+
+def test_keeping_a_forget_or_a_change_acts_on_its_one_line(repo):
+    _project_md(repo, "# Coucou\n\n- Blue buttons\n- Phone first\n")
+    _ask(repo, "remember", "f290/r1", _keep("forget", repo.name, old="Blue"))
+    _ask(repo, "remember", "f290/r2", _keep("change", repo.name, "Desk first", "- Phone"))
+    _apply(repo)
+    assert (repo / ".softfield" / "project.md").read_text() == "# Coucou\n\n- Desk first\n"
+    log = git(repo, "log", "-2", "--format=%s").splitlines()
+    assert log == ["Memory: change f290/r2", "Memory: forget f290/r1"]
+
+
+def test_a_forget_or_change_with_no_line_or_several_changes_nothing_and_says_which(repo):
+    _project_md(repo, "- Blue buttons\n- Blue links\n")
+    head = git(repo, "rev-parse", "HEAD")
+    none = _ask(repo, "remember", "f290/r1", _keep("forget", repo.name, old="Red"))
+    two = _ask(repo, "remember", "f290/r2", _keep("change", repo.name, "x", "Blue"))
+    _apply(repo)
+    assert _request(repo, none)[1] == 'no line starts with "Red"'
+    assert _request(repo, two)[1] == '2 lines start with "Blue"'
+    assert (repo / ".softfield" / "project.md").read_text() == "- Blue buttons\n- Blue links\n"
+    assert git(repo, "rev-parse", "HEAD") == head
+
+
+def test_drop_changes_no_file(repo, tmp_path_factory, monkeypatch):
+    folder = _machine(tmp_path_factory, monkeypatch)
+    _project_md(repo, "- Blue buttons\n")
+    head = git(repo, "rev-parse", "HEAD")
+    dropped = [
+        _ask(repo, "remember", "f290/r1", _keep("forget", repo.name, old="Blue", keep=False)),
+        _ask(repo, "remember", "f290/r2", _keep("remember", "you", "x", keep=False)),
+    ]
+    _apply(repo)
+    assert [_request(repo, d)[1] for d in dropped] == ["dropped", "dropped"]
+    assert (repo / ".softfield" / "project.md").read_text() == "- Blue buttons\n"
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert not (folder / "owner.md").exists()
+
+
+def test_a_scope_naming_no_registered_project_is_refused_with_its_name(repo):
+    asked = _ask(repo, "remember", "f290/r1", _keep("remember", "bird-log", "Green"))
+    _apply(repo)
+    assert "bird-log" in str(_request(repo, asked)[1])
+    assert not str(_request(repo, asked)[1]).startswith(memory.KEPT)
+
+
+@pytest.mark.parametrize(
+    ("scope", "name"), [("you", "owner.md"), ("engineering", "engineering.md")]
+)
+def test_keeping_a_line_of_yours_starts_your_file_from_the_default(
+    repo, tmp_path_factory, monkeypatch, scope, name
+):
+    """ADR 59 item 1: the first Keep copies the package's default to the machine folder, then
+    applies the line; the package's copy is never written, and nothing is committed anywhere
+    while the machine folder is no git repo."""
+    folder = _machine(tmp_path_factory, monkeypatch)
+    default = config.HOME / "runner" / "instructions" / "author" / name
+    shipped = default.read_text()
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "remember", "backfill/r3", _keep("remember", scope, "Plain words"))
+    _apply(repo)
+    assert str(_request(repo, asked)[1]).startswith(memory.KEPT)
+    assert (folder / name).read_text() == (
+        f"{shipped}\n## Remembered\n\n- Plain words (owner, 2026-10-01, from the backfill)\n"
+    )
+    assert default.read_text() == shipped
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert not (folder / ".git").exists()
+
+
+def test_a_line_of_yours_is_committed_alone_when_the_machine_folder_is_a_git_repo(
+    repo, tmp_path_factory, monkeypatch
+):
+    folder = _machine(tmp_path_factory, monkeypatch)
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "config", "user.email", "t@example.com")
+    git(folder, "config", "user.name", "Test")
+    (folder / "owner.md").write_text("# Mine\n\n- Phone first\n")
+    (folder / "factory.toml").write_text("")
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "-m", "mine")
+    (folder / "factory.toml").write_text("# an edit of the owner's\n")
+    asked = _ask(repo, "remember", "f290/r1", _keep("forget", "you", old="Phone"))
+    _apply(repo)
+    assert str(_request(repo, asked)[1]).startswith(memory.KEPT)
+    assert (folder / "owner.md").read_text() == "# Mine\n\n"
+    assert git(folder, "log", "-1", "--format=%s") == "Memory: forget f290/r1\n"
+    assert git(folder, "show", "--name-only", "--format=", "HEAD") == "owner.md\n"
+    assert git(folder, "status", "--porcelain") == " M factory.toml\n"
