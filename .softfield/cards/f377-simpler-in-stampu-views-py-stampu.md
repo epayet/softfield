@@ -1,4 +1,4 @@
-# Milestone F377: Simpler: in `stampu/views.py`, `stampu/dreams.py` and…
+# Milestone F377: A review's Simpler: line plants on the board whose code it names
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-09.
