@@ -27,3 +27,12 @@ Facts from the checkpoint on f180-07:
 - a `remember` point whose action is not a memory line shows its action as today, with no plate
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 3601
+gate_failures: ['tests-fail-on-main', 'stopped']
+tokens: 4492298
+```
