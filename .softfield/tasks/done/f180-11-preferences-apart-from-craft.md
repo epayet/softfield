@@ -30,3 +30,10 @@ Read `.softfield/adr/59-the-factory-remembers-what-you-approve.md` items 1 and 8
 - both author files open with the paragraph above; neither holds a line a different owner would want the same way, and engineering.md holds nothing about Softfield
 - `tests/runner/test_prompts.py` passes (it reads `lead.md`'s real headings)
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
