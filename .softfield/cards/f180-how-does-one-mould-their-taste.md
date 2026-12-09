@@ -61,6 +61,42 @@ The factory remembers what you approve, and you can see all of it. Reviews, plan
 - **D12. Your files are backed up** (ADR 59 item 9): `runner/backup.py` also copies `owner.md`, `engineering.md` and `known-range.md` from `~/.config/softfield/`, when they exist, into the backup folder at each daily copy, keeping as many copies as for the database.
 - **Settled with the owner (2026-11-30):** your preferences are yours and swappable. Softfield ships the author's preferences as a labelled example, and a kept line never writes into the package. One file of your own replaces the example whole, with no patch layered on top.
 
+## Split (f180-11)
+Where each line of the old `owner.md` went. `owner` = `runner/instructions/author/owner.md`, `engineering` = `author/engineering.md`, `lead` = `lead.md`, `project` = Softfield's `.softfield/project.md`.
+- "Asked only for" → owner
+- "Low ceremony" → engineering
+- "Challenge the owner" → owner
+- "Brainstorms" → owner
+- "CPU temperature" → owner
+- "LM Studio settings are the owner's" → owner
+- "The owner wants to learn how the workflow performs" → owner
+- "Expected against actual, first" → project
+- "Savings are shown in dollars" → project
+- "The dashboard (owner, 2026-10-02)" → project
+- "What's running comes first" → project
+- "Priorities (owner, 2026-10-02)" → project
+- "Steering from the planning room comes first" → project
+- "The owner's note sessions" → owner
+- "Planning sessions" → owner
+- "Product work is on hold" → project
+- "Reviewing an ADR with the owner" → owner
+- "Every problem comes with a suggested fix" → owner
+- "Show what the owner asked for at once" → project
+- "A planted idea wants an answer" → lead (Planning room)
+- "Planning is worth Opus" → lead (Planning room)
+- "Never lose the owner's data" → lead (Planning room)
+- "Never send the owner to another page to write "go"" → lead (Planning room)
+- "No terminal commands on the dashboard's pages" → project
+- "Reordering is drag, then one send" → project
+- "The board's order is the only order" → lead (Tickets)
+- "When a session must close something, it closes it" → lead (Your own work)
+- "Who builds what" → lead (Plan)
+- "Mock-ups before UI tickets" → lead (Planning room), merged into its existing mock-up line
+- "Factory theme" and its four sub-lines → project (lead's theme line now points there)
+- "The factory is optional" → lead (Authority)
+- "Local model failing? Find out why" → lead (Escalations)
+- "The local model's trade-offs" → owner (it names this machine's settings)
+
 ## Before and after
 - `/memory`
 - `/milestones/f290-runner-loop-py-is-6-500`

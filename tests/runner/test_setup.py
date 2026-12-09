@@ -965,6 +965,6 @@ def test_softfield_lead_starts_claude_with_the_factorys_context(tmp_path, monkey
     command = setup.lead_command(tmp_path, ["--model", "opus"])
     assert command[0] == "claude" and command[-2:] == ["--model", "opus"]
     system = command[command.index("--append-system-prompt") + 1]
-    assert "Low ceremony" in system and "# Project rule" in system
+    assert "Challenge the owner" in system and "# Project rule" in system
     assert "When the lead is Claude" in system
     assert command[command.index("--add-dir") + 1] == str(config.INSTRUCTIONS)
