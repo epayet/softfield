@@ -395,6 +395,81 @@ def test_waiting_gathers_every_source_and_leaves_out_what_was_settled(tmp_path):
         conn.close()
 
 
+# --- the backfill (f180-09, ADR 59 item 2) --------------------------------------------------------
+
+REPO = Path(__file__).resolve().parents[2]
+SHIPPED = "## For the shipped instructions"
+# The file each backfill scope writes, as the owner has none of their own yet (the defaults)
+BACKFILL_FILES = {
+    "you": REPO / prompts.OWNER_DOC,
+    "engineering": REPO / prompts.ENGINEERING_DOC,
+    "softfield": REPO / memory.PROJECT_FILE,
+}
+
+
+def _backfill() -> tuple[str, str]:
+    """The backfill's memory part, then its shipped part (plant ideas and developers' notes)."""
+    mine, heading, rest = (REPO / memory.BACKFILL).read_text(encoding="utf-8").partition(SHIPPED)
+    assert heading, f"the backfill has its {SHIPPED!r} part"
+    return mine, rest
+
+
+def test_every_quoted_line_of_the_backfill_is_a_suggestion_naming_its_sources():
+    mine, rest = _backfill()
+    lines = mine.splitlines()
+    quoted = [n for n, line in enumerate(lines) if line.lstrip().startswith(">")]
+    found = memory.suggestions(mine, "backfill")
+    assert len(found) == len(quoted) >= 20
+    for n in quoted:
+        assert lines[n + 1].startswith("From "), f"no source under {lines[n]!r}"
+    assert {s.scope for s in found} == set(BACKFILL_FILES)
+    # the shipped part's quoted lines are plant ideas, never memory lines
+    assert sum(line.startswith("> ") for line in rest.splitlines()) >= 10
+    assert memory.suggestions(rest, "backfill") == []
+
+
+def test_every_backfill_line_keeps_cleanly_and_all_kept_stay_within_budget():
+    """Kept one after another, each Forget and Change finds its one line (none twice), and the
+    files stay under ADR 59 item 7's budgets."""
+    texts = {scope: path.read_text(encoding="utf-8") for scope, path in BACKFILL_FILES.items()}
+    for suggestion in memory.suggestions(_backfill()[0], "backfill"):
+        texts[suggestion.scope] = memory.edit(texts[suggestion.scope], suggestion, TODAY)
+    for scope, path in BACKFILL_FILES.items():
+        assert len(texts[scope].split()) <= memory.BUDGETS[path.name], scope
+    assert "Product work is on hold" not in texts["softfield"]
+    assert "about 130k" in texts["you"]
+
+
+def test_no_backfill_remember_repeats_a_line_the_files_hold():
+    held = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in [
+            *BACKFILL_FILES.values(),
+            *(REPO / "runner/instructions").glob("*.md"),
+            REPO / prompts.KNOWN_RANGE_DOC,
+            REPO / ".softfield/developer.md",
+        ]
+    )
+    for suggestion in memory.suggestions(_backfill()[0], "backfill"):
+        if suggestion.verb == "remember":
+            assert suggestion.text not in held
+            assert suggestion.text.split(":")[0] not in held, suggestion.text
+
+
+def test_the_memory_page_waits_on_every_backfill_line(tmp_path):
+    expected = [s.id for s in memory.suggestions(_backfill()[0], "backfill")]
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        found = memory.waiting(conn, REPO, lambda sheet, key: [])
+        assert [s.id for s in found if s.source == "backfill"] == expected
+        project = metrics.upsert_project(conn, "softfield", repo=str(REPO))
+        _remember(conn, project, expected[0], "2026-12-10", memory.DROPPED)
+        found = memory.waiting(conn, REPO, lambda sheet, key: [])
+        assert [s.id for s in found if s.source == "backfill"] == expected[1:]
+    finally:
+        conn.close()
+
+
 def test_memory_stays_free_of_the_dashboard():
     source = (Path(memory.__file__)).read_text(encoding="utf-8")
     assert "factory_dashboard" not in source
