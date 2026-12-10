@@ -23,3 +23,10 @@ Read "What a wrong difficulty costs" and D3, D4 in `.softfield/cards/f351-why-ar
 - the sentence asking the lead to set `difficulty_corrected:` at review is gone, and the rest of the section is unchanged
 - `tests/runner/test_config.py`, which reads the instructions, still passes (no new test: the change is to instructions only)
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
