@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F180 mock-up: a suggestion's buttons, and Read it formatted</title>
+<style>
+  /* dashboard.css tokens, dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --tick: var(--ink-2);
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a; --fail: #ec5458;
+    --memory: #b99cff;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3.view { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; }
+  @media (min-width: 1100px) { .versions { grid-template-columns: 1fr 1fr; } .versions > [data-version] { display: block !important; } .switch { display: none; } }
+  [hidden] { display: none !important; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .mark { font: 600 11px var(--mono); color: var(--good); margin: 4px 0 10px; }
+
+  /* copied: .card-plate */
+  .card-plate { background: var(--bay); border: 1px solid var(--rule); position: relative; margin: 0 0 14px; }
+  .card-plate::before, .card-plate::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .card-plate::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .card-plate::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .card-plate > header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); }
+  .card-plate > header h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; margin: 0; }
+  .card-plate > header .stripe { flex: 1; min-width: 12px; height: 8px; background: var(--stripe); opacity: .55; }
+  .card-plate > header .src { font: 11px var(--mono); color: var(--muted); }
+  .card-plate > header .count { font: 600 12px var(--mono); color: var(--hazard-ink); background: var(--hazard); padding: 1px 7px; }
+  .card-plate .body { padding: 10px 14px 12px; overflow-wrap: anywhere; }
+
+  /* copied: the memory plate (.idea.memory) */
+  .idea { position: relative; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--memory); padding: 10px 12px 10px 14px; display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+  .idea::before, .idea::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--muted); }
+  .idea::before { top: -1px; right: -1px; border-width: 1px 1px 0 0; }
+  .idea::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+  .idea .tag { font: 600 11px var(--mono); letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+  .idea .tag b { color: var(--ink-2); }
+  .idea .verb { color: var(--memory); }
+  .idea q { quotes: none; font-size: 15px; }
+  .idea .old { font-size: 13px; color: var(--muted); text-decoration: line-through; }
+  .idea .from { font-size: 12.5px; color: var(--muted); }
+  .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; padding: 0 14px; min-height: 44px; cursor: pointer; }
+  .btn.go { color: var(--hazard-ink); background: var(--hazard); }
+  .btn.plain { color: var(--hazard); background: transparent; border: 1px solid var(--hazard); }
+  .btn.quiet { color: var(--ink-2); background: transparent; border: 1px solid var(--rule); }
+  .idea textarea { width: 100%; min-height: 96px; font: 14px/1.45 var(--body); color: var(--fg); background: var(--floor); border: 1px solid var(--memory); padding: 8px; }
+  .idea .hint { font-size: 12.5px; color: var(--muted); }
+  .idea .asked { font: 600 12px/1.35 var(--mono); color: var(--memory); }
+
+  /* copied: a file on the page */
+  .mem-file .name { font: 600 13px var(--mono); }
+  .mem-file .facts { font: 11.5px var(--mono); color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; }
+  .mem-file summary { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--sonnet); min-height: 44px; display: flex; align-items: center; }
+  .mem-file .text { white-space: pre-wrap; font: 12.5px/1.5 var(--mono); color: var(--ink-2); background: var(--floor); border: 1px solid var(--grid); padding: 8px 10px; max-height: 260px; overflow: auto; }
+  /* proposed: Formatted / Raw, like a code host's preview */
+  .view-tabs { display: inline-flex; border: 1px solid var(--rule); margin: 0 0 6px; }
+  .view-tabs span { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; padding: 6px 12px; color: var(--muted); }
+  .view-tabs span.on { background: var(--plate); color: var(--fg); box-shadow: inset 0 -2px 0 var(--memory); }
+  .formatted { background: var(--floor); border: 1px solid var(--grid); padding: 10px 14px; max-height: 260px; overflow: auto; font-size: 14px; color: var(--ink-2); }
+  .formatted h4 { font: 600 15px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); margin: 4px 0 8px; }
+  .formatted h5 { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--memory); margin: 12px 0 6px; }
+  .formatted blockquote { margin: 0 0 10px; padding: 4px 10px; border-left: 3px solid var(--rule); color: var(--muted); }
+  .formatted ul { margin: 0 0 8px; padding-left: 18px; }
+  .formatted li { margin: 0 0 6px; }
+  .formatted strong { color: var(--fg); }
+  .formatted code { font: 12px var(--mono); background: var(--plate); padding: 0 4px; }
+  .mine { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; }
+  .mine code { font: 12px var(--mono); }
+</style>
+</head>
+<body>
+<h1>F180: a suggestion's buttons, and Read it formatted</h1>
+<p class="lede">The Memory page, softfield picked, on 10 Dec: the three suggestions that wait for you there now, and your owner.md under Your preferences. Proposed shows one plate in each new state.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- ============ TODAY (copied from _partials/memory_line.html and memory.html) ============ -->
+<div data-version="today" hidden>
+  <section class="card-plate">
+    <header><h2>Waiting for you</h2><span class="count">3</span><span class="stripe"></span><span class="src">nothing is written until you keep it</span></header>
+    <div class="body">
+      <div class="idea">
+        <span class="tag"><span class="verb">Remember</span> · <b>softfield</b> · project.md</span>
+        <q>A new request kind that carries the owner's words joins <code>owners_words</code> and <code>_WORKED</code> when it is made, or its refusals reach no desk.</q>
+        <span class="from">from the backfill</span>
+        <div class="actions"><button class="btn go">Keep</button><button class="btn plain">Drop</button></div>
+      </div>
+      <div class="idea">
+        <span class="tag"><span class="verb">Change</span> · <b>you</b> · owner.md</span>
+        <span class="old">The local model's trade-offs (owner, 2026-11-02, F195)</span>
+        <q>The local model's trade-offs (owner, 2026-11-02, F195): slow and good beats fast and bad, … context about 130k (130,304 since 3 Nov), KV cache on the GPU at Q8 …</q>
+        <span class="from">from the backfill</span>
+        <div class="actions"><button class="btn go">Keep</button><button class="btn plain">Drop</button></div>
+      </div>
+      <div class="idea">
+        <span class="tag"><span class="verb">Change</span> · <b>softfield</b> · project.md</span>
+        <span class="old">Reordering is drag, then one send</span>
+        <q>Reordering is drag, then one send (owner, 2026-10-13): no ↑ ↓ arrows. The owner moves things freely, presses send once, and the runner picks the new order up later (F15, F123).</q>
+        <span class="from">from the backfill</span>
+        <div class="actions"><button class="btn go">Keep</button><button class="btn plain">Drop</button></div>
+      </div>
+    </div>
+  </section>
+  <p class="mark" style="color:var(--ink-2)">"Keep" on a Change: does it keep the old line or the new one? You can't tweak a line, or ask what it means.</p>
+
+  <section class="card-plate">
+    <header><h2>Your preferences</h2><span class="stripe"></span><span class="src">every project</span></header>
+    <div class="body mem-file">
+      <div class="name">~/.config/softfield/owner.md</div>
+      <div class="facts"><span>read by every Claude job</span><span>changed 10 Dec 2026</span><span>848 words of 4,000</span><span>yours</span></div>
+      <details open><summary>Read it</summary><div class="text"># The owner: what they want from the lead
+
+> These are the author's, shipped as a default: one person's opinions, there so anyone can start from them. …
+
+- **Asked only for:**
+  - accepting ADRs (design, workflow rules)
+  - milestone sign-off and the real-device check
+- **CPU temperature:** about 90 °C during runs (M4) is accepted as is (owner, 2026-09-30). …</div></details>
+    </div>
+  </section>
+  <p class="mark" style="color:var(--ink-2)">Raw Markdown: the # and ** show as typed.</p>
+</div>
+
+<!-- ============ PROPOSED ============ -->
+<div data-version="proposed">
+  <section class="card-plate">
+    <header><h2>Waiting for you</h2><span class="count">3</span><span class="stripe"></span><span class="src">nothing is written until you press its verb</span></header>
+    <div class="body">
+      <!-- 1: asked the lead -->
+      <div class="idea new">
+        <span class="tag"><span class="verb">Remember</span> · <b>softfield</b> · project.md</span>
+        <q>A new request kind that carries the owner's words joins <code>owners_words</code> and <code>_WORKED</code> when it is made, or its refusals reach no desk.</q>
+        <span class="from">from the backfill</span>
+        <span class="asked">Asked the lead · "I don't understand this one" · <a href="#">the general thread ›</a></span>
+        <div class="actions"><button class="btn go">Remember</button><button class="btn quiet">Edit</button><button class="btn quiet">Ask the lead</button><button class="btn plain">Drop</button></div>
+      </div>
+      <p class="mark">▲ Ask the lead: your words and this line go to a thread as a message. The plate says where, and its buttons stay.</p>
+
+      <!-- 2: editing a Change -->
+      <div class="idea new">
+        <span class="tag"><span class="verb">Change</span> · <b>you</b> · owner.md</span>
+        <span class="old">The local model's trade-offs (owner, 2026-11-02, F195)</span>
+        <textarea aria-label="The new line">The local model's trade-offs (owner, 2026-11-02, F195): slow and good beats fast and bad, unless it's so slow that everything escalates to the lead. … context about 130k, KV cache on the GPU at Q8 …</textarea>
+        <span class="hint">Your words replace the line that starts as struck through above.</span>
+        <div class="actions"><button class="btn go">Change to this</button><button class="btn quiet">Cancel</button></div>
+      </div>
+      <p class="mark">▲ Edit opens the line in a box, and the button says what it will do with your words. Forget has no Edit: its words only find the line.</p>
+
+      <!-- 3: Forget, plain -->
+      <div class="idea new">
+        <span class="tag"><span class="verb">Forget</span> · <b>softfield</b> · project.md</span>
+        <span class="old">Reordering is drag, then one send</span>
+        <span class="from">from the report of 2026-12-07 (an example of a Forget)</span>
+        <div class="actions"><button class="btn go">Forget</button><button class="btn quiet">Ask the lead</button><button class="btn plain">Drop</button></div>
+      </div>
+      <p class="mark">▲ The main button is the verb: Remember, Change, Forget. "Drop" still means "not this one".</p>
+    </div>
+  </section>
+
+  <section class="card-plate">
+    <header><h2>Your preferences</h2><span class="stripe"></span><span class="src">every project</span></header>
+    <div class="body mem-file">
+      <div class="name">~/.config/softfield/owner.md</div>
+      <div class="facts"><span>read by every Claude job</span><span>changed 10 Dec 2026</span><span>848 words of 4,000</span><span>yours</span></div>
+      <details open><summary>Read it · as it is now</summary>
+        <div class="view-tabs new"><span class="on">Formatted</span><span>Raw</span></div>
+        <div class="formatted new">
+          <h4>The owner: what they want from the lead</h4>
+          <blockquote>These are the author's, shipped as a default: one person's opinions, there so anyone can start from them. …</blockquote>
+          <ul>
+            <li><strong>Asked only for:</strong>
+              <ul><li>accepting ADRs (design, workflow rules)</li><li>milestone sign-off and the real-device check</li></ul></li>
+            <li><strong>CPU temperature:</strong> about 90 °C during runs (M4) is accepted as is (owner, 2026-09-30). …</li>
+          </ul>
+          <h5>Remembered</h5>
+          <ul><li>…lines you kept, each with its date and where it came from</li></ul>
+        </div>
+      </details>
+      <p class="mine new">This file is yours: change it in any editor (<code>~/.config/softfield/owner.md</code>). The next job reads it as it is. A line you've kept shows here after the runner's next pick.</p>
+    </div>
+  </section>
+  <p class="mark">▲ Formatted by default, Raw one tap away. The text is always the file as it is now.</p>
+</div>
+</div>
+
+<script>
+(function () {
+  var buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+})();
+</script>
+</body>
+</html>

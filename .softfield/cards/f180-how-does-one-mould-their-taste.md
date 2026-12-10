@@ -15,6 +15,8 @@ On the thread, 2026-11-30: "the owner preferences should be patchable. What i me
 
 On the thread, 2026-12-01: "it would be good to separate owner preferences with softfield and owner generic engineering preferences / taste, both with a default. I have a personal generic engineering taste file I would like to import that has nothing to do with softfield but want to be able to have preferences there too"; "I'll move the config folder into its own git, maybe even managed by softfield under a new project at some point".
 
+On the thread, 2026-12-10: "the button 'keep' for a forget suggestion is a bit confusing, should it be forget instead? same for change. an edit button would be nice if i want the suggestion, but tweak it a bit. i would also like a button to talk about a suggestion, 'ask the lead' … also since this is markdown, i wonder if it could be formatted nicely, like github preview button? … what's the best way to go about changing it beyond the suggestions, edit manually and send? chat through planning?"
+
 ## Outcome
 The factory remembers what you approve, and you can see all of it. Reviews, planner replies, the weekly report and a one-off backfill of every lesson so far suggest memory lines. You keep or drop each one with one press, the runner writes it into the right file at once, and a Memory page shows everything every job is told, factory-wide and for the project you pick. Built on [ADR 59](../adr/59-the-factory-remembers-what-you-approve.md).
 
@@ -31,6 +33,8 @@ The factory remembers what you approve, and you can see all of it. Reviews, plan
 - a review's lessons can end with a Remember line drawn as a memory plate, not as a Plant idea. A planner reply's `remember` point is drawn the same way on its thread
 - the backfill's lines (every lesson so far, checked against today's files) wait on the Memory page for you
 - Claude jobs the runner starts no longer read Claude Code's own memory, and F194's mock-up lesson is in `lead.md`
+- a plate's main button reads its verb (Remember, Forget, Change); Edit lets you change a Remember's or a Change's words before it's written; Ask the lead sends your question about a line to a thread, and the plate says where
+- Read it shows each file formatted, with a Raw tab, and says your own files can be edited by hand
 
 ## Decisions
 - **D1. The suggestion line** (ADR 59 item 2): one quoted line, `> Remember (<scope>): <the rule>`, `> Forget (<scope>): <the start of a line>` or `> Change (<scope>): <the start of a line> → <the new line>`. `<scope>` is `you` (working with you, `owner.md`), `engineering` (your engineering taste, `engineering.md`) or a project's registered name (`softfield`, `travel-companion`). Parsing and checking it is `runner/memory.py`'s job, never redone elsewhere: `suggestions(text: str, source: str) -> list[Suggestion]`, where `Suggestion` is a frozen dataclass (`id`, `verb`, `scope`, `text`, `old`, `source`). Ids are `<source>/r<n>` (`f290/r1`, `backfill/r14`, `report-2026-11-23/r2`, `f180/m512/r1`); the `r` keeps them apart from F164's idea ids.
@@ -59,6 +63,12 @@ The factory remembers what you approve, and you can see all of it. Reviews, plan
   Nothing is lost: every line lands somewhere, and the ticket lists where each one went.
 - **D13. Your engineering taste reaches every job** (ADR 59 item 1). `engineering.md` (yours, else the default, via `_authors` in `runner/prompts.py`) is part of every Claude job's brief, right after `owner.md`, and of a terminal lead session. It is also in the developers' `instructions`, after the package's rules and before the project's files (`developer_instructions`), so the project's own rules win. To bring your own taste file, put it at `~/.config/softfield/engineering.md`, or link it there. There is no import step.
 - **D12. Your files are backed up** (ADR 59 item 9): `runner/backup.py` also copies `owner.md`, `engineering.md` and `known-range.md` from `~/.config/softfield/`, when they exist, into the backup folder at each daily copy, keeping as many copies as for the database.
+- **D14. The button is the verb** (owner, 2026-12-10: "'keep' for a forget suggestion is a bit confusing"). A plate's main button reads Remember, Forget or Change, and Remember again, Forget again or Change again after a refusal. It posts the same `remember` request as Keep does today. Drop stays: it means "not this one".
+- **D15. Edit before you keep.** Remember and Change get an Edit button. It opens the line's words (a Change's new line) in a box on the plate, with "Remember this" or "Change to this" and Cancel. Sending posts the same `remember` request with your words in `text`. The runner already applies the value's words, not the source's (`memory.from_request`), so it needs no change. A Forget has no Edit: its words only find the line. An empty box can't be sent.
+- **D16. Ask the lead about a suggestion.** Every waiting plate gets "Ask the lead". It opens a box for your question. Sending posts a `plan_message` (the thread's own request) to the suggestion's thread: a review's goes to that card, a reply's to its thread, and the backfill's and a report's to the general thread. The text starts by quoting the suggestion line, and the value carries `about: <suggestion id>`. The plate then shows "Asked the lead · <your first words> · <the thread> ›", and its other buttons stay. The lead answers there, and may give a `remember` point with a better line (the planner prompt already allows it, f180-03). You then keep the new one and drop the old one. Nothing new in the runner: `planner.message` reads `text` and `comments` only (the ticket checks that the extra key is ignored).
+- **D17. Read it, formatted.** Read it shows the file as it is now, so a line you keep appears after the runner's next pick writes it. It shows the file formatted by default, with headings, quotes, lists, bold, code and links, and Formatted · Raw tabs to see the Markdown as typed. The formatting is `memory_html(text)` in `factory_dashboard/memory.py`: heading lines and `> ` quotes itself, everything else through `_to_html` in `factory_dashboard/milestones.py` (lists, bold, code, links, escaped). No Markdown library is added, and `_to_html` doesn't change, so the review sheets look as they do. Your own files carry one more line: "This file is yours: change it in any editor. The next job reads it as it is."
+- **D18. Suggestions in plain words.** A memory line is read by you before any job reads it. The review, report and planner briefs (`REVIEW`, `REPORT`, `PLANNER` in `runner/prompts.py`) say: write it as a rule a person reads without the code, with the why in a few words, and a code name only in brackets after the plain words. A lesson only Softfield's code can hold (which functions a new request kind must join) is a quoted plant for a check, not a memory line.
+- **D19. Changing memory beyond the suggestions:** your own files (owner.md, engineering.md) you edit by hand, in your editor and your config repo. The next job reads them, with no step in between. A project's project.md and Softfield's shipped files change through a thread: say it on any card, or Ask the lead on a line. You get back a `remember` point or a plan. The page stays read only (ADR 59 Q2).
 - **Settled with the owner (2026-11-30):** your preferences are yours and swappable. Softfield ships the author's preferences as a labelled example, and a kept line never writes into the package. One file of your own replaces the example whole, with no patch layered on top.
 
 ## Split (f180-11)
@@ -110,8 +120,9 @@ Checked against `runner/memory.py`, `runner/requests.py`, `runner/planner.py`, `
 - `/memory`
 - `/milestones/f290-runner-loop-py-is-6-500`
 - `/planning/f180`
+- `/memory?project=softfield`
 
-Mock-up: [`.softfield/cards/f180-mockup/memory.html`](f180-mockup/memory.html).
+Mock-ups: [`.softfield/cards/f180-mockup/memory.html`](f180-mockup/memory.html), and for D14 to D17 [`.softfield/cards/f180-mockup/suggestion-actions.html`](f180-mockup/suggestion-actions.html).
 
 ## Tickets
 | # | ticket | who | difficulty | after | decisions |
@@ -129,3 +140,8 @@ Mock-up: [`.softfield/cards/f180-mockup/memory.html`](f180-mockup/memory.html).
 | 11 | preferences-apart-from-craft | lead | 4 | – | D11 |
 | 12 | back-up-your-preferences | lead | 2 | – | D12 |
 | 13 | engineering-taste-for-every-job | lead | 3 | 11 | D13 |
+| 18 | the-button-is-the-verb | developer | 2 | – | D14 |
+| 19 | edit-before-you-keep | developer | 4 | 18 | D15 |
+| 20 | ask-the-lead-about-a-suggestion | developer | 4 | 19 | D16 |
+| 21 | read-it-formatted | developer | 3 | – | D17, D19 |
+| 22 | suggestions-in-plain-words | lead | 2 | – | D18 |

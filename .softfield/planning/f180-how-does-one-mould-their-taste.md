@@ -135,3 +135,40 @@ The planning thread behind F180's plan, oldest first, as it was when the owner a
 > - ADR 55: The factory remembers what you approve (adr)
 > - Mock-up: the Memory page and the memory line (mockup)
 > - F180: the factory's memory (plan)
+
+## The lead, 2026-12-01 16:16
+
+> Approved by the owner on 2026-12-01: approved plan/f180: queued f180-01-memory-lines-and-keep, f180-02-claude-memory-off, f180-03-reviews-and-replies-suggest, f180-04-memory-plate-on-the-review, f180-05-replan, f180-06-memory-page, f180-07-memory-plate-on-the-thread, f180-08-weekly-report-suggests, f180-09-the-backfill, f180-10-remembered-lines-link-back, f180-11-preferences-apart-from-craft, f180-12-back-up-your-preferences, f180-13-engineering-taste-for-every-job; F180 goes last on the board
+
+## The owner, 2026-12-10 10:18
+
+> the button 'keep' for a forget suggestion is a bit confusing, should it be forget instead? same for change. an edit button would be nice if i want the suggestion, but tweak it a bit. i would also like a button to talk about a suggestion, 'ask the lead' or something similar to discuss in planning instead. this may mean having the planning able to suggest updating memory too. my example is that i don't understand this suggestion: 'A new request kind that carries the owner's words joins owners_words and _WORKED when it is made, or its refusals reach no desk.' -- is the 'read it' before or after the suggestion I've picked that the runner will pick? also since this is markdown, i wonder if it could be formatted nicely, like github preview button? it's fin if it shows current state, i can have a read after the suggestions have been taken into account. what's the best way to go about changing it beyond th esuggestions, edit manually and send? chat through planning?
+
+## The lead, 2026-12-10 12:24
+
+> That suggestion is written in code terms, so I explain it below and recommend dropping it. I also planned what you asked for: each suggestion's button names what it does, Edit, Ask the lead, and Read it formatted, as five new tickets added to F180, which only start once you approve.
+>
+> 1. **What that suggestion means, and my advice: drop it**: Some of your requests carry your own words: a plant, a message, an edit. If the runner refuses one, your words must still show on the desk, so nothing you wrote vanishes unseen. For that, each such kind of request has to be listed in two places in the runner's code (owners_words and _WORKED, as the line names them). F122's review found a kind that was missing, so its refusal reached no desk. The rule is right, but it's for whoever writes Softfield's runner code, not something you hold or a job needs in every prompt. That kind of rule is better as a check: a test that fails when a new request kind is listed in neither place. Drop the line. If you want the check, here's text to paste into Plant: 'Add a test that fails when a new owner request kind is neither among the kinds whose words reach the desk nor in an explicit list of kinds that carry no words, so a refused request with my words never goes unseen.'
+>    Action: Drop it on the Memory page; plant the check if you want it.
+> 2. **Read it shows the file as it is now**: It's the file before the suggestions you've pressed. They're on their way, and the runner writes them at its next pick, so after that Read it includes them. The summary will say 'Read it · as it is now', so it's clear.
+>    Action: Wording in f180-21.
+> 3. **The button says what it will do**: Agreed: 'Keep' on a Forget was ambiguous. The main button reads Remember, Forget or Change (and 'Remember again' and so on after a refusal). Drop stays, meaning 'not this one'.
+>    Action: f180-18-the-button-is-the-verb (developer, small).
+> 4. **Edit before you keep**: Remember and Change get Edit. It opens the line in a box, and the button then says 'Remember this' or 'Change to this', with Cancel. The runner already writes the words sent with the request, not the original line, so only the page changes. A Forget has no Edit: its words are only there to find the line to remove.
+>    Action: f180-19-edit-before-you-keep (developer).
+> 5. **Ask the lead about a suggestion**: Every waiting plate gets 'Ask the lead'. Your question goes as a normal planning message to that suggestion's thread, quoting the line: a review's goes to that card, the backfill's and the weekly report's to the general thread. The plate then shows 'Asked the lead' with a link to the thread, and keeps its buttons. Planning can already suggest memory changes: my replies can carry a remember point, as this card built. A new brief line tells the planner how to answer a question about a suggestion: explain it with an example, say whether to keep it, and offer a better-worded line to keep instead. You keep the new line and drop the old one.
+>    Action: f180-20-ask-the-lead-about-a-suggestion (developer), f180-22 for the brief.
+> 6. **Formatted, like a code host's preview**: Read it opens formatted, with headings, quotes, lists, bold, code and links, and a Raw tab shows the Markdown as typed. I'm not adding a Markdown library: the dashboard already formats lists, bold, code and links for the review sheets, so the new view adds only headings and quotes. That covers everything these files use. If you ever want full code-host fidelity (tables, nested quotes), that would mean adding a library, which I'd only do then.
+>    Action: f180-21-read-it-formatted (developer).
+> 7. **Changing memory beyond the suggestions**: Two ways, depending on whose file it is. Your own owner.md and engineering.md: edit them by hand, in your editor and your config repo. The next job reads them as they are, with no step in between, and the page will say so under each of your files. A project's project.md or what Softfield ships (lead.md and the rest): say it on any card's thread, or use Ask the lead on a line, and you get back a remember point or a plan. I'd keep the page read only: your files already have an editor (yours) and history (your git), so an in-page editor would only duplicate them.
+>    Action: D19; the line under your files is in f180-21.
+> 8. **Suggestions written in plain words from now on**: The backfill wrote some lines in the code's own words, like the one you asked about. The review, weekly report and planner briefs will ask for a rule you can read without the code, with its reason, and code names only in brackets. A lesson only the code can hold becomes a plant for a check instead. For lines already waiting, use Ask the lead, Edit or Drop.
+>    Action: f180-22-suggestions-in-plain-words (lead, small).
+> 9. **Mock-up**: Today is the three suggestions that wait for you now, with Keep and Drop, and owner.md as raw text. Proposed shows a plate after Ask the lead, a Change being edited, a Forget with its verb button, and owner.md formatted with Formatted and Raw tabs.
+>    Action: suggestion-actions.html.
+> 10. **Five tickets added to F180, no pause needed**: F180's 17 tickets are done and its review has run, so these come as a replan adding tickets 18 to 22. Four are for developers, following the existing plate and form examples, and one is mine for the briefs. No waiting ticket changes, so there's no need to pause the factory. F180 is first on the board, so they go next once you approve. Lately a ticket takes a median of 11 minutes.
+>    Action: Approve the replan.
+>
+> Proposals:
+> - Mock-up: a suggestion's buttons, and Read it formatted (mockup)
+> - F180: clearer suggestion buttons, Edit, Ask the lead, formatted reading (replan)
