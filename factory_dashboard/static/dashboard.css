@@ -31,7 +31,7 @@
   --hazard: #f2b10a; --hazard-ink: #1a1405;   /* the stripe, the current tab, "past the mark" */
   --fail: #ec5458; --clog: #ec5458;
   --opus: #ff9640; --sonnet: #ffc48a; --qwen: #8ccf62; --oss: #4fd1a5; --nemo: #c3e06a;
-  --copilot: #7aa7ff;
+  --copilot: #7aa7ff; --owner: var(--fg);     /* the owner's part in a graph: plain ink (F86 D6) */
   --memory: #b99cff;
   --opus-ink: var(--opus);    /* Opus's colour as text: darkened in the light theme */
   --factory: #f2b10a; --product: #4fd1a5;     /* the board's default edge colour */
@@ -2190,5 +2190,25 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .report .key .swatch.opus { background: var(--opus); }
 .report .key .swatch.qwen { background: var(--qwen); }
 .report .key .swatch.ink { background: var(--ink-2); }
+.report .key .swatch.owner { background: var(--owner); }
+.report .key .unrecorded { color: var(--muted); }
+/* The owner's time (F86 D6): their two tiles carry the hazard stripe along the top, ornament
+   only; their bars are plain ink (--owner), never an agent's colour or a status */
+.report-tile[data-tile^="owner-"] { position: relative; border-color: var(--ink-2); }
+.report-tile[data-tile^="owner-"]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: repeating-linear-gradient(135deg, var(--hazard) 0 6px, transparent 6px 12px); opacity: .7; }
+.report-time .report-none { color: var(--muted); }
+.time-rows { display: grid; gap: 5px; }
+.time-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; }
+.time-row .lab { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.time-row .lab b { font: 600 12px var(--mono); color: var(--fg); margin-right: 6px; }
+.time-row .lab .p { font: 11px var(--mono); color: var(--muted); margin-right: 4px; }
+.time-row .m { font: 600 12px var(--mono); text-align: right; grid-row: 1 / 3; grid-column: 2; }
+.time-row .bar { grid-column: 1; display: block; height: 8px; background: var(--owner); }
+.time-row.else .bar { background: repeating-linear-gradient(135deg, var(--owner) 0 3px, transparent 3px 6px); }
+.time-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.time-counts span { font: 12px var(--mono); color: var(--ink-2); border: 1px solid var(--rule); background: var(--plate); padding: 2px 7px; }
+.time-counts b { color: var(--fg); font-weight: 600; }
+.report-fine { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
 .report-who td.num, .report-who th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .report-who td, .report-who th { white-space: nowrap; }

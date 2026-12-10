@@ -11,7 +11,7 @@
     return {
       ink: get("--ink-2"), muted: get("--muted"), grid: get("--grid"), rule: get("--rule"),
       series: [get("--a2"), get("--a1"), get("--a3"), get("--a4"), get("--a7")],
-      opus: get("--opus"), qwen: get("--qwen"),
+      opus: get("--opus"), qwen: get("--qwen"), owner: get("--owner"),
       font: get("--sans"),
     };
   }
@@ -151,11 +151,22 @@
       };
     },
 
-    // Hours worked by week, the free agents' under Claude's: {labels, local, claude}.
+    // Hours worked by week, the free agents' under Claude's, the owner's on top (F86 D6):
+    // {labels, local, claude, owner}; owner is null for a week before their first press,
+    // drawn as "not recorded" above that week's bar.
     "report-hours"(data, c) {
+      const owner = (data.owner || []).map((v) => v == null
+        ? { value: 0, label: { show: true, position: "top", color: c.muted, formatter: "not recorded" } }
+        : v);
       return {
         grid: { left: 40, right: 12, top: 16, bottom: 24 },
-        tooltip: { trigger: "axis", valueFormatter: (v) => v + " h" },
+        tooltip: {
+          trigger: "axis",
+          formatter: (items) => [items[0].axisValue, ...items.map((p) => {
+            const recorded = p.seriesName !== "You" || data.owner[p.dataIndex] != null;
+            return `${p.marker}${p.seriesName}: ${recorded ? p.value + " h" : "not recorded"}`;
+          })].join("<br>"),
+        },
         xAxis: {
           type: "category", data: data.labels,
           axisLine: { lineStyle: { color: c.rule } }, axisLabel: { color: c.ink },
@@ -169,6 +180,8 @@
             barMaxWidth: 28, itemStyle: { color: c.qwen } },
           { name: "Claude", type: "bar", stack: "hours", data: data.claude,
             barMaxWidth: 28, itemStyle: { color: c.opus } },
+          { name: "You", type: "bar", stack: "hours", data: owner,
+            barMaxWidth: 28, itemStyle: { color: c.owner } },
         ],
       };
     },

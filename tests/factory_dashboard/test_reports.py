@@ -15,10 +15,12 @@ from factory_dashboard.reports import (
     PLANTING,
     STEERING,
     CardTime,
+    OwnerTime,
     WhoRow,
     owner_time,
     read_blocks,
     series,
+    time_rows,
     week,
     weeks,
     who_did_what,
@@ -860,7 +862,11 @@ def test_the_four_graphs_carry_every_week_and_name_their_colours(client):
     assert named == {
         "report-roles": [("opus", "Claude's dollars (API-equivalent)")],
         "report-pass": [("qwen", "Developer attempts that passed")],
-        "report-hours": [("qwen", "Local and other free agents"), ("opus", "Claude")],
+        "report-hours": [
+            ("qwen", "Local and other free agents"),
+            ("opus", "Claude"),
+            ("owner", "You, on the dashboard"),
+        ],
         "report-spend": [("opus", "Claude's dollars (API-equivalent)"), ("ink", "Milestones done")],
     }
 
@@ -908,3 +914,216 @@ def test_on_a_phone_only_the_strip_and_the_table_scroll_sideways(page, client):
           .map((el) => el.className)"""
     )
     assert set(scrollers) <= {"report-strip", "scroll"}
+
+
+# --- the owner's time on the page (f86-02, F86 D6) ---------------------------------------
+
+
+def _pair(project, kind, subject, hour, gap):
+    """Two presses on 20 Oct, ``gap`` minutes apart from ``hour``: one sitting of 5 + ``gap``."""
+    return [
+        (project, kind, subject, _at(10, 20, hour)),
+        (project, kind, subject, _at(10, 20, hour, gap)),
+    ]
+
+
+# The week of 19 Oct, each sitting an hour apart: f158 24 min, travel-companion's F1 18,
+# f172 13, Planting 11, softfield's F1 9, Steering the line 7 (a pause, then a resume), then
+# f200 and f201 at 5 each: 92 min, 8 sittings on one day. The week of 12 Oct: one press, 5 min.
+OWNER_PRESSES = [
+    (FACTORY, "message", "f1", _at(10, 13, 10)),
+    *_pair(FACTORY, "message", "f158-milestones-don-t", 10, 19),
+    *_pair(TRAVEL, "message", "f1-first-trip", 11, 13),
+    *_pair(FACTORY, "message", "f172", 12, 8),
+    *_pair(FACTORY, "plant", None, 13, 6),
+    *_pair(FACTORY, "message", "f1", 14, 4),
+    (FACTORY, "pause", None, _at(10, 20, 15)),
+    (FACTORY, "resume", None, _at(10, 20, 15, 2)),
+    (FACTORY, "message", "f200", _at(10, 20, 16)),
+    (FACTORY, "message", "f201", _at(10, 20, 17)),
+]
+OWNER_ITEMS = [
+    (FACTORY, _at(10, 14, 8), _at(10, 14, 10)),  # 2 h, the week of 12 Oct
+    (FACTORY, _at(10, 20, 8), _at(10, 20, 9)),  # 1 h
+    (FACTORY, _at(10, 20, 8), _at(10, 20, 11)),  # 3 h: the median of the week of 19 Oct
+    (FACTORY, _at(10, 21, 8), _at(10, 21, 16)),  # 8 h
+]
+OWNER_TITLES = [
+    (FACTORY, "f158-milestones-don-t", "Milestones don't matter"),
+    (TRAVEL, "f1-first-trip", "First trip"),
+    (FACTORY, "f172", "Reserve lever"),
+    (FACTORY, "f1", "Factory line"),
+]
+
+
+@pytest.fixture
+def owner_client(client, tmp_path):
+    """``client``'s weeks, with the owner's presses, waits and card titles above."""
+    _owner(tmp_path, presses=OWNER_PRESSES, items=OWNER_ITEMS, titles=OWNER_TITLES)
+    return client
+
+
+def _time_panel(html: str) -> str:
+    found = re.search(r'<section class="panel report-time">(.*?)</section>', html, re.S)
+    assert found
+    return found[1]
+
+
+def _time_rows(html: str) -> list[tuple[str, str, str, str]]:
+    """Where your time went's rows: (project, key, title, minutes)."""
+    rows = re.findall(r'<div class="time-row[^"]*">(.*?)</div>', _time_panel(html), re.S)
+    found = []
+    for row in rows:
+        project = re.search(r'<span class="p">([^<]*)</span>', row)
+        key = re.search(r"<b>([^<]*)</b>", row)
+        title = re.search(r'<span class="t">([^<]*)</span>', row)
+        minutes = re.search(r'<span class="m">([^<]*)</span>', row)
+        assert title and minutes
+        found.append(
+            (
+                project[1] if project else "",
+                key[1] if key else "",
+                unescape(title[1]),
+                minutes[1],
+            )
+        )
+    return found
+
+
+def test_the_week_in_numbers_ends_with_your_time_and_waited_for_you(owner_client):
+    tiles = _tiles(owner_client.get("/reports/2026-10-19").text)
+    assert list(tiles)[-2:] == ["owner-hours", "owner-waited"]
+    assert tiles["owner-hours"] == ("1.5 h", "0.1 h the week before")  # 92 min; 5 min
+    assert tiles["owner-waited"] == ("3.0 h", "median of 3 items · 2.0 h the week before")
+
+
+def test_a_week_with_nothing_resolved_says_nothing_waited(owner_client):
+    tiles = _tiles(owner_client.get("/reports/2026-10-26").text)
+    assert tiles["owner-hours"] == ("0.0 h", "1.5 h the week before")
+    assert tiles["owner-waited"] == ("nothing waited", "3.0 h the week before")
+    first = _tiles(owner_client.get("/reports/2026-10-12").text)  # the first recorded week
+    assert first["owner-hours"] == ("0.1 h", "not recorded the week before")
+    assert first["owner-waited"] == ("2.0 h", "median of 1 item · not recorded the week before")
+
+
+def test_a_week_before_the_first_press_says_not_recorded(owner_client):
+    html = owner_client.get("/reports/2026-10-05").text
+    tiles = _tiles(html)
+    assert tiles["owner-hours"][0] == "not recorded"
+    assert tiles["owner-waited"][0] == "not recorded"
+    assert "Not recorded" in _time_panel(html)
+    assert _time_rows(html) == []
+
+
+def test_where_your_time_went_is_the_top_6_cards_then_everything_else(owner_client):
+    assert _time_rows(owner_client.get("/reports/2026-10-19").text) == [
+        ("", "F158", "Milestones don't matter", "24 min"),
+        (TRAVEL, "F1", "First trip", "18 min"),  # another project than the factory's own
+        ("", "F172", "Reserve lever", "13 min"),
+        ("", "", PLANTING, "11 min"),
+        ("", "F1", "Factory line", "9 min"),
+        ("", "", STEERING, "7 min"),
+        ("", "", "Everything else · 2 more", "10 min"),  # f200 and f201
+    ]
+
+
+def test_an_hour_or_more_reads_in_hours_and_minutes_and_bars_follow_the_minutes():
+    owner = OwnerTime(
+        by_card=[CardTime(None, None, PLANTING, 95.0), CardTime("f1", TRAVEL, "First trip", 38.0)]
+    )
+    rows = time_rows(owner, FACTORY)
+    assert [(r.key, r.project, r.minutes, r.width) for r in rows] == [
+        (None, None, "1 h 35", 100.0),
+        ("F1", TRAVEL, "38 min", 40.0),
+    ]
+    # one project's own page prefixes no card
+    assert [r.project for r in time_rows(owner, None)] == [None, None]
+
+
+def test_the_panel_says_where_its_numbers_come_from(owner_client):
+    note = "Counted from your presses on the dashboard; terminal sessions are not included."
+    assert note in _time_panel(owner_client.get("/reports/2026-10-19").text)
+    assert note in _time_panel(owner_client.get("/reports/2026-10-05").text)
+
+
+def test_the_panel_counts_sittings_days_and_actions_by_kind(owner_client):
+    counts = re.search(
+        r'<div class="time-counts">(.*?)</div>',
+        _time_panel(owner_client.get("/reports/2026-10-19").text),
+        re.S,
+    )
+    assert counts
+    found = re.findall(r"<span[^>]*><b>(\d+)</b> ([^<]*)</span>", counts[1])
+    assert found == [
+        ("8", "sittings"),
+        ("1", "day"),
+        ("10", "message"),
+        ("2", "plant"),
+        ("1", "pause"),
+        ("1", "resume"),
+    ]
+
+
+def test_each_weeks_hours_bar_has_the_owners_part_from_the_first_recorded_week(owner_client):
+    html = owner_client.get("/reports/2026-10-19").text
+    hours = _charts(html)["report-hours"]
+    at = hours["labels"].index("19 Oct")
+    assert hours["owner"][: at + 2] == [None, None, 0.1, 1.5, 0.0]  # 28 Sep, 5 Oct unrecorded
+    key = re.search(r'data-chart="report-hours".*?<div class="key">(.*?)</div>', html, re.S)
+    assert key
+    assert '<span class="unrecorded">You: not recorded before 12 Oct</span>' in key[1]
+
+
+def test_with_no_press_ever_every_week_is_not_recorded(client):
+    html = client.get("/reports/2026-10-19").text
+    assert set(_charts(html)["report-hours"]["owner"]) == {None}
+    assert '<span class="unrecorded">You: not recorded</span>' in html
+    assert _tiles(html)["owner-hours"][0] == "not recorded"
+
+
+def test_one_project_shows_its_own_time_and_cards_only(owner_client):
+    html = owner_client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
+    tiles = _tiles(html)
+    assert tiles["owner-hours"] == ("0.3 h", "0.0 h the week before")  # its F1's 18 min
+    assert tiles["owner-waited"] == ("nothing waited", "nothing waited the week before")
+    assert _time_rows(html) == [("", "F1", "First trip", "18 min")]  # no prefix on its own page
+    hours = _charts(html)["report-hours"]
+    assert hours["owner"][hours["labels"].index("19 Oct")] == 0.3
+
+
+def test_on_a_phone_the_owners_parts_add_no_sideways_scroll(page, owner_client):
+    page.set_viewport_size(PHONE)
+    open_page(page, owner_client, "/reports/2026-10-19")
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 4"
+    )
+    page.evaluate("() => document.fonts.ready")
+    assert layout_problems(page) == []
+    scrollers = page.evaluate(
+        """() => [...document.querySelectorAll('main *')]
+          .filter((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)
+            && el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.className)"""
+    )
+    assert set(scrollers) <= {"report-strip", "scroll"}
+    # the drawn graph says which weeks weren't recorded, and draws the owner's part in ink
+    drawn = page.locator('[data-chart="report-hours"] svg')
+    assert drawn.locator("text", has_text="not recorded").count() == 2  # 28 Sep, 5 Oct
+    ink = page.evaluate(
+        "() => getComputedStyle(document.documentElement).getPropertyValue('--fg').trim()"
+    )
+    fills = page.evaluate(
+        """() => [...document.querySelectorAll('[data-chart="report-hours"] svg path')]
+          .map((p) => p.getAttribute('fill'))"""
+    )
+    assert _rgb(ink) in {_rgb(f) for f in fills if f and f.startswith(("#", "rgb"))}
+
+
+def _rgb(colour: str) -> str:
+    """``#dfe4e8`` or ``rgb(223,228,232)`` as ``223,228,232``."""
+    colour = colour.strip().lower()
+    if colour.startswith("#"):
+        return ",".join(str(int(colour[i : i + 2], 16)) for i in (1, 3, 5))
+    return ",".join(
+        p.strip() for p in colour[colour.index("(") + 1 : colour.index(")")].split(",")[:3]
+    )

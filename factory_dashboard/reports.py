@@ -678,6 +678,90 @@ def tiles(shown: Week) -> list[Tile]:
     ]
 
 
+def _h(hours: float) -> str:
+    """``11.5 h``."""
+    return f"{hours:.1f} h"
+
+
+def owner_tiles(shown: Week) -> list[Tile]:
+    """The owner's two tiles at the end of The week in numbers (F86 D6): "Your time" and
+    "Waited for you", each with the week before's; a week before the first press says so."""
+    owner = shown.owner
+    if owner is None:
+        unrecorded = "not recorded"
+        return [
+            Tile("owner-hours", "Your time", unrecorded, "counted from your first press"),
+            Tile("owner-waited", "Waited for you", unrecorded, "counted from your first press"),
+        ]
+    if owner.hours_before is None:
+        hours_before = waited_before = "not recorded the week before"
+    else:
+        hours_before = f"{_h(owner.hours_before)} the week before"
+        waited_before = (
+            "nothing waited the week before"
+            if owner.waited_hours_before is None
+            else f"{_h(owner.waited_hours_before)} the week before"
+        )
+    if owner.waited_hours is None:
+        waited, waited_said = "nothing waited", waited_before
+    else:
+        items = f"{owner.waited_items} item{'s' if owner.waited_items != 1 else ''}"
+        waited, waited_said = _h(owner.waited_hours), f"median of {items} · {waited_before}"
+    return [
+        Tile("owner-hours", "Your time", _h(owner.hours), hours_before),
+        Tile("owner-waited", "Waited for you", waited, waited_said),
+    ]
+
+
+def _minutes(minutes: float) -> str:
+    """``38 min``, ``1 h 35``."""
+    whole = round(minutes)
+    return f"{whole} min" if whole < 60 else f"{whole // 60} h {whole % 60:02d}"
+
+
+@dataclass(frozen=True)
+class TimeRow:
+    """One row of Where your time went: a card's key (None for Planting, Steering the line and
+    Everything else), the project it's prefixed with, its title, minutes and bar width in %."""
+
+    key: str | None
+    project: str | None
+    title: str
+    minutes: str
+    width: float
+    rest: bool = False  # Everything else
+
+
+def time_rows(owner: OwnerTime, prefix_other_than: str | None) -> list[TimeRow]:
+    """The top 6 cards by minutes, then "Everything else" when there are more (F86 D6). A card
+    of another project than ``prefix_other_than`` carries its project (F86 D3; None: none)."""
+    top, rest = owner.by_card[:6], owner.by_card[6:]
+    most = max((c.minutes for c in top), default=0) or 1
+    rows = [
+        TimeRow(
+            c.key.upper() if c.key else None,
+            c.project if prefix_other_than and c.project not in (None, prefix_other_than) else None,
+            c.title,
+            _minutes(c.minutes),
+            round(c.minutes / most * 100, 1),
+        )
+        for c in top
+    ]
+    if rest:
+        minutes = sum(c.minutes for c in rest)
+        rows.append(
+            TimeRow(
+                None,
+                None,
+                f"Everything else · {len(rest)} more",
+                _minutes(minutes),
+                round(min(minutes / most, 1) * 100, 1),
+                rest=True,
+            )
+        )
+    return rows
+
+
 def _role_rows(numbers: Week) -> list[tuple[str, float]]:
     """Claude's dollars by kind of job, most first."""
     rows = [(ROLE_NAMES.get(r, r), round(d, 2)) for r, d in numbers.dollars.items() if d >= 0.005]
@@ -705,6 +789,8 @@ def charts(numbers: list[Week], shown: Week) -> dict[str, dict[str, Any]]:
             "labels": labels,
             "local": [hours(w, False) for w in numbers],
             "claude": [hours(w, True) for w in numbers],
+            # the owner's part (F86 D6); None for a week before their first press
+            "owner": [None if w.owner is None else round(w.owner.hours, 1) for w in numbers],
         },
         "report-spend": {
             "labels": labels,
@@ -783,6 +869,17 @@ def _page(
     # Lazy import to avoid circular dependency
     from factory_dashboard.milestones import idea_plate
 
+    recorded = [w.monday for w in numbers if w.owner is not None]
+    unrecorded = (
+        f"not recorded before {_day(recorded[0])}"
+        if recorded and len(recorded) < len(numbers)
+        else "not recorded"
+        if not recorded
+        else None
+    )
+    owner = shown.owner
+    own = None if name else _get_factory_project(conn)
+
     return render(
         request,
         conn,
@@ -795,7 +892,10 @@ def _page(
             "scope_name": name or "Whole factory",
             "scopes": scopes,
             "strip": strip,
-            "tiles": tiles(shown),
+            "tiles": tiles(shown) + owner_tiles(shown),
+            "owner": owner,
+            "time_rows": time_rows(owner, own) if owner else [],
+            "unrecorded": unrecorded,
             "read": read,
             "missing": missing,
             "charts": charts(numbers, shown),

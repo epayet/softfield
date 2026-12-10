@@ -61,7 +61,7 @@
     <h2>Hours worked <span class="src">by week</span></h2>
     <div class="chart" data-chart="report-hours"></div>
     <script type="application/json">{{ charts["report-hours"] | tojson }}</script>
-    <div class="key"><span><i class="swatch qwen"></i>Local and other free agents</span><span><i class="swatch opus"></i>Claude</span></div>
+    <div class="key"><span><i class="swatch qwen"></i>Local and other free agents</span><span><i class="swatch opus"></i>Claude</span><span><i class="swatch owner"></i>You, on the dashboard</span>{% if unrecorded %}<span class="unrecorded">You: {{ unrecorded }}</span>{% endif %}</div>
   </section>
   <section class="panel">
     <h2>Claude's dollars and milestones done <span class="src">by week</span></h2>
@@ -70,6 +70,32 @@
     <div class="key"><span><i class="swatch opus"></i>Claude's dollars (API-equivalent)</span><span><i class="swatch ink"></i>Milestones done</span></div>
   </section>
 </div>
+
+{# F86 D6: the owner's time, after the four graphs #}
+<section class="panel report-time">
+  <h2>Where your time went <span class="src">{{ scope_name }} · {{ days }}, by card</span></h2>
+  {% if not owner %}
+  <p class="report-none">Not recorded: your presses on the dashboard are counted from the first one.</p>
+  {% elif not time_rows %}
+  <p class="report-none">No press this week.</p>
+  {% else %}
+  <div class="time-rows">
+    {% for r in time_rows %}
+    <div class="time-row{% if r.rest %} else{% endif %}">
+      <span class="lab">{% if r.project %}<span class="p">{{ r.project }}</span>{% endif %}{% if r.key %}<b>{{ r.key }}</b>{% endif %}<span class="t">{{ r.title }}</span></span>
+      <span class="m">{{ r.minutes }}</span>
+      <i class="bar" style="width: {{ r.width }}%"></i>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="time-counts">
+    <span><b>{{ owner.sittings }}</b> sitting{{ "s" if owner.sittings != 1 }}</span>
+    <span><b>{{ owner.days }}</b> day{{ "s" if owner.days != 1 }}</span>
+    {% for kind, n in owner.actions | dictsort(by="value", reverse=true) %}<span data-kind="{{ kind }}"><b>{{ n }}</b> {{ kind | replace("_", " ") }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  <p class="report-fine">Counted from your presses on the dashboard; terminal sessions are not included.</p>
+</section>
 
 <section class="panel report-who">
   <h2>Who did what <span class="src">{{ scope_name }} · {{ days }}</span></h2>
