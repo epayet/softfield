@@ -19,3 +19,7 @@ The code rules are in `AGENTS.md`, for anyone working here. Softfield is the fac
   - **Ornament never looks like a status:** ticks, stripes, grid and plate headers use the ink, the rules and the hazard stripe only, never an agent's colour or fail, warn or good, and never blink or count.
   - **Lean bolder in proposals:** a mock-up's Proposed shows the themed version first (a calmer variant beside it where it's taste); the owner tones down rather than up.
   - **The factory only:** a project's own app keeps its own look.
+
+## Remembered
+
+- **A milestone key is unique per project only:** every lookup by key carries its project, and a card is stored by its short key in lower case (`f304`), never "F1". (owner, 2026-12-10, from the backfill)
