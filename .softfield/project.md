@@ -7,7 +7,7 @@ The code rules are in `AGENTS.md`, for anyone working here. Softfield is the fac
 - **Savings are shown in dollars** (API-equivalent), not in token counts.
 - **The dashboard (owner, 2026-10-02):** show "Needs you" only when something does, and clear an item as soon as the owner has acted on it. Plain words only: the agents' own names, no invented names, no abbreviations, no unexplained marks (every colour, bar or light says what it means, or goes). The owner likes game-like, factory-style views of the work (D10 in `cards/f1.md`) and checks pages on a phone too.
 - **What's running comes first** (owner, 2026-10-03): on any live page, what is being worked on now sits at the top, above the fold on a phone, and anything drawn (a crate, a machine) can be tapped for what it is.
-- **Priorities (owner, 2026-10-02), in order:**
+- **The aim** (owner, 2026-10-02): a management system, not a dashboard: lots of work planned ahead, run with little supervision, watched live from a phone on the home Wi-Fi. The board's order decides what runs next (ADR 45).
   1. the runner works on its own and takes any ready ticket;
   2. a backlog of features;
   3. reviewing features from the dashboard;
