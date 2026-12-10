@@ -61,7 +61,11 @@ Steps that dictate the code take a point or two off. Then round by judgement aga
 | 9 | m4-06-me-wiring | four components wired through the outbox, i18n and offline; failed until split |
 | 10 | | only the lead should do this: security, protected paths, a design call |
 
-A sum of 9 or more on a developer ticket means split it, or make it a lead ticket (as m4-06 shows). At review, when the estimate was clearly off, the lead sets `difficulty_corrected:` beside it and leaves `difficulty:` as it was.
+A sum of 9 or more on a developer ticket means split it, or make it a lead ticket (as m4-06 shows).
+
+- **On a lead ticket the number picks the agent:** Sonnet up to 4 (about $0.45), Opus from 5 (about $3.20). Score the 4/5 line from the rubric, not from the price.
+- **On a developer ticket it decides nothing at run time,** only whether to split.
+- **See what each score led to** in the planner's "How the scores played out" lines.
 
 ## Lessons from M2
 
