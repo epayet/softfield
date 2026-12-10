@@ -155,7 +155,7 @@ A ticket's merge (F312 D2) is `F305: temp files in memory` (the card key, or a b
 
 ## Backups
 
-The metrics database holds what lives nowhere else: planning threads, the owner's requests and desk items, the ratings ([ADR 13](../.softfield/adr/13-factory-dashboard.md), F20). The runner copies it once a day into `[backup] dir` (`~/Dropbox/software-factory-backups`), keeping the last 14 as `factory-metrics-<YYYYMMDD-HHMM>.sqlite` (`runner/backup.py`); a failed copy is a line in the session report, never a stop. An approved plan's thread is also in git, in `.softfield/planning/`.
+The metrics database holds what lives nowhere else: planning threads, the owner's requests and desk items, the ratings ([ADR 13](../.softfield/adr/13-factory-dashboard.md), F20). The runner copies it once a day into `[backup] dir` (`~/Dropbox/software-factory-backups`), keeping the last 14 as `factory-metrics-<YYYYMMDD-HHMM>.sqlite` (`runner/backup.py`). Beside them go stamped copies of your `owner.md`, `engineering.md` and `known-range.md` from `~/.config/softfield/`, those that exist, 14 of each ([ADR 59](../.softfield/adr/59-the-factory-remembers-what-you-approve.md) item 9); nothing else leaves that folder. A failed copy is a line in the session report, never a stop. An approved plan's thread is also in git, in `.softfield/planning/`.
 
 To restore a copy: stop `runner run` and `runner dashboard`, move the live `factory-metrics.sqlite` and its `-wal` and `-shm` files aside (a stale `-wal` must not meet the restored file), copy the chosen backup to `[metrics] db` under the live name, then start them again. Runs since the copy come partly back with `softfield backfill` (from `.softfield/var/runs/`).
 

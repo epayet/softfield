@@ -136,6 +136,96 @@ def test_while_none_is_due_a_check_does_not_list_the_folder(tmp_path, monkeypatc
     assert listed == []
 
 
+# --- the owner's preference files (ADR 59 item 9) -------------------------------------------
+
+OWN = ("owner.md", "engineering.md", "known-range.md")
+
+
+def _own_name(name: str, at: datetime) -> str:
+    return f"{name.removesuffix('.md')}-{at.astimezone():%Y%m%d-%H%M}.md"
+
+
+@pytest.fixture
+def own_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A machine folder of the test's own: its factory.toml and nothing else yet."""
+    folder = tmp_path / "machine"
+    folder.mkdir()
+    (folder / "factory.toml").write_text('[notify]\nntfy = "secret-topic"\n', encoding="utf-8")
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(folder / "factory.toml"))
+    return folder
+
+
+def _write_own(folder: Path, *names: str) -> None:
+    for name in names:
+        (folder / name).write_text(f"- mine, {name}\n", encoding="utf-8")
+
+
+def test_each_preference_file_is_copied_beside_the_databases(tmp_path, own_folder):
+    _write_own(own_folder, *OWN)
+    path = _backups(tmp_path).check(THURSDAY)
+    assert path is not None
+    # the finished copies only: no temporary file
+    assert _copies(path.parent) == sorted([path.name, *(_own_name(n, THURSDAY) for n in OWN)])
+    for name in OWN:
+        copied = path.parent / _own_name(name, THURSDAY)
+        assert copied.read_text(encoding="utf-8") == f"- mine, {name}\n"
+
+
+def test_nothing_else_in_the_machine_folder_is_copied(tmp_path, own_folder):
+    # factory.toml holds the ntfy topic, the only lock on what it shows: it stays off Dropbox
+    _write_own(own_folder, "owner.md", "notes.md", "owner.md.bak", "secrets.env")
+    path = _backups(tmp_path).check(THURSDAY)
+    assert path is not None
+    assert _copies(path.parent) == sorted([path.name, _own_name("owner.md", THURSDAY)])
+
+
+def test_with_no_preference_file_only_the_database_is_copied(tmp_path, own_folder):
+    path = _backups(tmp_path).check(THURSDAY)
+    assert path is not None
+    assert _copies(path.parent) == [path.name]
+
+
+def test_each_kind_keeps_its_own_count_and_no_other_kinds_files_go(tmp_path, own_folder):
+    backups = _backups(tmp_path, keep=2)
+    folder = tmp_path / "Dropbox" / "backups"
+    folder.mkdir(parents=True)
+    days = [THURSDAY - timedelta(days=d) for d in (3, 2)]
+    # engineering.md is gone from the machine folder: its two copies stay
+    others = [_own_name("engineering.md", d) for d in days]
+    others += ["notes.md", "owner-old.md", f"my-{_own_name('owner.md', days[0])}"]
+    old = [_own_name("owner.md", d) for d in days] + [_name(d) for d in days]
+    for name in old + others:
+        (folder / name).write_bytes(b"x")
+    _write_own(own_folder, "owner.md")
+    newest = backups.check(THURSDAY)
+    assert newest is not None
+    kept = [_own_name("owner.md", days[1]), _own_name("owner.md", THURSDAY), _name(days[1])]
+    assert _copies(folder) == sorted([*kept, newest.name, *others])
+
+
+def test_a_preference_copy_that_fails_is_tried_again_without_a_second_database_copy(
+    tmp_path, own_folder, monkeypatch
+):
+    _write_own(own_folder, "owner.md")
+    backups = _backups(tmp_path)
+    real = os.replace
+
+    def no_markdown(src: Path, dst: Path) -> None:
+        if str(dst).endswith(".md"):
+            raise OSError("disk full")
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", no_markdown)
+    with pytest.raises(OSError, match="disk full"):
+        backups.check(THURSDAY)
+    folder = tmp_path / "Dropbox" / "backups"
+    assert _copies(folder) == [_name(THURSDAY)]  # the database's is there, no part left
+    monkeypatch.setattr(os, "replace", real)
+    later = THURSDAY + backup.RETRY_AFTER
+    assert backups.check(later) is None
+    assert _copies(folder) == sorted([_name(THURSDAY), _own_name("owner.md", later)])
+
+
 # --- the config ----------------------------------------------------------------------------
 
 
