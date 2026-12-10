@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F382 mock-up: what happened since the review, at the top of a card waiting for sign-off</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --sonnet: #ffc48a; --good: #5fd17a;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 19px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; font-size: 14px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; min-height: 44px; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 20px; }
+  .version > .label { font: 600 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+  .page { width: 390px; max-width: 100%; display: flex; flex-direction: column; gap: 12px; }
+  [hidden] { display: none !important; }
+  @media (min-width: 900px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 390px 390px; }
+    .version[hidden] { display: block !important; }
+  }
+  .mark { outline: 2px dashed var(--good); outline-offset: 3px; position: relative; }
+  .note { display: block; font: 12px/1.4 var(--mono); color: var(--good); margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 18px 0 0; max-width: 820px; }
+
+  /* ---- as drawn today (dashboard.css, thread page) ---- */
+  .stamp { font: 600 12px var(--mono); color: var(--muted); }
+  .card-head { background: var(--bay); border: 1px solid var(--rule); border-left: 6px solid var(--hazard); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .card-head h2 { margin: 0; font: 700 21px/1.2 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+  .merged-here { font-size: 13px; }
+  #card-steps { background: var(--bay); border: 1px solid var(--rule); }
+  #card-steps::before { content: ""; display: block; height: 5px; background: repeating-linear-gradient(135deg, var(--hazard) 0 5px, var(--hazard-ink) 5px 10px); }
+  #card-steps h3 { margin: 0; padding: 7px 10px 0; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+  #card-steps ol { list-style: none; margin: 0; padding: 6px 10px 10px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  #card-steps li { display: contents; }
+  #card-steps a { display: inline-flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 2px 10px; box-sizing: border-box; font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); background: var(--plate); border: 1px solid var(--rule); }
+  #card-steps a small { font: 400 10.5px var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); }
+  #card-steps a[aria-current="page"] { background: var(--hazard); color: var(--hazard-ink); border-color: var(--hazard); }
+  #card-steps i { font-style: normal; color: var(--muted); }
+  .head-note { margin: -4px 0 0; color: var(--ink-2); font-size: 13px; }
+  details.fold-note summary { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; }
+  .panel h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
+  #review h3 { margin: 10px 0 2px; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .sheet p, .sheet li { margin: 0 0 6px; font-size: 14px; }
+  .sheet ol { padding-left: 18px; margin: 0; }
+  .ideas-head { margin-top: 10px; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .row-of { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 8px; }
+  .aside { color: var(--ink-2); font-size: 13px; }
+  .message { background: var(--bay); border: 1px solid var(--opus); padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .message .stamp { color: var(--opus); }
+  .in-short { position: relative; background: var(--plate); clip-path: var(--notch); padding: 10px 14px 12px 20px; display: flex; flex-direction: column; gap: 4px; }
+  .in-short::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }
+  .in-short > b { font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .in-short > p { margin: 0; font-size: 16px; line-height: 1.45; }
+  .fold-line { text-align: center; color: var(--muted); font: 12px var(--mono); border: 1px dashed var(--rule); padding: 10px; }
+
+  /* ---- proposed: the Since the review plate (factory theme: plate header, stripe, corner ticks) ---- */
+  .since { position: relative; background: var(--plate); border: 1px solid var(--rule); padding: 0 12px 10px; }
+  .since::before, .since::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--tick); }
+  .since::before { left: -1px; bottom: -1px; border-width: 0 0 2px 2px; }
+  .since::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
+  .since .plate { display: flex; align-items: center; gap: 10px; margin: 0 -12px 6px; padding: 6px 12px; border-bottom: 1px solid var(--rule); }
+  .since .plate::before { content: ""; width: 14px; align-self: stretch; background: var(--stripe); }
+  .since .plate b { font: 700 12.5px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .since .plate span { margin-left: auto; font: 11px var(--mono); color: var(--muted); }
+  .since ol { list-style: none; margin: 0; padding: 0; }
+  .since li { display: grid; grid-template-columns: 50px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
+  .since li:last-child { border-bottom: 0; }
+  .since .t { font: 12px var(--mono); color: var(--muted); padding-top: 2px; }
+  .since .who { font: 700 11.5px var(--display); letter-spacing: .1em; text-transform: uppercase; display: block; }
+  .since .who.owner { color: var(--hazard); } .since .who.lead { color: var(--opus); }
+  .since .q { color: var(--ink-2); }
+  .since .drafts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .since .drafts a { font: 600 11.5px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); border: 1px solid var(--rule); background: var(--bay); padding: 4px 8px; min-height: 32px; display: inline-flex; align-items: center; }
+  .since .stands { margin: 8px 0 0; padding: 8px 10px; background: var(--bay); border-left: 3px solid var(--hazard); font-size: 13.5px; }
+  .since .stands b { font: 700 11.5px var(--display); letter-spacing: .1em; text-transform: uppercase; display: block; color: var(--ink-2); }
+  .since .jump { display: inline-flex; align-items: center; min-height: 44px; font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .variant-label { font: 600 11px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; }
+</style>
+</head>
+<body>
+<h1>F382: what happened since the review</h1>
+<p class="lede">F180's thread (The factory's memory) as it stands now: reviewed at 07:52, your message at 10:18, the lead's reply at 12:24 with a mock-up (4 key points) and a replan (5 key points). On a phone, flip Today / Proposed; on a wide screen they sit side by side.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: copied from factory_dashboard/templates/thread.html, F180's values -->
+<div class="version" data-version="today" hidden>
+  <p class="label">Today</p>
+  <div class="page">
+    <header class="card-head">
+      <span class="stamp">review</span>
+      <h2>The factory's memory: what it learns, where it keeps it, how you shape it</h2>
+      <a class="merged-here" href="#">Merged here: F307, On a regular project using claufe regularly Claude updates… · 2026-11-26</a>
+      <nav id="card-steps"><h3>This card's steps</h3><ol>
+        <li><a href="#" aria-current="page">Conversation</a></li>
+        <li><i>&rarr;</i><a href="#">Mock-up<small>open · 4 key points</small></a></li>
+        <li><i>&rarr;</i><a href="#">Replan<small>open · 5 key points</small></a></li>
+      </ol></nav>
+      <p class="head-note">Nothing becomes a ticket until you approve it.</p>
+    </header>
+    <details class="fold-note"><summary>Your note</summary></details>
+    <section id="review" class="panel">
+      <h2>The review</h2>
+      <h3>What changed</h3>
+      <div class="sheet"><p>A new Memory page (last in More) shows everything every job is told: your preferences, what ships with Softfield, and the picked project's own files, each with who reads it, when it changed and its word count.</p>
+      <p>Reviews, planner replies and the weekly report can now suggest a memory line. It shows as a plate with Keep and Drop. The backfill's 23 lines are waiting for you on the Memory page now.</p>
+      <p>A kept you or engineering line goes into your own ~/.config/softfield/owner.md or engineering.md, never into Softfield's package. …</p></div>
+      <h3>How to test</h3>
+      <div class="sheet"><ol><li>On your phone, open More → Memory: Waiting for you lists 23 backfill lines…</li><li>Keep one engineering line. It turns dashed orange at once…</li><li>Keep one softfield Forget…</li><li>Switch the picker to travel-companion…</li><li>Drop a line and reload…</li></ol></div>
+      <h3>Decisions made along the way</h3>
+      <div class="sheet"><p>A refused line stays in Waiting for you, with its reason, Keep again and Drop. …</p><p>One Forget per line for the old priorities list. …</p><p>Your preference files are copied right after the database's. …</p></div>
+      <div class="ideas-head">Ideas from this review · 3</div>
+      <p class="fold-line">three idea plates, each with Plant buttons</p>
+      <a href="#">The whole review</a>
+      <div class="row-of"><button class="btn go" type="button">Sign off</button><span class="aside">Marks it done and tags it, at the runner's next pick.</span></div>
+    </section>
+    <article class="message">
+      <span class="stamp">The lead · 2026-12-10 12:24</span>
+      <div class="in-short"><b>In short</b><p>That suggestion is written in code terms, so I explain it below and recommend dropping it. I also planned what you asked for…</p></div>
+    </article>
+  </div>
+  <p class="legend">The reply sits under the whole review, about three phone screens down. Up top, Mock-up and Replan say "open" with no word of when they came, and on a reply without drafts the strip keeps showing the plan approved on 1 Dec.</p>
+</div>
+
+<!-- Proposed -->
+<div class="version" data-version="proposed">
+  <p class="label">Proposed</p>
+  <div class="page">
+    <header class="card-head">
+      <span class="stamp">review</span>
+      <h2>The factory's memory: what it learns, where it keeps it, how you shape it</h2>
+      <a class="merged-here" href="#">Merged here: F307, On a regular project using claufe regularly Claude updates… · 2026-11-26</a>
+      <section class="since mark" aria-label="Since the review">
+        <div class="plate"><b>Since the review</b><span>reviewed today 07:52</span></div>
+        <ol>
+          <li><span class="t">10:18</span><span><span class="who owner">You wrote</span><span class="q">“the button 'keep' for a forget suggestion is a bit confusing, should it be forget instead?…”</span></span></li>
+          <li><span class="t">12:24</span><span><span class="who lead">The lead replied</span>That suggestion is written in code terms, so I explain it below and recommend dropping it.
+            <span class="drafts"><a href="#">Mock-up · open · 4 key points</a><a href="#">Replan · open · 5 key points</a></span></span></li>
+        </ol>
+        <p class="stands"><b>Sign-off</b>Still open, but the replan adds tickets: approve it and they are built before you sign off.</p>
+        <a class="jump" href="#latest-reply">Read the reply ↓</a>
+        <span class="note">new: only on a card with a review, not signed off; one line per message since the review ended</span>
+      </section>
+      <nav id="card-steps"><h3>This card's steps</h3><ol>
+        <li><a href="#" aria-current="page">Conversation</a></li>
+        <li><i>&rarr;</i><a href="#">Mock-up<small>open · 4 key points</small></a></li>
+        <li><i>&rarr;</i><a href="#">Replan<small>open · 5 key points</small></a></li>
+      </ol></nav>
+      <p class="head-note">Nothing becomes a ticket until you approve it.</p>
+    </header>
+
+    <p class="variant-label">The same plate, the two other cases (examples)</p>
+    <section class="since mark">
+      <div class="plate"><b>Since the review</b><span>reviewed today 07:52</span></div>
+      <ol>
+        <li><span class="t">10:18</span><span><span class="who owner">You wrote</span><span class="q">“why does Keep on a Forget not say Forget?”</span></span></li>
+        <li><span class="t">10:41</span><span><span class="who lead">The lead replied</span>Keep means "do what the line says"; I agree the word is unclear and suggest a card.</span></li>
+      </ol>
+      <p class="stands"><b>Sign-off</b>The review stands: an answer only, nothing new to approve.</p>
+      <a class="jump" href="#latest-reply">Read the reply ↓</a>
+      <span class="note">answer only: the strip's "approved" is the old plan, and the plate says so</span>
+    </section>
+    <section class="since mark">
+      <div class="plate"><b>Since the review</b><span>reviewed today 07:52</span></div>
+      <p class="stands"><b>Sign-off</b>Nothing since the review: it waits for your sign-off.</p>
+      <span class="note">fresh sign-off: one line, no scrolling to check</span>
+    </section>
+
+    <details class="fold-note"><summary>Your note</summary></details>
+    <section id="review" class="panel">
+      <h2>The review</h2>
+      <p class="fold-line">the review as today (F261, A short review on the card's thread, shortens it)</p>
+      <div class="row-of"><button class="btn go" type="button">Sign off</button><span class="aside">Marks it done and tags it, at the runner's next pick.</span></div>
+    </section>
+    <article class="message" id="latest-reply">
+      <span class="stamp">The lead · 2026-12-10 12:24</span>
+      <div class="in-short"><b>In short</b><p>That suggestion is written in code terms, so I explain it below and recommend dropping it. I also planned what you asked for…</p></div>
+    </article>
+  </div>
+  <p class="legend"><span class="mark" style="padding:0 4px">Dashed green</span> marks what this card adds. The plate sits under the title, above the steps, so a phone shows it without scrolling. A message of yours not answered yet shows as "You wrote" with the lead's place in line, dashed, as the conversation shows it.</p>
+</div>
+
+</div>
+
+<script>
+  (function () {
+    var buttons = document.querySelectorAll(".switch button");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+        document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
