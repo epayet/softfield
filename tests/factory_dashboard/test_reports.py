@@ -663,7 +663,11 @@ def test_a_week_with_a_read_shows_its_ideas_as_plates_with_buttons(client):
     assert plant["kind"] == "plant" and plant["project"] == FACTORY
     assert plant["value"]["ask"] is False
     assert plant["value"]["area"] == "factory"
-    assert plant["value"]["from"] in plant["value"]["text"]
+    assert plant["value"]["from"] == "report-2026-10-19/1"
+    # the plant's last line names the report, as a review's names the review (F164 D4)
+    assert plant["value"]["text"] == (
+        "Write Softfield's tickets smaller. From the report of the week of 19 Oct."
+    )
     travel = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
     assert "Try a second &lt;b&gt;idea&lt;/b&gt;." in travel
 

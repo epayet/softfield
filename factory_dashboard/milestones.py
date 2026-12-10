@@ -343,12 +343,26 @@ def milestones_list(request: Request, conn: Db, project: Project, now: Now) -> H
     )
 
 
+REPORT_IDEA = "report-"  # a weekly report's idea's id: `report-2026-10-19/1` (F59 D7)
+
+
+def idea_source(idea: Idea) -> str:
+    """Where an idea comes from, as its plant's last line says it: ``F28's review``, or for a
+    weekly report's ``the report of the week of 19 Oct`` (f59-04)."""
+    origin = idea.id.split("/")[0]
+    if origin.startswith(REPORT_IDEA):
+        with contextlib.suppress(ValueError):
+            monday = datetime.fromisoformat(origin.removeprefix(REPORT_IDEA))
+            return f"the report of the week of {monday.day} {monday:%b}"
+    return f"{origin.upper()}'s review"
+
+
 def idea_vals(idea: Idea, ask: bool, *, build: bool = False) -> str:
     """The JSON ``hx-vals`` of an idea's Plant (``ask`` false) or Plant and ask the lead: a
     ``plant`` request whose value is ``{text, ask, area, from}`` (D4), to the idea's project.
     When ``build`` is true, the value also carries ``"build": true`` (D1)."""
     value: dict[str, object] = {
-        "text": f"{idea.text} From {idea.id}'s review.",
+        "text": f"{idea.text} From {idea_source(idea)}.",
         "ask": ask,
         "area": idea.area,
         "from": idea.id,
@@ -362,6 +376,7 @@ def idea_plate(idea: Idea) -> str:
     """The idea drawn as a plate (``_partials/idea.html``), as HTML."""
     return templates.get_template("_partials/idea.html").render(
         idea=idea,
+        source=idea_source(idea),
         vals_plant=idea_vals(idea, False),
         vals_ask=idea_vals(idea, True),
         vals_build=idea_vals(idea, True, build=True),
@@ -1300,9 +1315,9 @@ def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
     text = value.get("text") if isinstance(value, dict) else None
     if not isinstance(text, str):
         return None
-    review = re.escape(idea.id.split("/")[0])
+    source = re.escape(idea_source(idea))
     # Wherever it stands: the owner may write on after it (M19's idea 2, request 1986).
-    words = re.sub(rf"\s*From {review}'s review[.…]*", "", text, flags=re.IGNORECASE).strip()
+    words = re.sub(rf"\s*From {source}[.…]*", "", text, flags=re.IGNORECASE).strip()
     if not words or _normalise_idea_text(words) == _normalise_idea_text(idea.text):
         return None
     return words

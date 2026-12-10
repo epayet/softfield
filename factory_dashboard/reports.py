@@ -137,7 +137,8 @@ def _midnight(day: date) -> datetime:
     return datetime(day.year, day.month, day.day).astimezone()
 
 
-def _monday_of(moment: datetime) -> date:
+def monday_of(moment: datetime) -> date:
+    """The Monday of ``moment``'s week, in the machine's local time (D2)."""
     day = moment.astimezone().date()
     return day - timedelta(days=day.weekday())
 
@@ -281,7 +282,7 @@ def _first_recorded(conn: sqlite3.Connection) -> date | None:
     rows = conn.execute("SELECT created FROM owner_requests").fetchall()
     if not rows:
         return None
-    return _monday_of(min(queries._time(r["created"]) for r in rows))
+    return monday_of(min(queries._time(r["created"]) for r in rows))
 
 
 def _card_titles(conn: sqlite3.Connection, projects: Sequence[str]) -> dict[tuple[str, str], str]:
@@ -378,7 +379,7 @@ def weeks(conn: sqlite3.Connection, projects: list[str]) -> list[date]:
     started = [queries._time(j["started"]) for j in _jobs(conn, projects)]
     if not started:
         return []
-    monday, last = _monday_of(min(started)), _monday_of(datetime.now(UTC))
+    monday, last = monday_of(min(started)), monday_of(datetime.now(UTC))
     found = []
     while monday <= last:
         found.append(monday)
@@ -589,7 +590,7 @@ def _normalise_idea_text(text: str) -> str:
 
 
 REPORTS = Path(".softfield") / "reports"  # the written reports, in the factory's own repo (D5)
-WHOLE_FACTORY = "The whole factory"  # the read's first section, as runner/prompts.py names it
+WHOLE_FACTORY = "The whole factory"  # the read's first section, as the weekly job names it (D5)
 NO_READ = "No read for this week: numbers only"
 NO_READ_TAG = "numbers only"  # a week in the strip with no written read
 ROLE_NAMES = {
@@ -826,7 +827,7 @@ def _page(
     every = overview.every_project(conn, project)
     name = scope if scope in every else None
     projects = [name] if name else every
-    mondays = weeks(conn, every) or [_monday_of(now)]
+    mondays = weeks(conn, every) or [monday_of(now)]
     if day is None:
         day = mondays[1] if len(mondays) > 1 else mondays[0]
     elif day not in mondays:

@@ -706,7 +706,7 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
 
 # --- the weekly report (F59 D5, D6) ----------------------------------------------------------
 
-REPORTS = ".softfield/reports"
+REPORTS = reports.REPORTS.as_posix()  # the page reads them where the job writes them
 SEVEN_DAY = "seven_day"  # Claude's seven-day window, as its readings name it
 
 
@@ -714,12 +714,6 @@ def factorys_own(repo: Path) -> bool:
     """Whether ``repo`` is the factory's own project (F164 D2): it holds runner/loop.py and
     factory_dashboard/app.py."""
     return (repo / "runner" / "loop.py").is_file() and (repo / "factory_dashboard/app.py").is_file()
-
-
-def monday_of(at: datetime) -> date:
-    """The Monday of ``at``'s week, in the machine's local time (F59 D2)."""
-    day = at.astimezone().date()
-    return day - timedelta(days=day.weekday())
 
 
 def report_path(monday: date) -> str:
@@ -745,7 +739,7 @@ def report_due(s: Session) -> date | None:
     if s.db is None or s.project_id is None or not factorys_own(s.repo):
         return None
     at = session.now()
-    monday = monday_of(at)
+    monday = reports.monday_of(at)
     reading = (_record(s, metrics.latest_readings, f"{CLAUDE}-") or {}).get(SEVEN_DAY)
     if reading is None or not reading["resets_at"]:
         return None
@@ -766,7 +760,7 @@ def report_scopes(
     """The week's numbers for the whole factory, then for each project with jobs that week,
     in the owner's order (F59 D3, D5)."""
     projects = [p.name for p in metrics.projects_in_order(conn)] or [project]
-    scopes = [(prompts.WHOLE_FACTORY, reports.week(conn, projects, monday))]
+    scopes = [(reports.WHOLE_FACTORY, reports.week(conn, projects, monday))]
     for name in projects:
         numbers = reports.week(conn, [name], monday)
         if numbers.jobs:

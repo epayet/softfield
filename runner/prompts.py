@@ -752,7 +752,6 @@ The last attempts (attempt 3, which Sonnet takes since ADR 58) are below by who 
 Under What changed, compare each one's dollars per ticket, with the escalations that followed, \
 against the $1.59 per ticket they cost before ADR 58, and say whether Sonnet is worth it.
 """
-WHOLE_FACTORY = "The whole factory"
 
 
 def _short_day(day: date) -> str:

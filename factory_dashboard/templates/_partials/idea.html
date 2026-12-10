@@ -33,7 +33,7 @@
       hx-on::config-request="ideaSendWords(this, event)"
       hx-on::before-request="ideaOnItsWay(this)">{{ label }}</button>
     {% endfor %}
-    <button type="button" class="btn plain" data-edit{% if idea.sent %} data-sent="{{ idea.sent }} From {{ idea.id.split('/')[0] | upper }}'s review."{% endif %}
+    <button type="button" class="btn plain" data-edit{% if idea.sent %} data-sent="{{ idea.sent }} From {{ source }}."{% endif %}
       onclick="ideaEdit(this)">Edit first</button>
   </div>
   <span class="way" hidden>On its way · planted at the runner's next pick</span>
