@@ -17,7 +17,7 @@ The code rules are in `AGENTS.md`, for anyone working here. Softfield is the fac
   7. faster, parallel workers.
 
   The aim is "a management system, not a dashboard": lots of work planned ahead, run with little supervision, watched live from a phone on the home Wi-Fi.
-- **Steering from the planning room comes first** (owner, 2026-10-06): the owner wants to plan and redirect work from `/planning` rather than stop the runner for a terminal chat, so F6 and what it needs (f5-12, f5-18, f6-12, f6-13) go before other factory work. Each terminal session with notes should leave the room able to take that kind of session next time.
+- **Steer from the planning room** (owner, 2026-10-06): the owner plans and redirects work from `/planning` rather than stopping the runner for a terminal chat. Each terminal session with notes should leave the room able to take that kind of session next time.
 - **Product work is on hold** (owner, 2026-10-04): don't propose product milestones until the owner asks; the factory comes first for now.
 - **Show what the owner asked for at once** (owner, 2026-10-07): a plant, a message, a pause or any request shows the moment it is made, marked as on its way (a dashed orange edge), wherever its result will appear (the desk, the queue, the thread), and stops being editable. Requests reach the runner only at its next pick, which can be most of an hour away.
 - **No terminal commands on the dashboard's pages** (owner, 2026-10-13): the owner signs off and steers from the dashboard, so a page says what to press, not `softfield …`.
