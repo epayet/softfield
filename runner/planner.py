@@ -13,6 +13,7 @@ import statistics
 import subprocess
 import tomllib
 import unicodedata
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -701,17 +702,56 @@ def _card_lines(cards: Sequence[tuple[str, str]]) -> list[str]:
     return lines
 
 
+SCORED_DAYS = 60  # the jobs "How the scores played out" counts (F351 D2)
+_BANDS = (("1–2", 1, 2), ("3", 3, 3), ("4", 4, 4), ("5–6", 5, 6), ("7+", 7, 10**6))
+
+
+@dataclass(frozen=True)
+class Scores:
+    """What the last ``SCORED_DAYS``' jobs say about the difficulty scores (F351 D2)."""
+
+    developer: str  # the local developer's name
+    firsts: Sequence[tuple[int, bool]]  # its first attempts: difficulty, merged
+    # every lead-ticket job: ticket, difficulty, the agent's name, its dollars
+    lead: Sequence[tuple[int, int, str, float | None]]
+
+
+def _score_lines(scores: Scores) -> list[str]:
+    """At most one line for the developer and one for the lead, by difficulty band; a band
+    with no job is left out."""
+    head = f"How the scores played out (last {SCORED_DAYS} days):"
+    firsts: list[str] = []
+    lead: list[str] = []
+    for band, low, high in _BANDS:
+        if merged := [passed for score, passed in scores.firsts if low <= score <= high]:
+            firsts.append(f"{band} {round(100 * sum(merged) / len(merged))}% of {len(merged)}")
+        if jobs := [job for job in scores.lead if low <= job[1] <= high]:
+            # each ticket once per agent that worked on it; the one with most of them is named
+            took = Counter(agent for _, agent in dict.fromkeys((j[0], j[2]) for j in jobs))
+            tickets = len({job[0] for job in jobs})
+            each = sum(job[3] or 0 for job in jobs) / tickets
+            unit = "" if lead else " a ticket"
+            lead.append(f"{band} {took.most_common(1)[0][0]} ${each:.2f}{unit} ({tickets})")
+    lines = []
+    if firsts:
+        lines.append(f"Developer, {scores.developer}'s first attempt: " + " · ".join(firsts))
+    if lead:
+        lines.append("Lead: " + " · ".join(lead))
+    return [head, *lines] if lines else [f"{head} no job in them."]
+
+
 def where_it_stands(
     in_flight: Mapping[str, Any] | None,
     ready: Sequence[ReadyTicket],
     cards: Sequence[tuple[str, str]],
     minutes: Sequence[float],
+    scores: Scores | None = None,
 ) -> str:
     """The "Where the work stands" block of a planner job's prompt (F21 D1), from what the
     runner gives it: the job ``in_flight`` (state.json's entry), the ``ready`` tickets in the
     runner's order (past 25, a count), every card as (short key, state) in the queue's order
-    (ADR 45) and the ``minutes`` the last merged tickets took, as their median. About 40
-    lines at most."""
+    (ADR 45) and the ``minutes`` the last merged tickets took, as their median; it ends with
+    how the difficulty ``scores`` played out, when they were read. About 40 lines at most."""
     running = (in_flight or {}).get("ticket")
     lines = [_in_flight(in_flight, {t.id: t for t in ready})]
     waiting = [t for t in ready if t.id != running]
@@ -737,6 +777,8 @@ def where_it_stands(
         )
     else:
         lines.append("No ticket has merged yet, so there is no usual duration.")
+    if scores is not None:
+        lines += _score_lines(scores)
     head = "\nWhere the work stands, from the runner as this job starts (answer from it):\n"
     return head + "\n".join(lines) + "\n"
 

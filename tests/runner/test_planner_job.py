@@ -7,6 +7,7 @@ import re
 import sqlite3
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -125,6 +126,84 @@ def test_a_merged_tickets_minutes_are_its_jobs_added_up_for_the_last_twenty(repo
         _merged_ticket(conn, project, run, n, [n], "done")
     assert planner_job.ticket_minutes(conn, project) == [float(n) for n in range(30, 10, -1)]
     conn.close()
+
+
+def _scored_job(
+    conn: sqlite3.Connection,
+    project: int,
+    run: int,
+    ticket: str,
+    difficulty: int | None,
+    agent: str,
+    *,
+    role: str = "developer",
+    attempt: int = 1,
+    days_ago: int = 1,
+    outcome: str = "passed",
+    cost: float | None = None,
+    note: str | None = None,
+) -> None:
+    row = metrics.upsert_ticket(conn, project, ticket, difficulty=difficulty)
+    at = (THURSDAY - timedelta(days=days_ago)).isoformat()
+    job = metrics.start_job(
+        conn,
+        run,
+        ticket_id=row,
+        milestone_id=None,
+        role=role,
+        agent=agent,
+        attempt=attempt,
+        started=at,
+    )
+    metrics.finish_job(conn, job, ended=at, outcome=outcome, cost_usd=cost, note=note)
+
+
+def test_the_scores_count_the_last_sixty_days_first_attempts_and_lead_jobs(repo):
+    """F351 D2: the local developer's first attempts and every lead-ticket job, started in the
+    last 60 days, of this project; a refused, parked or running job isn't a first attempt, and
+    a ticket with no difficulty has no band."""
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+    run = metrics.upsert_run(conn, project, "earlier")
+    lead: dict[str, Any] = {"role": "lead-ticket"}
+    qwen = "local-qwen"
+    _scored_job(conn, project, run, "m1-01-in", 2, qwen)
+    _scored_job(conn, project, run, "m1-02-failed", 2, qwen, outcome="failed")
+    _scored_job(conn, project, run, "m1-03-old", 2, qwen, days_ago=61)
+    _scored_job(conn, project, run, "m1-04-second", 2, qwen, attempt=2)
+    _scored_job(conn, project, run, "m1-05-other", 2, "claude-sonnet")
+    _scored_job(conn, project, run, "m1-06-parked", 2, qwen, note="parked")
+    _scored_job(conn, project, run, "m1-07-refused", 2, qwen, outcome="refused")
+    _scored_job(conn, project, run, "m1-08-unscored", None, qwen)
+    _scored_job(conn, project, run, "m1-09-lead", 5, "claude-opus", cost=3.0, **lead)
+    _scored_job(conn, project, run, "m1-10-lead", 5, "claude-opus", cost=1.0, **lead)
+    _scored_job(conn, project, run, "m1-11-lead", 5, "claude-sonnet", **lead)
+    _scored_job(conn, project, run, "m1-12-lead", 5, "claude-opus", days_ago=61, cost=50, **lead)
+    other = metrics.upsert_project(conn, "another")
+    _scored_job(conn, other, metrics.upsert_run(conn, other, "its"), "m1-13-x", 2, qwen)
+    scores = planner_job.scores_played(conn, project, qwen, THURSDAY)
+    block = planner.where_it_stands(None, [], [], [], scores)
+    assert block.splitlines()[-3:] == [
+        "How the scores played out (last 60 days):",
+        "Developer, Qwen's first attempt: 1–2 50% of 2",
+        "Lead: 5–6 Opus $1.33 a ticket (3)",  # two of Opus's to one of Sonnet's
+    ]
+    conn.close()
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_planner_jobs_block_ends_with_how_the_scores_played_out(repo, monkeypatch):
+    _build_card(repo)
+    _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps({"text": "How?"}))
+    prompts: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        prompts.append(job.prompt)
+        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _run(repo)
+    assert "How the scores played out (last 60 days): no job in them.\n" in prompts[0]
 
 
 # --- "Plant and build" (ADR 57, F321 D3): the reply's plan approved on its own, or held ------

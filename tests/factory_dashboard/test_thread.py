@@ -2862,7 +2862,8 @@ def test_two_remember_points_post_their_own_ids_as_the_memory_page_numbers_them(
     _write(db_path, write)
     page = serve().get("/planning/f6").text
     keeps = re.findall(r"<button[^>]*class=\"btn go\"[^>]*>Keep</button>", page, re.S)
-    posted = [json.loads(unescape(re.search(r"hx-vals='([^']*)'", b)[1])) for b in keeps]
+    found = (re.search(r"hx-vals='([^']*)'", b) for b in keeps)
+    posted = [json.loads(unescape(m[1])) for m in found if m]
     words = [(v["subject"], json.loads(v["value"])["verb"]) for v in posted]
     source = f"f6/m{said['id']}"
     assert words == [(f"{source}/r1", "remember"), (f"{source}/r2", "forget")]

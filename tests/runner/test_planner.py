@@ -643,6 +643,40 @@ def test_the_block_gives_the_median_duration_in_minutes_or_says_none_merged():
     assert "No ticket has merged yet" in none and "minutes" not in none
 
 
+PLAYED = "How the scores played out (last 60 days):"
+
+
+def test_the_block_ends_with_each_bands_first_attempts_and_lead_dollars():
+    """F351 D2: Qwen's first attempts merged / started, and lead tickets with who took most of
+    them and dollars each, by difficulty band; a band with no job is left out."""
+    firsts = [(1, True), (2, False), (3, True), (6, False), (9, True)]
+    lead = [
+        (1, 1, "Sonnet", 0.30),
+        (2, 4, "Sonnet", 0.50),
+        (3, 5, "Opus", 3.0),
+        (3, 5, "Opus", 1.0),  # a ticket's second job: one ticket, both dollars
+        (4, 6, "Sonnet", None),  # no cost: a ticket that adds no dollars
+        (5, 6, "Opus", 2.0),
+        (6, 8, "Opus", 2.9),
+    ]
+    scores = planner.Scores("Qwen", firsts, lead)
+    lines = planner.where_it_stands(None, [], [], [5.0], scores).splitlines()
+    assert lines[-3:] == [
+        PLAYED,
+        "Developer, Qwen's first attempt: 1–2 50% of 2 · 3 100% of 1 · 5–6 0% of 1 · 7+ 100% of 1",
+        "Lead: 1–2 Sonnet $0.30 a ticket (1) · 4 Sonnet $0.50 (1) · 5–6 Opus $2.00 (3)"
+        " · 7+ Opus $2.90 (1)",
+    ]
+
+
+def test_the_scores_part_leaves_out_an_empty_kind_and_says_when_there_is_no_job():
+    only = planner.where_it_stands(None, [], [], [], planner.Scores("Qwen", [(3, True)], []))
+    assert only.splitlines()[-2:] == [PLAYED, "Developer, Qwen's first attempt: 3 100% of 1"]
+    none = planner.where_it_stands(None, [], [], [], planner.Scores("Qwen", [], []))
+    assert none.splitlines()[-1] == "How the scores played out (last 60 days): no job in them."
+    assert "How the scores" not in planner.where_it_stands(None, [], [], [])  # not read
+
+
 def test_past_25_ready_tickets_the_rest_are_a_count_and_the_block_stays_short():
     cards = [(f"f{i}", state) for i, state in enumerate(["idea", "ready", "done"] * 40)]
     lines = planner.where_it_stands(None, _ready(31), cards, [5.0]).splitlines()

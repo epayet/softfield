@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from factory_dashboard import reports
+from factory_dashboard.queries import display_name
 from runner import (
     allowance,
     config,
@@ -276,6 +277,40 @@ def ticket_minutes(conn: sqlite3.Connection, project_id: int) -> list[float]:
     return list(minutes.values())
 
 
+def scores_played(
+    conn: sqlite3.Connection, project_id: int, developer: str, now: datetime
+) -> planner.Scores:
+    """The project's jobs of the last 60 days that test its difficulty scores (F351 D2): the
+    local ``developer``'s first attempts (a refused, parked or unfinished job isn't one, ADR 14
+    item 10) and the lead-ticket jobs. A ticket with no difficulty has no band. A read."""
+    rows = conn.execute(
+        "SELECT j.ticket_id, j.role, j.agent, j.attempt, j.started, j.outcome, j.note,"
+        " j.cost_usd, t.difficulty FROM jobs j JOIN tickets t ON t.id = j.ticket_id"
+        " WHERE t.project_id = ? AND t.difficulty IS NOT NULL AND j.started IS NOT NULL"
+        " AND j.role IN ('developer', 'lead-ticket')"
+        " AND j.outcome NOT IN ('running', 'refused') ORDER BY j.started, j.id",
+        (project_id,),
+    ).fetchall()
+    since = now - timedelta(days=planner.SCORED_DAYS)
+    firsts: list[tuple[int, bool]] = []
+    lead: list[tuple[int, int, str, float | None]] = []
+    for row in rows:
+        if _at(row["started"]) < since:
+            continue
+        if row["role"] == "lead-ticket":
+            name = display_name(row["agent"]) or row["agent"]
+            lead.append((row["ticket_id"], row["difficulty"], name, row["cost_usd"]))
+        elif (
+            row["agent"] == developer
+            and row["attempt"] == 1
+            and row["outcome"] != "interrupted"
+            and row["note"] not in ("refused", "transient", "parked")
+        ):
+            firsts.append((row["difficulty"], row["outcome"] == "passed"))
+    name = display_name(developer) or developer
+    return planner.Scores(name[:1].upper() + name[1:], firsts, lead)
+
+
 def _all_cards(repo: Path) -> list[tuple[str, str]]:
     """Every milestone doc's card as (short key, state), as `sync_cards` reads them, in the
     queue's order (ADR 45): the list's, then what it doesn't name by card number."""
@@ -296,12 +331,17 @@ def _all_cards(repo: Path) -> list[tuple[str, str]]:
 
 
 def work_stands(
-    cfg: Config, state: State, minutes: Sequence[float], behind: Mapping[str, str] | None = None
+    cfg: Config,
+    state: State,
+    minutes: Sequence[float],
+    behind: Mapping[str, str] | None = None,
+    scores: planner.Scores | None = None,
 ) -> str:
     """Where the work stands, for a planner job's prompt (F21 D1), from `dry_run_plan`'s
     inputs: the job in flight, the ready tickets in run order with what each waits for
-    (``behind`` its queued direction or escalation), every card, and ``minutes``
-    (`ticket_minutes`). It reads .softfield/tasks/ and .softfield/cards/ and writes nothing."""
+    (``behind`` its queued direction or escalation), every card, ``minutes``
+    (`ticket_minutes`) and ``scores`` (`scores_played`). It reads .softfield/tasks/ and
+    .softfield/cards/ and writes nothing."""
     from runner.loop import _dispatch_tickets  # runner.loop imports this module
 
     tasks = cfg.repo / ".softfield" / "tasks"
@@ -322,7 +362,7 @@ def work_stands(
             cfg.repo, ready, done, paused, state.parked, session.now(), behind, state.regate.keys()
         )
     ]
-    return planner.where_it_stands(state.in_flight, listed, _all_cards(cfg.repo), minutes)
+    return planner.where_it_stands(state.in_flight, listed, _all_cards(cfg.repo), minutes, scores)
 
 
 def _name_card(s: Session, thread: str, title: str) -> None:
@@ -438,7 +478,9 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     try:  # on main, before the plan branch: the runner's order, not a draft's
         ready = load_dir(s.tasks_dir("ready"), s.cfg.default_max_diff)
         minutes = _record(s, ticket_minutes, s.project_id) or []
-        stands = work_stands(s.cfg, s.state, minutes, waiting_rows(s, ready))
+        developer = session.local_agent(s.cfg)
+        scores = _record(s, scores_played, s.project_id, developer, session.now())
+        stands = work_stands(s.cfg, s.state, minutes, waiting_rows(s, ready), scores)
     except Exception as exc:  # the block never costs the owner their answer
         s.report.notes.append(
             f"The planner's {row.subject} ran without where the work stands: {exc}."
