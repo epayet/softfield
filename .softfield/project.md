@@ -8,7 +8,6 @@ The code rules are in `AGENTS.md`, for anyone working here. Softfield is the fac
 - **The dashboard (owner, 2026-10-02):** show "Needs you" only when something does, and clear an item as soon as the owner has acted on it. Plain words only: the agents' own names, no invented names, no abbreviations, no unexplained marks (every colour, bar or light says what it means, or goes). The owner likes game-like, factory-style views of the work (D10 in `cards/f1.md`) and checks pages on a phone too.
 - **What's running comes first** (owner, 2026-10-03): on any live page, what is being worked on now sits at the top, above the fold on a phone, and anything drawn (a crate, a machine) can be tapped for what it is.
 - **The aim** (owner, 2026-10-02): a management system, not a dashboard: lots of work planned ahead, run with little supervision, watched live from a phone on the home Wi-Fi. The board's order decides what runs next (ADR 45).
-  7. faster, parallel workers.
 
   The aim is "a management system, not a dashboard": lots of work planned ahead, run with little supervision, watched live from a phone on the home Wi-Fi.
 - **Steer from the planning room** (owner, 2026-10-06): the owner plans and redirects work from `/planning` rather than stopping the runner for a terminal chat. Each terminal session with notes should leave the room able to take that kind of session next time.
