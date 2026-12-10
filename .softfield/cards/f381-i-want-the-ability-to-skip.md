@@ -1,4 +1,4 @@
-# Milestone F381: I want the ability to skip current job to go to the next…
+# Milestone F381: Skip the job in hand: it stops, keeps its work, and the next job goes
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-10.
