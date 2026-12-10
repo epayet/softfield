@@ -26,3 +26,12 @@ Read `.softfield/cards/f59-periodic-review-of-the-factory.md` (D7) and `.softfie
 - an idea under "Ideas for travel-companion" posts to travel-companion
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 7795
+gate_failures: ['task-tests']
+tokens: 14909305
+```
