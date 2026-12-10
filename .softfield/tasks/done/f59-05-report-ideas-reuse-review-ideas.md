@@ -28,3 +28,12 @@ A weekly report's ideas use the review's own `Idea` and its plant-state lookup, 
 - `factory_dashboard/reports.py` defines no `Idea` class and no idea-state lookup of its own
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 3571
+gate_failures: []
+tokens: 10442220
+```
