@@ -1,4 +1,4 @@
-# Milestone F384: lead suggestion: Background dashboard tabs keep polling…
+# Milestone F384: Hidden dashboard tabs stop polling, keeping one slow look for notifications
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-10.
