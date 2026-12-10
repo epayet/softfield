@@ -1,4 +1,4 @@
-# Milestone F382: on a planning signoff page, if i don't sign off yet and i…
+# Milestone F382: Say at the top of a card waiting for sign-off what happened since its review
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-10.
