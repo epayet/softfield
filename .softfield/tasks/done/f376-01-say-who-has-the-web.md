@@ -27,3 +27,10 @@ Read `.softfield/cards/f376-factory-suggestion-tell-the-planner-that.md` (D1–D
 - `prompts.LEAD_TICKET` says the job has no web and to name the missing fact rather than guess
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
