@@ -160,6 +160,14 @@ def test_the_lead_may_reset_the_branch_and_an_escalation_may_finish_first():
     assert "has been reset" not in prompts.RETRY
 
 
+def test_a_lead_ticket_is_told_it_has_no_web_and_names_a_missing_fact():
+    """F376 D2 (ADR 33 item 3): it stops as it does for any ticket that can't be done."""
+    text = " ".join(prompts.LEAD_TICKET.split())
+    assert "You have no web" in text
+    assert "a fact from a page that it doesn't give, change nothing" in text
+    assert "say which fact in your final message, never guess it" in text
+
+
 def test_the_planner_prompt_names_the_block_the_branch_and_the_approval_rule():
     """f6-02: the planner plans as the lead did with the owner (ADR 20 items 4–7, f6 D2, D4)."""
     text = prompts.PLANNER

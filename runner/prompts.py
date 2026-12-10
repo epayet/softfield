@@ -284,7 +284,9 @@ docs/security.md for anything security-related. You are on branch task/{id}.
 
 When it's done, `softfield check-all --fix --task {id}` must pass. Don't commit: the runner
 checks and merges your work. Read-only git (diff, log, show) is fine. If the ticket can't be
-done as written, change nothing and say why in your final message.
+done as written, change nothing and say why in your final message. You have no web: if the
+ticket needs a fact from a page that it doesn't give, change nothing and say which fact in
+your final message, never guess it.
 """
 
 CHECKPOINT = """\
