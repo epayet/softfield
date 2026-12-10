@@ -27,3 +27,10 @@ Read "What a wrong difficulty costs" and D1, D2 in `.softfield/cards/f351-why-ar
 - a test with jobs both inside and outside the 60 days counts only the inside ones, and one with two agents in a band names the one with more tickets
 - a job without `cost_usd` counts as a ticket but adds no dollars
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
