@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F380 mock-up: the Plant box, with the fast lane</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a; --good-ink: #5fd17a;
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --stripe-dim: repeating-linear-gradient(135deg, var(--rule) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    /* the fast lane's own stripe, as .fast-lane::before and .btn.first i draw it today; proposed as a token */
+    --lane-stripe: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px);
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .sides { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .sides > div { flex: 1 1 390px; min-width: 0; max-width: 560px; }
+  @media (min-width: 900px) { [data-version] { display: block !important; } .switch { display: none; } }
+  .phone { width: 390px; max-width: 100%; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .note { display: block; font: 11.5px var(--mono); color: var(--good-ink); margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; max-width: 560px; }
+  [hidden] { display: none !important; }
+
+  /* ---- Today, as dashboard.css draws it ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; }
+  .panel h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 4px; }
+  .plant-form { display: flex; flex-direction: column; gap: 8px; }
+  .edit-label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+  .edit-input { font: 16px var(--body); color: var(--fg); background: var(--plate); border: 1px solid var(--rule); padding: 8px; resize: vertical; }
+  .plant-actions { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .plant-status { font-size: 12.5px; color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em;
+    text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .btn.build { background: transparent; color: var(--fg); border: 1px solid var(--hazard); position: relative; padding-left: 22px; }
+  .btn.build::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
+    background: repeating-linear-gradient(135deg, var(--hazard) 0 6px, transparent 6px 12px); }
+  .btn.first { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); gap: 10px; padding-left: 0; }
+  .btn.first i { width: 18px; align-self: stretch; background: var(--lane-stripe); }
+
+  /* ---- Proposed: one "Then" selector, option switches, one send button ---- */
+  .plant-form.proposed { position: relative; }
+  .plant-form.proposed::before, .plant-form.proposed::after { content: ""; position: absolute; width: 10px; height: 10px; border-color: var(--tick); border-style: solid; }
+  .plant-form.proposed::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .plant-form.proposed::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .then-label { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 2px 0 -2px; }
+  .ways { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--rule); background: var(--floor); }
+  .ways button { min-height: 44px; font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+    background: transparent; border: 0; border-right: 1px solid var(--rule); cursor: pointer; position: relative; padding: 4px 6px; }
+  .ways button:last-child { border-right: 0; }
+  .ways button[aria-pressed="true"] { color: var(--fg); background: var(--plate); }
+  .ways button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--hazard); }
+  .ways button.build[aria-pressed="true"]::after { background: var(--stripe); height: 6px; }
+  /* Just plant: calmer, a thin solid bar in the second ink, no yellow (nothing runs) */
+  .ways button.plain[aria-pressed="true"] { color: var(--ink-2); }
+  .ways button.plain[aria-pressed="true"]::after { background: var(--ink-2); height: 2px; }
+  .btn.go.calm { background: transparent; color: var(--fg); border: 1px solid var(--ink-2); clip-path: none; }
+  .options { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opt { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 0; background: var(--plate);
+    border: 1px solid var(--rule); color: var(--fg); font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  .opt i { width: 14px; align-self: stretch; background: var(--stripe-dim); }
+  .opt .lamp { width: 26px; height: 14px; border: 1px solid var(--rule); background: var(--floor); position: relative; }
+  .opt .lamp::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; background: var(--muted); transition: left .12s; }
+  .opt[aria-pressed="true"] { border-color: var(--hazard); }
+  .opt[aria-pressed="true"] i { background: var(--lane-stripe); }
+  .opt[aria-pressed="true"] .lamp::after { left: 14px; background: var(--hazard); }
+  .opt:disabled { color: var(--muted); border-style: dashed; border-color: var(--muted); cursor: default; }
+  .opt:disabled small { font: 400 12px var(--body); text-transform: none; letter-spacing: 0; }
+  .opt.file { padding: 0 12px; color: var(--ink-2); }
+  .opt.file.later { border-style: dotted; }
+  .send-row { display: flex; flex-direction: column; gap: 6px; }
+  .send-row .btn { width: 100%; }
+  .way-hint { font-size: 12.5px; color: var(--ink-2); margin: 0; }
+  .way-hint b { color: var(--fg); font-weight: 600; }
+
+  /* the waiting plant in Coming, with its way */
+  .desk-coming > h2 { color: var(--hazard); }
+  .desk-item { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--grid); }
+  .desk-title { font-weight: 600; }
+  .desk-words { color: var(--ink-2); font-size: 13.5px; flex-basis: 100%; }
+  .way-tag { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; padding: 1px 6px 1px 12px; border: 1px solid var(--hazard); position: relative; color: var(--fg); }
+  .way-tag::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--lane-stripe); }
+
+  /* B, the calmer variant */
+  .lane-mini { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px 0 0; background: var(--plate);
+    border: 1px solid var(--rule); font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); cursor: pointer; }
+  .lane-mini i { width: 12px; align-self: stretch; background: var(--stripe-dim); }
+  .lane-mini[aria-pressed="true"] { border-color: var(--hazard); }
+  .lane-mini[aria-pressed="true"] i { background: var(--lane-stripe); }
+</style>
+</head>
+<body>
+<h1>F380: plant and build, in the fast lane</h1>
+<p class="lede">The Plant box on <code>/planning</code>. The note is F380's own words, planted on 10 Dec. Today has three buttons and a three-sentence line under them; F268 is about to add "Add a file" to the same box, and this card adds the fast lane. On a phone, flip between the two; on a wide screen they sit side by side. Tap the Proposed box: the parts work.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="sides">
+<!-- Today: copied from the #plant form in factory_dashboard/templates/planning.html -->
+<div data-version="today" hidden>
+  <h3>Today</h3>
+  <form class="panel plant-form phone" onsubmit="return false">
+    <h2>Plant an idea</h2>
+    <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
+      <textarea rows="4" class="edit-input">I want to be able to plant and build on fast lane so that it goes The fastest in. It's getting to be quite a few suboptions now, I wonder how to keep smooth ui</textarea>
+    </label>
+    <div class="plant-actions">
+      <button type="button" class="btn go">Plant and ask the lead</button>
+      <button type="button" class="btn build">Plant and build</button>
+      <button type="button" class="btn plain">Plant</button>
+      <span class="plant-status">Plant and ask the lead: the lead answers it on its thread. Plant and build: the lead plans it and the plan is approved on its own, unless it needs your yes. Plant: a seed card that waits for you.</span>
+    </div>
+  </form>
+  <p class="legend">Every way is its own button, and the line explains all three at once. A fourth way (build, fast) would be a fourth button, and each later option another.</p>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <h3>Proposed: choose, then one send</h3>
+  <form id="box-a" class="panel plant-form proposed phone" onsubmit="return false">
+    <h2>Plant an idea</h2>
+    <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
+      <textarea rows="4" class="edit-input">I want to be able to plant and build on fast lane so that it goes The fastest in. It's getting to be quite a few suboptions now, I wonder how to keep smooth ui</textarea>
+    </label>
+    <div class="new">
+      <p class="then-label">Then</p>
+      <div class="ways" role="group" aria-label="What happens after planting">
+        <button type="button" data-way="ask" aria-pressed="true">Ask the lead</button>
+        <button type="button" data-way="build" class="build" aria-pressed="false">Build</button>
+        <button type="button" data-way="plant" class="plain" aria-pressed="false">Just plant</button>
+      </div>
+      <span class="note">one choice instead of three buttons: Ask the lead is chosen each time the box opens. Three underlines: yellow for Ask, the hazard stripe for Build, a thin grey bar for Just plant</span>
+    </div>
+    <div class="options new">
+      <button type="button" class="opt" data-opt="lane" aria-pressed="false"><i></i><span class="lamp"></span>Fast lane <small></small></button>
+      <span class="opt file later">+ Add a file <small style="font:400 12px var(--body);text-transform:none;letter-spacing:0">(F268)</small></span>
+    </div>
+    <span class="note" style="margin-top:-4px">options are switches on one row: the fast lane now, F268's files next; the lane works under Ask the lead and Build, not under Just plant</span>
+    <div class="send-row new">
+      <button type="button" class="btn go" data-send>Plant and ask the lead</button>
+      <p class="way-hint" data-hint></p>
+    </div>
+    <span class="note" style="margin-top:-4px">one send button that says what it will do; the line under it explains the chosen way only</span>
+  </form>
+
+  <h3>The plant on its way, in Coming</h3>
+  <section class="panel desk-coming phone">
+    <h2>Coming · 1</h2>
+    <div class="desk-item">
+      <span class="desk-title">I want to be able to plant and build on fast lane so that…</span>
+      <span class="way-tag new">build · fast lane</span>
+      <span class="desk-words">I want to be able to plant and build on fast lane so that it goes The fastest in. It's getting to be quite a few suboptions now, I wonder how to keep smooth ui</span>
+    </div>
+    <span class="note">a plant on its way says how it was sent: "build", "build · fast lane" or "ask · fast lane" (plain Ask and Just plant show nothing, as today)</span>
+  </section>
+
+  <p class="legend"><span class="new">Dashed green</span> marks what changes. The fast lane wears its own black-and-yellow stripe, the one its plate on a card's page and "Approve first" already wear, so it reads as the same lane. Ornament (corner ticks, grid) stays in the ink.</p>
+</div>
+</div>
+
+<script>
+(function () {
+  document.querySelectorAll(".switch button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+
+  var box = document.getElementById("box-a");
+  var ways = box.querySelectorAll(".ways button");
+  var lane = box.querySelector('[data-opt="lane"]');
+  var send = box.querySelector("[data-send]");
+  var hint = box.querySelector("[data-hint]");
+  var words = {
+    ask: ["Plant and ask the lead", "<b>Ask the lead:</b> the lead answers it on its thread, and its plan waits for your Approve."],
+    build: ["Plant and build", "<b>Build:</b> the lead plans it and the plan is approved on its own, unless it needs your yes. It joins the line last."],
+    lane: ["Plant and build · fast lane", "<b>Build, fast lane:</b> its reply is the next one the lead writes, and its tickets go first on the board, before every other card, and may use Claude's reserve."],
+    asklane: ["Plant and ask the lead · fast lane", "<b>Ask the lead, fast lane:</b> its thread is starred, so the lead answers it next. Its plan waits for you: Approve first puts it in the fast lane."],
+    plant: ["Plant", "<b>Just plant:</b> a seed card that waits for you."]
+  };
+  function draw() {
+    var way = box.querySelector('.ways [aria-pressed="true"]').dataset.way;
+    lane.disabled = way === "plant";
+    if (lane.disabled) lane.setAttribute("aria-pressed", "false");
+    lane.querySelector("small").textContent = lane.disabled ? "· not with Just plant" : "";
+    var on = !lane.disabled && lane.getAttribute("aria-pressed") === "true";
+    var w = words[on ? (way === "build" ? "lane" : "asklane") : way];
+    send.className = on ? "btn first" : (way === "plant" ? "btn go calm" : "btn go");
+    send.innerHTML = (on ? "<i></i>" : "") + w[0];
+    hint.innerHTML = w[1];
+  }
+  ways.forEach(function (b) {
+    b.addEventListener("click", function () {
+      ways.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      draw();
+    });
+  });
+  lane.addEventListener("click", function () {
+    lane.setAttribute("aria-pressed", String(lane.getAttribute("aria-pressed") !== "true"));
+    draw();
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
