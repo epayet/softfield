@@ -7,6 +7,7 @@ from pathlib import Path
 
 from factory_dashboard.reports import Week
 from runner import config
+from runner.memory import MemoryFile
 from runner.tasks import Task
 
 # f21 D2: every lead job's prompt starts with the owner's preferences and the lead.md sections
@@ -741,8 +742,22 @@ before beside them.
 2. What went wrong (timeouts, blocked tickets, escalations) and why.
 3. Then `### Ideas for the factory` (in a project's section, `### Ideas for <project>`): each \
 idea on a line of its own that starts with `> `, one sentence, self-contained, naming the \
-place and the change, as the owner would plant it as a card. Only ideas are quoted: \
-everything else is your own words.
+place and the change, as the owner would plant it as a card. Only ideas and the Memory \
+lines below are quoted: everything else is your own words.
+
+The whole factory's section ends with `### Memory`: changes to what every job is told, each \
+on a line of its own in one of these forms, which the owner keeps or drops:
+`> Remember (<scope>): <the rule, in the owner's voice>`
+`> Forget (<scope>): <the start of the line to drop>`
+`> Change (<scope>): <the start of the old line> → <the new line>`
+`<scope>` is one of the files below; the start of a line must match one line of that file only. \
+Read the files, then: merge repeats under `## Remembered`, update stale lines, drop lines a \
+check now covers, and suggest cuts for a file past its budget. A craft lesson any owner would \
+want the same way is an idea for the factory, not a Memory line. At most eight lines, and no \
+Memory section when nothing is worth it.
+
+The memory files:
+{memory}
 
 The numbers below are computed from the metrics database: quote them, never change them. To \
 find out why, read the database with `softfield look sql "<one SELECT>"`, the week's \
@@ -818,14 +833,26 @@ def week_numbers(week: Week) -> str:
     return "\n".join(lines)
 
 
-def report_prompt(monday: date, path: str, scopes: Sequence[tuple[str, Week]]) -> str:
+def _memory_line(scope: str, file: MemoryFile) -> str:
+    over = ", past its budget" if file.over else ""
+    return f"- `{scope}`: {file.path}: {file.words:,} words of {file.budget:,}{over}"
+
+
+def report_prompt(
+    monday: date,
+    path: str,
+    scopes: Sequence[tuple[str, Week]],
+    files: Sequence[tuple[str, MemoryFile]] = (),
+) -> str:
     """The weekly report's prompt (``REPORT``): the week of ``monday``, written to ``path``, with
-    each scope's numbers, the whole factory's first."""
+    each scope's numbers, the whole factory's first, and the memory ``files`` by scope
+    (``memory.scoped_files``)."""
     head = REPORT.format(
         week=_short_day(monday),
         monday=f"Monday {_short_day(monday)}",
         sunday=f"Sunday {_short_day(monday + timedelta(days=6))}",
         path=path,
+        memory="\n".join(_memory_line(scope, file) for scope, file in files) or "none",
     )
     if any(week.last_attempts for _, week in scopes):
         head += LAST_ATTEMPTS

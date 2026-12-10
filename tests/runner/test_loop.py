@@ -6040,6 +6040,7 @@ def test_the_first_pick_after_the_weeks_reset_writes_the_week_before_once(
     ]
     assert LOOK in job.allowed_tools
     assert REPORT_FILE in job.prompt and "### Numbers: The whole factory" in job.prompt
+    assert "- `you`: " in job.prompt and "words of 4,000" in job.prompt  # f180-08
     [row] = _report_rows(repo)
     assert (row["subject"], row["done"] is not None) == ("2026-10-26", True)
     assert _report_commit(repo) == [REPORT_FILE]

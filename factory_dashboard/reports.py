@@ -24,6 +24,7 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, pct, render, usd
+from runner import memory
 
 if TYPE_CHECKING:  # milestones.py imports the runner, which imports this module
     from factory_dashboard.milestones import Idea
@@ -424,7 +425,7 @@ def who_did_what(conn: sqlite3.Connection, projects: list[str], monday: date) ->
 @dataclass(frozen=True)
 class Block:
     """A piece of the lead's read: ``p`` a paragraph, ``li`` a list item, ``h`` a heading,
-    ``idea`` a quoted line (D7)."""
+    ``idea`` a quoted line (D7), ``memory`` a quoted memory line (F180 D1)."""
 
     kind: str
     text: str
@@ -432,7 +433,8 @@ class Block:
 
 def read_blocks(text: str, heading: str) -> list[Block] | None:
     """The ``## heading`` section of a written report (D5) in blocks, or None without one.
-    Lines next to each other make one paragraph; ``>`` lines are ideas, one each."""
+    Lines next to each other make one paragraph; ``>`` lines are ideas, one each, but a
+    memory line is ``memory``."""
     lines = text.splitlines()
     try:
         at = next(i for i, line in enumerate(lines) if line.strip() == f"## {heading}")
@@ -455,7 +457,8 @@ def read_blocks(text: str, heading: str) -> list[Block] | None:
             blocks.append(Block("h", line.lstrip("#").strip()))
         elif line.startswith(">"):
             close()
-            blocks.append(Block("idea", line[1:].strip()))
+            kind = "memory" if memory.suggestions(line, "") else "idea"
+            blocks.append(Block(kind, line[1:].strip()))
         elif (bullet := re.match(r"(?:[-*]|\d+\.)\s+(.*)", line)) is not None:
             close()
             blocks.append(Block("li", bullet.group(1)))
@@ -465,6 +468,22 @@ def read_blocks(text: str, heading: str) -> list[Block] | None:
             close()
     close()
     return blocks
+
+
+def read_memories(text: str, heading: str, monday: date) -> list[memory.Suggestion]:
+    """The memory lines of the ``## heading`` section, in order, with the ids
+    ``memory.waiting`` gives them: numbered across the whole file."""
+    lines = text.splitlines()
+    at = next((i for i, line in enumerate(lines) if line.strip() == f"## {heading}"), None)
+    if at is None:
+        return []
+    end = next(
+        (i for i in range(at + 1, len(lines)) if lines[i].strip().startswith("## ")), len(lines)
+    )
+    source = f"report-{monday.isoformat()}"
+    before = len(memory.suggestions("\n".join(lines[:at]), source))
+    count = len(memory.suggestions("\n".join(lines[at:end]), source))
+    return memory.suggestions(text, source)[before : before + count]
 
 
 def ideas_from_read(
@@ -779,7 +798,7 @@ def _page(
     scopes = [("Whole factory", href(day, None), name is None)] + [
         (p, href(day, p), p == name) for p in every
     ]
-    from factory_dashboard.milestones import _factory_project, idea_plate
+    from factory_dashboard.milestones import _factory_project, idea_plate, memory_plate
 
     read, missing, ideas = None, NO_READ, []
     if repo and day in written:
@@ -788,7 +807,16 @@ def _page(
         if blocks is None:
             missing = f"No read for {name or 'the whole factory'} this week: numbers only"
         else:
-            read = [(k, t) for k, t in _grouped(blocks) if k != "idea"]
+            factory = _factory_project(conn, _FACTORY_NAME)
+            plates = iter(
+                memory_plate(s, memory.state(conn, s), factory)
+                for s in read_memories(text, name or WHOLE_FACTORY, day)
+            )
+            read = [
+                ("plate", next(plates)) if k == "memory" else (k, t)
+                for k, t in _grouped(blocks)
+                if k != "idea"
+            ]
             ideas = ideas_from_read(blocks, name, conn, day)
     recorded = [w.monday for w in numbers if w.owner is not None]
     unrecorded = (

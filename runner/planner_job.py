@@ -14,6 +14,7 @@ from runner import (
     config,
     dispatch,
     look,
+    memory,
     metrics,
     notify,
     order,
@@ -793,12 +794,13 @@ def run_report(s: Session, row: dispatch.Queued) -> None:
         return
     try:
         scopes = report_scopes(s.db, s.cfg.project_name, monday)
+        files = memory.scoped_files(s.db, config.HOME)
     except Exception as exc:  # the numbers are the report's ground: none, no report
         s.report.notes.append(f"The report of {row.subject} can't run: its numbers failed: {exc}.")
         return
     job = JobSpec(
         role=REPORT,
-        prompt=prompts.report_prompt(monday, path, scopes),
+        prompt=prompts.report_prompt(monday, path, scopes, files),
         timeout=s.cfg.claude_timeout,
         edit=(f"{REPORTS}/*",),
         commands=(*GIT_READ_COMMANDS, look.COMMAND),

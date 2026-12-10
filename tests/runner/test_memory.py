@@ -296,6 +296,28 @@ def test_a_project_without_a_repo_or_a_file_lists_only_what_is_there(home, repo)
     assert [f for f in memory.files(home, None) if f.part == memory.PROJECT] == []
 
 
+def test_the_files_a_suggestion_writes_come_with_their_scope(home, repo, tmp_path):
+    """f180-08: your two files, then each registered project's project.md; not a forgotten
+    project's, nor one without the file, and no file no scope writes."""
+    bare, gone = tmp_path / "bare", tmp_path / "gone"
+    bare.mkdir()
+    _write(gone / ".softfield/project.md", "gone\n")
+    conn = metrics.open_db(tmp_path / "m.sqlite")
+    try:
+        metrics.upsert_project(conn, "travel-companion", repo=str(repo))
+        metrics.upsert_project(conn, "bare", repo=str(bare))
+        metrics.upsert_project(conn, "gone", repo=str(gone))
+        conn.execute("UPDATE projects SET paused = ? WHERE name = 'gone'", (metrics.FORGOTTEN,))
+        found = memory.scoped_files(conn, home)
+    finally:
+        conn.close()
+    assert [(scope, f.path) for scope, f in found] == [
+        ("you", home / prompts.OWNER_DOC),
+        ("engineering", home / prompts.ENGINEERING_DOC),
+        ("travel-companion", repo / ".softfield/project.md"),
+    ]
+
+
 def test_every_file_a_job_is_told_is_listed(home, repo):
     """The list and what ``prompts.brief`` and ``prompts.developer_instructions`` read can't
     drift apart: every file either one reads is on the Memory page."""

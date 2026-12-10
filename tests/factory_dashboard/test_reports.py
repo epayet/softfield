@@ -768,6 +768,75 @@ def test_an_idea_on_its_way_shows_the_dashed_plate(client, db_path, tmp_path):
     assert "Plant" not in read
 
 
+_MEMORY_READ = """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+
+### Memory
+> Change (you): Check pages on a phone → Check pages on a phone, then wide
+> Forget (engineering): Prefer tabs
+
+## travel-companion
+
+Notes.
+
+> Remember (travel-companion): keep one file per ticket
+"""
+
+
+def _memory_plates(html: str) -> list[tuple[str, str]]:
+    """Each memory plate's (id, tag in plain words)."""
+    return [
+        (key, unescape(re.sub(r"<[^>]+>", "", tag)))
+        for key, tag in re.findall(
+            r'<div class="idea memory[^"]*" id="memory-([\w.-]+)">\s*'
+            r'<span class="tag">(.*?)</span>\s*(?=<span|<q)',
+            html,
+            re.S,
+        )
+    ]
+
+
+def test_a_memory_line_in_the_read_is_a_memory_plate_not_a_quote_or_an_idea(
+    client, db_path, tmp_path
+):
+    """f180-08: drawn where it stands, with the ids ``memory.waiting`` gives the same file."""
+    read = _read_section(_idea_client(tmp_path, _MEMORY_READ))
+    assert [key for key, _ in _memory_plates(read)] == [
+        "report-2026-10-19-r1",
+        "report-2026-10-19-r2",
+    ]
+    assert _memory_plates(read)[0][1] == "Change · you · owner.md"
+    assert '<span class="old">Check pages on a phone</span>' in read
+    assert "<q>Check pages on a phone, then wide</q>" in read
+    assert "Idea 1" in read and "Idea 2" not in read
+    assert read.index("<h3>Memory</h3>") < read.index("memory-report-2026-10-19-r1")
+    vals = [json.loads(unescape(v)) for v in re.findall(r"hx-vals='([^']*)'", read)]
+    keep = next(v for v in vals if v["kind"] == "remember")
+    assert keep["subject"] == "report-2026-10-19/r1" and keep["project"] == FACTORY
+
+
+def test_a_scopes_memory_lines_keep_their_numbers_across_the_file(client, db_path, tmp_path):
+    read = _read_section(
+        _idea_client(tmp_path, _MEMORY_READ), f"/reports/2026-10-19?scope={TRAVEL}"
+    )
+    assert [key for key, _ in _memory_plates(read)] == ["report-2026-10-19-r3"]
+
+
+def test_a_reports_memory_line_waits_on_the_memory_page(client, db_path, tmp_path):
+    html = _idea_client(tmp_path, _MEMORY_READ).get("/memory").text
+    assert [key for key, _ in _memory_plates(html)] == [
+        "report-2026-10-19-r1",
+        "report-2026-10-19-r2",
+        "report-2026-10-19-r3",
+    ]
+
+
 def test_a_week_without_a_read_says_numbers_only(client):
     html = client.get("/reports/2026-10-12").text
     assert "No read for this week: numbers only" in html

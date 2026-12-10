@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from factory_dashboard.reports import LastAttempts, Week
-from runner import milestone, prompts
+from runner import memory, milestone, prompts
 from runner.prompts import local_prompt
 from runner.tasks import parse_task
 from tests.runner.conftest import write_task
@@ -353,6 +353,39 @@ def test_the_report_prompt_compares_the_last_attempts_with_before_adr_58():
     assert "$1.59 per ticket" in text and "ADR 58" in text
     quiet = prompts.report_prompt(monday, "r.md", [("x", _a_week(monday, 80, 4))])
     assert "last attempt" not in quiet.lower() and "$1.59" not in quiet
+
+
+def _memory_file(path: str, words: int) -> memory.MemoryFile:
+    return memory.MemoryFile(
+        Path(path), memory.YOURS, path, "what", "who", True, None, words, "text"
+    )
+
+
+def test_the_report_prompt_lists_every_memory_file_and_asks_for_the_memory_lines():
+    """f180-08 (ADR 59 items 2, 4, 7): each file a suggestion writes, with its scope, words
+    and budget, and a `### Memory` section in the line forms."""
+    monday = date(2026, 10, 19)
+    files = [
+        ("you", _memory_file("/c/owner.md", 4_200)),
+        ("engineering", _memory_file("/c/engineering.md", 300)),
+        ("travel-companion", _memory_file("/t/.softfield/project.md", 1_500)),
+    ]
+    scopes = [("The whole factory", _a_week(monday, 80, 4))]
+    text = prompts.report_prompt(monday, "r.md", scopes, files)
+    assert "- `you`: /c/owner.md: 4,200 words of 4,000, past its budget\n" in text
+    assert "- `engineering`: /c/engineering.md: 300 words of 1,000\n" in text
+    assert "- `travel-companion`: /t/.softfield/project.md: 1,500 words of 2,000\n" in text
+    assert "`### Memory`" in text
+    for form in (
+        "`> Remember (<scope>): <the rule",
+        "`> Forget (<scope>): <the start of",
+        "`> Change (<scope>): <the start of the old line> → <the new line>`",
+    ):
+        assert form in text, form
+    for asked in ("## Remembered", "stale", "a check now", "past its budget", "At most eight"):
+        assert asked in text, asked
+    assert "nothing is worth" in text
+    assert text.index("`### Memory`") < text.index("### Numbers: The whole factory")
 
 
 def _guide(home: Path) -> None:

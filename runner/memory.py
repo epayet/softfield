@@ -416,3 +416,19 @@ def files(home: Path, repo: Path | None) -> list[MemoryFile]:
             if (repo / shown).is_file():
                 found.append(_file(repo / shown, PROJECT, shown.as_posix(), what, who, None))
     return found
+
+
+def scoped_files(conn: sqlite3.Connection, home: Path) -> list[tuple[str, MemoryFile]]:
+    """Each file a suggestion can write, with its scope: your own two, then every registered
+    project's project.md, a forgotten project's left out."""
+    scopes = {name: scope for scope, name in OWN_FILES.items()}
+    found = [(scopes[f.path.name], f) for f in files(home, None) if f.path.name in scopes]
+    for project in metrics.projects_in_order(conn):
+        if not project.repo:
+            continue
+        found += [
+            (project.name, f)
+            for f in files(home, Path(project.repo))
+            if f.part == PROJECT and f.name == PROJECT_FILE.as_posix()
+        ]
+    return found
