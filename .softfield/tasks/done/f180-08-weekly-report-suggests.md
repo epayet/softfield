@@ -27,3 +27,10 @@ Read `.softfield/adr/59-the-factory-remembers-what-you-approve.md` items 2, 4 an
 - a report file holding a `> Change (you): … → …` line (the scopes are `you`, `engineering` or a project's name; `everywhere` is refused by `memory.target`) shows it as a memory plate on its week, and in the Memory page's Waiting for you
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
