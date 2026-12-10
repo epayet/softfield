@@ -28,3 +28,10 @@ Read `.softfield/adr/59-the-factory-remembers-what-you-approve.md` items 1, 2 an
 - the Memory page lists them all in Waiting for you
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
