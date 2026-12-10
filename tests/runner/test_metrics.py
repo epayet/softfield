@@ -71,9 +71,26 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 17 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 18 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    conn.close()
+
+
+def test_a_milestones_tickets_are_found_by_index_not_by_reading_every_ticket(tmp_path):
+    """The floor joins milestones to tickets on every poll: without the index SQLite read every
+    ticket once per milestone, 0.5 s a poll on the real database."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    plan = conn.execute(
+        "EXPLAIN QUERY PLAN SELECT m.key, t.ticket FROM milestones m"
+        " LEFT JOIN tickets t ON t.milestone_id = m.id"
+    ).fetchall()
+    steps = [row[3] for row in plan]
+    # SQLite builds an AUTOMATIC index on a small table by itself, never on the real one
+    assert any(
+        "SEARCH t USING INDEX" in s and "milestone_id" in s and "AUTOMATIC" not in s for s in steps
+    ), steps
+    assert not any(s.startswith("SCAN t") for s in steps), steps
     conn.close()
 
 

@@ -314,6 +314,12 @@ CREATE TABLE queue_plan (
 );
 """
 
+# The floor joins every milestone to its tickets on each poll of /live and /line/live: without
+# this index SQLite read all the tickets once per milestone, 0.5 s a poll (2026-12-10).
+_V18 = """
+CREATE INDEX IF NOT EXISTS tickets_milestone ON tickets(milestone_id);
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -340,6 +346,7 @@ MIGRATIONS: list[str] = [
     _V15,
     _V16,
     _V17,
+    _V18,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
