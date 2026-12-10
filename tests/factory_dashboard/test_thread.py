@@ -1311,7 +1311,8 @@ def _idea_buttons(html: str) -> dict[str, dict[str, Any]]:
     found = {}
     for vals, label in re.findall(r"<button[^>]*hx-vals='([^']*)'[^>]*>([^<]*)</button>", html):
         posted = json.loads(unescape(vals))
-        posted["value"] = json.loads(posted["value"])
+        if isinstance(posted["value"], str):
+            posted["value"] = json.loads(posted["value"])
         found[label] = posted
     return found
 
@@ -1325,7 +1326,7 @@ def test_an_idea_with_no_plant_has_both_buttons_that_post_it(planning, db_path, 
     plant, ask = buttons["Plant"], buttons["Plant and ask the lead"]
     assert plant["kind"] == "plant" and plant["project"] == PROJECT
     assert plant["value"] == {
-        "text": f"{_IDEA} From F28's review.",
+        "text": f"{_IDEA} From f28/1's review.",
         "ask": False,
         "area": "factory",
         "from": "f28/1",
@@ -1412,7 +1413,7 @@ def test_pressing_edit_first_shows_the_box_with_the_leads_words(page, planning, 
     page.click("#idea-f28-1 [data-edit]")
     textarea = page.locator("#idea-f28-1 textarea")
     textarea.wait_for(state="visible")
-    assert textarea.input_value() == f"{_IDEA} From F28's review."
+    assert textarea.input_value() == f"{_IDEA} From f28/1's review."
     assert page.locator("#idea-f28-1 q[data-view]").is_hidden()
     assert page.locator("#idea-f28-1 [data-edit]").is_hidden()
     assert page.locator("#idea-f28-1 .yours").is_visible()
@@ -1469,7 +1470,7 @@ def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, ser
     style = "b => getComputedStyle(b).borderTopStyle"
     assert [buttons.nth(i).evaluate(style) for i in range(3)] == ["dashed"] * 3
     page.click("#idea-f28-1 [data-undo]")
-    assert textarea.input_value() == f"{_IDEA} From F28's review."
+    assert textarea.input_value() == f"{_IDEA} From f28/1's review."
     assert all(buttons.nth(i).is_enabled() for i in range(3))
 
 
@@ -1495,7 +1496,7 @@ def test_pressing_plant_without_edit_first_stores_the_leads_words(page, planning
     open_page(page, serve(), "/planning/f28")
     with page.expect_response("**/requests"):
         page.locator("#idea-f28-1").get_by_role("button", name="Plant", exact=True).click()
-    assert [p["text"] for p in _plants(db_path)] == [f"{_IDEA} From F28's review."]
+    assert [p["text"] for p in _plants(db_path)] == [f"{_IDEA} From f28/1's review."]
 
 
 def test_edit_first_on_one_plate_leaves_its_neighbour_as_it_was(page, planning, db_path, serve):
@@ -1510,7 +1511,7 @@ def test_edit_first_on_one_plate_leaves_its_neighbour_as_it_was(page, planning, 
     assert page.locator("#idea-f28-2 q[data-view]").is_visible()
     with page.expect_response("**/requests"):
         page.locator("#idea-f28-2").get_by_role("button", name="Plant", exact=True).click()
-    assert [p["text"] for p in _plants(db_path)] == [f"{other} From F28's review."]
+    assert [p["text"] for p in _plants(db_path)] == [f"{other} From f28/2's review."]
     assert page.locator("#idea-f28-1 textarea").input_value() == "Changed words."
 
 
@@ -1610,7 +1611,7 @@ def test_edit_first_on_a_refused_plate_starts_from_the_words_sent(page, planning
     assert textarea.input_value() == f"{_MINE} From F28's review."
     assert plate.locator("q[data-view]").is_hidden()
     page.click("#idea-f28-1 [data-undo]")
-    assert textarea.input_value() == f"{_IDEA} From F28's review."
+    assert textarea.input_value() == f"{_IDEA} From f28/1's review."
 
 
 def test_pressing_plant_turns_the_plate_on_its_way_at_once_and_posts_it(

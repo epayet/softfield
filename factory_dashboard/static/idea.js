@@ -21,9 +21,9 @@ function ideaSendWords(button, event) {
   const box = button.closest('.idea').querySelector('textarea');
   if (!box.hidden) {
     const p = event.detail.parameters;
-    const v = JSON.parse(p.value);
+    let v = typeof p.value === 'string' ? JSON.parse(p.value) : p.value;
     v.text = box.value;
-    p.value = JSON.stringify(v);
+    p.value = typeof v === 'string' ? v : JSON.stringify(v);
   }
 }
 
@@ -43,7 +43,9 @@ function ideaEdit(button) {
   // F302 D4: Edit first opens a box holding the text the plant sends.
   const plate = button.closest('.idea');
   const box = plate.querySelector('textarea');
-  box.defaultValue = JSON.parse(JSON.parse(plate.querySelector('[data-press]').getAttribute('hx-vals')).value).text;
+  const outer = JSON.parse(plate.querySelector('[data-press]').getAttribute('hx-vals'));
+  const inner = typeof outer.value === 'string' ? JSON.parse(outer.value) : outer.value;
+  box.defaultValue = inner.text;
   box.value = button.dataset.sent || box.defaultValue;
   for (const el of plate.querySelectorAll('[data-editing]')) {
     el.hidden = false;

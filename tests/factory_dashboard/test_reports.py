@@ -646,17 +646,181 @@ def test_the_strip_and_the_scope_keep_each_other(client):
     assert 'href="/reports/2026-10-12?project=softfield&amp;scope=travel-companion"' in html
 
 
-def test_a_week_with_a_read_shows_it_with_its_ideas_as_plates(client):
+def test_a_week_with_a_read_shows_its_ideas_as_plates_with_buttons(client):
     html = client.get("/reports/2026-10-19").text
     read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
     assert read
     assert "<p>A quiet week: 3 tickets merged. Timeouts fell to none.</p>" in read[0]
     assert "<h3>Ideas for the factory</h3>" in read[0]
-    ideas = re.findall(r'<blockquote class="idea">\s*<q>(.*?)</q>\s*</blockquote>', read[0])
-    assert ideas == ["Write Softfield's tickets smaller."]
-    assert "<button" not in read[0]  # no buttons yet (F164's plates come later)
+    assert "Idea 1 · factory · <b>for softfield</b>" in read[0]
+    assert "Write Softfield&#39;s tickets smaller." in read[0]
+    assert '<span class="way" hidden>On its way' in read[0]
+    buttons = re.findall(r"<button[^>]*hx-vals='([^']*)'[^>]*>([^<]*)</button>", read[0])
+    vals = {label: json.loads(unescape(v)) for v, label in buttons}
+    plant = vals["Plant"]
+    assert plant["kind"] == "plant" and plant["project"] == FACTORY
+    assert plant["value"]["ask"] is False
+    assert plant["value"]["area"] == "factory"
+    assert plant["value"]["from"] in plant["value"]["text"]
     travel = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
-    assert "Try a second &lt;b&gt;idea&lt;/b&gt;." in travel  # the file's words, escaped
+    assert "Try a second &lt;b&gt;idea&lt;/b&gt;." in travel
+
+
+def _planted_idea(db_path, tmp_path):
+    """A client over a read with an idea under "Ideas for the factory"
+    that has been planted."""
+    read = """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+"""
+    repo = tmp_path / "softfield-repo"
+    for part in ("runner/loop.py", "factory_dashboard/app.py"):
+        (repo / part).parent.mkdir(parents=True, exist_ok=True)
+        (repo / part).write_text("")
+    folder = repo / ".softfield" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "2026-10-19.md").write_text(read)
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, FACTORY, repo=str(repo))
+        req_id = metrics.add_request(
+            conn,
+            project_id,
+            "plant",
+            None,
+            json.dumps(
+                {
+                    "text": "Write Softfield's tickets smaller. From F59's review.",
+                    "area": "factory",
+                    "from": "report-2026-10-19/1",
+                }
+            ),
+            _at(10, 20, 10).isoformat(),
+        )
+        metrics.finish_request(
+            conn, req_id, _at(10, 20, 11).isoformat(), "planted .softfield/cards/f166-plans.md"
+        )
+    finally:
+        conn.close()
+    from factory_dashboard.app import create_app
+
+    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_a_planted_idea_links_to_its_card(client, db_path, tmp_path):
+    html = _planted_idea(db_path, tmp_path).get("/reports/2026-10-19").text
+    read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
+    assert read
+    assert 'href="/planning/f166?project=' in read[0]
+    assert '<span class="k">F166</span> Planted' in read[0]
+    assert "open its thread" in read[0]
+    assert "<button" not in read[0]
+
+
+def _travel_idea_client(db_path, tmp_path):
+    """A client over a read with an idea under "Ideas for travel-companion"."""
+    read = """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+
+## travel-companion
+
+Travel companion notes.
+
+### Ideas for travel-companion
+> Keep travel's tickets to one file.
+"""
+    repo = tmp_path / "softfield-repo"
+    for part in ("runner/loop.py", "factory_dashboard/app.py"):
+        (repo / part).parent.mkdir(parents=True, exist_ok=True)
+        (repo / part).write_text("")
+    folder = repo / ".softfield" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "2026-10-19.md").write_text(read)
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        metrics.upsert_project(conn, FACTORY, repo=str(repo))
+    finally:
+        conn.close()
+    from factory_dashboard.app import create_app
+
+    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_an_idea_under_travel_companion_posts_to_that_project(client, db_path, tmp_path):
+    html = _travel_idea_client(db_path, tmp_path).get(f"/reports/2026-10-19?scope={TRAVEL}").text
+    read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
+    assert read
+    buttons = re.findall(r"<button[^>]*hx-vals='([^']*)'[^>]*>([^<]*)</button>", read[0])
+    vals = {label: json.loads(unescape(v)) for v, label in buttons}
+    plant = vals["Plant"]
+    assert plant["kind"] == "plant" and plant["project"] == TRAVEL
+    assert plant["value"]["area"] == "product"
+
+
+def _on_its_way_client(db_path, tmp_path):
+    """A client over a read with an idea that is on its way."""
+    read = """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+"""
+    repo = tmp_path / "softfield-repo"
+    for part in ("runner/loop.py", "factory_dashboard/app.py"):
+        (repo / part).parent.mkdir(parents=True, exist_ok=True)
+        (repo / part).write_text("")
+    folder = repo / ".softfield" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "2026-10-19.md").write_text(read)
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, FACTORY, repo=str(repo))
+        metrics.add_request(
+            conn,
+            project_id,
+            "plant",
+            None,
+            json.dumps(
+                {
+                    "text": "Write Softfield's tickets smaller. From F59's review.",
+                    "area": "factory",
+                    "from": "report-2026-10-19/1",
+                }
+            ),
+            _at(10, 20, 10).isoformat(),
+        )
+    finally:
+        conn.close()
+    from factory_dashboard.app import create_app
+
+    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_an_idea_on_its_way_shows_the_dashed_plate(client, db_path, tmp_path):
+    html = _on_its_way_client(db_path, tmp_path).get("/reports/2026-10-19").text
+    read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
+    assert read
+    assert "idea factory on-its-way" in read[0]
+    assert "On its way" in read[0]
+    assert "planted at the runner's next pick" in read[0]
+    assert "Plant" not in read[0]
 
 
 def test_a_week_without_a_read_says_numbers_only(client):

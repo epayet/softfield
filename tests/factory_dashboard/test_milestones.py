@@ -3459,8 +3459,7 @@ def test_idea_vals_without_build_has_no_build_key(db_path):
         sent=None,
     )
     vals = json.loads(idea_vals(idea, False))
-    value = json.loads(vals["value"])
-    assert "build" not in value
+    assert "build" not in vals["value"]
 
 
 def test_idea_vals_with_build_has_build_true(db_path):
@@ -3478,8 +3477,7 @@ def test_idea_vals_with_build_has_build_true(db_path):
         sent=None,
     )
     vals = json.loads(idea_vals(idea, True, build=True))
-    value = json.loads(vals["value"])
-    assert value["build"] is True
+    assert vals["value"]["build"] is True
 
 
 def test_idea_vals_build_sets_ask_to_true(db_path):
@@ -3497,8 +3495,7 @@ def test_idea_vals_build_sets_ask_to_true(db_path):
         sent=None,
     )
     vals = json.loads(idea_vals(idea, True, build=True))
-    value = json.loads(vals["value"])
-    assert value["ask"] is True
+    assert vals["value"]["ask"] is True
 
 
 def test_a_built_milestone_row_shows_the_planted_to_build_tag(milestones_client, db_path):

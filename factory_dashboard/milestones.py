@@ -347,16 +347,15 @@ def idea_vals(idea: Idea, ask: bool, *, build: bool = False) -> str:
     """The JSON ``hx-vals`` of an idea's Plant (``ask`` false) or Plant and ask the lead: a
     ``plant`` request whose value is ``{text, ask, area, from}`` (D4), to the idea's project.
     When ``build`` is true, the value also carries ``"build": true`` (D1)."""
-    review = idea.id.split("/")[0].upper()
     value: dict[str, object] = {
-        "text": f"{idea.text} From {review}'s review.",
+        "text": f"{idea.text} From {idea.id}'s review.",
         "ask": ask,
         "area": idea.area,
         "from": idea.id,
     }
     if build:
         value["build"] = True
-    return json.dumps({"kind": "plant", "project": idea.project, "value": json.dumps(value)})
+    return json.dumps({"kind": "plant", "project": idea.project, "value": value})
 
 
 def idea_plate(idea: Idea) -> str:

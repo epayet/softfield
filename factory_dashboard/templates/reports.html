@@ -32,10 +32,12 @@
   {% if read %}
   {% for kind, text in read %}
   {% if kind == "h" %}<h3>{{ text | md }}</h3>
-  {% elif kind == "idea" %}<blockquote class="idea"><q>{{ text | md }}</q></blockquote>
   {% elif kind == "ul" %}<ul>{% for item in text %}<li>{{ item | md }}</li>{% endfor %}</ul>
   {% else %}<p>{{ text | md }}</p>
   {% endif %}
+  {% endfor %}
+  {% for idea in ideas %}
+  {{ idea_plate(idea) | safe }}
   {% endfor %}
   {% else %}
   <p class="report-none">{{ missing }}</p>
