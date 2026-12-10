@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from statistics import median
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
@@ -24,6 +24,9 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, pct, render, usd
+
+if TYPE_CHECKING:  # milestones.py imports the runner, which imports this module
+    from factory_dashboard.milestones import Idea
 
 router = APIRouter()
 
@@ -469,14 +472,12 @@ def ideas_from_read(
     scope: str | None,
     conn: sqlite3.Connection,
     monday: date,
-) -> list[Idea]:  # type: ignore[name-defined]  # noqa: F821
+) -> list[Idea]:
     """Ideas from the read's section for ``scope``, each with its state from
     ``owner_requests``. Ideas under "Ideas for the factory" target the factory's
     own project; under "Ideas for <project>", that project."""
-    from factory_dashboard import milestones
+    from factory_dashboard.milestones import Idea, _factory_project, _update_idea_states
 
-    Idea = milestones.Idea
-    _update_idea_states = milestones._update_idea_states
     heading = f"Ideas for {scope}" if scope else "Ideas for the factory"
     at = next((i for i, b in enumerate(blocks) if b.kind == "h" and b.text == heading), None)
     if at is None:
@@ -490,10 +491,10 @@ def ideas_from_read(
     if not idea_blocks:
         return []
     factory: str | None = None
-    ideas: list[Idea] = []  # type: ignore[valid-type]
+    ideas: list[Idea] = []
     for n, (project, text) in enumerate(idea_blocks, 1):
         if factory is None:
-            factory = _get_factory_project(conn)
+            factory = _factory_project(conn, _FACTORY_NAME)
         target = factory if project == _FACTORY_NAME else project
         ideas.append(
             Idea(
@@ -507,20 +508,6 @@ def ideas_from_read(
             )
         )
     return _update_idea_states(conn, ideas)
-
-
-def _get_factory_project(conn: sqlite3.Connection) -> str:
-    """The factory's own project name (the one whose repo holds runner/loop.py)."""
-    for row in conn.execute("SELECT name, repo FROM projects WHERE repo IS NOT NULL").fetchall():
-        try:
-            repo = Path(row["repo"])
-            if (repo / "runner" / "loop.py").is_file() and (
-                repo / "factory_dashboard" / "app.py"
-            ).is_file():
-                return str(row["name"])
-        except (OSError, ValueError):
-            continue
-    return _FACTORY_NAME
 
 
 REPORTS = Path(".softfield") / "reports"  # the written reports, in the factory's own repo (D5)
@@ -792,6 +779,8 @@ def _page(
     scopes = [("Whole factory", href(day, None), name is None)] + [
         (p, href(day, p), p == name) for p in every
     ]
+    from factory_dashboard.milestones import _factory_project, idea_plate
+
     read, missing, ideas = None, NO_READ, []
     if repo and day in written:
         text = (repo / REPORTS / f"{day.isoformat()}.md").read_text()
@@ -801,9 +790,6 @@ def _page(
         else:
             read = [(k, t) for k, t in _grouped(blocks) if k != "idea"]
             ideas = ideas_from_read(blocks, name, conn, day)
-    # Lazy import to avoid circular dependency
-    from factory_dashboard.milestones import idea_plate
-
     recorded = [w.monday for w in numbers if w.owner is not None]
     unrecorded = (
         f"not recorded before {_day(recorded[0])}"
@@ -813,7 +799,7 @@ def _page(
         else None
     )
     owner = shown.owner
-    own = None if name else _get_factory_project(conn)
+    own = None if name else _factory_project(conn, _FACTORY_NAME)
 
     return render(
         request,

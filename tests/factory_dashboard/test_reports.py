@@ -672,8 +672,22 @@ def test_a_week_with_a_read_shows_its_ideas_as_plates_with_buttons(client):
     assert "Try a second &lt;b&gt;idea&lt;/b&gt;." in travel
 
 
-def _idea_client(db_path, tmp_path, read_text, plant_rows):
-    """A client over a read with ideas, optionally with plant rows."""
+_IDEA_READ = """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+"""
+_SOURCE = "From the report of the week of 19 Oct."  # what `idea_vals` adds to a report plant
+_PLANTED = "planted .softfield/cards/f166-plans.md, queued for the lead"  # as the runner writes
+
+
+def _idea_client(tmp_path, read_text=_IDEA_READ, plants=()):
+    """A client over ``read_text`` as the 19 Oct read, with each ``(text, result)`` of
+    ``plants`` sent from its first idea as the plate sends it (``result`` None: not done)."""
     repo = tmp_path / "softfield-repo"
     for part in ("runner/loop.py", "factory_dashboard/app.py"):
         (repo / part).parent.mkdir(parents=True, exist_ok=True)
@@ -684,22 +698,13 @@ def _idea_client(db_path, tmp_path, read_text, plant_rows):
     conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
     try:
         project_id = metrics.upsert_project(conn, FACTORY, repo=str(repo))
-        for row in plant_rows:
+        for text, result in plants:
+            value = {"text": text, "ask": False, "area": "factory", "from": "report-2026-10-19/1"}
             req_id = metrics.add_request(
-                conn,
-                project_id,
-                "plant",
-                None,
-                json.dumps(row),
-                _at(10, 20, 10).isoformat(),
+                conn, project_id, "plant", None, json.dumps(value), _at(10, 20, 10).isoformat()
             )
-            if row.get("done"):
-                metrics.finish_request(
-                    conn,
-                    req_id,
-                    _at(10, 20, 11).isoformat(),
-                    row.get("result", "planted .softfield/cards/f166-plans.md"),
-                )
+            if result is not None:
+                metrics.finish_request(conn, req_id, _at(10, 20, 11).isoformat(), result)
     finally:
         conn.close()
     from factory_dashboard.app import create_app
@@ -708,141 +713,46 @@ def _idea_client(db_path, tmp_path, read_text, plant_rows):
     return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
-def test_a_planted_idea_links_to_its_card(client, db_path, tmp_path):
-    html = (
-        _idea_client(
-            db_path,
-            tmp_path,
-            """# Week of 19 Oct
-
-## The whole factory
-
-A quiet week.
-
-### Ideas for the factory
-> Write Softfield's tickets smaller.
-""",
-            [
-                {
-                    "text": (
-                        "Write Softfield's tickets smaller. From the report of the week of 19 Oct."
-                    ),
-                    "area": "factory",
-                    "from": "report-2026-10-19/1",
-                    "done": True,
-                    "result": "planted .softfield/cards/f166-plans.md",
-                }
-            ],
-        )
-        .get("/reports/2026-10-19")
-        .text
-    )
-    read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
+def _read_section(client: TestClient, url: str = "/reports/2026-10-19") -> str:
+    read = re.search(r'<section class="panel report-read".*?</section>', client.get(url).text, re.S)
     assert read
-    assert 'href="/planning/f166?project=' in read[0]
-    assert '<span class="k">F166</span> Planted' in read[0]
-    assert "open its thread" in read[0]
-    assert "<button" not in read[0]
+    return read[0]
 
 
-def test_a_report_idea_with_changed_words_shows_your_words(client, db_path, tmp_path):
-    """A report idea whose plant carries the owner's changed words shows them,
-    tagged "your words", with "The lead wrote:" and the lead's line under them."""
-    html = (
-        _idea_client(
-            db_path,
-            tmp_path,
-            """# Week of 19 Oct
-
-## The whole factory
-
-A quiet week.
-
-### Ideas for the factory
-> Write Softfield's tickets smaller.
-""",
-            [
-                {
-                    "text": (
-                        "Write Softfield's tickets smaller and clearer. "
-                        "From the report of the week of 19 Oct."
-                    ),
-                    "area": "factory",
-                    "from": "report-2026-10-19/1",
-                    "done": True,
-                    "result": "planted .softfield/cards/f166-plans.md",
-                }
-            ],
-        )
-        .get("/reports/2026-10-19")
-        .text
-    )
-    assert "your words" in html
-    assert "The lead wrote:" in html
+def test_a_planted_idea_links_to_its_card(client, db_path, tmp_path):
+    plants = [(f"Write Softfield's tickets smaller. {_SOURCE}", _PLANTED)]
+    read = _read_section(_idea_client(tmp_path, plants=plants))
+    assert 'href="/planning/f166?project=' in read
+    assert '<span class="k">F166</span> Planted' in read
+    assert "open its thread" in read
+    assert "<button" not in read
+    assert "your words" not in read  # the lead's words, sent unchanged
 
 
-def test_a_report_idea_with_unchanged_words_shows_no_your_words(client, db_path, tmp_path):
-    """A report idea planted with the lead's words unchanged shows no "your words" tag."""
-    html = (
-        _idea_client(
-            db_path,
-            tmp_path,
-            """# Week of 19 Oct
-
-## The whole factory
-
-A quiet week.
-
-### Ideas for the factory
-> Write Softfield's tickets smaller.
-""",
-            [
-                {
-                    "text": (
-                        "Write Softfield's tickets smaller. From the report of the week of 19 Oct."
-                    ),
-                    "area": "factory",
-                    "from": "report-2026-10-19/1",
-                    "done": True,
-                    "result": "planted .softfield/cards/f166-plans.md",
-                }
-            ],
-        )
-        .get("/reports/2026-10-19")
-        .text
-    )
-    assert "your words" not in html
+def test_a_report_idea_planted_with_changed_words_shows_them(client, db_path, tmp_path):
+    """The owner's words, tagged "your words", with the lead's line under them (F327)."""
+    plants = [(f"Write Softfield's tickets smaller and clearer. {_SOURCE}", _PLANTED)]
+    read = _read_section(_idea_client(tmp_path, plants=plants))
+    assert " · your words" in read
+    mine = "Write Softfield&#39;s tickets smaller and clearer."
+    assert f'<q data-view class="mine">{mine}</q>' in read
+    assert "The lead wrote: “Write Softfield&#39;s tickets smaller.”" in read
 
 
 def test_an_idea_under_travel_companion_posts_to_that_project(client, db_path, tmp_path):
-    html = (
-        _idea_client(
-            db_path,
-            tmp_path,
-            """# Week of 19 Oct
-
-## The whole factory
-
-A quiet week.
-
-### Ideas for the factory
-> Write Softfield's tickets smaller.
-
+    travel = (
+        _IDEA_READ
+        + """
 ## travel-companion
 
 Travel companion notes.
 
 ### Ideas for travel-companion
 > Keep travel's tickets to one file.
-""",
-            [],
-        )
-        .get(f"/reports/2026-10-19?scope={TRAVEL}")
-        .text
+"""
     )
-    read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
-    assert read
-    buttons = re.findall(r"<button[^>]*hx-vals='([^']*)'[^>]*>([^<]*)</button>", read[0])
+    read = _read_section(_idea_client(tmp_path, travel), f"/reports/2026-10-19?scope={TRAVEL}")
+    buttons = re.findall(r"<button[^>]*hx-vals='([^']*)'[^>]*>([^<]*)</button>", read)
     vals = {label: json.loads(unescape(v)) for v, label in buttons}
     plant = vals["Plant"]
     assert plant["kind"] == "plant" and plant["project"] == TRAVEL
@@ -850,36 +760,12 @@ Travel companion notes.
 
 
 def test_an_idea_on_its_way_shows_the_dashed_plate(client, db_path, tmp_path):
-    html = (
-        _idea_client(
-            db_path,
-            tmp_path,
-            """# Week of 19 Oct
-
-## The whole factory
-
-A quiet week.
-
-### Ideas for the factory
-> Write Softfield's tickets smaller.
-""",
-            [
-                {
-                    "text": "Write Softfield's tickets smaller. From F59's review.",
-                    "area": "factory",
-                    "from": "report-2026-10-19/1",
-                }
-            ],
-        )
-        .get("/reports/2026-10-19")
-        .text
-    )
-    read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
-    assert read
-    assert "idea factory on-its-way" in read[0]
-    assert "On its way" in read[0]
-    assert "planted at the runner's next pick" in read[0]
-    assert "Plant" not in read[0]
+    plants = [(f"Write Softfield's tickets smaller. {_SOURCE}", None)]
+    read = _read_section(_idea_client(tmp_path, plants=plants))
+    assert "idea factory on-its-way" in read
+    assert "On its way" in read
+    assert "planted at the runner's next pick" in read
+    assert "Plant" not in read
 
 
 def test_a_week_without_a_read_says_numbers_only(client):
