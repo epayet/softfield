@@ -1,4 +1,4 @@
-# Milestone F380: I want to be able to plant and build on fast lane so that…
+# Milestone F380: Plant and build in the fast lane, from a Plant box that stays simple
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-10.
