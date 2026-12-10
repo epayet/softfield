@@ -1,4 +1,4 @@
-# Milestone F385: The dashboard runs uvicorn with reload=True in daily use,…
+# Milestone F385: Does the dashboard still need uvicorn's reload? (it does)
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-10.
