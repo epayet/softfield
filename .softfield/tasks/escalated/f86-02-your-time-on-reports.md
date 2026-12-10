@@ -30,3 +30,12 @@ Read `.softfield/cards/f86-idea-tracking-time-the-human-spent.md` (D6) and build
 - on a 390 px wide screen nothing scrolls sideways that didn't before
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: ruff)
+attempts: 3
+tokens: 5946921
+logs: .softfield/var/runs/20261210-001559/f86-02-your-time-on-reports
+```
