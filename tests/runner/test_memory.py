@@ -346,6 +346,22 @@ def test_every_file_a_job_is_told_is_listed(home, repo):
     assert config.author_override("engineering.md") in listed
 
 
+def test_a_replys_remember_points_are_numbered_in_order_by_their_place():
+    points = [
+        {"n": 1, "outcome": "remember", "action": "Remember (you): first"},
+        {"n": 2, "outcome": "info", "action": "> Remember (you): not one"},
+        {"n": 3, "outcome": "remember", "action": "> Forget (engineering): second"},
+        {"n": 4, "outcome": "remember", "action": "not a line"},
+        "not a point",
+    ]
+    found = memory.reply_suggestions(points, "f180/m7")
+    assert {at: (s.id, s.verb) for at, s in found.items()} == {
+        0: ("f180/m7/r1", "remember"),
+        2: ("f180/m7/r2", "forget"),
+    }
+    assert found[2].source == "f180/m7"
+
+
 def _lines(sheet: dict[str, object], key: str) -> list[memory.Suggestion]:
     return memory.suggestions(str(sheet.get("lessons") or ""), key.split("-")[0])
 
@@ -388,7 +404,12 @@ def test_waiting_gathers_every_source_and_leaves_out_what_was_settled(tmp_path):
         _remember(conn, project, "backfill/r2", "2026-12-09", 'no line starts with "x"')
         _remember(conn, project, "report-2026-11-30/r1", None, None)  # on its way: still shown
         found = memory.waiting(conn, factory, _lines)
-        assert [s.id for s in found] == [f"f180/m{reply}/r1", "report-2026-11-30/r1"]
+        # a refused one stays, its plate saying why, until it is kept again or dropped
+        assert [s.id for s in found] == [
+            f"f180/m{reply}/r1",
+            "report-2026-11-30/r1",
+            "backfill/r2",
+        ]
         # no factory folder: the sheets and the replies alone
         assert [s.id for s in memory.waiting(conn, None, _lines)] == [f"f180/m{reply}/r1"]
     finally:

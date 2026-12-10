@@ -1,22 +1,24 @@
 {# F180-04 D6: one memory suggestion drawn as a plate shaped like idea.html,
-   its left edge the --memory token. Needs `memory` (a Suggestion), `state`,
-   `vals_keep`, `vals_drop` (the remember request JSON). #}
+   its left edge the --memory token. Needs `memory` (a Suggestion), its words as
+   `text_html` and `old_html`, `state`, `refused`, `vals_keep`, `vals_drop` (the
+   remember request JSON). A refused line says why and can be kept again or dropped. #}
 {% set slug = memory.id | replace("/", "-") %}
 <div class="idea memory{% if state == 'on its way' %} on-its-way{% endif %}" id="memory-{{ slug }}">
   <span class="tag"><span class="verb">{{ memory.verb | capitalize }}</span> · <b>{{ memory.scope }}</b> · {{ file }}</span>
   {% if memory.old %}
-  <span class="old">{{ memory.old }}</span>
+  <span class="old">{{ old_html }}</span>
   {% endif %}
   {% if memory.text %}
-  <q>{{ memory.text }}</q>
+  <q>{{ text_html }}</q>
   {% endif %}
   <span class="from">from {{ words }}</span>
-  {% if state == "waiting" %}
+  {% if state == "waiting" or refused %}
+  {% if refused %}<span class="done-note">{{ state }}</span>{% endif %}
   <div class="actions">
     <button type="button" class="btn go" data-press
       hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals_keep }}'
-      hx-on::before-request="ideaOnItsWay(this)">Keep</button>
+      hx-on::before-request="ideaOnItsWay(this)">{% if refused %}Keep again{% else %}Keep{% endif %}</button>
     <button type="button" class="btn plain" data-press
       hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals_drop }}'

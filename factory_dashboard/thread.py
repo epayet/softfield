@@ -540,11 +540,12 @@ def thread_page(
         if msg.author == "lead":
             points = [_point_links(p, q, names) if isinstance(p, dict) else p for p in msg.points]
             text_html = _text_with_links(msg.text, q, names)
-            # Attach memory plates to points whose outcome is remember
-            for j, p in enumerate(points):
-                if isinstance(p, dict) and p.get("outcome") == "remember":
-                    plate = _remember_plate(p, thread, rows[i]["id"], conn, project)
-                    points[j] = {**p, "memory_plate": plate}
+            # a remember point's line is its memory plate, numbered as memory.waiting does
+            lines = memory.reply_suggestions(msg.points, f"{thread}/m{rows[i]['id']}")
+            for j, s in lines.items():
+                factory = _factory_project(conn, project)
+                plate = memory_plate(s, memory.state(conn, s), factory)
+                points[j] = {**points[j], "memory_plate": plate}
             messages[i] = replace(msg, points=points, text_html=text_html)
         elif msg.author == "runner":
             messages[i] = replace(msg, text_html=_text_with_links(msg.text, q, names))
@@ -656,28 +657,6 @@ def _names(conn: sqlite3.Connection, project_id: int | None, repo: Path | None) 
 
 
 _POINT_WORDS = ("title", "answer", "action")
-
-
-def _remember_plate(
-    point: dict[str, object],
-    thread: str,
-    msg_id: int,
-    conn: sqlite3.Connection,
-    project: str,
-) -> str | None:
-    """A point whose outcome is ``remember`` returns its memory plate HTML, parsed from
-    its ``action`` as a suggestion line. The suggestion id is ``<thread>/m<msg_id>/r<n>``."""
-    if point.get("outcome") != "remember":
-        return None
-    action = str(point.get("action") or "").strip()
-    line = action if action.startswith(">") else f"> {action}"
-    found = memory.suggestions(line, f"{thread}/m{msg_id}")
-    if len(found) != 1:
-        return None
-    suggestion = found[0]
-    state = memory.state(conn, suggestion)
-    factory = _factory_project(conn, project)
-    return memory_plate(suggestion, state, factory)
 
 
 def _point_links(point: dict[str, object], q: str, names: Names) -> dict[str, object]:

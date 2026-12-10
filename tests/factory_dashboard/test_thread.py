@@ -2837,6 +2837,43 @@ def test_a_remember_point_posts_kind_remember_with_the_point_id(planning, db_pat
     assert "/r1" in vals["subject"], f"suggestion id should contain /r1, got {vals['subject']!r}"
 
 
+def test_two_remember_points_post_their_own_ids_as_the_memory_page_numbers_them(
+    planning, db_path, serve
+):
+    """The review of F180: each plate of a reply had the id ``/r1``, so the second's Keep
+    settled the first's suggestion on the Memory page."""
+    from html import unescape
+
+    from runner import memory
+
+    said = {}
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        points = [
+            {"n": 1, "title": "One", "action": "> Remember (you): answer from the code"},
+            {"n": 2, "title": "Two", "action": "> Forget (engineering): Low ceremony"},
+        ]
+        points = [{**p, "answer": "", "outcome": "remember"} for p in points]
+        said["id"] = metrics.add_planner_message(
+            conn, thread["id"], "lead", _at(timedelta(minutes=15)), "Reply.", points=points
+        )
+
+    _write(db_path, write)
+    page = serve().get("/planning/f6").text
+    keeps = re.findall(r"<button[^>]*class=\"btn go\"[^>]*>Keep</button>", page, re.S)
+    posted = [json.loads(unescape(re.search(r"hx-vals='([^']*)'", b)[1])) for b in keeps]
+    words = [(v["subject"], json.loads(v["value"])["verb"]) for v in posted]
+    source = f"f6/m{said['id']}"
+    assert words == [(f"{source}/r1", "remember"), (f"{source}/r2", "forget")]
+    conn = metrics.open_db(db_path)
+    try:
+        waiting = [s.id for s in memory.waiting(conn, None, lambda sheet, key: [])]
+    finally:
+        conn.close()
+    assert waiting == [f"{source}/r1", f"{source}/r2"]
+
+
 def test_a_point_with_no_remember_outcome_looks_as_it_does_today(planning, db_path, serve):
     """A point with any other outcome looks as it does today: no memory plate rendered."""
     from runner.planner import RUNNER

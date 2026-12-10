@@ -11,7 +11,7 @@ import re
 import sqlite3
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -253,9 +253,24 @@ def _sheets(conn: sqlite3.Connection, sheet_lines: SheetLines) -> list[Suggestio
     return found
 
 
+def reply_suggestions(points: list[Any], source: str) -> dict[int, Suggestion]:
+    """A lead reply's ``remember`` points' lines, by the point's place in ``points``, numbered
+    ``<source>/r<n>`` in order: each point's ``action`` is its line (a ``> `` added when
+    missing). The thread's plates and ``waiting`` both read this, so their ids agree."""
+    found: dict[int, Suggestion] = {}
+    for at, point in enumerate(points):
+        if not (isinstance(point, dict) and point.get("outcome") == REMEMBER):
+            continue
+        action = str(point.get("action") or "").strip()
+        parsed = suggestions(action if action.startswith(">") else f"> {action}", source)
+        if len(parsed) == 1:
+            found[at] = replace(parsed[0], id=f"{source}/r{len(found) + 1}")
+    return found
+
+
 def _replies(conn: sqlite3.Connection) -> list[Suggestion]:
-    """A lead reply's ``remember`` points, its ``action`` the line (a ``> `` added when missing),
-    sourced ``<thread>/m<message id>``."""
+    """A lead reply's ``remember`` points (``reply_suggestions``), sourced
+    ``<thread>/m<message id>``."""
     found: list[Suggestion] = []
     rows = conn.execute(
         "SELECT m.id, m.points, t.card FROM planner_messages m"
@@ -267,16 +282,8 @@ def _replies(conn: sqlite3.Connection) -> list[Suggestion]:
             listed = json.loads(points)
         except json.JSONDecodeError:
             continue
-        if not isinstance(listed, list):
-            continue
-        source = f"{card}/m{message}"
-        lines = [
-            action if action.startswith(">") else f"> {action}"
-            for point in listed
-            if isinstance(point, dict) and point.get("outcome") == REMEMBER
-            for action in [str(point.get("action") or "").strip()]
-        ]
-        found += suggestions("\n".join(lines), source)
+        if isinstance(listed, list):
+            found += reply_suggestions(listed, f"{card}/m{message}").values()
     return found
 
 
@@ -294,14 +301,15 @@ def _files_of(factory_repo: Path) -> list[Suggestion]:
 def waiting(
     conn: sqlite3.Connection, factory_repo: Path | None, sheet_lines: SheetLines
 ) -> list[Suggestion]:
-    """Every suggestion not yet kept, dropped or refused (D5), on its way too: the stored
-    sign-off sheets' (read by ``sheet_lines(sheet, milestone key)``), the lead replies'
-    ``remember`` points, then the factory's weekly reports and its backfill. One id once."""
+    """Every suggestion not yet kept or dropped (D5): on its way and refused too, a refused one
+    showing why on its plate until it is kept again or dropped. From the stored sign-off
+    sheets (read by ``sheet_lines(sheet, milestone key)``), the lead replies' ``remember``
+    points, then the factory's weekly reports and its backfill. One id once."""
     found = _sheets(conn, sheet_lines) + _replies(conn)
     if factory_repo is not None:
         found += _files_of(factory_repo)
     unique = {s.id: s for s in reversed(found)}  # the first of an id
-    return [s for s in found if unique[s.id] is s and state(conn, s) in (WAITING, ON_ITS_WAY)]
+    return [s for s in found if unique[s.id] is s and state(conn, s) not in (KEPT, DROPPED)]
 
 
 # --- the files a job is told (D7, ADR 59 item 5) ------------------------------------------------

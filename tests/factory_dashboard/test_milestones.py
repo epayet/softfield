@@ -3632,6 +3632,23 @@ def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
         conn.close()
 
 
+def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped():
+    """The review of F180: a refused line vanished from the Memory page without its reason.
+    Its words render as the sheet's do, not as raw ``**``."""
+    from factory_dashboard.milestones import memory_plate
+    from runner import memory
+
+    line = "> Change (you): **Planning sessions:** → **Planning sessions** start from `/planning`"
+    [s] = memory.suggestions(line, "backfill")
+    plate = memory_plate(s, memory.REFUSED + 'no line starts with "**Planning"', PROJECT)
+    assert "refused: no line starts with" in plate
+    assert ">Keep again</button>" in plate and ">Drop</button>" in plate
+    assert "<strong>Planning sessions</strong>" in plate and "<code>/planning</code>" in plate
+    assert "**" not in plate.split('class="old"')[1].split("</span>")[0]
+    kept = memory_plate(s, memory.KEPT, PROJECT)
+    assert "<button" not in kept and ">kept<" in kept
+
+
 def test_keep_hx_vals_parses_as_remember_with_factory_project(db_path):
     """Keep's ``hx-vals`` parse as JSON with kind ``remember``, the line's id,
     ``keep: true`` and the factory's project."""
@@ -3703,12 +3720,11 @@ def test_drop_hx_vals_parses_as_remember_with_keep_false(db_path):
         (None, None, "On its way"),
         ("kept in ~/owner.md", "2026-01-01", "kept"),
         ("dropped", "2026-01-01", "dropped"),
-        ("no line starts with", "2026-01-01", "refused: no line starts with"),
     ],
 )
 def test_a_memory_plate_shows_its_state_without_buttons(db_path, result, done, shown):
-    """An open request shows the plate on its way (dashed); a kept, dropped or refused one
-    shows its state and the runner's words, without buttons."""
+    """An open request shows the plate on its way (dashed); a kept or dropped one shows its
+    state, without buttons. A refused one keeps them: the review of F180's test above."""
     from factory_dashboard.milestones import _to_html, sheet_memories
 
     lessons = "> Remember (you): Keep a replan ticket after any chain of moves.\n"

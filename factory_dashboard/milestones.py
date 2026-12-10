@@ -417,7 +417,10 @@ def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str
     """The memory suggestion drawn as a plate (``_partials/memory_line.html``), as HTML."""
     return templates.get_template("_partials/memory_line.html").render(
         memory=suggestion,
+        text_html=inline_html(suggestion.text),
+        old_html=inline_html(suggestion.old),
         state=state,
+        refused=state.startswith(memory.REFUSED),
         file=_memory_file(suggestion.scope),
         words=memory.source_words(suggestion.source),
         vals_keep=memory_vals(suggestion, True, factory_project),
