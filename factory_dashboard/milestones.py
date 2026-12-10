@@ -30,6 +30,7 @@ from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, templates
 from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, built_cards, milestone_card
 from factory_dashboard.line import _natural
+from factory_dashboard.reports import _CARD_KEY
 from runner import memory, metrics
 from runner.config import ConfigError, project_shots
 from runner.milestone import milestone_doc
@@ -1276,38 +1277,14 @@ def review_ideas(
                     )
                 )
 
-    plants: dict[str, list[tuple[sqlite3.Row, dict[str, Any]]]] = {}  # newest first, by project
-    for name in {idea.project for idea in ideas}:
-        plants[name] = []
-        for req in conn.execute(
-            "SELECT r.* FROM owner_requests r JOIN projects p ON p.id = r.project_id"
-            " WHERE p.name = ? AND r.kind = 'plant' ORDER BY r.id DESC",
-            (name,),
-        ):
-            with contextlib.suppress(json.JSONDecodeError):
-                value = json.loads(req["value"] or "{}")
-                if isinstance(value, dict):
-                    plants[name].append((req, value))
-
-    def matching(idea: Idea) -> sqlite3.Row | None:
-        """The latest request whose ``from`` is the idea's id, else the latest hand-made one
-        (no ``from``) whose text is the idea's: a press of another idea never counts (D3)."""
-        found = plants[idea.project]
-        return next((r for r, v in found if v.get("from") == idea.id), None) or next(
-            (
-                r
-                for r, v in found
-                if not v.get("from") and _same_text(idea.text, str(v.get("text") or ""))
-            ),
-            None,
-        )
-
-    return [_update_idea_state(i, req) if (req := matching(i)) else i for i in ideas]
+    return _update_idea_states(conn, ideas)
 
 
-def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
+def _sent_words(idea: Idea, req: sqlite3.Row | None) -> str | None:
     """The plant's words without its "From <key>'s review" line (any dots), when
     they differ from the idea's text under ``_normalise_idea_text`` (F327 D1, D2); else None."""
+    if req is None:
+        return None
     try:
         value = json.loads(req["value"] or "{}")
     except json.JSONDecodeError:
@@ -1323,9 +1300,11 @@ def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
     return words
 
 
-def _update_idea_state(idea: Idea, req: sqlite3.Row) -> Idea:
+def _update_idea_state(idea: Idea, req: sqlite3.Row | None) -> Idea:
     """Update an idea's state based on a plant request, returning a new Idea."""
     idea = replace(idea, sent=_sent_words(idea, req))
+    if req is None:
+        return idea
     if req["done"] is None:
         return replace(idea, state="on its way")
     result = str(req["result"] or "")
@@ -1333,3 +1312,39 @@ def _update_idea_state(idea: Idea, req: sqlite3.Row) -> Idea:
         card_path = result[len("planted ") :]
         return replace(idea, state="planted", card=short_key(Path(card_path).stem))
     return replace(idea, state="refused", said=result)
+
+
+def _short_key(key: str) -> str:
+    """A key's short form, e.g. ``f166-plans`` → ``f166``."""
+    m = _CARD_KEY.match(key)
+    return m.group(1) if m else key
+
+
+def _update_idea_states(conn: sqlite3.Connection, ideas: list[Idea]) -> list[Idea]:
+    """Look up each idea's state from ``owner_requests`` of kind ``plant``,
+    setting ``sent`` (the owner's own words) where they differ from the idea's text."""
+    plants: dict[str, list[tuple[sqlite3.Row, dict[str, Any]]]] = {}
+    for name in {idea.project for idea in ideas}:
+        plants[name] = []
+        for req in conn.execute(
+            "SELECT r.* FROM owner_requests r JOIN projects p ON p.id = r.project_id"
+            " WHERE p.name = ? AND r.kind = 'plant' ORDER BY r.id DESC",
+            (name,),
+        ):
+            with contextlib.suppress(json.JSONDecodeError):
+                value = json.loads(req["value"] or "{}")
+                if isinstance(value, dict):
+                    plants[name].append((req, value))
+
+    def matching(idea: Idea) -> sqlite3.Row | None:
+        found = plants[idea.project]
+        return next((r for r, v in found if v.get("from") == idea.id), None) or next(
+            (
+                r
+                for r, v in found
+                if not v.get("from") and _same_text(idea.text, str(v.get("text") or ""))
+            ),
+            None,
+        )
+
+    return [_update_idea_state(i, req) if (req := matching(i)) else i for i in ideas]

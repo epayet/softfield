@@ -672,45 +672,34 @@ def test_a_week_with_a_read_shows_its_ideas_as_plates_with_buttons(client):
     assert "Try a second &lt;b&gt;idea&lt;/b&gt;." in travel
 
 
-def _planted_idea(db_path, tmp_path):
-    """A client over a read with an idea under "Ideas for the factory"
-    that has been planted."""
-    read = """# Week of 19 Oct
-
-## The whole factory
-
-A quiet week.
-
-### Ideas for the factory
-> Write Softfield's tickets smaller.
-"""
+def _idea_client(db_path, tmp_path, read_text, plant_rows):
+    """A client over a read with ideas, optionally with plant rows."""
     repo = tmp_path / "softfield-repo"
     for part in ("runner/loop.py", "factory_dashboard/app.py"):
         (repo / part).parent.mkdir(parents=True, exist_ok=True)
         (repo / part).write_text("")
     folder = repo / ".softfield" / "reports"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "2026-10-19.md").write_text(read)
+    (folder / "2026-10-19.md").write_text(read_text)
     conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
     try:
         project_id = metrics.upsert_project(conn, FACTORY, repo=str(repo))
-        req_id = metrics.add_request(
-            conn,
-            project_id,
-            "plant",
-            None,
-            json.dumps(
-                {
-                    "text": "Write Softfield's tickets smaller. From F59's review.",
-                    "area": "factory",
-                    "from": "report-2026-10-19/1",
-                }
-            ),
-            _at(10, 20, 10).isoformat(),
-        )
-        metrics.finish_request(
-            conn, req_id, _at(10, 20, 11).isoformat(), "planted .softfield/cards/f166-plans.md"
-        )
+        for row in plant_rows:
+            req_id = metrics.add_request(
+                conn,
+                project_id,
+                "plant",
+                None,
+                json.dumps(row),
+                _at(10, 20, 10).isoformat(),
+            )
+            if row.get("done"):
+                metrics.finish_request(
+                    conn,
+                    req_id,
+                    _at(10, 20, 11).isoformat(),
+                    row.get("result", "planted .softfield/cards/f166-plans.md"),
+                )
     finally:
         conn.close()
     from factory_dashboard.app import create_app
@@ -720,7 +709,34 @@ A quiet week.
 
 
 def test_a_planted_idea_links_to_its_card(client, db_path, tmp_path):
-    html = _planted_idea(db_path, tmp_path).get("/reports/2026-10-19").text
+    html = (
+        _idea_client(
+            db_path,
+            tmp_path,
+            """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+""",
+            [
+                {
+                    "text": (
+                        "Write Softfield's tickets smaller. From the report of the week of 19 Oct."
+                    ),
+                    "area": "factory",
+                    "from": "report-2026-10-19/1",
+                    "done": True,
+                    "result": "planted .softfield/cards/f166-plans.md",
+                }
+            ],
+        )
+        .get("/reports/2026-10-19")
+        .text
+    )
     read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
     assert read
     assert 'href="/planning/f166?project=' in read[0]
@@ -729,9 +745,81 @@ def test_a_planted_idea_links_to_its_card(client, db_path, tmp_path):
     assert "<button" not in read[0]
 
 
-def _travel_idea_client(db_path, tmp_path):
-    """A client over a read with an idea under "Ideas for travel-companion"."""
-    read = """# Week of 19 Oct
+def test_a_report_idea_with_changed_words_shows_your_words(client, db_path, tmp_path):
+    """A report idea whose plant carries the owner's changed words shows them,
+    tagged "your words", with "The lead wrote:" and the lead's line under them."""
+    html = (
+        _idea_client(
+            db_path,
+            tmp_path,
+            """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+""",
+            [
+                {
+                    "text": (
+                        "Write Softfield's tickets smaller and clearer. "
+                        "From the report of the week of 19 Oct."
+                    ),
+                    "area": "factory",
+                    "from": "report-2026-10-19/1",
+                    "done": True,
+                    "result": "planted .softfield/cards/f166-plans.md",
+                }
+            ],
+        )
+        .get("/reports/2026-10-19")
+        .text
+    )
+    assert "your words" in html
+    assert "The lead wrote:" in html
+
+
+def test_a_report_idea_with_unchanged_words_shows_no_your_words(client, db_path, tmp_path):
+    """A report idea planted with the lead's words unchanged shows no "your words" tag."""
+    html = (
+        _idea_client(
+            db_path,
+            tmp_path,
+            """# Week of 19 Oct
+
+## The whole factory
+
+A quiet week.
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+""",
+            [
+                {
+                    "text": (
+                        "Write Softfield's tickets smaller. From the report of the week of 19 Oct."
+                    ),
+                    "area": "factory",
+                    "from": "report-2026-10-19/1",
+                    "done": True,
+                    "result": "planted .softfield/cards/f166-plans.md",
+                }
+            ],
+        )
+        .get("/reports/2026-10-19")
+        .text
+    )
+    assert "your words" not in html
+
+
+def test_an_idea_under_travel_companion_posts_to_that_project(client, db_path, tmp_path):
+    html = (
+        _idea_client(
+            db_path,
+            tmp_path,
+            """# Week of 19 Oct
 
 ## The whole factory
 
@@ -746,27 +834,12 @@ Travel companion notes.
 
 ### Ideas for travel-companion
 > Keep travel's tickets to one file.
-"""
-    repo = tmp_path / "softfield-repo"
-    for part in ("runner/loop.py", "factory_dashboard/app.py"):
-        (repo / part).parent.mkdir(parents=True, exist_ok=True)
-        (repo / part).write_text("")
-    folder = repo / ".softfield" / "reports"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "2026-10-19.md").write_text(read)
-    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
-    try:
-        metrics.upsert_project(conn, FACTORY, repo=str(repo))
-    finally:
-        conn.close()
-    from factory_dashboard.app import create_app
-
-    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
-    return TestClient(app, base_url="http://127.0.0.1:8765")
-
-
-def test_an_idea_under_travel_companion_posts_to_that_project(client, db_path, tmp_path):
-    html = _travel_idea_client(db_path, tmp_path).get(f"/reports/2026-10-19?scope={TRAVEL}").text
+""",
+            [],
+        )
+        .get(f"/reports/2026-10-19?scope={TRAVEL}")
+        .text
+    )
     read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
     assert read
     buttons = re.findall(r"<button[^>]*hx-vals='([^']*)'[^>]*>([^<]*)</button>", read[0])
@@ -776,9 +849,12 @@ def test_an_idea_under_travel_companion_posts_to_that_project(client, db_path, t
     assert plant["value"]["area"] == "product"
 
 
-def _on_its_way_client(db_path, tmp_path):
-    """A client over a read with an idea that is on its way."""
-    read = """# Week of 19 Oct
+def test_an_idea_on_its_way_shows_the_dashed_plate(client, db_path, tmp_path):
+    html = (
+        _idea_client(
+            db_path,
+            tmp_path,
+            """# Week of 19 Oct
 
 ## The whole factory
 
@@ -786,41 +862,18 @@ A quiet week.
 
 ### Ideas for the factory
 > Write Softfield's tickets smaller.
-"""
-    repo = tmp_path / "softfield-repo"
-    for part in ("runner/loop.py", "factory_dashboard/app.py"):
-        (repo / part).parent.mkdir(parents=True, exist_ok=True)
-        (repo / part).write_text("")
-    folder = repo / ".softfield" / "reports"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "2026-10-19.md").write_text(read)
-    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
-    try:
-        project_id = metrics.upsert_project(conn, FACTORY, repo=str(repo))
-        metrics.add_request(
-            conn,
-            project_id,
-            "plant",
-            None,
-            json.dumps(
+""",
+            [
                 {
                     "text": "Write Softfield's tickets smaller. From F59's review.",
                     "area": "factory",
                     "from": "report-2026-10-19/1",
                 }
-            ),
-            _at(10, 20, 10).isoformat(),
+            ],
         )
-    finally:
-        conn.close()
-    from factory_dashboard.app import create_app
-
-    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
-    return TestClient(app, base_url="http://127.0.0.1:8765")
-
-
-def test_an_idea_on_its_way_shows_the_dashed_plate(client, db_path, tmp_path):
-    html = _on_its_way_client(db_path, tmp_path).get("/reports/2026-10-19").text
+        .get("/reports/2026-10-19")
+        .text
+    )
     read = re.search(r'<section class="panel report-read".*?</section>', html, re.S)
     assert read
     assert "idea factory on-its-way" in read[0]

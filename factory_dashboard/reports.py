@@ -5,8 +5,9 @@ Monday 00:00 to the next Monday 00:00 in the machine's local time; a job counts 
 its ``started`` falls in, a milestone in the week of its ``ended``.
 """
 
+from __future__ import annotations
+
 import contextlib
-import json
 import re
 import sqlite3
 from collections import defaultdict
@@ -37,20 +38,6 @@ _MODEL_NAME = re.compile(r"[A-Za-z]+")  # `qwen3.6-35b-a3b` → qwen
 
 # The factory's registered project name (the one whose repo holds runner/loop.py)
 _FACTORY_NAME = "softfield"
-
-
-@dataclass(frozen=True)
-class Idea:
-    """One idea from a read's section (F164 D1–D3)."""
-
-    id: str
-    text: str
-    area: str  # "product" or "factory"
-    project: str  # where it plants
-    state: str  # "plant", "on its way", "planted", "refused"
-    card: str | None  # the planted card's short key, else None
-    said: str | None  # a refusal's words, else None
-    sent: str | None = None  # the owner's own words when they changed them
 
 
 @dataclass(frozen=True)
@@ -122,8 +109,8 @@ class Week:
     savings: float = 0.0  # net dollars
     jobs: int = 0  # every job started in the week, whatever its role or agent
     last_attempts: list[LastAttempts] = field(default_factory=list)  # by label
-    previous: "Week | None" = None
-    owner: "OwnerTime | None" = None  # None before the first owner_requests row's week (F86)
+    previous: Week | None = None
+    owner: OwnerTime | None = None  # None before the first owner_requests row's week (F86)
 
     @property
     def rate(self) -> float | None:
@@ -482,10 +469,14 @@ def ideas_from_read(
     scope: str | None,
     conn: sqlite3.Connection,
     monday: date,
-) -> list[Idea]:
+) -> list[Idea]:  # type: ignore[name-defined]  # noqa: F821
     """Ideas from the read's section for ``scope``, each with its state from
     ``owner_requests``. Ideas under "Ideas for the factory" target the factory's
     own project; under "Ideas for <project>", that project."""
+    from factory_dashboard import milestones
+
+    Idea = milestones.Idea
+    _update_idea_states = milestones._update_idea_states
     heading = f"Ideas for {scope}" if scope else "Ideas for the factory"
     at = next((i for i, b in enumerate(blocks) if b.kind == "h" and b.text == heading), None)
     if at is None:
@@ -499,7 +490,7 @@ def ideas_from_read(
     if not idea_blocks:
         return []
     factory: str | None = None
-    ideas: list[Idea] = []
+    ideas: list[Idea] = []  # type: ignore[valid-type]
     for n, (project, text) in enumerate(idea_blocks, 1):
         if factory is None:
             factory = _get_factory_project(conn)
@@ -518,58 +509,6 @@ def ideas_from_read(
     return _update_idea_states(conn, ideas)
 
 
-def _update_idea_states(conn: sqlite3.Connection, ideas: list[Idea]) -> list[Idea]:
-    """Look up each idea's state from ``owner_requests`` of kind ``plant``."""
-    plants: dict[str, list[tuple[sqlite3.Row, dict[str, Any]]]] = {}
-    for name in {idea.project for idea in ideas}:
-        plants[name] = []
-        for req in conn.execute(
-            "SELECT r.* FROM owner_requests r JOIN projects p ON p.id = r.project_id"
-            " WHERE p.name = ? AND r.kind = 'plant' ORDER BY r.id DESC",
-            (name,),
-        ):
-            with contextlib.suppress(json.JSONDecodeError):
-                value = json.loads(req["value"] or "{}")
-                if isinstance(value, dict):
-                    plants[name].append((req, value))
-
-    def matching(idea: Idea) -> sqlite3.Row | None:
-        found = plants[idea.project]
-        return next((r for r, v in found if v.get("from") == idea.id), None) or next(
-            (
-                r
-                for r, v in found
-                if not v.get("from")
-                and _normalise_idea_text(v.get("text") or "").startswith(
-                    _normalise_idea_text(idea.text)
-                )
-            ),
-            None,
-        )
-
-    def _update(idea: Idea, req: sqlite3.Row | None) -> Idea:
-        if req is None:
-            return idea
-        if req["done"] is None:
-            return replace(idea, state="on its way")
-        result = str(req["result"] or "")
-        if result.startswith("planted "):
-            return replace(
-                idea,
-                state="planted",
-                card=_short_key(Path(result[len("planted ") :]).stem),
-            )
-        return replace(idea, state="refused", said=result)
-
-    return [_update(i, matching(i)) if matching(i) else i for i in ideas]
-
-
-def _short_key(key: str) -> str:
-    """A key's short form, e.g. ``f166-plans`` → ``f166``."""
-    m = _CARD_KEY.match(key)
-    return m.group(1) if m else key
-
-
 def _get_factory_project(conn: sqlite3.Connection) -> str:
     """The factory's own project name (the one whose repo holds runner/loop.py)."""
     for row in conn.execute("SELECT name, repo FROM projects WHERE repo IS NOT NULL").fetchall():
@@ -582,11 +521,6 @@ def _get_factory_project(conn: sqlite3.Connection) -> str:
         except (OSError, ValueError):
             continue
     return _FACTORY_NAME
-
-
-def _normalise_idea_text(text: str) -> str:
-    """Collapse whitespace and strip a trailing full stop."""
-    return re.sub(r"\s+", " ", text).strip(".")
 
 
 REPORTS = Path(".softfield") / "reports"  # the written reports, in the factory's own repo (D5)
