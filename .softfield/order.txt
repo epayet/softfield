@@ -1,4 +1,5 @@
 f180
+bug-66-a-pause-holds-planning
 f351
 f355
 f366
@@ -146,7 +147,6 @@ f258
 f256
 f292
 f295
-bug-66-a-pause-holds-planning
 bug-67-a-resume-starts-a-new-round
 bug-68-the-plan-reads-the-pause-from-the-database
 f301
@@ -173,6 +173,7 @@ f368
 f373
 f195
 f377
-f5
 f380
 f381
+f382
+f5
