@@ -1,5 +1,7 @@
 # F376 review: Tell the planner and lead tickets who has the web and who doesn't
 
+- **Status:** done, signed off by the owner on 2026-12-10.
+
 **Status:** review round 1 done. The review found one nit and left it as written. Ready for sign-off.
 
 ### 1. What changed

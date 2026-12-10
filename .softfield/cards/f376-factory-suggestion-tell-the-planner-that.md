@@ -1,6 +1,7 @@
 # Milestone F376: Tell the planner and lead tickets who has the web and who doesn't
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-10. Base: git tag `f376-factory-suggestion-tell-the-planner-that-start`. Report: [`.softfield/reviews/f376-factory-suggestion-tell-the-planner-that.md`](../reviews/f376-factory-suggestion-tell-the-planner-that.md).
 > Planted by the owner on 2026-12-09.
 
 ## Notes
