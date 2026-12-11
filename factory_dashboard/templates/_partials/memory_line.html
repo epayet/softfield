@@ -18,7 +18,7 @@
     <button type="button" class="btn go" data-press
       hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals_keep }}'
-      hx-on::before-request="ideaOnItsWay(this)">{% if refused %}Keep again{% else %}Keep{% endif %}</button>
+      hx-on::before-request="ideaOnItsWay(this)">{{ memory.verb | capitalize }}{% if refused %} again{% endif %}</button>
     <button type="button" class="btn plain" data-press
       hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals_drop }}'

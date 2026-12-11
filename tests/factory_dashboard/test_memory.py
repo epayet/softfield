@@ -1,6 +1,7 @@
 """The Memory page (F180 D5, D7, D8; ADR 59 item 5): what waits for the owner, then every file a
 job is told, factory-wide and for the project the picker names."""
 
+import json
 import re
 from html import unescape
 from pathlib import Path
@@ -247,9 +248,54 @@ def test_waiting_for_you_shows_each_source_and_not_what_was_kept_or_dropped(
     ]
     assert "a move is proved by a check anyone can run" in waiting
     assert "a kept one" not in waiting and "a dropped one" not in waiting
-    # each a plate with Keep and Drop to the factory's project for an own scope
-    assert waiting.count(">Keep</button>") == 4
+    # each a plate with the verb as button text and Drop
+    plate_ids = re.findall(r'<div class="idea memory[^"]*" id="memory-([^"]+)">', waiting)
+    btn_texts: list[str] = []
+    for pid in plate_ids:
+        esc = re.escape(pid)
+        pattern = '<div class="idea memory[^"]*" id="memory-' + esc + '">(.*?)</div>'
+        plate = re.search(pattern, waiting, re.S)
+        if plate:
+            btn = re.search(r"<button[^>]*>([^<]*)</button>", plate.group(1), re.S)
+            if btn:
+                btn_texts.append(btn.group(1))
+    assert btn_texts.count("Forget") == 1
+    assert btn_texts.count("Remember") == 2
+    assert btn_texts.count("Change") == 1
+    assert "Keep" not in btn_texts
+    for pid in plate_ids:
+        esc = re.escape(pid)
+        pattern = '<div class="idea memory[^"]*" id="memory-' + esc + '">(.*?)</div>'
+        plate = re.search(pattern, waiting, re.S)
+        if plate:
+            # hx-vals is on the button inside the actions div
+            vals_match = re.search(r"hx-vals='((?:[^'\\]|\\.)*)'", plate.group(1))
+            assert vals_match, "hx-vals not found on button"
+            vals = json.loads(unescape(vals_match.group(1)))
+            assert vals["kind"] == "remember"
+            assert vals["project"] == "softfield"
     assert unescape(waiting).count('"project": "softfield"') == 8
+
+
+def test_a_refused_plate_says_verb_again(memory_client, repos, db_path):
+    """D4: a refused suggestion's button reads 'Verb again'."""
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute(
+            "SELECT id FROM owner_requests WHERE kind = ? AND subject = ? ORDER BY id DESC LIMIT 1",
+            (memory.REMEMBER, "backfill/r2"),
+        ).fetchone()
+        assert row is not None
+        conn.execute(
+            "UPDATE owner_requests SET done = '2026-12-09', "
+            "result = 'refused: old text' WHERE id = ?",
+            (row[0],),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    waiting = _parts(memory_client.get("/memory?project=softfield").text)["Waiting for you"]
+    assert "Remember again" in waiting
 
 
 def test_nothing_waiting_says_so(memory_client, repos, db_path):

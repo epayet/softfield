@@ -2822,16 +2822,16 @@ def test_a_remember_point_posts_kind_remember_with_the_point_id(planning, db_pat
     client = serve()
     page = client.get("/planning/f6").text
 
-    # Extract the Keep button's hx-vals
-    keep_match = re.search(
-        r'<button[^>]*class="btn go"[^>]*>Keep</button>',
+    # Extract the main button's hx-vals
+    go_match = re.search(
+        r'<button[^>]*class="btn go"[^>]*>[^<]*</button>',
         page,
         re.S,
     )
-    assert keep_match, "Keep button not found"
-    button_block = keep_match.group(0)
+    assert go_match, "go button not found"
+    button_block = go_match.group(0)
     vals_match = re.search(r"hx-vals='([^']*)'", button_block)
-    assert vals_match, "hx-vals not found on Keep button"
+    assert vals_match, "hx-vals not found on button"
     vals = json.loads(unescape(vals_match.group(1)))
     assert vals["kind"] == "remember", f"kind should be 'remember', got {vals['kind']!r}"
     assert "/r1" in vals["subject"], f"suggestion id should contain /r1, got {vals['subject']!r}"
@@ -2861,7 +2861,7 @@ def test_two_remember_points_post_their_own_ids_as_the_memory_page_numbers_them(
 
     _write(db_path, write)
     page = serve().get("/planning/f6").text
-    keeps = re.findall(r"<button[^>]*class=\"btn go\"[^>]*>Keep</button>", page, re.S)
+    keeps = re.findall(r"<button[^>]*class=\"btn go\"[^>]*>[^<]*</button>", page, re.S)
     found = (re.search(r"hx-vals='([^']*)'", b) for b in keeps)
     posted = [json.loads(unescape(m[1])) for m in found if m]
     words = [(v["subject"], json.loads(v["value"])["verb"]) for v in posted]

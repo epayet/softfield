@@ -3642,7 +3642,7 @@ def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped():
     [s] = memory.suggestions(line, "backfill")
     plate = memory_plate(s, memory.REFUSED + 'no line starts with "**Planning"', PROJECT)
     assert "refused: no line starts with" in plate
-    assert ">Keep again</button>" in plate and ">Drop</button>" in plate
+    assert ">Change again</button>" in plate and ">Drop</button>" in plate
     assert "<strong>Planning sessions</strong>" in plate and "<code>/planning</code>" in plate
     assert "**" not in plate.split('class="old"')[1].split("</span>")[0]
     kept = memory_plate(s, memory.KEPT, PROJECT)
@@ -3665,14 +3665,14 @@ def test_keep_hx_vals_parses_as_remember_with_factory_project(db_path):
             conn=conn,
             factory_project=PROJECT,
         )
-        # Extract the Keep button's hx-vals
-        keep_match = re.search(
-            r'<button[^>]*class="btn go"[^>]*hx-vals=\'(.*?)\'[^>]*>Keep</button>',
+        # Extract the main button's hx-vals
+        go_match = re.search(
+            r'<button[^>]*class="btn go"[^>]*hx-vals=\'(.*?)\'[^>]*>[^<]*</button>',
             page_html,
             re.S,
         )
-        assert keep_match, "Keep button not found"
-        vals = json.loads(html.unescape(keep_match.group(1)))
+        assert go_match, "go button not found"
+        vals = json.loads(html.unescape(go_match.group(1)))
         assert vals["kind"] == "remember"
         assert vals["subject"] == "f1/r1"
         inner = json.loads(vals["value"])
@@ -3791,14 +3791,14 @@ def test_a_project_scope_remember_posts_to_that_project(db_path):
             conn=conn,
             factory_project=PROJECT,
         )
-        # Extract the Keep button's hx-vals
-        keep_match = re.search(
-            r'<button[^>]*class="btn go"[^>]*hx-vals=\'(.*?)\'[^>]*>Keep</button>',
+        # Extract the main button's hx-vals
+        go_match = re.search(
+            r'<button[^>]*class="btn go"[^>]*hx-vals=\'(.*?)\'[^>]*>[^<]*</button>',
             page_html,
             re.S,
         )
-        assert keep_match, "Keep button not found"
-        vals = json.loads(html.unescape(keep_match.group(1)))
+        assert go_match, "go button not found"
+        vals = json.loads(html.unescape(go_match.group(1)))
         assert vals["kind"] == "remember"
         assert vals["project"] == "travel-companion"
         assert "project.md" in page_html
@@ -3834,7 +3834,7 @@ def test_a_remember_plate_on_the_review_page_shows_its_tag(db_path):
     tag = re.search(r'<span class="tag">(.*?)</span>\s*<q>', plates[0], re.S)
     assert tag
     assert " ".join(re.sub(r"<[^>]+>", "", tag[1]).split()) == "Remember · you · owner.md"
-    keep = re.search(r"hx-vals='([^']*)'[^>]*>Keep</button>", plates[0], re.S)
+    keep = re.search(r"hx-vals='([^']*)'[^>]*>[^<]*</button>", plates[0], re.S)
     assert keep
     vals = json.loads(html.unescape(keep[1]))
     assert (vals["kind"], vals["subject"], vals["project"]) == ("remember", "f180/r1", PROJECT)
