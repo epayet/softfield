@@ -3623,8 +3623,9 @@ def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
         )
         assert 'class="idea memory"' in html, "memory plate not rendered"
         assert 'class="verb"' in html, "verb not in tag"
-        assert "Keep" in html, "Keep button not found"
-        assert "Drop" in html, "Drop button not found"
+        assert ">Remember</button>" in html, "Remember button not found"
+        assert ">Drop</button>" in html, "Drop button not found"
+        assert ">Keep</button>" not in html, "Keep button still present"
         # No idea plate for the memory line
         assert 'class="idea factory"' not in html
         assert 'class="idea product"' not in html
