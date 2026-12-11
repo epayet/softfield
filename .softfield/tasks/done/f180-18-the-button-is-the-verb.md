@@ -24,3 +24,12 @@ The picture is the Proposed of `.softfield/cards/f180-mockup/suggestion-actions.
 - each still posts the same request as before (assert the parsed `hx-vals`), and no plate says "Keep"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2679
+gate_failures: []
+tokens: 3865104
+```
