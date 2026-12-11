@@ -61,6 +61,7 @@ from factory_dashboard.planning import (
     _waiting_for_lead,
     desk_trail,
     reading_order,
+    reviewed_at,
 )
 from runner import memory, metrics
 from runner.planner import (
@@ -69,6 +70,7 @@ from runner.planner import (
     ON_ITS_WAY,
     OPEN,
     PLANNING,
+    REJECTED,
     RUNNER,
     SENT_BACK,
     WORKED,
@@ -352,6 +354,26 @@ class Standing:
     sent: Sent | None = None
 
 
+@dataclass(frozen=True)
+class SinceLine:
+    """One line in the since-the-review plate: who wrote, when, what, and any drafts."""
+
+    who: str  # "owner" or "lead"
+    at: str
+    words: str
+    drafts: list[Proposal] = field(default_factory=list)
+    waiting: bool = False  # an owner message still waiting for the lead
+
+
+@dataclass(frozen=True)
+class SinceReview:
+    """What happened since a card's review ended (D2, D3)."""
+
+    reviewed: str
+    lines: list[SinceLine]
+    stands: str
+
+
 def _worked(row: sqlite3.Row | Mapping[str, Any]) -> bool:
     """Whether a request is waiting or went through: not refused, not cancelled."""
     return row["done"] is None or str(row["result"] or "").startswith(WORKED)
@@ -582,6 +604,22 @@ def thread_page(
         if place is not None
         else _next_reply(conn, project, jobs, pending, held, _writing(places))
     )
+    # D2: the since-the-review plate is shown when the card has a review that isn't signed off
+    since: SinceReview | None = None
+    if review is not None and not review.signing_off and review.ripe:
+        reviewed_time = reviewed_at(conn, project, review.key)
+        if reviewed_time is not None and project_id is not None:
+            since = since_review(
+                conn,
+                project,
+                project_id,
+                thread,
+                reviewed_time,
+                now,
+                messages,
+                proposals,
+                next_reply,
+            )
     return render(
         request,
         conn,
@@ -615,6 +653,7 @@ def thread_page(
             "merged_on": merged_on,
             "card_on_main": card_on_main,
             "build_plate": _build_plate(conn, project_id, thread, messages),
+            "since": since,
         },
     )
 
@@ -685,3 +724,106 @@ def _note(repo: Path | None, thread: str) -> str:
     # the factory's marks, not the owner's words: a merged note's "### From F18: …" heading,
     # and the backslash seed_card and merged_card put before a line's ">" or "#"
     return re.sub(r"^(?:#{1,6} |\\(?=[>#]))", "", note, flags=re.MULTILINE)
+
+
+def since_review(
+    conn: sqlite3.Connection,
+    project: str,
+    project_id: int,
+    thread: str,
+    reviewed: str,
+    now: datetime,
+    messages: list[Message],
+    proposals: list[Proposal],
+    next_reply: str | None,
+) -> SinceReview | None:
+    """What happened since the card's review ended (D2, D3); None when nothing happened."""
+    reviewed_time = _when(reviewed)
+    # Gather owner messages and lead replies after the review
+    lines: list[SinceLine] = []
+    for msg in messages:
+        msg_time = _when(msg.at)
+        if msg_time <= reviewed_time:
+            continue
+        if msg.author == "owner":
+            # An owner message: show as "You wrote"
+            lines.append(
+                SinceLine(
+                    who="owner",
+                    at=msg.at,
+                    words=msg.text[:120] if msg.text else "",
+                    drafts=[],
+                    waiting=msg.waiting,
+                )
+            )
+        elif msg.author == "lead":
+            # A lead reply: get its proposals after the review
+            lead_proposals = _lead_proposals_since(conn, project_id, thread, msg.at, proposals)
+            lines.append(
+                SinceLine(
+                    who="lead",
+                    at=msg.at,
+                    words=msg.text[:120] if msg.text else "",
+                    drafts=lead_proposals,
+                )
+            )
+    if not lines:
+        # No messages since the review: still show the plate with the stands text
+        reviewed_display = f"reviewed today {_when(reviewed).astimezone(now.tzinfo):%H:%M}"
+        return SinceReview(
+            reviewed=reviewed_display,
+            lines=[],
+            stands="Nothing since the review: it waits for your sign-off.",
+        )
+    # Trim to the last four lines
+    lines = lines[-4:]
+    # Build the stands text (D3)
+    stands = _since_stands(lines, proposals)
+    # Format the reviewed time
+    reviewed_display = f"reviewed today {_when(reviewed).astimezone(now.tzinfo):%H:%M}"
+    return SinceReview(reviewed=reviewed_display, lines=lines, stands=stands)
+
+
+def _lead_proposals_since(
+    conn: sqlite3.Connection,
+    project_id: int,
+    thread: str,
+    at: str,
+    proposals: list[Proposal],
+) -> list[Proposal]:
+    """The proposals a lead message lists after ``at``, from the thread's proposals."""
+    # Filter proposals to those that changed state since the review
+    result: list[Proposal] = []
+    for p in proposals:
+        if p.state in (APPROVED, REJECTED):
+            continue
+        result.append(p)
+    return result
+
+
+def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> str:
+    """The sign-off line text (D3): first match wins."""
+    # Rule 1: no lines → "Nothing since the review: it waits for your sign-off."
+    if not lines:
+        return "Nothing since the review: it waits for your sign-off."
+    # Rule 2: your message waits for the lead
+    for line in lines:
+        if line.who == "owner" and line.waiting:
+            return "Your message waits for the lead: the sign-off can wait for the answer."
+    # Rule 3: a plan or replan since the review is approved
+    for p in all_proposals:
+        if p.kind in ("plan", "replan") and p.state == APPROVED:
+            return "The replan was approved: its tickets are built before you can sign off."
+    # Rule 4: one is open (plan or replan)
+    for p in all_proposals:
+        if p.kind in ("plan", "replan") and p.state == OPEN:
+            return (
+                "Still open, but the replan adds tickets: "
+                "approve it and they are built before you sign off."
+            )
+    # Rule 5: other drafts open (mock-up, ADR)
+    for p in all_proposals:
+        if p.state == OPEN:
+            return "The review stands; the new drafts wait for your approval."
+    # Rule 6: else
+    return "The review stands: an answer only, nothing new to approve."

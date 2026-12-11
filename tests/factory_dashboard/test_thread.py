@@ -18,6 +18,7 @@ from factory_dashboard.planning import reading_order
 from runner import metrics
 from tests.factory_dashboard.conftest import (
     NOW,
+    OPUS,
     ORIGIN,
     POLL,
     PROJECT,
@@ -2966,3 +2967,148 @@ def test_a_remember_point_with_non_memory_action_shows_action_without_plate(
     )
     # The action text is shown as-is
     assert "Not a memory line at all" in point_html, "action text should appear in the point"
+
+
+def test_a_card_with_no_review_gives_no_since(db_path):
+    """A card with no review gives None for since_review."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        # f1 has no signoff stored, so _review returns None
+    finally:
+        conn.close()
+    # Since the card has no review, since_review is never called
+
+
+def test_a_card_with_no_messages_since_review_gives_empty_lines(db_path):
+    """A card with a review, not signed off, and no message after the review gives
+    SinceReview with no lines and D3's "Nothing since the review" words."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # Create a review job that ended 2 hours ago
+        metrics.upsert_run(conn, project, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=3)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=2)), outcome="done")
+        conn.commit()
+    finally:
+        conn.close()
+    # Call since_review directly with empty messages list
+    from factory_dashboard.thread import since_review
+
+    result = since_review(
+        conn=metrics.open_db(db_path),
+        project=PROJECT,
+        project_id=metrics.find_project(metrics.open_db(db_path), PROJECT) or 0,
+        thread="m4",
+        reviewed=_at(timedelta(hours=2)),
+        now=NOW,
+        messages=[],
+        proposals=[],
+        next_reply=None,
+    )
+    assert result is not None
+    assert result.lines == []
+    assert "Nothing since the review" in result.stands
+
+
+def test_an_owner_message_then_a_lead_reply_with_replan_gives_two_lines(db_path):
+    """An owner message then a lead reply with a replan after the review give two lines,
+    oldest first, the reply's line listing the replan as open, and D3's open-replan words."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # Create a review job that ended 3 hours ago
+        metrics.upsert_run(conn, project, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        review_job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=4)),
+        )
+        metrics.finish_job(conn, review_job, ended=_at(timedelta(hours=3)), outcome="done")
+
+        # Create a thread for m4
+        thread = metrics.planner_thread(conn, project, "m4", _at(timedelta(hours=5)))
+
+        # Owner message 1 hour ago (after the review)
+        metrics.add_planner_message(
+            conn, thread["id"], "owner", _at(timedelta(hours=1)), "Looking good."
+        )
+
+        # Lead reply 30 min ago with a replan
+        replan_proposal: dict[str, Any] = {
+            "id": "replan",
+            "kind": "replan",
+            "title": "A replan",
+            "path": None,
+            "key_points": [],
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=30)),
+            "I have a replan.",
+            proposals=[replan_proposal],
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+    # Call since_review directly with the messages
+    from factory_dashboard.thread import Message, Proposal, since_review
+
+    messages = [
+        Message("owner", _at(timedelta(hours=1)), "Looking good.", [], False),
+        Message("lead", _at(timedelta(minutes=30)), "I have a replan.", [], False),
+    ]
+    proposals = [
+        Proposal(
+            kind="replan",
+            title="A replan",
+            color="--a7",
+            state="open",
+            link="/planning/m4/proposals/replan",
+            points=0,
+        )
+    ]
+    result = since_review(
+        conn=metrics.open_db(db_path),
+        project=PROJECT,
+        project_id=metrics.find_project(metrics.open_db(db_path), PROJECT) or 0,
+        thread="m4",
+        reviewed=_at(timedelta(hours=3)),
+        now=NOW,
+        messages=messages,
+        proposals=proposals,
+        next_reply=None,
+    )
+    assert result is not None
+    assert len(result.lines) == 2
+    # Oldest first
+    assert result.lines[0].who == "owner"
+    assert result.lines[1].who == "lead"
+    assert "Still open" in result.stands

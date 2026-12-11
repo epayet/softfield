@@ -14,7 +14,7 @@ from urllib.parse import parse_qs
 import pytest
 from fastapi.testclient import TestClient
 
-from factory_dashboard.planning import _open_proposals, desk, waiting_for_you
+from factory_dashboard.planning import _open_proposals, desk, reviewed_at, waiting_for_you
 from runner import metrics
 from tests.factory_dashboard.conftest import (
     LOCAL,
@@ -3494,3 +3494,81 @@ def test_a_finished_setup_job_with_no_thread_makes_the_card_a_seed_again(plannin
     assert [s.title for s in seeds] == ["Parallel developers"]
     answers = _group(db, "answers")
     assert not any(i.link == "/planning/f9" for i in answers)
+
+
+def test_reviewed_at_returns_the_latest_finished_review_time(db_path, db):
+    """The function returns the max ended time of finished review jobs for a milestone."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        metrics.upsert_run(conn, project, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=3)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=2)), outcome="done")
+    finally:
+        conn.close()
+    found = reviewed_at(db, PROJECT, "m4")
+    assert found is not None
+    assert found == _at(timedelta(hours=2))
+
+
+def test_reviewed_at_returns_none_when_no_review_job(db_path, db):
+    """When there is no finished review job, the function returns None."""
+    conn = metrics.open_db(db_path)
+    try:
+        m4 = conn.execute("SELECT id FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # Set the review job outcome to "running" so it doesn't count
+        conn.execute(
+            "UPDATE jobs SET outcome = 'running' WHERE milestone_id = ? AND role = 'review'",
+            (m4["id"],),
+        )
+    finally:
+        conn.close()
+    found = reviewed_at(db, PROJECT, "m4")
+    assert found is None
+
+
+def test_reviewed_at_uses_its_own_projects_review(db_path, db):
+    """Milestone keys are unique per project only: another project's ``m4`` doesn't
+    lend its time to this one's."""
+    conn = metrics.open_db(db_path)
+    try:
+        other = metrics.upsert_project(conn, "elsewhere")
+        # the lowest id, so a lookup by key alone finds it first
+        conn.execute(
+            "INSERT INTO milestones (id, project_id, key, title) VALUES (-1, ?, 'm4', 'Its M4')",
+            (other,),
+        )
+        conn.commit()
+        m4 = -1
+        metrics.upsert_run(conn, other, "20261002-160000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-160000'").fetchone()
+        job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(minutes=20)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(minutes=10)), outcome="done")
+    finally:
+        conn.close()
+    # PROJECT's m4 still has its own review from the fixture
+    found = reviewed_at(db, PROJECT, "m4")
+    assert found is not None

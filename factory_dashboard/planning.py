@@ -470,6 +470,19 @@ def _closing(conn: sqlite3.Connection, project_id: int, card: str, known: set[st
     return on_its_way
 
 
+def reviewed_at(conn: sqlite3.Connection, project: str, key: str) -> str | None:
+    """When the latest finished review job of the milestone ended, or None."""
+    row = conn.execute(
+        "SELECT max(j.ended) AS ended FROM jobs j"
+        " JOIN milestones ms ON ms.id = j.milestone_id"
+        " JOIN projects p ON p.id = ms.project_id"
+        " WHERE p.name = ? AND ms.key = ? AND j.role = 'review'"
+        " AND j.outcome != 'running' AND j.ended IS NOT NULL",
+        (project, key),
+    ).fetchone()
+    return row["ended"] if row is not None and row["ended"] else None
+
+
 def _ripe(
     conn: sqlite3.Connection, project: str, now: datetime, line: dict[str, Any] | None = None
 ) -> list[DeskItem]:
@@ -482,16 +495,9 @@ def _ripe(
         if m["project"] != project:  # a floor of every project's (F132 D9)
             continue
         # F108 D4: when its review ended; milestone keys are unique per project only
-        row = conn.execute(
-            "SELECT max(j.ended) AS ended FROM jobs j"
-            " JOIN milestones ms ON ms.id = j.milestone_id"
-            " JOIN projects p ON p.id = ms.project_id"
-            " WHERE p.name = ? AND ms.key = ? AND j.role = 'review'"
-            " AND j.outcome != 'running' AND j.ended IS NOT NULL",
-            (project, m["key"]),
-        ).fetchone()
-        if row and row["ended"]:
-            words = f"reviewed {ago(now - _when(row['ended']))} ago · waits for your sign-off"
+        ended = reviewed_at(conn, project, m["key"])
+        if ended:
+            words = f"reviewed {ago(now - _when(ended))} ago · waits for your sign-off"
         else:
             words = "reviewed · waits for your sign-off"
         items.append(
