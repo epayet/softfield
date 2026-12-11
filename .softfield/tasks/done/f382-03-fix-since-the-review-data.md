@@ -26,3 +26,12 @@ f180-how-does-one-mould-their-taste-C3763-1: Since-review data mixes drafts acro
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1363
+gate_failures: []
+tokens: 2714962
+```
