@@ -29,3 +29,12 @@ Read `.softfield/cards/f382-on-a-planning-signoff-page-if.md` (D1, D2, D3). The 
 - messages before the review, and a card with no review or already signed off, give none
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2526
+gate_failures: []
+tokens: 6612465
+```
