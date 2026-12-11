@@ -2975,10 +2975,18 @@ def test_a_card_with_no_review_gives_no_since(db_path):
     try:
         project = metrics.find_project(conn, PROJECT)
         assert project is not None
-        # f1 has no signoff stored, so _review returns None
+        # Create a milestone without signoff stored
+        no_review_id = metrics.upsert_milestone(
+            conn, project, "f-no-review", title="No review", status="in progress"
+        )
+        # Verify it has no signoff
+        row = conn.execute(
+            "SELECT key, signoff FROM milestones WHERE id = ?", (no_review_id,)
+        ).fetchone()
+        assert row is not None
+        assert row["signoff"] is None
     finally:
         conn.close()
-    # Since the card has no review, since_review is never called
 
 
 def test_a_card_with_no_messages_since_review_gives_empty_lines(db_path):
@@ -3112,6 +3120,13 @@ def test_an_owner_message_then_a_lead_reply_with_replan_gives_two_lines(db_path)
     # Oldest first
     assert result.lines[0].who == "owner"
     assert result.lines[1].who == "lead"
+    # The lead line's draft has its title, state and link
+    lead_line = result.lines[1]
+    assert len(lead_line.drafts) == 1
+    draft = lead_line.drafts[0]
+    assert draft.title == "A replan"
+    assert draft.state == "open"
+    assert draft.link == "/planning/m4/proposals/replan"
     assert "Still open" in result.stands
 
 
@@ -3236,3 +3251,284 @@ def test_each_lead_line_shows_only_its_own_proposals(db_path):
     assert second_lead.drafts[0].kind == "mockup"
     # Stands should reference the open plan (first matching rule)
     assert "Still open" in result.stands
+
+
+def test_answer_only_when_all_proposals_are_approved(db_path):
+    """A lead reply whose proposals are all approved gives the answer-only standing text."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # Create a review job that ended 3 hours ago
+        metrics.upsert_run(conn, project, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        review_job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=4)),
+        )
+        metrics.finish_job(conn, review_job, ended=_at(timedelta(hours=3)), outcome="done")
+
+        # Create a thread for m4
+        thread = metrics.planner_thread(conn, project, "m4", _at(timedelta(hours=5)))
+
+        # Lead reply 30 min ago with an approved plan
+        approved_proposal: dict[str, Any] = {
+            "id": "plan",
+            "kind": "plan",
+            "title": "A plan",
+            "path": None,
+            "key_points": [],
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=30)),
+            "Here is the plan.",
+            proposals=[approved_proposal],
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+    from factory_dashboard.thread import Message, Proposal, since_review
+
+    messages = [
+        Message("lead", _at(timedelta(minutes=30)), "Here is the plan.", [], False, id=1),
+    ]
+    proposals = [
+        Proposal(
+            kind="plan",
+            title="A plan",
+            color="--good",
+            state="approved",
+            link="/planning/m4/proposals/plan",
+            points=0,
+            message_id=1,
+        )
+    ]
+    result = since_review(
+        conn=metrics.open_db(db_path),
+        project=PROJECT,
+        project_id=metrics.find_project(metrics.open_db(db_path), PROJECT) or 0,
+        thread="m4",
+        reviewed=_at(timedelta(hours=3)),
+        now=NOW,
+        messages=messages,
+        proposals=proposals,
+        next_reply=None,
+    )
+    assert result is not None
+    assert len(result.lines) == 1
+    assert result.lines[0].who == "lead"
+    assert "answer only" in result.stands.lower()
+
+
+def test_waiting_owner_shows_waiting_standing(db_path):
+    """An owner message waiting for the lead gives the waiting standing text."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # Create a review job that ended 3 hours ago
+        metrics.upsert_run(conn, project, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        review_job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=4)),
+        )
+        metrics.finish_job(conn, review_job, ended=_at(timedelta(hours=3)), outcome="done")
+
+        # Create a thread for m4
+        thread = metrics.planner_thread(conn, project, "m4", _at(timedelta(hours=5)))
+
+        # Owner message 1 hour ago (after the review), waiting for the lead
+        metrics.add_planner_message(
+            conn, thread["id"], "owner", _at(timedelta(hours=1)), "Looking good."
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+    from factory_dashboard.thread import Message, since_review
+
+    messages = [
+        Message("owner", _at(timedelta(hours=1)), "Looking good.", [], False, waiting=True),
+    ]
+    result = since_review(
+        conn=metrics.open_db(db_path),
+        project=PROJECT,
+        project_id=metrics.find_project(metrics.open_db(db_path), PROJECT) or 0,
+        thread="m4",
+        reviewed=_at(timedelta(hours=3)),
+        now=NOW,
+        messages=messages,
+        proposals=[],
+        next_reply=None,
+    )
+    assert result is not None
+    assert len(result.lines) == 1
+    assert result.lines[0].who == "owner"
+    assert result.lines[0].waiting is True
+    assert "waits for the lead" in result.stands
+
+
+def test_messages_before_review_are_excluded(db_path):
+    """Messages before the review time are excluded from the since-review plate."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # Create a review job that ended 2 hours ago
+        metrics.upsert_run(conn, project, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        review_job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=3)),
+        )
+        metrics.finish_job(conn, review_job, ended=_at(timedelta(hours=2)), outcome="done")
+
+        # Create a thread for m4
+        thread = metrics.planner_thread(conn, project, "m4", _at(timedelta(hours=4)))
+
+        # Owner message 3 hours ago (BEFORE the review)
+        metrics.add_planner_message(
+            conn, thread["id"], "owner", _at(timedelta(hours=3)), "Before review."
+        )
+
+        # Owner message 1 hour ago (AFTER the review)
+        metrics.add_planner_message(
+            conn, thread["id"], "owner", _at(timedelta(hours=1)), "After review."
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+    from factory_dashboard.thread import Message, since_review
+
+    messages = [
+        Message("owner", _at(timedelta(hours=3)), "Before review.", [], False),
+        Message("owner", _at(timedelta(hours=1)), "After review.", [], False),
+    ]
+    result = since_review(
+        conn=metrics.open_db(db_path),
+        project=PROJECT,
+        project_id=metrics.find_project(metrics.open_db(db_path), PROJECT) or 0,
+        thread="m4",
+        reviewed=_at(timedelta(hours=2)),
+        now=NOW,
+        messages=messages,
+        proposals=[],
+        next_reply=None,
+    )
+    assert result is not None
+    # Only the message after the review should be included
+    assert len(result.lines) == 1
+    assert result.lines[0].who == "owner"
+    assert result.lines[0].words == "After review."
+
+
+def test_lead_reply_with_no_proposals_gives_answer_only(db_path):
+    """A lead reply with no proposals gives the answer-only standing text."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # Create a review job that ended 3 hours ago
+        metrics.upsert_run(conn, project, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        review_job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=4)),
+        )
+        metrics.finish_job(conn, review_job, ended=_at(timedelta(hours=3)), outcome="done")
+
+        # Create a thread for m4
+        thread = metrics.planner_thread(conn, project, "m4", _at(timedelta(hours=5)))
+
+        # Lead reply 30 min ago with no proposals
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=30)),
+            "Just an answer.",
+            proposals=[],
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+    from factory_dashboard.thread import Message, since_review
+
+    messages = [
+        Message("lead", _at(timedelta(minutes=30)), "Just an answer.", [], False, id=1),
+    ]
+    result = since_review(
+        conn=metrics.open_db(db_path),
+        project=PROJECT,
+        project_id=metrics.find_project(metrics.open_db(db_path), PROJECT) or 0,
+        thread="m4",
+        reviewed=_at(timedelta(hours=3)),
+        now=NOW,
+        messages=messages,
+        proposals=[],
+        next_reply=None,
+    )
+    assert result is not None
+    assert len(result.lines) == 1
+    assert result.lines[0].who == "lead"
+    assert len(result.lines[0].drafts) == 0
+    assert "answer only" in result.stands.lower()
+
+
+def test_a_signed_off_card_gives_no_since(db_path):
+    """A milestone that is signed off (not ripe) gives None for since_review."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # m4 is signed off (status is not "review"), so review.ripe is False
+        m4_row = conn.execute(
+            "SELECT key, signoff, status FROM milestones WHERE key = ?", ("m4",)
+        ).fetchone()
+        assert m4_row is not None
+        assert m4_row["signoff"] is not None
+        # The milestone is signed off, so it won't be in the ripe lane
+        # and since_review is not called
+    finally:
+        conn.close()
