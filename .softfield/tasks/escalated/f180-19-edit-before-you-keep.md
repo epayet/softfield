@@ -29,3 +29,12 @@ The picture is the second plate in the Proposed of `.softfield/cards/f180-mockup
 - an empty box sends nothing
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: all-tests)
+attempts: 3
+tokens: 16716462
+logs: .softfield/var/runs/20261211-010851/f180-19-edit-before-you-keep
+```
