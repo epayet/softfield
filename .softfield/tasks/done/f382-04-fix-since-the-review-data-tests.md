@@ -27,3 +27,12 @@ f180-how-does-one-mould-their-taste-C3763-3: Since-review tests miss wrong draft
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1108
+gate_failures: []
+tokens: 2821632
+```
