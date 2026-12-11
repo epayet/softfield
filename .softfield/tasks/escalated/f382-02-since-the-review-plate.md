@@ -28,3 +28,12 @@ Read `.softfield/cards/f382-on-a-planning-signoff-page-if.md` (D4) and build Pro
 - no horizontal scroll at 390 px
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: ruff)
+attempts: 3
+tokens: 25062581
+logs: .softfield/var/runs/20261211-010851/f382-02-since-the-review-plate
+```
