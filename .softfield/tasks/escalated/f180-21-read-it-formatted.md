@@ -30,3 +30,12 @@ The picture is the Your preferences part in the Proposed of `.softfield/cards/f1
 - your own files carry the "This file is yours" line; the shipped ones and a project's don't
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: all-tests)
+attempts: 3
+tokens: 6716110
+logs: .softfield/var/runs/20261211-010851/f180-21-read-it-formatted
+```
