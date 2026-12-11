@@ -3083,7 +3083,7 @@ def test_an_owner_message_then_a_lead_reply_with_replan_gives_two_lines(db_path)
 
     messages = [
         Message("owner", _at(timedelta(hours=1)), "Looking good.", [], False),
-        Message("lead", _at(timedelta(minutes=30)), "I have a replan.", [], False),
+        Message("lead", _at(timedelta(minutes=30)), "I have a replan.", [], False, id=2),
     ]
     proposals = [
         Proposal(
@@ -3093,6 +3093,7 @@ def test_an_owner_message_then_a_lead_reply_with_replan_gives_two_lines(db_path)
             state="open",
             link="/planning/m4/proposals/replan",
             points=0,
+            message_id=2,
         )
     ]
     result = since_review(
@@ -3111,4 +3112,127 @@ def test_an_owner_message_then_a_lead_reply_with_replan_gives_two_lines(db_path)
     # Oldest first
     assert result.lines[0].who == "owner"
     assert result.lines[1].who == "lead"
+    assert "Still open" in result.stands
+
+
+def test_each_lead_line_shows_only_its_own_proposals(db_path):
+    """Each lead line in the since-review plate shows only the proposals from that
+    specific lead message, not all thread proposals (f180-03 fix)."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
+        assert m4 is not None
+        # Create a review job that ended 4 hours ago
+        metrics.upsert_run(conn, project, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        review_job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, review_job, ended=_at(timedelta(hours=4)), outcome="done")
+
+        # Create a thread for m4
+        thread = metrics.planner_thread(conn, project, "m4", _at(timedelta(hours=6)))
+
+        # Owner message 2 hours ago (after the review)
+        metrics.add_planner_message(
+            conn, thread["id"], "owner", _at(timedelta(hours=2)), "Looking good."
+        )
+
+        # First lead reply 1 hour ago with a plan
+        plan_proposal: dict[str, Any] = {
+            "id": "plan",
+            "kind": "plan",
+            "title": "A plan",
+            "path": None,
+            "key_points": [],
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(hours=1)),
+            "I have a plan.",
+            proposals=[plan_proposal],
+        )
+
+        # Second lead reply 30 min ago with a mockup
+        mockup_proposal: dict[str, Any] = {
+            "id": "mockup",
+            "kind": "mockup",
+            "title": "A mockup",
+            "path": None,
+            "key_points": [],
+        }
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=30)),
+            "I have a mockup.",
+            proposals=[mockup_proposal],
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+    # Call since_review directly with the messages
+    from factory_dashboard.thread import Message, Proposal, since_review
+
+    messages = [
+        Message("owner", _at(timedelta(hours=2)), "Looking good.", [], False),
+        Message("lead", _at(timedelta(hours=1)), "I have a plan.", [], False, id=2),
+        Message("lead", _at(timedelta(minutes=30)), "I have a mockup.", [], False, id=3),
+    ]
+    proposals = [
+        Proposal(
+            kind="plan",
+            title="A plan",
+            color="--good",
+            state="open",
+            link="/planning/m4/proposals/plan",
+            points=0,
+            message_id=2,
+        ),
+        Proposal(
+            kind="mockup",
+            title="A mockup",
+            color="--qwen",
+            state="open",
+            link="/planning/m4/proposals/mockup",
+            points=0,
+            message_id=3,
+        ),
+    ]
+    result = since_review(
+        conn=metrics.open_db(db_path),
+        project=PROJECT,
+        project_id=metrics.find_project(metrics.open_db(db_path), PROJECT) or 0,
+        thread="m4",
+        reviewed=_at(timedelta(hours=4)),
+        now=NOW,
+        messages=messages,
+        proposals=proposals,
+        next_reply=None,
+    )
+    assert result is not None
+    assert len(result.lines) == 3
+    # Each lead line should show only its own proposals
+    first_lead = result.lines[1]
+    assert first_lead.who == "lead"
+    assert len(first_lead.drafts) == 1
+    assert first_lead.drafts[0].kind == "plan"
+    second_lead = result.lines[2]
+    assert second_lead.who == "lead"
+    assert len(second_lead.drafts) == 1
+    assert second_lead.drafts[0].kind == "mockup"
+    # Stands should reference the open plan (first matching rule)
     assert "Still open" in result.stands

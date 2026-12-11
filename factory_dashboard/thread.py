@@ -135,6 +135,7 @@ class Proposal:
     state: str  # F31 D3: open, on its way, approved, rejected or sent back; F100: being revised
     link: str
     points: int = 0  # its key points (F210 D3)
+    message_id: int | None = None  # the lead message that introduced this proposal
 
     @property
     def step(self) -> str:
@@ -253,6 +254,7 @@ def _messages(rows: list[sqlite3.Row]) -> list[Message]:
             r["text"],
             json.loads(r["points"]) if r["points"] else [],
             r["id"] == latest,
+            id=r["id"],
         )
         for r in rows
     ]
@@ -291,6 +293,7 @@ def _proposals(
                 REVISING if revising and state == OPEN else state,
                 f"/planning/{thread}/proposals/{p['id']}",
                 len(points) if isinstance(points, list) else 0,
+                lead[-1]["id"],
             )
         )
     return found
@@ -758,7 +761,7 @@ def since_review(
             )
         elif msg.author == "lead":
             # A lead reply: get its proposals after the review
-            lead_proposals = _lead_proposals_since(conn, project_id, thread, msg.at, proposals)
+            lead_proposals = _lead_proposals_since(conn, project_id, thread, msg.id, proposals)
             lines.append(
                 SinceLine(
                     who="lead",
@@ -777,8 +780,15 @@ def since_review(
         )
     # Trim to the last four lines
     lines = lines[-4:]
+    # Collect new proposals from all lead lines for the stands text
+    new_proposals: list[Proposal] = []
+    for line in lines:
+        if line.who == "lead":
+            for p in line.drafts:
+                if p not in new_proposals:
+                    new_proposals.append(p)
     # Build the stands text (D3)
-    stands = _since_stands(lines, proposals)
+    stands = _since_stands(lines, new_proposals)
     # Format the reviewed time
     reviewed_display = f"reviewed today {_when(reviewed).astimezone(now.tzinfo):%H:%M}"
     return SinceReview(reviewed=reviewed_display, lines=lines, stands=stands)
@@ -788,14 +798,18 @@ def _lead_proposals_since(
     conn: sqlite3.Connection,
     project_id: int,
     thread: str,
-    at: str,
+    message_id: int,
     proposals: list[Proposal],
 ) -> list[Proposal]:
-    """The proposals a lead message lists after ``at``, from the thread's proposals."""
-    # Filter proposals to those that changed state since the review
+    """The proposals a lead message lists, from the thread's proposals.
+
+    Only returns proposals that belong to the specific lead message
+    (identified by ``message_id``) and are not yet approved or rejected."""
     result: list[Proposal] = []
     for p in proposals:
         if p.state in (APPROVED, REJECTED):
+            continue
+        if p.message_id != message_id:
             continue
         result.append(p)
     return result
