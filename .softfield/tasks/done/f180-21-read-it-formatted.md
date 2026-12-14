@@ -39,3 +39,9 @@ attempts: 3
 tokens: 6716110
 logs: .softfield/var/runs/20261211-010851/f180-21-read-it-formatted
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
