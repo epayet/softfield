@@ -12,6 +12,9 @@ I just talked somewhere about adding new logic to use --resume Claude if under 5
 ### From F322: At some point we considered having planning do fresh… (merged by the lead on 2026-12-01)
 At some point we considered having planning do fresh sessions Claude each tie rather than continuing the same session. I was concerned about losing context over rounds or Claude looking at the same thing again. Given each round has detailed answers I wonder if it's worth reconsidering to save tokens. Long planning sessions probably cost a lot now and results might be just as good with fresh session each response? That way it scales for long sessions same cost?
 
+### From F387: F180's planner reply on 2026-12-10 cost $17.08 for one… (merged by the lead on 2026-12-14)
+F180's planner reply on 2026-12-10 cost $17.08 for one answer (6.2M cached tokens, 42 steps), while the next two cost about $1.80 each. Find what it read so much of. What colud we do about tha? maybe it's necessary
+
 ## Plan (lead, 2026-10-27)
 - **Expected outcome:** the dashboard shows what each Claude job really cost, and a planner reply on a thread the owner comes back to hours later costs about half what it does now. Planning stays on Opus.
 - **Done when:** a resumed job's cost is its own, past rows included; every planner reply starts a fresh session with the thread's history.
