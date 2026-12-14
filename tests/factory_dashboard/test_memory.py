@@ -372,3 +372,132 @@ def test_nothing_on_a_phone_scrolls_sideways(page, memory_client):
     page.evaluate("() => document.querySelectorAll('details').forEach((d) => { d.open = true; })")
     wide = page.evaluate("() => document.documentElement.scrollWidth")
     assert wide <= 390
+
+
+def _plates(html: str) -> dict[str, str]:
+    """Each waiting memory plate's HTML by its id, up to its "on its way" line."""
+    waiting = _parts(html)["Waiting for you"]
+    return dict(
+        re.findall(
+            r'<div class="idea memory[^"]*" id="memory-([^"]+)">(.*?)<span class="way"',
+            waiting,
+            re.S,
+        )
+    )
+
+
+def test_a_remember_or_change_plate_has_edit_and_a_forget_plate_has_none(memory_client, reply):
+    """f180-19 D15: Edit on each Remember and Change plate, none on the Forget one; the verb
+    button carries the words it takes while the box is open."""
+    plates = _plates(memory_client.get("/memory?project=softfield").text)
+    edits = {key: ">Edit</button>" in plate for key, plate in plates.items()}
+    assert edits == {
+        "f290-r1": True,  # Remember
+        f"f180-m{reply}-r1": True,  # Remember
+        "report-2026-11-30-r1": False,  # Forget
+        "backfill-r1": True,  # Change
+    }
+    labels = {
+        key: re.findall(r'data-editing-label="([^"]*)"', plate) for key, plate in plates.items()
+    }
+    assert labels["f290-r1"] == ["Remember this"]
+    assert labels["backfill-r1"] == ["Change to this"]
+    assert labels["report-2026-11-30-r1"] == []
+    assert "<textarea" not in plates["report-2026-11-30-r1"]
+
+
+def test_edit_opens_the_change_plates_new_line_and_cancel_leaves_it_as_it_was(page, memory_client):
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-backfill-r1")
+    box, go = plate.locator("textarea"), plate.locator(".actions .btn.go")
+    assert not box.is_visible() and go.text_content() == "Change"
+    plate.get_by_role("button", name="Edit").click()
+    # the box holds the new line, not the struck-through old one
+    assert box.is_visible() and box.input_value() == "Plan from /planning"
+    assert go.text_content() == "Change to this"
+    assert plate.get_by_role("button", name="Cancel").is_visible()
+    assert not plate.get_by_role("button", name="Drop").is_visible()
+    assert not plate.locator("q").is_visible()
+    assert plate.locator(".old").is_visible()
+    box.fill("something else")
+    plate.get_by_role("button", name="Cancel").click()
+    assert not box.is_visible() and go.text_content() == "Change" and go.is_enabled()
+    assert plate.get_by_role("button", name="Edit").is_visible()
+    assert plate.get_by_role("button", name="Drop").is_visible()
+    assert (
+        plate.locator("q").is_visible()
+        and not plate.get_by_role("button", name="Cancel").is_visible()
+    )
+    # a Remember plate's box holds its line, and its button says Remember this
+    remember = page.locator("#memory-f290-r1")
+    remember.get_by_role("button", name="Edit").click()
+    assert (
+        remember.locator("textarea").input_value() == "a move is proved by a check anyone can run"
+    )
+    assert remember.locator(".actions .btn.go").text_content() == "Remember this"
+
+
+def _requests(db_path: Path, subject: str) -> list[tuple[str, dict[str, object]]]:
+    """The open requests posted for one plate's subject: kind and value, oldest first."""
+    conn = metrics.open_db(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT kind, value FROM owner_requests WHERE subject = ? AND done IS NULL ORDER BY id",
+            (subject,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [(kind, json.loads(value)) for kind, value in rows]
+
+
+def test_change_to_this_posts_the_box_words_and_keeps_verb_scope_and_old(
+    page, memory_client, db_path
+):
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-backfill-r1")
+    plate.get_by_role("button", name="Edit").click()
+    plate.locator("textarea").fill("Plan and steer from /planning")
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        plate.get_by_role("button", name="Change to this").click()
+    assert "on-its-way" in (plate.get_attribute("class") or "")
+    assert plate.locator(".way").is_visible()
+    assert _requests(db_path, "backfill/r1") == [
+        (
+            memory.REMEMBER,
+            {
+                "keep": True,
+                "verb": "change",
+                "scope": "you",
+                "text": "Plan and steer from /planning",
+                "old": "Steering from the planning room",
+            },
+        )
+    ]
+
+
+def test_after_cancel_the_verb_button_sends_the_lines_own_words(page, memory_client, db_path):
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-backfill-r1")
+    plate.get_by_role("button", name="Edit").click()
+    plate.locator("textarea").fill("not these words")
+    plate.get_by_role("button", name="Cancel").click()
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        plate.get_by_role("button", name="Change", exact=True).click()
+    assert [value["text"] for _, value in _requests(db_path, "backfill/r1")] == [
+        "Plan from /planning"
+    ]
+
+
+def test_an_empty_box_or_only_spaces_sends_nothing(page, memory_client, db_path):
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-f290-r1")
+    plate.get_by_role("button", name="Edit").click()
+    box, go = plate.locator("textarea"), plate.get_by_role("button", name="Remember this")
+    for words in ("", "  \n "):
+        box.fill(words)
+        assert go.is_disabled(), repr(words)
+        go.click(force=True)
+    box.fill("a move is proved by a check")
+    assert go.is_enabled()
+    assert _requests(db_path, "f290/r1") == []
+    assert "on-its-way" not in (plate.get_attribute("class") or "")

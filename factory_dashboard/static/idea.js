@@ -52,3 +52,43 @@ function ideaEdit(button) {
   button.hidden = true;
   box.focus();
 }
+
+// Memory plate handlers (F180-19 D15): Edit opens the line's words in a box, and the verb
+// button, relabelled "Remember this" / "Change to this", sends them through ideaSendWords.
+
+function memoryWordsChanged(box) {
+  // An empty box, or only spaces, greys out the verb button: it can't be sent.
+  box.closest('.idea').querySelector('.actions .go').disabled = !box.value.trim();
+}
+
+function memoryEditing(plate, on) {
+  // One switch between the plate as drawn and its open box.
+  for (const el of plate.querySelectorAll('[data-editing]')) el.hidden = !on;
+  for (const el of plate.querySelectorAll('[data-view], q, .from')) el.hidden = on;
+  const keep = plate.querySelector('.actions .go');
+  if (on) {
+    keep.dataset.label = keep.textContent;
+    keep.textContent = keep.dataset.editingLabel;
+  } else {
+    keep.textContent = keep.dataset.label;
+    keep.disabled = false;
+  }
+}
+
+function memoryEdit(button) {
+  // The box starts from the words the verb button would send (a Change's new line).
+  const plate = button.closest('.idea');
+  const box = plate.querySelector('textarea');
+  const keep = plate.querySelector('.actions .go');
+  box.value = JSON.parse(JSON.parse(keep.getAttribute('hx-vals')).value).text;
+  memoryEditing(plate, true);
+  memoryWordsChanged(box);
+  box.focus();
+}
+
+function memoryCancel(button) {
+  // Cancel closes the box and leaves the plate as it was.
+  const plate = button.closest('.idea');
+  memoryEditing(plate, false);
+  plate.querySelector('textarea').value = '';
+}

@@ -1959,6 +1959,8 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .idea.memory { --c: var(--memory); }
 .idea.memory .old { font-size: 13px; color: var(--muted); text-decoration: line-through; }
 .idea.memory .from { font-size: 12.5px; color: var(--muted); }
+.idea.memory textarea { border-color: var(--memory); }
+.idea .hint { font-size: 12.5px; color: var(--muted); }
 .idea::before, .idea::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--muted); }
 .idea::before { top: -1px; right: -1px; border-width: 1px 1px 0 0; }
 .idea::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
