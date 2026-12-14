@@ -25,3 +25,12 @@ The "stay at the bottom unless the owner scrolled up" rule of a `.tail pre` box 
 - projects.js no longer holds `htmx:beforeSwap` or `htmx:afterSwap` handlers.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1017
+gate_failures: []
+tokens: 2474705
+```
