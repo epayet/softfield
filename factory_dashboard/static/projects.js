@@ -298,14 +298,5 @@ async function handle_start_done() {
     sync();
     if (!box.hidden) htmx.trigger(box.querySelector("pre"), "tail-open");
   });
-  const lines = (event) => event.detail.target.closest?.(".tail pre");
-  document.addEventListener("htmx:beforeSwap", (event) => {
-    const pre = lines(event);
-    if (pre) pre.dataset.atBottom = String(pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8);
-  });
-  document.addEventListener("htmx:afterSwap", (event) => {
-    const pre = lines(event);
-    if (pre && pre.dataset.atBottom !== "false") pre.scrollTop = pre.scrollHeight;
-  });
   document.addEventListener("htmx:afterSettle", sync);
 })();

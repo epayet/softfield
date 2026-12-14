@@ -114,6 +114,20 @@
   // until the next poll brings the runner's own state: the request waits for its next pick.
   // askedKind: the kind just posted, until a poll's bar no longer offers it (f28-01 D1).
   let askedKind = null;
+  // A `.tail pre` box stays at the bottom after each refresh, unless the owner scrolled up
+  // (F390 D5): capture the position before the swap, scroll to the bottom after if it was at
+  // the bottom. Lives here so every page's live box gets it.
+  (() => {
+    const lines = (event) => event.detail.target.closest?.(".tail pre");
+    document.addEventListener("htmx:beforeSwap", (event) => {
+      const pre = lines(event);
+      if (pre) pre.dataset.atBottom = String(pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8);
+    });
+    document.addEventListener("htmx:afterSwap", (event) => {
+      const pre = lines(event);
+      if (pre && pre.dataset.atBottom !== "false") pre.scrollTop = pre.scrollHeight;
+    });
+  })();
   document.addEventListener("htmx:beforeRequest", (event) => {
     const button = event.detail && event.detail.elt;
     if (!(button instanceof Element) || !button.matches("#factory-status button[data-asked]")) return;

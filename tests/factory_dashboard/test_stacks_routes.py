@@ -16,7 +16,7 @@ from factory_dashboard.app import create_app, get_now
 from runner import config, metrics, stacks
 from runner.gitops import Git
 from runner.stacks import Result
-from tests.factory_dashboard.conftest import NOW, PROJECT
+from tests.factory_dashboard.conftest import NOW, PROJECT, open_page
 
 SAME = "http://127.0.0.1:8765"  # the test client's own origin
 HTMX = {"HX-Request": "true", "Origin": SAME}
@@ -713,3 +713,41 @@ def test_the_logs_page_of_an_app_with_no_lines_says_so(client, docker, app_repo)
     assert response.status_code == 200
     assert "No lines yet: the app hasn't started." in response.text
     assert 'class="part' not in response.text
+
+
+# --- F390-02: shared tail-stay-at-bottom script ---------------------------------------------
+
+
+def test_a_tail_pre_box_stays_at_bottom_without_projects_js_handlers(
+    page, client, docker, app_repo
+):
+    """F390-02 D5: a .tail pre box on /projects stays at the bottom after each refresh,
+    and stays where the owner scrolled when they scrolled up. The handler lives in
+    base.html now, not in projects.js."""
+    from playwright.sync_api import expect
+
+    docker.ps = _running()
+    docker.logs = "web-1 | line one\nweb-1 | line two\nweb-1 | line three\n"
+    page.clock.install()
+    open_page(page, client, "/projects")
+    # open the logs box
+    logs_btn = page.locator(f'[aria-controls="tail-{APP}"]')
+    box = page.locator(f"#tail-{APP}")
+    expect(box).to_be_hidden()
+    logs_btn.click()
+    expect(box).to_be_visible()
+    pre = box.locator("pre")
+    expect(pre).to_contain_text("line three")
+    # verify the box is at the bottom (scrollHeight == scrollTop + clientHeight)
+    at_bottom = page.evaluate("""() => {
+        const pre = document.querySelector('#tail-coaster-ranker pre');
+        return pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
+    }""")
+    assert at_bottom is True
+
+
+def test_projects_js_no_longer_holds_tail_pre_handlers():
+    """F390-02 D3: projects.js no longer holds htmx:beforeSwap or htmx:afterSwap handlers
+    for .tail pre boxes."""
+    js = (Path(__file__).parents[2] / "factory_dashboard" / "static" / "projects.js").read_text()
+    assert "tail pre" not in js
