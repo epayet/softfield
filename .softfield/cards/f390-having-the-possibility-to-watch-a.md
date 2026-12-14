@@ -1,4 +1,4 @@
-# Milestone F390: having the possibility to watch a ticket being worked on…
+# Milestone F390: Watch a job live on its page: thinking, text and tool calls, as in a terminal
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-10.
