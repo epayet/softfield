@@ -1520,6 +1520,29 @@ body:has(.map-page) .to-top { display: none; }
   border: 0; cursor: pointer; }
 .aside .way { display: none; border: 1px dashed var(--hazard); padding: 8px 10px; font: 600 12px/1.4 var(--mono); color: var(--hazard); }
 .aside.sent .go { display: none; } .aside.sent .way { display: block; }
+/* F382-02: since-the-review plate on the thread page */
+.thread-page .since { position: relative; background: var(--plate); border: 1px solid var(--rule); padding: 0 12px 10px; }
+.thread-page .since::before, .thread-page .since::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--tick); }
+.thread-page .since::before { left: -1px; bottom: -1px; border-width: 0 0 2px 2px; }
+.thread-page .since::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
+.thread-page .since .plate { display: flex; align-items: center; gap: 10px; margin: 0 -12px 6px; padding: 6px 12px; border-bottom: 1px solid var(--rule); }
+.thread-page .since .plate::before { content: ""; width: 14px; align-self: stretch; background: var(--stripe); }
+.thread-page .since .plate b { font: 700 12.5px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+.thread-page .since .plate span { margin-left: auto; font: 11px var(--mono); color: var(--muted); }
+.thread-page .since ol { list-style: none; margin: 0; padding: 0; }
+.thread-page .since li { display: grid; grid-template-columns: 50px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
+.thread-page .since li:last-child { border-bottom: 0; }
+.thread-page .since li[data-waiting] { border: 1px dashed var(--hazard); padding: 6px 8px; }
+.thread-page .since li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.thread-page .since .t { font: 12px var(--mono); color: var(--muted); padding-top: 2px; }
+.thread-page .since .who { font: 700 11.5px var(--display); letter-spacing: .1em; text-transform: uppercase; display: block; }
+.thread-page .since .who.owner { color: var(--hazard); } .thread-page .since .who.lead { color: var(--opus); }
+.thread-page .since .q { color: var(--ink-2); }
+.thread-page .since .drafts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.thread-page .since .drafts a { font: 600 11.5px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); border: 1px solid var(--rule); background: var(--bay); padding: 4px 8px; min-height: 32px; display: inline-flex; align-items: center; }
+.thread-page .since .stands { margin: 8px 0 0; padding: 8px 10px; background: var(--bay); border-left: 3px solid var(--hazard); font-size: 13.5px; }
+.thread-page .since .stands b { font: 700 11.5px var(--display); letter-spacing: .1em; text-transform: uppercase; display: block; color: var(--ink-2); }
+.thread-page .since .jump { display: inline-flex; align-items: center; min-height: 44px; font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; }
 /* The blocked panel on a ticket page: follows .aside's plate and ornament */
 .blocked .fix { border-left: 3px solid var(--ink-2); padding: 4px 0 4px 10px; margin: 0 0 12px; }
 .blocked .fix .head { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }

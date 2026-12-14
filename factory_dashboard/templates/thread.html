@@ -16,6 +16,40 @@
       {% for link in merged_here %}
       <a href="{{ link.link }}{{ q }}" class="merged-here">Merged here: {{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
       {% endfor %}
+      {# F382 D4: what happened since the review, on a ripe card not signed off; an owner line
+         still waiting is dashed as its message is #}
+      {% if since %}
+      <section class="since" aria-label="Since the review">
+        <div class="plate"><b>Since the review</b><span>{{ since.reviewed }}</span></div>
+        {% if since.lines %}
+        <ol>
+        {% for line in since.lines %}
+        <li{% if line.waiting %} data-waiting{% endif %}>
+          <span class="t">{{ line.at | local("%H:%M") }}</span>
+          <span>
+            {% if line.who == "owner" %}
+              <span class="who owner">You wrote</span><span class="q">“{{ line.words }}”</span>
+            {% else %}
+              <span class="who lead">The lead replied</span>{{ line.words }}
+            {% endif %}
+            {% if line.drafts %}
+            <span class="drafts">
+              {% for draft in line.drafts %}
+              <a href="{{ draft.link }}{{ q }}">{{ draft.step }} · {{ draft.state }} · {{ draft.points }} key point{{ "s" if draft.points != 1 }}</a>
+              {% endfor %}
+            </span>
+            {% endif %}
+          </span>
+        </li>
+        {% endfor %}
+        </ol>
+        {% endif %}
+        <p class="stands"><b>Sign-off</b>{{ since.stands }}</p>
+        {% if since.lines | selectattr("who", "equalto", "lead") | list %}
+        <a class="jump" href="#latest-reply">Read the reply ↓</a>
+        {% endif %}
+      </section>
+      {% endif %}
       {# F248 D1: the card's steps strip, as on a proposal's page #}
       {% if proposals %}
       {% include "_partials/card_steps.html" %}
@@ -124,7 +158,7 @@
       <p class="said">{{ msg.text_html | safe if msg.text_html is not none else msg.text }}</p>
     </article>
     {% else %}
-    <article class="message lead-message">
+    <article class="message lead-message"{% if since and msg.at == lead_latest and since.lines | selectattr("who", "equalto", "lead") | list %} id="latest-reply"{% endif %}>
       <span class="stamp lead">The lead · {{ msg.at | local("%Y-%m-%d %H:%M") }}</span>
       {# F207 D4: with points, short text opens in the In short plate above them; longer text
          folds (F41 D2); without points, the text is all there is (F41 D3) #}

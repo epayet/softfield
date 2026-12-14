@@ -3532,3 +3532,164 @@ def test_a_signed_off_card_gives_no_since(db_path):
         # and since_review is not called
     finally:
         conn.close()
+
+
+def _since_m4(db_path: Path, planning: int, *messages: tuple[str, timedelta, str]) -> None:
+    """m4 is ripe (its sheet stored, every ticket done): its review job ended 3 hours ago,
+    then ``messages`` (author, how long ago, words) on its thread, the lead's last with a
+    mock-up of 4 key points."""
+
+    def write(conn: sqlite3.Connection) -> None:
+        m4 = conn.execute("SELECT id FROM milestones WHERE key = 'm4'").fetchone()
+        metrics.upsert_run(conn, planning, "20261002-140000", command="test")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
+        job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=m4["id"],
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=4)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=3)), outcome="done")
+        thread = metrics.planner_thread(conn, planning, "m4", _at(timedelta(hours=6)))["id"]
+        lead = [i for i, (who, _, _) in enumerate(messages) if who == "lead"]
+        for i, (who, ago, words) in enumerate(messages):
+            mockup: dict[str, Any] = {
+                "id": "mockup",
+                "kind": "mockup",
+                "title": "A mock-up",
+                "path": None,
+                "key_points": ["a", "b", "c", "d"],
+            }
+            drafts = [mockup] if lead and i == lead[-1] else None
+            metrics.add_planner_message(conn, thread, who, _at(ago), words, proposals=drafts)
+
+    _write(db_path, write)
+
+
+def _plate(html: str) -> str:
+    found = re.search(r'<section class="since".*?</section>', html, re.S)
+    assert found, "no since plate"
+    return found[0]
+
+
+def test_a_ripe_cards_plate_lists_what_came_since_the_review_above_the_steps(
+    planning, db_path, serve
+):
+    """F382 D4: in the card head, above "This card's steps", one line per message since the
+    review, oldest first, with its time, who and words; the reply's draft links to its page
+    with its state; a message from before the review has no line."""
+    _since_m4(
+        db_path,
+        planning,
+        ("owner", timedelta(hours=5), "Before the review."),
+        ("owner", timedelta(hours=1), "Why Keep?"),
+        ("lead", timedelta(minutes=30), "Keep means do it."),
+    )
+    html = _thread(serve(), "m4")
+    header = html.split('<header id="card"', 1)[1].split("</header>", 1)[0]
+    plate = _plate(header)
+    assert header.index('class="since"') < header.index('id="card-steps"')
+    lines = [_text(li) for li in re.findall(r"<li[^>]*>.*?</li>", plate, re.S)]
+    assert len(lines) == 2
+    assert re.fullmatch(r"\d\d:\d\d You wrote “Why Keep\?”", lines[0])
+    assert re.fullmatch(
+        r"\d\d:\d\d The lead replied Keep means do it\. Mock-up · open · 4 key points", lines[1]
+    )
+    assert f'<a href="/planning/m4/proposals/mockup?project={PROJECT}">' in plate
+    head = _text(plate.split("<ol>")[0])
+    assert re.fullmatch(r"Since the review reviewed today \d\d:\d\d", head)
+    assert "Sign-off The review stands; the new drafts wait for your approval." in _text(plate)
+
+
+def test_with_nothing_since_the_review_the_plate_says_it_waits(planning, db_path, serve):
+    """F382 D4: no message since the review: the plate's header and its one line, with no
+    lines and no Read the reply link."""
+    _since_m4(db_path, planning, ("owner", timedelta(hours=5), "Before the review."))
+    plate = _plate(_thread(serve(), "m4"))
+    assert re.fullmatch(
+        r"Since the review reviewed today \d\d:\d\d Sign-off"
+        r" Nothing since the review: it waits for your sign-off\.",
+        _text(plate),
+    )
+    assert "<ol>" not in plate and "latest-reply" not in plate
+
+
+def test_read_the_reply_jumps_to_the_leads_latest_message_only(planning, db_path, serve):
+    """F382 D4: "Read the reply ↓" links to #latest-reply, which is the lead's latest message
+    and no other; with only the owner's line since the review, there is no link."""
+    _since_m4(
+        db_path,
+        planning,
+        ("lead", timedelta(hours=5), "An older reply."),
+        ("owner", timedelta(hours=1), "Why Keep?"),
+        ("lead", timedelta(minutes=30), "The latest reply."),
+    )
+    html = _thread(serve(), "m4")
+    assert '<a class="jump" href="#latest-reply">Read the reply ↓</a>' in _plate(html)
+    [target] = re.findall(r'<article [^>]*id="latest-reply"[^>]*>.*?</article>', html, re.S)
+    assert "The latest reply." in target and "An older reply." not in target
+
+
+def test_with_only_the_owners_line_there_is_no_read_the_reply(planning, db_path, serve):
+    _since_m4(
+        db_path,
+        planning,
+        ("lead", timedelta(hours=5), "An older reply."),
+        ("owner", timedelta(hours=1), "Why Keep?"),
+    )
+    html = _thread(serve(), "m4")
+    assert "Why Keep?" in _text(_plate(html))
+    assert "latest-reply" not in html
+
+
+def test_an_owner_line_still_waiting_is_dashed(planning, db_path, serve):
+    """F382: the owner's message still waiting for the lead is dashed, as its message is."""
+    _since_m4(db_path, planning)
+    _write(
+        db_path,
+        lambda conn: metrics.add_request(
+            conn,
+            planning,
+            "plan_message",
+            "m4",
+            json.dumps({"text": "Still there?"}),
+            _at(timedelta(minutes=5)),
+        ),
+    )
+    plate = _plate(_thread(serve(), "m4"))
+    [waiting] = re.findall(r"<li data-waiting>.*?</li>", plate, re.S)
+    assert "Still there?" in _text(waiting)
+
+
+def test_no_plate_without_a_review_with_tickets_left_or_signing_off(planning, db_path, serve):
+    """F382 D4: f6 has no review, f1 has tickets left, and m4 with its sign-off on its way
+    shows none either."""
+    _since_m4(db_path, planning, ("owner", timedelta(hours=1), "Why Keep?"))
+    assert 'class="since"' in _thread(serve(), "m4")
+    _write(
+        db_path,
+        lambda conn: metrics.add_request(conn, planning, "signoff", "m4", None, NOW.isoformat()),
+    )
+    for card in ("f6", "f1", "m4"):
+        assert 'class="since"' not in _thread(serve(), card), card
+
+
+def test_the_since_plate_fits_a_phone(page, planning, db_path, serve):
+    """F382: at 390 px the plate, its drafts and a long word run off nothing."""
+    _since_m4(
+        db_path,
+        planning,
+        ("owner", timedelta(hours=1), "x" * 120),
+        ("lead", timedelta(minutes=30), "A reply that runs on for a while about the plate."),
+    )
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/m4")
+    plate = page.locator("section.since")
+    assert plate.is_visible()
+    box = plate.bounding_box()
+    assert box is not None and box["x"] >= 0 and box["x"] + box["width"] <= PHONE["width"]
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
