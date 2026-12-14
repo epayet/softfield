@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F390 mock-up: watch a job live</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a; --copilot: #7aa7ff;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 20px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  [hidden] { display: none !important; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; position: relative; }
+  .note { display: block; font: 12px var(--body); color: var(--good); margin: 6px 0 0; }
+  .versions { display: grid; gap: 24px; }
+  @media (min-width: 1100px) {
+    .versions { grid-template-columns: 1fr 1fr; }
+    .versions > [hidden] { display: block !important; }
+    .switch { display: none; }
+  }
+  .phone { max-width: 390px; }
+  .stack { display: grid; gap: 14px; }
+
+  /* ---- copied from dashboard.css: panel, kv, pill, Now plate ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; min-width: 0; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px;
+    background: var(--plate); border-bottom: 1px solid var(--rule);
+    font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; order: 1; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .panel > h2 .src { order: 2; font: 11px var(--mono); text-transform: none; letter-spacing: 0; color: var(--muted); }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; min-width: 0; }
+  .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--mono); text-transform: uppercase;
+    padding: 2px 8px; border: 1px solid var(--rule); background: var(--plate); }
+  .pill::before { content: ""; width: 7px; height: 7px; background: var(--dot, var(--muted)); }
+  .pill.running { --dot: var(--copilot); }
+  .crumbs { font: 12px var(--mono); color: var(--muted); margin: 0 0 10px; display: flex; gap: 8px; }
+  .crumbs a::after { content: " /"; color: var(--muted); }
+  .running-card { display: grid; gap: 8px; }
+  .running-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .proj { font: 600 11px var(--mono); padding: 1px 6px; border: 1px solid var(--rule); background: var(--plate); color: var(--fg); }
+  .agent { font-family: var(--mono); font-size: 12.5px; }
+  .running-title { font-weight: 500; }
+  .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .readout { background: var(--plate); padding: 6px 10px; display: flex; flex-direction: column; }
+  .readout b { font: 600 22px/1.1 var(--display); }
+  .readout b small { font: 500 12px var(--mono); color: var(--muted); margin-left: 3px; }
+  .readout span { font: 600 10.5px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---- copied from dashboard.css: the Logs box (F284 D7) ---- */
+  .tail { background: var(--floor); border: 1px solid var(--rule); position: relative; }
+  .tail::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border: 0 solid var(--tick); border-right-width: 2px; border-bottom-width: 2px; }
+  .tail .bar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 4px 10px; background: var(--plate);
+    border-bottom: 1px solid var(--grid); font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .tail pre { margin: 0; padding: 8px 10px; font: 12px/1.5 var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
+    max-height: calc(16 * 1.5em + 16px); overflow: auto; }
+  pre .part { display: block; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hazard); margin: 2px 0; }
+
+  /* ---- proposed: the Live box's entries (D3), ink and rules only ---- */
+  .tail .bar .rec { display: inline-flex; gap: 6px; align-items: center; color: var(--fg); }
+  .tail .bar .rec::before { content: ""; width: 8px; height: 8px; border: 2px solid var(--hazard); transform: rotate(45deg); }
+  .e { display: block; padding-left: 16px; position: relative; }
+  .e::before { position: absolute; left: 0; }
+  .e.think { font: italic 12.5px/1.5 var(--body); color: var(--muted); border-left: 1px dashed var(--rule); padding-left: 10px; margin-left: 3px; }
+  .e.think::before { content: ""; }
+  .e.say { font: 13.5px/1.5 var(--body); color: var(--fg); margin: 4px 0; }
+  .e.say::before { content: "»"; color: var(--ink-2); }
+  .e.tool { color: var(--fg); }
+  .e.tool::before { content: "▸"; color: var(--hazard); }
+  .e.tool b { font-weight: 600; text-transform: lowercase; }
+  .e.result { color: var(--muted); padding-left: 28px; font-size: 11.5px; }
+  .e.result::before { content: "└"; left: 14px; color: var(--rule); }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font: 11px var(--mono); color: var(--muted); margin: 8px 0 0; }
+  .key span { display: inline-flex; gap: 6px; align-items: baseline; }
+  .key i { font-style: normal; }
+</style>
+</head>
+<body>
+<h1>F390: watch a job live</h1>
+<p class="lede">Job 3769, the developer (qwen3.6-35b-a3b) on <span class="mono">f382-04-fix-since-the-review-data-tests</span>, drawn as if it were still running. Its tool calls are the real ones from its log; the thinking and text lines are examples of what OpenCode's database holds. On a wide screen Today and Proposed sit side by side; on a phone, flip between them.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: copied from factory_dashboard/templates/_partials/running.html and templates/job.html -->
+<div data-version="today" hidden>
+  <h3>Today · Overview, the Now plate</h3>
+  <div class="stack phone">
+  <section class="panel">
+    <h2>Now <span class="src">refreshes every 5 s</span></h2>
+    <div class="running-card">
+      <div class="running-head">
+        <span class="proj">softfield</span>
+        <a class="mono" href="#">f382-04-fix-since-the-review-data-tests</a>
+        <span class="agent">local-qwen3.6-35b-a3b</span>
+        <span>developer</span>
+        <a href="#">job 3769 ›</a>
+      </div>
+      <div class="running-title">Fix the since-the-review data's tests</div>
+      <div class="readouts">
+        <div class="readout"><b>6 min</b><span>Elapsed</span></div>
+        <div class="readout"><b>212k<small>tokens</small></b><span>Read · 14 turns</span></div>
+        <div class="readout"><b>12 s<small>ago</small></b><span>Heartbeat</span></div>
+      </div>
+    </div>
+  </section>
+  </div>
+
+  <h3>Today · /jobs/3769</h3>
+  <div class="crumbs"><a href="#">F382</a><a href="#">f382-04-fix-since-the-review-data-tests</a><span>Job 3769</span></div>
+  <div class="stack">
+  <section class="panel">
+    <h2>What <span class="src">role, agent, attempt, outcome, routing</span></h2>
+    <dl class="kv">
+      <dt>Role</dt><dd>developer</dd>
+      <dt>Agent</dt><dd><span class="mono">local-qwen3.6-35b-a3b</span></dd>
+      <dt>Attempt</dt><dd>1</dd>
+      <dt>Outcome</dt><dd><span class="pill running">running</span></dd>
+    </dl>
+  </section>
+  <section class="panel">
+    <h2>Time and tokens <span class="src">start, duration, tokens, cost, steps</span></h2>
+    <dl class="kv"><dt>Started</dt><dd>Fri 11 Dec 01:58</dd></dl>
+  </section>
+  <section class="panel">
+    <h2>Gates <span class="src">in order, pass or fail</span></h2>
+    <p style="color:var(--ink-2);margin:0">No gates recorded.</p>
+  </section>
+  <section class="panel">
+    <h2>Session <span class="src">ID and log paths</span></h2>
+    <dl class="kv"><dt>Log</dt><dd class="mono">.softfield/var/runs/20261211-010851/f382-04-fix-since-the-review-data-tests/opencode-1.jsonl</dd></dl>
+  </section>
+  </div>
+  <p class="lede" style="margin-top:10px">What the job is doing can only be read in the log file on the machine.</p>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <h3>Proposed · Overview, the Now plate</h3>
+  <div class="stack phone">
+  <section class="panel">
+    <h2>Now <span class="src">refreshes every 5 s</span></h2>
+    <div class="running-card">
+      <div class="running-head">
+        <span class="proj">softfield</span>
+        <a class="mono" href="#">f382-04-fix-since-the-review-data-tests</a>
+        <span class="agent">local-qwen3.6-35b-a3b</span>
+        <span>developer</span>
+        <a class="new" href="#">Watch live ›</a>
+      </div>
+      <span class="note">D6: "job 3769 ›" becomes "Watch live ›", to the Live box on the job's page.</span>
+      <div class="running-title">Fix the since-the-review data's tests</div>
+      <div class="readouts">
+        <div class="readout"><b>6 min</b><span>Elapsed</span></div>
+        <div class="readout"><b>212k<small>tokens</small></b><span>Read · 14 turns</span></div>
+        <div class="readout"><b>12 s<small>ago</small></b><span>Heartbeat</span></div>
+      </div>
+    </div>
+  </section>
+  </div>
+
+  <h3>Proposed · /jobs/3769</h3>
+  <div class="crumbs"><a href="#">F382</a><a href="#">f382-04-fix-since-the-review-data-tests</a><span>Job 3769</span></div>
+  <div class="stack">
+  <section class="panel new" id="live">
+    <h2>Live <span class="src">what it thinks, says and does · every 5 s</span></h2>
+    <div class="tail">
+      <div class="bar"><span class="rec">running · 6 min</span><span>local-qwen3.6-35b-a3b · developer · attempt 1</span></div>
+<pre><span class="e think">The ticket wants the since-review tests to fail on main and pass with the fix. Let me look at the tests that exist around since_review first.</span><span class="e tool"><b>read</b> tests/factory_dashboard/test_thread.py 2970–3069</span><span class="e result">def test_a_card_with_no_review_gives_no_since(db_path): …</span><span class="e tool"><b>grep</b> since.?review|since_the_review|since_review</span><span class="e result">Found 17 matches</span><span class="e tool"><b>grep</b> draft|answer.only|waiting.owner|pre.?review|signed.off · tests/factory_dashboard/test_thread.py</span><span class="e result">Found 62 matches</span><span class="e think">Two tests build a SinceReview by hand. The first one never asserts anything: that's the weak one. I'll read to the end of the file before editing.</span><span class="e tool"><b>read</b> tests/factory_dashboard/test_thread.py 3069–3238</span><span class="e result">(End of file - total 3238 lines)</span><span class="e tool"><b>grep</b> def since_review · factory_dashboard/thread.py</span><span class="e result">Found 1 matches</span><span class="e say">The empty test asserts nothing. I'll make it call thread_page on a card with no review and check the plate isn't drawn.</span><span class="e tool"><b>edit</b> tests/factory_dashboard/test_thread.py</span><span class="e tool"><b>bash</b> uv run pytest tests/factory_dashboard/test_thread.py -k since -q</span><span class="e result">5 passed in 3.41s</span><span class="e think">…</span></pre>
+    </div>
+    <div class="key">
+      <span><i style="color:var(--muted)">┆ italic</i> thinking</span>
+      <span><i>»</i> what it says</span>
+      <span><i style="color:var(--hazard)">▸</i> a tool it ran, and on what</span>
+      <span><i style="color:var(--rule)">└</i> the first lines it got back</span>
+    </div>
+    <span class="note">D3: the job page's first panel while it runs: the Logs box's twin, new lines every 5 s, held at the bottom unless you scroll up (D5). On a Claude job each thinking line reads "thinking…" (D4). A finished job shows its whole transcript here, without refreshing.</span>
+  </section>
+  <section class="panel">
+    <h2>What <span class="src">role, agent, attempt, outcome, routing</span></h2>
+    <dl class="kv">
+      <dt>Role</dt><dd>developer</dd>
+      <dt>Agent</dt><dd><span class="mono">local-qwen3.6-35b-a3b</span></dd>
+      <dt>Attempt</dt><dd>1</dd>
+      <dt>Outcome</dt><dd><span class="pill running">running</span></dd>
+    </dl>
+  </section>
+  <section class="panel">
+    <h2>Time and tokens <span class="src">start, duration, tokens, cost, steps</span></h2>
+    <dl class="kv"><dt>Started</dt><dd>Fri 11 Dec 01:58</dd></dl>
+  </section>
+  <p class="lede" style="margin:0">Gates and Session follow, as today.</p>
+  </div>
+</div>
+
+</div>
+
+<script>
+(function () {
+  const buttons = document.querySelectorAll(".switch button");
+  for (const button of buttons) {
+    button.addEventListener("click", function () {
+      for (const other of buttons) other.setAttribute("aria-pressed", String(other === button));
+      for (const version of document.querySelectorAll("[data-version]")) {
+        version.hidden = version.dataset.version !== button.dataset.show;
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>
