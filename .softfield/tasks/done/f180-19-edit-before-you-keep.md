@@ -38,3 +38,9 @@ attempts: 3
 tokens: 16716462
 logs: .softfield/var/runs/20261211-010851/f180-19-edit-before-you-keep
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
