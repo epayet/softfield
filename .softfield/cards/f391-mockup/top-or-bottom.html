@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F391 mock-up: the Top plate turns into Bottom at the top of a long page</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --good: #5fd17a;
+    --factory: #f2b10a; --product: #4fd1a5; --opus: #ff9640; --warn-ink: #f2b10a;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; align-items: start; }
+  @media (min-width: 900px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: repeat(2, max-content); }
+    .versions > [hidden] { display: block !important; }
+  }
+  .pics { display: flex; flex-wrap: wrap; gap: 16px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }   /* what this card changes */
+  .note { font: 12px/1.35 var(--mono); color: var(--good); max-width: 340px; margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 10px 0 0; max-width: 340px; }
+  [hidden] { display: none !important; }
+
+  /* ---- a phone screen, 340 x 600 ---- */
+  .phone { position: relative; width: 340px; height: 600px; overflow: hidden; border: 1px solid var(--rule); background: var(--floor); }
+  .at-top { position: absolute; left: 0; right: 0; top: 0; }
+  .at-end { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 12px; }
+
+  /* top bar, simplified */
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bay); border-bottom: 1px solid var(--rule);
+    font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .bar .dot { width: 8px; height: 8px; background: var(--opus); }
+  .bar .on { margin-left: auto; color: var(--muted); font: 11px var(--mono); text-transform: none; letter-spacing: 0; }
+  h2.page { font: 700 18px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 10px 12px 6px; }
+  .now { margin: 0 12px 10px; padding: 8px 10px; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--opus); font-size: 13px; }
+  .now small { display: block; font: 11px var(--mono); color: var(--muted); }
+
+  /* the plots, as dashboard.css draws them (.plots / .plot) */
+  .plots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; padding: 12px;
+    background: var(--bay) repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--hazard) 9%, transparent) 10px 12px); }
+  .plot { position: relative; display: grid; grid-template-columns: 1fr; min-height: 52px; padding: 6px 8px;
+    background: var(--plate); border: 1px solid var(--rule); color: var(--fg); text-align: left; }
+  .plot[aria-pressed="true"] { border-color: var(--hazard); }
+  .plot b { font: 600 20px/1 var(--display); }
+  .plot span { font: 600 10.5px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .plot::before { content: ""; position: absolute; left: -1px; top: -1px; width: 8px; height: 8px;
+    border-left: 2px solid var(--muted); border-top: 2px solid var(--muted); }
+
+  /* the board's cards */
+  .stage { background: var(--bay); }
+  .stage-head { padding: 8px 10px 0; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+  .cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+  .card { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-height: 44px;
+    padding: 9px 10px; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--factory); color: var(--fg); }
+  .card.started { border-left-color: var(--opus); }
+  .card-meta { font: 600 11px var(--mono); color: var(--muted); }
+  .card-meta b { color: var(--fg); }
+  .card-growing { color: var(--opus); }
+  .card-title { font: 600 14px/1.25 var(--body); }
+  .meter { display: block; height: 8px; background: var(--grid); }
+  .meter span { display: block; height: 100%; background: var(--product); }
+  .card-count { font: 12px var(--mono); color: var(--muted); }
+  .key { padding: 8px 12px; font: 11px var(--mono); color: var(--muted); }
+
+  /* ---- the plate (dashboard.css .to-top), 62 px wide so "Bottom" fits ---- */
+  .to-top { position: absolute; right: 14px; bottom: 16px; z-index: 6; width: 62px; height: 64px; padding: 0 0 0 6px;
+    display: grid; place-items: center; align-content: center; gap: 2px; cursor: pointer;
+    background: var(--plate); color: var(--fg); border: 1px solid var(--rule); clip-path: var(--notch);
+    box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+  .to-top.today { width: 56px; }
+  .to-top::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--stripe); }
+  .to-top::after { content: ""; position: absolute; left: 10px; bottom: 4px; width: 6px; height: 6px;
+    border-left: 1px solid var(--tick); border-bottom: 1px solid var(--tick); }
+  .to-top svg { width: 26px; height: 22px; color: var(--hazard); }
+  .to-top b { font: 700 11px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+  /* the Bottom face: the same plate, chevrons turned down, the tick moved to the top corner */
+  .to-top.down svg { transform: scaleY(-1); }
+  .to-top.down::after { bottom: auto; top: 4px; border-bottom: 0; border-top: 1px solid var(--tick); }
+</style>
+</head>
+<body>
+<h1>F391: Top turns into Bottom at the top of a long page</h1>
+<p class="lede">The board on a phone, Planted pressed (109 cards today, real ones below). Left: the top of the page. Right: the end of Planted, after a press of Bottom.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<div data-version="today" hidden>
+  <h3>Today</h3>
+  <div class="pics">
+    <div>
+      <div class="phone"><div class="at-top">
+        <div class="bar"><span class="dot"></span>Running: softfield<span class="on">⏸ On 19 min</span></div>
+        <h2 class="page">The board</h2>
+        <div class="now">F391 · The backlog for softfield is getting lo…<small>planner · claude-opus · #5 in Sprouting</small></div>
+        <div class="plots">
+          <button type="button" class="plot"><b>70</b><span>Seed</span></button>
+          <button type="button" class="plot"><b>5</b><span>Sprouting</span></button>
+          <button type="button" class="plot" aria-pressed="true"><b>109</b><span>Planted</span></button>
+          <button type="button" class="plot"><b>1</b><span>Ripe</span></button>
+          <button type="button" class="plot"><b>179</b><span>Harvested</span></button>
+        </div>
+        <div class="stage"><div class="stage-head">Planted · 109, 39 growing</div><div class="cards">
+          <a class="card"><span class="card-meta"><b>#1</b> bug</span><span class="card-title">bug-66-a-pause-holds-planning</span></a>
+          <a class="card"><span class="card-meta"><b>#2</b> F366</span><span class="card-title">A ticket marked as a refactor skips the "tests fail on main" check</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 2 tickets</span></a>
+        </div></div>
+      </div></div>
+      <p class="legend">At the top, no plate: reaching #109 is a long thumb scroll. The Top plate shows only once you are more than a screen down.</p>
+    </div>
+    <div>
+      <div class="phone"><div class="at-end">
+        <div class="stage"><div class="cards">
+          <a class="card"><span class="card-meta"><b>#105</b> F357</span><span class="card-title">Turn down a review's idea, with an optional reason the next reviews read</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 4 tickets</span></a>
+          <a class="card"><span class="card-meta"><b>#106</b> F353</span><span class="card-title">One `_ps` helper for runner/stacks.py's three `docker compose ps` calls</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+          <a class="card started"><span class="card-meta"><b>#107</b> F368 <span class="card-growing">growing</span></span><span class="card-title">"Planted to build" on the card's page, the Milestones list and its thread</span><span class="meter"><span style="width:71%"></span></span><span class="card-count">5 of 7 tickets</span></a>
+          <a class="card"><span class="card-meta"><b>#108</b> F373</span><span class="card-title">The review runs a project's end-to-end tests with the project's own command</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+          <a class="card"><span class="card-meta"><b>#109</b> F195</span><span class="card-title">Why the local model fails, and a clogged model says so</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 4 tickets</span></a>
+        </div></div>
+        <p class="key">bug (striped edge) · growing (orange edge) · …</p>
+      </div>
+      <button type="button" class="to-top today" aria-label="Back to the top"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" opacity=".45"/></svg><b>Top</b></button>
+      </div>
+      <p class="legend">At the end: the Top plate (F320), as today.</p>
+    </div>
+  </div>
+</div>
+
+<div data-version="proposed">
+  <h3>Proposed</h3>
+  <div class="pics">
+    <div>
+      <div class="phone"><div class="at-top">
+        <div class="bar"><span class="dot"></span>Running: softfield<span class="on">⏸ On 19 min</span></div>
+        <h2 class="page">The board</h2>
+        <div class="now">F391 · The backlog for softfield is getting lo…<small>planner · claude-opus · #5 in Sprouting</small></div>
+        <div class="plots">
+          <button type="button" class="plot"><b>70</b><span>Seed</span></button>
+          <button type="button" class="plot"><b>5</b><span>Sprouting</span></button>
+          <button type="button" class="plot" aria-pressed="true"><b>109</b><span>Planted</span></button>
+          <button type="button" class="plot"><b>1</b><span>Ripe</span></button>
+          <button type="button" class="plot"><b>179</b><span>Harvested</span></button>
+        </div>
+        <div class="stage"><div class="stage-head">Planted · 109, 39 growing</div><div class="cards">
+          <a class="card"><span class="card-meta"><b>#1</b> bug</span><span class="card-title">bug-66-a-pause-holds-planning</span></a>
+          <a class="card"><span class="card-meta"><b>#2</b> F366</span><span class="card-title">A ticket marked as a refactor skips the "tests fail on main" check</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 2 tickets</span></a>
+        </div></div>
+      </div>
+      <button type="button" class="to-top down new" aria-label="Down to the bottom"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" opacity=".45"/></svg><b>Bottom</b></button>
+      </div>
+      <p class="note">New: at the top of a page more than two screens long, the same plate says Bottom, chevrons down. A press goes to the end of the page: here #109.</p>
+    </div>
+    <div>
+      <div class="phone"><div class="at-end">
+        <div class="stage"><div class="cards">
+          <a class="card"><span class="card-meta"><b>#105</b> F357</span><span class="card-title">Turn down a review's idea, with an optional reason the next reviews read</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 4 tickets</span></a>
+          <a class="card"><span class="card-meta"><b>#106</b> F353</span><span class="card-title">One `_ps` helper for runner/stacks.py's three `docker compose ps` calls</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+          <a class="card started"><span class="card-meta"><b>#107</b> F368 <span class="card-growing">growing</span></span><span class="card-title">"Planted to build" on the card's page, the Milestones list and its thread</span><span class="meter"><span style="width:71%"></span></span><span class="card-count">5 of 7 tickets</span></a>
+          <a class="card"><span class="card-meta"><b>#108</b> F373</span><span class="card-title">The review runs a project's end-to-end tests with the project's own command</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 1 ticket</span></a>
+          <a class="card"><span class="card-meta"><b>#109</b> F195</span><span class="card-title">Why the local model fails, and a clogged model says so</span><span class="meter"><span style="width:0%"></span></span><span class="card-count">0 of 4 tickets</span></a>
+        </div></div>
+        <p class="key">bug (striped edge) · growing (orange edge) · …</p>
+      </div>
+      <button type="button" class="to-top new" aria-label="Back to the top"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" opacity=".45"/></svg><b>Top</b></button>
+      </div>
+      <p class="note">Once more than a screen down it is the Top plate again, as today (now 62 px wide, like Bottom). Back near the top (within half a screen) it turns into Bottom; in between it keeps its face, so it never flickers.</p>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach(function (b) {
+      b.addEventListener("click", function () {
+        document.querySelectorAll(".switch button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+        document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== b.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
