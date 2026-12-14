@@ -1078,6 +1078,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** tests that dispatch htmx events by hand, with tidier text than the runner writes, pass on a page whose real path is broken (an inherited `hx-target`, a TDZ error, a case-sensitive match). A done path must be tested through the request's own poll. A checkpoint's second fix to the same browser code belongs to the lead.
 - **Decisions affected:** none.
 
+### F351 (2026-12-14): the planner sees how its difficulty scores played out ([review](../reviews/f351-why-are-there-rarely-tickets-developer.md))
+
+- **Q1:** two lead tickets on Sonnet (01 the scores part, 4, $0.49, 7 minutes; 02 the rubric, 1, $0.16, 2 minutes), each passed first time. No checkpoint. Review round 1: two should-fix, both fixed by the review: a copied attempt-counting rule, now shared with the ratings, and a test with a tidier developer id than the live one. One nit reported. Score 8.
+- **Q3:** no developer work.
+- **Q5:** see the review's numbers.
+- **Anything else:** a new reader of the same jobs (here, first attempts) should call the rule the ratings already use, not restate it.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

@@ -21,6 +21,7 @@ from runner import (
     order,
     planner,
     prompts,
+    rating_store,
     session,
 )
 from runner import setup as project_setup
@@ -281,15 +282,16 @@ def scores_played(
     conn: sqlite3.Connection, project_id: int, developer: str, now: datetime
 ) -> planner.Scores:
     """The project's jobs of the last 60 days that test its difficulty scores (F351 D2): the
-    local ``developer``'s first attempts (a refused, parked or unfinished job isn't one, ADR 14
-    item 10) and the lead-ticket jobs. A ticket with no difficulty has no band. A read."""
+    local ``developer``'s first attempts (counted as the ratings count one, ADR 14 item 10)
+    and the lead-ticket jobs. A ticket with no difficulty has no band. A read."""
     rows = conn.execute(
-        "SELECT j.ticket_id, j.role, j.agent, j.attempt, j.started, j.outcome, j.note,"
-        " j.cost_usd, t.difficulty FROM jobs j JOIN tickets t ON t.id = j.ticket_id"
+        "SELECT j.ticket_id, j.role, j.agent, j.started, j.outcome, j.cost_usd, t.difficulty"  # noqa: S608
+        " FROM jobs j JOIN tickets t ON t.id = j.ticket_id"
         " WHERE t.project_id = ? AND t.difficulty IS NOT NULL AND j.started IS NOT NULL"
-        " AND j.role IN ('developer', 'lead-ticket')"
-        " AND j.outcome NOT IN ('running', 'refused') ORDER BY j.started, j.id",
-        (project_id,),
+        " AND (j.role = 'lead-ticket' AND j.outcome NOT IN ('running', 'refused')"
+        f" OR j.role = 'developer' AND j.agent = ? AND j.attempt = 1 AND {rating_store.COUNTED})"
+        " ORDER BY j.started, j.id",
+        (project_id, developer),
     ).fetchall()
     since = now - timedelta(days=planner.SCORED_DAYS)
     firsts: list[tuple[int, bool]] = []
@@ -300,12 +302,7 @@ def scores_played(
         if row["role"] == "lead-ticket":
             name = display_name(row["agent"]) or row["agent"]
             lead.append((row["ticket_id"], row["difficulty"], name, row["cost_usd"]))
-        elif (
-            row["agent"] == developer
-            and row["attempt"] == 1
-            and row["outcome"] != "interrupted"
-            and row["note"] not in ("refused", "transient", "parked")
-        ):
+        else:
             firsts.append((row["difficulty"], row["outcome"] == "passed"))
     name = display_name(developer) or developer
     return planner.Scores(name[:1].upper() + name[1:], firsts, lead)

@@ -166,7 +166,7 @@ def test_the_scores_count_the_last_sixty_days_first_attempts_and_lead_jobs(repo)
     project = metrics.upsert_project(conn, repo.name, repo=str(repo))
     run = metrics.upsert_run(conn, project, "earlier")
     lead: dict[str, Any] = {"role": "lead-ticket"}
-    qwen = "local-qwen"
+    qwen = "local-qwen3.6-35b-a3b"  # the live developer's id
     _scored_job(conn, project, run, "m1-01-in", 2, qwen)
     _scored_job(conn, project, run, "m1-02-failed", 2, qwen, outcome="failed")
     _scored_job(conn, project, run, "m1-03-old", 2, qwen, days_ago=61)
@@ -185,7 +185,7 @@ def test_the_scores_count_the_last_sixty_days_first_attempts_and_lead_jobs(repo)
     block = planner.where_it_stands(None, [], [], [], scores)
     assert block.splitlines()[-3:] == [
         "How the scores played out (last 60 days):",
-        "Developer, Qwen's first attempt: 1–2 50% of 2",
+        "Developer, Qwen3.6-35b-a3b's first attempt: 1–2 50% of 2",
         "Lead: 5–6 Opus $1.33 a ticket (3)",  # two of Opus's to one of Sonnet's
     ]
     conn.close()

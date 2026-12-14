@@ -15,6 +15,10 @@ from runner.session import Session, _at, _record
 
 # Jobs that attempt a ticket; a refused, skipped or parked one isn't an attempt (ADR 14 item 10).
 _ATTEMPT_ROLES = ("developer", "last-attempt", "lead-ticket")
+COUNTED = (  # a job's SQL test for an attempt, on its unqualified columns
+    "outcome NOT IN ('running', 'interrupted', 'refused')"
+    " AND ifnull(note, '') NOT IN ('refused', 'transient', 'parked')"
+)
 BENCH = "bench"  # a bench replay's jobs (runner/bench.py): a game each (ADR 24 item 3)
 REPLAY = "replay ADR 24: "  # the recompute's rows (ADR 24 item 4): + the replayed change's label
 REPLAY_FROM = REPLAY + "from "  # + the estimate: where an agent's recompute starts, not a game
@@ -75,8 +79,7 @@ def _attempts(
     marks = ", ".join("?" for _ in _ATTEMPT_ROLES)
     rows = conn.execute(
         f"SELECT agent, outcome FROM jobs WHERE ticket_id = ? AND role IN ({marks})"  # noqa: S608
-        " AND outcome NOT IN ('running', 'interrupted', 'refused')"
-        " AND ifnull(note, '') NOT IN ('refused', 'transient', 'parked') ORDER BY started, id",
+        f" AND {COUNTED} ORDER BY started, id",
         (ticket_id, *_ATTEMPT_ROLES),
     ).fetchall()
     attempts = [ratings.Attempt(row["agent"]) for row in rows]
