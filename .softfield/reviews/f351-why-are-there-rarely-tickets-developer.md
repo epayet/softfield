@@ -1,5 +1,7 @@
 # Review: F351, Check the difficulty scale against what tickets really took
 
+- **Status:** done, signed off by the owner on 2026-12-14.
+
 **Status:** round 1 done, ready for your sign-off: both should-fix findings were fixed by the review.
 
 ### 1. What changed

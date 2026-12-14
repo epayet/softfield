@@ -1,6 +1,7 @@
 # Milestone F351: Check the difficulty scale against what tickets really took
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-14. Base: git tag `f351-why-are-there-rarely-tickets-developer-start`. Report: [`.softfield/reviews/f351-why-are-there-rarely-tickets-developer.md`](../reviews/f351-why-are-there-rarely-tickets-developer.md).
 > Planted by the owner on 2026-12-03.
 
 ## Notes
