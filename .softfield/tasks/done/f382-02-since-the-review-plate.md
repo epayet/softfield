@@ -37,3 +37,9 @@ attempts: 3
 tokens: 25062581
 logs: .softfield/var/runs/20261211-010851/f382-02-since-the-review-plate
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
