@@ -108,7 +108,7 @@ def _parts(html: str) -> dict[str, str]:
 
 
 def _files(part: str) -> list[dict[str, str]]:
-    """A part's files: name, who, changed, words (and its classes), whose, open, text."""
+    """A part's files: name, who, changed, words (and its classes), whose, open, formatted, raw."""
     found = []
     for block in re.findall(r'<div class="mem-file">(.*?)</details>', part, re.S):
         whose = re.search(r'<span class="whose">([^<]*)</span>', block)
@@ -121,7 +121,8 @@ def _files(part: str) -> list[dict[str, str]]:
                 "class": _one(r'<span class="(words[^"]*)">', block),
                 "whose": whose[1] if whose else "",
                 "open": "open" if "<details open>" in block else "",
-                "text": _one(r'<div class="text">(.*?)</div>', block),
+                "formatted": _one(r'<div class="text formatted">(.*?)</div>', block),
+                "raw": _one(r'<div class="text raw">(.*?)</div>', block),
             }
         )
     return found
@@ -161,7 +162,7 @@ def test_the_page_shows_waiting_for_you_then_the_three_parts(memory_client):
         ".softfield/developer.md",
         "AGENTS.md",
     ]
-    assert here[0]["text"].startswith("# Softfield: the rules that hold here only")
+    assert here[0]["raw"].startswith("# Softfield: the rules that hold here only")
     assert here[0]["words"] == "9 words of 2,000"
     assert here[2]["who"] == "read by every developer and terminal session here"
     # the first file of each part is open, the others folded
@@ -189,7 +190,7 @@ def test_an_own_file_shows_the_authors_default_until_the_owner_has_one(memory_cl
     assert [f["whose"].startswith("The author") for f in yours] == [True, False, True]
     assert yours[1]["whose"] == "yours"
     assert yours[1]["name"] == f"{machine}/engineering.md"
-    assert yours[1]["text"] == "- Low ceremony, mine.\n"
+    assert yours[1]["raw"] == "- Low ceremony, mine.\n"
 
 
 @pytest.mark.parametrize(
@@ -229,7 +230,7 @@ def test_the_picker_changes_this_project_only(memory_client):
     for part in ("Waiting for you", "Your preferences", "Shipped with Softfield"):
         assert theirs[part] == ours[part], part
     here = _files(theirs["This project"])
-    assert [(f["name"], f["text"]) for f in here] == [
+    assert [(f["name"], f["raw"]) for f in here] == [
         (".softfield/project.md", "# Travel: maps first\n")
     ]
     assert "travel-companion" in theirs["This project"]
@@ -342,7 +343,7 @@ def test_remembered_lines_are_drawn_in_the_memory_colour_and_link_their_review(
         "## After\n- not remembered\n",
     )
     html = memory_client.get("/memory?project=softfield").text
-    text = _files(_parts(html)["This project"])[0]["text"]
+    text = _files(_parts(html)["This project"])[0]["raw"]
     drawn = re.fullmatch(r'(.*)<span class="rem">(.*)</span>(.*)', text, re.S)
     assert drawn, text
     above, rem, below = drawn.groups()
@@ -364,6 +365,145 @@ def test_remembered_lines_are_drawn_in_the_memory_colour_and_link_their_review(
     assert "- A &amp; B (owner, 2026-12-03, from F999&#39;s review)" in rem
     css = (STATIC / "dashboard.css").read_text(encoding="utf-8")
     assert re.search(r"\.mem-file \.text \.rem \{[^}]*color: var\(--memory\)", css)
+
+
+OWNER = (
+    "# The owner: what they want from the lead\n"
+    "\n"
+    "> These are the author's, shipped as a default:\n"
+    "> one person's opinions.\n"
+    "\n"
+    "- **Asked only for:**\n"
+    "  - accepting ADRs\n"
+    "- Read `lead.md`, see [the guide](https://example.com/guide)\n"
+    "\n"
+    "Plain words & no marks.\n"
+)
+
+
+def test_read_it_opens_on_formatted_and_raw_shows_the_text_as_typed(memory_client, machine):
+    """f180-21 (D19): owner.md's ``#`` line is a heading, its ``>`` lines one quote, its
+    bullets a list with **bold**, code and a link; Raw is the file escaped, character for
+    character; the Formatted tab is the one on."""
+    _write(machine / "owner.md", OWNER)
+    html = memory_client.get("/memory?project=softfield").text
+    owner = _files(_parts(html)["Your preferences"])[0]
+    assert owner["name"] == f"{machine}/owner.md"
+    assert owner["formatted"] == (
+        "<h4>The owner: what they want from the lead</h4>"
+        "<blockquote><p>These are the author's, shipped as a default:</p>"
+        "<p>one person's opinions.</p></blockquote>"
+        "<ul><li><strong>Asked only for:</strong><ul><li>accepting ADRs</li></ul></li>"
+        '<li>Read <code>lead.md</code>, see <a href="https://example.com/guide">the guide</a>'
+        "</li></ul>"
+        "<p>Plain words &amp; no marks.</p>"
+    )
+    assert unescape(owner["raw"]) == OWNER
+    assert "<" not in owner["raw"]
+    block = _one(r"<summary>(Read it[^<]*)</summary>(.*?)</details>", html, 0)
+    assert "<summary>Read it · as it is now</summary>" in block
+    tabs = re.findall(r'<button type="button"( class="on")? data-view="(\w+)"[^>]*>(\w+)<', block)
+    assert tabs == [(' class="on"', "formatted", "Formatted"), ("", "raw", "Raw")]
+    lede = _one(r'<p class="mem-lede">([^<]*)</p>', html)
+    assert unescape(lede) == (
+        "What every job is told, as it is now: yours, Softfield's, and this project's. Your own"
+        " files you can edit by hand; for the rest, say so on any card's thread, or press a"
+        " suggestion's verb below."
+    )
+
+
+def test_a_script_in_a_file_shows_as_text_in_both_tabs(memory_client, repos):
+    """A ``<script>`` in a heading, a quote, a bullet, a line and a remembered line is text in
+    Formatted and in Raw, never a tag."""
+    script = "<script>alert(1)</script>"
+    _write(
+        repos["softfield"] / ".softfield/project.md",
+        f"# {script}\n> {script}\n- {script}\n{script}\n\n## Remembered\n- {script}\n",
+    )
+    here = _files(_parts(memory_client.get("/memory?project=softfield").text)["This project"])[0]
+    for tab in ("formatted", "raw"):
+        assert "<script" not in here[tab], tab
+        assert here[tab].count("&lt;script&gt;alert(1)&lt;/script&gt;") == 5, tab
+
+
+def test_formatted_keeps_the_remembered_section_in_the_memory_colour_with_its_links(
+    memory_client, repos, db_path
+):
+    """D19: under Formatted, the ``## Remembered`` heading and its list carry ``rem`` (the
+    memory colour); "from F290's review" links to its card as in Raw, the backfill's line has
+    no link, and the section after it is drawn plain."""
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute(
+            "UPDATE milestones SET key = 'f290-runner-loop-py-is-6-500'"
+            " WHERE key = 'f290-runner-loop'"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _write(
+        repos["softfield"] / ".softfield/project.md",
+        "# Rules\n\n## Remembered\n\n"
+        "- **Prove a move:** with a check (owner, 2026-12-02, from F290's review)\n"
+        "- Plan from /planning (owner, 2026-12-02, from the backfill)\n\n"
+        "## After\n- not remembered\n",
+    )
+    here = _files(_parts(memory_client.get("/memory?project=softfield").text)["This project"])[0]
+    link = '<a href="/milestones/f290-runner-loop-py-is-6-500?project=softfield">'
+    assert here["formatted"] == (
+        "<h4>Rules</h4>"
+        '<h5 class="rem">Remembered</h5><ul class="rem">'
+        f"<li><strong>Prove a move:</strong> with a check (owner, 2026-12-02, {link}"
+        "from F290&#39;s review</a>)</li>"
+        "<li>Plan from /planning (owner, 2026-12-02, from the backfill)</li></ul>"
+        "<h5>After</h5><ul><li>not remembered</li></ul>"
+    )
+    assert link in here["raw"]
+    css = (STATIC / "dashboard.css").read_text(encoding="utf-8")
+    assert re.search(r"\.mem-file \.formatted h5\.rem, [^{]*ul\.rem \{[^}]*var\(--memory\)", css)
+
+
+def _mine(part: str) -> list[str]:
+    """The names of a part's files that carry the "This file is yours" line, with its path."""
+    blocks = re.split(r'<div class="mem-file">', part)[1:]
+    return [
+        _one(r'<div class="name">([^<]*)</div>', block)
+        for block in blocks
+        if re.search(r'<p class="mine">This file is yours: change it in any editor', block)
+    ]
+
+
+def test_only_your_own_files_say_they_are_yours_to_edit(memory_client, machine):
+    """D17: engineering.md, once the owner has their own, says where to edit it; owner.md
+    (still the author's default), Softfield's shipped files and the project's say nothing."""
+    _write(machine / "engineering.md", "- Low ceremony, mine.\n")
+    parts = _parts(memory_client.get("/memory?project=softfield").text)
+    mine = f"{machine}/engineering.md"
+    assert _mine(parts["Your preferences"]) == [mine]
+    assert (
+        f"This file is yours: change it in any editor (<code>{mine}</code>)."
+        " The next job reads it as it is.</p>"
+    ) in parts["Your preferences"]
+    assert _mine(parts["Shipped with Softfield"]) == []
+    assert _mine(parts["This project"]) == []
+
+
+def test_the_tabs_switch_in_place_with_no_request(page, memory_client, machine):
+    _write(machine / "owner.md", OWNER)
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator("#part-yours .mem-file").first
+    formatted, raw = file.locator(".text.formatted"), file.locator(".text.raw")
+    assert formatted.is_visible() and not raw.is_visible()
+    asked: list[str] = []
+    page.on("request", lambda r: asked.append(r.url))
+    file.get_by_role("button", name="Raw").click()
+    assert raw.is_visible() and not formatted.is_visible()
+    assert file.get_by_role("button", name="Raw").get_attribute("aria-pressed") == "true"
+    assert raw.inner_text().startswith("# The owner: what they want")
+    file.get_by_role("button", name="Formatted").click()
+    assert formatted.is_visible() and not raw.is_visible()
+    assert file.locator(".formatted h4").inner_text() != ""
+    assert asked == []
 
 
 def test_nothing_on_a_phone_scrolls_sideways(page, memory_client):

@@ -2002,6 +2002,24 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .mem-file details summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--sonnet); min-height: 44px; display: flex; align-items: center; }
 .mem-file .text { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--mono); color: var(--ink-2); background: var(--floor); border: 1px solid var(--grid); padding: 8px 10px; max-height: 320px; overflow: auto; }
 .mem-file .text .rem { color: var(--memory); }
+/* Read it: Formatted first, Raw one tap away (F180 D19) */
+.mem-file .view-tabs { display: inline-flex; border: 1px solid var(--rule); margin: 0 0 6px; }
+.mem-file .view-tabs button { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; min-height: 44px; padding: 0 14px; color: var(--muted); background: transparent; border: 0; cursor: pointer; }
+.mem-file .view-tabs button.on { background: var(--plate); color: var(--fg); box-shadow: inset 0 -2px 0 var(--memory); }
+.mem-file .text.raw, .mem-file.raw .text.formatted { display: none; }
+.mem-file.raw .text.raw { display: block; }
+.mem-file .text.formatted { white-space: normal; font: 14px/1.45 var(--body); }
+.mem-file .formatted h4 { font: 600 15px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); margin: 4px 0 8px; }
+.mem-file .formatted h5, .mem-file .formatted h6 { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); margin: 12px 0 6px; }
+.mem-file .formatted h5.rem, .mem-file .formatted ul.rem { color: var(--memory); }
+.mem-file .formatted blockquote { margin: 0 0 10px; padding: 4px 10px; border-left: 3px solid var(--rule); color: var(--muted); }
+.mem-file .formatted p { margin: 0 0 8px; }
+.mem-file .formatted ul, .mem-file .formatted ol { margin: 0 0 8px; padding-left: 18px; }
+.mem-file .formatted li { margin: 0 0 6px; }
+.mem-file .formatted strong { color: var(--fg); }
+.mem-file .formatted code { font: 12px var(--mono); background: var(--plate); padding: 0 4px; }
+.mem-file .mine { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; overflow-wrap: anywhere; }
+.mem-file .mine code { font: 12px var(--mono); }
 
 /* The queue (F279 D6): the whole factory's line, from the runner's stored plan */
 .queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }

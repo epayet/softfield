@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page memory-page">
 <div class="mem-title"><h2>Memory</h2><span class="stripe"></span></div>
-<p class="mem-lede">What every job is told: yours, Softfield's, and this project's. Read only: to change or forget a line, say so on any card's thread, or keep a suggestion below.</p>
+<p class="mem-lede">What every job is told, as it is now: yours, Softfield's, and this project's. Your own files you can edit by hand; for the rest, say so on any card's thread, or press a suggestion's verb below.</p>
 
 <section class="card-plate" id="waiting">
   <header><h2>Waiting for you</h2><span class="count">{{ waiting | length }}</span><span class="stripe"></span><span class="src">nothing is written until you keep it</span></header>
@@ -21,7 +21,12 @@
       <div class="name">{{ f.name }}</div>
       <div class="what">{{ f.what }}</div>
       <div class="facts"><span class="who">read by {{ f.who }}</span><span class="changed">{{ changed_words(f) }}</span><span class="words{% if f.over %} over{% endif %}">{{ words(f) }}</span>{% if whose(f) %}<span class="whose">{{ whose(f) }}</span>{% endif %}</div>
-      <details{% if loop.first %} open{% endif %}><summary>Read it</summary><div class="text">{{ text_html(f) }}</div></details>
+      <details{% if loop.first %} open{% endif %}><summary>Read it · as it is now</summary>
+        <div class="view-tabs"><button type="button" class="on" data-view="formatted" aria-pressed="true">Formatted</button><button type="button" data-view="raw" aria-pressed="false">Raw</button></div>
+        <div class="text formatted">{{ formatted_html(f) }}</div>
+        <div class="text raw">{{ text_html(f) }}</div>
+      </details>
+      {% if whose(f) == "yours" %}<p class="mine">This file is yours: change it in any editor (<code>{{ f.name }}</code>). The next job reads it as it is.</p>{% endif %}
     </div>
     {% else %}
     <p class="sub">No file here: {{ part.scope }} has no folder this machine can read.</p>
@@ -30,4 +35,17 @@
 </section>
 {% endfor %}
 </div>
+<script>
+// Formatted or Raw (F180 D19): one class on the file, no reload, no request
+document.addEventListener("click", (e) => {
+  const tab = e.target.closest(".view-tabs button");
+  if (!tab) return;
+  const file = tab.closest(".mem-file");
+  file.classList.toggle("raw", tab.dataset.view === "raw");
+  file.querySelectorAll(".view-tabs button").forEach((b) => {
+    b.classList.toggle("on", b === tab);
+    b.setAttribute("aria-pressed", String(b === tab));
+  });
+});
+</script>
 {% endblock %}

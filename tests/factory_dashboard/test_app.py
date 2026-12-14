@@ -688,7 +688,7 @@ def test_phone_brand_name_does_not_wrap(page, client):
 def _own_words(html: str) -> str:
     """A page without the files the Memory page prints as they are (F180 D7): their words are
     the files', not the page's."""
-    return re.sub(r'<div class="text">.*?</div>', "", html, flags=re.S)
+    return re.sub(r'<div class="text(?: formatted| raw)?">.*?</div>', "", html, flags=re.S)
 
 
 def test_no_page_shows_software_factory(client):
