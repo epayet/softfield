@@ -1,3 +1,4 @@
+f177
 bug-66-a-pause-holds-planning
 f366
 f380
@@ -6,7 +7,6 @@ f180
 f382
 f381
 f377
-f351
 f355
 f359
 f342
@@ -53,7 +53,6 @@ f232
 bug-63-lead-ticket-catches-up-before-merge
 bug-03-roadmap-items-to-seeds
 f25
-f177
 f228
 f147
 f65
@@ -179,9 +178,11 @@ f373
 f195
 f385
 f386
-f387
 f388
 f389
 f390
 f391
 f5
+f392
+f393
+f394
