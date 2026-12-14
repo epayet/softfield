@@ -1,4 +1,4 @@
-# Milestone F389: lead suggestion: The f325-01 ticket names…
+# Milestone F389: Pre-flight skips runtime files under .softfield/var/
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-10.
