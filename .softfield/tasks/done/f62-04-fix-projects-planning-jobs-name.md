@@ -28,3 +28,10 @@ f275-a-project-created-by-web-interface-C2611-1: Two ticketless-card naming path
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
