@@ -1374,6 +1374,45 @@ def test_a_pending_message_after_a_ticketless_review_says_after_review_f158(
     assert "after review F158" in _tile(html, "factory-now")
 
 
+def test_a_message_waiting_behind_a_planner_reply_on_a_card_names_the_card(
+    planning, db_path, serve
+):
+    """f62-04: a running ticketless planner job on f158, whose thread is not placed, reads
+    "after F158's reply", not "after the lead's reply"."""
+    _write(
+        db_path,
+        lambda conn: metrics.queue_job(
+            conn, planning, "planner", "general#1", "a message", _at(timedelta(minutes=5))
+        ),
+    )
+
+    def running(conn):
+        run = metrics.upsert_run(
+            conn,
+            planning,
+            "20261002-113600",
+            command="milestone f158",
+            started=(NOW - timedelta(minutes=25)).isoformat(),
+            heartbeat=(NOW - timedelta(seconds=30)).isoformat(),
+        )
+        card = metrics.upsert_milestone(conn, planning, "f158-milestones-show", title="Milestones")
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=card,
+            role="planner",
+            agent=OPUS,
+            attempt=1,
+            started=(NOW - timedelta(minutes=5)).isoformat(),
+        )
+
+    _write(db_path, running)
+    tile = _tile(_page(serve()), "factory-now")
+    assert "after F158's reply" in tile
+    assert "after the lead's reply" not in tile
+
+
 def test_the_plant_buttons_are_disabled_on_an_empty_box(page, planning, serve):
     """On /planning with an empty box, #plant-ask, #plant-build and #plant-only are disabled;
     filling the box with spaces only leaves them disabled."""

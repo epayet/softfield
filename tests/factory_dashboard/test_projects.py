@@ -1405,6 +1405,47 @@ def test_a_running_ticketless_review_names_the_card_on_projects_page(serve, db_p
     assert "review F158" in now_section
 
 
+def test_a_running_card_of_another_project_links_to_that_projects_planning(db_path):
+    """f62-04: the card key of a live job in another project opens that project's planning,
+    not the page's own."""
+    from datetime import timedelta
+
+    from factory_dashboard.app import create_app, get_now
+    from runner import metrics
+
+    conn = metrics.open_db(db_path)
+    try:
+        other = metrics.upsert_project(conn, "elsewhere")
+        m = metrics.upsert_milestone(conn, other, "f7-geese", title="Geese")
+        run = metrics.upsert_run(
+            conn,
+            other,
+            "20261002-120500",
+            command="milestone f7",
+            started=(NOW - timedelta(minutes=25)).isoformat(),
+            heartbeat=(NOW - timedelta(seconds=30)).isoformat(),
+        )
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=m,
+            role="review",
+            agent="claude-opus",
+            attempt=1,
+            started=(NOW - timedelta(minutes=12)).isoformat(),
+        )
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    html = client.get("/projects").text
+    assert 'href="/planning/f7?project=elsewhere">review F7</a>' in html
+    assert f"/planning/f7?project={PROJECT}" not in html
+
+
 # --- pause / resume on the Projects page (F124 D5, f124-02) -------------------------------------
 
 

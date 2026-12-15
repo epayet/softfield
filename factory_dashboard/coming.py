@@ -477,7 +477,7 @@ def _next_reply(
     if not jobs:
         return "at the factory's next pick"
     job = _ahead(jobs)
-    what = _what(job) if job.role not in REPLIES else _reply_of(writing)
+    what = _what_ahead(job, writing)
     typical = _typical(conn, project, job.role, job.agent)
     if typical is None:
         return f"after {what}"
@@ -494,6 +494,15 @@ def _ahead(jobs: list[Running]) -> Running:
 
 def _reply_of(thread: str | None) -> str:
     return f"{thread.upper()}'s reply" if thread else "the lead's reply"
+
+
+def _what_ahead(job: Running, thread: str | None) -> str:
+    """What the job ahead is, for "after …": a planner reply names its thread, else the card
+    the job works on (F62), else "the lead's reply"; any other job goes through ``_what``."""
+    if job.role not in REPLIES:
+        return _what(job)
+    card = job.job_card
+    return _reply_of(thread or (card["key"] if card else None))
 
 
 def _ordinal(n: int) -> str:
@@ -527,7 +536,7 @@ def reply_line(
         rows = [r for r in rows if r["kind"] == SETUP]
     live = {j.job: j for j in jobs}
     ahead = _ahead(jobs)
-    what = _what(ahead) if ahead.role not in REPLIES else _reply_of(None)
+    what = _what_ahead(ahead, None)
     typical = _typical(conn, project, ahead.role, ahead.agent)
     left = None if typical is None else max(typical - ahead.elapsed, timedelta(0))
     found: dict[str, Place] = {}
