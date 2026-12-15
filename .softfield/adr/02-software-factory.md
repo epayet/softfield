@@ -1086,6 +1086,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a new reader of the same jobs (here, first attempts) should call the rule the ratings already use, not restate it.
 - **Decisions affected:** none.
 
+### F177 (2026-12-15): planner replies record their own cost and always start fresh ([review](../reviews/f177-planner-replies-cost-half-of-claude.md))
+
+- **Q1:** two lead tickets on Sonnet (01 the meter, 3, $0.30, 4 minutes; 02 fresh replies, 2, $0.30, 4 minutes), each passed first time. No checkpoint. Review round 1: two should-fix, both fixed by the review: the backfill still added up a resumed retry's running totals, and a merged card's thread was read by one fresh reply only, then lost. One nit reported. Score 8.
+- **Q3:** no developer work.
+- **Q5:** see the review's numbers.
+- **Anything else:** when a change takes away what a session remembered, check each "read once" in that path: it assumed the memory.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

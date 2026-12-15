@@ -5565,9 +5565,9 @@ def test_a_merge_in_a_planner_reply_is_applied_at_once_by_the_lead(
     assert [m["text"] for m in _messages(repo) if m["thread_id"] == found["id"]][-1] == "Yes."
 
 
-def test_the_kept_threads_next_job_reads_the_duplicates_thread_once(repo, fake_model, monkeypatch):
-    """F49 D4: F10's thread resumes its session, which never saw F12's: its next prompt holds
-    F12's history once, and the one after doesn't."""
+def test_the_kept_threads_next_jobs_read_the_duplicates_thread(repo, fake_model, monkeypatch):
+    """F49 D4: F10's next prompt holds F12's history once; F177 D2: no session remembers it,
+    so the one after holds it too."""
     _twin_cards(repo)
     conn = metrics.open_db(_config(repo).metrics_db)
     project = metrics.upsert_project(conn, repo.name, repo=str(repo))
@@ -5598,8 +5598,8 @@ def test_the_kept_threads_next_job_reads_the_duplicates_thread_once(repo, fake_m
     assert "One queue?" in carried  # F177 D2: the thread's own history, no resume
     assert carried.count("The queue, said once more") == 1  # the history, not this message
     assert carried.index("From F12's thread") < carried.index("From F12, merged here:")
-    assert again is None and "From F12's thread" not in later
-    assert "The queue, said once more" not in later
+    assert again is None and later.count("From F12's thread, merged here:") == 1
+    assert later.count("The queue, said once more") == 1
 
 
 def test_a_merge_the_runner_cant_apply_waits_for_the_owner(repo, fake_model, monkeypatch):

@@ -477,7 +477,14 @@ def _claude_jobs(
             started=_iso_mtime(paths[-1], sum(log.duration_s for log in parsed)),
             log_path=b.rel(paths[0]),
         )
-        costs = [log.cost_usd for log in parsed if log.cost_usd is not None]
+        # A retry that resumed its session reports the session's running total (F177 D1):
+        # its session's last total, plus the logs with no session
+        totals = {
+            log.session_id or i: log.cost_usd
+            for i, log in enumerate(parsed)
+            if log.cost_usd is not None
+        }
+        costs = list(totals.values())
         metrics.finish_job(
             b.conn,
             job_id,

@@ -507,6 +507,25 @@ def test_a_backfilled_log_of_a_resumed_session_stores_its_own_cost(m4, tmp_path)
     assert costs["review"] == pytest.approx(0.271)
 
 
+def test_a_backfilled_job_whose_retry_resumed_its_session_counts_the_total_once(m4, tmp_path):
+    """F177 D1: a retry after a limit resumes the session and reports its running total; a
+    retry that started again is a session of its own."""
+    folder = m4 / ".softfield" / "var" / "runs" / RUN
+    base = json.loads(CLAUDE_OK)
+    logs = [
+        ("", {"session_id": "s1", "total_cost_usd": 0.5}),
+        ("-retry1", {"session_id": "s1", "total_cost_usd": 0.8}),
+        ("-retry2", {"session_id": "s2", "total_cost_usd": 0.1}),
+    ]
+    for suffix, fields in logs:
+        name = f"claude-lead-ticket-m4-02-other{suffix}.log"
+        _write(folder / name, _claude_log(json.dumps(base | fields)))
+    db = tmp_path / "metrics.sqlite"
+    _run(m4, db)
+    costs = {j["role"]: j["cost_usd"] for j in _rows(db, "SELECT role, cost_usd FROM jobs")}
+    assert costs["lead-ticket"] == pytest.approx(0.9)
+
+
 def _recorded_job(conn, run_id: int, role: str, agent: str, log_path: str, **kw: Any) -> int:
     return metrics.start_job(
         conn,

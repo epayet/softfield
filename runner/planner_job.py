@@ -423,8 +423,8 @@ def build_hold(repo: Path, thread: str, reply: planner.Reply) -> str | None:
 
 
 def run_planner(s: Session, row: dispatch.Queued) -> None:
-    """Answer one of the owner's messages (ADR 20 items 1–4, f6 D1–D3): a planner job on its
-    thread's Claude session (a new one for a new thread), its reply's points and proposals
+    """Answer one of the owner's messages (ADR 20 items 1–4, f6 D1–D3): a planner job in a
+    fresh Claude session holding the thread's history (F177 D2), its reply's points and proposals
     recorded, and a Needs-you item until the owner answers. A card's job drafts on its plan
     branch, which the runner commits (f6 D4). It may use the owner's 25% of the 5-hour
     window; at a limit its row parks and the message waits. A message whose request or
@@ -464,7 +464,8 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     while said and said[-1]["author"] != "lead":
         said.pop()
     earlier = planner.history(said)
-    # F49 D4: the threads of the cards merged into this one, read once
+    # F49 D4: the threads of the cards merged into this one; every reply reads them, as it
+    # reads its own, since no session remembers them (F177 review)
     merged = _record(s, metrics.unread_merges, found["id"]) or []
     for card in merged:
         gone = _record(s, metrics.find_thread, s.project_id, card)
@@ -533,10 +534,6 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
         _name_card(s, thread, reply.title)
     if result.session_id:
         _record(s, metrics.set_thread_session, found["id"], result.session_id)
-    if result.ok and merged:  # read: a merge this reply applied is still to read
-        unread = _record(s, metrics.unread_merges, found["id"]) or []
-        left = [card for card in unread if card not in merged]
-        _record(s, metrics.set_unread_merges, found["id"], left)
     _record(
         s,
         metrics.add_planner_message,
