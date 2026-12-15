@@ -3744,3 +3744,50 @@ def test_an_open_star_request_shows_dashed_on_the_thread(planning, db_path, serv
     html = _thread(serve(), "f6")
     assert 'class="star-btn asked"' in html
     assert 'aria-pressed="true"' in html
+
+
+def test_an_open_star_off_overrides_a_stored_star_on_the_thread(planning, db_path, serve, page):
+    """F333-03: an open ``off`` star request overrides a stored star on the thread page."""
+    # Store a star for f6
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute("UPDATE planner_threads SET starred = ? WHERE card = 'f6'", (NOW.isoformat(),))
+        conn.commit()
+    finally:
+        conn.close()
+    html = _thread(serve(), "f6")
+    assert "★ Starred</button>" in html
+    # Now add an open ``off`` star request
+    _star(db_path, planning, "f6", "off")
+    html = _thread(serve(), "f6")
+    assert 'class="star-btn asked"' in html
+    assert 'aria-pressed="false"' in html
+    assert "☆ Star</button>" in html
+
+
+def test_newest_open_star_request_wins_on_the_thread(planning, db_path, serve, page):
+    """F333-03: the newest open ``star`` request wins over older requests on the thread page."""
+    # Store a star for f6
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute("UPDATE planner_threads SET starred = ? WHERE card = 'f6'", (NOW.isoformat(),))
+        conn.commit()
+    finally:
+        conn.close()
+    # Older ``on`` request (earlier created time)
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO owner_requests "
+            "(project_id, kind, subject, value, created) "
+            "VALUES (?, 'star', ?, ?, ?)",
+            (planning, "f6", "on", (NOW - timedelta(hours=1)).isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    # Newest ``off`` request (later created time)
+    _star(db_path, planning, "f6", "off")
+    html = _thread(serve(), "f6")
+    assert 'aria-pressed="false"' in html
+    assert "☆ Star</button>" in html

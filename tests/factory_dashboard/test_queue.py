@@ -946,6 +946,56 @@ def test_a_star_says_star_or_unstar_and_links_to_its_thread(db_path: Path) -> No
     assert all(str(row[3]).startswith("/planning/f358?project=") for row in rows)
 
 
+def test_a_stored_star_in_the_queue_page_renders_the_star_symbol(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """F333 D2: a stored-star planning row in ``/queue`` renders ``★``."""
+    store(db_path)
+    # Star f199 (the first line's card) in the project
+    conn = metrics.open_db(db_path)
+    try:
+        project_id = metrics.find_project(conn, PROJECT)
+        assert project_id is not None
+        metrics.planner_thread(conn, project_id, "f199", NOW.isoformat())
+        conn.execute(
+            "UPDATE planner_threads SET starred = 1 WHERE project_id = ? AND card = ?",
+            (project_id, "f199"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    html = serve().get("/queue").text
+    row1 = row(html, 1)
+    assert '<span class="q-star">★</span>' in row1
+
+
+def test_identically_keyed_cards_in_separate_projects_are_starred_independently(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """D2: identically keyed cards in separate projects are starred independently."""
+    # Set up two projects with the same card key
+    conn = metrics.open_db(db_path)
+    try:
+        proj_a = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_project(conn, OTHER)
+        # Star f199 in project A only
+        metrics.planner_thread(conn, proj_a, "f199", NOW.isoformat())
+        conn.execute(
+            "UPDATE planner_threads SET starred = 1 WHERE project_id = ? AND card = ?",
+            (proj_a, "f199"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    store(db_path)
+    html = serve().get("/queue").text
+    row1 = row(html, 1)
+    assert '<span class="q-star">★</span>' in row1
+    # f279 is in PROJECT too but not starred
+    row2 = row(html, 2)
+    assert '<span class="q-star">★</span>' not in row2
+
+
 def test_a_ticket_request_names_its_ticket_and_links_to_it_with_its_project(db_path: Path) -> None:
     """A Try again or a Set aside names a ticket, which is no card's key."""
     _asked(

@@ -3666,6 +3666,77 @@ def test_an_open_star_request_shows_dashed(planning, db_path, serve):
     assert 'class="star-btn asked"' in html
 
 
+def test_an_open_star_on_moves_the_row_into_starred_partition_with_stamp_and_rose(
+    db_path, planning, serve
+):
+    """F333-03: a pending ``on`` star request moves the row into the effective starred partition
+    with the "★ Starred" stamp and rose left edge, on the planning page."""
+    html = _page(serve())
+    groups = _groups(html)
+    ripe = groups.get("ripe", "")
+    assert "★ Starred" not in ripe
+    _ask_star(db_path, planning, "m4", "on")
+    html = _page(serve())
+    groups = _groups(html)
+    ripe = groups.get("ripe", "")
+    assert "★ Starred" in ripe
+    assert 'class="star-stamp">★ Starred</span>' in ripe
+    assert 'class="star-row starred"' in ripe
+
+
+def test_an_open_star_off_removes_the_row_from_starred_partition(planning, db_path, serve):
+    """F333-03: a pending ``off`` star request removes the row from the starred partition and
+    grouping on the planning page."""
+    _starred(db_path, planning, ["m4"])
+    html = _page(serve())
+    groups = _groups(html)
+    ripe = groups.get("ripe", "")
+    assert "★ Starred" in ripe
+    _ask_star(db_path, planning, "m4", "off")
+    html = _page(serve())
+    groups = _groups(html)
+    ripe = groups.get("ripe", "")
+    assert "★ Starred" not in ripe
+    assert "The rest" not in ripe
+    assert 'class="star-row starred"' not in ripe
+
+
+def test_newest_open_star_request_wins_over_older_and_stored_state(planning, db_path, serve):
+    """F333-03: the newest open ``star`` request wins over older requests and stored state."""
+    # Store a star for m4
+    _starred(db_path, planning, ["m4"])
+    conn = metrics.open_db(db_path)
+    try:
+        groups = desk(conn, PROJECT, NOW)
+        ripe = next(g for g in groups if g.key == "ripe")
+        m4_starred = any(i.link.endswith("/m4") for i in ripe.starred_items)
+        assert m4_starred
+    finally:
+        conn.close()
+    # Older ``on`` request (earlier created time)
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO owner_requests "
+            "(project_id, kind, subject, value, created) "
+            "VALUES (?, 'star', ?, ?, ?)",
+            (planning, "m4", "on", (NOW - timedelta(hours=1)).isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    # Newest ``off`` request (later created time)
+    _ask_star(db_path, planning, "m4", "off")
+    conn = metrics.open_db(db_path)
+    try:
+        groups = desk(conn, PROJECT, NOW)
+        ripe = next(g for g in groups if g.key == "ripe")
+        m4_starred = any(i.link.endswith("/m4") for i in ripe.starred_items)
+        assert not m4_starred, "m4 should not be starred; newest ``off`` wins"
+    finally:
+        conn.close()
+
+
 def test_the_star_button_posts_a_star_request(planning, serve):
     """Pressing an unstarred row's button posts ``star`` for its card with the value ``on``."""
     ripe = _groups(_page(serve()))["ripe"]
