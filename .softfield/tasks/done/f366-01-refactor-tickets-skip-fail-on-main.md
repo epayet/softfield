@@ -40,3 +40,10 @@ A ticket marked `refactor: true` passes the `tests-fail-on-main` gate, since its
 - `preflight` reports D3's problem for a refactor ticket none of whose `tests:` exist, and nothing for one with an existing test file
 - the four instruction files say what ADR 61 items 1, 2, 4, 5 and 9's refactor half say
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
