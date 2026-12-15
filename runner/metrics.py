@@ -320,6 +320,20 @@ _V18 = """
 CREATE INDEX IF NOT EXISTS tickets_milestone ON tickets(milestone_id);
 """
 
+# F177 D1: a resumed Claude session reports its running total; each job's cost becomes its own,
+# the previous row's total taken off, session by session in start order. Runs once per database.
+_V19 = """
+CREATE TEMP TABLE own_cost AS
+SELECT id, cost_usd - prev AS own FROM (
+    SELECT id, cost_usd,
+           LAG(cost_usd) OVER (PARTITION BY session_id ORDER BY started, id) AS prev
+    FROM jobs WHERE session_id IS NOT NULL AND cost_usd IS NOT NULL
+) WHERE prev IS NOT NULL;
+UPDATE jobs SET cost_usd = max(0, (SELECT own FROM own_cost WHERE own_cost.id = jobs.id))
+WHERE id IN (SELECT id FROM own_cost);
+DROP TABLE own_cost;
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -347,6 +361,7 @@ MIGRATIONS: list[str] = [
     _V16,
     _V17,
     _V18,
+    _V19,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
@@ -875,6 +890,15 @@ def finish_job(
     log_path: str | None = None,
     model: str | None = None,
 ) -> None:
+    if cost_usd is not None and session_id is not None:
+        # A resumed session reports its running total: keep this job's own part (F177 D1).
+        earlier = conn.execute(
+            "SELECT coalesce(sum(o.cost_usd), 0) FROM jobs o, jobs me"
+            " WHERE me.id = ? AND o.session_id = ? AND o.id != me.id"
+            " AND (o.started < me.started OR (o.started = me.started AND o.id < me.id))",
+            (job_id, session_id),
+        ).fetchone()[0]
+        cost_usd = max(0.0, cost_usd - earlier)
     values = _given(
         ended=ended,
         outcome=outcome,

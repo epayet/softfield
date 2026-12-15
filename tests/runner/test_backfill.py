@@ -492,6 +492,21 @@ def test_a_backfilled_claude_job_gets_the_model_its_log_names(m4, tmp_path):
     }
 
 
+def test_a_backfilled_log_of_a_resumed_session_stores_its_own_cost(m4, tmp_path):
+    """F177 D1: the review resumed the direction's session; its log holds the running total."""
+    resumed = json.dumps(json.loads(CLAUDE_OK) | {"total_cost_usd": 0.9})
+    _write(
+        m4 / ".softfield" / "var" / "runs" / RUN / "claude-review-m4-review-r1.log",
+        _claude_log(resumed),
+    )
+    db = tmp_path / "metrics.sqlite"
+    _run(m4, db)
+    _run(m4, db)  # a second backfill leaves the costs as they are
+    costs = {j["role"]: j["cost_usd"] for j in _rows(db, "SELECT role, cost_usd FROM jobs")}
+    assert costs["direction"] == pytest.approx(0.629)
+    assert costs["review"] == pytest.approx(0.271)
+
+
 def _recorded_job(conn, run_id: int, role: str, agent: str, log_path: str, **kw: Any) -> int:
     return metrics.start_job(
         conn,

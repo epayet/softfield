@@ -71,7 +71,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 18 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 19 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -648,6 +648,63 @@ def test_finish_job_sets_the_end_the_outcome_and_the_rest(db, ids):
     )
     assert row["log_path"] == ".softfield/var/runs/x/opencode-1.log"
     assert json.loads(row["gates"]) == gates
+
+
+def test_a_resumed_session_job_stores_its_own_cost(db, ids):
+    """F177 D1: ``--resume`` reports the session's running total; the row keeps the job's part."""
+    first = _job(db, ids, attempt=1)
+    metrics.finish_job(db, first, ended=T1, outcome="passed", cost_usd=1.00, session_id="s1")
+    second = _job(db, ids, attempt=2)
+    metrics.finish_job(db, second, ended=T1, outcome="passed", cost_usd=1.26, session_id="s1")
+    other = _job(db, ids, attempt=3)
+    metrics.finish_job(db, other, ended=T1, outcome="passed", cost_usd=0.5, session_id="s2")
+    nosession = _job(db, ids, attempt=4)
+    metrics.finish_job(db, nosession, ended=T1, outcome="passed", cost_usd=0.7)
+
+    def cost(job):
+        return db.execute("SELECT cost_usd FROM jobs WHERE id = ?", (job,)).fetchone()[0]
+
+    assert cost(first) == 1.00
+    assert cost(second) == pytest.approx(0.26)
+    assert cost(other) == 0.5
+    assert cost(nosession) == 0.7
+    # finishing the same job again does not subtract itself
+    metrics.finish_job(db, second, ended=T1, outcome="passed", cost_usd=1.26, session_id="s1")
+    assert cost(second) == pytest.approx(0.26)
+
+
+def test_the_migration_turns_running_totals_into_each_jobs_own_cost(tmp_path):
+    path = tmp_path / "factory-metrics.sqlite"
+    old = sqlite3.connect(path, isolation_level=None)
+    steps = "\n".join(metrics.MIGRATIONS[:18])
+    old.executescript(f"BEGIN;\n{steps}\nPRAGMA user_version = 18;\nCOMMIT;")
+    old.execute("INSERT INTO projects (name) VALUES ('coucou')")
+    old.execute("INSERT INTO runs (project_id, run_dir, started) VALUES (1, 'r', ?)", (T0,))
+    rows = [
+        ("planner", 1, "2026-10-19T10:00:00+00:00", 0.92, "s"),
+        ("planner", 2, "2026-10-19T11:00:00+00:00", 1.10, "s"),
+        ("planner", 3, "2026-10-19T12:00:00+00:00", 1.18, "s"),
+        ("planner", 4, "2026-10-19T13:00:00+00:00", 0.40, None),
+        ("planner", 5, "2026-10-19T14:00:00+00:00", None, "s"),
+    ]
+    for role, attempt, started, cost, session in rows:
+        old.execute(
+            "INSERT INTO jobs (run_id, role, agent, attempt, started, outcome, cost_usd,"
+            " session_id) VALUES (1, ?, 'claude', ?, ?, 'passed', ?, ?)",
+            (role, attempt, started, cost, session),
+        )
+    old.close()
+
+    conn = metrics.open_db(path)
+    costs = [r[0] for r in conn.execute("SELECT cost_usd FROM jobs ORDER BY attempt")]
+    assert costs[:3] == pytest.approx([0.92, 0.18, 0.08])
+    assert costs[3:] == [0.40, None]
+    conn.close()
+    again = metrics.open_db(path)  # a second open does not subtract twice
+    assert [r[0] for r in again.execute("SELECT cost_usd FROM jobs ORDER BY attempt")][
+        :3
+    ] == pytest.approx([0.92, 0.18, 0.08])
+    again.close()
 
 
 def test_update_running_job_changes_only_the_live_fields(db, ids):
