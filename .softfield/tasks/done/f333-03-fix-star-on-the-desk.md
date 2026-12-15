@@ -28,3 +28,12 @@ f333-i-would-like-to-star-or-P3855-1: Open star requests do not affect desk grou
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 673
+gate_failures: []
+tokens: 688907
+```
