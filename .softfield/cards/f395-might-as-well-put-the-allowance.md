@@ -1,4 +1,4 @@
-# Milestone F395: might as well put the allowance widget in the board page…
+# Milestone F395: The allowance meters on the board, beside what works now
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-14.
