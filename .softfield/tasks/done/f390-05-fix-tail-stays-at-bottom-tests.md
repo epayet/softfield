@@ -35,3 +35,9 @@ attempts: 3
 tokens: 6757
 logs: .softfield/var/runs/20261214-205614/f390-05-fix-tail-stays-at-bottom-tests
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
