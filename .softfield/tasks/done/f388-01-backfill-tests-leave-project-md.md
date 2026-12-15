@@ -26,3 +26,12 @@ No test in `tests/runner/test_memory.py` reads `.softfield/project.md` from the 
 - Nothing in `tests/runner/test_memory.py` reads `memory.PROJECT_FILE` under the repo root.
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 603
+gate_failures: []
+tokens: 368017
+```
