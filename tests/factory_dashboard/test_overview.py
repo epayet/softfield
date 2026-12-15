@@ -121,6 +121,16 @@ def test_the_overview_shows_every_panel_in_order(client):
     assert 'id="running"' not in live
 
 
+def test_the_overview_has_live_needs_you_structurally_before_now_queue_row(client):
+    """F394: #live-needs-you sits before the Now/Queue row in the DOM, not after it."""
+    html = client.get("/").text
+    live_needs_you = html.index('id="live-needs-you"')
+    live_now = html.index('id="live-now"')
+    assert live_needs_you < live_now, (
+        "#live-needs-you must be structurally before the Now/Queue row"
+    )
+
+
 def test_needs_you_lists_open_owner_items_with_their_command(client):
     needs = section(client.get("/").text, "needs-you")
     assert "Should reactions be editable once sent?" in needs
@@ -140,6 +150,19 @@ def test_a_job_with_a_fresh_heartbeat_is_running_now(client):
     needs = section(html, "needs-you")
     assert "heartbeat" not in needs
     assert "idle" not in needs  # the runner is live, so the queue isn't waiting on it
+
+
+def test_the_needs_you_section_has_exactly_panel_needs_class(client):
+    """F394: #needs-you has class="panel needs" (not "calm"), giving the hazard frame."""
+    html = client.get("/").text
+    match = re.search(
+        r'<section[^>]*\bid="needs-you"[^>]*class="([^"]*)"',
+        html,
+    )
+    assert match, "no #needs-you section with class"
+    cls = match[1]
+    assert cls == "panel needs", f"#needs-you class is {cls!r}, expected 'panel needs'"
+    assert "calm" not in cls, f"#needs-you must not have 'calm' in class, got {cls!r}"
 
     # The readout structure: .readouts wrapper, individual .readout plates, number/unit/label.
     now_html = re.search(r'<section[^>]*\bid="now"[^>]*>(.*?)</section>', html, re.S)
@@ -339,6 +362,15 @@ def test_needs_you_is_absent_when_nothing_needs_the_owner(serve_between, db_path
     for html in (client.get("/").text, client.get("/live").text):
         assert "Needs you" not in html and "Nothing needs you" not in html
         assert 'id="needs-you"' not in html
+    # #live-needs-you is CSS-hidden when empty (no #needs-you inside).
+    css = (STATIC / "dashboard.css").read_text()
+    assert re.search(
+        r"#live-needs-you:not\(:has\(#needs-you\)\)\s*\{[^}]*display\s*:\s*none",
+        css,
+    ), "CSS must hide #live-needs-you when it has no #needs-you"
+    # Now is the first visible section (no grid gap above it).
+    ids = re.findall(r'<section[^>]*\bid="([a-z-]+)"', html)
+    assert ids[0] == "now", f"first visible section must be 'now', got {ids[0]!r}"
 
 
 def test_a_failing_check_on_main_stops_the_line_and_still_notifies(serve_between, db_path):
