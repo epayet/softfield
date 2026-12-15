@@ -1,6 +1,6 @@
 # Review: F62, a review on Now says which card it reviews
 
-- **Status:** reviewed (round 2), ready for your sign-off. Every fix ticket has merged; the review made the last small clean-ups itself.
+- **Status:** done, signed off by the owner on 2026-12-15.
 
 ## Sign-off sheet
 

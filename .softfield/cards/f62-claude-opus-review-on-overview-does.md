@@ -1,6 +1,7 @@
 # Milestone F62: A review on Now says which card it reviews
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-15. Base: git tag `f62-claude-opus-review-on-overview-does-start`. Report: [`.softfield/reviews/f62-claude-opus-review-on-overview-does.md`](../reviews/f62-claude-opus-review-on-overview-does.md).
 > Planted by the owner on 2026-10-08.
 
 ## Notes
