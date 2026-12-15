@@ -14,7 +14,7 @@ The planning thread behind F59's plan, oldest first, as it was when the owner ap
 >    Action: Plan D1 and D3; ticket 01 works out the numbers.
 > 2. **Weekly, right after Claude's weekly allowance comes back**: Agreed. Claude's seven-day allowance resets on Mondays at 16:00 UTC. At its first pick after that, the runner writes the report for the week just ended (Monday to Sunday, named by its Monday: "Week of 19 Oct"). It writes it once, even across restarts, on Opus. A review costs $1.83 on average, so a report should cost about $2–4 a week.
 >    Action: Plan D2 and D6; ticket 03.
-> 3. **Whole factory or one project, and the report is kept in the repo**: The page has a switch at the top: Whole factory, softfield, travel-companion. Each week's read is one file, .softfield/reports/<monday>.md, in Softfield's repo. It has a whole-factory section and a section for each project that ran jobs that week, and the page shows the section you chose. A file in git is backed up, and another frontier model can read it too.
+> 3. **Whole factory or one project, and the report is kept in the repo**: The page has a switch at the top: Whole factory, softfield, travel-companion. Each week's read is one file, .factory/reports/<monday>.md, in Softfield's repo. It has a whole-factory section and a section for each project that ran jobs that week, and the page shows the section you chose. A file in git is backed up, and another frontier model can read it too.
 >    Action: Plan D4 and D5.
 > 4. **What the first version shows**: A strip of weeks you can browse (This week, numbers so far, then every past week), with the newest open. Then six tiles, each beside the week before: milestones done, tickets merged, Claude's dollars, the local developer's pass rate, timeouts (what F150 asked for before it was removed), and dollars saved by delegating. Then the lead's read with its ideas, and four graphs over the weeks: where Claude's dollars went, how often the local developer passed, hours by agent, and dollars beside milestones done. Last, a Who did what table.
 >    Action: Plan D4; ticket 02 builds the page.
@@ -36,3 +36,42 @@ The planning thread behind F59's plan, oldest first, as it was when the owner ap
 > Proposals:
 > - F59: a Reports tab, one report a week (plan)
 > - The Reports page, Today and Proposed (mockup)
+
+## The lead, 2026-10-27 00:53
+
+> Approved by the owner on 2026-10-27: approved plan/f59: queued f59-01-reports-week-numbers, f59-02-reports-page, f59-03-weekly-report-job, f59-04-report-ideas-plant
+
+## The owner, 2026-12-14 23:22
+
+> 'read written' doesn't make sense. -- choosing a week by horizontal scroll doesn't scale, should be some kind of select box. -- i want new reports to appear with a need you if i haven't looked at it yet. -- i want a notification when a new report comes in. -- i'm not sure a report came in this week? -- this week in numebers is helpful, but i want to see the same thing in graph quite close to it as well, or in the same order down below in the page to see evolution over time -- the page is way too slow to load, are the stats pre-computed? -- the lead's read (not a fan of the title) is long to read and text blobby, should be more digestable. -- i want to see a list of features that got shipped and signed off for each project, should be brief, in the all projects page, broken down per project. this is to see all achievements done -- the who did what is kinda useful, but it would be more useful if i could change the sorting -- i want to see a split of work per project in the whole factory view, to see what projects the factory did the most work on during that week
+
+## The lead, 2026-12-15 01:43
+
+> I've answered each of your 11 notes below and drafted the plan for them: nine tickets (f59-06 to f59-14) and a mock-up, `.softfield/cards/f59-mockup/reports-v2.html`. Nothing is queued until you approve.
+>
+> 1. **Did a report come in this week?**: Yes. The report for 7 to 13 Dec was committed on Monday 14 Dec at 20:44 UTC, after Claude's weekly allowance came back that afternoon. It is the week /reports opens on, with its four ideas and a memory change. It probably looked missing for two reasons: the strip puts "This week, from 14 Dec" first, and that week can't have a report until next Monday; and nothing told you a report had arrived. The select box (point 2) and the desk item (point 3) fix both.
+>    Action: Nothing on its own: f59-07 and f59-11 cover it.
+> 2. **"read written" goes, and a select box replaces the strip**: Agreed: the strip gets one chip more every week. Proposed: one select box, newest week first, with previous and next links either side so you can still step week by week on a phone. The running week reads "This week, so far". A week with a report reads "Week of 7 Dec · report", any other just "Week of 16 Nov". "read written" and "numbers only" go with the strip.
+>    Action: Ticket f59-07 (developer).
+> 3. **A new report shows in Needs you, and your phone is notified**: This reverses D8 ("no desk item"), and I agree with the change: each report now carries ideas and memory changes that wait for you, so it does ask something of you. One step does both: when the report is committed, the runner adds an item to Needs you. Like every other item there, it sends the phone notification "A weekly report is in", which opens that week. It clears when you open that week on any scope. It disappears at once and is settled at the runner's next pick, the same as your other actions. It does not wait until you have dealt with every idea: that would keep it on your desk for weeks.
+>    Action: Tickets f59-11 (lead: the runner side) and f59-14 (developer: the desk and the page).
+> 4. **The graphs sit in the numbers themselves**: Rather than repeating the tiles as graphs lower down, each tile gets a small line of its number over every week, with the shown week marked. That puts the history right beside the number and in the same order. Two of today's four graphs then repeat the tiles (the pass rate, and dollars with milestones done), so they go. "Where Claude's dollars went" and "Hours worked" stay, because no tile shows them. If you want bigger graphs in tile order further down as well, say so. I'd hold off: it doubles the page on a phone.
+>    Action: Ticket f59-08 (lead).
+> 5. **Why the page is slow: nothing is stored, and the code repeats a lot of work**: Right, nothing is pre-computed: D1 had the page compute every number each time it opens. The cost comes from how it was built. For each of the 13 weeks, the page reads all 3,808 jobs twice, re-sorts them, works out the savings milestone by milestone, and reads all 2,460 of your presses again. I haven't timed it, since a planning job can't. I'm keeping 'nothing stored' and fixing the repeated reading instead: one read of each table per page, sorted into weeks, giving exactly the same numbers. f59-06 times the page before and after on a copy of the live database's size. Only if it is still slow would I propose saving finished weeks, as a decision of its own.
+>    Action: Ticket f59-06 (lead), first in the card.
+> 6. **A new title instead of "The lead's read"**: I recommend "The lead's report": it matches the tab and says what it is. Other options: "In short, from the lead", "The lead's notes" or "What the lead saw". The ticket says "The lead's report"; if you prefer another, tell me before you approve and I'll change it.
+>    Action: Your choice; f59-12 renames it.
+> 7. **A shorter report that's easier to skim**: This week's whole-factory section ran to about 900 words of paragraphs. The new brief asks for a set shape: "In short" first (three one-sentence bullets, the verdict first), then "What changed" and "What went wrong" as bullets, at most six each, written like "130 merged (119)". About 300 words per section. The page shows In short open and folds the other sections, each with a count. The ideas and the memory change stay as they are. Reports already written still show whole.
+>    Action: Ticket f59-12 (lead: the prompt is in a protected file).
+> 8. **What each project shipped and signed off, together with the split of work**: I've combined your two notes into one panel, "Each project this week", right after the numbers. Each project gets its share of the week's work as a bar, one line of facts, and a short folded list of the milestones you signed off. For 7 Dec: softfield 42% (55 tickets merged, 12 signed off), travel-companion 30% (39, 12), video-game-guide 25% (32, 10). On a project's own view, only its list shows. I've put it in the report's Whole factory view, which I read as your 'all projects page'. If you meant the Projects page instead, as a list of everything ever shipped, tell me and I'll move it there.
+>    Action: Tickets f59-09 (developer: the data) and f59-10 (lead: the panel).
+> 9. **Measure a project's share by tickets merged, not hours**: Hours would skew the split. Qwen is slow, so softfield, where it worked 50 hours, would show 71% of the factory's time but only 42% of the tickets merged. Tickets merged is the fairer measure of what each project got. Hours and dollars are still on each project's line of facts. If you'd rather measure by Claude's dollars or by hours, say which.
+>    Action: Built as described in f59-10 unless you choose otherwise.
+> 10. **Who did what can be sorted**: Tap any column heading to sort by it, and tap again to reverse; there's no reload. The default changes to most dollars first, which this week puts the planner ($182) at the top. A line above the table says how it is sorted. You can try it in the mock-up.
+>    Action: Ticket f59-13 (developer).
+> 11. **The mock-up**: One file with a Today / Proposed switch, using this week's real numbers. On a wide screen the two sit side by side. Dashed green outlines mark the changes, and the two graphs that go are greyed out. The small lines for weeks before 30 Nov are counted in UTC weeks, so they may differ from the page by one or two.
+>    Action: Read it; every UI ticket names it as the picture to build.
+>
+> Proposals:
+> - F59, A weekly report page: the second round from your notes (plan)
+> - F59 mock-up: Reports, second round (mockup)

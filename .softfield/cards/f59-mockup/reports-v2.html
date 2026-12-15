@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F59 mock-up: Reports, second round</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a;
+    --opus: #ff9640; --qwen: #8ccf62; --copilot: #7aa7ff; --owner: var(--fg); --good: #5fd17a;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1.mock { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 16px; }
+  .vlabel { font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+  @media (min-width: 1150px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 1fr 1fr; align-items: start; }
+    [data-version] { display: block !important; }
+  }
+  [hidden] { display: none !important; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; position: relative; }
+  .note { display: block; font: 12px var(--mono); color: var(--good); margin: 6px 0 0; }
+  .gone { opacity: .45; outline: 1px dashed var(--muted); outline-offset: 3px; }
+  .gone-note { display: block; font: 12px var(--mono); color: var(--muted); margin: 4px 0 0; }
+
+  /* ---- the page as drawn (dashboard.css, .report …) ---- */
+  .report { display: grid; gap: 12px; min-width: 0; }
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; position: relative; }
+  .panel h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
+  .panel h2 .src { font: 400 12px var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
+  .report-title { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .report-title h1 { font: 700 18px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0; }
+  .report-scope { display: flex; flex-wrap: wrap; border: 1px solid var(--rule); max-width: 100%; }
+  .report-scope a { font: 600 12px var(--display); letter-spacing: .05em; text-transform: uppercase; padding: 8px 10px; color: var(--muted); }
+  .report-scope a[aria-current="page"] { background: var(--plate); color: var(--fg); box-shadow: inset 0 -2px 0 var(--hazard); }
+  .report-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; margin-top: 10px; }
+  .report-strip .week { flex: none; display: block; border: 1px solid var(--rule); background: var(--plate); padding: 5px 9px; font: 12px var(--mono); color: var(--muted); }
+  .report-strip .week b { display: block; font: 600 12px var(--display); letter-spacing: .04em; color: var(--fg); text-transform: uppercase; }
+  .report-strip .week span { white-space: nowrap; }
+  .report-strip .week.on { border-color: var(--hazard); box-shadow: inset 0 0 0 1px var(--hazard); }
+  .report-strip .week.live { border-style: dashed; }
+  .report-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .report-tile { display: flex; flex-direction: column; gap: 2px; background: var(--plate); border: 1px solid var(--rule); padding: 8px 10px; }
+  .report-tile .k { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .report-tile .v { font: 700 24px/1.15 var(--display); letter-spacing: .02em; }
+  .report-tile .d { font: 12px var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+  .report-read p, .report-read ul { margin: 0 0 8px; max-width: 72ch; }
+  .report-read h3 { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
+  .report-graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+  .chart { height: 120px; border-bottom: 1px solid var(--rule); background: repeating-linear-gradient(0deg, transparent 0 29px, var(--grid) 29px 30px); }
+  .report-who table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .report-who td, .report-who th { white-space: nowrap; padding: 4px 6px; border-bottom: 1px solid var(--grid); text-align: left; }
+  .report-who th { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .num { text-align: right !important; font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .scroll { overflow-x: auto; }
+
+  /* ---- proposed ---- */
+  .plate-head { display: flex; align-items: center; gap: 10px; }
+  .plate-head::after { content: ""; flex: 1; height: 6px; background: var(--stripe); opacity: .55; }
+  .week-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; margin-top: 10px; }
+  .week-pick .step { font: 600 12px var(--display); letter-spacing: .05em; text-transform: uppercase; border: 1px solid var(--rule);
+    background: var(--plate); color: var(--ink-2); padding: 0 10px; display: flex; align-items: center; height: 36px; }
+  .week-pick select { height: 36px; min-width: 0; flex: 1 1 220px; max-width: 340px; background: var(--plate); color: var(--fg);
+    border: 1px solid var(--hazard); font: 600 13px var(--display); letter-spacing: .04em; padding: 0 10px; clip-path: var(--notch); }
+  .spark { display: block; width: 100%; height: 30px; margin-top: 4px; }
+  .spark .base { stroke: var(--rule); stroke-width: 1; }
+  .spark .line { fill: none; stroke-width: 1.6; }
+  .spark .here { fill: var(--hazard); }
+  .spark-key { font: 11px var(--mono); color: var(--muted); margin: 8px 0 0; }
+  .spark-key i { display: inline-block; width: 7px; height: 7px; background: var(--hazard); margin: 0 4px 0 0; }
+  .proj-rows { display: grid; gap: 10px; }
+  .proj { border: 1px solid var(--rule); background: var(--plate); padding: 8px 10px; clip-path: var(--notch); }
+  .proj-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; }
+  .proj-top b { font: 700 14px var(--display); letter-spacing: .04em; text-transform: uppercase; }
+  .proj-top .share { font: 600 13px var(--mono); }
+  .proj .bar { grid-column: 1 / 3; height: 8px; background: var(--grid); position: relative; }
+  .proj .bar i { position: absolute; inset: 0 auto 0 0; background: var(--ink-2); }
+  .proj .facts { font: 12px var(--mono); color: var(--ink-2); margin-top: 4px; }
+  .proj details { margin-top: 6px; }
+  .proj summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); }
+  .proj summary .c { color: var(--hazard); }
+  .proj ul { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; }
+  .proj ul li::marker { color: var(--muted); }
+  .proj .k { font: 11px var(--mono); color: var(--muted); margin-right: 4px; }
+  .short { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; }
+  .short li { border-left: 3px solid var(--hazard); background: var(--plate); padding: 6px 10px; }
+  .fold { border-top: 1px solid var(--grid); padding: 6px 0; }
+  .fold summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+  .fold ul { margin: 6px 0 4px; padding-left: 18px; }
+  .idea { border: 1px solid var(--rule); border-left: 3px solid var(--hazard); background: var(--plate); padding: 6px 10px; margin: 6px 0; font-size: 13.5px; }
+  .report-who th button { all: unset; cursor: pointer; font: inherit; color: inherit; letter-spacing: inherit; }
+  .report-who th[aria-sort] { color: var(--fg); }
+  .report-who th[aria-sort] button::after { content: " ▼"; color: var(--hazard); }
+  .sorted-by { font: 11px var(--mono); color: var(--muted); margin: 0 0 6px; }
+  .desk { border: 1px solid var(--hazard); background: var(--bay); padding: 10px 12px; }
+  .desk h2 { margin: 0 0 6px; font: 600 14px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .desk .row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; background: var(--plate); padding: 6px 10px; border-left: 3px solid var(--hazard); }
+  .desk .row b { font: 600 13px var(--display); letter-spacing: .04em; }
+  .desk .row span { font: 12px var(--mono); color: var(--ink-2); }
+  .phone-note { font: 12px var(--mono); color: var(--ink-2); background: var(--plate); border: 1px solid var(--rule); padding: 6px 10px; }
+</style>
+</head>
+<body>
+<h1 class="mock">F59: Reports, the second round</h1>
+<p class="lede">The week of 7 Dec on the whole factory, with real numbers from the page and the database. The weeks before 30 Nov in the small lines are counted in UTC weeks, so they can differ by one or two from the page. Today is copied from <code>factory_dashboard/templates/reports.html</code> and <code>dashboard.css</code>, cut down to what changes.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- ===================== TODAY ===================== -->
+<div data-version="today" hidden>
+  <p class="vlabel">Today</p>
+  <div class="report">
+    <section class="panel report-head">
+      <div class="report-title">
+        <h1>Week of 7 Dec</h1>
+        <nav class="report-scope"><a aria-current="page">Whole factory</a><a>video-game-guide</a><a>wardrobe-teller</a><a>coaster-ranker</a><a>travel-companion</a><a>coucou</a><a>softfield</a><a>waifu-gallery</a></nav>
+      </div>
+      <nav class="report-strip">
+        <a class="week live"><b>This week</b> <span>from 14 Dec</span></a>
+        <a class="week on"><b>7 Dec</b> <span>read written</span></a>
+        <a class="week"><b>30 Nov</b> <span>read written</span></a>
+        <a class="week"><b>23 Nov</b> <span>read written</span></a>
+        <a class="week"><b>16 Nov</b> <span>numbers only</span></a>
+        <a class="week"><b>9 Nov</b> <span>numbers only</span></a>
+        <a class="week"><b>2 Nov</b> <span>numbers only</span></a>
+        <a class="week"><b>26 Oct</b> <span>numbers only</span></a>
+        <a class="week"><b>19 Oct</b> <span>numbers only</span></a>
+      </nav>
+    </section>
+    <section class="panel">
+      <h2>The week in numbers <span class="src">Whole factory · 7 to 13 Dec</span></h2>
+      <div class="report-tiles">
+        <div class="report-tile"><span class="k">Milestones done</span><b class="v">36</b><span class="d">33 the week before</span></div>
+        <div class="report-tile"><span class="k">Tickets merged</span><b class="v">130</b><span class="d">119 the week before</span></div>
+        <div class="report-tile"><span class="k">Claude's dollars</span><b class="v">$316.66</b><span class="d">$307.70 the week before</span></div>
+        <div class="report-tile"><span class="k">Developer attempts passed</span><b class="v">62%</b><span class="d">86 of 139 attempts · 52% the week before</span></div>
+        <div class="report-tile"><span class="k">Timeouts</span><b class="v">10</b><span class="d">12 the week before</span></div>
+        <div class="report-tile"><span class="k">Escalations</span><b class="v">9</b><span class="d">10 the week before</span></div>
+        <div class="report-tile"><span class="k">Saved by delegating</span><b class="v">$1.69</b><span class="d">-$31.48 the week before</span></div>
+      </div>
+    </section>
+    <section class="panel report-read">
+      <h2>The lead's read <span class="src">Whole factory</span></h2>
+      <p><b>What changed.</b> A good week, with the first savings above zero. 36 milestones were done (the week before: 33) and 130 tickets merged (the week before: 119): Qwen 79, Sonnet 36, Opus 15. Claude's dollars rose a little, to $316.66 (the week before: $307.70), so each merged ticket cost Claude about $2.44, against about $2.59 the week before. Developer attempts passed more often: 86 of 139, 62% (the week before: 75 of 144, 52%). Qwen passed 79 of 128 of its attempts, also 62%, over 55.0 hours of work. Escalations fell to 9 (the week before: 10) and timeouts to 10 (the week before: 12). Savings reached $1.69 net (the week before: $-31.48).</p>
+      <p>A new project, video-game-guide, did 10 of the 36 milestones in its first week. Almost all the work happened from 7 to 10 Dec: Claude's weekly limit filled on 10 Dec at 12:51 and stayed full until 14 Dec at 16:00. That is the second week in a row it ran out with days left.</p>
+      <p>Planning is still the biggest cost, and it grew: the planner cost $182.30 of $316.66 (the week before: $159.21). Two threads stand out. Travel-companion's M14 (cover photos) cost $30.46 for 2 replies, and one of them read 5.6 million tokens. …</p>
+      <p style="color:var(--muted)">… and about 700 more words, then four ideas and a memory plate.</p>
+    </section>
+    <div class="report-graphs">
+      <section class="panel"><h2>Where Claude's dollars went</h2><div class="chart"></div></section>
+      <section class="panel"><h2>How helpful the local developer is</h2><div class="chart"></div></section>
+      <section class="panel"><h2>Hours worked</h2><div class="chart"></div></section>
+      <section class="panel"><h2>Claude's dollars and milestones done</h2><div class="chart"></div></section>
+    </div>
+    <section class="panel report-who">
+      <h2>Who did what <span class="src">Whole factory · 7 to 13 Dec</span></h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Agent</th><th>Job</th><th class="num">Jobs</th><th class="num">Passed</th><th class="num">Hours</th><th class="num">Dollars</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">claude-haiku</td><td>probe</td><td class="num">54</td><td class="num">54</td><td class="num">0.0</td><td class="num">$0.06</td></tr>
+          <tr><td class="mono">claude-opus</td><td>escalation</td><td class="num">9</td><td class="num">9</td><td class="num">1.1</td><td class="num">$17.44</td></tr>
+          <tr><td class="mono">claude-opus</td><td>lead ticket</td><td class="num">20</td><td class="num">15</td><td class="num">1.7</td><td class="num">$50.63</td></tr>
+          <tr><td class="mono">claude-opus</td><td>planner</td><td class="num">89</td><td class="num">84</td><td class="num">2.4</td><td class="num">$182.30</td></tr>
+          <tr><td class="mono">claude-opus</td><td>review</td><td class="num">49</td><td class="num">47</td><td class="num">3.9</td><td class="num">$50.49</td></tr>
+          <tr><td class="mono">local-qwen3.6-35b-a3b</td><td>developer</td><td class="num">123</td><td class="num">79</td><td class="num">50.7</td><td class="num">$0.00</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+    <p class="phone-note">No item on the desk and no phone notification when a report comes in (D8).</p>
+  </div>
+</div>
+
+<!-- ===================== PROPOSED ===================== -->
+<div data-version="proposed">
+  <p class="vlabel">Proposed</p>
+  <div class="report">
+    <section class="desk new">
+      <h2>Needs you</h2>
+      <div class="row"><b>A weekly report is in</b><span>Week of 7 Dec · 4 ideas · 1 memory change</span><a>Open it</a></div>
+      <span class="note">New (f59-11, f59-14): a desk item when a report lands, with the phone's notification "softfield · A weekly report is in"; it goes the moment you open that week.</span>
+    </section>
+
+    <section class="panel report-head">
+      <div class="report-title">
+        <h1>Week of 7 Dec</h1>
+        <nav class="report-scope"><a aria-current="page">Whole factory</a><a>video-game-guide</a><a>wardrobe-teller</a><a>coaster-ranker</a><a>travel-companion</a><a>coucou</a><a>softfield</a><a>waifu-gallery</a></nav>
+      </div>
+      <div class="week-pick new">
+        <a class="step">‹ 30 Nov</a>
+        <select aria-label="Week">
+          <option>This week, so far · from 14 Dec</option>
+          <option selected>Week of 7 Dec · report</option>
+          <option>Week of 30 Nov · report</option>
+          <option>Week of 23 Nov · report</option>
+          <option>Week of 16 Nov</option>
+          <option>Week of 9 Nov</option>
+          <option>Week of 2 Nov</option>
+          <option>Week of 26 Oct</option>
+          <option>Week of 19 Oct</option>
+          <option>Week of 12 Oct</option>
+          <option>Week of 5 Oct</option>
+          <option>Week of 28 Sep</option>
+          <option>Week of 21 Sep</option>
+        </select>
+        <a class="step">14 Dec ›</a>
+      </div>
+      <span class="note">f59-07: one select box for every week, newest first; "· report" marks a week with the lead's report. Previous and next on each side. The strip and "read written" go.</span>
+    </section>
+
+    <section class="panel">
+      <h2 class="plate-head">The week in numbers <span class="src">Whole factory · 7 to 13 Dec</span></h2>
+      <div class="report-tiles" id="tiles"></div>
+      <p class="spark-key new"><i></i>this week · each small line is every week since 21 Sep, oldest on the left</p>
+      <span class="note">f59-08: each tile carries its own line over time, in the tile's order. Savings and your time draw the same way on the page (the mock-up has only two weeks of savings).</span>
+    </section>
+
+    <section class="panel new">
+      <h2 class="plate-head">Each project this week <span class="src">Whole factory only · 7 to 13 Dec</span></h2>
+      <div class="proj-rows" id="projects"></div>
+      <span class="note">f59-09, f59-10: the split of work (bar: share of tickets merged) and what was signed off, brief, per project. A project's own view shows only its list.</span>
+    </section>
+
+    <section class="panel report-read">
+      <h2 class="plate-head"><span class="new">The lead's report</span> <span class="src">Whole factory</span></h2>
+      <ul class="short new">
+        <li>A good week: 130 tickets merged (119 before), 62% of local attempts passed (52%), and savings above zero for the first time ($1.69).</li>
+        <li>Claude's weekly limit ran out on 10 Dec, the second week in a row; nothing for Claude ran until Monday 16:00.</li>
+        <li>Planning is the biggest cost: $182 of $317. Two long threads (travel-companion M14, softfield F180) read over 5 million tokens a reply.</li>
+      </ul>
+      <details class="fold new"><summary>What changed · 4</summary><ul>
+        <li>Merged 130 (119): Qwen 79, Sonnet 36, Opus 15. About $2.44 of Claude a ticket ($2.59).</li>
+        <li>video-game-guide did 10 of the 36 milestones in its first week.</li>
+        <li>Sonnet's last attempts: 7 of 11 passed, about $0.57 a ticket, a third of the old $1.59. Worth it.</li>
+        <li>Qwen after Copilot's direction: 0 of 5 passed, 0 of 7 over two weeks.</li>
+      </ul></details>
+      <details class="fold new"><summary>What went wrong · 3</summary><ul>
+        <li>10 timeouts (12): eight Qwen first attempts, two after Copilot's direction.</li>
+        <li>9 escalations (10), all passed by Opus for $17.44.</li>
+        <li>While Claude was out, video-game-guide's m11-03 failed 4 times on the limit.</li>
+      </ul></details>
+      <details class="fold" open><summary>Ideas for the factory · 4</summary>
+        <div class="idea">In the runner's router, when only Claude's five-hour window is full and it resets within two hours, hold a ticket's attempt 3 for Sonnet …</div>
+        <div class="idea">In the runner, when Sonnet's last attempt stops with "BLOCKED: needs-file", add the named file to the ticket …</div>
+        <div class="idea" style="color:var(--muted)">… two more, as today's plates.</div>
+      </details>
+      <span class="note">f59-12: a new title, three lines in short first, then short bullets folded by section; the ideas and memory plates stay as they are. Reports already written still show as before.</span>
+    </section>
+
+    <div class="report-graphs">
+      <section class="panel"><h2>Where Claude's dollars went <span class="src">this week, by kind of job</span></h2><div class="chart"></div></section>
+      <section class="panel"><h2>Hours worked <span class="src">by week</span></h2><div class="chart"></div></section>
+      <section class="panel gone"><h2>How helpful the local developer is</h2><span class="gone-note">goes: the pass-rate tile's line shows it</span></section>
+      <section class="panel gone"><h2>Claude's dollars and milestones done</h2><span class="gone-note">goes: two tiles' lines show it</span></section>
+    </div>
+
+    <section class="panel report-who">
+      <h2 class="plate-head">Who did what <span class="src">Whole factory · 7 to 13 Dec</span></h2>
+      <p class="sorted-by new">Sorted by dollars, most first · tap a heading to sort by it, again to flip</p>
+      <div class="scroll"><table id="who">
+        <thead><tr>
+          <th><button type="button" data-k="0">Agent</button></th><th><button type="button" data-k="1">Job</button></th>
+          <th class="num"><button type="button" data-k="2">Jobs</button></th><th class="num"><button type="button" data-k="3">Passed</button></th>
+          <th class="num"><button type="button" data-k="4">Hours</button></th><th class="num" aria-sort="descending"><button type="button" data-k="5">Dollars</button></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <span class="note">f59-13: every heading sorts the table, on the phone too; no reload.</span>
+    </section>
+  </div>
+</div>
+</div>
+
+<script>
+(function () {
+  // the switch (one version at a time on a phone)
+  document.querySelectorAll(".switch button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+
+  // The week in numbers, with each tile's line: 21 Sep … 7 Dec (12 weeks)
+  var tiles = [
+    ["Milestones done", "36", "33 the week before", [2,5,7,21,21,19,14,40,27,19,33,36], "--ink-2"],
+    ["Tickets merged", "130", "119 the week before", [15,135,75,55,124,36,52,92,110,59,119,130], "--ink-2"],
+    ["Claude's dollars", "$316.66", "$307.70 the week before", [5,232,237,188,295,328,345,320,243,307,308,317], "--opus"],
+    ["Developer attempts passed", "62%", "86 of 139 attempts · 52% the week before", [79,36,38,39,75,13,43,53,50,33,52,62], "--qwen"],
+    ["Timeouts", "10", "12 the week before", [0,24,19,14,4,4,14,10,16,11,12,10], "--ink-2"],
+    ["Escalations", "9", "10 the week before", [4,33,13,10,7,19,6,12,9,19,10,9], "--ink-2"],
+    ["Saved by delegating", "$1.69", "-$31.48 the week before", null, "--ink-2"],
+    ["Your time", "9.3 h", "8.8 h the week before", null, "--owner"],
+    ["Waited for you", "5.6 h", "median of 92 items · 7.6 h the week before", null, "--owner"]
+  ];
+  function spark(values, colour) {
+    var w = 140, h = 30, max = Math.max.apply(null, values) || 1, n = values.length;
+    var pts = values.map(function (v, i) { return [i * (w - 4) / (n - 1) + 2, h - 3 - v / max * (h - 6)]; });
+    var last = pts[pts.length - 1];
+    return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' +
+      '<line class="base" x1="0" y1="' + (h - 1) + '" x2="' + w + '" y2="' + (h - 1) + '"/>' +
+      '<polyline class="line" style="stroke:var(' + colour + ')" points="' + pts.map(function (p) { return p.join(","); }).join(" ") + '"/>' +
+      '<rect class="here" x="' + (last[0] - 2.5) + '" y="' + (last[1] - 2.5) + '" width="5" height="5"/></svg>';
+  }
+  document.getElementById("tiles").innerHTML = tiles.map(function (t) {
+    return '<div class="report-tile' + (t[3] ? " new" : "") + '"><span class="k">' + t[0] + '</span><b class="v">' + t[1] +
+      '</b><span class="d">' + t[2] + '</span>' + (t[3] ? spark(t[3], t[4]) : "") + '</div>';
+  }).join("");
+
+  // Each project this week: merged, milestones done, Claude's dollars, hours; what was signed off
+  var projects = [
+    ["softfield", 55, 12, "$142.15", "47.1 h", [
+      ["F350", "Cards planted to build carry the hazard stripe on the board"],
+      ["F352", "Pressing Run on the Projects page opens the app's Logs box by itself"],
+      ["F358", "The queue lists everything you sent that the runner's next pick will apply"],
+      ["F360", "Start it answers where it was pressed, and the page redraws itself"],
+      ["F361", "No stack plant on the Projects page while the lead is setting a project up"],
+      ["F364", "Plant buttons stay switched off until the box has words"],
+      ["F376", "Tell the planner and lead tickets who has the web and who doesn't"],
+      ["F340", "Pause and resume tests share one route helper"],
+      ["F347", "Projects page: its script in projects.js, one afterSwap listener"],
+      ["F354", "Idea plate: its inline scripts move to one static idea.js"],
+      ["F374", "Drop three unused button rules from the dashboard stylesheet"],
+      ["F378", "Idea plate buttons: drop the rule that repeats .btn and keep their edges"]]],
+    ["travel-companion", 39, 12, "$85.70", "9.0 h", [
+      ["M11", "A refused or busy message keeps the trip page whole; an unused form goes"],
+      ["M13", "Sweep the set-aside bugs: four fixes kept, the other five removed"],
+      ["M30", "One place for the 'Claude is out until…' time, and its three slips fixed"],
+      ["M29", "One print colour rule for stamps and photos in stampu.css"],
+      ["M31", "Simpler `out_until`: one query for when Claude is out"],
+      ["M32", "Simpler: drop `_ask_context`, call `_thread_context` directly"],
+      ["M33", "Simpler: ask_page redirects through _thread_url"],
+      ["M34", "Simpler: _busy leaves a trip's notes out itself"],
+      ["M35", "Print hides things in one list: fold the dream stamp into it"],
+      ["M36", "A refused chip edit answers the thread's own page"],
+      ["M39", "Trips tests: import each name once, at the top of the file"],
+      ["M41", "Trips tests: no import inside a test, all at the top of the file"]]],
+    ["video-game-guide", 32, 10, "$76.58", "10.3 h", [
+      ["M1", "Game picker site and a spoiler-free Fire Emblem Awakening class guide"],
+      ["M2", "Publish the site on GitHub Pages, with a README for the public repo"],
+      ["M3", "Fire Emblem Awakening guide: Chapters 11 to 15, still spoiler-free"],
+      ["M4", "Keep the factory's own text spoiler-free: plans, reviews and tickets"],
+      ["M5", "Fire Emblem Awakening guide: Chapters 16 to 20, still spoiler-free"],
+      ["M6", "Fire Emblem Awakening guide: a \"New\" mark on who joined since your last chapter"],
+      ["M7", "Fire Emblem Awakening guide: Chapters 21 to 25, still spoiler-free"],
+      ["M8", "Favicons: an icon for the game picker and one for each guide"],
+      ["M9", "Fire Emblem Awakening guide: up to the Endgame, the whole main story"],
+      ["M10", "When I reach them, add the Fire Emblem Awakening…"]]],
+    ["coaster-ranker", 2, 1, "$6.53", "0.1 h", [["M14", "A public README with pictures of the app, ready for GitHub"]]],
+    ["wardrobe-teller", 1, 1, "$0.75", "0.0 h", [["M4", "A README and a one-line description for the public GitHub repository"]]],
+    ["coucou", 1, 0, "$0.55", "0.0 h", []]
+  ];
+  var total = projects.reduce(function (s, p) { return s + p[1]; }, 0);
+  document.getElementById("projects").innerHTML = projects.map(function (p) {
+    var share = Math.round(p[1] / total * 100);
+    var shown = p[5].slice(0, 4), rest = p[5].length - shown.length;
+    var list = p[5].length
+      ? '<details' + (p[5].length <= 4 ? " open" : "") + '><summary>Signed off · <span class="c">' + p[2] + '</span></summary><ul>' +
+        p[5].map(function (m) { return '<li><span class="k">' + m[0] + '</span>' + m[1] + '</li>'; }).join("") + '</ul></details>'
+      : '<div class="facts">Nothing signed off this week</div>';
+    return '<div class="proj"><div class="proj-top"><b>' + p[0] + '</b><span class="share">' + share + '%</span>' +
+      '<span class="bar"><i style="width:' + share + '%"></i></span></div>' +
+      '<div class="facts">' + p[1] + ' tickets merged · ' + p[2] + ' milestones signed off · ' + p[3] + ' of Claude · ' + p[4] + ' of agents\' work</div>' +
+      list + '</div>';
+  }).join("");
+
+  // Who did what, sortable
+  var rows = [
+    ["claude-haiku","probe",54,54,0.0,0.06],["claude-opus","checkpoint",3,3,0.1,2.76],["claude-opus","escalation",9,9,1.1,17.44],
+    ["claude-opus","lead ticket",20,15,1.7,50.63],["claude-opus","planner",89,84,2.4,182.30],["claude-opus","report",1,1,0.0,0.82],
+    ["claude-opus","review",49,47,3.9,50.49],["claude-opus","setup",1,1,0.0,0.87],["claude-sonnet","checkpoint",6,6,0.0,0.95],
+    ["claude-sonnet","last attempt",11,7,0.6,2.16],["claude-sonnet","lead ticket",31,29,0.9,8.20],["copilot-auto","checkpoint",12,12,0.2,0],
+    ["copilot-auto","direction",5,5,0.0,0],["copilot-auto","pre review",13,13,0.3,0],["local-qwen3.6-35b-a3b","developer",123,79,50.7,0],
+    ["local-qwen3.6-35b-a3b","last attempt",5,0,4.3,0]
+  ];
+  var names = ["agent", "job", "jobs", "passed", "hours", "dollars"];
+  var key = 5, down = true;
+  var table = document.getElementById("who"), note = document.querySelector(".sorted-by");
+  function draw() {
+    rows.sort(function (a, b) {
+      var x = a[key], y = b[key], c = typeof x === "number" ? x - y : String(x).localeCompare(String(y));
+      return down ? -c : c;
+    });
+    table.querySelector("tbody").innerHTML = rows.map(function (r) {
+      return '<tr><td class="mono">' + r[0] + '</td><td>' + r[1] + '</td><td class="num">' + r[2] + '</td><td class="num">' + r[3] +
+        '</td><td class="num">' + r[4].toFixed(1) + '</td><td class="num">$' + r[5].toFixed(2) + '</td></tr>';
+    }).join("");
+    table.querySelectorAll("th").forEach(function (th, i) {
+      if (i === key) th.setAttribute("aria-sort", down ? "descending" : "ascending"); else th.removeAttribute("aria-sort");
+    });
+    note.textContent = "Sorted by " + names[key] + ", " + (down ? (key < 2 ? "Z to A" : "most first") : (key < 2 ? "A to Z" : "least first")) +
+      " · tap a heading to sort by it, again to flip";
+  }
+  table.querySelectorAll("th button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var k = Number(b.dataset.k);
+      if (k === key) down = !down; else { key = k; down = k >= 2; }
+      draw();
+    });
+  });
+  draw();
+})();
+</script>
+</body>
+</html>

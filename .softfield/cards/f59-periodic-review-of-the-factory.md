@@ -36,8 +36,24 @@ A Reports tab where the owner reads one report per week, for the whole factory o
 - **D5. The written report is a file in the repo.** `.softfield/reports/<monday>.md` in the factory's own project (the registered project whose repo holds `runner/loop.py`, as F164 D2), one per week for every project: `## The whole factory`, then `## <project>` for each project with jobs that week. The page shows the scope's section. The runner commits it, as it does a card. Tool-neutral, in git, readable by another frontier.
 - **D6. The weekly job.** Role `report`, on the agent `[roles] report` names, else the first that `[roles] review` names (Opus today). The runner queues it at the first pick after Claude's seven-day window has reset (a `usage_events` reading whose `resets_at` moved past the Monday) when the week before has no file, once; under the reserve, as a planner job is. Its brief, `prompts.REPORT` in `runner/prompts.py`, carries D3's numbers for each scope as text; it may read the database with `softfield look sql`, the week's milestone reviews, and blocked tickets, and writes only its file (`Edit(.softfield/reports/*)`). What it writes: what changed and whether it is good, with the numbers it rests on; what went wrong (timeouts, blocks, escalations) and why; then ideas.
 - **D7. Ideas are quoted lines,** one sentence each under "Ideas for the factory" or "Ideas for <project>", as F164 D1: so F164's plates can plant them (ticket 04). Until then they show as quotes.
-- **D8. No desk item.** A report asks nothing of the owner, so it never shows in Needs you or the notices.
+- **D8. No desk item.** A report asks nothing of the owner, so it never shows in Needs you or the notices. *Replaced by D14 (owner, 2026-12-15).*
 - **D9. Who builds.** 01 developer (Python and its tests, `queries.savings` is the example); 02 lead (a new page with four graphs and the theme; template work cost developers hours in F19 and F28); 03 lead (`runner/` and `runner/prompts.py` are protected; test-first); 04 developer, stretch, after F164's plates.
+
+## Second round (owner, 2026-12-15)
+The owner's notes after using the page: "read written" makes no sense; a horizontal strip doesn't scale; a new report should show in Needs you until looked at, with a notification; the numbers should have graphs close by, in the same order; the page is too slow; "The lead's read" is a poor title and a text blob; a brief list of what each project shipped and signed off; Who did what sortable; the week's split of work by project. Mock-up: `.softfield/cards/f59-mockup/reports-v2.html`.
+
+- **D10. Fast, still computed.** D1 holds: no stored number, no table. The likely cause, read in the code but not yet timed: every job is read about 27 times per page (each week, and the week before it, reads them all again, plus savings per milestone and the presses per week); one read of jobs, milestones and presses per page, bucketed by week, gives the same `Week`s. Measured before and after in f59-06; only if one pass is still slow does a cache of finished weeks come up, as its own decision.
+- **D11. A select box for the week,** with previous and next either side; "· report" marks a week with a written report. Replaces the strip, its CSS and `NO_READ_TAG`.
+- **D12. A line in every tile:** each tile of The week in numbers draws its number over every week (server-side SVG), the shown week marked. Builds on `series`; makes the graphs "How helpful the local developer is" and "Claude's dollars and milestones done" removable, and f59-08 removes them. "Where Claude's dollars went" and "Hours worked" stay: no tile shows them.
+- **D13. Each project this week,** after the numbers: `by_project` gives each project's merged tickets, Claude's dollars, agents' hours, share (of tickets merged) and the milestones it signed off (state `done`, ended in the week). The whole factory shows every project; a project's own scope only its signed-off list.
+- **D14. A new report is on the desk** (replaces D8): kind `report`, subject the Monday, opened when the report is committed, with the phone's notification ("A weekly report is in", opening `/reports/<monday>`); opening that week's page posts `read_report`, which hides it at once and resolves it at the runner's next pick.
+- **D15. The lead's report, short:** the title "The lead's report"; each scope's section is In short (three bullets), What changed and What went wrong (bullets, at most six each), then the ideas and Memory. The page shows In short open and folds the rest. Reports already written show as before.
+- **D16. Who did what sorts** by any column, most dollars first by default, in `factory_dashboard/static/reports.js` (made by f59-07).
+
+## Before and after
+- `/reports`
+- `/reports/2026-12-07?scope=softfield`
+- `/`
 
 ## Later (start simple, add more)
 Each a section that shows for every past week at once (D1):
@@ -56,3 +72,12 @@ Each a section that shows for every past week at once (D1):
 | 02 | reports-page | lead | 6 | 01, f132-02 | D4, D5, D7 |
 | 03 | weekly-report-job | lead | 6 | 01 | D5, D6, D7 |
 | 04 | report-ideas-plant (stretch) | developer | 3 | 02, f164-03 | D7 |
+| 06 | reports-one-pass | lead | 5 | – | D10 |
+| 07 | week-select-box | developer | 3 | 06 | D11 |
+| 08 | tiles-with-lines | lead | 5 | 07 | D12 |
+| 09 | week-by-project | developer | 4 | 06 | D13 |
+| 10 | each-project-panel | lead | 4 | 08, 09 | D13 |
+| 11 | new-report-on-the-desk | lead | 5 | – | D14 |
+| 12 | shorter-report | lead | 4 | 10 | D15 |
+| 13 | who-did-what-sorts | developer | 3 | 12 | D16 |
+| 14 | opening-a-report-clears-it | developer | 4 | 11, 13 | D14 |
