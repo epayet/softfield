@@ -1,6 +1,7 @@
 # Milestone F394: Needs you back at the top of the Overview, gone when nothing waits
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-15. Base: git tag `f394-needs-you-should-probably-be-at-start`. Report: [`.softfield/reviews/f394-needs-you-should-probably-be-at.md`](../reviews/f394-needs-you-should-probably-be-at.md).
 > Planted by the owner on 2026-12-14.
 
 ## Notes

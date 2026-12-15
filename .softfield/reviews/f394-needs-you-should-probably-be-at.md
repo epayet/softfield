@@ -1,6 +1,6 @@
 # Review: F394, Needs you back at the top of the Overview, gone when nothing waits
 
-- **Status:** review round 1 done, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-15.
 
 ## Sign-off sheet
 
