@@ -30,7 +30,7 @@ from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, templates
 from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, built_cards, milestone_card
 from factory_dashboard.line import _natural
-from runner import memory, metrics
+from runner import memory, metrics, requests
 from runner.config import ConfigError, project_shots
 from runner.milestone import milestone_doc
 from runner.requests import RESERVE
@@ -413,8 +413,59 @@ def _memory_file(scope: str) -> str:
     return "project.md"
 
 
-def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str) -> str:
+_REPLY_SOURCE = re.compile(r"([a-z]+\d+)/m\d+")
+
+
+def ask_thread(source: str) -> str:
+    """The thread an Ask the lead goes to: a reply's (``<thread>/m<n>``) thread, a card's own
+    thread for a review's, and ``general`` for the backfill's and a report's."""
+    if source == "backfill" or source.startswith("report-"):
+        return "general"
+    if found := _REPLY_SOURCE.fullmatch(source):
+        return found[1]
+    return source
+
+
+def _asked_state(conn: Db, suggestion: memory.Suggestion) -> tuple[str | None, str]:
+    """Whether the owner already asked the lead about this suggestion (F180-20 D16): the first
+    words of the value's ``text`` from the latest open ``plan_message`` request whose value's
+    ``about`` is the suggestion's id, and the thread it went to. Returns ``(None, "")`` when
+    nothing was asked."""
+    row = conn.execute(
+        "SELECT value FROM owner_requests "
+        "WHERE kind = ? AND done IS NULL "
+        "AND json_extract(value, '$.about') = ? "
+        "ORDER BY id DESC LIMIT 1",
+        (requests.PLAN_MESSAGE, suggestion.id),
+    ).fetchone()
+    if row is None:
+        return None, ""
+    try:
+        value = json.loads(row[0])
+    except (json.JSONDecodeError, TypeError):
+        return None, ""
+    text = value.get("text", "")
+    if not text:
+        return None, ""
+    # The text starts with the quoted line ("> ...\\n\\n"), then the owner's words.
+    # Skip the quoted prefix to get the owner's first words.
+    lines = text.split("\n")
+    first_words = ""
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("> "):
+            first_words = stripped
+            break
+    if not first_words:
+        return None, ""
+    return first_words, ask_thread(suggestion.source)
+
+
+def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str, conn: Db) -> str:
     """The memory suggestion drawn as a plate (``_partials/memory_line.html``), as HTML."""
+    asked_text, asked_thread = _asked_state(conn, suggestion)
+    thread = ask_thread(suggestion.source)
+    ask_project = factory_project if suggestion.scope in memory.OWN_FILES else suggestion.scope
     return templates.get_template("_partials/memory_line.html").render(
         memory=suggestion,
         text_html=inline_html(suggestion.text),
@@ -425,6 +476,10 @@ def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str
         words=memory.source_words(suggestion.source),
         vals_keep=memory_vals(suggestion, True, factory_project),
         vals_drop=memory_vals(suggestion, False, factory_project),
+        asked_text=asked_text,
+        asked_thread=asked_thread,
+        thread=thread,
+        ask_project=ask_project,
     )
 
 
@@ -604,8 +659,10 @@ def _to_html(
                 # a memory line is a plate where the quote stood, never an idea
                 if memories is not None and (ms := next(memories, None)) is not None:
                     close()
-                    state = memory.state(conn, ms) if conn else memory.WAITING
-                    out.append(memory_plate(ms, state, factory_project or ""))
+                    if conn is None:
+                        raise AssertionError("conn is required for memory plates")
+                    state = memory.state(conn, ms)
+                    out.append(memory_plate(ms, state, factory_project or "", conn))
                     continue
             elif ideas is not None and (idea := next(ideas, None)) is not None:
                 close()

@@ -569,7 +569,7 @@ def thread_page(
             lines = memory.reply_suggestions(msg.points, f"{thread}/m{rows[i]['id']}")
             for j, s in lines.items():
                 factory = _factory_project(conn, project)
-                plate = memory_plate(s, memory.state(conn, s), factory)
+                plate = memory_plate(s, memory.state(conn, s), factory, conn)
                 points[j] = {**points[j], "memory_plate": plate}
             messages[i] = replace(msg, points=points, text_html=text_html)
         elif msg.author == "runner":

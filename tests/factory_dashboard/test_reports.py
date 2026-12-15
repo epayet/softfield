@@ -794,7 +794,7 @@ def _memory_plates(html: str) -> list[tuple[str, str]]:
     return [
         (key, unescape(re.sub(r"<[^>]+>", "", tag)))
         for key, tag in re.findall(
-            r'<div class="idea memory[^"]*" id="memory-([\w.-]+)">\s*'
+            r'<div class="idea memory[^"]*"[^>]*id="memory-([\w.-]+)"[^>]*>\s*'
             r'<span class="tag">(.*?)</span>\s*(?=<span|<q)',
             html,
             re.S,

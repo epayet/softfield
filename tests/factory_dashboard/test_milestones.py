@@ -3633,7 +3633,7 @@ def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
         conn.close()
 
 
-def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped():
+def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped(db_path):
     """The review of F180: a refused line vanished from the Memory page without its reason.
     Its words render as the sheet's do, not as raw ``**``."""
     from factory_dashboard.milestones import memory_plate
@@ -3641,13 +3641,17 @@ def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped():
 
     line = "> Change (you): **Planning sessions:** → **Planning sessions** start from `/planning`"
     [s] = memory.suggestions(line, "backfill")
-    plate = memory_plate(s, memory.REFUSED + 'no line starts with "**Planning"', PROJECT)
-    assert "refused: no line starts with" in plate
-    assert ">Change again</button>" in plate and ">Drop</button>" in plate
-    assert "<strong>Planning sessions</strong>" in plate and "<code>/planning</code>" in plate
-    assert "**" not in plate.split('class="old"')[1].split("</span>")[0]
-    kept = memory_plate(s, memory.KEPT, PROJECT)
-    assert "<button" not in kept and ">kept<" in kept
+    conn = metrics.open_db(db_path)
+    try:
+        plate = memory_plate(s, memory.REFUSED + 'no line starts with "**Planning"', PROJECT, conn)
+        assert "refused: no line starts with" in plate
+        assert ">Change again</button>" in plate and ">Drop</button>" in plate
+        assert "<strong>Planning sessions</strong>" in plate and "<code>/planning</code>" in plate
+        assert "**" not in plate.split('class="old"')[1].split("</span>")[0]
+        kept = memory_plate(s, memory.KEPT, PROJECT, conn)
+        assert "<button" not in kept and ">kept<" in kept
+    finally:
+        conn.close()
 
 
 def test_keep_hx_vals_parses_as_remember_with_factory_project(db_path):
@@ -3849,7 +3853,7 @@ def test_pressing_keep_on_a_memory_plate_stores_it_and_shows_it_on_its_way(page,
     page.locator("#lessons > summary").click()
     plate = page.locator("#memory-f180-r1")
     with page.expect_response(lambda r: r.url.endswith("/requests")):
-        plate.locator(".actions .btn.go").click()
+        plate.locator(".actions .btn.go[data-press]").click()
     assert "on-its-way" in (plate.get_attribute("class") or "")
     assert plate.locator(".actions").count() == 0
     assert plate.locator(".way").is_visible()

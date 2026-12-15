@@ -809,7 +809,7 @@ def _page(
         else:
             factory = _factory_project(conn, _FACTORY_NAME)
             plates = iter(
-                memory_plate(s, memory.state(conn, s), factory)
+                memory_plate(s, memory.state(conn, s), factory, conn)
                 for s in read_memories(text, name or WHOLE_FACTORY, day)
             )
             read = [

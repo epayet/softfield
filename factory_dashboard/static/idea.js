@@ -92,3 +92,89 @@ function memoryCancel(button) {
   memoryEditing(plate, false);
   plate.querySelector('textarea').value = '';
 }
+
+// Ask the lead (F180-20 D16): opens a box for the owner's question, sends it as a
+// plan_message to the suggestion's thread, quoting the line first.
+
+function memoryAsk(button) {
+  // Opens the Ask the lead box on the plate.
+  const plate = button.closest('.idea');
+  const box = plate.querySelector('textarea[data-ask-box]');
+  // Build the quoted line from the plate's data attributes.
+  const verb = plate.dataset.verb || '';
+  const scope = plate.dataset.scope || '';
+  const q = plate.querySelector('q');
+  const text = q ? q.textContent : '';
+  const line = verb && scope ? `> ${verb.charAt(0).toUpperCase() + verb.slice(1)} (${scope}): ${text}` : (text ? `> ${text}` : '');
+  box.value = line ? line + '\n\n' : '';
+  box.hidden = false;
+  box.focus();
+  button.hidden = true;
+  // Show the hint and the send button.
+  const hint = plate.querySelector('[data-ask-hint]');
+  if (hint) hint.hidden = false;
+  const askSend = plate.querySelector('[data-ask-send]');
+  if (askSend) askSend.hidden = false;
+  const askCancel = plate.querySelector('[data-ask-cancel]');
+  if (askCancel) askCancel.hidden = false;
+}
+
+function memoryAskChanged(box) {
+  // An empty box, or only spaces, greys out the send button.
+  const askSend = box.closest('.idea').querySelector('[data-ask-send]');
+  if (askSend) {
+    askSend.disabled = !box.value.trim();
+  }
+}
+
+function memoryAskSend(button) {
+  // Sends the owner's words as a plan_message to the thread, quoting the line.
+  const plate = button.closest('.idea');
+  const box = plate.querySelector('textarea[data-ask-box]');
+  const trimmed = box.value.trim();
+  if (!trimmed) return;
+  // Build the plan_message value.
+  const verb = plate.dataset.verb || '';
+  const scope = plate.dataset.scope || '';
+  const q = plate.querySelector('q');
+  const text = q ? q.textContent : '';
+  const line = verb && scope ? `> ${verb.charAt(0).toUpperCase() + verb.slice(1)} (${scope}): ${text}` : (text ? `> ${text}` : '');
+  const quoted = line ? line + '\n\n' : '';
+  const ownerWords = trimmed.startsWith(quoted) ? trimmed.slice(quoted.length) : trimmed;
+  const fullText = quoted ? quoted + ownerWords : trimmed;
+  const suggestionId = plate.dataset.id || '';
+  const thread = plate.dataset.thread || '';
+  const project = plate.dataset.project || '';
+  // Send as an htmx request.
+  htmx.ajax('POST', '/requests', {
+    target: plate.querySelector('[id^="memory-status-"]') || plate,
+    swap: 'innerHTML',
+    values: {
+      kind: 'plan_message',
+      subject: thread,
+      project: project,
+      value: JSON.stringify({ text: fullText, comments: {}, about: suggestionId }),
+    },
+  });
+  // Close the box.
+  box.hidden = true;
+  box.value = '';
+  plate.querySelector('[data-view][onclick="memoryAsk(this)"]').hidden = false;
+  const hint = plate.querySelector('[data-ask-hint]');
+  if (hint) hint.hidden = true;
+  plate.querySelector('[data-ask-send]').hidden = true;
+  plate.querySelector('[data-ask-cancel]').hidden = true;
+}
+
+function memoryAskCancel(button) {
+  // Cancel closes the Ask the lead box.
+  const plate = button.closest('.idea');
+  const box = plate.querySelector('textarea[data-ask-box]');
+  box.hidden = true;
+  box.value = '';
+  plate.querySelector('[data-view][onclick="memoryAsk(this)"]').hidden = false;
+  const hint = plate.querySelector('[data-ask-hint]');
+  if (hint) hint.hidden = true;
+  plate.querySelector('[data-ask-send]').hidden = true;
+  plate.querySelector('[data-ask-cancel]').hidden = true;
+}

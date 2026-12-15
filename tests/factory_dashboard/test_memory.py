@@ -239,8 +239,16 @@ def test_the_picker_changes_this_project_only(memory_client):
 def test_waiting_for_you_shows_each_source_and_not_what_was_kept_or_dropped(
     memory_client: TestClient, reply: int
 ):
-    waiting = _parts(memory_client.get("/memory?project=softfield").text)["Waiting for you"]
-    plates = re.findall(r'<div class="idea memory[^"]*" id="memory-([^"]+)">', waiting)
+    """D5: every suggestion not yet kept or dropped shows on the Memory page."""
+    html = memory_client.get("/memory?project=softfield").text
+    waiting = _parts(html)["Waiting for you"]
+    plates = re.findall(r'<div class="idea memory[^"]*" id="memory-([^"]+)"[^>]*>', waiting)
+    # Debug: print the waiting section if plates is empty
+    if not plates:
+        # Check if "Nothing waits for you" is rendered
+        assert "Nothing waits for you" not in waiting, "No suggestions are waiting"
+        # Show what's in the waiting section
+        raise AssertionError(f"No plates found. waiting[:1000]={waiting[:1000]!r}")
     assert plates == [
         "f290-r1",  # a sheet's line
         f"f180-m{reply}-r1",  # a planner reply's remember point
@@ -250,11 +258,11 @@ def test_waiting_for_you_shows_each_source_and_not_what_was_kept_or_dropped(
     assert "a move is proved by a check anyone can run" in waiting
     assert "a kept one" not in waiting and "a dropped one" not in waiting
     # each a plate with the verb as button text and Drop
-    plate_ids = re.findall(r'<div class="idea memory[^"]*" id="memory-([^"]+)">', waiting)
+    plate_ids = re.findall(r'<div class="idea memory[^"]*" id="memory-([^"]+)"[^>]*>', waiting)
     btn_texts: list[str] = []
     for pid in plate_ids:
         esc = re.escape(pid)
-        pattern = '<div class="idea memory[^"]*" id="memory-' + esc + '">(.*?)</div>'
+        pattern = '<div class="idea memory[^"]*" id="memory-' + esc + '"[^>]*>(.*?)</div>'
         plate = re.search(pattern, waiting, re.S)
         if plate:
             btn = re.search(r"<button[^>]*>([^<]*)</button>", plate.group(1), re.S)
@@ -266,7 +274,7 @@ def test_waiting_for_you_shows_each_source_and_not_what_was_kept_or_dropped(
     assert "Keep" not in btn_texts
     for pid in plate_ids:
         esc = re.escape(pid)
-        pattern = '<div class="idea memory[^"]*" id="memory-' + esc + '">(.*?)</div>'
+        pattern = '<div class="idea memory[^"]*" id="memory-' + esc + '"[^>]*>(.*?)</div>'
         plate = re.search(pattern, waiting, re.S)
         if plate:
             # hx-vals is on the button inside the actions div
@@ -519,7 +527,7 @@ def _plates(html: str) -> dict[str, str]:
     waiting = _parts(html)["Waiting for you"]
     return dict(
         re.findall(
-            r'<div class="idea memory[^"]*" id="memory-([^"]+)">(.*?)<span class="way"',
+            r'<div class="idea memory[^"]*" id="memory-([^"]+)"[^>]*>(.*?)<span class="way"',
             waiting,
             re.S,
         )
@@ -543,13 +551,14 @@ def test_a_remember_or_change_plate_has_edit_and_a_forget_plate_has_none(memory_
     assert labels["f290-r1"] == ["Remember this"]
     assert labels["backfill-r1"] == ["Change to this"]
     assert labels["report-2026-11-30-r1"] == []
-    assert "<textarea" not in plates["report-2026-11-30-r1"]
+    assert 'data-editing"' not in plates["report-2026-11-30-r1"]
 
 
 def test_edit_opens_the_change_plates_new_line_and_cancel_leaves_it_as_it_was(page, memory_client):
     open_page(page, memory_client, "/memory?project=softfield")
     plate = page.locator("#memory-backfill-r1")
-    box, go = plate.locator("textarea"), plate.locator(".actions .btn.go")
+    box = plate.locator("textarea[data-editing]")
+    go = plate.locator(".actions .btn.go[data-press]")
     assert not box.is_visible() and go.text_content() == "Change"
     plate.get_by_role("button", name="Edit").click()
     # the box holds the new line, not the struck-through old one
@@ -572,9 +581,10 @@ def test_edit_opens_the_change_plates_new_line_and_cancel_leaves_it_as_it_was(pa
     remember = page.locator("#memory-f290-r1")
     remember.get_by_role("button", name="Edit").click()
     assert (
-        remember.locator("textarea").input_value() == "a move is proved by a check anyone can run"
+        remember.locator("textarea[data-editing]").input_value()
+        == "a move is proved by a check anyone can run"
     )
-    assert remember.locator(".actions .btn.go").text_content() == "Remember this"
+    assert remember.locator(".actions .btn.go[data-press]").text_content() == "Remember this"
 
 
 def _requests(db_path: Path, subject: str) -> list[tuple[str, dict[str, object]]]:
@@ -596,7 +606,7 @@ def test_change_to_this_posts_the_box_words_and_keeps_verb_scope_and_old(
     open_page(page, memory_client, "/memory?project=softfield")
     plate = page.locator("#memory-backfill-r1")
     plate.get_by_role("button", name="Edit").click()
-    plate.locator("textarea").fill("Plan and steer from /planning")
+    plate.locator("textarea[data-editing]").fill("Plan and steer from /planning")
     with page.expect_response(lambda r: r.url.endswith("/requests")):
         plate.get_by_role("button", name="Change to this").click()
     assert "on-its-way" in (plate.get_attribute("class") or "")
@@ -619,7 +629,7 @@ def test_after_cancel_the_verb_button_sends_the_lines_own_words(page, memory_cli
     open_page(page, memory_client, "/memory?project=softfield")
     plate = page.locator("#memory-backfill-r1")
     plate.get_by_role("button", name="Edit").click()
-    plate.locator("textarea").fill("not these words")
+    plate.locator("textarea[data-editing]").fill("not these words")
     plate.get_by_role("button", name="Cancel").click()
     with page.expect_response(lambda r: r.url.endswith("/requests")):
         plate.get_by_role("button", name="Change", exact=True).click()
@@ -632,7 +642,10 @@ def test_an_empty_box_or_only_spaces_sends_nothing(page, memory_client, db_path)
     open_page(page, memory_client, "/memory?project=softfield")
     plate = page.locator("#memory-f290-r1")
     plate.get_by_role("button", name="Edit").click()
-    box, go = plate.locator("textarea"), plate.get_by_role("button", name="Remember this")
+    box, go = (
+        plate.locator("textarea[data-editing]"),
+        plate.get_by_role("button", name="Remember this"),
+    )
     for words in ("", "  \n "):
         box.fill(words)
         assert go.is_disabled(), repr(words)
@@ -641,3 +654,206 @@ def test_an_empty_box_or_only_spaces_sends_nothing(page, memory_client, db_path)
     assert go.is_enabled()
     assert _requests(db_path, "f290/r1") == []
     assert "on-its-way" not in (plate.get_attribute("class") or "")
+
+
+def test_every_waiting_plate_shows_ask_the_lead_button(memory_client):
+    """Every waiting plate has "Ask the lead"."""
+    plates = _plates(memory_client.get("/memory?project=softfield").text)
+    for plate_id, plate_html in plates.items():
+        assert ">Ask the lead</button>" in plate_html, f"plate {plate_id} missing Ask the lead"
+
+
+def test_ask_the_lead_posts_plan_message_to_the_right_thread_for_a_reviews_suggestion(
+    page, memory_client, db_path
+):
+    """Ask the lead on a review's suggestion posts plan_message to that card's thread,
+    with the quoted line first and about set."""
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-f290-r1")
+    # Click "Ask the lead" to open the box
+    plate.get_by_role("button", name="Ask the lead").click()
+    box = plate.locator("textarea[data-ask-box]")
+    assert box.is_visible()
+    # The box starts with the quoted line (f290-r1 has scope "engineering")
+    assert (
+        "> Remember (engineering): a move is proved by a check anyone can run" in box.input_value()
+    )
+    # Type a question
+    box.fill("What does this mean for the factory?")
+    # Send
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        plate.get_by_role("button", name="Send").click()
+    # Check the request
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute(
+            "SELECT kind, subject, value FROM owner_requests "
+            "WHERE done IS NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert row[0] == "plan_message"
+        assert row[1] == "f290"  # the card's short key is the thread
+        value = json.loads(row[2])
+        assert "What does this mean for the factory?" in value["text"]
+        assert "Remember (engineering): a move is proved by a check anyone can run" in value["text"]
+        assert value["about"] == "f290/r1"
+        assert value["comments"] == {}
+    finally:
+        conn.close()
+
+
+def test_ask_the_lead_posts_plan_message_to_a_replies_thread(page, memory_client, db_path, reply):
+    """Ask the lead on a reply's suggestion posts to that thread."""
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator(f"#memory-f180-m{reply}-r1")
+    plate.get_by_role("button", name="Ask the lead").click()
+    box = plate.locator("textarea[data-ask-box]")
+    box.fill("Can you clarify?")
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        plate.get_by_role("button", name="Send").click()
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute(
+            "SELECT kind, subject, value FROM owner_requests "
+            "WHERE done IS NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert row[0] == "plan_message"
+        assert row[1] == "f180"  # the thread
+        value = json.loads(row[2])
+        assert value["about"] == f"f180/m{reply}/r1"
+    finally:
+        conn.close()
+
+
+def test_ask_the_lead_posts_plan_message_to_general_for_backfill(page, memory_client, db_path):
+    """Ask the lead on the backfill's suggestion posts to the general thread."""
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-backfill-r1")
+    plate.get_by_role("button", name="Ask the lead").click()
+    box = plate.locator("textarea[data-ask-box]")
+    box.fill("About this one?")
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        plate.get_by_role("button", name="Send").click()
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute(
+            "SELECT kind, subject, value FROM owner_requests "
+            "WHERE done IS NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert row[0] == "plan_message"
+        assert row[1] == "general"
+        value = json.loads(row[2])
+        assert value["about"] == "backfill/r1"
+    finally:
+        conn.close()
+
+
+def test_after_sending_ask_the_lead_shows_asked_with_thread_link(page, memory_client, db_path):
+    """After sending, the plate shows "Asked the lead · <first words> · <thread> ›"
+    with a link to /planning/<thread>, and its other buttons stay."""
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-f290-r1")
+    plate.get_by_role("button", name="Ask the lead").click()
+    box = plate.locator("textarea[data-ask-box]")
+    box.fill("What does this mean?")
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        plate.get_by_role("button", name="Send").click()
+    # Verify the request was stored with the right about value
+    conn = metrics.open_db(db_path)
+    try:
+        # Check all plan_message requests
+        all_rows = conn.execute(
+            "SELECT id, kind, value FROM owner_requests WHERE kind = 'plan_message' ORDER BY id"
+        ).fetchall()
+        # Find the one with about='f290/r1'
+        found = None
+        for rid, kind, value in all_rows:
+            import json as _json
+
+            try:
+                v = _json.loads(value)
+            except (json.JSONDecodeError, TypeError):
+                continue
+            if v.get("about") == "f290/r1":
+                found = (rid, kind, value)
+                break
+        assert found, (
+            f"plan_message request with about='f290/r1' not found. "
+            f"All plan_message rows: {all_rows}"
+        )
+    finally:
+        conn.close()
+    # Re-fetch to see the asked state
+    html = memory_client.get("/memory?project=softfield").text
+    parts = _parts(html)
+    waiting = parts["Waiting for you"]
+    plate_html = re.search(
+        r'<div class="idea memory[^"]*" id="memory-f290-r1"[^>]*>(.*?)<span class="way"',
+        waiting,
+        re.S,
+    )
+    assert plate_html, "f290-r1 plate not found"
+    # The plate should show the asked state
+    asked = re.search(r'<span class="asked">(.*)</span>', plate_html.group(1), re.S)
+    assert asked, "Asked span not found"
+    text = asked.group(1)
+    assert "Asked the lead" in text
+    assert "What does this mean" in text
+    assert "›" in text
+    # Check the link
+    link = re.search(r'<a href="([^"]*)">[^<]*›</a>', plate_html.group(1))
+    assert link, "Thread link not found"
+    assert "/planning/f290" in link.group(1)
+    # Other buttons should stay
+    assert ">Remember</button>" in plate_html.group(1)
+    assert ">Edit</button>" in plate_html.group(1)
+    assert ">Drop</button>" in plate_html.group(1)
+
+
+def test_an_empty_question_sends_nothing(page, memory_client, db_path):
+    """An empty question sends nothing."""
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-f290-r1")
+    plate.get_by_role("button", name="Ask the lead").click()
+    box = plate.locator("textarea[data-ask-box]")
+    assert box.is_visible()
+    # Clear the box to simulate an empty question
+    box.fill("")
+    # The send button should be disabled for empty input
+    send = plate.get_by_role("button", name="Send")
+    assert send.is_disabled()
+    # Try to force click
+    send.click(force=True)
+    # No new request should be posted
+    count_before = len(_requests(db_path, "f290/r1"))
+    assert count_before == 0
+    # The box should still be visible
+    assert box.is_visible()
+
+
+def test_ask_the_lead_button_is_hidden_when_already_asked(db_path):
+    """The "Ask the lead" button is hidden when the plate is already in asked state."""
+    from factory_dashboard.milestones import memory_plate
+
+    [s] = memory.suggestions("> Remember (you): a test line", "backfill")
+    conn = metrics.open_db(db_path)
+    try:
+        # Without asked state
+        plate = memory_plate(s, "waiting", "softfield", conn)
+        assert ">Ask the lead</button>" in plate
+        # With asked state: insert an open plan_message with about matching the suggestion id
+        project_id = metrics.upsert_project(conn, "softfield")
+        metrics.add_request(
+            conn,
+            project_id,
+            "plan_message",
+            "f290",
+            json.dumps({"text": "test", "comments": {}, "about": "backfill/r1"}),
+            "2026-12-10",
+        )
+        conn.commit()
+        plate_asked = memory_plate(s, "waiting", "softfield", conn)
+        # The button should be hidden
+        ask_btn = re.search(r"<button[^>]*Ask the lead</button>", plate_asked)
+        assert ask_btn is None, "Ask the lead button should be hidden when already asked"
+    finally:
+        conn.close()
