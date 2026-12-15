@@ -20,7 +20,6 @@ class JobRow:
     id: int
     started: str
     ticket: str | None
-    milestone_key: str | None
     role: str
     agent: str
     attempt: int
@@ -220,15 +219,14 @@ def list_jobs(
             end = datetime.fromisoformat(row["ended"])
             minutes = (end - start).total_seconds() / 60
 
-        card: dict[str, str] | None = None
-        if not row["ticket"]:
-            card = job_card(row["role"], row["milestone_key"], row["m_title"])
+        card = (
+            None if row["ticket"] else job_card(row["role"], row["milestone_key"], row["m_title"])
+        )
         jobs.append(
             JobRow(
                 id=row["id"],
                 started=row["started"],
                 ticket=row["ticket"],
-                milestone_key=row["milestone_key"],
                 role=row["role"],
                 agent=row["agent"],
                 attempt=row["attempt"],
