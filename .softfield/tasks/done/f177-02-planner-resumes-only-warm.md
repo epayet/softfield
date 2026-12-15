@@ -30,3 +30,10 @@ Read D2 and "What was found" in `.softfield/cards/f177-planner-replies-cost-half
 - a card thread's planner prompt holds the line about keeping findings in the card's doc once; the general thread's doesn't
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
