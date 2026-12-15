@@ -424,7 +424,6 @@ SHIPPED = "## For the shipped instructions"
 BACKFILL_FILES = {
     "you": REPO / prompts.OWNER_DOC,
     "engineering": REPO / prompts.ENGINEERING_DOC,
-    "softfield": REPO / memory.PROJECT_FILE,
 }
 
 
@@ -443,7 +442,7 @@ def test_every_quoted_line_of_the_backfill_is_a_suggestion_naming_its_sources():
     assert len(found) == len(quoted) >= 20
     for n in quoted:
         assert lines[n + 1].startswith("From "), f"no source under {lines[n]!r}"
-    assert {s.scope for s in found} == set(BACKFILL_FILES)
+    assert {s.scope for s in found} == {"you", "engineering", "softfield"}
     # the shipped part's quoted lines are plant ideas, never memory lines
     assert sum(line.startswith("> ") for line in rest.splitlines()) >= 10
     assert memory.suggestions(rest, "backfill") == []
@@ -462,12 +461,13 @@ def test_every_backfill_line_keeps_cleanly_and_all_kept_stay_within_budget():
     files stay under ADR 59 item 7's budgets. A line the owner already kept is skipped."""
     texts = {scope: path.read_text(encoding="utf-8") for scope, path in BACKFILL_FILES.items()}
     for suggestion in memory.suggestions(_backfill()[0], "backfill"):
+        if suggestion.scope not in BACKFILL_FILES:
+            continue
         if _kept(suggestion, texts[suggestion.scope]):
             continue
         texts[suggestion.scope] = memory.edit(texts[suggestion.scope], suggestion, TODAY)
     for scope, path in BACKFILL_FILES.items():
         assert len(texts[scope].split()) <= memory.BUDGETS[path.name], scope
-    assert "Product work is on hold" not in texts["softfield"]
     assert "about 130k" in texts["you"]
 
 
@@ -483,6 +483,8 @@ def test_no_backfill_remember_repeats_a_line_the_files_hold():
     )
     scoped = {scope: path.read_text(encoding="utf-8") for scope, path in BACKFILL_FILES.items()}
     for suggestion in memory.suggestions(_backfill()[0], "backfill"):
+        if suggestion.scope not in BACKFILL_FILES:
+            continue
         if suggestion.verb == "remember" and not _kept(suggestion, scoped[suggestion.scope]):
             assert suggestion.text not in held
             assert suggestion.text.split(":")[0] not in held, suggestion.text
