@@ -30,3 +30,12 @@ f333-i-would-like-to-star-or-P3855-6: Dispatch test does not cover setup rows as
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: protected-paths)
+attempts: 3
+tokens: 2100425
+logs: .softfield/var/runs/20261215-063907/f333-06-fix-star-stored-and-first-tests
+```
