@@ -99,9 +99,9 @@ def charts(html: str) -> dict[str, object]:
 def test_the_overview_shows_every_panel_in_order(client):
     html = client.get("/").text
     ids = re.findall(r'<section[^>]*\bid="([a-z-]+)"', html)
-    # F97: Now first, Needs you at the bottom
+    # F394: Needs you first, then the rest
     assert ids == [
-        "now", "queue", "allowance", "line-live", "away", "needs-you",
+        "needs-you", "now", "queue", "allowance", "line-live", "away",
     ]  # fmt: skip
     replay_html = re.search(r'<div class="panel replay" id="replay">', html)
     assert replay_html, "no #replay div"

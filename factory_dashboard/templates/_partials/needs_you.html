@@ -1,6 +1,6 @@
-{# Needs you (D3, D8): what waits on the owner; absent when nothing does. Drawn at the bottom of the Overview and in /live (F97). Every project's (F132 D6): one plate for each project with something on its desk, its count and its Planning room (no titles: the desk lists them), then every project's other items, each with its plate and its project's links. What stops the line shows in Now instead (running.html). #}
+{# Needs you (D3, D8): what waits on the owner; absent when nothing does. Drawn at the top of the Overview and in /live. Every project's (F132 D6): one plate for each project with something on its desk, its count and its Planning room (no titles: the desk lists them), then every project's other items, each with its plate and its project's links. What stops the line shows in Now instead (running.html). #}
 {% if desks or needs %}
-<section id="needs-you" class="panel needs calm">
+<section id="needs-you" class="panel needs">
   <h2>Needs you <span class="src">{% if many_projects %}every project · {% endif %}each item goes when it's done</span></h2>
   {% if desks %}
   <div class="desks">

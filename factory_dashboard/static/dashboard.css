@@ -323,8 +323,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 14px 16px 48px; }
 .panel.needs > h2 { background: var(--hazard); color: var(--hazard-ink); }
 .panel.needs > h2::after { background: repeating-linear-gradient(-45deg, var(--hazard-ink) 0 6px, transparent 6px 12px); opacity: .35; }
 .panel.needs > h2 .src { color: var(--hazard-ink); }
-/* F97: Needs you as a calm box at the bottom of the Overview, each desk one plate with its count */
-.panel.needs.calm { border-color: var(--rule); border-top: 3px solid var(--hazard); }
+/* F394: hide the poller when nothing waits (no #needs-you inside) */
+#live-needs-you:not(:has(#needs-you)) { display: none; }
 .desks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 6px; }
 .desk-plate { display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 10px; border: 1px solid var(--rule);
   background: var(--plate); color: var(--fg); text-decoration: none; }
