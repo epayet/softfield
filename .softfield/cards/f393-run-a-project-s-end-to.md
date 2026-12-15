@@ -1,4 +1,4 @@
-# Milestone F393: Run a project's end-to-end tests before a lead ticket…
+# Milestone F393: Every merge runs the project's end-to-end tests, not only the review
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-14.
