@@ -1,4 +1,4 @@
-# Milestone F394: needs you should probably be at the top of overview again.…
+# Milestone F394: Needs you back at the top of the Overview, gone when nothing waits
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-14.
