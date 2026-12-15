@@ -36,3 +36,12 @@ The owner stars a planning thread from the desk or the thread's head, sees it st
 - Both look as in the mock-up on a phone (390 px) and on a wide screen.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 10300
+gate_failures: ['ruff', 'mypy']
+tokens: 12366268
+```
