@@ -487,6 +487,35 @@ def test_a_starred_threads_replies_go_before_the_other_planning_rows():
     assert _order(plan(STAR_QUEUE, tickets, OPEN, NOW, first={"f172-01"}, starred=set())) == today
 
 
+def test_a_starred_setup_reply_goes_before_the_other_planning_rows():
+    """F333 D2: setup is a planning row, so a starred setup thread goes ahead of the planner
+    rows; among starred rows today's order holds; the other lines and the lane don't move."""
+    tickets = [_dev("f8-05"), _dev("f172-01", 9)]
+    today = _order(plan(STAR_QUEUE, tickets, OPEN, NOW, first={"f172-01"}))
+    setup_only = plan(STAR_QUEUE, tickets, OPEN, NOW, first={"f172-01"}, starred={"m1"})
+    assert _order(setup_only) == [
+        ("ticket", "f172-01"),
+        (SETUP, "m1"),
+        ("planner", "f9#1"),
+        ("planner", "f10#2"),
+        ("planner", "f333-star-it#3"),
+        ("planner", "f10#4"),
+        *today[6:],
+    ]
+    both = plan(STAR_QUEUE, tickets, OPEN, NOW, first={"f172-01"}, starred={"f10", "m1"})
+    assert _order(both) == [
+        ("ticket", "f172-01"),
+        ("planner", "f10#2"),
+        ("planner", "f10#4"),
+        (SETUP, "m1"),
+        ("planner", "f9#1"),
+        ("planner", "f333-star-it#3"),
+        *today[6:],
+    ]
+    assert today[6:] and all(kind not in ("planner", SETUP) for kind, _ in today[6:])
+    assert pick(STAR_QUEUE, [], OPEN, NOW, starred={"m1"}) == Pick(SETUP, "m1", "why setup m1")
+
+
 def test_the_pick_takes_a_starred_reply_first():
     """F333 D2: `work_queue`'s pick passes the starred threads on."""
     assert pick(STAR_QUEUE, [], OPEN, NOW) == Pick("planner", "f9#1", "why planner f9#1")
