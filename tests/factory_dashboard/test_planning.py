@@ -3694,3 +3694,63 @@ def test_the_groups_read_as_today_with_nothing_starred(planning, serve):
     ripe = groups.get("ripe", "")
     assert "★ Starred" not in ripe
     assert "The rest" not in ripe
+
+
+def test_an_open_star_on_moves_an_unstarred_item_to_starred_partition(db_path, planning):
+    """F333-03: an open ``on`` star request moves an unstarred item into the starred partition
+    immediately, without waiting for the runner to pick up the request."""
+    conn = metrics.open_db(db_path)
+    try:
+        groups = desk(conn, PROJECT, NOW)
+        ripe = next(g for g in groups if g.key == "ripe")
+        answers = next(g for g in groups if g.key == "answers")
+        # Before: nothing starred, m4 is in rest_items
+        assert ripe.starred_items == []
+        assert ripe.rest_items == ripe.items
+        assert answers.starred_items == []
+        assert answers.rest_items == answers.items
+    finally:
+        conn.close()
+    # Now add an open star "on" for m4 (which is in ripe)
+    _ask_star(db_path, planning, "m4", "on")
+    conn = metrics.open_db(db_path)
+    try:
+        groups = desk(conn, PROJECT, NOW)
+        ripe = next(g for g in groups if g.key == "ripe")
+        answers = next(g for g in groups if g.key == "answers")
+        # After: m4 is now in starred_items
+        m4_in_starred = any(i.link.endswith("/m4") for i in ripe.starred_items)
+        assert m4_in_starred, f"m4 should be in starred_items, got {ripe.starred_items}"
+        m4_in_rest = any(i.link.endswith("/m4") for i in ripe.rest_items)
+        assert not m4_in_rest, f"m4 should not be in rest_items, got {ripe.rest_items}"
+    finally:
+        conn.close()
+
+
+def test_an_open_star_off_moves_a_starred_item_out_of_starred_partition(db_path, planning):
+    """F333-03: an open ``off`` star request moves a starred item out of the starred partition
+    immediately, without waiting for the runner to pick up the request."""
+    # First star m4
+    _starred(db_path, planning, ["m4"])
+    conn = metrics.open_db(db_path)
+    try:
+        groups = desk(conn, PROJECT, NOW)
+        ripe = next(g for g in groups if g.key == "ripe")
+        # m4 is in starred_items
+        m4_in_starred = any(i.link.endswith("/m4") for i in ripe.starred_items)
+        assert m4_in_starred, f"m4 should be in starred_items, got {ripe.starred_items}"
+    finally:
+        conn.close()
+    # Now add an open star "off" for m4
+    _ask_star(db_path, planning, "m4", "off")
+    conn = metrics.open_db(db_path)
+    try:
+        groups = desk(conn, PROJECT, NOW)
+        ripe = next(g for g in groups if g.key == "ripe")
+        # After: m4 is now in rest_items, not starred_items
+        m4_in_rest = any(i.link.endswith("/m4") for i in ripe.rest_items)
+        assert m4_in_rest, f"m4 should be in rest_items, got {ripe.rest_items}"
+        m4_in_starred = any(i.link.endswith("/m4") for i in ripe.starred_items)
+        assert not m4_in_starred, f"m4 should not be in starred_items, got {ripe.starred_items}"
+    finally:
+        conn.close()

@@ -842,12 +842,20 @@ def _with_starred(
     starred: frozenset[str],
     asked: dict[str, str],
 ) -> list[DeskItem]:
-    """Add ``starred`` and ``asked_star`` to each item. Seeds get ``None`` for starred."""
+    """Add ``starred`` and ``asked_star`` to each item. Seeds get ``None`` for starred.
+
+    The effective star follows the newest open ``star`` request: ``"on"`` makes it
+    starred, ``"off"`` unstars it; without a request the stored value is used."""
     result: list[DeskItem] = []
     for item in items:
         card = item.link.removeprefix("/planning/")
-        is_starred = card in starred
         ask = asked.get(card)
+        if ask == "on":
+            is_starred = True
+        elif ask == "off":
+            is_starred = False
+        else:
+            is_starred = card in starred
         result.append(
             replace(
                 item,
