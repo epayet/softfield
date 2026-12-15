@@ -391,7 +391,6 @@ def test_ticket_cell_names_the_card_for_ticketless_review(client_with_jobs, db_p
     from factory_dashboard.jobs import list_jobs
 
     client, _failed_id, _esc_id = client_with_jobs
-    html = client.get("/jobs").text
 
     # Add a ticketless review job with a milestone
     conn = open_db(db_path)
@@ -416,15 +415,28 @@ def test_ticket_cell_names_the_card_for_ticketless_review(client_with_jobs, db_p
             attempt=1,
             started="2026-09-30T10:30:00+02:00",
         )
+        # A ticketless job of a role that does not name its card
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=f158,
+            role="direction",
+            agent=OPUS,
+            attempt=1,
+            started="2026-09-30T10:40:00+02:00",
+        )
     finally:
         conn.close()
 
-    # Check the jobs page has the card key linked
     html = client.get("/jobs").text
-    assert 'href="/planning/f158?project=' in html
-    assert "F158" in html
+    ticket_cells: dict[str, str] = {}
+    for row in re.findall(r"<tr>(.*?)</tr>", html, re.S):
+        link = re.search(r'href="/jobs/(\d+)', row)
+        cells = re.findall(r'<td class="id">(.*?)</td>', row, re.S)
+        if link and len(cells) == 2:
+            ticket_cells[link.group(1)] = cells[1].strip()
 
-    # Verify with the data: ticketless review has card, developer has ticket
     conn = open_db(db_path)
     try:
         conn.row_factory = sqlite3.Row
@@ -432,13 +444,17 @@ def test_ticket_cell_names_the_card_for_ticketless_review(client_with_jobs, db_p
     finally:
         conn.close()
 
-    # Find the ticketless review job we just added
-    review_job = next((j for j in jobs if j.role == "review" and not j.ticket), None)
-    assert review_job is not None
-    assert review_job.card is not None
-    assert review_job.card["key"] == "F158"
+    review_job = next(j for j in jobs if j.role == "review" and not j.ticket)
+    other_job = next(j for j in jobs if j.role == "direction" and not j.ticket)
+    dev_job = next(j for j in jobs if j.role == "developer" and j.ticket)
 
-    # Find a developer job - should still have its ticket link
-    dev_job = next((j for j in jobs if j.role == "developer" and j.ticket), None)
-    assert dev_job is not None
-    assert dev_job.ticket is not None
+    # The review's own Ticket cell: the card key, linked to that job's project
+    assert ticket_cells[str(review_job.id)] == (
+        f'<a href="/planning/f158?project={PROJECT}">F158</a>'
+    )
+    # A developer job keeps its exact ticket link
+    assert ticket_cells[str(dev_job.id)] == (
+        f'<a href="/tickets/{dev_job.ticket}?project={PROJECT}">{dev_job.ticket}</a>'
+    )
+    # A ticketless job of another role has the bare dash
+    assert ticket_cells[str(other_job.id)] == "–"

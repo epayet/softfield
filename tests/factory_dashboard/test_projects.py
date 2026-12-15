@@ -1400,9 +1400,13 @@ def test_a_running_ticketless_review_names_the_card_on_projects_page(serve, db_p
     now_section = section(html, "projects-now")
     assert "review F158" in now_section
     assert "Milestones show their reviews" in now_section
-    assert 'href="/planning/f158?project=' in html
-    # The role "review" does not appear as bare text where the card name should be
-    assert "review F158" in now_section
+    # The running line itself carries the link, to that job's own project
+    lines = [
+        line for line in re.findall(r"<div>(.*?)</div>", html, re.S) if "Milestones show" in line
+    ]
+    assert len(lines) == 1
+    link = f'<a href="/planning/f158?project={PROJECT}">review F158</a>'
+    assert f"{link} · Milestones show their reviews" in lines[0]
 
 
 def test_a_running_card_of_another_project_links_to_that_projects_planning(db_path):
