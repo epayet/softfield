@@ -42,3 +42,10 @@ A project can list its content paths, and a ticket that changes only those may h
 - a ticket with `tests:` runs `gate_task_tests` as today
 - the four instruction files say what ADR 61 items 6–9 say
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
