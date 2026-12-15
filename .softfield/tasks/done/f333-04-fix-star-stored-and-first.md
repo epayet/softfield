@@ -29,3 +29,12 @@ f333-i-would-like-to-star-or-P3855-2: Queue stars are shared across projects ins
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1345
+gate_failures: []
+tokens: 2791898
+```
