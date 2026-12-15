@@ -1094,6 +1094,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** when a change takes away what a session remembered, check each "read once" in that path: it assumed the memory.
 - **Decisions affected:** none.
 
+### F366 (2026-12-15): a refactor ticket skips "tests fail on main", and content needs no tests ([review](../reviews/f366-let-a-ticket-the-planner-marks.md))
+
+- **Q1:** two lead tickets (01 the refactor field, skip and pre-flight rule, 6 minutes; 02 content paths and `tests: []`, 7 minutes), each passed first time. No checkpoint. Review round 1: one should-fix, fixed by the review: developer.md note 1 still told a developer to block when a new test passes before the change, the exact shape of a refactor's pinning test. One nit reported. Score 8.
+- **Q3:** no developer work.
+- **Q5:** see the review's numbers.
+- **Anything else:** when a gate is relaxed, search every instruction and note for the old rule, not only the files the card names.
+- **Decisions affected:** ADR 61 (built as accepted).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

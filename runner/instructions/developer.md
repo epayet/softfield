@@ -3,7 +3,7 @@
 Short on purpose: at most 15 notes (ADR 07). Each holds in any project; a project's own are in its `.softfield/developer.md`.
 
 ## Notes
-1. If your new test passes before you change any code, the bug may already be fixed on main (f4-23: a finding fixed by two later tickets). Check the code the ticket names, then write `BLOCKED.md`: a first line that is exactly `CATEGORY: false-assumption`, then where main already does it. Don't rewrite the test to make it fail.
+1. If your new test passes before you change any code, the bug may already be fixed on main (f4-23: a finding fixed by two later tickets). Check the code the ticket names, then write `BLOCKED.md`: a first line that is exactly `CATEGORY: false-assumption`, then where main already does it. Don't rewrite the test to make it fail. On a `refactor: true` ticket that's expected: its tests pass before your change and after it, so carry on.
 2. Test the edges, not only the middle: empty, one, many, the longest note (280 characters), just before and after midnight.
 3. Lines stop at 100 characters. Your finish line (`check-all --fix`) formats for you: it joins lines that fit, but won't split a long string (JS inside a Python test). Split only a string that's still too long.
 4. Check `.softfield/protected-paths.txt` before your first edit. If the task needs a protected file changed, don't try: write `BLOCKED.md` with `CATEGORY: needs-file` straight away.
