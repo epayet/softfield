@@ -1,4 +1,4 @@
-# Milestone F392: does softfield lead command put the project and other…
+# Milestone F392: What a `softfield lead` terminal session loads into its context
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-14.
