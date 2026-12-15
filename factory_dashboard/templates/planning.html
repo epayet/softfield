@@ -133,7 +133,11 @@
     {% for group in groups if group.items %}
     <div id="desk-{{ group.key }}" class="desk-group">
       <h3 class="group-head" style="--c: var({{ group.color }})">{% set waiting = group.items | rejectattr("on_its_way") | list | length %}{{ group.name }}{% if waiting %} · {{ waiting }}{% endif %}</h3>
+      {% set starrable = group.key in ("ripe", "answers") %}
       {% for item in group.items %}
+      {% if starrable and group.starred_items %}
+      {% if loop.first %}<p class="split" data-split="starred">★ Starred</p>{% elif item.starred is not true and loop.previtem.starred is true %}<p class="split" data-split="rest">The rest</p>{% endif %}
+      {% endif %}
       {% if group.key == "refused" %}
       {# The owner's words the runner refused (F31 D9): in full, why, Try again and Dismiss.
          A plant's edit that didn't go through (f14-04) has Dismiss only: neither again nor note #}
@@ -207,8 +211,10 @@
       {# F84 D5, kept by F74: a thread waiting for the lead shows its place; the one reply being written, in the planner's colour #}
       {% set writing = item.place is not none and item.place.place == 0 %}
       {# F210 D1: a card's box, its conversation's link, then its proposals' links in reading order (D8) #}
+      {% if starrable %}<span class="star-row{% if item.starred is true %} starred{% endif %}">{% endif %}
       {% if item.parts %}<article class="desk-box{% if item.on_its_way %} on-its-way{% endif %}">{% endif %}
       <a href="{{ item.link }}{{ q }}" class="desk-item{% if item.on_its_way %} on-its-way-item{% if writing %} writing{% endif %}{% endif %}">
+        {% if item.starred is true %}<span class="star-stamp">★ Starred</span>{% endif %}
         {% if writing %}<span class="writing-label">Writing now</span>{% endif %}
         <span class="desk-title">{{ item.title }}</span>
         {% if item.words %}<span class="desk-words">{{ item.words }}</span>{% endif %}
@@ -220,6 +226,16 @@
       {% if item.parts %}
         <span class="parts">{% for part in item.parts %}<a href="{{ part.link }}{{ q }}" class="part{% if part.on_its_way %} on-its-way{% endif %}">{{ part.name }}{% if part.points %}<small>{{ part.points }} key point{{ "" if part.points == 1 else "s" }}</small>{% endif %}{% if part.on_its_way %}<small>on its way</small>{% endif %}</a>{% endfor %}</span>
       </article>
+      {% endif %}
+      {% if starrable %}
+      {% set card = item.link.removeprefix("/planning/") %}
+      {% set now_starred = item.starred is true %}
+      {% if item.asked_star %}{% set now_starred = item.asked_star == "on" %}{% endif %}
+      <button type="button" class="star-btn{% if item.asked_star %} asked{% endif %}" aria-pressed="{{ 'true' if now_starred else 'false' }}" aria-label="{{ 'Unstar' if now_starred else 'Star' }} {{ item.title }}"
+        hx-post="/requests" hx-swap="none"
+        hx-vals='{"kind": "star", "project": {{ project | tojson }}, "subject": {{ card | tojson }}, "value": {{ ("off" if now_starred else "on") | tojson }}}'
+        hx-on::before-request="this.classList.add('asked'); this.setAttribute('aria-pressed', '{{ 'false' if now_starred else 'true' }}'); this.textContent = '{{ '☆' if now_starred else '★' }}'; this.title = 'Asked: the runner takes it at its next pick'">{{ '★' if now_starred else '☆' }}</button>
+      </span>
       {% endif %}
       {% endif %}
       {% endfor %}

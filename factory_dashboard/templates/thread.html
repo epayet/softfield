@@ -10,6 +10,13 @@
     <header id="card" class="card-head">
       {% if card_meta %}<span class="stamp">{{ card_meta }}{% if built %} <span class="card-built">planted to build</span>{% endif %}</span>{% elif built %}<span class="stamp"><span class="card-built">planted to build</span></span>{% endif %}
       <h2>{{ card_title }}</h2>
+      {% if has_thread %}
+      <button type="button" class="star-btn{% if asked_star %} asked{% endif %}" aria-pressed="{{ 'true' if starred else 'false' }}"
+        hx-post="/requests" hx-target="#star-status" hx-swap="innerHTML"
+        hx-vals='{"kind": "star", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}, "value": {{ ("off" if starred else "on") | tojson }}}'
+        hx-on::before-request="this.classList.add('asked'); this.setAttribute('aria-pressed', '{{ 'false' if starred else 'true' }}'); this.textContent = '{{ '☆ Star' if starred else '★ Starred' }}'; this.title = 'Asked: the runner takes it at its next pick'">{{ '★ Starred' if starred else '☆ Star' }}</button>
+      <span id="star-status"></span>
+      {% endif %}
       {% for link in merged_into %}
       <a href="{{ link.link }}{{ q }}" class="merged-into">{% if card_on_main %}An earlier {{ thread | upper }} was merged into {% else %}Merged into {% endif %}{{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
       {% endfor %}

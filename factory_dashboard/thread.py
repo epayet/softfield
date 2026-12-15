@@ -496,6 +496,13 @@ def thread_page(
         review = _review(conn, project, project_id, thread, now)
         found = metrics.find_thread(conn, project_id, thread)
         archived_at = found["archived"] if found is not None else None
+        # F333: the newest open star request for this thread
+        asked_star = conn.execute(
+            "SELECT value FROM owner_requests WHERE project_id = ? AND kind = 'star'"
+            " AND subject = ? AND done IS NULL ORDER BY id DESC LIMIT 1",
+            (project_id, thread),
+        ).fetchone()
+        asked_star = str(asked_star["value"] or "") if asked_star else None
         asked = conn.execute(
             "SELECT value FROM owner_requests WHERE project_id = ? AND kind = 'archive'"
             " AND subject = ? AND done IS NULL ORDER BY id DESC LIMIT 1",
@@ -657,6 +664,11 @@ def thread_page(
             "card_on_main": card_on_main,
             "build_plate": _build_plate(conn, project_id, thread, messages),
             "since": since,
+            # F333: starred status on the thread head
+            "starred": (asked_star == "on")
+            if asked_star
+            else (found["starred"] is not None if found else False),
+            "asked_star": asked_star,
         },
     )
 

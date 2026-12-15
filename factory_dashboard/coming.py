@@ -75,7 +75,7 @@ class DeskItem:
     words: str
     link: str
     # the owner acted on it and the runner hasn't yet: it shows dashed, on its way, and no
-    # longer counts as waiting for them (the owner, 2026-10-08)
+    # longer counts as having asked for them (the owner, 2026-10-08)
     on_its_way: bool = field(default=False, kw_only=True)
     place: Place | None = field(default=None, kw_only=True)  # a waiting thread's (F84)
     # a card's open proposals in its box (F51 D1, F210 D1), in reading order (F210 D8)
@@ -86,6 +86,10 @@ class DeskItem:
     fix_first_point: str | None = field(default=None, kw_only=True)
     fix_replan: dict[str, object] | None = field(default=None, kw_only=True)
     lead_replied: bool = field(default=False, kw_only=True)
+    # F333: whether the thread is starred (True/False) or unknown (None for seeds)
+    starred: bool | None = field(default=None, kw_only=True)
+    # F333: the newest open star request's value ("on"/"off"), or None
+    asked_star: str | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,9 @@ class DeskGroup:
     name: str
     color: str  # a token from dashboard.css
     items: list[DeskItem]
+    # F333: starred and rest sub-sets for "To sign off" and "Your answers wanted"
+    starred_items: list[DeskItem] = field(default_factory=list, kw_only=True)
+    rest_items: list[DeskItem] = field(default_factory=list, kw_only=True)
 
 
 def _when(at: str) -> datetime:

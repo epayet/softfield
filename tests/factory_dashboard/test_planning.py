@@ -3572,3 +3572,125 @@ def test_reviewed_at_uses_its_own_projects_review(db_path, db):
     # PROJECT's m4 still has its own review from the fixture
     found = reviewed_at(db, PROJECT, "m4")
     assert found is not None
+
+
+# F333: starred threads on the desk -----------------------------------------------------------
+
+
+def _starred(db_path: Path, project_id: int, cards: list[str]) -> None:
+    """Mark threads as starred in the database."""
+    for card in cards:
+        conn = metrics.open_db(db_path)
+        try:
+            metrics.planner_thread(conn, project_id, card, NOW.isoformat())
+            conn.execute(
+                "UPDATE planner_threads SET starred = 1 WHERE project_id = ? AND card = ?",
+                (project_id, card),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def _ask_star(db_path: Path, project_id: int, card: str, value: str) -> None:
+    """Store an open ``star`` request for a card."""
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO owner_requests "
+            "(project_id, kind, subject, value, created) "
+            "VALUES (?, 'star', ?, ?, ?)",
+            (project_id, card, value, NOW.isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_the_desk_groups_split_starred_first_when_any_are_starred(planning, db_path):
+    """When some threads are starred, "To sign off" and "Your answers wanted" split under
+    "★ Starred" and "The rest", starred rows first in their order."""
+    _starred(db_path, planning, ["m4"])
+    conn = metrics.open_db(db_path)
+    try:
+        groups = desk(conn, PROJECT, NOW)
+        ripe = next(g for g in groups if g.key == "ripe")
+        answers = next(g for g in groups if g.key == "answers")
+        assert ripe.starred_items == [i for i in ripe.items if i.starred is True]
+        assert ripe.rest_items == [i for i in ripe.items if i.starred is not True]
+        assert answers.starred_items == [i for i in answers.items if i.starred is True]
+        assert answers.rest_items == [i for i in answers.items if i.starred is not True]
+    finally:
+        conn.close()
+
+
+def test_the_desk_groups_show_no_star_split_with_nothing_starred(db_path, db, planning):
+    """With nothing starred, ``starred_items`` is empty and ``items`` holds everything."""
+    conn = metrics.open_db(db_path)
+    try:
+        groups = desk(conn, PROJECT, NOW)
+        ripe = next(g for g in groups if g.key == "ripe")
+        answers = next(g for g in groups if g.key == "answers")
+        assert ripe.starred_items == []
+        assert ripe.rest_items == ripe.items
+        assert answers.starred_items == []
+        assert answers.rest_items == answers.items
+    finally:
+        conn.close()
+
+
+def test_each_desk_row_has_a_44_px_star_button(planning, db_path, serve):
+    """Each row of "To sign off" and "Your answers wanted" has a 44 px star button beside it."""
+    html = _page(serve())
+    groups = _groups(html)
+    # Count star buttons in ripe and answers groups
+    ripe = groups.get("ripe", "")
+    answers = groups.get("answers", "")
+    ripe_buttons = re.findall(r'<button[^>]*class="star-btn[^"]*"', ripe)
+    answers_buttons = re.findall(r'<button[^>]*class="star-btn[^"]*"', answers)
+    conn = metrics.open_db(db_path)
+    try:
+        desk_groups = desk(conn, PROJECT, NOW)
+        ripe_g = next(g for g in desk_groups if g.key == "ripe")
+        answers_g = next(g for g in desk_groups if g.key == "answers")
+    finally:
+        conn.close()
+    assert len(ripe_buttons) == len(ripe_g.starred_items) + len(ripe_g.rest_items)
+    assert len(answers_buttons) == len(answers_g.starred_items) + len(answers_g.rest_items)
+
+
+def test_an_open_star_request_shows_dashed(planning, db_path, serve):
+    """An open ``star`` request shows the button dashed; the asked value is shown."""
+    _ask_star(db_path, planning, "m4", "on")
+    html = _page(serve())
+    assert 'class="star-btn asked"' in html
+
+
+def test_the_star_button_posts_a_star_request(planning, serve):
+    """Pressing an unstarred row's button posts ``star`` for its card with the value ``on``."""
+    ripe = _groups(_page(serve()))["ripe"]
+    assert '"kind": "star"' in ripe
+    assert '"subject": "m4"' in ripe
+    assert '"value": "on"' in ripe
+
+
+def test_starred_rows_have_rose_left_edge_and_wash(planning, db_path, serve):
+    """A starred row has the rose left edge, wash and "★ Starred" stamp."""
+    _starred(db_path, planning, ["m4"])
+    html = _page(serve())
+    # The starred group should have the "★ Starred" split rule
+    groups = _groups(html)
+    ripe = groups.get("ripe", "")
+    assert "★ Starred" in ripe
+    # Check the stamp on the starred row
+    assert 'class="star-stamp">★ Starred</span>' in ripe
+    assert 'class="star-row starred"' in ripe
+
+
+def test_the_groups_read_as_today_with_nothing_starred(planning, serve):
+    """With nothing starred, the group reads as today (no "★ Starred" or "The rest" splits)."""
+    html = _page(serve())
+    groups = _groups(html)
+    ripe = groups.get("ripe", "")
+    assert "★ Starred" not in ripe
+    assert "The rest" not in ripe

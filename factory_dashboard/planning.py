@@ -817,6 +817,47 @@ def _ripe_takes_its_thread(
     return rows, [a for a in answers if a.link not in taken]
 
 
+# --- F333: starred threads on the desk ---------------------------------------------------
+
+
+def _open_star_requests(conn: sqlite3.Connection, project_id: int) -> dict[str, str]:
+    """The newest open ``star`` request per card short key, mapping to ``"on"`` or ``"off"``.
+    The dashboard shows the asked value, dashed, until the runner picks it up (D3)."""
+    rows = conn.execute(
+        "SELECT subject, value FROM owner_requests"
+        " WHERE project_id = ? AND kind = 'star' AND done IS NULL"
+        " ORDER BY created DESC, id DESC",
+        (project_id,),
+    ).fetchall()
+    found: dict[str, str] = {}
+    for r in rows:
+        card = str(r["subject"] or "").lower()
+        if card and card not in found:
+            found[card] = str(r["value"] or "")
+    return found
+
+
+def _with_starred(
+    items: list[DeskItem],
+    starred: frozenset[str],
+    asked: dict[str, str],
+) -> list[DeskItem]:
+    """Add ``starred`` and ``asked_star`` to each item. Seeds get ``None`` for starred."""
+    result: list[DeskItem] = []
+    for item in items:
+        card = item.link.removeprefix("/planning/")
+        is_starred = card in starred
+        ask = asked.get(card)
+        result.append(
+            replace(
+                item,
+                starred=is_starred,
+                asked_star=ask,
+            )
+        )
+    return result
+
+
 def desk(
     conn: sqlite3.Connection, project: str, now: datetime, *, line: dict[str, Any] | None = None
 ) -> list[DeskGroup]:
@@ -853,11 +894,32 @@ def desk(
         answers = _acted_on(conn, project_id, answers, closing)
         seeds = _acted_on(conn, project_id, _seeds(conn, project_id, waiting))
         blocked = _acted_on(conn, project_id, _blocked(conn, project_id))
+    # F333: starred threads and open star request overrides
+    starred = metrics.starred_threads(conn, project_id) if project_id else frozenset()
+    asked = _open_star_requests(conn, project_id) if project_id else {}
+    ripe = _with_starred(ripe, starred, asked)
+    answers = _with_starred(answers, starred, asked)
+    seeds = _with_starred(seeds, starred, asked)
     return [
         DeskGroup("refused", "Didn't go through", "--hazard", refusals),
         DeskGroup("blocked", "Blocked tickets", "--hazard", blocked),
-        DeskGroup("ripe", "To sign off", "--qwen", ripe),
-        DeskGroup("answers", "Your answers wanted", "--hazard", answers),
+        DeskGroup(
+            "ripe",
+            "To sign off",
+            "--qwen",
+            [i for i in ripe if i.starred is True] + [i for i in ripe if i.starred is not True],
+            starred_items=[i for i in ripe if i.starred is True],
+            rest_items=[i for i in ripe if i.starred is not True],
+        ),
+        DeskGroup(
+            "answers",
+            "Your answers wanted",
+            "--hazard",
+            [i for i in answers if i.starred is True]
+            + [i for i in answers if i.starred is not True],
+            starred_items=[i for i in answers if i.starred is True],
+            rest_items=[i for i in answers if i.starred is not True],
+        ),
         DeskGroup("seeds", "Seeds, not asked about yet", "--ink-2", seeds),
     ]
 

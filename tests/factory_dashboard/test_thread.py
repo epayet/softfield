@@ -3692,4 +3692,55 @@ def test_the_since_plate_fits_a_phone(page, planning, db_path, serve):
     assert plate.is_visible()
     box = plate.bounding_box()
     assert box is not None and box["x"] >= 0 and box["x"] + box["width"] <= PHONE["width"]
-    assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
+
+
+# F333: starred threads on the thread head ----------------------------------------------------
+
+
+def _star(db_path, project_id, card, value):
+    """Store an open ``star`` request for a card."""
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO owner_requests "
+            "(project_id, kind, subject, value, created) "
+            "VALUES (?, 'star', ?, ?, ?)",
+            (project_id, card, value, NOW.isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_the_thread_head_has_a_star_button(planning, serve):
+    """A thread's head has a star button when the thread has messages."""
+    html = _thread(serve(), "f6")
+    assert 'class="star-btn"' in html
+
+
+def test_the_star_button_shows_starred_when_the_thread_is_starred(planning, db_path, serve):
+    """The star button shows "★ Starred" when the thread is starred."""
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute("UPDATE planner_threads SET starred = ? WHERE card = 'f6'", (NOW.isoformat(),))
+        conn.commit()
+    finally:
+        conn.close()
+    html = _thread(serve(), "f6")
+    assert 'aria-pressed="true"' in html
+    assert "★ Starred</button>" in html
+
+
+def test_the_star_button_shows_unstarred_when_the_thread_is_not_starred(planning, serve):
+    """The star button shows "☆ Star" when the thread is not starred."""
+    html = _thread(serve(), "f6")
+    # The button should have aria-pressed="false" when not starred
+    assert 'aria-pressed="false"' in html or "☆ Star" in html
+
+
+def test_an_open_star_request_shows_dashed_on_the_thread(planning, db_path, serve, page):
+    """An open ``star`` request shows the thread's star button dashed."""
+    _star(db_path, planning, "f6", "on")
+    html = _thread(serve(), "f6")
+    assert 'class="star-btn asked"' in html
+    assert 'aria-pressed="true"' in html

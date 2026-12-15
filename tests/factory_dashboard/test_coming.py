@@ -317,7 +317,7 @@ def test_a_starred_threads_reply_is_first_in_the_line_the_desk_shows(planning, d
     assert sorted(_boxes(_page(client))) == [
         ("f84", "f84 2nd in line · about 6 min", False),
         ("f85", "f85 3rd in line · about 12 min", False),
-        ("f86", "f86 next, after f1-04-live · any minute now", False),
+        ("f86", "★ Starred f86 next, after f1-04-live · any minute now", False),
     ]
     _write(db_path, star(None))
     assert [text for _, text, _ in _boxes(_page(client))][2] == "f86 3rd in line · about 12 min"
