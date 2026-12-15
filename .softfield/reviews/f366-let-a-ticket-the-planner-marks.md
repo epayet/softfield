@@ -1,5 +1,7 @@
 # Review: F366, A ticket marked as a refactor skips the "tests fail on main" check
 
+- **Status:** done, signed off by the owner on 2026-12-15.
+
 **Status:** round 1 done, ready for your sign-off: the review fixed its one should-fix finding itself.
 
 ### 1. What changed

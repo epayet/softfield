@@ -1,6 +1,7 @@
 # Milestone F366: A ticket marked as a refactor skips the "tests fail on main" check
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-15. Base: git tag `f366-let-a-ticket-the-planner-marks-start`. Report: [`.softfield/reviews/f366-let-a-ticket-the-planner-marks.md`](../reviews/f366-let-a-ticket-the-planner-marks.md).
 > Planted by the owner on 2026-12-08.
 
 ## Notes
