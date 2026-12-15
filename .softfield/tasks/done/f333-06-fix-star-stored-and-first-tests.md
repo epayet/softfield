@@ -39,3 +39,9 @@ attempts: 3
 tokens: 2100425
 logs: .softfield/var/runs/20261215-063907/f333-06-fix-star-stored-and-first-tests
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
