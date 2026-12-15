@@ -53,7 +53,7 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
    8. `translations`: every user-facing string has a compiled translation (only where the project's `[checks] translations` is on)
    9. `ruff check` + `ruff format --check` (Python files only; Markdown is excluded, [ADR 01](../.softfield/adr/01-calibration-fixes.md))
    10. `mypy`
-   11. the task's `tests:`
+   11. `task-tests`: the task's `tests:`. A ticket with `tests: []` has none to run: it passes while the branch changed only the project's `content` paths (`[checks]` in its `.softfield/project.toml`) and `ALWAYS_ALLOWED` files, and fails, naming them, when it changed another ([ADR 61](../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md) item 7)
    12. all unit, integration, runner and browser tests ([ADR 06](../.softfield/adr/06-sse-and-browser-tests.md): ES modules in headless Chromium), and the dashboard's: every test file on main, whatever the queue holds ([ADR 21](../.softfield/adr/21-gate-every-test-file.md))
    13. `tests-fail-on-main`: the test files the task added or changed fail against main's code (with every other changed file put back as it is on main), so they test the change ([ADR 07](../.softfield/adr/07-spend-less-frontier.md)). A `refactor: true` ticket skips it too ([ADR 61](../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md)); a `tests_only` ticket skips it and may change only `tests/` ([`runner/instructions/task-format.md`](task-format.md))
 

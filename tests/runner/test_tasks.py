@@ -5,6 +5,7 @@ import pytest
 
 from runner.tasks import (
     AREA_MISSING,
+    CONTENT_ONLY,
     FIX_OF_FIX,
     NO_PRIORITY,
     ORDER_FILE,
@@ -261,6 +262,35 @@ def test_preflight_wants_an_existing_test_for_a_refactor(repo):
     test.parent.mkdir(parents=True, exist_ok=True)
     test.write_text("def test_it():\n    pass\n")
     assert REFACTOR_TESTS not in preflight(missing, repo)
+
+
+def _content_ticket(repo: Path, files: str, content: str = '["site/**/*.css"]') -> Task:
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text(f"[checks]\ncontent = {content}\n")
+    path = write_task(repo / ".softfield" / "tasks" / "ready", "m1-01-thing")
+    text = path.read_text().replace("- coucou/thing.py\n", files)
+    text = text.replace("tests:\n  - tests/unit/test_thing.py\n", "tests: []\n")
+    path.write_text(text)
+    return parse_task(path, 150)
+
+
+def test_a_ticket_may_have_no_tests_and_preflight_judges_it(repo):
+    task = _content_ticket(repo, "- site/a.css\n")
+    assert task.tests == ()
+    assert CONTENT_ONLY not in preflight(task, repo)
+
+
+def test_preflight_refuses_no_tests_unless_every_file_is_content(repo):
+    task = _content_ticket(repo, "- site/a.css\n  - site/guide.js\n")
+    assert CONTENT_ONLY in preflight(task, repo)
+    assert CONTENT_ONLY in preflight(_content_ticket(repo, "- site/a.css\n", "[]"), repo)
+
+
+def test_a_ticket_without_the_tests_key_still_fails_to_parse(repo):
+    path = _content_ticket(repo, "- site/a.css\n").path
+    path.write_text(path.read_text().replace("tests: []\n", ""))
+    with pytest.raises(TaskError, match="tests"):
+        parse_task(path, 150)
 
 
 def test_footer(tmp_path):

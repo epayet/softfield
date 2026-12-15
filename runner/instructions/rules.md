@@ -12,7 +12,7 @@ When a task file and these rules disagree, stop and write `BLOCKED.md`.
 
 ## Code and tests
 5. The project's own code rules are in `.softfield/project.md`.
-6. Write tests for what the task's "Done when" asks. They must fail without your change and pass with it. On a `refactor: true` ticket, they pass before your change and after it.
+6. Write tests for what the task's "Done when" asks. They must fail without your change and pass with it. On a `refactor: true` ticket, they pass before your change and after it. On a ticket with no `tests:`, you write none.
 7. Change an existing test only when the task changes that behaviour. Never skip, xfail or delete a test to make it pass. On a refactor, change a test's imports or names only, never what it asserts.
 8. A task is done when its `tests:` pass **and** `softfield check-all` passes.
 

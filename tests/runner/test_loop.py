@@ -629,12 +629,13 @@ def test_the_queue_goes_on_with_other_milestones_while_one_waits(repo, monkeypat
 
 
 def test_a_ready_ticket_that_does_not_parse_is_set_aside_and_the_queue_goes_on(repo, monkeypatch):
-    """F6's review wrote a ticket with `tests: []`: every read of ready/ raised and the run
-    died at each start (2026-10-22)."""
+    """F6's review wrote a ticket whose `tests:` didn't parse: every read of ready/ raised and
+    the run died at each start (2026-10-22). Now `tests: []` parses (ADR 61), so `tests:` is
+    left out here."""
     tasks = repo / ".softfield" / "tasks"
     write_task(tasks / "ready", "m1-01-good")
     broken = write_task(tasks / "ready", "m1-02-broken")
-    broken.write_text(re.sub(r"tests:\n(  - .*\n)+", "tests: []\n", broken.read_text()))
+    broken.write_text(re.sub(r"tests:\n(  - .*\n)+", "", broken.read_text()))
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "tickets")
     ran: list[str] = []

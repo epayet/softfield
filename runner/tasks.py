@@ -293,12 +293,14 @@ def parse_task(path: Path, default_max_diff: int) -> Task:
     refactor = meta.get("refactor", False)
     if not isinstance(refactor, bool):
         raise TaskError(f"'refactor' must be true or false, not {refactor!r}")
+    if "tests" not in meta:
+        raise TaskError("'tests' must be a list of strings")
     return Task(
         id=task_id,
         milestone=milestone,
         depends_on=_str_tuple(meta, "depends_on", required=False),
         files=_str_tuple(meta, "files", required=True),
-        tests=_str_tuple(meta, "tests", required=True),
+        tests=_str_tuple(meta, "tests", required=False),  # empty: content only (ADR 61 item 7)
         max_diff=max_diff,
         finding=str(finding) if finding is not None else None,
         sections=sections,
@@ -460,6 +462,7 @@ TESTS_ONLY_CODE = "a `tests_only` ticket lists only tests in `files:`"
 REFACTOR_TESTS = (
     "a `refactor` ticket names at least one `tests:` file that exists on main (ADR 61 item 4)"
 )
+CONTENT_ONLY = "a ticket with no `tests:` changes only the project's content paths (ADR 61 item 7)"
 AREA_MISSING = "a bug ticket needs `area:` (factory or product), ADR 19 item 2b"
 NO_PRIORITY = (
     "a ticket has no `priority:`: the board orders the work, and a feature ticket runs in its"
@@ -566,6 +569,13 @@ def preflight(task: Task, repo: Path) -> list[str]:
         problems.append(TESTS_ONLY)
     if task.refactor and not any((repo / t).is_file() for t in task.tests):
         problems.append(REFACTOR_TESTS)
+    if not task.tests:
+        from runner.config import project_checks  # these import this module
+        from runner.gates import matches_any
+
+        content = project_checks(repo).content
+        if not all(matches_any(f, content) for f in task.files):
+            problems.append(CONTENT_ONLY)
     if task.milestone == BUGS and task.area is None:
         problems.append(AREA_MISSING)
     if _numbered(task, repo):

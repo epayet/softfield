@@ -260,6 +260,9 @@ class Checks:
     translations: bool = False  # the gettext check of ``runner/i18n.py`` (ADR 00 A2)
     dependency_files: tuple[str, ...] = ("pyproject.toml", "uv.lock")
     dependency_dirs: tuple[str, ...] = ()  # vendored code
+    # globs of files that hold no logic (data, text, styles, images): a ticket changing only
+    # these may have no `tests:` (ADR 61 item 6)
+    content: tuple[str, ...] = ()
     # the end-to-end tests a milestone's review runs first; none skips them (2026-10-15: every
     # review outside Coucou stopped on "end-to-end tests fail" for want of them)
     e2e: tuple[str, ...] = ()
@@ -282,6 +285,7 @@ def project_checks(repo: Path) -> Checks:
             translations=bool(table.get("translations", default.translations)),
             dependency_files=tuple(table.get("dependency_files", default.dependency_files)),
             dependency_dirs=tuple(table.get("dependency_dirs", default.dependency_dirs)),
+            content=tuple(table.get("content", default.content)),
             e2e=tuple(table.get("e2e", default.e2e)),
             layouts={str(k): (str(v[0]), str(v[1])) for k, v in table.get("layouts", {}).items()},
         )

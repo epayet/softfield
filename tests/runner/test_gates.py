@@ -346,6 +346,35 @@ def test_no_changed_tests_means_the_lead_wrote_them(repo: Path, monkeypatch):
     assert gate_tests_fail_on_main(ctx).ok
 
 
+def _content_ctx(repo: Path, files: dict[str, str | None]) -> GateContext:
+    (repo / ".softfield" / "project.toml").write_text('[checks]\ncontent = ["site/**/*.css"]\n')
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "content")
+    ctx = _branch_with(repo, files)
+    return replace(ctx, task=replace(ctx.task, tests=()))
+
+
+def test_a_no_tests_ticket_passes_when_only_content_changed(repo: Path):
+    ctx = _content_ctx(repo, {"site/a.css": "a {}\n", ".softfield/discoveries.md": "- x\n"})
+    result = gate_task_tests(ctx)
+    assert result.ok, result.output
+
+
+def test_a_no_tests_ticket_fails_naming_a_file_outside_content(repo: Path):
+    ctx = _content_ctx(repo, {"site/a.css": "a {}\n", "coucou/thing.py": "X = 1\n"})
+    result = gate_task_tests(ctx)
+    assert not result.ok
+    assert "coucou/thing.py" in result.output and "site/a.css" not in result.output
+
+
+def test_a_ticket_with_tests_runs_them_as_before(repo: Path, monkeypatch):
+    ctx = _branch_with(repo, {"site/a.css": "a {}\n"})
+    seen: dict[str, str] = {}
+    _fake_pytest(monkeypatch, 0, seen)
+    assert gate_task_tests(ctx).ok
+    assert seen["args"].endswith("tests/unit/test_thing.py")
+
+
 def _diff(path: str, *added: str) -> str:
     lines = [f"diff --git a/{path} b/{path}", f"--- a/{path}", f"+++ b/{path}", "@@ -1 +1 @@"]
     return "\n".join([*lines, *(f"+{line}" for line in added)]) + "\n"

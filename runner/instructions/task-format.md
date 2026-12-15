@@ -13,7 +13,8 @@ depends_on: [m4-01-upload-api]      # task ids; [] if none
 files:                              # where to work (a pointer, not a limit); may be new files
   - app/templates/compose.html
   - app/static/css/compose.css
-tests:                              # the tests that define done; the developer writes or extends them
+tests:                              # the tests that define done; the developer writes or extends them;
+                                    # `[]` only on a content ticket, see "Content tickets"
   - tests/integration/test_compose_page.py
 finding: m4-F2                      # optional: the review finding this fixes
 agent: lead                         # optional: `lead` for the lead's own tickets (default
@@ -64,6 +65,12 @@ A bug lives outside the milestones ([ADR 19](../../.softfield/adr/19-feature-boa
 - **`tests-fail-on-main` passes it,** saying "a refactor: its tests pass on main's code, as they should". Every other gate still runs.
 - **Pre-flight needs at least one `tests:` file that exists on main,** so something already guards the behaviour it keeps; without one it goes to the lead. A refactor of tests alone is a `tests_only` ticket.
 - **Its Done when says:** "the listed `tests:` pass, before and after the change" in place of "and fail without the change". A card that refactors and changes behaviour writes two tickets, the refactor first.
+
+### Content tickets
+A project may list its content paths: `content = [...]` in `[checks]` of its `.softfield/project.toml`, globs of files that hold no logic (data, text, styles, images), such as `site/**/*.json`. None by default ([ADR 61](../../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md) items 6–8).
+- **A ticket whose `files:` all match those globs may say `tests: []`.** Pre-flight refuses an empty `tests:` when any `files:` path matches none, or the project has no `content`.
+- **The `task-tests` gate passes it,** unless the branch changed a file outside the content paths (beside `.softfield/discoveries.md`): it then fails, naming them. The developer writes no test.
+- **Logic keeps its tests:** a script or a page built by code is not content. The all-tests gate, the checkpoint and the review still read every content change.
 
 ## Body
 

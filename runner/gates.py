@@ -336,6 +336,17 @@ def gate_mypy(ctx: GateContext) -> GateResult:
 
 
 def gate_task_tests(ctx: GateContext) -> GateResult:
+    """The ticket's own tests. A ticket with no `tests:` is a content ticket (ADR 61 item 7):
+    it passes while the branch changed only the project's content paths, and fails, naming
+    the others, when it changed any other file."""
+    if not ctx.task.tests:
+        content = project_checks(ctx.repo).content
+        changed = outside_allowed(ctx.git.changed_files(ctx.base), ())
+        others = [f for f in changed if not matches_any(f, content)]
+        if others:
+            undo = "a ticket with no tests changes only content paths: undo your changes to "
+            return GateResult("task-tests", False, undo + ", ".join(others))
+        return GateResult("task-tests", True, "a content ticket: no tests to run")
     workers = worker_args(project_checks(ctx.repo))
     return _command("task-tests", ctx, "uv", "run", "pytest", "-q", *workers, *ctx.task.tests)
 
