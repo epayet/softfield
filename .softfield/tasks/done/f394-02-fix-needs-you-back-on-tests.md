@@ -26,3 +26,12 @@ f394-needs-you-should-probably-be-at-P3891-1: The F394 tests verify section pres
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 776
+gate_failures: []
+tokens: 769386
+```
