@@ -288,7 +288,7 @@ def build(
     plan: dict[str, Any],
     live: Sequence[Running] = (),
     max_attempts: Mapping[str, int] | None = None,
-    starred: frozenset[str] = frozenset(),
+    starred: Mapping[str, frozenset[str]] | None = None,
 ) -> Queue:
     """The page's groups from a stored plan, its rows numbered in its order; ``live`` jobs mark
     the rows they work on, ``max_attempts`` (by project) completes their attempt."""
@@ -306,7 +306,9 @@ def build(
             card=line["card"],
             early_for=line.get("early_for"),
             preflight=tuple(line.get("preflight") or ()),
-            starred=line["card"].lower() in starred if line.get("card") else False,
+            starred=line["card"].lower() in (starred or {}).get(line["project"], frozenset())
+            if line.get("card")
+            else False,
         )
         for i, line in enumerate(plan["lines"], start=1)
     ]
@@ -434,12 +436,13 @@ def lit_plan(conn: sqlite3.Connection, now: datetime) -> Queue | None:
     live = live_jobs(conn, projects, now)
     configs = {name: _config(conn, name) for name in {job.project for job in live}}
     max_attempts = {name: c.max_attempts for name, c in configs.items() if c is not None}
-    # F333: starred threads for the queue page
-    all_starred: set[str] = set()
-    for found in {metrics.find_project(conn, p) for p in projects}:
+    # F333: starred threads per project, so a star in one project doesn't leak to another
+    per_project: dict[str, frozenset[str]] = {}
+    for p in projects:
+        found = metrics.find_project(conn, p)
         if found is not None:
-            all_starred |= metrics.starred_threads(conn, found)
-    return build(plan, live, max_attempts, frozenset(all_starred))
+            per_project[p] = metrics.starred_threads(conn, found)
+    return build(plan, live, max_attempts, per_project)
 
 
 @router.get("/queue", response_class=HTMLResponse)

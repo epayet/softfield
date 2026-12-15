@@ -1126,3 +1126,36 @@ def test_change_tag_marks_target_and_disappears(
     row = result[0]
     assert row.kind == "plant"
     assert row.change == "cancelling"
+
+
+def test_queue_stars_are_project_scoped(db_path: Path) -> None:
+    """F333-04: a card starred in one project does not show starred in another project's line."""
+    # Two projects, both with a card "f99"
+    conn = metrics.open_db(db_path)
+    try:
+        p1 = metrics.upsert_project(conn, "proj-a")
+        p2 = metrics.upsert_project(conn, "proj-b")
+        # Star f99 in project A only (also create thread for B so it has one but unstarred)
+        metrics.planner_thread(conn, p2, "f99", AT.isoformat())
+        thread = metrics.planner_thread(conn, p1, "f99", AT.isoformat())
+        metrics.set_thread_starred(conn, thread["id"], AT.isoformat())
+        # Store a plan with f99 from both projects
+        lines_a = PlanLine("proj-a", "ticket", "f99-01", "A", None, "go", None, "place", "f99")
+        lines_b = PlanLine("proj-b", "ticket", "f99-01", "B", None, "go", None, "place", "f99")
+        metrics.store_queue_plan(conn, FactoryPlan(AT, 0, SENTENCE, FACTS, (lines_a, lines_b)))
+    finally:
+        conn.close()
+    conn = metrics.open_db(db_path)
+    try:
+        plan = metrics.latest_queue_plan(conn)
+        assert plan is not None
+        q = lit_plan(conn, AT)
+        assert q is not None
+    finally:
+        conn.close()
+    # Only proj-a's row should be starred
+    for row in q.belt:
+        if row.project == "proj-a":
+            assert row.starred is True, f"proj-a f99 should be starred, got {row.starred}"
+        elif row.project == "proj-b":
+            assert row.starred is False, f"proj-b f99 should not be starred, got {row.starred}"
