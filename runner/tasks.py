@@ -168,6 +168,7 @@ class Task:
     difficulty_corrected: int | None = None  # set by the lead at review when it was off
     area: str | None = None  # factory or product (ADR 19 item 2b); required on a bug
     tests_only: bool = False  # a weak test's fix: its tests pass on main (f8-09)
+    refactor: bool = False  # a change to how the code is written: its tests pass on main (ADR 61)
 
     @property
     def goal(self) -> str:
@@ -289,6 +290,9 @@ def parse_task(path: Path, default_max_diff: int) -> Task:
     tests_only = meta.get("tests_only", False)
     if not isinstance(tests_only, bool):
         raise TaskError(f"'tests_only' must be true or false, not {tests_only!r}")
+    refactor = meta.get("refactor", False)
+    if not isinstance(refactor, bool):
+        raise TaskError(f"'refactor' must be true or false, not {refactor!r}")
     return Task(
         id=task_id,
         milestone=milestone,
@@ -305,6 +309,7 @@ def parse_task(path: Path, default_max_diff: int) -> Task:
         difficulty_corrected=difficulty(meta, "difficulty_corrected"),
         area=ticket_area(meta),
         tests_only=tests_only,
+        refactor=refactor,
     )
 
 
@@ -452,6 +457,9 @@ TESTS_ONLY = (
     " gate): the lead does it, unless it says `tests_only: true`"
 )
 TESTS_ONLY_CODE = "a `tests_only` ticket lists only tests in `files:`"
+REFACTOR_TESTS = (
+    "a `refactor` ticket names at least one `tests:` file that exists on main (ADR 61 item 4)"
+)
 AREA_MISSING = "a bug ticket needs `area:` (factory or product), ADR 19 item 2b"
 NO_PRIORITY = (
     "a ticket has no `priority:`: the board orders the work, and a feature ticket runs in its"
@@ -556,6 +564,8 @@ def preflight(task: Task, repo: Path) -> list[str]:
         problems.append(TESTS_ONLY_CODE)
     elif task.files and only_tests and not task.tests_only:
         problems.append(TESTS_ONLY)
+    if task.refactor and not any((repo / t).is_file() for t in task.tests):
+        problems.append(REFACTOR_TESTS)
     if task.milestone == BUGS and task.area is None:
         problems.append(AREA_MISSING)
     if _numbered(task, repo):

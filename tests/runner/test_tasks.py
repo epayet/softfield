@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from runner.tasks import (
     FIX_OF_FIX,
     NO_PRIORITY,
     ORDER_FILE,
+    REFACTOR_TESTS,
     STALE_BRANCH,
     STOPPED,
     TESTS_ONLY,
@@ -234,6 +236,31 @@ def test_tests_only_is_true_or_false(repo):
     path.write_text(path.read_text().replace("tests_only: true", "tests_only: yes please"))
     with pytest.raises(TaskError, match="tests_only"):
         parse_task(path, 150)
+
+
+def _refactor(repo: Path) -> Task:
+    path = write_task(repo / ".softfield" / "tasks" / "ready", "m1-01-thing")
+    path.write_text(path.read_text().replace("milestone: 1\n", "milestone: 1\nrefactor: true\n"))
+    return parse_task(path, 150)
+
+
+def test_refactor_is_read_and_is_true_or_false(repo):
+    task = _refactor(repo)
+    assert task.refactor and not task.tests_only
+    path = task.path
+    path.write_text(path.read_text().replace("refactor: true", 'refactor: "yes"'))
+    with pytest.raises(TaskError, match="refactor"):
+        parse_task(path, 150)
+
+
+def test_preflight_wants_an_existing_test_for_a_refactor(repo):
+    task = _refactor(repo)
+    missing = replace(task, tests=("tests/unit/test_nothing_here.py",))
+    assert REFACTOR_TESTS in preflight(missing, repo)
+    test = repo / "tests" / "unit" / "test_nothing_here.py"
+    test.parent.mkdir(parents=True, exist_ok=True)
+    test.write_text("def test_it():\n    pass\n")
+    assert REFACTOR_TESTS not in preflight(missing, repo)
 
 
 def test_footer(tmp_path):

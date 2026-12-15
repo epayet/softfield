@@ -23,6 +23,7 @@ commands: [ollama list, gh api]     # optional, lead tickets only: extra Bash pr
 difficulty_corrected: 7             # optional: set by the lead at review when `difficulty` was off
 area: factory                       # factory or product (ADR 19 item 2b); required on a bug
 tests_only: true                    # optional: a weak test's fix; see "Test-only tickets"
+refactor: true                      # optional: a change to how code is written; see "Refactor tickets"
 ---
 ```
 
@@ -57,6 +58,13 @@ A bug lives outside the milestones ([ADR 19](../../.softfield/adr/19-feature-boa
 - **`tests-fail-on-main` is skipped:** its tests pass on main's code, as they should. The gate fails it instead if it changed a file outside `tests/`.
 - What checks the tests is review: a stand-in checkpoint files these tickets (one per merged ticket and kind of fix, `code` or `test`), and the next checkpoint or the milestone's review reads them (ADR 53).
 
+### Refactor tickets
+`refactor: true` marks a change to how the code is written, not to what it does: a move, a rename, a split, a merge, a helper reused ([ADR 61](../../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md)). The planner or the lead sets it when writing the ticket; a developer can't.
+- **Its existing tests keep their assertions:** a refactor changes a test only where the move forces it (an import, a name, a patched path). It may still ask for a new test that pins a case nothing covered before the move; that test passes on main, as it should.
+- **`tests-fail-on-main` passes it,** saying "a refactor: its tests pass on main's code, as they should". Every other gate still runs.
+- **Pre-flight needs at least one `tests:` file that exists on main,** so something already guards the behaviour it keeps; without one it goes to the lead. A refactor of tests alone is a `tests_only` ticket.
+- **Its Done when says:** "the listed `tests:` pass, before and after the change" in place of "and fail without the change". A card that refactors and changes behaviour writes two tickets, the refactor first.
+
 ## Body
 
 ### Goal (required)
@@ -69,7 +77,7 @@ The runner's pre-flight checks that every backticked path exists (or is listed i
 
 ### Done when (required)
 Acceptance criteria as bullets: what a user or a caller sees, including the edges. The developer turns each into a test. Then the standing ones:
-- the listed `tests:` pass, and fail without the change
+- the listed `tests:` pass, and fail without the change (on a `refactor: true` ticket: pass, before and after the change)
 - all gates pass (see `docs/workflow.md`)
 
 The prompt already ends with `softfield check-all --fix --task <id>`, which runs every check; don't repeat finish commands in the ticket.

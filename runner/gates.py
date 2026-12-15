@@ -353,7 +353,8 @@ def gate_tests_fail_on_main(ctx: GateContext) -> GateResult:
     files, then resets the branch. Tests that pass without the task's code don't test it.
     A `tests_only` ticket strengthens tests of code that is right, so they pass on main: it
     may change nothing else, and the next checkpoint or the milestone's review judges them
-    (f8-09, ADR 53).
+    (f8-09, ADR 53). A `refactor` ticket keeps main's behaviour, so its tests pass on main too
+    (ADR 61).
     """
     name = "tests-fail-on-main"
     changed = ctx.git.changed_files(ctx.base)
@@ -363,6 +364,8 @@ def gate_tests_fail_on_main(ctx: GateContext) -> GateResult:
             undo = "a tests-only ticket changes only tests: undo your changes to "
             return GateResult(name, False, undo + ", ".join(others))
         return GateResult(name, True, "a tests-only ticket: its tests pass on main's code")
+    if ctx.task.refactor:  # ADR 61 item 3: every other gate still runs
+        return GateResult(name, True, "a refactor: its tests pass on main's code, as they should")
     tests = sorted(f for f in changed if is_test_file(f))
     if not tests:
         return GateResult(name, True, "no test files changed")
