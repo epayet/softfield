@@ -1,6 +1,7 @@
 # Milestone F177: Planner replies: record their real cost, start cold threads fresh
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-15. Base: git tag `f177-planner-replies-cost-half-of-claude-start`. Report: [`.softfield/reviews/f177-planner-replies-cost-half-of-claude.md`](../reviews/f177-planner-replies-cost-half-of-claude.md).
 > Planted by the owner on 2026-10-27.
 
 ## Notes

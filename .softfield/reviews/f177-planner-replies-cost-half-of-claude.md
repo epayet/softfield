@@ -1,5 +1,7 @@
 # Review: F177, Planner replies: record their real cost, start cold threads fresh
 
+- **Status:** done, signed off by the owner on 2026-12-15.
+
 **Status:** round 1 done, ready for your sign-off: both should-fix findings were fixed by the review.
 
 ### 1. What changed
