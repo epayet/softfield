@@ -29,3 +29,12 @@ Read `.softfield/cards/f394-needs-you-should-probably-be-at.md` (D1–D3) and bu
 - `/live` still returns `#needs-you`, `#live-facts` and the out-of-band parts as before, and its `data-notices` are unchanged for the same data
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 625
+gate_failures: []
+tokens: 498976
+```
