@@ -34,3 +34,10 @@ The owner's `star` request marks a planning thread starred or not, and a starred
 - `work_queue`, `reply_line` and the Queue page pass the project's starred threads, so a starred reply is the next planner job picked and shows first in line.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
