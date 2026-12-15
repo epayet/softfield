@@ -48,6 +48,7 @@ from runner.requests import (
     SEND_BACK,
     SET_ASIDE,
     SIGNOFF,
+    STAR,
     UNARCHIVE_PROJECT,
     owners_words,
 )
@@ -94,6 +95,7 @@ WAY: dict[str, Way] = {
     SIGNOFF: Way("Sign off · {key}, {title}", "signed off; nothing runs", link=_THREAD),
     REJECT: Way("Won't do · {proposal} on {key}", "closed; nothing runs", link=_THREAD),
     ARCHIVE: Way("Archive {key}", "nothing runs", link=_THREAD),
+    STAR: Way("Star {key}", "its replies go first", link=_THREAD),  # F333 D3
     DROP_SEED: Way("Remove seed · {key}", "nothing runs", link="/board"),
     REMEMBER: Way("Memory line · {subject}", "kept or dropped; nothing runs"),
     PAUSE_PROJECT: Way("Pause {project}", "its tickets wait", link="/projects"),
@@ -103,6 +105,7 @@ WAY: dict[str, Way] = {
     FORGET_PROJECT: Way("Forget {project}", "it leaves every list", link="/projects"),
 }
 BRING_BACK = Way("Bring back {key}", "nothing runs", link=_THREAD)  # an archive whose value is off
+UNSTAR = Way("Unstar {key}", "its replies take their place again", link=_THREAD)  # a star, off
 TO_ALL = Way("Your message on the General thread", "the lead answers it", True, _THREAD)
 KEPT = "a new card, kept as an idea"  # a plant that doesn't ask the lead
 BUILT = "a new card the lead plans; approved on its own"  # a plant to build (ADR 57)
@@ -371,6 +374,8 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
             becomes, joins = KEPT, False
         elif kind == ARCHIVE and value == "off":
             way = BRING_BACK
+        elif kind == STAR and value == "off":
+            way, becomes = UNSTAR, UNSTAR.becomes
         card = _card(subject)
         if kind == PLAN_MESSAGE and card == GENERAL:
             way = TO_ALL

@@ -225,6 +225,13 @@ def project_archived(s: Session) -> bool:
     return found is not None and metrics.is_archived(found[1])
 
 
+def _starred(s: Session) -> frozenset[str]:
+    """The project's starred threads (F333 D2); none when they can't be read."""
+    if s.project_id is None:
+        return frozenset()
+    return _record(s, metrics.starred_threads, s.project_id) or frozenset()
+
+
 def paused_by_you_since(since: str) -> str:
     """A project's own pause in the run's words (F124 D4)."""
     return f"{dispatch.PAUSED} since {datetime.fromisoformat(since).astimezone():%H:%M}"
@@ -927,6 +934,7 @@ def work_queue(
             first=lane,
             hold=dispatch.ARCHIVED if archived and not paused_by_owner else dispatch.PAUSED,
             planning=not paused_by_owner,  # the factory's pause holds planning too (ADR 54)
+            starred=_starred(s),  # F333 D2: a starred thread's reply first among the replies
         )
         if once and ran is not None and not _about(job, ran):
             return False  # the round goes on: the lane, then the queue in project order
@@ -1703,9 +1711,18 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     listed = _pick_windows(state, claude, [], at)
     why = hold or dispatch.PAUSED
     planning = state.owner_pause is None  # a project's own pause lets it plan (ADR 54)
+    starred = _stored_starred(cfg)  # F333 D2: the Queue page shows the line the runner takes
     held, free = (
         dispatch.plan(
-            queued, tickets, w, at, paused=by_the_owner, first=lane, hold=why, planning=planning
+            queued,
+            tickets,
+            w,
+            at,
+            paused=by_the_owner,
+            first=lane,
+            hold=why,
+            planning=planning,
+            starred=starred,
         )
         for w in (windows, dispatch.Windows())
     )
@@ -1832,6 +1849,19 @@ def _stored_paused(cfg: Config) -> str | None:
     finally:
         conn.close()
     return None if found is None else found[1]
+
+
+def _stored_starred(cfg: Config) -> frozenset[str]:
+    """The project's starred threads for the plan (F333 D2); none without a metrics database,
+    and a read makes none."""
+    if not cfg.metrics_db.is_file():
+        return frozenset()
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        project = metrics.find_project(conn, cfg.project_name)
+        return frozenset() if project is None else metrics.starred_threads(conn, project)
+    finally:
+        conn.close()
 
 
 def _stored_queue(

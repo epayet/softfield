@@ -935,6 +935,17 @@ def test_each_row_says_the_request_in_the_owners_words_and_what_it_becomes(db_pa
     ]
 
 
+def test_a_star_says_star_or_unstar_and_links_to_its_thread(db_path: Path) -> None:
+    """F333 D3: a star on its way, in plain words, not by the request's name."""
+    _asked(db_path, ("star", "f358", "on"), ("star", "f358", "off"))
+    rows = [(p.what, p.becomes, p.joins, p.link) for p in _pending(db_path)]
+    assert [row[:3] for row in rows] == [
+        ("Star F358", "its replies go first", False),
+        ("Unstar F358", "its replies take their place again", False),
+    ]
+    assert all(str(row[3]).startswith("/planning/f358?project=") for row in rows)
+
+
 def test_a_ticket_request_names_its_ticket_and_links_to_it_with_its_project(db_path: Path) -> None:
     """A Try again or a Set aside names a ticket, which is no card's key."""
     _asked(

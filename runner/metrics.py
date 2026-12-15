@@ -334,6 +334,12 @@ WHERE id IN (SELECT id FROM own_cost);
 DROP TABLE own_cost;
 """
 
+# F333 D1: when the owner starred a thread, NULL when not: its replies go first among the
+# replies (`dispatch.plan`).
+_V20 = """
+ALTER TABLE planner_threads ADD COLUMN starred TEXT;
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -362,6 +368,7 @@ MIGRATIONS: list[str] = [
     _V17,
     _V18,
     _V19,
+    _V20,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
@@ -1314,6 +1321,20 @@ def set_thread_archived(
         "UPDATE planner_threads SET archived = ?, archived_why = ? WHERE id = ?",
         (at, why if at is not None else None, thread_id),
     )
+
+
+def set_thread_starred(conn: sqlite3.Connection, thread_id: int, at: str | None) -> None:
+    """Star a thread at ``at`` (F333 D1), or unstar it with None."""
+    conn.execute("UPDATE planner_threads SET starred = ? WHERE id = ?", (at, thread_id))
+
+
+def starred_threads(conn: sqlite3.Connection, project_id: int) -> frozenset[str]:
+    """The project's starred threads, by their short keys (F333 D2)."""
+    rows = conn.execute(
+        "SELECT card FROM planner_threads WHERE project_id = ? AND starred IS NOT NULL",
+        (project_id,),
+    )
+    return frozenset(str(row[0]) for row in rows)
 
 
 def once(conn: sqlite3.Connection, name: str, at: str) -> bool:

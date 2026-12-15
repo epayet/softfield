@@ -805,6 +805,22 @@ def test_dry_run_shows_the_planner_waiting_for_the_resume(repo, capsys):
     assert "next: nothing" in out
 
 
+def test_dry_run_lists_a_starred_threads_reply_first(repo, capsys):
+    """F333 D2: the plan the Queue page shows is the runner's, a starred thread's reply first."""
+    cfg = _config(repo)
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        project = metrics.upsert_project(conn, repo.name)
+        at = session.now().isoformat()
+        metrics.queue_job(conn, project, "planner", "f7#1", "your message on F7", at)
+        metrics.queue_job(conn, project, "planner", "f8#2", "your message on F8", at)
+        metrics.set_thread_starred(conn, metrics.planner_thread(conn, project, "f8", at)["id"], at)
+    finally:
+        conn.close()
+    out = _dry_run(repo, capsys)
+    assert out.index("planner f8#2") < out.index("planner f7#1")
+
+
 def test_dry_run_lists_no_review_once_its_done(repo, capsys):
     _two_milestones(repo)
     git(repo, "mv", ".softfield/tasks/ready/f9-02-last.md", ".softfield/tasks/done/f9-02-last.md")

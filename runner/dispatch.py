@@ -25,6 +25,8 @@ callers read the metrics database, ``.softfield/tasks/`` and ``state.json``.
   planner's and the setup's too, "waits for your resume" (ADR 54 items 1 and 4): the folder is
   the owner's until they resume. A project's own pause or archive still lets its planning go
   (``planning``, F124 D1, F262 D3).
+- A starred thread's replies go before the other planning rows, in the caller's ``starred``
+  (F333 D2); every other line keeps its place.
 - The fast lane goes before everything (ADR 35 item 2): the caller's ``first`` (a lane card's
   tickets and what they wait for), each queued last attempt or escalation about one of them,
   a lane card's checkpoint or review (F242 D1, F329 D4), then those tickets in the order
@@ -196,10 +198,19 @@ def pick(
     first: Collection[str] = frozenset(),
     hold: str = PAUSED,
     planning: bool = False,
+    starred: Collection[str] = frozenset(),
 ) -> Pick | None:
     """The job that runs next, or None when every one waits."""
     lines = plan(
-        queued, tickets, windows, now, paused=paused, first=first, hold=hold, planning=planning
+        queued,
+        tickets,
+        windows,
+        now,
+        paused=paused,
+        first=first,
+        hold=hold,
+        planning=planning,
+        starred=starred,
     )
     return next((line.pick for line in lines if not line.waits), None)
 
@@ -214,12 +225,16 @@ def plan(
     first: Collection[str] = frozenset(),
     hold: str = PAUSED,
     planning: bool = False,
+    starred: Collection[str] = frozenset(),
 ) -> list[Line]:
     """Every job in the order it would run, each with what it waits for, the fast lane's
     (``first``'s ticket ids) on top. While ``paused`` every one waits, ``hold``, and a planner
     or setup job "waits for your resume" (ADR 54 items 1 and 4); with ``planning`` (a project's
-    own pause or archive, F124 D1) those keep their own wait instead."""
+    own pause or archive, F124 D1) those keep their own wait instead. The planning rows of the
+    ``starred`` threads (their short keys) go before the other planning rows (F333 D2)."""
     rows = sorted(queued, key=lambda q: (_rank(q.kind), _at(q.created), q.id or 0))
+    if starred:  # stable: each part keeps the order above
+        rows.sort(key=lambda q: not (q.kind in PLANNING and _thread(q.subject) in starred))
     lane_rows = [q for q in rows if q.kind in LANE_KINDS and q.subject in first]
     rows = [q for q in rows if not (q.kind in LANE_KINDS and q.subject in first)]
     lane = [_queued_line(q, windows, now, LANE_RESERVES) for q in lane_rows]
@@ -246,6 +261,12 @@ def _held(line: Line, hold: str, planning: bool) -> Line:
     if line.pick.kind not in PLANNING:
         return Line(line.pick, hold)
     return line if planning else Line(line.pick, RESUME_WAIT)
+
+
+def _thread(subject: str) -> str:
+    """A planning row's thread as its short key: ``f10`` for ``f10#1602`` or
+    ``f10-a-card#1602``."""
+    return subject.partition("#")[0].split("-")[0].lower()
 
 
 def _rank(kind: str) -> int:

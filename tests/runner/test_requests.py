@@ -2676,6 +2676,75 @@ def test_the_dashboard_sends_an_archive_and_unarchive():
     assert {requests.ARCHIVE_PROJECT, requests.UNARCHIVE_PROJECT} <= set(KINDS)
 
 
+# --- a thread starred (F333 D1, D3) -----------------------------------------------------------
+
+LATER_TIME = NOW + timedelta(minutes=5)
+
+
+def _starred(repo: Path, card: str) -> object:
+    """The thread's ``starred``, or "no thread" when the card has none."""
+    conn = metrics.open_db(_db(repo))
+    try:
+        project = metrics.find_project(conn, repo.name)
+        found = None if project is None else metrics.find_thread(conn, project, card)
+        return "no thread" if found is None else found["starred"]
+    finally:
+        conn.close()
+
+
+def _star_card(repo: Path, name: str = "f333-star-it") -> None:
+    (repo / ".softfield" / "cards").mkdir(parents=True, exist_ok=True)
+    (repo / ".softfield" / "cards" / f"{name}.md").write_text("# Milestone F333: Star it\n")
+
+
+def test_a_star_request_stars_a_card_with_no_thread_yet_at_the_requests_time(repo):
+    """D1: the thread row is made, as a plant's is; starred holds when the owner asked."""
+    _star_card(repo)
+    assert _starred(repo, "f333") == "no thread"
+    asked = _ask(repo, "star", "f333", "on")
+    assert _apply(repo, at=LATER_TIME) == ["star f333: starred F333"]
+    assert _starred(repo, "f333") == NOW.isoformat()
+    assert _request(repo, asked) == (LATER_TIME.isoformat(), "starred F333")
+    _ask(repo, "star", "f333-star-it", "on")
+    assert _apply(repo, at=LATER_TIME) == ["star f333-star-it: F333 is starred already"]
+    assert _starred(repo, "f333") == NOW.isoformat()
+
+
+def test_a_star_request_off_unstars_the_thread(repo):
+    _star_card(repo)
+    _ask(repo, "star", "f333", "on")
+    _ask(repo, "star", "f333", "off")
+    assert _apply(repo) == ["star f333: starred F333", "star f333: unstarred F333"]
+    assert _starred(repo, "f333") is None
+    _ask(repo, "star", "f333", "off")
+    assert _apply(repo) == ["star f333: F333 is not starred"]
+
+
+def test_a_star_request_is_refused_with_a_plain_reason(repo):
+    """D3: on or off only; a card the project doesn't have, or no card, is refused and no
+    thread is made."""
+    _star_card(repo)
+    _ask(repo, "star", "f333", "yes")
+    _ask(repo, "star", "f404", "on")
+    _ask(repo, "star", "general", "on")
+    _ask(repo, "star", "../etc", "on")
+    assert _apply(repo) == [
+        "star f333: star is on or off, not 'yes'",
+        "star f404: this project has no card F404",
+        "star general: only a card's thread is starred, not the general one",
+        "star ../etc: a thread is a card's key or general, not '../etc'",
+    ]
+    assert _starred(repo, "f333") == "no thread"
+    assert _starred(repo, "f404") == "no thread"
+    assert _starred(repo, "general") == "no thread"
+
+
+def test_the_dashboard_sends_a_star():
+    from factory_dashboard.requests import KINDS
+
+    assert requests.STAR in KINDS
+
+
 # --- a project forgotten (F273 D1-D4) ----------------------------------------------------------
 
 

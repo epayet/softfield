@@ -524,7 +524,7 @@ def reply_line(
 ) -> dict[str, Place]:
     """F84 D1: each thread with an open planner row, by its short key: being written (its row's
     ``started_job`` is a live job, ``jobs``), or its place among the rows not started, in
-    ``dispatch.plan``'s order. A row that waits (parked for a
+    ``dispatch.plan``'s order, starred threads first (F333 D2). A row that waits (parked for a
     Claude limit) has no place, and nothing has one while no job runs: they read as before."""
     from runner import dispatch
 
@@ -559,7 +559,8 @@ def reply_line(
     queued = [dispatch.Queued.from_row(r) for r in rows if r["started_job"] not in live]
     writing = int(_writing(found) is not None)  # the reply being written is first in line
     n = 0
-    for line in dispatch.plan(queued, [], dispatch.Windows(), now):
+    starred = metrics.starred_threads(conn, project_id)  # F333 D2: the runner's order
+    for line in dispatch.plan(queued, [], dispatch.Windows(), now, starred=starred):
         thread = line.pick.subject.split("#")[0]
         if line.waits is not None or thread in found:
             continue

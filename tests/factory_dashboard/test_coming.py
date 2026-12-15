@@ -29,12 +29,14 @@ from tests.factory_dashboard.test_planning import (
     PICK,
     TAKEN,
     _asked_changes,
+    _boxes,
     _coming,
     _coming_items,
     _coming_text,
     _finished,
     _groups,
     _items,
+    _line,
     _needs_you_count,
     _page,
     _refused_items,
@@ -297,6 +299,28 @@ def test_a_thread_with_open_planner_row_shows_in_answers_wanted(planning, db_pat
     assert '<section id="desk-coming"' not in html
     assert _dashed(html, "/planning/f6") == 1
     assert "next, after f1-04-live · any minute now" in _text(_answers(html))
+
+
+def test_a_starred_threads_reply_is_first_in_the_line_the_desk_shows(planning, db_path, serve):
+    """F333 D2: `reply_line` passes the project's starred threads to `dispatch.plan`, so the
+    places it says are the runner's: f86, starred, is next; unstarred, it is third again."""
+    client = _line(serve, db_path, planning, writing=False)
+
+    def star(at: str | None):
+        def write(conn: sqlite3.Connection) -> None:
+            thread = metrics.planner_thread(conn, planning, "f86", _at(timedelta(hours=1)))
+            metrics.set_thread_starred(conn, thread["id"], at)
+
+        return write
+
+    _write(db_path, star(_at(timedelta(minutes=1))))
+    assert sorted(_boxes(_page(client))) == [
+        ("f84", "f84 2nd in line · about 6 min", False),
+        ("f85", "f85 3rd in line · about 12 min", False),
+        ("f86", "f86 next, after f1-04-live · any minute now", False),
+    ]
+    _write(db_path, star(None))
+    assert [text for _, text, _ in _boxes(_page(client))][2] == "f86 3rd in line · about 12 min"
 
 
 @pytest.mark.parametrize(

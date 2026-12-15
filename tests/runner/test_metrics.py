@@ -71,7 +71,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 19 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 20 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -671,6 +671,34 @@ def test_a_resumed_session_job_stores_its_own_cost(db, ids):
     # finishing the same job again does not subtract itself
     metrics.finish_job(db, second, ended=T1, outcome="passed", cost_usd=1.26, session_id="s1")
     assert cost(second) == pytest.approx(0.26)
+
+
+def test_a_thread_is_starred_and_unstarred_and_the_projects_starred_threads_are_read(tmp_path):
+    """F333 D1: ``planner_threads.starred`` holds when the owner starred it, NULL when not; an
+    older database gains the column, its threads unstarred."""
+    path = tmp_path / "factory-metrics.sqlite"
+    old = sqlite3.connect(path, isolation_level=None)
+    steps = "\n".join(metrics.MIGRATIONS[:19])
+    old.executescript(f"BEGIN;\n{steps}\nPRAGMA user_version = 19;\nCOMMIT;")
+    old.execute("INSERT INTO projects (name) VALUES ('coucou')")
+    old.execute(
+        "INSERT INTO planner_threads (project_id, card, created) VALUES (1, 'f7', ?)", (T0,)
+    )
+    old.close()
+    conn = metrics.open_db(path)
+    other = metrics.upsert_project(conn, "other")
+    f7 = metrics.planner_thread(conn, 1, "f7", T0)
+    assert f7["starred"] is None and metrics.starred_threads(conn, 1) == frozenset()
+    f9 = metrics.planner_thread(conn, 1, "f9", T0)
+    elsewhere = metrics.planner_thread(conn, other, "f7", T0)
+    metrics.set_thread_starred(conn, f7["id"], T1)
+    metrics.set_thread_starred(conn, f9["id"], T1)
+    metrics.set_thread_starred(conn, elsewhere["id"], T1)
+    assert metrics.planner_thread(conn, 1, "f7", T0)["starred"] == T1
+    assert metrics.starred_threads(conn, 1) == frozenset({"f7", "f9"})
+    metrics.set_thread_starred(conn, f9["id"], None)
+    assert metrics.starred_threads(conn, 1) == frozenset({"f7"})
+    conn.close()
 
 
 def test_the_migration_turns_running_totals_into_each_jobs_own_cost(tmp_path):

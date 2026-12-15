@@ -74,6 +74,7 @@ PLANT = "plant"  # value: {title, thoughts, area}; or subject: general/<seed id>
 REMEMBER = memory.REMEMBER
 DROP_SEED = "drop_seed"  # subject: the idea card's short key; no value (f6-17)
 ARCHIVE = "archive"  # subject: the thread; value: on or off (the owner, 2026-10-07)
+STAR = "star"  # subject: the card's short key; value: on or off (F333 D3)
 PAUSE = "pause"  # no subject, no value (f5-18); the runner's usage event while it holds too
 RESUME = "resume"
 DISMISS = "dismiss"  # subject: a refused request's id; no value (F31 D9)
@@ -319,6 +320,33 @@ def _archive(
     metrics.set_thread_archived(conn, found["id"], at, BY_YOU)
     _resolve_items(conn, project_id, now, [thread])
     return f"archived {name}"
+
+
+def _star(repo: Path, conn: sqlite3.Connection, project_id: int, row: sqlite3.Row) -> str:
+    """Star a card's thread, or unstar it (F333 D1, D3): starred holds when the owner asked,
+    and its replies go first among the replies (`dispatch.plan`). A card with no thread yet
+    gets one, as a plant's does; a card the project doesn't have is refused."""
+    subject, value = row["subject"], row["value"]
+    if value not in _SWITCHED:
+        return f"star is on or off, not {value!r}"
+    thread = planner.thread_key(subject)
+    name = planner.thread_name(thread)
+    if thread == planner.GENERAL:
+        return "only a card's thread is starred, not the general one"
+    if not milestone_file(repo, "cards", full_key(repo, thread)).is_file():
+        return f"this project has no card {name}"
+    found = metrics.find_thread(conn, project_id, thread)
+    if value == "off":
+        if found is None or found["starred"] is None:
+            return f"{name} is not starred"
+        metrics.set_thread_starred(conn, found["id"], None)
+        return f"unstarred {name}"
+    if found is not None and found["starred"] is not None:
+        return f"{name} is starred already"
+    asked = str(row["created"])
+    found = metrics.planner_thread(conn, project_id, thread, asked)
+    metrics.set_thread_starred(conn, found["id"], asked)
+    return f"starred {name}"
 
 
 def _send_back(conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row) -> str:
@@ -2159,6 +2187,8 @@ def _apply(
             return _remember(repo, conn, now, row)
         if kind == ARCHIVE:
             return _archive(conn, project_id, now, subject, value)
+        if kind == STAR:
+            return _star(repo, conn, project_id, row)
         if kind == _RETIRED_PRIORITY:
             return NO_PRIORITY
         if kind == REORDER:

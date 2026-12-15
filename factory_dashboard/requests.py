@@ -45,6 +45,7 @@ from runner.requests import (
     SEND_BACK,
     SET_ASIDE,
     SIGNOFF,
+    STAR,
     UNARCHIVE_PROJECT,
 )
 
@@ -56,7 +57,8 @@ router = APIRouter()
 # cancelling a waiting plant or message (F14 D1), the board's order sent whole (F15 D3), and
 # the Projects page's order (ADR 30 item 6), a project started there (F122 D2) and one paused or
 # resumed alone (F124 D3), a blocked ticket set aside (F106 D3), and a stopped review started
-# again (F97), and a review's memory plate kept or dropped (F180 D3); the runner checks each
+# again (F97), a review's memory plate kept or dropped (F180 D3), and a thread starred or
+# unstarred (F333 D3); the runner checks each
 # value, as for the first three
 KINDS = (
     SIGNOFF,
@@ -85,6 +87,7 @@ KINDS = (
     NEW_PROJECT,
     REVIEW_AGAIN,
     REMEMBER,
+    STAR,
 )
 
 

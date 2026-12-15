@@ -448,6 +448,52 @@ def test_while_the_owner_pauses_the_lane_and_the_planner_wait():
     assert pick(LANE_QUEUE, tickets, OPEN, NOW, paused=True, first={"f172-01", "f8-05"}) is None
 
 
+# --- A starred thread's reply goes first among the replies (F333 D2) ---------------------
+
+STAR_QUEUE = [
+    _row("review", "f7", minutes_ago=60),
+    _row("planner", "f9#1", minutes_ago=50),
+    _row(SETUP, "m1", minutes_ago=45),
+    _row("planner", "f10#2", minutes_ago=40),
+    _row("escalation", "f8-04", minutes_ago=35),
+    _row("planner", "f333-star-it#3", minutes_ago=30),
+    _row("planner", "f10#4", minutes_ago=20),
+]
+
+
+def test_a_starred_threads_replies_go_before_the_other_planning_rows():
+    """F333 D2: starred first, each part in today's order; a subject is matched on its short
+    key, a whole key's too; the other lines and the fast lane keep their places."""
+    tickets = [_dev("f8-05"), _dev("f172-01", 9)]
+    today = _order(plan(STAR_QUEUE, tickets, OPEN, NOW, first={"f172-01"}))
+    starred = plan(STAR_QUEUE, tickets, OPEN, NOW, first={"f172-01"}, starred={"f10", "f333"})
+    assert _order(starred) == [
+        ("ticket", "f172-01"),
+        ("planner", "f10#2"),
+        ("planner", "f333-star-it#3"),
+        ("planner", "f10#4"),
+        ("planner", "f9#1"),
+        (SETUP, "m1"),
+        *today[6:],
+    ]
+    assert today[:6] == [
+        ("ticket", "f172-01"),
+        ("planner", "f9#1"),
+        ("planner", "f10#2"),
+        ("planner", "f333-star-it#3"),
+        ("planner", "f10#4"),
+        (SETUP, "m1"),
+    ]
+    assert _order(plan(STAR_QUEUE, tickets, OPEN, NOW, first={"f172-01"}, starred=set())) == today
+
+
+def test_the_pick_takes_a_starred_reply_first():
+    """F333 D2: `work_queue`'s pick passes the starred threads on."""
+    assert pick(STAR_QUEUE, [], OPEN, NOW) == Pick("planner", "f9#1", "why planner f9#1")
+    got = pick(STAR_QUEUE, [], OPEN, NOW, starred={"f10"})
+    assert got == Pick("planner", "f10#2", "why planner f10#2")
+
+
 # --- The factory's plan (F279 D2, D3) ----------------------------------------------------
 
 
