@@ -29,3 +29,12 @@ The picture is the first plate in the Proposed of `.softfield/cards/f180-mockup/
 - an empty question sends nothing
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 279
+gate_failures: ['protected-paths', 'protected-paths']
+tokens: 3895
+```
