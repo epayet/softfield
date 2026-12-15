@@ -26,3 +26,12 @@ f382-on-a-planning-signoff-page-if-C3797-2: The shared-tail test does not exerci
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: tests-fail-on-main)
+attempts: 3
+tokens: 6757
+logs: .softfield/var/runs/20261214-205614/f390-05-fix-tail-stays-at-bottom-tests
+```
