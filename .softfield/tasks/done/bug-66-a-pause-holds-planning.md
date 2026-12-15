@@ -40,3 +40,10 @@ Build `.softfield/adr/54-pause-holds-planning.md` (Accepted 2026-11-25), items 1
 - the planner prompt no longer mentions pausing before a `replan`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
