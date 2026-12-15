@@ -727,23 +727,69 @@ def test_a_tail_pre_box_stays_at_bottom_without_projects_js_handlers(
     from playwright.sync_api import expect
 
     docker.ps = _running()
-    docker.logs = "web-1 | line one\nweb-1 | line two\nweb-1 | line three\n"
+    many = "".join(f"web-1 | line {i}\n" for i in range(200))
+    docker.logs = many
     page.clock.install()
     open_page(page, client, "/projects")
-    # open the logs box
-    logs_btn = page.locator(f'[aria-controls="tail-{APP}"]')
-    box = page.locator(f"#tail-{APP}")
-    expect(box).to_be_hidden()
-    logs_btn.click()
-    expect(box).to_be_visible()
-    pre = box.locator("pre")
-    expect(pre).to_contain_text("line three")
-    # verify the box is at the bottom (scrollHeight == scrollTop + clientHeight)
-    at_bottom = page.evaluate("""() => {
-        const pre = document.querySelector('#tail-coaster-ranker pre');
-        return pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
-    }""")
-    assert at_bottom is True
+    page.locator(f'[aria-controls="tail-{APP}"]').click()
+    pre = page.locator(f"#tail-{APP} pre")
+    expect(pre).to_contain_text("line 199")
+    el = "document.querySelector('#tail-coaster-ranker pre')"
+    gap = f"{el}.scrollHeight - {el}.scrollTop - {el}.clientHeight"
+    # the box really overflows, else scrolling proves nothing
+    assert page.evaluate(f"{el}.scrollHeight > {el}.clientHeight + 100") is True
+    assert page.evaluate(gap) < 8
+    # at the bottom: a refresh with new lines brings the box to the new bottom
+    fresh = many + "web-1 | fresh one\n" * 20
+    docker.logs = fresh
+    page.clock.run_for(15_100)
+    expect(pre).to_contain_text("fresh one")
+    page.wait_for_function(f"() => {gap} < 8")
+    assert page.evaluate(f"{el}.scrollTop > 0") is True
+    # scrolled up: a refresh with new lines leaves the box where the owner put it
+    page.evaluate(f"{el}.scrollTop = 40")
+    docker.logs = fresh + "web-1 | later two\n" * 20
+    page.clock.run_for(15_100)
+    page.clock.run_for(15_100)
+    expect(pre).to_contain_text("later two")
+    assert page.evaluate(f"{el}.scrollTop") == 40
+    assert page.evaluate(gap) > 100
+
+
+def test_a_tail_pre_box_on_a_page_without_projects_js_follows_the_same_rules(
+    page, client, docker, app_repo
+):
+    """F390-02 D5: the handlers live in base.html, so a .tail pre box on a page that does
+    not load projects.js stays at the bottom, or where the owner scrolled up to."""
+    open_page(page, client, "/queue")
+    assert page.evaluate("document.querySelector('script[src*=\"projects.js\"]') === null")
+    page.evaluate(
+        """() => {
+        const box = document.createElement('div');
+        box.className = 'tail';
+        box.innerHTML = '<pre id="t" style="height:60px;overflow:auto"></pre>';
+        document.body.appendChild(box);
+        window.refresh = (prefix, n) => {
+            const pre = document.getElementById('t');
+            const detail = {target: pre};
+            document.dispatchEvent(new CustomEvent('htmx:beforeSwap', {detail}));
+            pre.textContent = Array.from({length: n}, (_, i) => prefix + i).join('\\n');
+            document.dispatchEvent(new CustomEvent('htmx:afterSwap', {detail}));
+        };
+        window.refresh('a', 100);
+    }"""
+    )
+    el = "document.getElementById('t')"
+    gap = f"{el}.scrollHeight - {el}.scrollTop - {el}.clientHeight"
+    assert page.evaluate(f"{el}.scrollHeight > 100") is True
+    # the first fill happened while at the bottom (an empty box): it follows
+    assert page.evaluate(gap) < 8
+    page.evaluate("window.refresh('b', 150)")
+    assert page.evaluate(gap) < 8
+    # scrolled up: a refresh stays put
+    page.evaluate(f"{el}.scrollTop = 30")
+    page.evaluate("window.refresh('c', 200)")
+    assert page.evaluate(f"{el}.scrollTop") == 30
 
 
 def test_projects_js_no_longer_holds_tail_pre_handlers():
