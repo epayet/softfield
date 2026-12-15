@@ -457,15 +457,14 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
         return
     branch = planner.plan_branch(thread)
     threads = _record(s, metrics.thread_cards, s.project_id) or []
-    earlier = ""
-    if not found["session_id"]:  # a new thread, or replies written outside a job
-        said = list(_record(s, metrics.planner_messages, found["id"]) or [])
-        # up to the lead's last reply: the owner's or the runner's after it are this message
-        # or queued ones
-        while said and said[-1]["author"] != "lead":
-            said.pop()
-        earlier = planner.history(said)
-    # F49 D4: the threads of the cards merged into this one, read once, by a resumed job too
+    # F177 D2: every reply starts a fresh session holding the thread's history, never resumes
+    said = list(_record(s, metrics.planner_messages, found["id"]) or [])
+    # up to the lead's last reply: the owner's or the runner's after it are this message
+    # or queued ones
+    while said and said[-1]["author"] != "lead":
+        said.pop()
+    earlier = planner.history(said)
+    # F49 D4: the threads of the cards merged into this one, read once
     merged = _record(s, metrics.unread_merges, found["id"]) or []
     for card in merged:
         gone = _record(s, metrics.find_thread, s.project_id, card)
@@ -503,7 +502,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             look.COMMAND,  # ADR 28: the database and the dashboard's pages, read-only
             *((CHECK_TICKETS, f"git checkout {branch}") if branch else ()),
         ),
-        resume=found["session_id"] or None,
+        resume=None,
         title=f"planning: {row.reason}",
         web=True,  # ADR 33
     )

@@ -587,6 +587,9 @@ in this block, that proposal's id as `proposal`:
 PLANNER = (
     _PLANNER_HEAD
     + """\
+- What you found and what you ruled out (the facts, the files and functions they come from, \
+the numbers) goes in the card's doc under its plan, kept current: the next reply starts a \
+fresh session from that doc and the thread, so check what the code says now before relying on it.
 - Proposals are drafts on the branch plan/{card} only, never main: you are on it (if not, \
 run `git checkout plan/{card}`). ADRs in .softfield/adr/ (status Proposed); mock-ups as \
 self-contained HTML in .softfield/cards/{card}-mockup/ (one file with its style, script and \

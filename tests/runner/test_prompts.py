@@ -508,6 +508,15 @@ def test_both_planner_prompts_say_a_new_list_of_proposals_replaces_the_last(text
     assert "sent back" in rule and "list it again" in rule
 
 
+def test_a_cards_planner_keeps_its_findings_in_the_cards_doc_and_the_general_one_doesnt():
+    """F177 D2: each reply starts a fresh session, so what it found goes in the card's doc."""
+    text = prompts.PLANNER
+    [rule] = [bullet for bullet in text.split("\n- ") if "ruled out" in bullet]
+    assert "card's doc" in rule and "fresh session" in rule and "kept current" in rule
+    assert text.count("ruled out") == 1
+    assert "ruled out" not in prompts.PLANNER_GENERAL
+
+
 def test_a_cards_planner_names_a_seed_card_in_its_first_reply_and_the_general_one_doesnt():
     """F31 D7: `title`, top level, on a card still an idea; the runner rewrites the heading."""
     text = prompts.PLANNER

@@ -2591,7 +2591,7 @@ def test_a_planners_jobs_carry_the_sections_as_their_system_prompt(repo, fake_mo
     assert new is None and system.startswith(OWNER_MD) and again == system
     assert _headings(system) == ["Authority", "Plan", "Planning room", "Tickets"]
     assert "Why one queue?" in first and _headings(first) == []
-    assert resumed == "s1" and "And the switches?" in second
+    assert resumed is None and "And the switches?" in second  # F177 D2: fresh, never resumed
     assert _headings(second) == [] and "Low ceremony" not in second
 
 
@@ -5195,7 +5195,8 @@ def test_a_thread_with_replies_but_no_session_gives_the_lead_its_history(
     assert resume is None and "When is it?" in first and "1. One queue: Yes, visible." in first
     assert "And then?" not in first  # queued after, not history
     assert first.count("Why so late?") == 1
-    assert again == "s1" and "When is it?" not in second  # the session has it now
+    # F177 D2: the next reply starts fresh too, from the thread's history
+    assert again is None and "When is it?" in second and "Why so late?" in second
 
 
 def test_a_planner_jobs_prompt_says_where_the_work_stands(repo, fake_model, monkeypatch):
@@ -5236,7 +5237,7 @@ def test_the_owners_messages_go_before_a_lead_ticket_and_continue_one_session(
     report = _run(repo)
     assert [(kind, resume) for kind, resume, _ in events] == [
         ("planner", None),  # a new thread starts a session
-        ("planner", "s1"),  # the next message on it resumes that session
+        ("planner", None),  # F177 D2: the next message starts fresh, never resumes
         ("lead-ticket", None),
     ]
     assert [(t.id, t.result) for t in report.tasks] == [("m1-01-lead", "done")]
@@ -5331,7 +5332,7 @@ def test_a_planner_jobs_drafts_land_on_the_cards_plan_branch_never_on_main(
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
         on = git(repo_, "branch", "--show-current").strip()
         seen.append((on, job.allowed_tools))
-        if job.prompt.count("Draft the room."):
+        if "Now the tickets." not in job.prompt and "Draft the room." in job.prompt:
             (repo_ / ".softfield" / "adr").mkdir(parents=True, exist_ok=True)
             (repo_ / ".softfield" / "adr" / "21-room.md").write_text("# ADR 21: The room\n")
             (repo_ / "coucou" / "thing.py").write_text("changed outside the drafts\n")
@@ -5470,7 +5471,7 @@ def test_a_mockup_a_planner_job_drew_without_listing_it_reaches_the_reply(
     }
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
-        if job.prompt.count("Draw it."):
+        if "Again." not in job.prompt:
             folder.mkdir(parents=True)
             (folder / "a.html").write_text("<title>The board</title>")
             (folder / "b.html").write_text("<title>Listed</title>")
@@ -5593,10 +5594,11 @@ def test_the_kept_threads_next_job_reads_the_duplicates_thread_once(repo, fake_m
     _run(repo)
     [(_, on_f12), (resumed, carried), (again, later)] = prompts
     assert "From F12's thread, merged here:" not in on_f12
-    assert resumed == "s0" and carried.count("From F12's thread, merged here:") == 1
+    assert resumed is None and carried.count("From F12's thread, merged here:") == 1
+    assert "One queue?" in carried  # F177 D2: the thread's own history, no resume
     assert carried.count("The queue, said once more") == 1  # the history, not this message
     assert carried.index("From F12's thread") < carried.index("From F12, merged here:")
-    assert again == "s0" and "From F12's thread" not in later
+    assert again is None and "From F12's thread" not in later
     assert "The queue, said once more" not in later
 
 
