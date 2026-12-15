@@ -375,7 +375,6 @@ def test_the_owners_pause_writes_a_copy_while_it_holds(repo, tmp_path, fake_cloc
             s_.state.owner_pause = None
 
     monkeypatch.setattr(loop, "apply_owner_requests", apply)
-    monkeypatch.setattr(loop, "_planning_goes", lambda s_: False)
     assert loop._hold_for_the_owner(s)
     assert len(_copies(folder)) == 2
     session.close_session(s)

@@ -402,29 +402,86 @@ def _next_task(
     )
 
 
+PAUSED_WORDS = "nothing runs until you resume; what you send waits for it"  # ADR 54 item 4
+FOLDER_CHANGED = "the folder has changes that aren't committed: commit or undo them, then resume"
+
+
 def _hold_for_the_owner(s: Session) -> bool:
-    """While the owner pauses the factory (ADR 22 item 5), the pick takes nothing but planning:
-    the run neither ends nor sleeps to a reset, but holds, "paused by you", applying every
-    request of theirs (a plant, a message, an approval, their resume) every ``HOLD_POLL_S``
-    seconds: the run is git's one writer and nothing else runs meanwhile. The hold ends at the
-    resume or as soon as a planner job can go (its ⚑, f6-14); the pick then runs it and holds
-    again. The hold is no limit's `wait`: the pause's own usage event (`runner.requests`)
-    counts it as stopped for the owner. False, and no hold, when the run has no project row to
-    read a resume from: it ends instead."""
+    """While the owner pauses the factory (ADR 22 item 5, ADR 54), the pick takes nothing: the
+    run neither ends nor sleeps to a reset, but holds, "paused by you", taking only their resume
+    (and the switches) every ``HOLD_POLL_S`` seconds; what else they send waits for the resume
+    (`apply_owner_requests`), so the folder is theirs. The hold ends at the resume, once the
+    folder is a clean main (item 6, `resume_waits`), and says meanwhile why it still holds.
+    It is no limit's `wait`: the pause's own usage event (`runner.requests`) counts it as
+    stopped for the owner. False, and no hold, when the run has no project row to read a
+    resume from: it ends instead."""
     since = datetime.fromisoformat(str(s.state.owner_pause)).astimezone()
     paused = f"Paused by you since {since:%H:%M}"
     if s.project_id is None:
         s.report.notes.append(f"{paused}: `softfield resume`, then run again.")
         return False
-    s.log(f"[{RUNNER_AGENT}] {paused}: nothing runs until you resume.")
+    s.log(f"[{RUNNER_AGENT}] {paused}: {PAUSED_WORDS}.")
     with doing(s, dispatch.PAUSED):
-        while s.state.owner_pause is not None and not _planning_goes(s):
+        while s.state.owner_pause is not None:
             time.sleep(HOLD_POLL_S)
             apply_owner_requests(s)
             check_backup(s)
+            _say_why_it_holds(s)
+            held = s.state.owner_pause is not None and s.repo not in _HOLDS_FOR
+            if held and s.activity != dispatch.PAUSED:  # the folder was tidied, not resumed yet
+                session.set_activity(s, dispatch.PAUSED)
     if s.state.owner_pause is None:
         s.log(f"[{RUNNER_AGENT}] Resumed by you.")
     return True
+
+
+_HOLDS_FOR: dict[Path, str] = {}  # why each project's run last said its resume waits
+
+
+def _say_why_it_holds(s: Session) -> None:
+    """The run's activity while the owner's resume waits for the folder (ADR 54 item 6), said
+    once in the console however many polls or rounds it lasts."""
+    why = resume_waits(s) if s.state.owner_pause is not None else None
+    if why is None:
+        _HOLDS_FOR.pop(s.repo, None)
+        return
+    if _HOLDS_FOR.get(s.repo) != why:
+        _HOLDS_FOR[s.repo] = why
+        s.log(f"[{RUNNER_AGENT}] Resumed by you, but {why}.")
+    if s.activity != IDLE + why:
+        session.set_activity(s, IDLE + why)
+
+
+def folder_not_ready(s: Session) -> str | None:
+    """Why the session's folder can't take the run back after a pause (ADR 54 item 6): off
+    main, or with changes that aren't committed; None when it is a clean main, or the session
+    has no folder (a test's stand-in)."""
+    git = getattr(s, "git", None)
+    if git is None:
+        return None
+    try:
+        branch = git.current_branch()
+        if branch != MAIN:
+            return f"the folder is on {branch}, not {MAIN}: go back to {MAIN}, then resume"
+        return None if git.is_clean() else FOLDER_CHANGED
+    except GitError as exc:
+        return f"the folder can't be read ({exc}): fix it, then resume"
+
+
+def resume_waits(s: Session) -> str | None:
+    """Why the run still holds though the owner resumed (ADR 54 item 6): the factory's pause
+    has ended but this project's folder isn't a clean main yet (`folder_not_ready`). None
+    otherwise."""
+    db, since = getattr(s, "db", None), s.state.owner_pause
+    if db is None or since is None:
+        return None
+    try:
+        if metrics.open_pause(db) is not None or not metrics.pause_ended(db, since):
+            return None
+    except Exception as exc:
+        _metrics_failed(s, exc)
+        return None
+    return folder_not_ready(s)
 
 
 IDLE = "Idle: "
@@ -548,12 +605,6 @@ def _idle_holds(s: Session) -> bool:
         s.log(f"[{RUNNER_AGENT}] Ended by you.")
         return False
     return True
-
-
-def _planning_goes(s: Session) -> bool:
-    """Whether a planner or setup job could run now, paused or not (`dispatch.plan`)."""
-    rows = [row for row in open_rows(s) if row.kind in dispatch.PLANNING]
-    return dispatch.pick(rows, [], dispatch.Windows(), session.now(), paused=True) is not None
 
 
 # --- the session ------------------------------------------------------------------
@@ -695,9 +746,10 @@ def _queue_weekly_report(s: Session) -> None:
 def sync_pause(s: Session) -> bool:
     """The owner's pause is the factory's (ADR 22 item 5): this project holds for an open
     pause event whichever project's request took it, and lets go once that event is resumed.
-    A pause in state.json with no event holds until a resume. True when the state changed.
-    2026-11-18: the top bar's Pause landed in travel-companion's state, and Softfield's
-    direction ran under it."""
+    A pause in state.json with no event holds until a resume, and a resumed one until this
+    project's folder is a clean main (ADR 54 item 6, `folder_not_ready`). True when the state
+    changed. 2026-11-18: the top bar's Pause landed in travel-companion's state, and
+    Softfield's direction ran under it."""
     db = getattr(s, "db", None)
     if db is None:  # no metrics database (or a test's stand-in session)
         return False
@@ -706,7 +758,7 @@ def sync_pause(s: Session) -> bool:
         since = metrics.open_pause(db)
         if since is not None:
             s.state.owner_pause = since
-        elif was is not None and metrics.pause_ended(db, was):
+        elif was is not None and metrics.pause_ended(db, was) and folder_not_ready(s) is None:
             s.state.owner_pause = None
     except Exception as exc:
         _metrics_failed(s, exc)
@@ -717,9 +769,23 @@ def apply_owner_requests(s: Session) -> None:
     """The owner's requests from the dashboard (f5 D2), at each pick: the run is git's one
     writer, so it applies them itself, as their console commands would, and turns off the
     switches whose 24 hours are over. A switch turned on frees what waited for it. The first
-    time, the queue's order moves to its list (F222 D4). Best effort, like every write."""
+    time, the queue's order moves to its list (F222 D4). Best effort, like every write.
+
+    While the owner pauses the factory (ADR 54 item 2), only the requests that change
+    state.json alone are taken: the resume, the pause and the switches (`take_switches`).
+    Plants, messages, approvals and the board's order commit on main, so they wait for the
+    resume, and are applied in the order they came at the first call after it. A resume ends
+    the pause through `sync_pause` alone: on a clean main (item 6)."""
     from runner.requests import apply_requests, move_to_list  # it imports this module
 
+    if sync_pause(s):
+        save_state(s.state, s.state_path)
+    if (was := s.state.owner_pause) is not None:
+        waits._take_switches(s, session.now())
+        s.state.owner_pause = was  # a resume taken: the folder says when it ends (item 6)
+        sync_pause(s)
+        save_state(s.state, s.state_path)
+        return
     at = session.now()
     was_on = {switch: switch_on(s.state, switch, at) for switch in SWITCHES}
     try:  # a move that fails leaves the numbers ordering the work, and the requests applied
@@ -860,6 +926,7 @@ def work_queue(
             paused=paused_by_owner or own_pause is not None or archived,
             first=lane,
             hold=dispatch.ARCHIVED if archived and not paused_by_owner else dispatch.PAUSED,
+            planning=not paused_by_owner,  # the factory's pause holds planning too (ADR 54)
         )
         if once and ran is not None and not _about(job, ran):
             return False  # the round goes on: the lane, then the queue in project order
@@ -867,6 +934,8 @@ def work_queue(
             if paused_by_owner:
                 if wait and _hold_for_the_owner(s):
                     continue
+                # `run_projects`' round holds instead: it says why, as the hold does (item 6)
+                _say_why_it_holds(s)
                 return False
             if own_pause is not None or archived:  # an idle project, as the top bar ranks it
                 line = IDLE + (
@@ -1012,8 +1081,9 @@ def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
     ticket, and the lane is asked again before the next), then one ticket
     from the first project that has one it can run, a lead ticket that only fills the gap over
     the pace last (F279 D5), and with none anywhere Copilot's pre-review (`_pre_review_round`,
-    F315 D1). While the owner pauses, no lane, no ticket and no pre-review (ADR 35 item 5): the
-    planning replies still go. Returns (restart, a job ran)."""
+    F315 D1). While the owner pauses, no lane, no ticket and no pre-review (ADR 35 item 5), and
+    no planning reply either (ADR 54): each turn takes only the resume. Returns (restart, a job
+    ran)."""
     held = any(s.state.owner_pause is not None for s in sessions)
     for s in [] if held else sessions:
         restart, ran = turn(s, lane_only=True, once=True)
@@ -1483,7 +1553,7 @@ def _sentence(
     lane, else the board's order."""
     if (since := next((p.owner_pause for p in projects if p.owner_pause), None)) is not None:
         when = datetime.fromisoformat(since).astimezone()
-        return f"Paused by you since {when:%H:%M}: only planning goes until you resume"
+        return f"Paused by you since {when:%H:%M}: {PAUSED_WORDS}"
     if (red := next((p.name for p in projects if p.main_red), None)) is not None:
         return f"Main fails its tests on {red}: what needs main waits for its fix"
     for p in projects:
@@ -1632,9 +1702,12 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     # ticket's line goes by what `choose_ticket` goes by, a parked row's limit included.
     listed = _pick_windows(state, claude, [], at)
     why = hold or dispatch.PAUSED
-    held = dispatch.plan(queued, tickets, windows, at, paused=by_the_owner, first=lane, hold=why)
-    free = dispatch.plan(
-        queued, tickets, dispatch.Windows(), at, paused=by_the_owner, first=lane, hold=why
+    planning = state.owner_pause is None  # a project's own pause lets it plan (ADR 54)
+    held, free = (
+        dispatch.plan(
+            queued, tickets, w, at, paused=by_the_owner, first=lane, hold=why, planning=planning
+        )
+        for w in (windows, dispatch.Windows())
     )
     # The run picks a queued job with no windows; Claude's limit then parks it or hands it to a
     # stand-in as it starts (`claude_hold`): its line says so (bug-21)

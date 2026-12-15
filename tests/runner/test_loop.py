@@ -785,8 +785,8 @@ def test_dry_run_says_a_project_paused_by_you_holds_its_tickets(repo, capsys):
     assert "next: nothing" in out
 
 
-def test_dry_run_shows_the_planner_next_while_paused(repo, capsys):
-    """f6-14: the owner's message to the lead goes while the line holds."""
+def test_dry_run_shows_the_planner_waiting_for_the_resume(repo, capsys):
+    """ADR 54 items 1 and 4: the owner's message to the lead waits for their resume too."""
     _add_task(repo, "m1-01-thing")
     cfg = _config(repo)
     save_state(State(owner_pause=session.now().isoformat()), cfg.runs_dir / "state.json")
@@ -799,9 +799,9 @@ def test_dry_run_shows_the_planner_next_while_paused(repo, capsys):
     finally:
         conn.close()
     out = _dry_run(repo, capsys)
-    assert "-> planner f7#1: runnable, your message on F7" in out
+    assert "planner f7#1: waits for your resume, your message on F7" in out
     assert "   m1-01-thing: paused by you, place 1, developer ticket" in out
-    assert "next: planner f7#1" in out
+    assert "next: nothing" in out
 
 
 def test_dry_run_lists_no_review_once_its_done(repo, capsys):
@@ -4177,50 +4177,16 @@ def _done_at(repo: Path, kind: str) -> str:
     return str(request["done"])
 
 
-def test_a_message_to_the_lead_while_paused_runs_its_planner_job_before_the_resume(
+def test_a_message_and_a_plant_while_paused_wait_for_the_resume(
     repo, fake_model, fake_clock, monkeypatch, capsys
 ):
-    """f6-14 (ADR 22 item 5's ⚑): the owner pauses to talk a change through on /planning;
-    their message is applied during the hold and the lead answers it while the line holds.
-    The ticket waits for the resume."""
+    """ADR 54 items 1 and 2 (the owner, 2026-11-25: "i'd rather have the pause actually pause
+    everything"): during the hold the owner's message and plant stay unapplied and nothing is
+    committed; at the resume both are applied, in the order they came, before the first pick,
+    and the lead answers them before the ticket goes."""
     _add_task(repo, "m1-01-thing")
     save_state(State(owner_pause=THURSDAY.isoformat()), _config(repo).runs_dir / "state.json")
     fake_model.append(_implement)
-    planned: list[tuple[str, bool, datetime]] = []
-
-    def run_claude(job, repo_, timeout, log_path, now, resume=None):
-        planned.append((job.kind, _state(repo).owner_pause is not None, session.now()))
-        return JobResult(ok=True, text='Yes.\n```json\n{"points": []}\n```', duration_s=1.0)
-
-    monkeypatch.setattr(claude, "run_claude", run_claude)
-    seen: list[tuple[object, ...]] = []
-    slept = _holds_then_resumes(
-        repo, monkeypatch, seen, lambda: _plan_message(repo, "f7", "Shall we split it?")
-    )
-    report = _run(repo)
-    # Applied at the first poll, answered while paused, before the resume
-    [(kind, still_paused, at)] = planned
-    assert (kind, still_paused) == ("planner", True)
-    assert at.isoformat() < _done_at(repo, "resume")
-    assert [m["author"] for m in _messages(repo)] == ["owner", "lead"]
-    # Then it held again, and the ticket went only after the resume
-    assert slept == [5.0, 5.0]
-    assert seen == [("paused by you", 0), ("paused by you", 1)]
-    assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
-    _, ticket = _rows(repo, "jobs")
-    assert str(ticket["started"]) >= _done_at(repo, "resume")
-    out = capsys.readouterr().out
-    assert out.count("Paused by you since") == 2  # one line per hold, not per poll
-    assert out.count("Resumed by you.") == 1
-
-
-def test_a_plant_while_paused_is_applied_and_answered_by_the_lead_before_the_resume(
-    repo, fake_model, fake_clock, monkeypatch, capsys
-):
-    """f6-14: a plant is applied (its card committed) during the hold; its words are the
-    card thread's first message (the owner, 2026-10-07), so the lead answers them while the
-    line holds."""
-    save_state(State(owner_pause=THURSDAY.isoformat()), _config(repo).runs_dir / "state.json")
     title = json.dumps(
         {"title": "Rubber ducks", "thoughts": "Yellow.", "area": "product", "ask": True}
     )
@@ -4231,21 +4197,109 @@ def test_a_plant_while_paused_is_applied_and_answered_by_the_lead_before_the_res
         return JobResult(ok=True, text='Yes.\n```json\n{"points": []}\n```', duration_s=1.0)
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+    head = git(repo, "rev-parse", "HEAD")
+    during: list[tuple[str, list[object]]] = []
+
+    def owner_sends() -> None:
+        _plan_message(repo, "f7", "Shall we split it?")
+        _ask_from_the_dashboard(repo, "plant", None, title)
+
     seen: list[tuple[object, ...]] = []
-    slept = _holds_then_resumes(
-        repo, monkeypatch, seen, lambda: _ask_from_the_dashboard(repo, "plant", None, title)
-    )
-    loop.run_session(_config(repo), once=False, dry_run=False, escalate=False)
-    planted = _done_at(repo, "plant")
-    assert planted < _done_at(repo, "resume")
-    [card] = (repo / ".softfield" / "cards").glob("*-rubber-ducks.md")
-    assert "Yellow." in card.read_text()
-    assert git(repo, "log", "-1", "--format=%s", "--", str(card)).endswith(" planted\n")
-    assert planned == [("planner", True)]
-    said = [(m["author"], m["text"]) for m in _messages(repo)]
-    assert said == [("owner", "Rubber ducks\n\nYellow."), ("lead", "Yes.")]
+    slept = _holds_then_resumes(repo, monkeypatch, seen, owner_sends)
+    real_sleep = time.sleep
+
+    def watch(seconds: float) -> None:  # what the hold did since the owner sent them
+        real_sleep(seconds)
+        done = [r["done"] for r in _rows(repo, "owner_requests") if r["kind"] != "resume"]
+        during.append((git(repo, "rev-parse", "HEAD"), done))
+
+    monkeypatch.setattr("time.sleep", watch)
+    report = _run(repo)
+    # The hold applied neither and committed nothing
     assert slept == [5.0, 5.0]
-    assert seen == [("paused by you", 0), ("paused by you", 1)]
+    assert during[1] == (head, [None, None])  # after a poll of the hold, before the resume
+    assert seen == [("paused by you", 0), ("paused by you", 0)]
+    # At the resume: both applied, the message first, then the planner jobs, then the ticket
+    resumed = _done_at(repo, "resume")
+    sent = [r for r in _rows(repo, "owner_requests") if r["kind"] != "resume"]
+    assert sent and all(str(r["done"]) >= resumed for r in sent)
+    owners = [m for m in _messages(repo) if m["author"] == "owner"]
+    assert [m["text"] for m in owners] == ["Shall we split it?", "Rubber ducks\n\nYellow."]
+    assert planned == [("planner", False), ("planner", False)]
+    assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
+    [card] = (repo / ".softfield" / "cards").glob("*-rubber-ducks.md")
+    assert git(repo, "log", "-1", "--format=%s", "--", str(card)).endswith(" planted\n")
+    out = capsys.readouterr().out
+    assert out.count("Paused by you since") == 1
+    assert "nothing runs until you resume; what you send waits for it" in out
+    assert out.count("Resumed by you.") == 1
+
+
+def _resumes_onto(repo: Path, monkeypatch, mess: Callable[[], object], tidy: Callable[[], object]):
+    """The owner resumes at the first poll with ``mess`` left in the folder, and ``tidy``s it
+    at the third. The run's activity at each poll; the requests at the end."""
+    seen: list[object] = []
+    clock_sleep = time.sleep  # fake_clock's
+
+    def phone(seconds: float) -> None:
+        [run] = _rows(repo, "runs")
+        seen.append(run["activity"])
+        if len(seen) == 1:
+            mess()
+            _ask_from_the_dashboard(repo, "resume")
+        if len(seen) == 3:
+            tidy()
+        clock_sleep(seconds)
+
+    monkeypatch.setattr("time.sleep", phone)
+    return seen
+
+
+FOLDER_CHANGED = (
+    "Idle: the folder has changes that aren't committed: commit or undo them, then resume"
+)
+
+
+def test_a_resume_onto_a_folder_with_changes_holds_until_they_are_committed(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """ADR 54 item 6: the folder is the owner's while paused; the run resumes onto a clean
+    main only, at the poll after they commit, without a second resume."""
+    _add_task(repo, "m1-01-thing")
+    save_state(State(owner_pause=THURSDAY.isoformat()), _config(repo).runs_dir / "state.json")
+    fake_model.append(_implement)
+    notes = repo / "notes.md"
+
+    def commit() -> None:
+        git(repo, "add", "notes.md")
+        git(repo, "commit", "-q", "-m", "the owner's notes")
+
+    seen = _resumes_onto(repo, monkeypatch, lambda: notes.write_text("mine\n"), commit)
+    report = _run(repo)
+    assert seen == ["paused by you", FOLDER_CHANGED, FOLDER_CHANGED]
+    assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
+    [ticket] = _rows(repo, "jobs")
+    assert str(ticket["started"]) >= (THURSDAY + timedelta(seconds=15)).isoformat()
+    assert [r["kind"] for r in _rows(repo, "owner_requests")] == ["resume"]  # asked once
+
+
+def test_a_resume_onto_a_folder_off_main_holds_until_it_is_back(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """ADR 54 item 6: the same for a folder left on another branch; it names the branch."""
+    _add_task(repo, "m1-01-thing")
+    save_state(State(owner_pause=THURSDAY.isoformat()), _config(repo).runs_dir / "state.json")
+    fake_model.append(_implement)
+    seen = _resumes_onto(
+        repo,
+        monkeypatch,
+        lambda: git(repo, "checkout", "-q", "-b", "mine"),
+        lambda: git(repo, "checkout", "-q", "main"),
+    )
+    report = _run(repo)
+    off = "Idle: the folder is on mine, not main: go back to main, then resume"
+    assert seen == ["paused by you", off, off]
+    assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
 
 
 def test_a_queue_request_made_during_a_run_is_applied_at_the_next_pick(repo, fake_model):

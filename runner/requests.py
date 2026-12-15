@@ -861,9 +861,10 @@ def _approve_plan(
     merges alone.
 
     A ``replan`` (f6-13) may change its card's ready tickets too, but not the running one: a changed
-    one is pre-flighted, one moved to .softfield/tasks/later/ stays there, and the owner's pause is
-    lifted once it is applied. A building card keeps its state. It may bring back its card's
-    blocked tickets too (ADR 29 item 3): the blocked copy goes (``_unblock``), its item answered.
+    one is pre-flighted, and one moved to .softfield/tasks/later/ stays there. The owner's pause is
+    left as it is: nothing is approved during one (ADR 54 item 5). A building card keeps its
+    state. It may bring back its card's blocked tickets too (ADR 29 item 3): the blocked copy
+    goes (``_unblock``), its item answered.
 
     With the value ``first`` (F224), a plan whose card has a ticket in ready after the approval
     also goes first in the queue's list and in the fast lane, in the same commit; with none, or
@@ -1045,8 +1046,6 @@ def _approve_plan(
         for path in put_back.values()
     ]
     parts += said
-    if replan and state.owner_pause is not None:  # applied while the line held: it goes on
-        parts.append(_pause(conn, state, now, RESUME))
     if nothing_first:
         parts.append(f"{name} has no ticket in ready: nothing goes first")
     if entering and not going:

@@ -714,13 +714,16 @@ def test_a_cards_prompt_names_its_branch_and_the_general_one_none():
     assert (planner.plan_branch("f7"), planner.plan_branch("general")) == ("plan/f7", None)
 
 
-def test_a_cards_prompt_says_what_a_replan_may_change_and_when_to_suggest_a_pause():
+def test_a_cards_prompt_says_what_a_replan_may_change_and_never_suggests_a_pause():
+    """ADR 54 item 5: nothing is approved during a pause, so the lead says how to keep the
+    line off a ticket instead (it suggested a pause before, f6-13)."""
     card = planner.prompt("f7", "Redirect it.", {})
     assert "`replan`" in card and ".softfield/tasks/ready/f7-*.md" in card
     assert "move it to .softfield/tasks/later/" in card and "never .softfield/tasks/done/" in card
-    assert "in progress" in card and "suggest the owner pause" in card
+    assert "in progress" in card and "move the card down the board" in card
+    assert "suggest the owner pause" not in card
     general = planner.prompt("general", "An idea.", {})
-    assert ".softfield/tasks/ready/f" not in general and "suggest the owner pause" not in general
+    assert ".softfield/tasks/ready/f" not in general and "move the card down" not in general
 
 
 @pytest.mark.parametrize("thread", ["f7", "general"])

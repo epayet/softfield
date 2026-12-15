@@ -21,9 +21,10 @@ callers read the metrics database, ``.softfield/tasks/`` and ``state.json``.
   developers meanwhile" (ADR 16 item 2) without a path of its own.
 - ``plan`` lists every job and says why each waits, for the dry run and the pages. The next ticket
   itself is `loop.choose_ticket`'s, for the runner and the dry run alike (ADR 44 item 9).
-- While the owner pauses the factory, every job waits, "paused by you" (ADR 22 item 5), but
-  the planner's and the setup's: the owner pauses to talk a change through on /planning (its
-  ⚑, f6-14).
+- While the owner pauses the factory, every job waits, "paused by you" (ADR 22 item 5), the
+  planner's and the setup's too, "waits for your resume" (ADR 54 items 1 and 4): the folder is
+  the owner's until they resume. A project's own pause or archive still lets its planning go
+  (``planning``, F124 D1, F262 D3).
 - The fast lane goes before everything (ADR 35 item 2): the caller's ``first`` (a lane card's
   tickets and what they wait for), each queued last attempt or escalation about one of them,
   a lane card's checkpoint or review (F242 D1, F329 D4), then those tickets in the order
@@ -51,7 +52,7 @@ REVIEW = "review"
 REPORT = "report"  # the weekly report (F59 D6), once a week after Claude's seven-day reset
 # in the order they go
 KINDS = (PLANNER, SETUP, ESCALATION, LAST_ATTEMPT, CHECKPOINT, REPORT, REVIEW)
-PLANNING = (PLANNER, SETUP)  # the owner's conversations: first, and never held by their pause
+PLANNING = (PLANNER, SETUP)  # the owner's conversations: first; their pause holds them (ADR 54)
 TICKET = "ticket"
 
 CLAUDE = "claude"
@@ -64,7 +65,8 @@ GOES_WITH = (ESCALATION, LAST_ATTEMPT)  # a ticket's own work: it joins the lane
 # the queued rows the lane takes (F242 D1): a lane card's checkpoint too (F329 D4)
 LANE_KINDS = (ESCALATION, LAST_ATTEMPT, CHECKPOINT, REVIEW)
 UNKNOWN_KIND = "unknown kind of job"
-PAUSED = "paused by you"  # the owner paused the factory (f5-18): every line but planning waits
+PAUSED = "paused by you"  # the owner paused the factory (f5-18): every line waits (ADR 54)
+RESUME_WAIT = "waits for your resume"  # a planning row's words while paused (ADR 54 item 4)
 ARCHIVED = "archived"  # the owner archived the project (F262 D3): held the same way
 
 
@@ -193,9 +195,12 @@ def pick(
     paused: bool = False,
     first: Collection[str] = frozenset(),
     hold: str = PAUSED,
+    planning: bool = False,
 ) -> Pick | None:
     """The job that runs next, or None when every one waits."""
-    lines = plan(queued, tickets, windows, now, paused=paused, first=first, hold=hold)
+    lines = plan(
+        queued, tickets, windows, now, paused=paused, first=first, hold=hold, planning=planning
+    )
     return next((line.pick for line in lines if not line.waits), None)
 
 
@@ -208,10 +213,12 @@ def plan(
     paused: bool = False,
     first: Collection[str] = frozenset(),
     hold: str = PAUSED,
+    planning: bool = False,
 ) -> list[Line]:
     """Every job in the order it would run, each with what it waits for, the fast lane's
-    (``first``'s ticket ids) on top. While the owner pauses the factory (ADR 22 item 5), every
-    one waits for them but a planner job, which keeps its own wait (its ⚑, f6-14)."""
+    (``first``'s ticket ids) on top. While ``paused`` every one waits, ``hold``, and a planner
+    or setup job "waits for your resume" (ADR 54 items 1 and 4); with ``planning`` (a project's
+    own pause or archive, F124 D1) those keep their own wait instead."""
     rows = sorted(queued, key=lambda q: (_rank(q.kind), _at(q.created), q.id or 0))
     lane_rows = [q for q in rows if q.kind in LANE_KINDS and q.subject in first]
     rows = [q for q in rows if not (q.kind in LANE_KINDS and q.subject in first)]
@@ -230,7 +237,15 @@ def plan(
     lines += [Line(Pick(q.kind, q.subject, q.reason), UNKNOWN_KIND) for q in unknown]
     if not paused:
         return lines
-    return [line if line.pick.kind in PLANNING else Line(line.pick, hold) for line in lines]
+    return [_held(line, hold, planning) for line in lines]
+
+
+def _held(line: Line, hold: str, planning: bool) -> Line:
+    """``line`` under a pause: a planning row keeps its wait with ``planning``, else waits for
+    the resume; every other line waits, ``hold``."""
+    if line.pick.kind not in PLANNING:
+        return Line(line.pick, hold)
+    return line if planning else Line(line.pick, RESUME_WAIT)
 
 
 def _rank(kind: str) -> int:

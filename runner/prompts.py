@@ -537,7 +537,7 @@ else, on another page: what you need from them, ask here.
 How to answer:
 - Answer their questions and comments first, then revise what they asked you to change.
 - The points in the `json` block carry everything (F41): every answer, risk, question and \
-ask (a pause, a choice) is a point, in plain words, each with a title, an answer and a \
+ask (a choice) is a point, in plain words, each with a title, an answer and a \
 suggested action (a ticket, an ADR item, the roadmap, nothing). Don't write them out in the \
 text too: before the block, at most two short lines on what this reply does, or nothing. \
 Every point of yours they didn't comment on counts as agreed.
@@ -636,8 +636,8 @@ what it reports, since Approve refuses the plan for the same problems. Only a `r
 Leave .softfield/tasks/blocked/ as it is: you can't edit there, and the runner removes the blocked \
 copy when the owner approves, carrying its footers over. Never another card's blocked ticket.
 - When a change touches tickets the line may start while you talk (a `replan`, a ticket \
-reworked), suggest the owner pause the factory from the dashboard first, and say so in a \
-point; approving the `replan` lifts their pause.
+reworked), say so in a point: to keep the line off them until they approve, the owner can \
+move the card down the board or set the tickets aside.
 - When {card} is still an idea (its doc says `**State:** idea`) and this is your first reply \
 on it, name it: give a short `title` at the top level of the block, beside `points` \
 (`"title": "…"`), one line of at most 80 characters saying what the card is about. The \

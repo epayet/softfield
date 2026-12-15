@@ -22,6 +22,7 @@ from runner import (
     notify,
     planner,
     planner_job,
+    prompts,
     requests,
     session,
     setup,
@@ -1006,13 +1007,13 @@ def test_approving_first_on_a_replan_moves_the_card_first_and_keeps_the_rest(rep
     asked = _ask(repo, "approve_plan", "f7", "first")
     _apply(repo, state, LATER_ON)
     assert _request(repo, asked)[1] == (
-        "approved plan/f7: queued nothing; changed f7-01-a; resumed;"
+        "approved plan/f7: queued nothing; changed f7-01-a;"
         " F7 goes first on the board, in the fast lane"
     )
     assert (repo / ORDER).read_text().splitlines()[0] == "f7"
     card = milestone.card("f7-one-queue", _doc(repo))
     assert card.state == "building" and card.reserve
-    assert state.owner_pause is None
+    assert state.owner_pause == NOW.isoformat()  # ADR 54 item 5: the approval keeps the pause
 
 
 def test_approving_first_frees_the_cards_parked_tickets(repo):
@@ -3075,7 +3076,9 @@ def _ready(repo: Path) -> dict[str, str]:
     }
 
 
-def test_approving_a_replan_changes_its_ready_tickets_on_main_and_lifts_the_pause(repo):
+def test_approving_a_replan_changes_its_ready_tickets_on_main_and_keeps_the_pause(repo):
+    """f6-13; ADR 54 item 5: the approval no longer lifts the owner's pause (it is applied
+    after their resume in the run, and leaves a pause as it is here)."""
     head = _running(repo)
     _plan(
         repo,
@@ -3087,7 +3090,7 @@ def test_approving_a_replan_changes_its_ready_tickets_on_main_and_lifts_the_paus
     )
     state = _paused(repo)
     asked = _ask(repo, "approve_plan", "f7")
-    result = "approved plan/f7: queued f7-03-c, f7-04-d; changed f7-01-a; resumed"
+    result = "approved plan/f7: queued f7-03-c, f7-04-d; changed f7-01-a"
     assert _apply(repo, state, LATER_ON) == [f"approve_plan f7: {result}"]
     assert _request(repo, asked) == (LATER_ON.isoformat(), result)
     ready = _ready(repo)
@@ -3100,9 +3103,15 @@ def test_approving_a_replan_changes_its_ready_tickets_on_main_and_lifts_the_paus
     assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved"
     assert git(repo, "status", "--porcelain") == ""
     assert git(repo, "branch", "--list", "plan/f7") == ""
-    # the owner's pause is lifted, its hold ended at the approval
-    assert state.owner_pause is None
-    assert _pauses(repo) == [(NOW.isoformat(), LATER_ON.isoformat())]
+    # the owner's pause is as it was: only their resume ends it
+    assert state.owner_pause == NOW.isoformat()
+    assert _pauses(repo) == [(NOW.isoformat(), None)]
+
+
+def test_the_planner_no_longer_suggests_a_pause_before_a_replan():
+    """ADR 54 item 5: nothing is approved during a pause, so the lead never asks for one."""
+    assert "pause" not in prompts.PLANNER.lower()
+    assert "move the card down the board or set the tickets aside" in prompts.PLANNER
 
 
 def test_a_replan_approved_without_a_pause_still_applies(repo):
@@ -3284,7 +3293,7 @@ def test_approving_a_replan_brings_a_reworked_blocked_ticket_back_to_ready(repo,
     state = _paused(repo)
     asked = _ask(repo, "approve_plan", "f7")
     _apply(repo, state, LATER_ON)
-    assert _request(repo, asked)[1] == "approved plan/f7: queued f7-03-c; resumed"
+    assert _request(repo, asked)[1] == "approved plan/f7: queued f7-03-c"
     back = _ready(repo)["f7-03-c"]
     assert back.startswith(REWORKED.rstrip("\n"))
     assert "result: blocked" in back and "reason: check-all failed" in back  # its old footers
@@ -3295,7 +3304,7 @@ def test_approving_a_replan_brings_a_reworked_blocked_ticket_back_to_ready(repo,
         ("blocked", "f7-03-c", "x", False),
         ("blocked", "f5-02-y", "x", True),
     ]
-    assert state.owner_pause is None
+    assert state.owner_pause == NOW.isoformat()  # ADR 54 item 5
 
 
 def _tried_again(repo: Path) -> None:

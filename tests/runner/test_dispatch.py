@@ -246,9 +246,9 @@ def test_an_unknown_kind_is_listed_last_and_never_picked():
     assert lines[-1].waits == "unknown kind of job"
 
 
-def test_a_queued_setup_goes_in_the_planners_place_even_while_paused():
-    """F122 D3, ADR 48 item 4: after the owner's planner messages, before every other job,
-    and the owner's pause doesn't hold it: it answers their words, as the planner does."""
+def test_a_queued_setup_goes_in_the_planners_place_and_waits_for_the_resume():
+    """F122 D3, ADR 48 item 4: after the owner's planner messages, before every other job.
+    ADR 54 item 1: the owner's pause holds it, as it holds the planner."""
     queued = [_row("escalation", "f8-01"), _row(SETUP, "m1"), _row("planner", "f7#1")]
     lines = plan(queued, [_dev("f8-07")], OPEN, NOW)
     assert [(line.pick.kind, line.pick.subject) for line in lines] == [
@@ -261,9 +261,10 @@ def test_a_queued_setup_goes_in_the_planners_place_even_while_paused():
     assert picked is not None and picked.kind == SETUP
     paused = plan(queued[:2], [], OPEN, NOW, paused=True)
     assert [(line.pick.kind, line.waits) for line in paused] == [
-        (SETUP, None),
+        (SETUP, "waits for your resume"),
         ("escalation", "paused by you"),
     ]
+    assert pick(queued[:2], [], OPEN, NOW, paused=True) is None
 
 
 def test_nothing_queued_and_no_ticket_picks_nothing():
@@ -309,31 +310,38 @@ def test_a_regate_ticket_never_waits_for_claude_but_waits_for_what_holds_it():
     assert pick([], [held], OPEN, NOW, paused=True) is None
 
 
-def test_while_the_owner_pauses_a_planner_job_still_goes_and_keeps_its_own_wait():
-    """ADR 22 item 5's ⚑ (f6-14): the owner pauses to talk a change through on /planning, so
-    their messages still reach the lead; a ticket, a checkpoint and an escalation wait."""
+def test_while_the_owner_pauses_a_planner_job_waits_for_their_resume():
+    """ADR 54 item 1 (amends ADR 22 item 5's ⚑, f6-14): while paused nothing starts, planning
+    too: the folder is the owner's. A planner row says so in its own words (item 4)."""
     queued = [_row("checkpoint", "f8"), _row("escalation", "f8-04"), _row("planner", "f6/1")]
     tickets = [_lead("f8-02", 1), _dev("f8-07", 2)]
     lines = plan(queued, tickets, OPEN, NOW, paused=True)
     waits = {line.pick.subject: line.waits for line in lines}
     assert waits == {
-        "f6/1": None,
+        "f6/1": "waits for your resume",
         "f8-04": "paused by you",
         "f8": "paused by you",
         "f8-02": "paused by you",
         "f8-07": "paused by you",
     }
-    assert pick(queued, tickets, OPEN, NOW, paused=True) == Pick(
-        "planner", "f6/1", "why planner f6/1"
-    )
-    # Its own wait still holds it: a row parked for a limit, or Claude limited
+    assert _order(lines) == _order(plan(queued, tickets, OPEN, NOW))  # the same order
+    assert pick(queued, tickets, OPEN, NOW, paused=True) is None
+    # Whatever it waited for before: a row parked for a limit, or Claude limited
     parked = _row("planner", "f6/2", not_before=NOW + timedelta(hours=3))
     [line] = plan([parked], [], OPEN, NOW, paused=True)
-    assert line.waits == "waits until Mon 5 Oct 15:00"
-    limited = Windows(limited_until=NOW + timedelta(hours=2))
-    [line] = plan([_row("planner", "f6/1")], [], limited, NOW, paused=True)
-    assert line.waits == "Claude is limited until Mon 5 Oct 14:00"
-    assert pick([parked], tickets, OPEN, NOW, paused=True) is None
+    assert line.waits == "waits for your resume"
+    assert pick([_row("planner", "f6/1")], [], OPEN, NOW, paused=True) is None
+
+
+def test_a_projects_own_pause_or_archive_still_lets_its_planning_go():
+    """F124 D1, F262 D3: the owner pauses or archives one project to plan it; ADR 54 changes
+    only the factory's pause."""
+    queued = [_row("escalation", "f8-04"), _row("planner", "f6/1")]
+    for hold in ("paused by you", "archived"):
+        lines = plan(queued, [], OPEN, NOW, paused=True, hold=hold, planning=True)
+        assert [line.waits for line in lines] == [None, hold]
+        got = pick(queued, [], OPEN, NOW, paused=True, hold=hold, planning=True)
+        assert got == Pick("planner", "f6/1", "why planner f6/1")
 
 
 # --- The fast lane (ADR 35) --------------------------------------------------------------
@@ -431,13 +439,13 @@ def test_a_lane_lead_ticket_waits_for_a_real_limit_and_the_line_goes_on():
     )
 
 
-def test_while_the_owner_pauses_the_lane_waits_and_the_planner_goes():
-    """ADR 35 item 5: the pause stays the owner's one stop."""
+def test_while_the_owner_pauses_the_lane_and_the_planner_wait():
+    """ADR 35 item 5: the pause stays the owner's one stop; ADR 54 item 1: the planner too."""
     tickets = [_lead("f172-01", 9)]
     lines = plan(LANE_QUEUE, tickets, OPEN, NOW, paused=True, first={"f172-01", "f8-05"})
-    assert {line.pick.subject: line.waits for line in lines}["f172-01"] == "paused by you"
-    got = pick(LANE_QUEUE, tickets, OPEN, NOW, paused=True, first={"f172-01", "f8-05"})
-    assert got is not None and got.kind == "planner"
+    waits = {line.pick.subject: line.waits for line in lines}
+    assert waits["f172-01"] == "paused by you" and waits["f9"] == "waits for your resume"
+    assert pick(LANE_QUEUE, tickets, OPEN, NOW, paused=True, first={"f172-01", "f8-05"}) is None
 
 
 # --- The factory's plan (F279 D2, D3) ----------------------------------------------------

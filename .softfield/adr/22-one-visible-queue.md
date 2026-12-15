@@ -67,6 +67,7 @@ The order between them is spread across `work_queue`, `_resume_support`, `lead_w
    - f5-10 (the Yes/No buttons) is rewritten as the switches.
 5. **Pause is a state of the picker** (f5-18, as written): while paused, the pick returns nothing and says "paused by you". A running job is never stopped.
    - ⚑ **Except planning** (owner, 2026-10-07, after acceptance; f6-14): while paused, the owner's requests (plants, messages, send-backs, approvals) are still applied and planner jobs still run, so the owner can pause, talk the change through with the lead on `/planning` and approve it while the line holds. Nothing else starts.
+     - **Amended by [ADR 54](54-pause-holds-planning.md)** (owner, 2026-11-25; bug-66): a pause holds planning too; the owner's requests wait for the resume, and the run resumes onto a clean main only.
 6. **Nothing else changes:** caps, attempts, directions and escalations per task, `checkpoint_every`, review rounds, routing and the Claude rules stay as they are. This ADR changes *where* the decisions are made and *what you can see*, not what runs.
 
 ## Consequences
