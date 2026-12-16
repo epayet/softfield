@@ -291,27 +291,19 @@
     // Shown, hidden or resized without a scroll (dragging a card shows the order bar)
     var observer = new ResizeObserver(updateBottom);
     covers().forEach(function (el) { if (el) observer.observe(el); });
+    function face(down) {
+      btn.hidden = false;
+      if (btn.classList.contains("down") === down) return;
+      btn.classList.toggle("down", down);
+      btn.querySelector("b").textContent = down ? "Bottom" : "Top";
+      btn.setAttribute("aria-label", down ? "Down to the bottom" : "Back to the top");
+    }
     function update() {
       var y = window.scrollY;
       var vh = window.innerHeight;
-      var sh = document.documentElement.scrollHeight;
-      if (sh <= 2 * vh) {
-        btn.hidden = true;
-      } else if (y > vh) {
-        btn.hidden = false;
-        if (btn.classList.contains("down")) {
-          btn.classList.remove("down");
-          btn.querySelector("b").textContent = "Top";
-          btn.setAttribute("aria-label", "Back to the top");
-        }
-      } else if (y < vh / 2) {
-        btn.hidden = false;
-        if (!btn.classList.contains("down")) {
-          btn.classList.add("down");
-          btn.querySelector("b").textContent = "Bottom";
-          btn.setAttribute("aria-label", "Down to the bottom");
-        }
-      }
+      if (document.documentElement.scrollHeight <= 2 * vh) btn.hidden = true;
+      else if (y > vh) face(false);
+      else if (y < vh / 2) face(true);
       updateBottom();
     }
     addEventListener("scroll", update, { passive: true });

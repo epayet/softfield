@@ -5235,6 +5235,17 @@ def test_the_picker_closed_dimensions_unchanged_at_1440_and_390(client, page):
         assert now == before, f"the picker is {now}, was {before} at {width}px"
 
 
+def scroll_and_settle(page, y):
+    """Scroll to y and return once the page's own scroll listeners have run (f391 review: the
+    plate now shows at scrollY 0, so waiting for it to show no longer waits for anything)."""
+    page.evaluate(
+        "y => new Promise((done) => {"
+        " addEventListener('scroll', () => requestAnimationFrame(done), { once: true });"
+        " scrollTo(0, y); })",
+        y,
+    )
+
+
 @pytest.mark.parametrize("size", [PHONE, DISPLAY], ids=["phone", "display"])
 def test_the_back_to_top_button_hidden_shows_and_hides_again(page, client, size):
     """f391-01: at 390 px and at 1280 px, on a page with body 3000 px tall, at scrollY 0 the
@@ -5267,9 +5278,7 @@ def test_the_back_to_top_button_hidden_shows_and_hides_again(page, client, size)
     assert btn.evaluate("el => el.querySelector('b').textContent") == "Bottom"
     assert btn.evaluate("el => el.getAttribute('aria-label')") == "Down to the bottom"
 
-    page.evaluate(f"() => window.scrollTo(0, {size['height'] + 10})")
-    page.wait_for_function("() => !document.querySelector('.to-top').hidden")
-    page.wait_for_timeout(50)
+    scroll_and_settle(page, size["height"] + 10)
     assert btn.is_visible(), "the button is not drawn past one window height"
     assert not btn.evaluate("el => el.classList.contains('down')"), (
         "the button should not have class down past one window height"
@@ -5277,17 +5286,14 @@ def test_the_back_to_top_button_hidden_shows_and_hides_again(page, client, size)
     assert btn.evaluate("el => el.querySelector('b').textContent") == "Top"
     assert btn.evaluate("el => el.getAttribute('aria-label')") == "Back to the top"
 
-    page.evaluate(f"() => window.scrollTo(0, {size['height'] - 10})")
-    page.wait_for_timeout(50)
+    scroll_and_settle(page, size["height"] - 10)
     assert btn.is_visible(), "the button should still show at just under one window height"
     assert not btn.evaluate("el => el.classList.contains('down')"), (
         "the button should still show Top just under one window height"
     )
     assert btn.evaluate("el => el.querySelector('b').textContent") == "Top"
 
-    page.evaluate(f"() => window.scrollTo(0, {size['height'] // 2 - 10})")
-    page.wait_for_function("() => !document.querySelector('.to-top').hidden")
-    page.wait_for_timeout(50)
+    scroll_and_settle(page, size["height"] // 2 - 10)
     assert btn.is_visible(), "the button is not drawn above half a window height"
     assert btn.evaluate("el => el.classList.contains('down')"), (
         "the button should have class down above half a window height"
@@ -5304,8 +5310,8 @@ def test_pressing_back_to_top_brings_scrollY_to_0(page, client, motion):
     page.emulate_media(reduced_motion=motion)
     open_overview(page, client)
     page.evaluate("() => document.body.style.minHeight = '3000px'")
-    page.evaluate("() => window.scrollTo(0, 1500)")
-    page.wait_for_function("() => !document.querySelector('.to-top').hidden")
+    scroll_and_settle(page, 1500)
+    assert page.locator(".to-top b").text_content() == "Top"
 
     at_once = page.evaluate("() => { document.querySelector('.to-top').click(); return scrollY; }")
     assert (at_once == 0) == (motion == "reduce"), f"scrollY {at_once} right after the press"
@@ -5320,8 +5326,7 @@ def test_pressing_bottom_brings_scrollY_plus_innerHeight_to_scrollHeight(page, c
     page.emulate_media(reduced_motion=motion)
     open_overview(page, client)
     page.evaluate("() => document.body.style.minHeight = '3000px'")
-    page.evaluate("() => window.scrollTo(0, 610)")
-    page.wait_for_function("() => !document.querySelector('.to-top').hidden")
+    scroll_and_settle(page, 610)
 
     btn = page.locator(".to-top")
     assert btn.evaluate("el => el.classList.contains('down')"), "button should have class down"
@@ -5341,7 +5346,8 @@ def test_pressing_bottom_brings_scrollY_plus_innerHeight_to_scrollHeight(page, c
             "() => scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2"
         )
 
-    btn = page.locator(".to-top")
+    # the plate's own scroll listener turns it into Top: wait for that, not a fixed time
+    page.wait_for_function("() => !document.querySelector('.to-top').classList.contains('down')")
     assert not btn.evaluate("el => el.classList.contains('down')"), (
         "button should not have class down at the bottom"
     )

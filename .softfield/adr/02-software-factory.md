@@ -1102,6 +1102,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** when a gate is relaxed, search every instruction and note for the old rule, not only the files the card names.
 - **Decisions affected:** ADR 61 (built as accepted).
 
+### F391 (2026-12-16): the Top plate turns into Bottom near the top of a long page ([review](../reviews/f391-the-backlog-for-softfield-is-getting.md))
+
+- **Q1:** one developer ticket at difficulty 2 (base.html's scroll script, one CSS rule, browser tests). Qwen 0/2: a 75-minute timeout on 3M tokens, then "no edit after 20 min"; Sonnet's attempt 3 finished it in 10 minutes for $0.43. No checkpoint. Review round 1: two should-fix, both fixed by the review: the plate now shows at load, so the browser tests' "wait until shown" waited for nothing and the old Top-press test could press Bottom (it failed once in a full run); and the face switch was written out twice. Two nits reported. Score 7.
+- **Q3:** Qwen failed on Playwright scroll-timing tests, not on the feature.
+- **Q5:** see the review's numbers.
+- **Anything else:** when a change makes an element visible from the start, check every old test that waits for it to appear: the wait now returns at once.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
