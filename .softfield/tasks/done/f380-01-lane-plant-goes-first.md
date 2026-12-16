@@ -33,3 +33,10 @@ A fast-lane plant (asked or built) stars its thread at planting; built, once its
 - a held lane plan's desk item says it was planted for the fast lane and Approve first puts it there
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
