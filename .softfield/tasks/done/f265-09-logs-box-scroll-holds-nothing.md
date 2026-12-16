@@ -28,3 +28,12 @@ A scroll inside an app's Logs box, its own to the bottom or the owner's, holds n
 - with text selected elsewhere on the page, a 5 s tick still brings the box's new lines; selected inside the box, it leaves them as they were
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 3131
+gate_failures: []
+tokens: 3483211
+```
