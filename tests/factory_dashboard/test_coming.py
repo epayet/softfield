@@ -18,6 +18,7 @@ from tests.factory_dashboard.conftest import (
     PROJECT,
     _at,
     open_page,
+    poll,
     requests_until,
     watch_requests,
 )
@@ -1061,6 +1062,30 @@ def test_save_posts_a_change_and_the_row_shows_it_at_once(page, planning, db_pat
     assert _values(db_path, "plant") == [json.loads(NOTE), json.loads(DUCKS)]  # never edited
     page.reload()
     assert _coming_lines(page) == [*again, "Rubber ducks", PICK]
+
+
+def test_an_edited_row_stays_open_with_the_typed_words_while_its_status_polls(
+    page, planning, db_path, serve
+):
+    """An edit is on its way and the owner opens the row again to type: the 5 s status poll
+    redraws its own line only, never Coming, which would fold the row and lose the words."""
+    note = _finished(db_path, planning, "plant", None, NOTE, None)
+    edit = json.dumps({"text": "Calmer colours"})
+    change = _finished(db_path, planning, "change", str(note), edit, None)
+    page.set_viewport_size(PHONE)
+    page.clock.install()
+    open_page(page, serve(), "/planning")
+    row = f"details#waiting-{note}"
+    box = f'#edit-{note} textarea[name="text"]'
+    page.click(f"{row} summary")
+    page.fill(box, "Even calmer")
+    watch_requests(page)
+    for _ in range(3):
+        poll(page)
+    sent = page.evaluate("() => window.requests")
+    assert sent.count(f"afterRequest get /requests/{change}") >= 3  # the status kept polling
+    assert page.locator(row).evaluate("e => e.open") is True
+    assert page.input_value(box) == "Even calmer"
 
 
 def test_save_on_an_older_plant_posts_its_title_and_thoughts(page, planning, db_path, serve):

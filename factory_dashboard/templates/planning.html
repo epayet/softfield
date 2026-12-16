@@ -267,9 +267,10 @@
   document.addEventListener("htmx:afterRequest", (event) => {
     const form = document.getElementById("plant");
     // F14: Save or Cancel it on a waiting plant shows the change at once. Only Coming is
-    // drawn again: a note half typed in the Plant box stays.
+    // drawn again: a note half typed in the Plant box stays. Only after a POST: the change's
+    // status polls from inside the row (GET), and a redraw would fold it mid-typing (f359-07).
     const plant = event.detail.elt.closest(".waiting-plant");
-    if (plant && event.detail.successful) {
+    if (plant && event.detail.successful && event.detail.requestConfig.verb === "post") {
       const coming = plant.closest("section");
       htmx.ajax("GET", window.location.href, {target: coming, select: `#${coming.id}`, swap: "outerHTML"});
       return;
