@@ -10,6 +10,7 @@ from runner.tasks import (
     NO_PRIORITY,
     ORDER_FILE,
     REFACTOR_TESTS,
+    RUNTIME_DIR,
     STALE_BRANCH,
     STOPPED,
     TESTS_ONLY,
@@ -180,6 +181,18 @@ def test_preflight_takes_a_listed_files_bare_name(repo):
     assert preflight(task, repo) == []
     task = _with_context(repo, "`other.py` gains a function.")
     assert preflight(task, repo) == ["referenced path does not exist: other.py"]
+
+
+def test_preflight_skips_runtime_files_and_nothing_else(repo):
+    """f325-01 named the runner's `state.json`, which only its own folder has, so the queued
+    tickets' check failed in a fresh clone or worktree."""
+    task = _with_context(repo, f"Never touch `{RUNTIME_DIR}runs/state.json`.")
+    assert preflight(task, repo) == []
+    task = _with_context(repo, "Read `docs/gone.md` and `var/x.json`.")
+    assert preflight(task, repo) == [
+        "referenced path does not exist: docs/gone.md",
+        "referenced path does not exist: var/x.json",
+    ]
 
 
 def test_preflight_allows_new_files_and_unwritten_tests(repo):

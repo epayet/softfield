@@ -80,7 +80,7 @@ One or two sentences. One concept.
 ### Context (required)
 The files to read, as full repo paths in backticks, and only the facts no file holds (a decision from the milestone's Decisions section, an API shape the lead's code doesn't show yet). Name the worked example to follow. No pasted code, no background "for completeness".
 
-The runner's pre-flight checks that every backticked path exists (or is listed in `files:`), and that every `def`/`class` named in Context is found.
+The runner's pre-flight checks that every backticked path exists (or is listed in `files:`; paths under `.softfield/var/` aren't checked), and that every `def`/`class` named in Context is found.
 
 ### Done when (required)
 Acceptance criteria as bullets: what a user or a caller sees, including the edges. The developer turns each into a test. Then the standing ones:

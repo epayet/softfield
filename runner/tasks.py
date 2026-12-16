@@ -22,6 +22,9 @@ _PLACED_RE = re.compile(
     r"((?:`[A-Za-z_]\w*`(?:,\s*|\s+and\s+|\s+or\s+)?)+)\s+in\s+`([\w./-]+\.py)`"
 )
 _NAME_RE = re.compile(r"`([A-Za-z_]\w*)`")
+# Gitignored, written only while the runner runs: a ticket may name a file there, and a clone
+# or worktree doesn't have it
+RUNTIME_DIR = ".softfield/var/"
 
 
 AGENTS = ("developer", "lead")  # who works a ticket (ADR 12 item 9)
@@ -589,7 +592,9 @@ def preflight(task: Task, repo: Path) -> list[str]:
     listed = (*task.files, *task.tests)
     named = {Path(f).name for f in listed}  # `overview.py` once its path is listed (f33-01)
     for rel in sorted(paths):
-        if (repo / rel).exists() or rel in listed or ("/" not in rel and rel in named):
+        if rel.startswith(RUNTIME_DIR) or (repo / rel).exists():
+            continue
+        if rel in listed or ("/" not in rel and rel in named):
             continue  # a listed one may be new
         problems.append(f"referenced path does not exist: {rel}")
     symbols = {a or b for a, b in _SYMBOL_RE.findall(task.sections["Context"])}
