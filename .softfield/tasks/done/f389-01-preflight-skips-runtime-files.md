@@ -28,3 +28,10 @@ Pre-flight no longer checks that a backticked path under `.softfield/var/` exist
 - The prefix lives in one constant in `runner/tasks.py`, not repeated in the test.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
