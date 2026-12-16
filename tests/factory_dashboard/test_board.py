@@ -3225,7 +3225,7 @@ def test_pageshow_with_persisted_true_draws_the_field_with_grip_and_menu(page, b
     page.evaluate("() => dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
     plate = page.locator(".slot[data-key=f23] .card-reserve.on-its-way")
     plate.wait_for()  # visible: on a phone the stage shown stays shown
-    assert len(fetches) == 1
+    assert len(fetches) == 2
     # every card still in its own stage, in its place, and nothing marked as moved
     assert {stage: _order(page, stage) for stage in stages} == before
     assert page.locator(".card.moved").count() == 0
@@ -3358,6 +3358,7 @@ def test_moving_a_card_keeps_the_plate_showing(page, board_db):
 
 EVERY = "refreshes every 10 s"
 HELD = "Refresh held: your moves aren't sent yet"
+HELD_SCROLL = "Refresh held while you scroll or type"
 
 
 def _is_board_fetch(response) -> bool:
@@ -3536,6 +3537,47 @@ def test_no_fetch_while_live_idle_says_no(page, board_db):
     _tick(page)
     page.wait_for_timeout(200)
     assert len(fetches) == 1
+
+
+def test_live_idle_held_shows_its_message_and_catches_up(page, board_db):
+    """D8: with liveIdle false, a card moved in the database doesn't show and the plate's
+    .fresh reads "Refresh held while you scroll or type"; when liveIdle says yes again and
+    live-resume is sent on document, the card shows in its new place within 2 s, without a
+    reload, and the line reads "refreshes every 10 s"."""
+    page.clock.install()
+    page.set_viewport_size(PHONE)
+    page.evaluate("() => { window.liveIdle = () => false; }")
+    open_page(page, _client(board_db), "/board")
+    _idle(page)
+    fetches = _board_fetches(page)
+    _fetched_tick(page)
+    assert len(fetches) == 1
+    _idle(page)
+    page.evaluate("() => { window.liveIdle = () => false; }")
+    _tick(page)
+    page.wait_for_timeout(200)
+    assert _fresh(page) == [(HELD_SCROLL, True)]
+    write(board_db, _planted(("f27-third", 9)))
+    _idle(page)
+    page.evaluate("() => document.dispatchEvent(new Event('live-resume'))")
+    page.wait_for_timeout(200)
+    assert "f27" in _order(page, "planted")
+    assert _fresh(page) == [(EVERY, False)]
+
+
+def test_live_resume_with_unsent_moves_fetches_nothing(page, board_db):
+    """D8: with moves not sent, the line still reads "Refresh held: your moves aren't sent
+    yet", and live-resume fetches nothing."""
+    page.clock.install()
+    _three_planted(page, board_db)
+    _drag(page, "f27", "f23")
+    assert _fresh(page) == [(HELD, True)]
+    _idle(page)
+    fetches = _board_fetches(page)
+    page.evaluate("() => document.dispatchEvent(new Event('live-resume'))")
+    page.wait_for_timeout(200)
+    assert fetches == []
+    assert _fresh(page) == [(HELD, True)]
 
 
 def test_a_drag_begun_during_a_fetch_is_not_disturbed_by_its_answer(page, board_db):

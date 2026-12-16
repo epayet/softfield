@@ -58,10 +58,12 @@
   const EVERY = "refreshes every 10 s";
   let goodAt = new Date(); // the last good answer, the page's own load at first
   let failed = false;
+  let held = false; // liveIdle held the last follow turn
   const clock = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   const sayFresh = () => {
     const text = moved.size ? "Refresh held: your moves aren't sent yet"
-      : failed ? `Not updated since ${clock(goodAt)}: the dashboard doesn't answer` : EVERY;
+      : failed ? `Not updated since ${clock(goodAt)}: the dashboard doesn't answer`
+      : held ? "Refresh held while you scroll or type" : EVERY;
     for (const s of document.querySelectorAll("#board-now .fresh")) {
       s.textContent = text;
       s.classList.toggle("stale", text !== EVERY);
@@ -332,7 +334,12 @@
   // Every 10 s, and at once on coming back to the page, unless something holds it (D5)
   let fetching = false;
   const follow = async () => {
-    if (fetching || document.hidden || busy() || !window.liveIdle()) return;
+    if (fetching || document.hidden || busy() || !window.liveIdle()) {
+      held = !window.liveIdle();
+      sayFresh();
+      return;
+    }
+    held = false;
     fetching = true;
     try {
       const drawn = await refresh(true);
@@ -345,6 +352,7 @@
   };
   setInterval(follow, 10000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) follow(); });
+  document.addEventListener("live-resume", () => { follow(); });
 
   const send = bar.querySelector('[data-order="send"]');
   const say = bar.querySelector("p");
