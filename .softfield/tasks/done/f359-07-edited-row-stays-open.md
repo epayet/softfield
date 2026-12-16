@@ -29,3 +29,10 @@ Test with the page clock, as `test_the_desk_poll_moves_an_answered_seed_to_the_a
 - Save and Cancel it on a waiting plant still redraw Coming at once, as the existing tests in `tests/factory_dashboard/test_coming.py` check
 - the listed `tests:` pass, and the new test fails without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
