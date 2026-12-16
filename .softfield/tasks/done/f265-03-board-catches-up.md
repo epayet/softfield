@@ -24,3 +24,12 @@ Read the owner's board note under Notes, and D5, D6 and D8 in `.softfield/cards/
 - with moves not sent, the line still reads "Refresh held: your moves aren't sent yet", and `live-resume` fetches nothing
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1080
+gate_failures: []
+tokens: 1120493
+```
