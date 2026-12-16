@@ -36,3 +36,10 @@ Read the Notes (the owner's second message and the code reading under it), Done 
 - the thread page's poll also runs once on `live-resume`
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
