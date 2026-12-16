@@ -3,7 +3,7 @@ id: f384-01-hidden-tabs-stop-polling
 milestone: f384-lead-suggestion-background-dashboard-tabs-keep
 agent: lead
 difficulty: 4
-depends_on: [f265-02-live-parts-catch-up, f265-08-logs-box-keeps-up]
+depends_on: [f265-02-live-parts-catch-up, f265-08-logs-box-keeps-up, f265-09-logs-box-scroll-holds-nothing]
 files:
   - factory_dashboard/templates/base.html
   - factory_dashboard/static/notify.js
@@ -21,6 +21,7 @@ A dashboard tab the owner isn't looking at stops its live parts, keeping only on
 ### Context
 Read the Notes, Done when and D1–D5 in `.softfield/cards/f384-lead-suggestion-background-dashboard-tabs-keep.md`.
 - `window.liveIdle`, the version reload (`loadNewVersion` and the `visibilitychange` fetch of `/version`), `#live-poll` and F265's `live-resume` are in `factory_dashboard/templates/base.html`. Notifications are `factory_dashboard/static/notify.js` (`compare`, `FRESH`, `notifyOn`).
+- An app's Logs box (`factory_dashboard/templates/_partials/app_row.html`) no longer asks `liveIdle()` since f265-08: its trigger checks only that the box is open and the selection, so a change to `liveIdle()` doesn't stop its polls.
 - Measure first: in a browser test, make a page hidden (`Object.defineProperty(document, "hidden", {get: () => true})` and the same for `visibilityState`, then dispatch `visibilitychange` on `document`) and count the requests it makes in 60 s on `/`, `/planning`, a thread (`/planning/<card>`) and `/board`. Write the counts in the card doc's Notes, then again after the change.
 - Test first: these fail on main before changing anything:
   1. a hidden `/planning` page makes no request to `/live` or `/planning` in 15 s with notifications not allowed;
