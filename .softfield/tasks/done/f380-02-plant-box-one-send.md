@@ -35,3 +35,12 @@ The Plant box asks "Then": Ask the lead, Build or Just plant, with a Fast lane s
 - on a 390 px wide page the box fits without sideways scrolling, the segments and switch at least 44 px tall
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 6332
+gate_failures: ['task-tests', 'stopped']
+tokens: 11488438
+```
