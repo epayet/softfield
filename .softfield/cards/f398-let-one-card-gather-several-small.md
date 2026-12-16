@@ -1,4 +1,4 @@
-# Milestone F398: Let one card gather several small "Simpler" notes from…
+# Milestone F398: Simpler lines from reviews gather on one clean-up card, three at a time
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-16.
