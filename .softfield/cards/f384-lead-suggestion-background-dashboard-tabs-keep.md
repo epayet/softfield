@@ -8,6 +8,17 @@ lead suggestion:  Background dashboard tabs keep polling /live every 5 s, so fiv
 
 From the code (2026-12-10): a hidden tab polls as much as a visible one. Every page has `#live-poll` (`/live` every 5 s, not gated at all) and the version poller (`/version` every 10 s); on top, `/planning` fetches the whole planning page twice every 5 s (`#live-desk`, `#live-desk-coming`), an open thread fetches itself every 5 s, the Overview `/live` every 5 s, the line `/line/live` every 5 s. These wait on `window.liveIdle()` (scrolling, typing, a selection), which never looks at whether the page is hidden. Only `board.js` and `projects.js` skip a hidden page. A `/live` answer costs the server up to 0.7 s since 316ec66e. Notifications (`notify.js`) are made from these same polls' `#live-facts`, so stopping every poll in a hidden tab stops the notifications too, and those are only useful when the tab is hidden. And `notify.js` treats a look more than 60 s after the last one as a first look (`FRESH`), which says nothing: a hidden tab polled every 60 s would never notify.
 
+Requests a hidden page made in 60 s (2026-12-16, a browser test on the page's clock, notifications not allowed):
+
+| Page | Before | After |
+|---|---|---|
+| `/` | 29: `/live` 12, `/line/live` 12, `/version` 5 | 6: `/version` |
+| `/planning` | 42: `/planning` 24, `/live` 12, `/version` 6 | 6: `/version` |
+| a thread | 30: `/planning/<card>` 12, `/live` 12, `/version` 6 | 6: `/version` |
+| `/board` | 17: `/live` 12, `/version` 5 | 6: `/version` |
+
+With notifications allowed, a hidden page adds one `/live` every 30 s.
+
 ## Expected outcome
 A dashboard tab the owner isn't looking at costs almost nothing: it stops every live part, and keeps only one slow look at `/live` for notifications, when they are allowed. Coming back to the tab, it shows the truth at once. Notifications still arrive from a hidden tab.
 

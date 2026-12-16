@@ -58,7 +58,10 @@
       lastY = y;
     }, { passive: true });
   })();
-  window.liveIdle = () => {
+  // A hidden page is never idle (F384 D1): every live part that waits on liveIdle stops.
+  // nothingToLose is what the version reload asks, hidden or not.
+  window.liveIdle = () => !document.hidden && window.nothingToLose();
+  window.nothingToLose = () => {
     if (Date.now() - lastScroll <= 2000) return false;
     if (getSelection()?.rangeCount) return false;
     const active = document.activeElement;
@@ -90,14 +93,17 @@
     }, 1000);
     addEventListener("pageshow", (event) => { if (event.persisted) resume(); });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") resume();
+      if (document.visibilityState !== "visible") return;
+      held = !window.liveIdle(); // this catches up: the next second's look mustn't ask again
+      resume();
     });
   })();
   // A new version (f38): a page nobody is looking at loads it by itself, unless something would
-  // be lost (liveIdle); a visible page only shows the tag. htmx:load fires on the swapped-in tag.
+  // be lost (nothingToLose); a visible page only shows the tag. htmx:load fires on the
+  // swapped-in tag.
   const loadNewVersion = () => {
     if (document.visibilityState === "hidden" && document.querySelector(".version-tag")
-        && window.liveIdle()) location.reload();
+        && window.nothingToLose()) location.reload();
   };
   document.addEventListener("htmx:load", loadNewVersion);
   document.addEventListener("visibilitychange", loadNewVersion);
@@ -107,7 +113,7 @@
     const poller = document.querySelector("span[hx-get^='/version']");
     if (document.visibilityState !== "visible" || !poller) return;
     fetch(poller.getAttribute("hx-get")).then((r) => r.text()).then((html) => {
-      if (html.includes("version-tag") && window.liveIdle()) location.reload();
+      if (html.includes("version-tag") && window.nothingToLose()) location.reload();
     }).catch(() => {});
   });
   // Theme switch button (f69-01): sets data-theme, stores the choice, dispatches themechange.
@@ -258,7 +264,7 @@
 </header>
 {% block live_poll %}
 {# Every page's poll (f6-16): the /live partial's out-of-band top bar (the status, its button, the Planning count), and notify.js's facts, compared only once the owner allowed notifications (f5-12) #}
-<div id="live-poll" hidden hx-get="/live{{ q }}" hx-trigger="every 5s" hx-select="#live-facts" hx-swap="innerHTML"></div>
+<div id="live-poll" hidden hx-get="/live{{ q }}" hx-trigger="every 5s [!document.hidden], live-resume from:document" hx-select="#live-facts" hx-swap="innerHTML"></div>
 {% endblock %}
 {# Notification permission bar (f12-01, ADR 26 item 2): hidden until notify.js shows it #}
 <div id="notify-bar" hidden><div role="body"></div><div role="actions"><button data-action="yes">Yes</button><button data-action="no">No thanks</button><button data-action="got-it" hidden>Got it</button></div></div>

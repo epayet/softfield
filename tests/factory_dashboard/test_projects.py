@@ -1143,7 +1143,7 @@ def test_a_running_row_carries_no_trigger(projects_client, docker, app_repo):
     assert f'<div class="tail" id="tail-{APP}" hidden>' in plate_text
     trigger = (
         "tail-open, every 5s "
-        "[!this.closest('.tail').hidden "
+        "[!document.hidden &amp;&amp; !this.closest('.tail').hidden "
         "&amp;&amp; (!getSelection()?.rangeCount "
         "|| !this.closest('.tail').contains(getSelection()?.getRangeAt(0)"
         "?.commonAncestorContainer))]"

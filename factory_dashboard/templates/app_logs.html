@@ -1,6 +1,6 @@
 {# The app's logs page (ADR 46 item 9, F239 D5): the app's state on top, then the last 200
    lines of its stack's logs, for all services or one. `#logs-poll` asks for this page every
-   5 s, unless paused, and swaps in its `#logs-live`; the lines stay scrolled to the bottom
+   5 s, unless paused or hidden, and swaps in its `#logs-live`; the lines stay scrolled to the bottom
    unless the owner scrolled up. #}
 {% extends "base.html" %}
 {% block title %}{{ name }} · app logs{% endblock %}
@@ -25,7 +25,7 @@
   </div>
   <div id="logs-poll"
     hx-get="/projects/{{ name | urlencode }}/logs{% if service %}?service={{ service | urlencode }}{% endif %}"
-    hx-trigger="every 5s [!window.logsPaused]" hx-select="#logs-live" hx-swap="innerHTML" hx-disinherit="hx-select">
+    hx-trigger="every 5s [!window.logsPaused && !document.hidden]" hx-select="#logs-live" hx-swap="innerHTML" hx-disinherit="hx-select">
     <div id="logs-live">
       <div class="logs-bar">
         <span class="app-state{% if app.busy %} busy{% elif app.word == 'running' %} running{% elif app.word in ('crashed', 'update failed') %} broken{% endif %}" role="status"><span class="app-lamp" aria-hidden="true"></span>{{ word }}</span>

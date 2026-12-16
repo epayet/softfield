@@ -54,7 +54,8 @@ def test_a_post_from_the_dashboards_page_writes_one_row_and_answers_asked(client
     # it asks for the request's status every 5 s, in its own place
     poll = re.search(r"<[^>]*hx-get=\"/requests/(\d+)\"[^>]*>", response.text)
     assert poll and int(poll[1]) == row["id"]
-    assert 'hx-trigger="every 5s"' in poll[0] and 'hx-swap="outerHTML"' in poll[0]
+    trigger = "every 5s [!document.hidden], live-resume from:document"
+    assert f'hx-trigger="{trigger}"' in poll[0] and 'hx-swap="outerHTML"' in poll[0]
 
 
 def test_each_kind_keeps_its_subject_or_value(client, db_path):

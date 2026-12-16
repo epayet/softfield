@@ -341,7 +341,7 @@ def test_the_logs_page_polls_itself_for_its_service_and_can_pause(client, docker
     docker.config_services = "web\nworker\n"
     page = client.get(f"/projects/{APP}/logs?service=worker").text
     assert f'hx-get="/projects/{APP}/logs?service=worker"' in page
-    assert 'hx-trigger="every 5s [!window.logsPaused]"' in page
+    assert 'hx-trigger="every 5s [!window.logsPaused && !document.hidden]"' in page
     assert 'hx-select="#logs-live"' in page and 'id="logs-live"' in page
     assert 'name="service"' in page  # the chooser sends its choice
     assert 'id="logs-pause"' in page

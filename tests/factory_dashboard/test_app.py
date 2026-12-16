@@ -1167,6 +1167,131 @@ def test_a_page_coming_back_loads_the_new_version_at_once(page, client, monkeypa
     assert len(loads) == 2
 
 
+# --- hidden tabs stop polling (f384-01) -----------------------------------------------------
+
+# The tab goes to the back (true) or comes to the front (false), as the browser says it
+SET_HIDDEN = """(hidden) => {
+  Object.defineProperty(document, 'hidden', {get: () => hidden, configurable: true});
+  Object.defineProperty(document, 'visibilityState',
+    {get: () => hidden ? 'hidden' : 'visible', configurable: true});
+  document.dispatchEvent(new Event('visibilitychange'));
+}"""
+
+
+def _paths_asked(page) -> list[str]:
+    """From now on, the path of every request the page makes."""
+    seen: list[str] = []
+    page.on("request", lambda r: seen.append(r.url.removeprefix(ORIGIN).split("?")[0]))
+    return seen
+
+
+@pytest.mark.parametrize("path", ["/", "/planning", "/planning/f7", "/board", "/queue"])
+def test_a_hidden_page_asks_only_for_the_version(page, serve, planning, path):
+    page.clock.install()
+    open_page(page, serve(), path)
+    page.evaluate(SET_HIDDEN, True)
+    seen = _paths_asked(page)
+    page.clock.run_for(35_000)
+    page.evaluate("1")  # the requests' events are all in
+    assert set(seen) == {"/version"}
+
+
+@pytest.mark.parametrize("path", ["/", "/planning"])
+def test_a_hidden_page_looks_at_live_for_notifications_every_30_s(
+    page, serve_between, db_path, path
+):
+    client = serve_between(activity="check-all on main")
+    page.add_init_script(FAKE_NOTIFICATION_GRANTED)
+    page.clock.install()
+    open_page(page, client, path)
+    poll(page)
+    _seen_first_look(page)
+    page.evaluate(SET_HIDDEN, True)
+    seen = _paths_asked(page)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn, project, "adr", "ADR 33", text="Asked in the back.", created=NOW.isoformat()
+        )
+    finally:
+        conn.close()
+    page.clock.run_for(30_100)
+    page.wait_for_function("window.shown.length > 0", timeout=REFRESH)
+    assert page.evaluate("window.shown[0].body") == "Asked in the back."
+    assert [p for p in seen if p != "/version"] == ["/live"]
+
+
+def test_a_page_coming_back_polls_at_once_and_its_top_bar_is_current(page, serve, db_path):
+    page.clock.install()
+    open_page(page, serve(), "/tickets")
+    page.evaluate(SET_HIDDEN, True)
+    page.clock.run_for(10_000)
+    _pause_held(db_path)
+    seen = _paths_asked(page)
+    with page.expect_response(lambda r: "/live" in r.url):
+        page.evaluate(SET_HIDDEN, False)
+    page.clock.run_for(100)  # htmx's settle, far short of the next poll
+    words = page.locator("#factory-status [role=status]")
+    words.filter(has_text="Paused by you since 11:40").wait_for()
+    assert seen.count("/live") == 1
+
+
+def test_an_asked_line_waits_while_hidden_and_asks_at_once_coming_back(page, client):
+    asked = client.post("/requests", content="kind=signoff&subject=f1", headers=ASK)
+    page.clock.install()
+    open_page(page, client, "/tickets")
+    page.evaluate(
+        "(html) => { const main = document.querySelector('main');"
+        " main.insertAdjacentHTML('beforeend', html); htmx.process(main); }",
+        asked.text,
+    )
+    page.evaluate(SET_HIDDEN, True)
+    seen = _paths_asked(page)
+    page.clock.run_for(15_000)
+    page.evaluate("1")
+    assert [p for p in seen if p.startswith("/requests/")] == []
+    with page.expect_request(lambda r: "/requests/" in r.url):
+        page.evaluate(SET_HIDDEN, False)
+
+
+def test_a_hidden_tab_reloads_a_new_version(page, client):
+    loads: list[str] = []
+    _open_on_version_poll(page, client, DISPLAY, loads)
+    page.evaluate(SET_HIDDEN, True)
+    page.evaluate(SWAP_IN_THE_TAG)
+    page.wait_for_function("!document.querySelector('a.version-tag')")
+    for _ in range(20):
+        if len(loads) == 2:
+            break
+        page.wait_for_timeout(100)
+    assert len(loads) == 2
+
+
+def test_a_look_four_minutes_after_the_last_is_still_news(page, serve_between, db_path):
+    client = serve_between(activity="check-all on main")
+    page.add_init_script(FAKE_NOTIFICATION_GRANTED)
+    page.clock.install()
+    open_overview(page, client)
+    _first_look(page)
+    _seen_first_look(page)
+    page.evaluate(
+        "() => { const seen = JSON.parse(localStorage.getItem('notify:seen'));"
+        " seen.at = Date.now() - 4 * 60_000; seen.ids = [];"
+        " localStorage.setItem('notify:seen', JSON.stringify(seen)); }"
+    )
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn, project, "adr", "ADR 34", text="Asked a while ago.", created=NOW.isoformat()
+        )
+    finally:
+        conn.close()
+    _next_look(page, client)
+    assert page.evaluate("window.shown.length") > 0
+
+
 # --- notifications (f5-12, ADR 18 item 4) ---------------------------------------------------
 
 
@@ -1249,7 +1374,7 @@ def test_every_page_has_the_notify_bar_and_polls_live_whether_or_not_allowed(cli
             poll = re.search(r'<div id="live-poll"[^>]*>', html)
             assert poll, path
             assert 'hx-get="/live?project=coucou"' in poll[0] and "hidden" in poll[0]
-            assert 'hx-trigger="every 5s"' in poll[0]
+            assert 'hx-trigger="every 5s [!document.hidden], live-resume from:document"' in poll[0]
             assert 'hx-select="#live-facts"' in poll[0]
     assert re.search(r"/static/notify\.js\?v=[0-9a-f]", html)
     assert client.get("/static/notify.js").status_code == 200
