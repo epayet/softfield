@@ -29,3 +29,12 @@ Read the F379 note under Notes and D9 in `.softfield/cards/f265-the-factory-now-
 - a closed box asks for nothing (its trigger still reads `hidden`)
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1967
+gate_failures: []
+tokens: 2209796
+```
