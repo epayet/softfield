@@ -36,3 +36,12 @@ Coming back to a hidden tab, the Overview, the line, a proposal, the queue and t
 - the line, a proposal waiting, the queue, a busy app row and the Projects page each ask at once on `live-resume`, and not while `liveIdle()` is false
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 815
+gate_failures: []
+tokens: 674776
+```
