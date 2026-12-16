@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from factory_dashboard.queries import local
 from factory_dashboard.queue import BUILT, NO_ROW, WAY, Pending, build, lit_plan, live_jobs, pending
 from runner import metrics
-from runner.dispatch import FactoryPlan, PlanLine
+from runner.dispatch import CHECKPOINT, PLANNER, REVIEW, WHY_HERE, FactoryPlan, PlanLine
 from runner.requests import (
     ACCEPT_ADR,
     APPROVE_PLAN,
@@ -47,18 +47,18 @@ LINES = (
         None,
         "jobs",
         None,
-        "after f199-06-fix-map-taps and f199-07-fix-map-taps-tests merged",
+        WHY_HERE[CHECKPOINT],  # a job's reason is the rule that puts it there (F386 D1)
         "f199",
     ),
     PlanLine(
         PROJECT,
         "review",
         "f279-i-would-like-to-be-able",
-        "would park or go to a stand-in (claude: 5-hour window 89% used, over its cap of 75%)",
+        "F279's tickets are all done",
         None,
         "jobs",
         "would park or go to a stand-in (claude: 5-hour window 89% used, over its cap of 75%)",
-        "would park or go to a stand-in (claude: 5-hour window 89% used, over its cap of 75%)",
+        WHY_HERE[REVIEW],
         "f279",
     ),
     PlanLine(
@@ -164,9 +164,13 @@ def test_the_rows_are_numbered_in_the_plans_order_with_plate_who_card_and_why(
     html = serve().get("/queue").text
     first = text(row(html, 1)).split(" Why here")[0]
     assert first.startswith(f"1 {PROJECT} checkpoint · f199-let-s-improve-the-factory-floor")
-    review = text(row(html, 2))
-    assert review.startswith(f"2 {PROJECT} review · f279-i-would-like-to-be-able a job · F279")
-    assert "would park or go to a stand-in" in review
+    # a job's summary shows its What, then the rule that puts it there (F386 D1)
+    review = text(row(html, 2)).split(" What ")[0]
+    assert review == (
+        f"2 {PROJECT} review · f279-i-would-like-to-be-able F279's tickets are all done a job ·"
+        " F279 · queued jobs go before the tickets · would park or go to a stand-in (claude:"
+        " 5-hour window 89% used, over its cap of 75%)"
+    )
     trip = row(html, 3)
     assert text(trip).startswith(
         f"3 {OTHER} m8-08-trip-by-hand The owner adds a trip by hand. a developer · M8 · place 1"
@@ -451,7 +455,7 @@ TICKET_AT_WORK = "f132-02-overview-live"  # row 4 of LINES
 
 def planner_line(subject: str, card: str) -> PlanLine:
     words = f"your message on {card.upper()}"
-    return PlanLine(PROJECT, "planner", subject, words, None, "jobs", None, words, card)
+    return PlanLine(PROJECT, PLANNER, subject, words, None, "jobs", None, WHY_HERE[PLANNER], card)
 
 
 PLANNERS = (
@@ -558,10 +562,23 @@ def test_a_ticketless_job_lights_the_first_row_of_its_kind_and_card_and_says_the
     assert lit(html) == [2]
     assert classes(html, 2) == {"job", "at-work", "lead"}
     words = text(row(html, 2))
-    assert words.startswith("2 Working now · 4 min planner · f343#2050 the lead · F343")
+    assert words.startswith(
+        "2 Working now · 4 min planner · f343#2050 your message on F343 the lead · F343"
+    )
     assert "attempt" not in words
     assert 'class="who-lead"' in row(html, 2)
     assert "a job · F343" in text(row(html, 3))
+
+
+def test_a_job_whose_what_is_its_reason_says_it_once(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """The pre-review's line keeps its reason as its title (F386 D1): the row says it once."""
+    words = "Copilot reads it while Claude is out"
+    line = PlanLine(PROJECT, "pre-review", "f5-x", words, None, "jobs", None, words, "f5")
+    store(db_path, (line,))
+    html = serve(live=False).get("/queue").text
+    assert text(row(html, 1)).split(" What ")[0].count(words) == 1
 
 
 def test_a_ticketless_job_matches_a_card_by_its_whole_key(
