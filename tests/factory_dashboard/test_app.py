@@ -5367,6 +5367,37 @@ def test_on_a_thread_at_1280_the_plate_stays_inside_the_window(page, client, db_
     )
 
 
+def test_a_dock_taller_than_the_window_keeps_the_plate_on_screen(page, client, db_path, planning):
+    """Review r2 of f320: at 1280 px, a dock in the page's flow whose top is just inside the
+    window and whose bottom runs past it (a review dock with many notes sent) never lifts the
+    plate past the top of the window."""
+    from tests.factory_dashboard.test_planning import _seven_points
+
+    conn = metrics.open_db(db_path)
+    try:
+        _seven_points(conn, planning)
+    finally:
+        conn.close()
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_page(page, client, "/planning/f6")
+    page.evaluate(
+        "() => { document.querySelector('.dock').style.minHeight = '3000px';"
+        " document.body.style.minHeight = '8000px'; }"
+    )
+    page.evaluate(
+        "() => window.scrollTo(0, document.querySelector('.dock').getBoundingClientRect().top"
+        " + scrollY - 20)"
+    )
+    page.wait_for_function(
+        "() => { const r = document.querySelector('.dock').getBoundingClientRect();"
+        " return scrollY > innerHeight && r.top > 0 && r.top < 40 && r.bottom > innerHeight"
+        " && !document.querySelector('.to-top').hidden; }"
+    )
+    box = page.locator(".to-top").evaluate("el => el.getBoundingClientRect()")
+    assert box["top"] >= 0, f"plate top {box['top']} is above the window"
+    assert box["bottom"] <= page.evaluate("() => innerHeight")
+
+
 def test_on_a_thread_at_390_the_plate_ends_above_the_dock(page, client, db_path, planning):
     """f320-02: at 390 px on the same thread, scrolled so that the dock is stuck
     at the bottom, the plate's box ends above the dock's top."""
