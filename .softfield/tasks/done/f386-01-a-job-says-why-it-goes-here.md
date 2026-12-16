@@ -27,3 +27,10 @@ Read `.softfield/cards/f386-why-did-the-runner-start-planner.md` (Today, Done wh
 - a kind missing from `WHY_HERE` keeps its row's reason
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
