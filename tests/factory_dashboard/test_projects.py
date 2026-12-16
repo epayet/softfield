@@ -1141,11 +1141,7 @@ def test_a_running_row_carries_no_trigger(projects_client, docker, app_repo):
     assert "hx-trigger" not in row_tag
     assert "hx-get=" not in row_tag
     assert f'<div class="tail" id="tail-{APP}" hidden>' in plate_text
-    trigger = (
-        "tail-open, every 5s "
-        "[!this.closest('.tail').hidden "
-        "&amp;&amp; !window.getSelection().toString()]"
-    )
+    trigger = "tail-open, every 5s [!this.closest('.tail').hidden &amp;&amp; window.liveIdle()]"
     assert f'hx-trigger="{trigger}"' in plate_text
 
 
@@ -1222,7 +1218,7 @@ def test_live_idle_stays_true_after_the_box_scroll(page, projects_client, docker
     from playwright.sync_api import expect
 
     docker.ps = _running()
-    docker.logs = "web-1 | line"
+    docker.logs = "\n".join(f"web-1 | line {i}" for i in range(50))
     page.clock.install()
     open_page(page, projects_client, "/projects")
     logs = page.locator(f'[aria-controls="tail-{APP}"]')
@@ -1233,8 +1229,10 @@ def test_live_idle_stays_true_after_the_box_scroll(page, projects_client, docker
     page.clock.run_for(2_001)
     assert page.evaluate("() => window.liveIdle()") is True
     # change logs so the next poll brings new content and scrolls the box
-    docker.logs = "web-1 | line\nweb-1 | new"
+    docker.logs = "\n".join(f"web-1 | line {i}" for i in range(50)) + "\nweb-1 | new"
     page.clock.run_for(5_001)
+    # wait for the box scroll to settle (liveIdle checks lastScroll)
+    page.clock.run_for(2_001)
     # the box scrolled to the bottom inside .tail pre; liveIdle must still be true
     assert page.evaluate("() => window.liveIdle()") is True
 
@@ -1266,6 +1264,35 @@ def test_selected_text_inside_the_box_holds_its_lines(page, projects_client, doc
     # the lines should not have changed because text is selected
     expect(box.locator("pre")).to_contain_text("web-1 | first line")
     expect(box.locator("pre")).not_to_contain_text("web-1 | second line")
+
+
+def test_selected_text_outside_the_box_allows_new_lines(page, projects_client, docker, app_repo):
+    """F265 D9: with text selected elsewhere on the page, a 5 s tick brings the box's new lines."""
+    from playwright.sync_api import expect
+
+    docker.ps = _running()
+    docker.logs = "web-1 | first line"
+    page.clock.install()
+    open_page(page, projects_client, "/projects")
+    logs = page.locator(f'[aria-controls="tail-{APP}"]')
+    box = page.locator(f"#tail-{APP}")
+    logs.click()
+    expect(box).to_be_visible()
+    # wait for the page scroll from opening to settle
+    page.clock.run_for(2_001)
+    # select text on the page (not inside the box)
+    page.evaluate(
+        "() => { const r = document.createRange(); "
+        "r.selectNodeContents(document.querySelector('main')); "
+        "window.getSelection().addRange(r); }"
+    )
+    # liveIdle is true: selection is outside the Logs box
+    assert page.evaluate("() => window.liveIdle()") is True
+    # change the logs
+    docker.logs = "web-1 | first line\nweb-1 | second line"
+    page.clock.run_for(5_001)
+    # the lines should have changed because selection is outside the box
+    expect(box.locator("pre")).to_contain_text("web-1 | second line")
 
 
 def test_run_opens_the_logs_box_and_the_build_shows_there_without_another_press(

@@ -40,14 +40,16 @@
   // after the last scroll, F265 D5) or has text selected, so neither the queue's scroll nor a
   // selection is lost (2026-10-03).
   let lastScroll = 0;
-  addEventListener("scroll", () => { lastScroll = Date.now(); }, { capture: true, passive: true });
+  addEventListener("scroll", (event) => {
+    if (event.target?.closest?.(".tail pre")) return;
+    lastScroll = Date.now();
+  }, { capture: true, passive: true });
   // Phone top bar steps aside (f42-02): a scroll down of more than 8 px past the bar's height
   // hides it, any scroll up or a position within its height shows it. The way down counts from
   // the last scroll up (from), so small steps add up and a 1 px jitter does nothing (f42 review).
   (function () {
     let lastY = window.scrollY, from = lastY;
     addEventListener("scroll", (event) => {
-      if (event.target.closest?.(".tail pre")) return;
       const y = window.scrollY;
       const bar = document.querySelector("header.bar");
       if (!bar || window.innerWidth >= 640) { lastY = from = y; return; }
@@ -58,7 +60,14 @@
   })();
   window.liveIdle = () => {
     if (Date.now() - lastScroll <= 2000) return false;
-    if (String(getSelection())) return false;
+    const box = document.querySelector(".tail pre");
+    if (box && getSelection()?.rangeCount) {
+      const sel = getSelection();
+      for (let i = 0; i < sel.rangeCount; i++) {
+        const range = sel.getRangeAt(i);
+        if (box.contains(range.commonAncestorContainer)) return false;
+      }
+    }
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return false;
     for (const el of document.querySelectorAll('textarea, input')) {
