@@ -30,3 +30,12 @@ Read `.softfield/cards/f391-the-backlog-for-softfield-is-getting.md` (D1–D5) a
 - the plate is at least 44 px each way, and there is no horizontal scroll at 390 px
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 6353
+gate_failures: ['task-tests', 'stopped']
+tokens: 3303205
+```
