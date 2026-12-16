@@ -270,18 +270,25 @@
     var btn = document.querySelector(".to-top");
     if (!btn) return;
     var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function covers() {
+      return [document.getElementById("order-bar"), document.querySelector(".dock"), document.getElementById("crate-card")];
+    }
     function updateBottom() {
-      var els = [document.getElementById("order-bar"), document.querySelector(".dock"), document.getElementById("crate-card")];
+      // f320-02: count an element only when its box reaches the bottom of the window. The fixed
+      // order bar, the stuck phone dock and the phone sheet pass; one in the page's flow passes
+      // only when it happens to end exactly there, which is harmless.
+      var vh = window.innerHeight;
       var max = 0;
-      for (var i = 0; i < els.length; i++) {
-        var el = els[i];
-        if (!el || el.hidden || el.style.display === "none") continue;
-        var b = el.getBoundingClientRect();
-        var bottom = window.innerHeight - b.top;
-        if (bottom > max) max = bottom;
-      }
+      covers().forEach(function (el) {
+        if (!el || el.hidden) return;
+        var r = el.getBoundingClientRect();
+        if (r.top < vh && r.bottom >= vh - 1 && vh - r.top > max) max = vh - r.top;
+      });
       btn.style.bottom = (max + 12) + "px";
     }
+    // Shown, hidden or resized without a scroll (dragging a card shows the order bar)
+    var observer = new ResizeObserver(updateBottom);
+    covers().forEach(function (el) { if (el) observer.observe(el); });
     addEventListener("scroll", function () {
       var y = window.scrollY;
       var vh = window.innerHeight;

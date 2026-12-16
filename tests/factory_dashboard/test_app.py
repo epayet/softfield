@@ -5294,33 +5294,114 @@ def test_the_button_says_what_it_is(page, client):
 
 
 def test_on_the_board_the_button_ends_above_the_order_bar(page, client):
-    """f320-01: on the board with the order bar shown, the button's box
-    ends above the order bar's top."""
+    """f320-02: on the board at 390 px, scrolled past one window height,
+    showing #order-bar with no scroll after it puts the plate's box above
+    the bar's top; hiding the bar again brings the plate back to 16 px from
+    the bottom."""
     page.set_viewport_size(PHONE)
     open_page(page, client, "/board")
     page.evaluate("() => document.body.style.minHeight = '3000px'")
 
-    # Show the order bar
+    # Scroll past one window height first
+    page.evaluate("() => window.scrollTo(0, 1000)")
+    page.wait_for_function("() => window.scrollY > window.innerHeight")
+
+    # Show the order bar (no scroll after this)
     page.evaluate("() => document.body.classList.add('has-order-bar')")
     page.evaluate(
         "() => { const bar = document.getElementById('order-bar'); if (bar) bar.hidden = false; }"
     )
-    # Trigger scroll so updateBottom recalculates the button's bottom
-    page.evaluate("() => window.scrollTo(0, 1)")
-    page.evaluate("() => window.scrollTo(0, 0)")
-    page.wait_for_timeout(200)
+    page.wait_for_function(
+        "() => { const btn = document.querySelector('.to-top'); "
+        "const bar = document.getElementById('order-bar'); "
+        "if (!btn || !bar) return false; "
+        "return btn.getBoundingClientRect().bottom <= "
+        "bar.getBoundingClientRect().top + 1; }"
+    )
 
-    btn = page.locator(".to-top")
-    btn.evaluate("el => el.removeAttribute('hidden')")
-    page.wait_for_timeout(200)
-
-    btn_box = btn.evaluate("el => el.getBoundingClientRect()")
-    bar = page.locator("#order-bar")
-    bar_box = bar.evaluate("el => el.getBoundingClientRect()")
-    btn_bottom_style = btn.evaluate("el => el.style.bottom")
+    btn_box = page.locator(".to-top").evaluate("el => el.getBoundingClientRect()")
+    bar_box = page.locator("#order-bar").evaluate("el => el.getBoundingClientRect()")
     assert btn_box["bottom"] <= bar_box["top"] + 1, (
-        f"button bottom {btn_box['bottom']} should be above bar top "
-        f"{bar_box['top']}; inline bottom={btn_bottom_style}"
+        f"button bottom {btn_box['bottom']} should be above bar top {bar_box['top']}"
+    )
+
+    # Hide the bar again: plate goes back to 16 px from bottom
+    page.evaluate(
+        "() => { const bar = document.getElementById('order-bar'); if (bar) bar.hidden = true; }"
+    )
+    page.evaluate("() => document.body.classList.remove('has-order-bar')")
+    page.wait_for_function(
+        "() => { const btn = document.querySelector('.to-top'); "
+        "return btn && btn.getBoundingClientRect().bottom >= window.innerHeight - 28; }"
+    )
+    btn_box2 = page.locator(".to-top").evaluate("el => el.getBoundingClientRect()")
+    inner_h = page.evaluate("() => window.innerHeight")
+    assert btn_box2["bottom"] >= inner_h - 28, (
+        f"button bottom {btn_box2['bottom']} should be ~16px from bottom"
+    )
+
+
+def test_on_a_thread_at_1280_the_plate_stays_inside_the_window(page, client, db_path, planning):
+    """f320-02: at 1280 px on a thread long enough to scroll its .dock above the window,
+    the plate's box is inside the window, 16 px from the bottom."""
+    from tests.factory_dashboard.test_planning import _seven_points
+
+    conn = metrics.open_db(db_path)
+    try:
+        _seven_points(conn, planning)
+    finally:
+        conn.close()
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_page(page, client, "/planning/f6")
+    page.evaluate("() => document.body.style.minHeight = '4000px'")
+
+    # The dock sits in the page's flow at 1280 px: scrolled well past it, it is above the window
+    page.evaluate("() => window.scrollTo(0, 2500)")
+    page.wait_for_function(
+        "() => document.querySelector('.dock').getBoundingClientRect().bottom < 0"
+        " && !document.querySelector('.to-top').hidden"
+    )
+    page.wait_for_function(
+        "() => { const b = document.querySelector('.to-top').getBoundingClientRect();"
+        " return b.top >= 0 && b.bottom <= innerHeight && b.bottom >= innerHeight - 28; }"
+    )
+
+
+def test_on_a_thread_at_390_the_plate_ends_above_the_dock(page, client, db_path, planning):
+    """f320-02: at 390 px on the same thread, scrolled so that the dock is stuck
+    at the bottom, the plate's box ends above the dock's top."""
+    from tests.factory_dashboard.test_planning import _seven_points
+
+    conn = metrics.open_db(db_path)
+    try:
+        _seven_points(conn, planning)
+    finally:
+        conn.close()
+    page.set_viewport_size(PHONE)
+    open_page(page, client, "/planning/f6")
+
+    # The phone dock sticks to the bottom of #conversation's box: make what comes before it
+    # tall, so it is stuck at the bottom while the page is scrolled past one window height
+    page.evaluate(
+        "() => { const s = document.createElement('div'); s.style.height = '4000px';"
+        " document.querySelector('.dock').before(s); }"
+    )
+    page.evaluate("() => window.scrollTo(0, 2000)")
+    page.wait_for_function(
+        "() => { const r = document.querySelector('.dock').getBoundingClientRect();"
+        " return r.top < innerHeight && r.bottom >= innerHeight - 1"
+        " && !document.querySelector('.to-top').hidden; }"
+    )
+    page.wait_for_function(
+        "() => { const btn = document.querySelector('.to-top'); "
+        "const dock = document.querySelector('.dock'); "
+        "if (!btn || !dock) return false; "
+        "return btn.getBoundingClientRect().bottom <= dock.getBoundingClientRect().top + 1; }"
+    )
+    btn_box = page.locator(".to-top").evaluate("el => el.getBoundingClientRect()")
+    dock_box = page.locator(".dock").evaluate("el => el.getBoundingClientRect()")
+    assert btn_box["bottom"] <= dock_box["top"] + 1, (
+        f"button bottom {btn_box['bottom']} should be above dock top {dock_box['top']}"
     )
 
 
