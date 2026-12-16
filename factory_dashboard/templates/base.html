@@ -46,7 +46,8 @@
   // the last scroll up (from), so small steps add up and a 1 px jitter does nothing (f42 review).
   (function () {
     let lastY = window.scrollY, from = lastY;
-    addEventListener("scroll", () => {
+    addEventListener("scroll", (event) => {
+      if (event.target.closest?.(".tail pre")) return;
       const y = window.scrollY;
       const bar = document.querySelector("header.bar");
       if (!bar || window.innerWidth >= 640) { lastY = from = y; return; }
