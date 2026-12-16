@@ -1173,9 +1173,11 @@ def test_a_plant_stays_put_when_coming_appears(page, planning, db_path, serve, w
     page.set_viewport_size({"width": width, "height": 800})
     open_page(page, serve(), "/planning")
     assert page.locator("#desk-coming").count() == 0
-    plant_top = page.locator("#plant").evaluate("el => el.getBoundingClientRect().top")
     page.fill('#plant textarea[name="text"]', "A note about the frame")
-    page.click("#plant-only")
+    # on a phone the button can start below the fold: scroll there first, then measure
+    page.locator("[data-send]").scroll_into_view_if_needed()
+    plant_top = page.locator("#plant").evaluate("el => el.getBoundingClientRect().top")
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming")
     page.wait_for_timeout(100)
     fresh_top = page.locator("#plant").evaluate("el => el.getBoundingClientRect().top")
@@ -1194,7 +1196,7 @@ def test_coming_shows_under_the_box_at_wide_and_phone_widths(page, planning, db_
     plant_left = page.locator("#plant").evaluate("el => el.getBoundingClientRect().left")
     desk_top_before = page.locator("#desk").evaluate("el => el.getBoundingClientRect().top")
     page.fill('#plant textarea[name="text"]', "A note about the frame")
-    page.click("#plant-only")
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming")
     page.wait_for_timeout(100)
     coming_left = page.locator("#desk-coming").evaluate("el => el.getBoundingClientRect().left")
@@ -1204,7 +1206,7 @@ def test_coming_shows_under_the_box_at_wide_and_phone_widths(page, planning, db_
     page.set_viewport_size({"width": 390, "height": 800})
     open_page(page, client, "/planning")
     page.fill('#plant textarea[name="text"]', "A note about the frame")
-    page.click("#plant-only")
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming")
     coming_top = page.locator("#desk-coming").evaluate("el => el.getBoundingClientRect().top")
     desk_top = page.locator("#desk").evaluate("el => el.getBoundingClientRect().top")
@@ -1235,7 +1237,7 @@ def test_plant_and_build_shows_on_its_way_at_once_and_a_later_plant_does_not_bui
     page, planning, db_path, serve
 ):
     """F321: the press says it is on its way though no good answer has come, and posts
-    ``build``; after that failed send, "Plant" doesn't carry it over."""
+    ``build``; after that failed send, "Just plant" doesn't carry it over."""
     open_page(page, serve(), "/planning")
     sent: list[dict[str, Any]] = []
 
@@ -1245,13 +1247,15 @@ def test_plant_and_build_shows_on_its_way_at_once_and_a_later_plant_does_not_bui
 
     page.route("**/requests", fail)
     page.fill('#plant textarea[name="text"]', "A note about the frame")
+    page.click('[data-way="build"]')
     with page.expect_response("**/requests"):
-        page.click("#plant-build")
+        page.click("[data-send]")
     assert page.locator("#plant-status").inner_text().startswith("On its way")
+    page.click('[data-way="plant"]')
     with page.expect_response("**/requests"):
-        page.click("#plant-only")
+        page.click("[data-send]")
     first, second = sent
-    assert (first["ask"], first["build"]) == (True, True)
+    assert first["build"] is True
     assert second["ask"] is False and "build" not in second
 
 
@@ -2123,7 +2127,7 @@ def test_after_a_plant_is_sent_the_fresh_box_is_at_four_row_height(page, plannin
     for i in range(10):
         page.type('#plant textarea[name="text"]', f"Line {i + 1}\n")
     page.wait_for_timeout(100)
-    page.click("#plant-only")
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming")
     page.wait_for_selector("#plant textarea")
     assert page.input_value('#plant textarea[name="text"]') == ""
@@ -2336,69 +2340,204 @@ def test_a_held_reply_and_a_message_with_no_row_read_as_today(planning, db_path,
 # --- one button set (f81-03) --------------------------------------------------------------------
 
 
-def test_plant_only_has_btn_plain(planning, serve, db_path):
-    """D5: #plant-only carries class 'btn plain', says "Plant", and its onclick sets ask=''."""
+def test_the_plant_box_has_a_then_selector(planning, serve, db_path):
+    """D5: #plant has a Then selector with three segments: Ask the lead, Build, Just plant."""
     client = _line(serve, db_path, planning)
     html = _page(client)
-    btn = re.search(r'<button[^>]*id="plant-only"[^>]*class="([^"]*)"', html)
+    assert 'class="ways"' in html
+    assert re.search(r'data-way="ask"[^>]*>Ask the lead</button>', html)
+    assert re.search(r'data-way="build"[^>]*>Build</button>', html)
+    assert re.search(r'data-way="plant"[^>]*>Just plant</button>', html)
+
+
+def test_ask_the_lead_is_chosen_when_the_box_opens(planning, serve, db_path):
+    """D5: Ask the lead is chosen each time the box is drawn."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    ask_btn = re.search(r'<button[^>]*data-way="ask"[^>]*aria-pressed="([^"]*)"', html)
+    build_btn = re.search(r'<button[^>]*data-way="build"[^>]*aria-pressed="([^"]*)"', html)
+    plant_btn = re.search(r'<button[^>]*data-way="plant"[^>]*aria-pressed="([^"]*)"', html)
+    assert ask_btn and ask_btn[1] == "true"
+    assert build_btn and build_btn[1] == "false"
+    assert plant_btn and plant_btn[1] == "false"
+
+
+def test_the_send_button_says_what_it_will_do(planning, serve, db_path):
+    """D5: The send button says "Plant and ask the lead" when Ask the lead is chosen."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    btn = re.search(r"<button[^>]*data-send[^>]*>([^<]+)</button>", html)
     assert btn
-    classes = btn[1].split()
-    assert classes == ["btn", "plain"]
-    assert re.search(r'id="plant-only"[^>]*>Plant</button>', html)
-    assert re.search(r"onclick=\"this\.form\.elements\.ask\.value = ''\"", html)
+    assert "Plant and ask the lead" in btn[1]
 
 
-def test_plant_ask_has_btn_go(planning, serve, db_path):
-    """D5: #plant-ask carries class 'btn go', says "Plant and ask the lead",
-    and its onclick sets ask='1'."""
+def test_the_send_button_is_go_when_ask_or_build(planning, serve, db_path):
+    """D5: The send button is class 'btn go' when Ask the lead or Build is chosen."""
     client = _line(serve, db_path, planning)
     html = _page(client)
-    btn = re.search(r'<button[^>]*id="plant-ask"[^>]*class="([^"]*)"', html)
-    assert btn
-    classes = btn[1].split()
-    assert classes == ["btn", "go"]
-    assert re.search(r'id="plant-ask"[^>]*>Plant and ask the lead</button>', html)
-    assert re.search(r"onclick=\"this\.form\.elements\.ask\.value = '1'\"", html)
-
-
-def test_plant_ask_precedes_plant_only(planning, serve, db_path):
-    """D5: #plant-ask comes before #plant-only in the HTML."""
-    client = _line(serve, db_path, planning)
-    html = _page(client)
-    ask_pos = html.index("plant-ask")
-    only_pos = html.index("plant-only")
-    assert ask_pos < only_pos
-
-
-def test_plant_build_button_has_btn_build_class(planning, serve, db_path):
-    """F321: #plant-build carries class 'btn build' and says "Plant and build"."""
-    client = _line(serve, db_path, planning)
-    html = _page(client)
-    btn = re.search(r'<button[^>]*id="plant-build"[^>]*class="([^"]*)"', html)
+    btn = re.search(r'<button[^>]*data-send[^>]*class="([^"]*)"', html)
     assert btn
     classes = btn[1].split()
     assert "btn" in classes
-    assert "build" in classes
-    assert re.search(r'id="plant-build"[^>]*>Plant and build</button>', html)
+    assert "go" in classes
 
 
-def test_plant_build_precedes_plant_only(planning, serve, db_path):
-    """F321: #plant-build comes before #plant-only in the HTML."""
+def test_the_hint_explains_the_chosen_way(planning, serve, db_path):
+    """D5: The line under the send button explains the chosen way only."""
     client = _line(serve, db_path, planning)
     html = _page(client)
-    build_pos = html.index("plant-build")
-    only_pos = html.index("plant-only")
-    assert build_pos < only_pos
+    assert re.search(r"data-hint", html)
+    assert "Ask the lead" in html or "the lead answers" in html
 
 
-def test_plant_status_includes_plant_and_build(planning, serve, db_path):
-    """F321: the plant-status says "Plant and build: the lead plans it and the plan
-    is approved on its own, unless it needs your yes."
-    """
+def test_the_lane_switch_is_off_when_the_box_opens(planning, serve, db_path):
+    """D5: The Fast lane switch is off when the box opens."""
     client = _line(serve, db_path, planning)
     html = _page(client)
-    assert "Plant and build" in html
-    assert "approved on its own" in html
+    lane = re.search(r'<button[^>]*data-opt="lane"[^>]*aria-pressed="([^"]*)"', html)
+    assert lane
+    assert lane[1] == "false"
+
+
+@pytest.mark.parametrize(
+    ("way", "height", "colour", "striped"),
+    [
+        ("ask", "4px", "rgb(242, 177, 10)", False),
+        ("build", "6px", "rgba(0, 0, 0, 0)", True),
+        ("plant", "2px", "rgb(63, 70, 80)", False),  # the light theme's --ink-2
+    ],
+)
+def test_the_chosen_segment_has_its_own_underline(
+    page, planning, serve, way, height, colour, striped
+):
+    """D5: yellow for Ask the lead, the hazard stripe for Build, a thin --ink-2 bar for Just
+    plant."""
+    open_page(page, serve(), "/planning")
+    page.click(f'[data-way="{way}"]')
+    bar = page.locator(f'[data-way="{way}"]').evaluate(
+        "b => { const s = getComputedStyle(b, '::after');"
+        " return [s.height, s.backgroundColor, s.backgroundImage]; }"
+    )
+    assert bar[:2] == [height, colour]
+    assert bar[2].startswith("repeating-linear-gradient") is striped
+
+
+@pytest.mark.parametrize(
+    ("way", "lane", "label", "hint", "classes"),
+    [
+        ("ask", False, "Plant and ask the lead", "Ask the lead:", "btn go"),
+        (
+            "ask",
+            True,
+            "Plant and ask the lead · fast lane",
+            "Ask the lead, fast lane:",
+            "btn first",
+        ),
+        ("build", False, "Plant and build", "Build:", "btn go"),
+        ("build", True, "Plant and build · fast lane", "Build, fast lane:", "btn first"),
+        ("plant", False, "Plant", "Just plant:", "btn go calm"),
+    ],
+)
+def test_the_send_button_and_its_line_follow_the_choice(
+    page, planning, serve, way, lane, label, hint, classes
+):
+    """D5: one button says what it will do, and the line under it explains that way only."""
+    open_page(page, serve(), "/planning")
+    page.click(f'[data-way="{way}"]')
+    if lane:
+        page.click('[data-opt="lane"]')
+    send = page.locator("#plant [data-send]")
+    assert send.text_content() == label
+    assert send.get_attribute("class") == classes
+    assert page.locator("#plant [data-hint] b").all_text_contents() == [hint]
+
+
+def test_plants_button_is_outlined_not_yellow(page, planning, serve):
+    """D5: under Just plant the send button has a border and no fill."""
+    open_page(page, serve(), "/planning")
+    page.fill('#plant textarea[name="text"]', "A note")
+    page.click('[data-way="plant"]')
+    look = page.locator("[data-send]").evaluate(
+        "b => [getComputedStyle(b).backgroundColor, getComputedStyle(b).borderTopStyle]"
+    )
+    assert look == ["rgba(0, 0, 0, 0)", "solid"]
+
+
+def test_the_lane_switch_is_dashed_under_just_plant(page, planning, db_path, serve):
+    """D5: Under Just plant the lane switch is off and dashed."""
+    open_page(page, serve(), "/planning")
+    page.click('[data-way="plant"]')
+    lane = page.locator('[data-opt="lane"]')
+    assert lane.get_attribute("aria-pressed") == "false"
+    assert lane.is_disabled()
+    assert "not with Just plant" in lane.inner_text()
+    assert lane.evaluate("b => getComputedStyle(b).borderTopStyle") == "dashed"
+
+
+def test_the_lane_switch_is_on_under_ask_the_lead(page, planning, db_path, serve):
+    """D5: Under Ask the lead the lane switch can be turned on."""
+    open_page(page, serve(), "/planning")
+    page.click('[data-way="ask"]')
+    lane = page.locator('[data-opt="lane"]')
+    assert not lane.is_disabled()
+    page.click('[data-opt="lane"]')
+    assert lane.get_attribute("aria-pressed") == "true"
+
+
+def test_the_lane_switch_is_on_under_build(page, planning, db_path, serve):
+    """D5: Under Build the lane switch can be turned on."""
+    open_page(page, serve(), "/planning")
+    page.click('[data-way="build"]')
+    lane = page.locator('[data-opt="lane"]')
+    assert not lane.is_disabled()
+
+
+def test_after_send_the_box_resets_to_ask_and_lane_off(page, planning, db_path, serve):
+    """D5: After a send the box is drawn with Ask chosen and the lane off."""
+    open_page(page, serve(), "/planning")
+    page.fill('#plant textarea[name="text"]', "A note")
+    page.click('[data-way="build"]')
+    page.click('[data-opt="lane"]')
+    page.click("[data-send]")
+    page.wait_for_selector("#desk-coming")
+    # After the form is redrawn, Ask should be chosen and lane off
+    ask_btn = page.locator('[data-way="ask"]')
+    assert ask_btn.get_attribute("aria-pressed") == "true"
+    lane = page.locator('[data-opt="lane"]')
+    assert lane.get_attribute("aria-pressed") == "false"
+
+
+def test_the_plant_box_fits_on_a_390px_page(page, planning, db_path, serve):
+    """D5: On a 390 px wide page the box fits without sideways scrolling."""
+    open_page(page, serve(), "/planning")
+    page.set_viewport_size({"width": 390, "height": 800})
+    form = page.locator("#plant")
+    assert form.is_visible()
+    box = form.bounding_box()
+    assert box is not None
+    assert box["width"] <= 390
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+    assert form.evaluate(
+        "f => [...f.querySelectorAll('*')].every("
+        "e => e.getBoundingClientRect().right <= f.getBoundingClientRect().right)"
+    )
+
+
+def test_the_then_segments_are_at_least_44px_tall(page, planning, db_path, serve):
+    """D5: On a 390 px wide page the segments and switch are at least 44 px tall."""
+    open_page(page, serve(), "/planning")
+    page.set_viewport_size({"width": 390, "height": 800})
+    ways = page.locator(".ways button")
+    count = ways.count()
+    for i in range(count):
+        el = ways.nth(i)
+        box = el.bounding_box()
+        assert box is not None
+        assert box["height"] >= 44
+    lane = page.locator('[data-opt="lane"]')
+    box = lane.bounding_box()
+    assert box is not None
+    assert box["height"] >= 44
 
 
 def test_no_button_in_planning_has_inline_style(planning, serve, db_path):

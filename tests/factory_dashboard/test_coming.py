@@ -51,15 +51,30 @@ from tests.factory_dashboard.test_planning import (
 from tests.layout import PHONE
 
 
-@pytest.mark.parametrize(("button", "ask"), [("#plant-only", False), ("#plant-ask", True)])
-def test_the_plant_form_posts_a_plant_request(page, planning, db_path, serve, button, ask):
+@pytest.mark.parametrize(
+    ("way", "lane", "keys"),
+    [
+        ("ask", False, {"ask": True}),
+        ("build", False, {"ask": True, "build": True}),
+        ("plant", False, {"ask": False}),
+        ("ask", True, {"ask": True, "lane": True}),
+        ("build", True, {"ask": True, "build": True, "lane": True}),
+    ],
+)
+def test_the_plant_form_posts_a_plant_request(page, planning, db_path, serve, way, lane, keys):
     """Planting asks the runner: a ``plant`` request, no subject, the note's one box (F31 D7);
-    "Plant and ask the lead" also sends it to the lead, "Plant" doesn't (the owner, 2026-10-08)."""
+    "Ask the lead" and "Build" send it to the lead, "Just plant" doesn't (the owner, 2026-10-08),
+    and the fast lane adds ``lane`` (F380 D5)."""
     open_page(page, serve(), "/planning")
-    # the box, the hidden ask, and the hidden again: empty, so the value doesn't carry it
-    assert page.locator("#plant input, #plant textarea").count() == 3
+    # the textarea and the hidden again
+    assert page.locator("#plant textarea[name='text']").count() == 1
+    assert page.locator("#plant input[name='again']").count() == 1
     page.fill('#plant textarea[name="text"]', 'Memory "drift" on the frame\nIt forgets.')
-    page.click(button)
+    # Select the way
+    page.click(f'[data-way="{way}"]')
+    if lane:
+        page.click('[data-opt="lane"]')
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming")
     conn = metrics.open_db(db_path)
     try:
@@ -68,17 +83,18 @@ def test_the_plant_form_posts_a_plant_request(page, planning, db_path, serve, bu
     finally:
         conn.close()
     words = {"text": 'Memory "drift" on the frame\nIt forgets.'}
-    assert asked == [("plant", None, {**words, "ask": ask})]
+    assert asked == [("plant", None, {**words, **keys})]
 
 
 def test_a_plant_shows_the_idea_in_coming_at_once(page, planning, db_path, serve):
-    """With nothing in Coming (#desk-coming absent), typing a note and pressing Plant shows
-    #desk-coming holding that note as its title and "planting at the runner's next pick",
-    without a reload and before Coming's 5 s poll; the textarea is empty afterwards."""
+    """With nothing in Coming (#desk-coming absent), typing a note and pressing
+    the send button shows #desk-coming holding that note as its title and
+    "planting at the runner's next pick", without a reload and before
+    Coming's 5 s poll; the textarea is empty afterwards."""
     open_page(page, serve(), "/planning")
     assert page.locator("#desk-coming").count() == 0
     page.fill('#plant textarea[name="text"]', "A note about the frame")
-    page.click("#plant-only")
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming", timeout=2000)  # F63: the poll would take ~5 s
     pick = "planting at the runner's next pick"
     assert _coming_lines(page) == ["COMING SEEDS · 1", "A note about the frame", pick]
@@ -98,10 +114,12 @@ def test_a_second_plant_adds_a_second_row(page, planning, db_path, serve):
     posts, and Coming holds the two notes in order under "Coming seeds · 2", once each."""
     open_page(page, serve(), "/planning")
     page.fill('#plant textarea[name="text"]', "First note")
-    page.click("#plant-only")
+    page.click('[data-way="plant"]')
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming >> text=First note")
     page.fill('#plant textarea[name="text"]', "Second note")
-    page.click("#plant-ask")
+    page.click('[data-way="ask"]')
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming >> text=Second note")
     pick = "planting at the runner's next pick"
     assert _coming_lines(page) == ["COMING SEEDS · 2", "First note", pick, "Second note", pick]
@@ -145,7 +163,7 @@ def test_a_failed_post_leaves_textarea_and_coming_as_they_were(page, planning, d
     watch_requests(page)
 
     with page.expect_response("**/requests") as response_info:
-        page.click("#plant-only")
+        page.click("[data-send]")
     response = response_info.value
     assert response.status == 400
     # a re-fetch, if one wrongly followed, starts as the post's answer is handled
@@ -166,7 +184,8 @@ def test_a_stored_plant_empties_the_box_even_when_the_new_form_never_comes(
     page.route("**/planning", lambda route: route.abort())
     page.fill('#plant textarea[name="text"]', "Stored once")
     watch_requests(page)
-    page.click("#plant-only")
+    page.click('[data-way="plant"]')
+    page.click("[data-send]")
     page.wait_for_selector("#plant-status >> text=Asked")
     requests_until(page, "afterRequest post /requests")
     # the two re-fetches (the form, Coming) have failed by now
@@ -174,7 +193,7 @@ def test_a_stored_plant_empties_the_box_even_when_the_new_form_never_comes(
     assert requests_until(page, refetched, 2).count(refetched) == 2
     assert page.input_value('#plant textarea[name="text"]') == ""
     assert page.locator("#desk-coming").count() == 0
-    page.click("#plant-only")  # the empty box is required: nothing is sent
+    page.click("[data-send]")  # the empty box is required: nothing is sent
     assert page.evaluate("() => window.requests").count("beforeRequest post /requests") == 1
     assert _values(db_path, "plant") == [{"text": "Stored once", "ask": False}]
 
@@ -832,7 +851,8 @@ def test_try_again_then_plant_sends_one_retry_and_its_card_leaves_at_once(
     open_page(page, serve(), "/planning")
     page.click(f"#again-{asked}")
     assert page.input_value('#plant input[name="again"]') == str(asked)
-    page.click("#plant-only")
+    page.click('[data-way="plant"]')
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming")
     page.wait_for_selector(f"#refused-{asked}", state="detached")
     assert page.locator(f"#refused-{kept}").is_visible()
@@ -840,7 +860,8 @@ def test_try_again_then_plant_sends_one_retry_and_its_card_leaves_at_once(
     words = {"text": "Rubber ducks\n\nYellow ones.\nFor Mum.", "ask": False}
     assert _values(db_path, "plant")[2:] == [{**words, "again": str(asked)}]
     page.fill('#plant textarea[name="text"]', "Another thought")
-    page.click("#plant-only")
+    page.click('[data-way="plant"]')
+    page.click("[data-send]")
     for _ in range(50):  # until the second plant is written
         if len(_values(db_path, "plant")) == 4:
             break
@@ -855,7 +876,7 @@ def test_the_last_retried_card_takes_its_group_with_it(page, planning, db_path, 
     asked = _finished(db_path, planning, "plant", None, DUCKS, TAKEN)
     open_page(page, serve(), "/planning")
     page.click(f"#again-{asked}")
-    page.click("#plant-ask")
+    page.click("[data-send]")
     page.wait_for_selector("#desk-refused", state="detached")
     page.wait_for_selector("#desk-coming")
     assert page.locator("#desk-seeds").is_visible()
@@ -1462,50 +1483,146 @@ def test_a_message_waiting_behind_a_planner_reply_on_a_card_names_the_card(
     assert "after the lead's reply" not in tile
 
 
-def test_the_plant_buttons_are_disabled_on_an_empty_box(page, planning, serve):
-    """On /planning with an empty box, #plant-ask, #plant-build and #plant-only are disabled;
-    filling the box with spaces only leaves them disabled."""
+def test_the_send_button_is_disabled_on_an_empty_box(page, planning, serve):
+    """On /planning with an empty box, the send button is disabled."""
     open_page(page, serve(), "/planning")
-    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
-        assert page.locator(btn).is_disabled()
-        # Drawn dashed: .btn.build's own solid hazard edge must not win (review of F364)
-        style = "b => getComputedStyle(b).borderTopStyle"
-        assert page.locator(btn).evaluate(style) == "dashed", btn
+    assert page.locator("[data-send]").is_disabled()
+    # Drawn dashed: .btn.build's own solid hazard edge must not win (review of F364)
+    style = "b => getComputedStyle(b).borderTopStyle"
+    assert page.locator("[data-send]").evaluate(style) == "dashed"
     page.fill('#plant textarea[name="text"]', "   ")
-    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
-        assert page.locator(btn).is_disabled()
+    assert page.locator("[data-send]").is_disabled()
 
 
-def test_filling_the_box_with_a_word_enables_the_buttons(page, planning, serve):
-    """Filling the box with a word enables all three; clearing it disables them again."""
+def test_filling_the_box_with_a_word_enables_the_send_button(page, planning, serve):
+    """Filling the box with a word enables the send button; clearing it disables it again."""
     open_page(page, serve(), "/planning")
-    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
-        assert page.locator(btn).is_disabled()
+    assert page.locator("[data-send]").is_disabled()
     page.fill('#plant textarea[name="text"]', "hello")
-    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
-        assert not page.locator(btn).is_disabled()
+    assert not page.locator("[data-send]").is_disabled()
     page.fill('#plant textarea[name="text"]', "")
-    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
-        assert page.locator(btn).is_disabled()
+    assert page.locator("[data-send]").is_disabled()
 
 
-def test_the_redrawn_form_buttons_are_disabled_after_a_plant(page, planning, db_path, serve):
-    """After a plant, the redrawn form's three buttons are disabled."""
+def test_the_redrawn_form_send_button_is_disabled_after_a_plant(page, planning, db_path, serve):
+    """After a plant, the redrawn form's send button is disabled."""
     open_page(page, serve(), "/planning")
     page.fill('#plant textarea[name="text"]', "A note")
-    page.click("#plant-only")
+    page.click("[data-send]")
     page.wait_for_selector("#desk-coming", timeout=2000)
-    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
-        assert page.locator(btn).is_disabled()
+    assert page.locator("[data-send]").is_disabled()
 
 
-def test_try_again_on_a_refused_note_leaves_the_buttons_enabled(page, planning, db_path, serve):
-    """Pressing Try again on a refused note leaves the three buttons enabled."""
+def test_try_again_on_a_refused_note_leaves_the_send_button_enabled(page, planning, db_path, serve):
+    """Pressing Try again on a refused note leaves the send button enabled."""
     asked = _finished(db_path, planning, "plant", None, DUCKS, TAKEN)
     open_page(page, serve(), "/planning")
     page.click(f"#again-{asked}")
     assert (
         page.input_value('#plant textarea[name="text"]') == "Rubber ducks\n\nYellow ones.\nFor Mum."
     )
-    for btn in ("#plant-ask", "#plant-build", "#plant-only"):
-        assert not page.locator(btn).is_disabled()
+    assert not page.locator("[data-send]").is_disabled()
+
+
+# --- way tag in Coming (F380 D6) ----------------------------------------------------------------
+
+
+def test_a_waiting_built_plant_shows_build_in_coming(planning, db_path, serve):
+    """D6: A waiting plant with Build shows "build" in Coming."""
+    client = serve()
+
+    def write(conn):
+        metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn,
+            planning,
+            "plant",
+            None,
+            '{"text": "Build it", "build": true}',
+            _at(timedelta(minutes=1)),
+        )
+
+    _write(db_path, write)
+    html = _page(client)
+    section = _coming(html)
+    assert 'class="way-tag"' in section
+    assert "build" in section
+
+
+def test_a_waiting_built_fast_lane_plant_shows_build_fast_lane_in_coming(planning, db_path, serve):
+    """D6: A waiting plant with Build and fast lane shows "build · fast lane" in Coming."""
+    client = serve()
+
+    def write(conn):
+        metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn,
+            planning,
+            "plant",
+            None,
+            '{"text": "Build it fast", "build": true, "lane": true}',
+            _at(timedelta(minutes=1)),
+        )
+
+    _write(db_path, write)
+    html = _page(client)
+    section = _coming(html)
+    assert "build · fast lane" in section
+
+
+def test_a_waiting_ask_fast_lane_plant_shows_ask_fast_lane_in_coming(planning, db_path, serve):
+    """D6: A waiting plant with Ask the lead and fast lane shows "ask · fast lane" in Coming."""
+    client = serve()
+
+    def write(conn):
+        metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn,
+            planning,
+            "plant",
+            None,
+            '{"text": "Ask it fast", "ask": true, "lane": true}',
+            _at(timedelta(minutes=1)),
+        )
+
+    _write(db_path, write)
+    html = _page(client)
+    section = _coming(html)
+    assert "ask · fast lane" in section
+
+
+def test_plain_ask_shows_no_way_tag_in_coming(planning, db_path, serve):
+    """D6: Plain Ask (no lane) shows no way tag in Coming."""
+    client = serve()
+
+    def write(conn):
+        metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn,
+            planning,
+            "plant",
+            None,
+            '{"text": "Ask it", "ask": true}',
+            _at(timedelta(minutes=1)),
+        )
+
+    _write(db_path, write)
+    html = _page(client)
+    section = _coming(html)
+    assert 'class="way-tag"' not in section
+
+
+def test_just_plant_shows_no_way_tag_in_coming(planning, db_path, serve):
+    """D6: Just plant shows no way tag in Coming."""
+    client = serve()
+
+    def write(conn):
+        metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn, planning, "plant", None, '{"text": "Just plant it"}', _at(timedelta(minutes=1))
+        )
+
+    _write(db_path, write)
+    html = _page(client)
+    section = _coming(html)
+    assert 'class="way-tag"' not in section

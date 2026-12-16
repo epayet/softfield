@@ -44,23 +44,31 @@
   <div class="desk-row">
   <div class="plant-column">
   <div id="plant-row">
-  <form id="plant" class="panel plant-form" hx-post="/requests" hx-target="#plant-status" hx-swap="innerHTML"
-    onsubmit="this.dataset.build = event.submitter?.id === 'plant-build' ? '1' : ''"
-    hx-on::before-request="const s = document.getElementById('plant-status'), b = this.dataset.build; s.style.color = b ? 'var(--hazard)' : ''; if (b) s.textContent = 'On its way: the runner plants it at its next pick, the lead plans it, and the plan is approved on its own unless it needs you.'"
-    hx-vals='js:{kind: "plant", project: {{ project | tojson }}, value: JSON.stringify({text: this.elements.text.value, ask: this.elements.ask.value === "1", build: this.dataset.build === "1" || undefined, again: this.elements.again.value || undefined})}'>
+  <form id="plant" class="panel plant-form proposed" hx-post="/requests" hx-target="#plant-status" hx-swap="innerHTML"
+    hx-on::before-request="const s = document.getElementById('plant-status'), b = this.querySelector('[data-way=build][aria-pressed=true]'); s.style.color = b ? 'var(--hazard)' : ''; if (b) s.textContent = 'On its way: the runner plants it at its next pick, the lead plans it, and the plan is approved on its own unless it needs you.'"
+    hx-vals='js:{kind: "plant", project: {{ project | tojson }}, value: plantValue()}'>
     <h2>Plant an idea</h2>
     <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
       <textarea name="text" rows="4" required placeholder="The pause button did nothing the first time…" class="edit-input"></textarea>
     </label>
-    <div class="plant-actions">
-      <input type="hidden" name="ask" value="">
-      {# F48 D2: the refused note Try again put in the box; the send names it, once #}
-      <input type="hidden" name="again" value="">
-      <button type="submit" id="plant-ask" class="btn go" disabled onclick="this.form.elements.ask.value = '1'">Plant and ask the lead</button>
-      <button type="submit" id="plant-build" class="btn build" disabled onclick="this.form.elements.ask.value = '1'">Plant and build</button>
-      <button type="submit" id="plant-only" class="btn plain" disabled onclick="this.form.elements.ask.value = ''">Plant</button>
-      <span id="plant-status" class="plant-status">Plant and ask the lead: the lead answers it on its thread. Plant and build: the lead plans it and the plan is approved on its own, unless it needs your yes. Plant: a seed card that waits for you.</span>
+    {# F48 D2: the refused note Try again put in the box; the send names it, once #}
+    <input type="hidden" name="again" value="">
+    <div>
+      <p class="then-label">Then</p>
+      <div class="ways" role="group" aria-label="What happens after planting">
+        <button type="button" data-way="ask" aria-pressed="true">Ask the lead</button>
+        <button type="button" data-way="build" class="build" aria-pressed="false">Build</button>
+        <button type="button" data-way="plant" class="plain" aria-pressed="false">Just plant</button>
+      </div>
     </div>
+    <div class="options">
+      <button type="button" class="opt" data-opt="lane" aria-pressed="false"><i></i><span class="lamp"></span>Fast lane <small></small></button>
+    </div>
+    <div class="send-row">
+      <button type="submit" data-send class="btn go" disabled>Plant and ask the lead</button>
+      <p class="way-hint" data-hint><b>Ask the lead:</b> the lead answers it on its thread, and its plan waits for your Approve.</p>
+    </div>
+    <span id="plant-status" class="plant-status"></span>
   </form>
   </div>
 
@@ -74,6 +82,7 @@
       {# F359: a cancel or a too-late change stays a closed row, with no buttons #}
       <div class="desk-item on-its-way-item" id="waiting-{{ item.id }}">
         <span class="desk-title{% if item.cancelled %} strikethrough{% endif %}">{{ item.title }}</span>
+        {% if item.way %}<span class="way-tag">{{ item.way }}</span>{% endif %}
         <span class="desk-words">{{ item.words }}</span>
         {% with asked = {"id": item.change, "done": none} %}{% include "_partials/request.html" %}{% endwith %}
       </div>
@@ -84,6 +93,7 @@
         <summary>
           <div class="desk-item">
             <span class="desk-title">{{ item.title }}</span>
+            {% if item.way %}<span class="way-tag">{{ item.way }}</span>{% endif %}
             {% if item.words %}<span class="desk-words">{{ item.words }}</span>{% endif %}
             {% if item.change %}
             <span class="again">Tap to edit again</span>
@@ -288,18 +298,20 @@
     // The box empties here, not only in the new form: the note is stored, and a second press
     // while the new form is on its way (or never comes) must not plant it twice.
     form.elements.text.value = "";
+    plantChoose(form, "ask", false);
     htmx.ajax("GET", window.location.href, {target: "#plant-row", select: "#plant-row", swap: "outerHTML"});
     // F198: Coming is drawn again on its own, beside #desk
     htmx.ajax("GET", window.location.href, {target: "#live-desk-coming", select: "#desk-coming", swap: "innerHTML"});
   });
-  // F364 D2: the three Plant buttons wait for a letter in the box. The redrawn form comes
-  // back empty with them disabled, so only typing (and Try again's input event) and the
+  // F364 D2: the Plant box waits for a letter in the box. The redrawn form comes
+  // back empty with the send button disabled, so only typing (and Try again's input event) and the
   // load, for a box the browser restored, need the check.
   function plantButtonsWait() {
     const form = document.getElementById("plant");
     if (!form) return;
     const empty = !form.elements.text.value.trim();
-    for (const b of form.querySelectorAll("#plant-ask, #plant-build, #plant-only")) b.disabled = empty;
+    const send = form.querySelector("[data-send]");
+    if (send) send.disabled = empty;
   }
   // The box emptied: what comes next is a new note, and the refused one keeps its card
   document.addEventListener("input", (event) => {
@@ -309,6 +321,42 @@
     plantButtonsWait();
   });
   plantButtonsWait();
+  // F380: the Then selector and the lane switch. Delegated, so they work on a redrawn form too.
+  const plantWords = {
+    ask: ["Plant and ask the lead", "<b>Ask the lead:</b> the lead answers it on its thread, and its plan waits for your Approve."],
+    build: ["Plant and build", "<b>Build:</b> the lead plans it and the plan is approved on its own, unless it needs your yes. It joins the line last."],
+    buildLane: ["Plant and build · fast lane", "<b>Build, fast lane:</b> its reply is the next one the lead writes, and its tickets go first on the board, before every other card, and may use Claude's reserve."],
+    askLane: ["Plant and ask the lead · fast lane", "<b>Ask the lead, fast lane:</b> its thread is starred, so the lead answers it next. Its plan waits for you: Approve first puts it in the fast lane."],
+    plant: ["Plant", "<b>Just plant:</b> a seed card that waits for you."]
+  };
+  function plantChoose(form, way, on) {
+    for (const b of form.querySelectorAll("[data-way]")) b.setAttribute("aria-pressed", String(b.dataset.way === way));
+    const lane = form.querySelector('[data-opt="lane"]');
+    lane.disabled = way === "plant";
+    on = on && !lane.disabled;
+    lane.setAttribute("aria-pressed", String(on));
+    lane.querySelector("small").textContent = lane.disabled ? "· not with Just plant" : "";
+    const [label, hint] = plantWords[on ? `${way}Lane` : way];
+    const send = form.querySelector("[data-send]");
+    send.className = on ? "btn first" : way === "plant" ? "btn go calm" : "btn go";
+    send.innerHTML = (on ? "<i></i>" : "") + label;
+    form.querySelector("[data-hint]").innerHTML = hint;
+  }
+  document.addEventListener("click", (event) => {
+    const picked = event.target.closest("#plant [data-way], #plant [data-opt='lane']");
+    if (!picked) return;
+    const form = picked.form;
+    const way = picked.dataset.way || form.querySelector('[data-way][aria-pressed="true"]').dataset.way;
+    const on = form.querySelector('[data-opt="lane"]').getAttribute("aria-pressed") === "true";
+    plantChoose(form, way, picked.dataset.way ? on : !on);
+  });
+  // The `plant` request's value, read from the box as it is sent
+  function plantValue() {
+    const form = document.getElementById("plant");
+    const way = form.querySelector('[data-way][aria-pressed="true"]').dataset.way;
+    const on = form.querySelector('[data-opt="lane"]').getAttribute("aria-pressed") === "true";
+    return JSON.stringify({text: form.elements.text.value, ask: way !== "plant", build: way === "build" || undefined, lane: on || undefined, again: form.elements.again.value || undefined});
+  }
 </script>
 
 {% if set_aside %}

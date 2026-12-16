@@ -59,6 +59,8 @@
   --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
   /* the same stripe in the rules' ink, for what is set aside (the Archived bay, F262) */
   --stripe-dim: repeating-linear-gradient(135deg, var(--rule) 0 6px, transparent 6px 12px);
+  /* the fast lane's black-and-yellow stripe (F380): the light theme keeps both its colours */
+  --lane-stripe: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px);
   --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
   /* one height for every control in the bar's top row (F256) */
   --control-h: 36px;
@@ -415,7 +417,7 @@ span.proj::after, a.proj::after { bottom: -1px; right: -1px; border-width: 0 1px
 #card-head dd.fast-lane { display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
   padding: 2px 8px 4px 12px; background: var(--plate); border: 1px solid var(--rule); position: relative; }
 .fast-lane::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
-  background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
+  background: var(--lane-stripe); }
 .fast-lane small { font: 12px var(--body); color: var(--ink-2); max-width: 32ch; line-height: 1.35; }
 /* An allowance meter says how close it is (owner, 2026-10-02); the legend says it in words */
 .swatch.under-mark, .meter > .under-mark { background: var(--good); }
@@ -951,7 +953,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page #approve-first > div > span { font-size: 13px; }
 .proposal-page #approve-first .words-phone { display: none; }
 .btn.first { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); gap: 10px; padding-left: 0; }
-.btn.first i { width: 18px; align-self: stretch; background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
+.btn.first i { width: 18px; align-self: stretch; background: var(--lane-stripe); }
 .btn.first:disabled i { display: none; }
 .proposal-page .way-title { margin: 0; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--hazard); }
 .proposal-page #review-count { font: 12.5px var(--mono); }
@@ -1910,6 +1912,39 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .edit-box { display: flex; flex-direction: column; gap: 8px; padding: 9px; border: 1px solid var(--rule); border-top: 0; }
 .edit-form { display: flex; flex-direction: column; gap: 8px; }
 .waiting-plant > summary { display: block; cursor: pointer; }
+/* F380: the Then selector, lane switch, and one send button */
+.plant-form.proposed { position: relative; }
+.plant-form.proposed::before, .plant-form.proposed::after { content: ""; position: absolute; width: 10px; height: 10px; border-color: var(--tick); border-style: solid; }
+.plant-form.proposed::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.plant-form.proposed::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+.then-label { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 2px 0 -2px; }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--rule); background: var(--floor); }
+.ways button { min-height: 44px; font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: transparent; border: 0; border-right: 1px solid var(--rule); cursor: pointer; position: relative; padding: 4px 6px; }
+.ways button:last-child { border-right: 0; }
+.ways button[aria-pressed="true"] { color: var(--fg); background: var(--plate); }
+.ways button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--hazard); }
+.ways button.build[aria-pressed="true"]::after { background: var(--stripe); height: 6px; }
+.ways button.plain[aria-pressed="true"] { color: var(--ink-2); }
+.ways button.plain[aria-pressed="true"]::after { background: var(--ink-2); height: 2px; }
+.options { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 0; background: var(--plate); border: 1px solid var(--rule); color: var(--fg); font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.opt i { width: 14px; align-self: stretch; background: var(--stripe-dim); }
+.opt .lamp { width: 26px; height: 14px; border: 1px solid var(--rule); background: var(--floor); position: relative; }
+.opt .lamp::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; background: var(--muted); transition: left .12s; }
+.opt[aria-pressed="true"] { border-color: var(--hazard); }
+.opt[aria-pressed="true"] i { background: var(--lane-stripe); }
+.opt[aria-pressed="true"] .lamp::after { left: 14px; background: var(--hazard); }
+.opt:disabled { color: var(--muted); border-style: dashed; border-color: var(--muted); cursor: default; }
+.opt:disabled small { font: 400 12px var(--body); text-transform: none; letter-spacing: 0; }
+.send-row { display: flex; flex-direction: column; gap: 6px; }
+.send-row .btn { width: 100%; }
+.way-hint { font-size: 12.5px; color: var(--ink-2); margin: 0; }
+.way-hint b { color: var(--fg); font-weight: 600; }
+/* The way tag in Coming */
+.way-tag { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; padding: 1px 6px 1px 12px; border: 1px solid var(--hazard); position: relative; color: var(--fg); }
+.way-tag::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--lane-stripe); }
+/* Calm button for Just plant */
+.btn.go.calm:not(:disabled) { background: transparent; color: var(--fg); border: 1px solid var(--ink-2); clip-path: none; }
 .desk-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--grid); }
 .desk-group:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
 .group-head { margin: 0; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--c, var(--muted)); display: flex; align-items: center; gap: 8px; }

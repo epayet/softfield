@@ -117,6 +117,29 @@ class WaitingPlant(DeskItem):
     cancelled: bool = False
     late: bool = False  # the runner had already taken the plant when the change was asked
     change: int | None = None  # the open change's request
+    way: str = ""  # "build", "build · fast lane" or "ask · fast lane" from the plant value
+
+
+def _plant_way(value: str | None) -> str:
+    """The way a waiting plant shows in Coming, from its request value."""
+    if not value:
+        return ""
+    try:
+        data = json.loads(value)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(data, dict):
+        return ""
+    build = data.get("build") is True
+    lane = data.get("lane") is True
+    ask = data.get("ask") is True
+    if build and lane:
+        return "build · fast lane"
+    if build:
+        return "build"
+    if ask and lane:
+        return "ask · fast lane"
+    return ""
 
 
 @dataclass(frozen=True)
@@ -308,6 +331,7 @@ def coming(conn: sqlite3.Connection, project: str, now: datetime) -> DeskGroup:
                 text=words.text if words else "",
                 titled=bool(words and words.title) and _titled(r["value"]),
                 seed=bool(r["subject"]),
+                way=_plant_way(r["value"]),
             )
             change = changes.pop(str(r["id"]), None)
             if change is not None and change.cancel:
@@ -342,6 +366,7 @@ def coming(conn: sqlite3.Connection, project: str, now: datetime) -> DeskGroup:
                     late=True,
                     change=change.id,
                     on_its_way=True,
+                    way=_plant_way(late["value"]),
                 )
             )
 
