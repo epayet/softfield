@@ -21,11 +21,14 @@ from tests.factory_dashboard.conftest import (
     NOW,
     OPUS,
     PLANNING_PLAN,
+    POLL,
     PROJECT,
+    SETTLE,
     STATIC,
     _at,
     open_page,
     poll,
+    watch_requests,
 )
 from tests.layout import DISPLAY, PHONE, layout_problems
 
@@ -1121,11 +1124,13 @@ def _asked_changes(db_path: Path) -> list[tuple[str | None, dict[str, Any]]]:
 
 def test_desk_has_a_poll_wrapper_with_correct_attributes(planning, serve):
     """The desk has a poll wrapper with hx-get="/planning?project=coucou",
-    hx-trigger="every 5s [window.liveIdle()]", hx-select="#desk", hx-select-oob
-    for the two tiles, and hx-disinherit naming both hx-select and hx-select-oob."""
+    hx-trigger="every 5s [window.liveIdle()]" and on live-resume, hx-select="#desk",
+    hx-select-oob for the two tiles, and hx-disinherit naming both hx-select and
+    hx-select-oob."""
     html = _page(serve())
     assert 'hx-get="/planning' in html
-    assert 'hx-trigger="every 5s [window.liveIdle()]"' in html
+    trigger = "every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document"
+    assert f'hx-trigger="{trigger}"' in html
     assert 'hx-select="#desk"' in html
     assert 'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML"' in html
     assert 'hx-disinherit="hx-select hx-select-oob"' in html
@@ -1144,6 +1149,8 @@ def test_desk_coming_poll_wrapper_when_items_exist(planning, db_path, serve):
     html = _page(serve())
     assert "desk-coming" in html
     assert 'hx-select="#desk-coming"' in html
+    # both wrappers, Coming's and the desk's, catch up too (F265 D6)
+    assert html.count("live-resume[window.liveIdle()] from:document") == 2
 
 
 def test_desk_coming_poll_wrapper_absent_when_no_items(planning, serve):
@@ -1280,6 +1287,106 @@ def test_the_desk_poll_moves_an_answered_seed_to_the_answers(page, planning, db_
     poll(page)
     assert page.locator('#desk-answers a[href^="/planning/f9"]').count() == 1
     assert page.locator('#desk-seeds a[href^="/planning/f9"]').count() == 0
+
+
+# --- the live parts catch up (F265, f265-02) -------------------------------------------------
+# Times are the page's clock: a scroll holds 2 s, and the hold's end is looked for every second
+
+CAUGHT_UP = 3_100  # ms after the last scroll: the 2 s hold, then the 1 s check
+
+
+def _scroll(page) -> None:
+    page.evaluate("() => document.dispatchEvent(new Event('scroll'))")
+
+
+def _scroll_on(page, times: int) -> None:
+    """The owner reads by scrolling: a scroll every 2 s, ``times`` over."""
+    for _ in range(times):
+        _scroll(page)
+        page.clock.run_for(2_000)
+
+
+def test_a_reply_that_lands_while_the_desk_scrolls_shows_once_it_stops(
+    page, planning, db_path, serve
+):
+    _lead_says(db_path, planning, "f30", "Which one?")
+    asked = _finished(db_path, planning, "plan_message", "f30", MESSAGE, None)
+    page.clock.install()
+    open_page(page, serve(), "/planning")
+    waiting = '#desk a.on-its-way-item[href^="/planning/f30"]'
+    assert page.locator(waiting).count() == 1
+    _scroll(page)
+    _write(
+        db_path,
+        lambda conn: metrics.finish_request(conn, asked, NOW.isoformat(), "queued for the lead"),
+    )
+    _lead_says(db_path, planning, "f30", "Because of the frame.")
+    _scroll_on(page, 4)
+    assert page.locator(waiting).count() == 1  # held while the desk moves under a finger
+    page.clock.run_for(CAUGHT_UP - 2_000)
+    page.wait_for_selector(waiting, state="detached", timeout=3_000)
+    assert page.locator('#desk a.desk-item[href^="/planning/f30"]').count() == 1
+
+
+def _ask_approve(db_path: Path, project_id: int, card: str) -> None:
+    _finished(db_path, project_id, "approve_plan", card, None, None)
+
+
+@pytest.mark.parametrize("ask", [_ask_approve, _ask_archive], ids=["approve", "archive"])
+def test_back_from_a_proposal_shows_what_was_asked_there(page, planning, db_path, serve, ask):
+    """Back to the desk after an approval or an archive: on its way, with no reload asked."""
+    _write(db_path, lambda conn: _review(conn, planning, "f30", _REVIEW_PLAN))
+    page.clock.install()
+    open_page(page, serve(), "/planning")
+    page.click('#desk a.part[href^="/planning/f30/proposals/plan"]')
+    page.wait_for_url("**/proposals/plan**")
+    ask(db_path, planning, "f30")
+    page.go_back()
+    page.locator("#desk article.desk-box.on-its-way").wait_for(timeout=3_000)
+
+
+@pytest.mark.parametrize(
+    "back",
+    [
+        "window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))",
+        "document.dispatchEvent(new Event('visibilitychange'))",
+    ],
+    ids=["restored", "visible"],
+)
+@pytest.mark.parametrize("ask", [_ask_approve, _ask_archive], ids=["approve", "archive"])
+def test_a_page_that_comes_back_asks_at_once(page, planning, db_path, serve, ask, back):
+    """A phone's Back restores the page as it was left (the test's browser never does, so the
+    event it sends is sent here), and a hidden page's polls sleep: coming back, the desk is
+    asked for at once, before the next 5 s poll."""
+    _write(db_path, lambda conn: _review(conn, planning, "f30", _REVIEW_PLAN))
+    page.clock.install()
+    open_page(page, serve(), "/planning")
+    assert page.locator("#desk article.desk-box.on-its-way").count() == 0
+    ask(db_path, planning, "f30")
+    page.evaluate(f"() => {back}")
+    page.locator("#desk article.desk-box.on-its-way").wait_for(timeout=3_000)
+
+
+def test_a_half_typed_note_survives_the_polls_and_a_resume(page, planning, db_path, serve):
+    """While the Plant box holds words, neither the 5 s polls nor a live-resume ask for the
+    desk; emptied and left, the desk catches up as soon as the scroll hold ends."""
+    page.clock.install()
+    open_page(page, serve(), "/planning")
+    box = '#plant textarea[name="text"]'
+    page.fill(box, "half typed")
+    _lead_says(db_path, planning, "f9", "Here is what I think.")
+    watch_requests(page)
+    page.clock.run_for(3 * POLL)
+    page.evaluate("() => document.dispatchEvent(new Event('live-resume'))")
+    page.clock.run_for(SETTLE)
+    sent = page.evaluate("() => window.requests")
+    assert [r for r in sent if "/planning" in r] == []
+    assert page.input_value(box) == "half typed"
+    page.fill(box, "")
+    page.evaluate("() => document.activeElement.blur()")
+    _scroll(page)  # the last thing the owner does
+    page.clock.run_for(CAUGHT_UP)
+    page.wait_for_selector('#desk-answers a[href^="/planning/f9"]', timeout=3_000)
 
 
 def test_the_factory_now_tile_updates_when_a_job_starts(page, db_path):

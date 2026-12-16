@@ -72,7 +72,7 @@
   </form>
   </div>
 
-  <div id="live-desk-coming" hx-get="/planning{{ q }}" hx-trigger="every 5s [window.liveIdle()]" hx-select="#desk-coming" hx-swap="innerHTML" hx-disinherit="hx-select">
+  <div id="live-desk-coming" hx-get="/planning{{ q }}" hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document" hx-select="#desk-coming" hx-swap="innerHTML" hx-disinherit="hx-select">
   {% if coming.items %}
   <section id="desk-coming" class="panel desk-coming" aria-label="{{ coming.name }}">
     <h2>{{ coming.name }} · {{ coming.items | length }}</h2>
@@ -137,7 +137,7 @@
   </div>
   </div>
 
-  <div id="live-desk" hx-get="/planning{{ q }}" hx-trigger="every 5s [window.liveIdle()]" hx-select="#desk" hx-swap="innerHTML" hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML" hx-disinherit="hx-select hx-select-oob">
+  <div id="live-desk" hx-get="/planning{{ q }}" hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document" hx-select="#desk" hx-swap="innerHTML" hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML" hx-disinherit="hx-select hx-select-oob">
   <section id="desk" class="panel desk" aria-label="Your desk">
     <h2>Your desk{% if planning_count %} · {{ planning_count }}{% endif %}</h2>
     {% for group in groups if group.items %}

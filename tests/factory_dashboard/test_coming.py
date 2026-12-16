@@ -1328,6 +1328,23 @@ def test_dismiss_on_an_edit_posts_a_dismiss_naming_the_change(page, planning, db
 # --- liveIdle with a waiting plant (f19-01) ----------------------------
 
 
+def test_liveIdle_holds_for_2_s_after_the_last_scroll(page, planning, serve):
+    """F265 D5: false within 2 s of a scroll, true again 2 s after the last one; each scroll
+    starts the 2 s again."""
+    page.clock.install()
+    open_page(page, serve(), "/planning")
+    scroll = "() => document.dispatchEvent(new Event('scroll'))"
+    idle = "() => window.liveIdle()"
+    page.evaluate(scroll)
+    page.clock.run_for(1_500)
+    assert page.evaluate(idle) is False
+    page.evaluate(scroll)
+    page.clock.run_for(1_500)
+    assert page.evaluate(idle) is False
+    page.clock.run_for(600)
+    assert page.evaluate(idle) is True
+
+
 def test_liveIdle_is_true_when_page_loads_with_a_waiting_plant(page, planning, db_path, serve):
     """With one waiting plant in Coming, liveIdle is true on page load: the editor's own
     text doesn't count as user-typed."""

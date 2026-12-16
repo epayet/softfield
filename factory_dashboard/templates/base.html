@@ -36,8 +36,9 @@
 <script src="{{ static('notify.js') }}" defer></script>
 <script src="{{ static('idea.js') }}" defer></script>
 <script>
-  // The live parts poll every 5 s and swap their HTML: wait while the owner scrolls (10 s)
-  // or has text selected, so neither the queue's scroll nor a selection is lost (2026-10-03).
+  // The live parts poll every 5 s and swap their HTML: wait while the owner scrolls (until 2 s
+  // after the last scroll, F265 D5) or has text selected, so neither the queue's scroll nor a
+  // selection is lost (2026-10-03).
   let lastScroll = 0;
   addEventListener("scroll", () => { lastScroll = Date.now(); }, { capture: true, passive: true });
   // Phone top bar steps aside (f42-02): a scroll down of more than 8 px past the bar's height
@@ -55,7 +56,7 @@
     }, { passive: true });
   })();
   window.liveIdle = () => {
-    if (Date.now() - lastScroll <= 10000) return false;
+    if (Date.now() - lastScroll <= 2000) return false;
     if (String(getSelection())) return false;
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return false;
@@ -73,6 +74,22 @@
     }
     return true;
   };
+  // Catch up (F265 D6): "live-resume" on the document when a hold ends (looked for every second)
+  // and when the page comes back, restored by Back or shown again. A live part that listens asks
+  // at once, and checks liveIdle itself: coming back, something typed may still be there.
+  (() => {
+    const resume = () => document.dispatchEvent(new Event("live-resume"));
+    let held = false;
+    setInterval(() => {
+      const idle = window.liveIdle();
+      if (idle && held) resume();
+      held = !idle;
+    }, 1000);
+    addEventListener("pageshow", (event) => { if (event.persisted) resume(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") resume();
+    });
+  })();
   // A new version (f38): a page nobody is looking at loads it by itself, unless something would
   // be lost (liveIdle); a visible page only shows the tag. htmx:load fires on the swapped-in tag.
   const loadNewVersion = () => {

@@ -34,6 +34,7 @@ from tests.factory_dashboard.test_planning import (
     _REVIEW_PLAN,
     _SEVEN_POINTS,
     ASKED,
+    CAUGHT_UP,
     LOOK,
     MESSAGE,
     _archive,
@@ -49,6 +50,8 @@ from tests.factory_dashboard.test_planning import (
     _refused_items,
     _review,
     _review_page,
+    _scroll,
+    _scroll_on,
     _seven_points,
     _text,
     _thread,
@@ -2056,6 +2059,42 @@ def test_the_leads_answer_appears_on_an_open_thread(page, planning, db_path, ser
     assert page.locator(".deck").count() == page.locator(".deck[data-up]").count() > 0
 
 
+def test_a_reply_that_lands_while_a_thread_scrolls_shows_once_it_stops(
+    page, planning, db_path, serve
+):
+    """F375: a reply finished while its thread was read by scrolling, and only a reload showed
+    it. It shows as soon as the scrolling stops."""
+    _write(db_path, lambda conn: _seven_points(conn, planning))
+    page.clock.install()
+    open_page(page, serve(), "/planning/f6")
+    reply = page.locator("#conversation >> text=A second answer.")
+    _scroll(page)
+    _lead_says(db_path, planning, "f6", "A second answer.")
+    _scroll_on(page, 4)
+    assert reply.count() == 0  # held while the thread moves under a finger
+    page.clock.run_for(CAUGHT_UP - 2_000)
+    reply.wait_for(timeout=3_000)
+
+
+def test_a_thread_asks_on_resume_and_not_while_the_owner_types(page, planning, db_path, serve):
+    """live-resume reads the thread at once, without waiting for the 5 s read; with words in
+    the reply box it reads nothing."""
+    _write(db_path, lambda conn: _seven_points(conn, planning))
+    page.clock.install()
+    open_page(page, serve(), "/planning/f6")
+    page.evaluate(_COUNT_READS)
+    resume = "() => document.dispatchEvent(new Event('live-resume'))"
+    _lead_says(db_path, planning, "f6", "A second answer.")
+    page.evaluate(resume)  # the page's clock hasn't moved: no 5 s read has run
+    page.locator("#conversation >> text=A second answer.").wait_for(timeout=3_000)
+    box = '#reply textarea[name="text"]'
+    page.fill(box, "Half a thought")
+    reads = page.evaluate("() => window.reads")
+    page.evaluate(resume)
+    assert page.evaluate("() => window.reads") == reads
+    assert page.input_value(box) == "Half a thought"
+
+
 def test_an_open_thread_waits_while_the_owner_types(page, planning, db_path, serve):
     """Text in the reply box holds the conversation as it is (the text stays); emptied and
     left, the lead's answer arrives."""
@@ -2065,7 +2104,7 @@ def test_an_open_thread_waits_while_the_owner_types(page, planning, db_path, ser
     page.fill('#reply textarea[name="text"]', "Half a thought")
     _lead_says(db_path, planning, "f6", "A second answer.")
     page.evaluate(_COUNT_READS)
-    # the fill scrolled the box into view, which holds the reads 10 s by itself (liveIdle):
+    # the fill scrolled the box into view, which holds the reads 2 s by itself (liveIdle):
     # past that hold, only the typed text keeps the thread's own read from starting
     page.clock.run_for(2 * POLL)
     poll(page)  # the top bar's poll runs; the thread's own read holds: it never starts

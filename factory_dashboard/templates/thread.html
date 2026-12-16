@@ -321,10 +321,11 @@
         if (!event.detail.successful || !event.detail.elt.closest(".waiting-message")) return;
         htmx.ajax("GET", window.location.href, {target: "#conversation", select: "#conversation", swap: "outerHTML"});
       });
-      // F19: the lead's answer arrives by itself. Every 5 s, unless the owner scrolls, selects
-      // or types (liveIdle), the page is read again; the conversation is drawn again only when
-      // its stamp changed, so an open Full reply or a deck's point stays as it is otherwise.
-      setInterval(async () => {
+      // F19: the lead's answer arrives by itself. Every 5 s, and on live-resume (F265 D6),
+      // unless the owner scrolls, selects or types (liveIdle), the page is read again; the
+      // conversation is drawn again only when its stamp changed, so an open Full reply or a
+      // deck's point stays as it is otherwise.
+      const readThread = async () => {
         if (!window.liveIdle()) return;
         const response = await fetch(window.location.href);
         if (!response.ok) return;
@@ -335,7 +336,9 @@
         if (!fresh || !shown || stamp(fresh) === stamp(shown) || !window.liveIdle()) return;
         htmx.swap(shown, fresh.outerHTML, {swapStyle: "outerHTML"});
         window.redrawSteps(page);
-      }, 5000);
+      };
+      setInterval(readThread, 5000);
+      document.addEventListener("live-resume", readThread);
       // f23-01: the summary on a point's details opens the box and focuses the textarea in the
       // tap itself (iOS Safari only raises the keyboard on the tap that touches the element).
       document.addEventListener("click", (event) => {
