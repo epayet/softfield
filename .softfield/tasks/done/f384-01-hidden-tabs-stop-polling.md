@@ -38,3 +38,10 @@ Read the Notes, Done when and D1–D5 in `.softfield/cards/f384-lead-suggestion-
 - the card doc's Notes hold the request counts before and after
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
