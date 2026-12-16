@@ -44,3 +44,10 @@ logs: .softfield/var/runs/20261201-081634/f320-02-top-plate-follows-the-bottom-b
 result: blocked
 reason: the escalation answered nothing on task/f320-02-top-plate-follows-the-bottom-bars, not finish on task/f320-02-top-plate-follows-the-bottom-bars; its work is on task/f320-02-top-plate-follows-the-bottom-bars
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
