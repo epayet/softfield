@@ -5237,23 +5237,63 @@ def test_the_picker_closed_dimensions_unchanged_at_1440_and_390(client, page):
 
 @pytest.mark.parametrize("size", [PHONE, DISPLAY], ids=["phone", "display"])
 def test_the_back_to_top_button_hidden_shows_and_hides_again(page, client, size):
-    """f320-01: at 390 px and at 1280 px the button is not drawn at scrollY 0, shows past one
-    window height, and goes again once scrolled back above half of it (f320 review: the drawn
-    box is checked, not only the attribute, since a `display` rule would beat `hidden`)."""
+    """f391-01: at 390 px and at 1280 px, on a page with body 3000 px tall, at scrollY 0 the
+    plate is drawn with class down, shows Bottom and has aria-label='Down to the bottom';
+    scrolled past one window height it has no down, shows Top and has aria-label='Back to the top';
+    scrolled back to just under one window height it still shows Top; back above half a window
+    height it shows Bottom again. On a page no taller than two windows, the plate is not drawn
+    at scrollY 0 (f320 review: the drawn box is checked, not only the attribute)."""
     page.set_viewport_size(size)
     open_overview(page, client)
-    page.evaluate("() => document.body.style.minHeight = '3000px'")
     btn = page.locator(".to-top")
+    # no taller than two windows: not drawn
+    page.evaluate(
+        "() => { document.querySelector('main').style.display = 'none';"
+        " dispatchEvent(new Event('resize')); }"
+    )
+    assert page.evaluate("() => document.documentElement.scrollHeight <= 2 * innerHeight")
+    assert not btn.is_visible(), "the button is drawn on a page no taller than two windows"
+
+    # the page grows with no scroll: a resize runs the same update
+    page.evaluate(
+        "() => { document.querySelector('main').style.display = '';"
+        " document.body.style.minHeight = '3000px'; dispatchEvent(new Event('resize')); }"
+    )
     assert page.evaluate("() => scrollY") == 0
-    assert not btn.is_visible(), "the button is drawn at scrollY 0"
+    assert btn.is_visible(), "the button is not drawn at scrollY 0 on a page > 2 windows tall"
+    assert btn.evaluate("el => el.classList.contains('down')"), (
+        "the button should have class down at scrollY 0"
+    )
+    assert btn.evaluate("el => el.querySelector('b').textContent") == "Bottom"
+    assert btn.evaluate("el => el.getAttribute('aria-label')") == "Down to the bottom"
 
     page.evaluate(f"() => window.scrollTo(0, {size['height'] + 10})")
     page.wait_for_function("() => !document.querySelector('.to-top').hidden")
+    page.wait_for_timeout(50)
     assert btn.is_visible(), "the button is not drawn past one window height"
+    assert not btn.evaluate("el => el.classList.contains('down')"), (
+        "the button should not have class down past one window height"
+    )
+    assert btn.evaluate("el => el.querySelector('b').textContent") == "Top"
+    assert btn.evaluate("el => el.getAttribute('aria-label')") == "Back to the top"
+
+    page.evaluate(f"() => window.scrollTo(0, {size['height'] - 10})")
+    page.wait_for_timeout(50)
+    assert btn.is_visible(), "the button should still show at just under one window height"
+    assert not btn.evaluate("el => el.classList.contains('down')"), (
+        "the button should still show Top just under one window height"
+    )
+    assert btn.evaluate("el => el.querySelector('b').textContent") == "Top"
 
     page.evaluate(f"() => window.scrollTo(0, {size['height'] // 2 - 10})")
-    page.wait_for_function("() => document.querySelector('.to-top').hidden")
-    assert not btn.is_visible(), "the button is still drawn above half a window height"
+    page.wait_for_function("() => !document.querySelector('.to-top').hidden")
+    page.wait_for_timeout(50)
+    assert btn.is_visible(), "the button is not drawn above half a window height"
+    assert btn.evaluate("el => el.classList.contains('down')"), (
+        "the button should have class down above half a window height"
+    )
+    assert btn.evaluate("el => el.querySelector('b').textContent") == "Bottom"
+    assert btn.evaluate("el => el.getAttribute('aria-label')") == "Down to the bottom"
 
 
 @pytest.mark.parametrize("motion", ["no-preference", "reduce"])
@@ -5272,25 +5312,67 @@ def test_pressing_back_to_top_brings_scrollY_to_0(page, client, motion):
     page.wait_for_function("() => scrollY === 0")
 
 
+@pytest.mark.parametrize("motion", ["no-preference", "reduce"])
+def test_pressing_bottom_brings_scrollY_plus_innerHeight_to_scrollHeight(page, client, motion):
+    """f391-01: pressing Bottom brings scrollY + innerHeight to scrollHeight (within 2 px), at once
+    under prefers-reduced-motion: reduce; pressing Top still brings scrollY to 0."""
+    page.set_viewport_size(PHONE)
+    page.emulate_media(reduced_motion=motion)
+    open_overview(page, client)
+    page.evaluate("() => document.body.style.minHeight = '3000px'")
+    page.evaluate("() => window.scrollTo(0, 610)")
+    page.wait_for_function("() => !document.querySelector('.to-top').hidden")
+
+    btn = page.locator(".to-top")
+    assert btn.evaluate("el => el.classList.contains('down')"), "button should have class down"
+
+    btn.evaluate("el => el.click()")
+    if motion == "reduce":
+        assert (
+            abs(
+                page.evaluate(
+                    "() => scrollY + window.innerHeight - document.documentElement.scrollHeight"
+                )
+            )
+            <= 2
+        )
+    else:
+        page.wait_for_function(
+            "() => scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2"
+        )
+
+    btn = page.locator(".to-top")
+    assert not btn.evaluate("el => el.classList.contains('down')"), (
+        "button should not have class down at the bottom"
+    )
+    assert btn.evaluate("el => el.querySelector('b').textContent") == "Top"
+    assert btn.evaluate("el => el.getAttribute('aria-label')") == "Back to the top"
+
+
 def test_the_button_says_what_it_is(page, client):
     """f320-01: the button is a <button> with aria-label='Back to the top',
-    at least 44 px each way, and shows the word 'Top'."""
+    at least 44 px each way, and shows the word 'Top'.
+    f391-01: at scrollY 0 the button shows 'Bottom' with aria-label='Down to the bottom'."""
     page.set_viewport_size(PHONE)
     open_overview(page, client)
     btn = page.locator(".to-top")
     assert btn.evaluate("el => el.tagName") == "BUTTON"
-    assert btn.evaluate("el => el.getAttribute('aria-label')") == "Back to the top"
-    assert btn.evaluate("el => el.textContent.includes('Top')"), "button should show 'Top'"
+
+    # at scrollY 0 on a long page the button shows Bottom
+    assert btn.evaluate("el => el.classList.contains('down')")
+    assert btn.evaluate("el => el.querySelector('b').textContent") == "Bottom"
+    assert btn.evaluate("el => el.getAttribute('aria-label')") == "Down to the bottom"
 
     btn.evaluate("el => el.hidden = false")
     box = btn.evaluate("el => el.getBoundingClientRect()")
     assert box["width"] >= 44, f"button width {box['width']} should be >= 44"
     assert box["height"] >= 44, f"button height {box['height']} should be >= 44"
     # the mock-up's plate: the chevron above the word, both inside it (f320 review)
+    page.evaluate("() => document.fonts.ready")
     word = btn.locator("b").evaluate("el => el.getBoundingClientRect()")
     chevron = btn.locator("svg").evaluate("el => el.getBoundingClientRect()")
     assert chevron["bottom"] <= word["top"] + 1, "the chevron is not above the word"
-    assert box["left"] <= word["left"] and word["right"] <= box["right"], "'Top' sticks out"
+    assert box["left"] <= word["left"] and word["right"] <= box["right"], "'Bottom' sticks out"
 
 
 def test_on_the_board_the_button_ends_above_the_order_bar(page, client):

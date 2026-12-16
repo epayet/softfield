@@ -262,9 +262,10 @@
   {% endif %}
   {% block content %}{% endblock %}
 </main>
-<button type="button" class="to-top" aria-label="Back to the top" hidden><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter" opacity=".45"/></svg><b>Top</b></button>
+<button type="button" class="to-top down" data-layout="overlay" aria-label="Down to the bottom"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 12 13 3l10 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/><path d="M3 20 13 11l10 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter" opacity=".45"/></svg><b>Bottom</b></button>
 <script>
-  // Back to top (f320-01): shows once scrollY past one window height, hides again above it.
+  // Back to top (f320-01): Top past one window height, Bottom above half of one (f391-01),
+  // hidden on a page no taller than two windows.
   // Sits above what covers the bottom of the screen: order-bar, .dock, #crate-card.
   (function () {
     var btn = document.querySelector(".to-top");
@@ -290,20 +291,35 @@
     // Shown, hidden or resized without a scroll (dragging a card shows the order bar)
     var observer = new ResizeObserver(updateBottom);
     covers().forEach(function (el) { if (el) observer.observe(el); });
-    addEventListener("scroll", function () {
+    function update() {
       var y = window.scrollY;
       var vh = window.innerHeight;
-      if (y > vh) {
-        btn.hidden = false;
-      } else if (y < vh / 2) {
+      var sh = document.documentElement.scrollHeight;
+      if (sh <= 2 * vh) {
         btn.hidden = true;
+      } else if (y > vh) {
+        btn.hidden = false;
+        if (btn.classList.contains("down")) {
+          btn.classList.remove("down");
+          btn.querySelector("b").textContent = "Top";
+          btn.setAttribute("aria-label", "Back to the top");
+        }
+      } else if (y < vh / 2) {
+        btn.hidden = false;
+        if (!btn.classList.contains("down")) {
+          btn.classList.add("down");
+          btn.querySelector("b").textContent = "Bottom";
+          btn.setAttribute("aria-label", "Down to the bottom");
+        }
       }
       updateBottom();
-    }, { passive: true });
-    addEventListener("resize", updateBottom, { passive: true });
-    updateBottom();
+    }
+    addEventListener("scroll", update, { passive: true });
+    addEventListener("resize", update, { passive: true });
+    update();
     btn.addEventListener("click", function () {
-      window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+      var toBottom = btn.classList.contains("down");
+      window.scrollTo({ top: toBottom ? document.documentElement.scrollHeight : 0, behavior: reduced ? "auto" : "smooth" });
     });
   })();
 </script>
