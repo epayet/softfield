@@ -27,3 +27,12 @@ Text selected anywhere on a page holds its live parts again, and an app's Logs b
 - with two apps' boxes open, text selected inside the second leaves its lines as they were, and the first still gets new ones
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1513
+gate_failures: []
+tokens: 970715
+```
