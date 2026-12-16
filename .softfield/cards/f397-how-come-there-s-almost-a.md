@@ -1,4 +1,4 @@
-# Milestone F397: how come there's almost a whole minute after a job is done…
+# Milestone F397: The minute between jobs: find where the runner spends it, and cut it
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-16.
