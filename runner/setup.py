@@ -692,10 +692,13 @@ UNITS = {
 }
 
 
-def unit(description: str, args: str, workdir: Path, path: str) -> str:
+def unit(description: str, args: str, workdir: Path, path: str, ssh_agent: str = "") -> str:
     """A systemd user unit for one `softfield` command, with the PATH it was installed from:
-    a service doesn't get the shell's, and the runner calls claude, opencode, uv and git."""
+    a service doesn't get the shell's, and the runner calls claude, opencode, uv and git. The
+    SSH agent too: started at boot, before the login sets the session's, it gets one without
+    the owner's key, and every push is refused (2026-12-14)."""
     command = shutil.which("softfield") or str(Path.home() / ".local/bin/softfield")
+    agent = f"Environment=SSH_AUTH_SOCK={ssh_agent}\n" if ssh_agent else ""
     return (
         "[Unit]\n"
         f"Description={description} (ADR 30 item 5)\n"
@@ -704,6 +707,7 @@ def unit(description: str, args: str, workdir: Path, path: str) -> str:
         f"ExecStart={command} {args}\n"
         f"WorkingDirectory={workdir}\n"
         f"Environment=PATH={path}\n"
+        f"{agent}"
         "Restart=on-failure\n"
         "RestartSec=30\n\n"
         "[Install]\n"
@@ -711,12 +715,22 @@ def unit(description: str, args: str, workdir: Path, path: str) -> str:
     )
 
 
-def install_units(folder: Path, workdir: Path, path: str | None = None) -> list[Path]:
+def install_units(
+    folder: Path, workdir: Path, path: str | None = None, ssh_agent: str | None = None
+) -> list[Path]:
     """The units in ``folder`` (``~/.config/systemd/user``); returns the files written."""
     folder.mkdir(parents=True, exist_ok=True)
     written = []
     for name, (description, args) in UNITS.items():
         target = folder / f"{name}.service"
-        target.write_text(unit(description, args, workdir, path or os.environ.get("PATH", "")))
+        target.write_text(
+            unit(
+                description,
+                args,
+                workdir,
+                path or os.environ.get("PATH", ""),
+                os.environ.get("SSH_AUTH_SOCK", "") if ssh_agent is None else ssh_agent,
+            )
+        )
         written.append(target)
     return written

@@ -529,6 +529,22 @@ def test_the_units_run_softfield_with_the_installers_path(tmp_path):
     assert "dashboard --lan" in (tmp_path / "softfield-dashboard.service").read_text()
 
 
+def test_the_runner_unit_keeps_the_installers_ssh_agent(tmp_path):
+    """A runner started at boot gets the session's agent only after the owner logs in: on
+    2026-12-14 it got GnuPG's empty one and every push was refused (publickey)."""
+    setup.install_units(
+        tmp_path, Path("/home/me"), path="/usr/bin", ssh_agent="/run/user/1000/keyring/ssh"
+    )
+    runner = (tmp_path / "softfield-runner.service").read_text()
+    assert "Environment=SSH_AUTH_SOCK=/run/user/1000/keyring/ssh\n" in runner
+
+
+def test_the_units_name_no_ssh_agent_when_the_installer_has_none(tmp_path, monkeypatch):
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    setup.install_units(tmp_path, Path("/home/me"), path="/usr/bin")
+    assert "SSH_AUTH_SOCK" not in (tmp_path / "softfield-runner.service").read_text()
+
+
 def _init_env(tmp_path, monkeypatch):
     db = tmp_path / "m.sqlite"
     machine = tmp_path / "factory.toml"
