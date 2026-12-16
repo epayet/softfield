@@ -56,6 +56,19 @@ REPORT = "report"  # the weekly report (F59 D6), once a week after Claude's seve
 KINDS = (PLANNER, SETUP, ESCALATION, LAST_ATTEMPT, CHECKPOINT, REPORT, REVIEW)
 PLANNING = (PLANNER, SETUP)  # the owner's conversations: first; their pause holds them (ADR 54)
 TICKET = "ticket"
+# why `plan` puts a queued job where it does, for the queue page (F386 D1)
+_CONVERSATIONS = "your conversations go before every ticket; only the fast lane goes first"
+_OWN_WORK = "a ticket's own work goes before the tickets"
+_BEFORE_TICKETS = "queued jobs go before the tickets"
+WHY_HERE = {
+    PLANNER: _CONVERSATIONS,
+    SETUP: _CONVERSATIONS,
+    ESCALATION: _OWN_WORK,
+    LAST_ATTEMPT: _OWN_WORK,
+    CHECKPOINT: _BEFORE_TICKETS,
+    REPORT: _BEFORE_TICKETS,
+    REVIEW: _BEFORE_TICKETS,
+}
 
 CLAUDE = "claude"
 COST = 0.0  # a job's share of Claude's windows isn't learned yet (`loop.LEAD_COST`)

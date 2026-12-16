@@ -1783,9 +1783,12 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
             if kind in (CHECKPOINT, REVIEW):
                 card = _card_of(subject)
             where = dispatch.group(line, lane=lane)
-            reason = line.pick.reason
+            why = dispatch.WHY_HERE.get(kind)  # the rule, not its What again (F386 D1)
+            if why is not None and where == dispatch.LANE:
+                why = f"fast lane, {why}"
+            title = line.pick.reason
             return dispatch.PlanLine(
-                name, kind, subject, reason, None, where, line.waits, reason, card
+                name, kind, subject, title, None, where, line.waits, why or title, card
             )
         task, ticket = by_id[subject], by_ticket[subject]
         goal = task.sections.get("Goal", "").strip()
@@ -1970,7 +1973,9 @@ def print_plan(plan: dispatch.FactoryPlan) -> None:
             print(f"{_HEADS.get(heading, 'Waits')}:")
         marker = "->" if n == plan.picked else "  "
         name = _job_name(line.kind, line.subject)
-        print(f"{marker} {name}: {line.waits or 'runnable'}, {line.reason}  [{line.project}]")
+        # a job's own reason says more here than the rule its page row gives (F386 D1)
+        said = line.reason if line.kind == dispatch.TICKET else line.title
+        print(f"{marker} {name}: {line.waits or 'runnable'}, {said}  [{line.project}]")
         for problem in line.preflight:
             print(f"     pre-flight: {problem}")
     print(f"next: {plan.next_up}")

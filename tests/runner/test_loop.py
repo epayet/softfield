@@ -8390,6 +8390,49 @@ def test_the_factorys_plan_lists_every_projects_jobs_before_any_ticket(repo, tmp
     assert (ticket.title, ticket.card, ticket.preflight) == ("Make the thing work.", "m1", ())
 
 
+CONVERSATIONS = "your conversations go before every ticket; only the fast lane goes first"
+OWN_WORK = "a ticket's own work goes before the tickets"
+BEFORE_TICKETS = "queued jobs go before the tickets"
+
+
+def test_a_queued_jobs_line_says_the_rule_that_puts_it_there(repo, capsys):
+    """F386 D1: the title is the row's reason, the reason the dispatch order's rule; the dry
+    run keeps printing the row's reason."""
+    cfg = _config(repo)
+    rules = {
+        "planner": CONVERSATIONS,
+        "setup": CONVERSATIONS,
+        "escalation": OWN_WORK,
+        "last-attempt": OWN_WORK,
+        "checkpoint": BEFORE_TICKETS,
+        "report": BEFORE_TICKETS,
+        "review": BEFORE_TICKETS,
+        "mystery": "why mystery",
+    }
+    for kind in rules:
+        _queue_job(cfg, kind, f"f1-{kind}", f"why {kind}")
+    plan = loop.factory_plan([cfg], session.now())
+    assert {ln.kind: (ln.title, ln.reason) for ln in plan.lines} == {
+        kind: (f"why {kind}", rule) for kind, rule in rules.items()
+    }
+    loop.print_plan(plan)
+    assert "why planner" in capsys.readouterr().out
+
+
+def test_a_queued_job_in_the_fast_lane_says_so_first(repo):
+    """F386 D1: as a lane ticket's reason does."""
+    _fast_lane(repo, "f9", 1)
+    ticket = write_task(repo / ".softfield" / "tasks" / "escalated", "f9-01-lane")
+    ticket.write_text(ticket.read_text().replace("milestone: 1\n", "milestone: f9\n"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "escalated")
+    cfg = _config(repo)
+    _queue_job(cfg, "escalation", "f9-01-lane", "f9-01-lane failed")
+    [line] = loop.factory_plan([cfg], session.now()).lines
+    assert line.group == dispatch.LANE
+    assert (line.title, line.reason) == ("f9-01-lane failed", f"fast lane, {OWN_WORK}")
+
+
 def test_a_tickets_preflight_problems_are_in_its_line(repo):
     _add_task(repo, "m1-01-thing")
     task = repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md"
