@@ -1147,6 +1147,93 @@ def test_a_plant_to_build_queues_its_first_message_with_build(repo):
     assert [m["text"] for m in _thread(repo, "f1")] == ["Blue ducks"]
 
 
+def _factory(repo: Path) -> None:
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text('[project]\narea = "factory"\n\n' + toml.read_text())
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "a factory")
+
+
+def _plan_messages(repo: Path) -> list[dict[str, object]]:
+    conn = metrics.open_db(_db(repo))
+    try:
+        rows = conn.execute("SELECT value FROM owner_requests WHERE kind = 'plan_message'")
+        return [json.loads(row["value"]) for row in rows.fetchall()]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("way", ["build", "ask"])
+def test_a_lane_plant_queues_its_message_with_the_lane_and_stars_its_thread(repo, way):
+    """ADR 62 items 1, 2 and 4, F380 D2 and D3: the lane rides with ask or build, and the
+    thread is starred when the owner asked, so its reply goes first among the replies."""
+    _factory(repo)
+    value = {"text": "Blue ducks", way: True, "lane": True}
+    planted = _ask(repo, "plant", None, json.dumps(value))
+    _apply(repo, at=LATER_TIME)
+    assert _request(repo, planted)[1] == (
+        "planted .softfield/cards/f1-blue-ducks.md, queued for the lead"
+    )
+    words = {"text": "Blue ducks", "comments": {}, "lane": True}
+    assert _plan_messages(repo) == [{**words, "build": True} if way == "build" else words]
+    assert _starred(repo, "f1") == NOW.isoformat()
+
+
+def test_a_lane_plant_with_neither_ask_nor_build_plants_a_seed_and_says_the_lane_was_left_out(
+    repo,
+):
+    """ADR 62 item 4: never refused; nothing runs, so there is no lane."""
+    _factory(repo)
+    planted = _ask(repo, "plant", None, json.dumps({"text": "Blue ducks", "lane": True}))
+    _apply(repo)
+    assert _request(repo, planted)[1] == (
+        "planted .softfield/cards/f1-blue-ducks.md;"
+        " the fast lane left out: it is for Ask the lead or Build"
+    )
+    assert _plan_messages(repo) == []
+    assert _starred(repo, "f1") == "no thread"
+
+
+def test_a_plain_plant_to_build_stars_nothing(repo):
+    _factory(repo)
+    _ask(repo, "plant", None, json.dumps({"text": "Blue ducks", "build": True}))
+    _apply(repo)
+    assert _starred(repo, "f1") is None
+
+
+def test_a_build_first_approval_goes_first_in_the_lane_and_says_so_on_the_thread(repo, monkeypatch):
+    """ADR 62 item 1, F380 D4: F224's Approve first, run on its own."""
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
+    _card(repo)
+    _board(repo, {"f8": 100, "f9": 100})
+    _listed(repo, "f9\nf8\n")
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    asked = _ask(repo, "approve_plan", "f7", "build-first")
+    _apply(repo)
+    assert _request(repo, asked) == (NOW.isoformat(), FIRST_WORDS)
+    assert (repo / ORDER).read_text() == "f7\nf9\nf8\n"
+    assert _doc(repo).count("**Fast lane:** yes") == 1
+    runners = [m["text"] for m in _thread(repo, "f7") if m["author"] == planner.RUNNER]
+    assert runners[-1] == "Approved on its own: you planted it to build; in the fast lane"
+    assert runners[-1].startswith(requests.BUILT)
+    assert sent == [(repo.name, "A plan you planted to build was approved", "/planning/f7")]
+    assert _open_planning(repo) == []
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_a_refused_build_first_approval_says_on_the_desk_approve_first_puts_it_there(repo):
+    _card(repo)
+    asked = _ask(repo, "approve_plan", "f7", "build-first")
+    _apply(repo)
+    assert _request(repo, asked)[1] == "there is no plan/f7 to approve"
+    assert _open_planning(repo) == [
+        "The lead planned F7 · held for you: approving it on its own didn't go through:"
+        " there is no plan/f7 to approve."
+        " You planted it for the fast lane: Approve first puts it there."
+    ]
+
+
 def test_a_refused_approval_leaves_the_list_as_it_was(repo):
     _card(repo)
     _board(repo, {"f8": 100})

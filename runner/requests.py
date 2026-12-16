@@ -68,7 +68,13 @@ APPROVE_PLAN = planner.APPROVE_PLAN  # subject: the thread; its plan and its mer
 FIRST = "first"  # an approval's value: the card also goes first, in the fast lane (F224)
 # an approval's value: the runner's own, for a plan planted to build (ADR 57)
 BUILD = planner.BUILD
+# the same for a plan planted to build in the fast lane: approved as FIRST (ADR 62, F380 D4)
+BUILD_FIRST = planner.BUILD_FIRST
 BUILT = "Approved on its own: you planted it to build"  # the thread's runner line (F321 D4)
+IN_THE_LANE = "; in the fast lane"  # what follows BUILT for a BUILD_FIRST (F380 D4)
+_GOES_FIRST = " goes first on the board, in the fast lane"  # an approval FIRST's last words
+# a plant's result when it asked for the lane with neither ask nor build (ADR 62 item 4)
+LANE_LEFT_OUT = "the fast lane left out: it is for Ask the lead or Build"
 PLANT = "plant"  # value: {title, thoughts, area}; or subject: general/<seed id>, value: {area}
 # subject: a memory suggestion's id; value: {keep, verb, scope, text, old} (F180 D3)
 REMEMBER = memory.REMEMBER
@@ -897,10 +903,11 @@ def _approve_plan(
     With the value ``first`` (F224), a plan whose card has a ticket in ready after the approval
     also goes first in the queue's list and in the fast lane, in the same commit; with none, or
     with merges alone, it is approved as plain. With ``build``, the runner's own for a plan the
-    owner planted to build (ADR 57), as plain, told on the thread (``_built``). Any other value
-    is refused before a change."""
-    if value == BUILD:
-        return _built(repo, conn, project_id, state, now, subject)
+    owner planted to build (ADR 57), as plain, told on the thread (``_built``); with
+    ``build-first``, one planted to build in the fast lane (ADR 62), as ``first``. Any other
+    value is refused before a change."""
+    if value in (BUILD, BUILD_FIRST):
+        return _built(repo, conn, project_id, state, now, subject, first=value == BUILD_FIRST)
     if value is not None and value != FIRST:
         return f"an approval is plain or {FIRST}, not {value!r}"
     thread = planner.thread_key(subject)
@@ -1079,7 +1086,7 @@ def _approve_plan(
     if entering and not going:
         parts.append(f"{name} goes last on the board")
     if going:
-        parts.append(f"{name} goes first on the board, in the fast lane")
+        parts.append(f"{name}{_GOES_FIRST}")
     return "; ".join(parts)
 
 
@@ -1090,31 +1097,39 @@ def _built(
     state: State,
     now: datetime,
     subject: object,
+    *,
+    first: bool = False,
 ) -> str:
     """A plan the owner planted to build, approved by the runner as plain (ADR 57 items 1, 2
-    and 4, F321 D4). Approved: the thread's runner line says so and a notification goes, with
-    nothing on the desk. Refused, main unchanged: the desk item says why, and the plan waits
-    for Approve."""
+    and 4, F321 D4), or, planted in the fast lane, as ``first`` (ADR 62 item 1, F380 D4).
+    Approved: the thread's runner line says so and a notification goes, with nothing on the
+    desk. Refused, main unchanged: the desk item says why, and the plan waits for Approve (a
+    lane plant's says Approve first puts it there)."""
     thread = planner.thread_key(subject)
     try:
-        result = _approve_plan(repo, conn, project_id, state, now, subject)
+        result = _approve_plan(
+            repo, conn, project_id, state, now, subject, FIRST if first else None
+        )
     except planner.PlannerError as exc:
         result = str(exc)
     at = now.isoformat()
     if not result.startswith("approved"):
         name = planner.thread_name(thread)
         said = f"The lead planned {name}{planner.HELD}approving it on its own"
+        text = f"{said} didn't go through: {result}"
         metrics.upsert_owner_item(
             conn,
             project_id,
             planner.PLANNING,
             thread,
-            text=f"{said} didn't go through: {result}",
+            text=f"{text}.{planner.LANE_NOTE}" if first else text,
             created=at,
         )
         return result
     found = metrics.planner_thread(conn, project_id, thread, at)
-    metrics.add_planner_message(conn, found["id"], planner.RUNNER, at, BUILT)
+    # a plan with no ticket to run is approved as plain (F224 D4): no lane to tell of
+    line = BUILT + IN_THE_LANE if result.endswith(_GOES_FIRST) else BUILT
+    metrics.add_planner_message(conn, found["id"], planner.RUNNER, at, line)
     if (why := notify.to_owner(project_name(repo), *notify.built_message(thread))) is not None:
         result += f"; {why}"
     return result
@@ -1405,13 +1420,18 @@ def _plant(
         path.unlink(missing_ok=True)
         raise
     metrics.upsert_milestone(conn, project_id, full, title=title, state=found.state, area=area)
-    if subject or not planner.asks(value):  # a seed the lead wrote, or one the owner sends later
+    if subject:  # a seed the lead wrote
         return f"planted {rel}"
+    if not planner.asks(value):  # one the owner sends later: nothing runs, so no lane (ADR 62)
+        return f"planted {rel}; {LANE_LEFT_OUT}" if planner.lanes(value) else f"planted {rel}"
     # "Plant and ask the lead": the owner's words are also the card thread's first message, so
     # the lead answers them (the owner, 2026-10-07 and 2026-10-08). It waits at a limit.
     words: dict[str, object] = {"text": planner.plant_words(value, title, thoughts), "comments": {}}
     if planner.builds(value):  # "Plant and build": the reply's plan is approved on its own
         words[planner.BUILD] = True
+    lane = planner.lanes(value)
+    if lane:  # ADR 62: approved first when built, Approve first's when asked
+        words[planner.LANE] = True
     said = json.dumps(words)
     at = now.isoformat()
     request_id = metrics.add_request(conn, project_id, PLAN_MESSAGE, key, said, at)
@@ -1419,6 +1439,9 @@ def _plant(
     if asked is None:  # just written
         raise planner.PlannerError(f"the message for {planner.thread_name(key)} is gone")
     metrics.finish_request(conn, request_id, at, _plan_message(conn, project_id, now, asked))
+    if lane:  # ADR 62 item 2: starred when the owner asked, as F333's star is
+        starred = metrics.planner_thread(conn, project_id, key, at)
+        metrics.set_thread_starred(conn, starred["id"], str(row["created"]))
     return f"planted {rel}, {QUEUED_FOR_THE_LEAD}"
 
 
@@ -2667,7 +2690,8 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
             if metrics.finish_request(conn, row["id"], now.isoformat(), result):
                 lines.append(f"{_what(row)}: {result}")
                 if (thread := _settles(row, result)) is not None:
-                    by = "on its own" if row["value"] == BUILD else "by the owner"
+                    built = row["value"] in (BUILD, BUILD_FIRST)
+                    by = "on its own" if built else "by the owner"
                     _close_if_settled(repo, conn, project, now, thread, result, by)
         return lines
     finally:

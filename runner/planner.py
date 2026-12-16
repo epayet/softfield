@@ -42,6 +42,11 @@ PLAN_MESSAGE = "plan_message"  # the request kind: subject the thread, value `me
 APPROVE_PLAN = "approve_plan"  # the request kind the Approve button sends: subject the thread
 # "Plant and build" (ADR 57): a plant's and its first message's key, and the approval's value
 BUILD = "build"
+# The fast lane (ADR 62): a plant's and its first message's key, with ask or build
+LANE = "lane"
+BUILD_FIRST = "build-first"  # the approval's value for a lane plant built (F380 D4)
+# what a desk item about a lane plant's plan adds, waiting for the owner (ADR 62 items 3 and 4)
+LANE_NOTE = " You planted it for the fast lane: Approve first puts it there."
 # how a desk item about a plan planted to build ends while it waits; the thread's plate reads it
 HELD = " · held for you: "
 PLANNING = "planning"  # the owner item a reply raises, about its thread (ADR 20 item 9)
@@ -500,6 +505,16 @@ def builds(value: object) -> bool:
     runner can't read."""
     try:
         return _plant_data(value).get(BUILD) is True
+    except PlannerError:
+        return False
+
+
+def lanes(value: object) -> bool:
+    """Whether a ``plant``, or the ``plan_message`` it queued, asks for the fast lane (ADR 62,
+    F380 D2), read as ``builds`` is: a plant's lane counts only with ask or build (``_plant``).
+    False for a value the runner can't read."""
+    try:
+        return _plant_data(value).get(LANE) is True
     except PlannerError:
         return False
 

@@ -433,6 +433,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
         return
     try:
         build = False  # "Plant and build" (ADR 57): a plant's first message only
+        lane = False  # a plant's in the fast lane (ADR 62): its first message only too
         if (looked := planner.look_of(row.subject)) is not None:  # the runner's (ADR 29)
             thread, message_id = looked
             runners = _record(s, metrics.find_planner_message, message_id)
@@ -445,6 +446,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             value = request["value"] if request else None
             text, comments = planner.message(value)
             build = thread != planner.GENERAL and planner.builds(value)
+            lane = thread != planner.GENERAL and planner.lanes(value)
     except planner.PlannerError as exc:
         s.report.notes.append(f"The planner's {row.subject} can't run: {exc}.")
         return
@@ -554,7 +556,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             s.project_id,
             planner.APPROVE_PLAN,
             thread,
-            planner.BUILD,
+            planner.BUILD_FIRST if lane else planner.BUILD,  # ADR 62 item 1, F380 D4
             session.now().isoformat(),
         )
         return  # the approval's own notification tells the owner (ADR 57 item 4)
@@ -572,6 +574,8 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
         )
     if held is not None:
         item += f"{planner.HELD}{held}"
+    if lane and result.ok:  # ADR 62 items 3 and 4: plain Approve still puts it last
+        item += ("." if held is not None else "") + planner.LANE_NOTE
     _record(
         s,
         metrics.upsert_owner_item,

@@ -533,6 +533,23 @@ def test_a_plant_or_its_message_builds_with_build_true_and_a_build_asks_the_lead
         assert planner.asks(value) is asks
 
 
+@pytest.mark.parametrize(
+    ("value", "lanes"),
+    [
+        (json.dumps({"text": "Ducks", "build": True, "lane": True}), True),  # a plant
+        (json.dumps({"text": "Ducks", "comments": {}, "ask": True, "lane": True}), True),
+        (json.dumps({"text": "Ducks", "lane": True}), True),  # read as given: `_plant` drops it
+        (json.dumps({"text": "Ducks", "build": True, "lane": "yes"}), False),
+        (json.dumps({"text": "Ducks", "build": True}), False),
+        ("not json", False),
+        (None, False),
+    ],
+)
+def test_a_plant_or_its_message_goes_in_the_lane_with_lane_true(value, lanes):
+    """ADR 62, F380 D2: read as `builds` is; an unreadable value is no lane."""
+    assert planner.lanes(value) is lanes
+
+
 def test_a_build_messages_prompt_says_the_lead_decides_alone_and_a_plain_one_is_unchanged():
     """ADR 57 item 5, F321 D2."""
     plain = planner.prompt("f7", "Go on.", {})

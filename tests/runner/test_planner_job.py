@@ -344,6 +344,52 @@ def test_a_build_reply_that_needs_the_owner_waits_on_the_desk_with_why(
     assert f" · held for you: {why}" in text and text.index(" · held for you: ") > 0
 
 
+LANE_WORDS = " You planted it for the fast lane: Approve first puts it there."
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_lane_build_messages_plan_is_approved_first_on_its_own(repo, monkeypatch):
+    """ADR 62 item 1, F380 D4: the approval is ``build-first``; the next pick applies it. This
+    plan has no ticket, so F224 approves it as plain and the runner's line tells of no lane
+    (the lane itself: `test_requests`)."""
+    monkeypatch.setattr(notify, "to_owner", lambda name, words, path: None)
+    first = {"text": "Ducks", "comments": {}, "build": True, "lane": True}
+    _built(repo, monkeypatch, {"points": [INFO], "proposals": [PLAN]}, first)
+    assert _approvals(repo) == [("f7", "build-first")]
+    assert _planning(repo) == []
+    said = [(m["author"], m["text"]) for m in _rows(repo, "planner_messages")]
+    assert ("runner", "Approved on its own: you planted it to build") in said
+    [approved] = [r["result"] for r in _rows(repo, "owner_requests") if r["kind"] == "approve_plan"]
+    assert "nothing goes first" in str(approved)
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_held_lane_build_plan_says_approve_first_puts_it_in_the_lane(repo, monkeypatch):
+    """ADR 62 item 3."""
+    first = {"text": "Ducks", "comments": {}, "build": True, "lane": True}
+    _built(repo, monkeypatch, {"points": [INFO], "proposals": [ADR, PLAN]}, first)
+    assert _approvals(repo) == []
+    [item] = _planning(repo)
+    assert item["text"] == (
+        "The lead answered your message on F7: your answers are wanted."
+        " · held for you: it drafts ADR 23, which only you accept." + LANE_WORDS
+    )
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_an_asked_lane_plan_waits_for_the_owner_saying_approve_first_puts_it_there(
+    repo, monkeypatch
+):
+    """ADR 62 item 4: nothing is approved on its own."""
+    first = {"text": "Ducks", "comments": {}, "lane": True}
+    _built(repo, monkeypatch, {"points": [INFO], "proposals": [PLAN]}, first)
+    assert _approvals(repo) == []
+    [item] = _planning(repo)
+    assert item["text"] == (
+        "The lead answered your message on F7: your answers are wanted." + LANE_WORDS
+    )
+
+
 @pytest.mark.usefixtures("fake_model")
 def test_a_plain_message_with_a_plan_adds_no_approval(repo, monkeypatch):
     """ADR 57 item 3: trust covers the plant's first reply; a later message waits as today."""
