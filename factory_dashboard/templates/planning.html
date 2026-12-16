@@ -44,7 +44,7 @@
   <div class="desk-row">
   <div class="plant-column">
   <div id="plant-row">
-  <form id="plant" class="panel plant-form proposed" hx-post="/requests" hx-target="#plant-status" hx-swap="innerHTML"
+  <form id="plant" class="panel plant-form" hx-post="/requests" hx-target="#plant-status" hx-swap="innerHTML"
     hx-on::before-request="const s = document.getElementById('plant-status'), b = this.querySelector('[data-way=build][aria-pressed=true]'); s.style.color = b ? 'var(--hazard)' : ''; if (b) s.textContent = 'On its way: the runner plants it at its next pick, the lead plans it, and the plan is approved on its own unless it needs you.'"
     hx-vals='js:{kind: "plant", project: {{ project | tojson }}, value: plantValue()}'>
     <h2>Plant an idea</h2>

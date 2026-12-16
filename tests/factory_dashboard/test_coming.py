@@ -1487,7 +1487,7 @@ def test_the_send_button_is_disabled_on_an_empty_box(page, planning, serve):
     """On /planning with an empty box, the send button is disabled."""
     open_page(page, serve(), "/planning")
     assert page.locator("[data-send]").is_disabled()
-    # Drawn dashed: .btn.build's own solid hazard edge must not win (review of F364)
+    # Drawn dashed: .btn.go's own fill must not win (review of F364)
     style = "b => getComputedStyle(b).borderTopStyle"
     assert page.locator("[data-send]").evaluate(style) == "dashed"
     page.fill('#plant textarea[name="text"]', "   ")
@@ -1538,15 +1538,14 @@ def test_a_waiting_built_plant_shows_build_in_coming(planning, db_path, serve):
             planning,
             "plant",
             None,
-            '{"text": "Build it", "build": true}',
+            '{"text": "Build it", "ask": true, "build": true}',  # as the Plant box sends it
             _at(timedelta(minutes=1)),
         )
 
     _write(db_path, write)
     html = _page(client)
     section = _coming(html)
-    assert 'class="way-tag"' in section
-    assert "build" in section
+    assert re.findall(r'<span class="way-tag">([^<]*)</span>', section) == ["build"]
 
 
 def test_a_waiting_built_fast_lane_plant_shows_build_fast_lane_in_coming(planning, db_path, serve):
@@ -1560,14 +1559,14 @@ def test_a_waiting_built_fast_lane_plant_shows_build_fast_lane_in_coming(plannin
             planning,
             "plant",
             None,
-            '{"text": "Build it fast", "build": true, "lane": true}',
+            '{"text": "Build it fast", "ask": true, "build": true, "lane": true}',
             _at(timedelta(minutes=1)),
         )
 
     _write(db_path, write)
     html = _page(client)
     section = _coming(html)
-    assert "build · fast lane" in section
+    assert re.findall(r'<span class="way-tag">([^<]*)</span>', section) == ["build · fast lane"]
 
 
 def test_a_waiting_ask_fast_lane_plant_shows_ask_fast_lane_in_coming(planning, db_path, serve):
@@ -1588,7 +1587,7 @@ def test_a_waiting_ask_fast_lane_plant_shows_ask_fast_lane_in_coming(planning, d
     _write(db_path, write)
     html = _page(client)
     section = _coming(html)
-    assert "ask · fast lane" in section
+    assert re.findall(r'<span class="way-tag">([^<]*)</span>', section) == ["ask · fast lane"]
 
 
 def test_plain_ask_shows_no_way_tag_in_coming(planning, db_path, serve):

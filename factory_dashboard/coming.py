@@ -17,6 +17,9 @@ from runner.dispatch import SETUP
 from runner.planner import (
     PLANNER,
     PlannerError,
+    asks,
+    builds,
+    lanes,
     plant_words,
     thread_key,
 )
@@ -121,25 +124,12 @@ class WaitingPlant(DeskItem):
 
 
 def _plant_way(value: str | None) -> str:
-    """The way a waiting plant shows in Coming, from its request value."""
-    if not value:
-        return ""
-    try:
-        data = json.loads(value)
-    except json.JSONDecodeError:
-        return ""
-    if not isinstance(data, dict):
-        return ""
-    build = data.get("build") is True
-    lane = data.get("lane") is True
-    ask = data.get("ask") is True
-    if build and lane:
-        return "build · fast lane"
-    if build:
-        return "build"
-    if ask and lane:
-        return "ask · fast lane"
-    return ""
+    """The way a waiting plant shows in Coming, read from its request value as the runner reads
+    it (``planner.builds``, ``lanes``, ``asks``); "" for plain Ask, Just plant or a value the
+    runner can't read."""
+    if builds(value):
+        return "build · fast lane" if lanes(value) else "build"
+    return "ask · fast lane" if lanes(value) and asks(value) else ""  # read: asks can't raise
 
 
 @dataclass(frozen=True)

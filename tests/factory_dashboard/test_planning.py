@@ -1255,7 +1255,7 @@ def test_plant_and_build_shows_on_its_way_at_once_and_a_later_plant_does_not_bui
     with page.expect_response("**/requests"):
         page.click("[data-send]")
     first, second = sent
-    assert first["build"] is True
+    assert (first["ask"], first["build"]) == (True, True)
     assert second["ask"] is False and "build" not in second
 
 
@@ -2386,8 +2386,10 @@ def test_the_hint_explains_the_chosen_way(planning, serve, db_path):
     """D5: The line under the send button explains the chosen way only."""
     client = _line(serve, db_path, planning)
     html = _page(client)
-    assert re.search(r"data-hint", html)
-    assert "Ask the lead" in html or "the lead answers" in html
+    hint = re.search(r'<p class="way-hint" data-hint>(.*?)</p>', html, re.S)
+    assert hint
+    assert hint[1].startswith("<b>Ask the lead:</b>")
+    assert "Build" not in hint[1] and "Just plant" not in hint[1]
 
 
 def test_the_lane_switch_is_off_when_the_box_opens(planning, serve, db_path):
@@ -2490,6 +2492,22 @@ def test_the_lane_switch_is_on_under_build(page, planning, db_path, serve):
     page.click('[data-way="build"]')
     lane = page.locator('[data-opt="lane"]')
     assert not lane.is_disabled()
+
+
+def test_just_plant_turns_the_lane_off_and_it_stays_off_after(page, planning, serve):
+    """D5: the lane never rides into Just plant, nor back out of it; a second tap turns it off."""
+    open_page(page, serve(), "/planning")
+    lane = page.locator('[data-opt="lane"]')
+    send = page.locator("#plant [data-send]")
+    page.click('[data-way="build"]')
+    page.click('[data-opt="lane"]')
+    page.click('[data-way="plant"]')
+    assert (lane.get_attribute("aria-pressed"), send.text_content()) == ("false", "Plant")
+    page.click('[data-way="build"]')
+    assert (lane.get_attribute("aria-pressed"), send.text_content()) == ("false", "Plant and build")
+    page.click('[data-opt="lane"]')
+    page.click('[data-opt="lane"]')
+    assert (lane.get_attribute("aria-pressed"), send.text_content()) == ("false", "Plant and build")
 
 
 def test_after_send_the_box_resets_to_ask_and_lane_off(page, planning, db_path, serve):
