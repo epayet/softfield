@@ -269,7 +269,7 @@ async function handle_start_done() {
     }
   };
   setInterval(follow, 10000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) follow(); });
+  // coming back sends live-resume too (base.html), so this one listener covers it
   document.addEventListener("live-resume", () => { follow(); });
 
   document.addEventListener("htmx:afterSettle", setUp);

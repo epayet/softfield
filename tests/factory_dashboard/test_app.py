@@ -1222,14 +1222,17 @@ def test_a_hidden_page_looks_at_live_for_notifications_every_30_s(
     assert [p for p in seen if p != "/version"] == ["/live"]
 
 
-def test_a_page_coming_back_polls_at_once_and_its_top_bar_is_current(page, serve, db_path):
+@pytest.mark.parametrize("path", ["/tickets", "/"])  # the Overview's own poll (f384-02)
+def test_a_page_coming_back_polls_at_once_and_its_top_bar_is_current(page, serve, db_path, path):
     page.clock.install()
-    open_page(page, serve(), "/tickets")
+    open_page(page, serve(), path)
     page.evaluate(SET_HIDDEN, True)
     page.clock.run_for(10_000)
+    # time stands still from here: only coming back can ask, never the next 5 s tick
+    page.clock.pause_at(page.evaluate("Date.now()") + 1000)
     _pause_held(db_path)
     seen = _paths_asked(page)
-    with page.expect_response(lambda r: "/live" in r.url):
+    with page.expect_response(lambda r: r.url.removeprefix(ORIGIN).split("?")[0] == "/live"):
         page.evaluate(SET_HIDDEN, False)
     page.clock.run_for(100)  # htmx's settle, far short of the next poll
     words = page.locator("#factory-status [role=status]")
