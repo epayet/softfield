@@ -2113,6 +2113,7 @@ def test_an_open_thread_waits_while_the_owner_types(page, planning, db_path, ser
     assert page.input_value('#reply textarea[name="text"]') == "Half a thought"
     page.fill('#reply textarea[name="text"]', "")
     page.evaluate("() => document.activeElement.blur()")
+    page.evaluate("() => window.getSelection().removeAllRanges()")
     # the fill scrolled again: the next read after its hold brings the answer
     page.clock.run_for(2 * POLL)
     page.locator("#conversation >> text=A second answer.").wait_for()

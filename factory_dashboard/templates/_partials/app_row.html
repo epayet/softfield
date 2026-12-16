@@ -44,6 +44,6 @@
 {% if docker %}
 <div class="tail" id="tail-{{ row.name | lower }}" hidden>
   <div class="bar"><span>Logs · live every 5 s</span><a href="/projects/{{ row.name | urlencode }}/logs">All lines →</a></div>
-  <pre hx-get="/projects/{{ row.name | urlencode }}/logs/tail" hx-trigger="tail-open, every 5s [!this.closest('.tail').hidden &amp;&amp; window.liveIdle()]" hx-swap="innerHTML"></pre>
+  <pre hx-get="/projects/{{ row.name | urlencode }}/logs/tail" hx-trigger="tail-open, every 5s [!this.closest('.tail').hidden &amp;&amp; (!getSelection()?.rangeCount || !this.closest('.tail').contains(getSelection()?.getRangeAt(0)?.commonAncestorContainer))]" hx-swap="innerHTML"></pre>
 </div>
 {% endif %}

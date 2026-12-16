@@ -1377,6 +1377,7 @@ def test_liveIdle_is_true_again_once_plant_box_is_emptied_and_focus_left(
     assert page.evaluate("() => window.liveIdle()") is False
     page.fill('#plant textarea[name="text"]', "")
     page.evaluate("() => document.querySelector('#plant textarea[name=text]').blur()")
+    page.evaluate("() => window.getSelection().removeAllRanges()")
     assert page.evaluate("() => window.liveIdle()") is True
 
 
@@ -1402,6 +1403,7 @@ def test_liveIdle_is_true_again_when_waiting_plant_is_closed(page, planning, db_
     page.click(f"#waiting-{note} summary")
     assert page.evaluate("() => window.liveIdle()") is False
     page.click(f"#waiting-{note} summary")
+    page.evaluate("() => window.getSelection().removeAllRanges()")
     assert page.evaluate("() => window.liveIdle()") is True
 
 

@@ -1254,6 +1254,7 @@ def test_approve_plan_wakes_up_once_accept_adr_is_pressed(page, planning, db_pat
     open_page(page, serve(), "/planning/f6/proposals/plan")
     assert page.locator("#approve-plan").is_disabled()
     page.click("#approve-first > summary")
+    page.evaluate("() => window.getSelection().removeAllRanges()")
     assert page.locator("#approve-first-button").is_visible()
     _accept_adr(db_path, planning)
     poll(page)

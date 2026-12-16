@@ -60,14 +60,7 @@
   })();
   window.liveIdle = () => {
     if (Date.now() - lastScroll <= 2000) return false;
-    const box = document.querySelector(".tail pre");
-    if (box && getSelection()?.rangeCount) {
-      const sel = getSelection();
-      for (let i = 0; i < sel.rangeCount; i++) {
-        const range = sel.getRangeAt(i);
-        if (box.contains(range.commonAncestorContainer)) return false;
-      }
-    }
+    if (getSelection()?.rangeCount) return false;
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return false;
     for (const el of document.querySelectorAll('textarea, input')) {

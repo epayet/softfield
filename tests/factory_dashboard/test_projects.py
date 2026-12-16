@@ -1141,7 +1141,13 @@ def test_a_running_row_carries_no_trigger(projects_client, docker, app_repo):
     assert "hx-trigger" not in row_tag
     assert "hx-get=" not in row_tag
     assert f'<div class="tail" id="tail-{APP}" hidden>' in plate_text
-    trigger = "tail-open, every 5s [!this.closest('.tail').hidden &amp;&amp; window.liveIdle()]"
+    trigger = (
+        "tail-open, every 5s "
+        "[!this.closest('.tail').hidden "
+        "&amp;&amp; (!getSelection()?.rangeCount "
+        "|| !this.closest('.tail').contains(getSelection()?.getRangeAt(0)"
+        "?.commonAncestorContainer))]"
+    )
     assert f'hx-trigger="{trigger}"' in plate_text
 
 
@@ -1286,8 +1292,8 @@ def test_selected_text_outside_the_box_allows_new_lines(page, projects_client, d
         "r.selectNodeContents(document.querySelector('main')); "
         "window.getSelection().addRange(r); }"
     )
-    # liveIdle is true: selection is outside the Logs box
-    assert page.evaluate("() => window.liveIdle()") is True
+    # liveIdle is false: text is selected on the page (D5)
+    assert page.evaluate("() => window.liveIdle()") is False
     # change the logs
     docker.logs = "web-1 | first line\nweb-1 | second line"
     page.clock.run_for(5_001)

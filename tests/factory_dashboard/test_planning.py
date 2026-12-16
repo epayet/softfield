@@ -1384,6 +1384,7 @@ def test_a_half_typed_note_survives_the_polls_and_a_resume(page, planning, db_pa
     assert page.input_value(box) == "half typed"
     page.fill(box, "")
     page.evaluate("() => document.activeElement.blur()")
+    page.evaluate("() => window.getSelection().removeAllRanges()")
     _scroll(page)  # the last thing the owner does
     page.clock.run_for(CAUGHT_UP)
     page.wait_for_selector('#desk-answers a[href^="/planning/f9"]', timeout=3_000)
