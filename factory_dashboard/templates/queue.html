@@ -21,7 +21,7 @@
 {% endmacro %}
 {% block content %}
 <div class="page queue-page">
-<div id="queue-live" hx-get="/queue{{ q }}" hx-trigger="every 30s [window.liveIdle()]" hx-select="#queue-live" hx-swap="outerHTML">
+<div id="queue-live" hx-get="/queue{{ q }}" hx-trigger="every 30s [window.liveIdle()], live-resume[window.liveIdle()] from:document" hx-select="#queue-live" hx-swap="outerHTML">
 {% if plan is none %}
   <div class="q-head"><h1>The queue</h1></div>
   <p id="no-plan" class="sub">{{ no_plan }}</p>

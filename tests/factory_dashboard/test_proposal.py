@@ -1231,7 +1231,10 @@ def test_the_plans_approval_polls_only_while_the_adr_waits(planning, db_path, se
     _waiting_plan(checkout, db_path, planning)
     client = serve()
     waiting = _approval(_review_page(client, "/planning/f6/proposals/plan"))
-    assert 'hx-trigger="every 5s [window.liveIdle()]"' in waiting
+    assert (
+        'hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document"'
+        in waiting
+    )
     assert 'hx-get="/planning/f6/proposals/plan' in waiting
     assert 'hx-select="#approval"' in waiting
     _accept_adr(db_path, planning)

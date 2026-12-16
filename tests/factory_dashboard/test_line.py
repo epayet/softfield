@@ -979,7 +979,12 @@ def test_the_page_carries_the_document_and_refreshes_every_5_s(line_db, line_cli
     html = line_client.get("/").text
     assert block(html) == json.loads(json.dumps(document(line_db, NOW.astimezone())))
     assert re.search(r'<a href="/\?project=coucou" aria-current="page">Overview</a>', html)
-    assert 'hx-get="/line/live?project=coucou" hx-trigger="every 5s [window.liveIdle()]"' in html
+    trigger = (
+        'hx-get="/line/live?project=coucou" '
+        'hx-trigger="every 5s [window.liveIdle()], '
+        'live-resume[window.liveIdle()] from:document"'
+    )
+    assert trigger in html
     live = line_client.get("/line/live")
     assert live.status_code == 200 and "<html" not in live.text
     assert block(live.text) == block(html)
@@ -1015,7 +1020,12 @@ def test_the_map_page_carries_the_document_and_one_map(line_db, line_client):
     )
     assert '<svg id="map"' in html
     assert 'id="floor"' not in html and 'id="floor-phone"' not in html
-    assert 'hx-get="/line/live?project=coucou" hx-trigger="every 5s [window.liveIdle()]"' in html
+    trigger = (
+        'hx-get="/line/live?project=coucou" '
+        'hx-trigger="every 5s [window.liveIdle()], '
+        'live-resume[window.liveIdle()] from:document"'
+    )
+    assert trigger in html
     assert 'hx-swap="none"' in html and "factory.js" in html
 
 

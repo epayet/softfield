@@ -543,7 +543,10 @@ def test_a_busy_row_says_what_it_is_doing_with_elapsed_and_no_run_stop(client, d
     tag = _row_tag(html)
     assert 'class="app-row busy"' in tag
     assert f'hx-get="/projects/{APP}/app"' in tag
-    assert 'hx-trigger="every 5s [window.liveIdle()]"' in tag
+    assert (
+        'hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document"'
+        in tag
+    )
     # the refresh takes only the row: the logs box under it stays as it is (D7)
     assert 'hx-select=".app-row"' in tag and 'hx-disinherit="*"' in tag
     assert "hx-indicator" not in tag  # its own refresh hides no button

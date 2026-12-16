@@ -121,7 +121,7 @@
          waits they poll their page; the box is always drawn, so the last poll finds it, and the
          redrawn one has no poll. The page's script keeps the fold's state and its hidden rule #}
       <div id="approval"{% if kind in ("plan", "mockup", "replan") and adr_waits %}
-        hx-get="{{ request.url.path }}{{ q }}" hx-trigger="every 5s [window.liveIdle()]"
+        hx-get="{{ request.url.path }}{{ q }}" hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document"
         hx-select="#approval" hx-swap="outerHTML"{% endif %}>
       <div id="primary">
         {% if kind == "adr" and adr_number %}

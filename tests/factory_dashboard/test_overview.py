@@ -2087,7 +2087,10 @@ def test_the_live_part_pauses_while_the_owner_scrolls_or_selects(client):
     """2026-10-03: the queue jumped back to the top every 5 s while the owner scrolled it,
     and a selection was lost (f4-14)."""
     html = client.get("/").text
-    assert 'hx-trigger="every 5s [window.liveIdle()]"' in html
+    assert (
+        'hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document"'
+        in html
+    )
     assert "window.liveIdle" in html.split('<div id="live-')[0]  # defined once, outside the swap
 
 

@@ -10,7 +10,7 @@
 {% set docker = row.app.word != "no docker" %}{# without Docker, its reason and nothing to press #}
 {% set swap %}hx-target="closest .app-row" hx-select=".app-row" hx-swap="outerHTML"{% endset %}
 <div class="app-row{% if row.busy %} busy{% elif row.running %} running{% elif broken %} broken{% endif %}{% if row.asked and row.asked.on_its_way %} way-row{% endif %}"
-  {% if row.busy %}hx-get="/projects/{{ row.name | urlencode }}/app" hx-trigger="every 5s [window.liveIdle()]" {{ swap }} hx-disinherit="*"{% endif %}>
+  {% if row.busy %}hx-get="/projects/{{ row.name | urlencode }}/app" hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document" {{ swap }} hx-disinherit="*"{% endif %}>
   <span class="app-tag">App</span>
   <span class="app-state" role="status"><span class="app-lamp" aria-hidden="true"></span>{{ row.word }}</span>
   <div class="app-acts">

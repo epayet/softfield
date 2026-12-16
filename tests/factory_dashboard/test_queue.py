@@ -382,7 +382,10 @@ def test_the_page_refreshes_every_30_s_held_by_live_idle(
     html = serve().get("/queue").text
     live = re.search(r'<div id="queue-live"([^>]*)>', html)
     assert live
-    assert 'hx-trigger="every 30s [window.liveIdle()]"' in live.group(1)
+    assert (
+        'hx-trigger="every 30s [window.liveIdle()], live-resume[window.liveIdle()] from:document"'
+        in live.group(1)
+    )
     assert 'hx-select="#queue-live"' in live.group(1)
 
 

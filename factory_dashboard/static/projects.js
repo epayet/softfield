@@ -270,6 +270,7 @@ async function handle_start_done() {
   };
   setInterval(follow, 10000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) follow(); });
+  document.addEventListener("live-resume", () => { follow(); });
 
   document.addEventListener("htmx:afterSettle", setUp);
   setUp();
