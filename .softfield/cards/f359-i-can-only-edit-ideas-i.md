@@ -1,6 +1,7 @@
 # Milestone F359: Edit a waiting idea or message as often as you like, not just once
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-17. Base: git tag `f359-i-can-only-edit-ideas-i-start`. Report: [`.softfield/reviews/f359-i-can-only-edit-ideas-i.md`](../reviews/f359-i-can-only-edit-ideas-i.md).
 > Planted by the owner on 2026-12-05.
 
 ## Notes
