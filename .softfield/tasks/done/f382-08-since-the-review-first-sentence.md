@@ -26,3 +26,12 @@ On the "Since the review" plate, a lead line shows the reply's first sentence an
 - an owner message of 120 characters or fewer shows whole
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 3355
+gate_failures: []
+tokens: 3198374
+```
