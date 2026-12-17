@@ -29,3 +29,10 @@ A milestone counts as signed off from a `-done` tag only when the tag carries it
 - `signed_off`'s docstring says only the full key's tag counts, and why (the stale tag from the split).
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
