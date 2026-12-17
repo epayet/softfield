@@ -3623,14 +3623,52 @@ def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
         )
         assert 'class="idea memory"' in html, "memory plate not rendered"
         assert 'class="verb"' in html, "verb not in tag"
-        assert ">Remember</button>" in html, "Remember button not found"
-        assert ">Drop</button>" in html, "Drop button not found"
-        assert ">Keep</button>" not in html, "Keep button still present"
+        assert _button_labels(html) == [
+            "Remember",
+            "Edit",
+            "Cancel",
+            "Ask the lead",
+            "Send",
+            "Cancel",
+            "Drop",
+        ]
         # No idea plate for the memory line
         assert 'class="idea factory"' not in html
         assert 'class="idea product"' not in html
     finally:
         conn.close()
+
+
+def _button_labels(plate: str) -> list[str]:
+    """Every button's whole text, in the order drawn."""
+    return [" ".join(t.split()) for t in re.findall(r"<button\b[^>]*>(.*?)</button>", plate, re.S)]
+
+
+@pytest.mark.parametrize("refused", [False, True], ids=["waiting", "refused"])
+@pytest.mark.parametrize(
+    ("line", "label", "editable"),
+    [
+        ("> Remember (you): answer from the code", "Remember", True),
+        ("> Forget (you): CPU temperature", "Forget", False),
+        ("> Change (you): the old words → the new words", "Change", True),
+    ],
+    ids=["remember", "forget", "change"],
+)
+def test_a_memory_plates_buttons_read_exactly_its_verb(db_path, line, label, editable, refused):
+    """F180-18: the main button reads the verb, ``<verb> again`` once refused, never Keep."""
+    from factory_dashboard.milestones import memory_plate
+    from runner import memory
+
+    [s] = memory.suggestions(line, "backfill")
+    state = memory.REFUSED + "old text" if refused else memory.WAITING
+    conn = metrics.open_db(db_path)
+    try:
+        plate = memory_plate(s, state, PROJECT, conn)
+    finally:
+        conn.close()
+    main = f"{label} again" if refused else label
+    edit = ["Edit", "Cancel"] if editable else []
+    assert _button_labels(plate) == [main, *edit, "Ask the lead", "Send", "Cancel", "Drop"]
 
 
 def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped(db_path):
@@ -3749,8 +3787,7 @@ def test_a_memory_plate_shows_its_state_without_buttons(db_path, result, done, s
             factory_project=PROJECT,
         )
         assert shown in page
-        assert "Keep</button>" not in page
-        assert "Drop</button>" not in page
+        assert _button_labels(page) == []
         assert ("on-its-way" in page) == (done is None)
     finally:
         conn.close()
