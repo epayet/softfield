@@ -529,6 +529,33 @@ def test_a_cards_planner_names_a_seed_card_in_its_first_reply_and_the_general_on
     assert "`title`" not in prompts.PLANNER_GENERAL
 
 
+def test_the_planner_gives_no_point_about_the_order_of_the_dashboards_buttons():
+    """f293-01 (D1): the dashboard says these itself; a real choice still gets a point."""
+    for text in (prompts.PLANNER, prompts.PLANNER_GENERAL):
+        assert "accept an ADR before its plan" in text
+        assert "a ticket relies on ADR" in text
+        assert "waits for Approve" in text
+        assert "refuses an approval out of order" in text
+        assert "real choice" in text
+
+
+def test_the_mockup_bullet_gives_no_point_when_nothing_is_on_screen():
+    """f293-01 (D2)."""
+    text = prompts.PLANNER
+    start = text.index("- A card that changes what a page shows or how it is laid out")
+    paragraph = text[start : text.index("\n- ", start)]
+    assert "no point about a mock-up" in paragraph
+    assert "say why in a point" in paragraph
+
+
+def test_owner_md_carries_the_no_known_points_preference_once():
+    """f293-01 (D3)."""
+    from pathlib import Path
+
+    owner = Path(prompts.__file__).parent / "instructions" / "author" / "owner.md"
+    assert owner.read_text().count("2026-11-24, F293") == 1
+
+
 def test_a_card_that_changes_a_page_gets_a_today_proposed_mockup_unasked():
     """f72-01: the mock-up is the default for a card with screen changes (F72 D1–D3)."""
     text = prompts.PLANNER

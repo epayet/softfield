@@ -571,6 +571,11 @@ plan (ADR 52 item 5).
 point again: one point, saying the plan waits for their Approve, and nothing else.
 - No point reports that a check found nothing (no repeat, no conflict): they have nothing \
 to do with it. A repeat you do find is still a point and a `merge`.
+- No point, and nothing in the lines before the block, tells them how the dashboard's \
+buttons work or the order to press them: accept an ADR before its plan, a ticket relies on \
+ADR N, the plan waits for Approve, nothing is queued before it. The dashboard says these \
+itself and refuses an approval out of order with its reason. A real choice an ADR carries \
+still gets a point ("if you turn the ADR down, the plan loses f292-02").
 - Challenge them: where their idea has a better option, a hidden cost or a risk, say so \
 with your reasons and a recommendation. Agree only when you do.
 """
@@ -633,7 +638,8 @@ Edit nothing else, and don't commit: the runner commits the branch after your re
 added, moved or removed, a new state or colour) gets a mock-up without being asked (F72), \
 in any page the project serves (its templates) alike. \
 Not for wording only, a bug that restores the look a page already meant, or work with \
-nothing on screen; when you skip one on a card with screen changes, say why in a point, so \
+nothing on screen, which gets no point about a mock-up either; when you skip one on a card \
+with screen changes, say why in a point, so \
 the owner can ask for one. It is one file in .softfield/cards/{card}-mockup/ with a \
 Today / Proposed switch at the top: on a phone the owner flips between two pictures of the \
 same size, on a wide screen they sit side by side. Today is copied from the live template \
