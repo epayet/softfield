@@ -2,7 +2,6 @@
 session's rounds and the dry run. Each job kind runs in its own ``runner/<kind>_job.py``."""
 
 import hashlib
-import shlex
 import sqlite3
 import statistics
 import time
@@ -28,7 +27,7 @@ from runner import (
     stacks,
     waits,
 )
-from runner.config import Config, project_checks, read_protected
+from runner.config import Config, read_protected
 from runner.developer_job import (
     MAIN_RED_KIND,
     _held_by_red_main,
@@ -36,9 +35,6 @@ from runner.developer_job import (
     _save_thinking,
     run_task,
     waits_for_main,
-)
-from runner.gates import (
-    GateResult,
 )
 from runner.gitops import (
     Git,
@@ -1980,18 +1976,3 @@ def print_plan(plan: dispatch.FactoryPlan) -> None:
         for problem in line.preflight:
             print(f"     pre-flight: {problem}")
     print(f"next: {plan.next_up}")
-
-
-NO_E2E = "no end-to-end tests in [checks]"
-
-
-def run_e2e(repo: Path, timeout: int) -> GateResult:
-    """The project's end-to-end tests (``[checks] e2e``), run by its ``e2e_command``; passed
-    when it has none. The output's first line is the command run (F373 D4)."""
-    checks = project_checks(repo)
-    if not checks.e2e:
-        return GateResult("e2e", True, NO_E2E)
-    cmd = [*checks.e2e_command, *checks.e2e]
-    code, out, err = run_bounded(cmd, repo, timeout)
-    late = f"timed out after {timeout}s\n" if code is None else ""
-    return GateResult("e2e", code == 0, f"{shlex.join(cmd)}\n{late}{(out + err)[-4000:]}")

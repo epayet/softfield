@@ -7,7 +7,19 @@ from pathlib import Path
 
 import pytest
 
-from runner import claude, cli, loop, metrics, milestone, owner, review_job, session, shots, waits
+from runner import (
+    claude,
+    cli,
+    gates,
+    loop,
+    metrics,
+    milestone,
+    owner,
+    review_job,
+    session,
+    shots,
+    waits,
+)
 from runner.agents import JobResult, Refusal
 from runner.gates import GateResult
 from runner.milestone import (
@@ -850,7 +862,7 @@ def test_a_review_with_no_end_to_end_tests_goes_on_to_claudes_round(repo, monkey
         ran.append(cmd)
         return 1, "", ""
 
-    monkeypatch.setattr(loop, "run_bounded", run_bounded)
+    monkeypatch.setattr(gates, "run_bounded", run_bounded)
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
         _review_writes(job, repo_, [])
@@ -859,7 +871,7 @@ def test_a_review_with_no_end_to_end_tests_goes_on_to_claudes_round(repo, monkey
     monkeypatch.setattr(claude, "run_claude", run_claude)
     assert milestone.review_milestone(_config(repo), "m1", "m1-start") == "clean"
     assert ran == []
-    assert f"e2e tests skipped ({loop.NO_E2E})" in capsys.readouterr().out
+    assert f"e2e tests skipped ({gates.NO_E2E})" in capsys.readouterr().out
 
 
 def test_a_due_review_diffs_from_the_plans_commit(repo, monkeypatch):

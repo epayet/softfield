@@ -15,13 +15,9 @@ import yaml
 from runner import console, dispatch, look, metrics, prompts, router, shots, stacks
 from runner.agents import ANY, CHECK_COMMANDS, GIT_READ_COMMANDS, JobSpec
 from runner.config import Config, project_checks, read_protected
-from runner.gates import GateResult
+from runner.gates import NO_E2E, GateResult, run_e2e
 from runner.gitops import Git, GitError, parse_trailers
-from runner.loop import (
-    NO_E2E,
-    run_e2e,
-    work_queue,
-)
+from runner.loop import work_queue
 from runner.rating_store import rate_verdicts, starting_ratings
 from runner.review import (
     RECURRED,

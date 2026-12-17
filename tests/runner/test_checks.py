@@ -27,6 +27,7 @@ def test_every_check_runs_and_failures_are_all_reported(repo: Path, monkeypatch)
         "translations",
         "layout",
         "tests",
+        "e2e",
     ]
     assert [r.name for r in results if not r.ok] == ["ruff check", "mypy"]
     assert calls[-1][:3] == ["uv", "run", "pytest"]
@@ -86,6 +87,39 @@ def test_only_runs_the_checks_it_names(repo: Path, monkeypatch):
     results = checks.check_all(repo, 60, only=["layout", "ruff check"])
     assert [(r.name, r.ok) for r in results] == [("ruff check", False), ("layout", False)]
     assert calls == [["uv", "run", "ruff", "check", "."]]
+
+
+def test_e2e_runs_the_reviews_function_and_passes_when_no_folders_are_named(
+    repo: Path, monkeypatch
+):
+    """ADR 63: `[checks] e2e` empty runs nothing; the check is the review's own run."""
+    calls: list[list[str]] = []
+    monkeypatch.setattr(checks, "_exec", _fake_exec({}, calls))
+
+    def boom(*a, **k):
+        raise AssertionError("ran a process")
+
+    monkeypatch.setattr("runner.gates.run_bounded", boom)
+    results = checks.check_all(repo, 60, only=["e2e"])
+    assert [(r.name, r.ok) for r in results] == [("e2e", True)]
+    assert calls == []
+
+
+def test_a_failing_e2e_run_fails_the_check_with_its_output(repo: Path, monkeypatch):
+    seen: list[list[str]] = []
+
+    def run(cmd, cwd, timeout):
+        seen.append(cmd)
+        return 1, "browser test failed\n", ""
+
+    monkeypatch.setattr("runner.gates.run_bounded", run)
+    (repo / ".softfield" / "project.toml").write_text(
+        '[checks]\ne2e = ["tests/e2e"]\ne2e_command = ["pytest", "-m", "e2e"]\n'
+    )
+    results = checks.check_all(repo, 60, only=["e2e"])
+    assert [(r.name, r.ok) for r in results] == [("e2e", False)]
+    assert "browser test failed" in results[0].output
+    assert seen == [["pytest", "-m", "e2e", "tests/e2e"]]
 
 
 def test_report_ends_with_a_verdict():

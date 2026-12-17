@@ -11,7 +11,7 @@ from pathlib import Path
 
 from runner import i18n, look
 from runner.config import project_checks, suite_args
-from runner.gates import layout_problems
+from runner.gates import layout_problems, run_e2e
 from runner.procs import run_bounded
 
 # Commits that touch only these skip the hook: they can't break a check.
@@ -77,6 +77,12 @@ def _command(repo: Path, name: str, args: list[str], timeout: int) -> Check:
     return Check(name, code == 0, output)
 
 
+def _e2e(repo: Path, timeout: int) -> Check:
+    """The review's own run (ADR 63): passes, running nothing, where no folders are named."""
+    result = run_e2e(repo, timeout)
+    return Check("e2e", result.ok, "" if result.ok else result.output)
+
+
 def _problems(name: str, problems: list[str]) -> Check:
     return Check(name, not problems, "\n".join(problems))
 
@@ -121,6 +127,7 @@ def check_all(
         ("translations", lambda: _problems("translations", _i18n_problems(repo, timeout))),
         ("layout", lambda: _problems("layout", layout_problems(repo))),
         ("tests", lambda: _command(repo, "tests", tests, timeout)),
+        ("e2e", lambda: _e2e(repo, timeout)),
     ]
     results = Results(run() for name, run in runs if only is None or name in only)
     after = look.written()

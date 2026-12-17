@@ -55,6 +55,7 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
    10. `mypy`
    11. `task-tests`: the task's `tests:`. A ticket with `tests: []` has none to run: it passes while the branch changed only the project's `content` paths (`[checks]` in its `.softfield/project.toml`) and `ALWAYS_ALLOWED` files, and fails, naming them, when it changed another ([ADR 61](../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md) item 7)
    12. all unit, integration, runner and browser tests ([ADR 06](../.softfield/adr/06-sse-and-browser-tests.md): ES modules in headless Chromium), and the dashboard's: every test file on main, whatever the queue holds ([ADR 21](../.softfield/adr/21-gate-every-test-file.md))
+   12b. `e2e` ([ADR 63](../.softfield/adr/63-check-all-runs-the-end-to-end-tests.md)), the last check of `check-all`, only where the project names end-to-end folders (`[checks] e2e`): they run by its `e2e_command`, the same run the milestone review makes; with none named it passes and runs nothing. A failure fails the branch, so a ticket that breaks one is stopped on its own branch and a lead ticket takes the red-main path like `tests`.
    13. `tests-fail-on-main`: the test files the task added or changed fail against main's code (with every other changed file put back as it is on main), so they test the change ([ADR 07](../.softfield/adr/07-spend-less-frontier.md)). A `refactor: true` ticket skips it too ([ADR 61](../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md)); a `tests_only` ticket skips it and may change only `tests/` ([`runner/instructions/task-format.md`](task-format.md))
 
    `files:` is a pointer, not a gate: the session report lists files changed outside `files:` and `tests:`, and every existing test the developer changed, for the review.
@@ -81,7 +82,7 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 
 ## Milestone review loop
 
-**Trigger:** every task in the milestone is `done/` **and** the project's end-to-end tests (`[checks] e2e`, run by its `e2e_command`) pass on staging.
+**Trigger:** every task in the milestone is `done/` **and** the project's end-to-end tests (`[checks] e2e`, run by its `e2e_command`) pass. They already ran at every merge (the `e2e` check of `check-all`) and run again before round 1.
 
 1. **Review round:** the headless lead reviews `git diff <milestone-base>..main`, tests as closely as code (missing edges, every existing test a developer changed). It writes the findings to `.softfield/var/runs/review-mN-rK.json`, each with its file, line, detail and the ticket at fault. Each round also marks the checkpoints' findings `confirmed` or `rejected`, its own findings a checkpoint should have caught `missed`, and scores the milestone 1–10; the last round's verdicts and score are kept (ADR 14 item 13).
    - **Blocking:** bugs, security issues, AGENTS.md or ADR violations.

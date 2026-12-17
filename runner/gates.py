@@ -2,6 +2,7 @@
 
 import ast
 import re
+import shlex
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
@@ -60,6 +61,22 @@ class GateResult:
     seconds: float = field(default=0.0, compare=False)  # set by run_gates, for the metrics
 
 
+NO_E2E = "no end-to-end tests in [checks]"
+
+
+def run_e2e(repo: Path, timeout: int) -> GateResult:
+    """The project's end-to-end tests (``[checks] e2e``), run by its ``e2e_command``; passed
+    when it has none. The output's first line is the command run (F373 D4). One function for
+    ``check-all``'s `e2e` check and the milestone review's run (ADR 63)."""
+    checks = project_checks(repo)
+    if not checks.e2e:
+        return GateResult("e2e", True, NO_E2E)
+    cmd = [*checks.e2e_command, *checks.e2e]
+    code, out, err = run_bounded(cmd, repo, timeout)
+    late = f"timed out after {timeout}s\n" if code is None else ""
+    return GateResult("e2e", code == 0, f"{shlex.join(cmd)}\n{late}{(out + err)[-4000:]}")
+
+
 @dataclass(frozen=True)
 class GateContext:
     repo: Path
@@ -94,7 +111,7 @@ def dependency_changes(changed: Iterable[str], checks: Checks) -> list[str]:
 
 
 def is_test_file(path: str) -> bool:
-    """A pytest file the task gates run (e2e runs on staging, not here)."""
+    """A pytest file the task gates run (the end-to-end tests are run apart, by `run_e2e`)."""
     pure = PurePosixPath(path)
     return (
         path.startswith("tests/")

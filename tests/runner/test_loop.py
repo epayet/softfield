@@ -8236,11 +8236,11 @@ def test_end_to_end_tests_run_only_where_the_project_names_them(tmp_path, monkey
         ran.append(cmd)
         return 0, "1 passed", ""
 
-    monkeypatch.setattr(loop, "run_bounded", bounded)
-    assert loop.run_e2e(tmp_path, 60) == GateResult("e2e", True, loop.NO_E2E)
+    monkeypatch.setattr(gates, "run_bounded", bounded)
+    assert gates.run_e2e(tmp_path, 60) == GateResult("e2e", True, gates.NO_E2E)
     (tmp_path / ".softfield").mkdir()
     (tmp_path / ".softfield/project.toml").write_text('[checks]\ne2e = ["tests/e2e"]\n')
-    assert loop.run_e2e(tmp_path, 60).ok
+    assert gates.run_e2e(tmp_path, 60).ok
     assert ran == [
         [
             *[
@@ -8270,12 +8270,12 @@ def test_end_to_end_tests_run_the_projects_command_and_name_it(tmp_path, monkeyp
         ran.append(cmd)
         return code, "x" * 5000, ""
 
-    monkeypatch.setattr(loop, "run_bounded", bounded)
+    monkeypatch.setattr(gates, "run_bounded", bounded)
     (tmp_path / ".softfield").mkdir()
     (tmp_path / ".softfield/project.toml").write_text(
         '[checks]\ne2e = ["tests/e2e", "web/e2e"]\ne2e_command = ["run-e2e", "; rm -rf x"]\n'
     )
-    result = loop.run_e2e(tmp_path, 60)
+    result = gates.run_e2e(tmp_path, 60)
     assert ran == [["run-e2e", "; rm -rf x", "tests/e2e", "web/e2e"]]
     assert result.ok == (code == 0)
     first, rest = result.output.split("\n", 1)
