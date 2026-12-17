@@ -843,7 +843,8 @@ def run_task(
             _merge(s, task, rec, agent)
             return rec
         end(stopped or ("timed out, " if run.timed_out else "") + f"failed gate {failed.name}")
-        if failed.name == ALL_TESTS and _waits_for_red_main(s, task, logs, attempt, job_id, agent):
+        check = MAIN_CHECKS.get(failed.name)
+        if check and _waits_for_red_main(s, task, logs, attempt, job_id, agent, check):
             rec.attempts = attempt - 1  # it costs no attempt (F80 F1)
             rec.result = "waits for main"
             return rec
@@ -992,18 +993,20 @@ def _main_is_red(s: Session, task: Task, failed: Sequence[str], logs: Path) -> b
     return True
 
 
-ALL_TESTS = "all-tests"  # the one gate main itself can fail: the others judge the diff alone
-MAIN_TESTS = "tests"  # check-all's name for it
+ALL_TESTS = "all-tests"
+# The gates main itself can fail, by check-all's name for each: the others judge the diff alone.
+MAIN_CHECKS = {ALL_TESTS: "tests", "e2e": "e2e"}
 
 
 def _waits_for_red_main(
-    s: Session, task: Task, logs: Path, attempt: int, job_id: int | None, agent: str
+    s: Session, task: Task, logs: Path, attempt: int, job_id: int | None, agent: str, check: str
 ) -> bool:
-    """F80 F1: a developer attempt failed only ``all-tests``; whether main fails them too. Then
-    it waits on its branch as a lead ticket does (F106 D5), costing no attempt and no game: once
-    main passes, only its gates run again, and its job gets their outcome."""
+    """F80 F1: a developer attempt failed only ``check`` (all its tests, or the end-to-end
+    ones, ADR 63); whether main fails it too. Then it waits on its branch as a lead ticket does
+    (F106 D5), costing no attempt and no game: once main passes, only its gates run again, and
+    its job gets their outcome."""
     s.git.checkout(MAIN)
-    if not _main_is_red(s, task, [MAIN_TESTS], logs):
+    if not _main_is_red(s, task, [check], logs):
         s.git.checkout(f"task/{task.id}")
         return False
     s.state.regate[task.id] = {

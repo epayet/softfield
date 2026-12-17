@@ -45,6 +45,8 @@ HINTS = {
     "task-tests": "Make these tests pass. Change a test only if it's wrong about the goal.",
     "all-tests": "Your change broke other tests. Fix the code; change a test only if the goal"
     " changes that behaviour.",
+    "e2e": "Your change broke the project's end-to-end tests: the page no longer works as a"
+    " person uses it. Fix the code; change a test only if the goal changes that behaviour.",
     "tests-fail-on-main": "Your tests also pass without your code change, so they don't test"
     ' it. Make them check the behaviour in "Done when".',
     "test-patterns": "Test as a person would: click, fill, select_option, then wait with"
@@ -374,6 +376,11 @@ def gate_all_tests(ctx: GateContext) -> GateResult:
     return _command("all-tests", ctx, "uv", "run", "pytest", "-q", *suite)
 
 
+def gate_e2e(ctx: GateContext) -> GateResult:
+    """The project's end-to-end tests, so a developer's pass runs them too (ADR 63 item 2)."""
+    return run_e2e(ctx.repo, ctx.timeout)
+
+
 def gate_tests_fail_on_main(ctx: GateContext) -> GateResult:
     """The test files a task added or changed must fail against main's code (ADR 07 item 4).
 
@@ -429,6 +436,7 @@ GATES: tuple[Callable[[GateContext], GateResult], ...] = (
     gate_mypy,
     gate_task_tests,
     gate_all_tests,
+    gate_e2e,
     gate_tests_fail_on_main,
 )
 

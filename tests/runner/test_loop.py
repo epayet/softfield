@@ -1576,27 +1576,30 @@ def _gates_fail_first(monkeypatch, first: list[GateResult]) -> list[int]:
 
 
 ALL_TESTS_FAIL = [GateResult("ruff", True, ""), GateResult("all-tests", False, "bug-03 fails")]
+E2E_FAIL = [GateResult("all-tests", True, ""), GateResult("e2e", False, "map page broke")]
 
 
+@pytest.mark.parametrize(("first", "check"), [(ALL_TESTS_FAIL, "tests"), (E2E_FAIL, "e2e")])
 def test_a_developer_attempt_failing_only_where_main_fails_waits_on_its_branch(
-    repo, fake_model, monkeypatch
+    repo, fake_model, monkeypatch, first, check
 ):
     """f80-01 (2026-10-27): Qwen's work passed every gate but all-tests, which failed on main's
-    own test; it cost a second attempt, an escalation and two lost coding games."""
+    own test; it cost a second attempt, an escalation and two lost coding games. The
+    end-to-end gate takes the same path (ADR 63 item 3, F393 review)."""
     _add_task(repo, "m1-01-thing")
     fake_model.append(_implement)
-    _gates_fail_first(monkeypatch, ALL_TESTS_FAIL)
-    calls = _red_main(monkeypatch, {None: ["tests"]})
+    _gates_fail_first(monkeypatch, first)
+    calls = _red_main(monkeypatch, {None: [check]})
     [task] = _run(repo).tasks
     assert (task.result, task.attempts, task.gate_failures) == ("waits for main", 0, [])
     assert fake_model.models == ["lmstudio/m"]  # no second attempt
-    assert calls == [(None, ("tests",))]
+    assert calls == [(None, (check,))]
     tasks = repo / ".softfield" / "tasks"
     assert (tasks / "ready" / "m1-01-thing.md").exists()
     assert not (tasks / "escalated" / "m1-01-thing.md").exists()
     assert "return 42" in git(repo, "show", "task/m1-01-thing:coucou/thing.py")
     [item] = _rows(repo, "owner_items")
-    assert (item["kind"], item["subject"], item["resolved"]) == ("main-red", "tests", None)
+    assert (item["kind"], item["subject"], item["resolved"]) == ("main-red", check, None)
     assert "m1-01-thing" in str(item["text"])
 
 

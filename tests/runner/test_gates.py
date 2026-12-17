@@ -152,6 +152,29 @@ def test_all_tests_runs_on_the_projects_workers(repo: Path, monkeypatch):
     assert calls[0][3:6] == ("-q", "-n", "4")
 
 
+def test_a_developers_gates_run_the_end_to_end_tests_after_all_tests(repo: Path, monkeypatch):
+    """ADR 63 item 2 (F393 review): a developer's pass merges on these gates, not on
+    check-all, so they run the end-to-end tests too, failing with the run's output."""
+    names = [g.__name__ for g in gates.GATES]
+    assert names.index("gate_e2e") == names.index("gate_all_tests") + 1
+    ran: list[list[str]] = []
+
+    def bounded(cmd, cwd, timeout):
+        ran.append(cmd)
+        return 1, "map page broke\n", ""
+
+    monkeypatch.setattr(gates, "run_bounded", bounded)
+    (repo / ".softfield" / "project.toml").write_text(
+        '[checks]\ne2e = ["tests/e2e"]\ne2e_command = ["run-e2e"]\n'
+    )
+    task = write_task(repo / ".softfield" / "tasks" / "ready", "m1-01-current")
+    result = gates.gate_e2e(GateContext(repo, Git(repo), parse_task(task, 150), "main", (), 60))
+    assert (result.name, result.ok) == ("e2e", False)
+    assert "map page broke" in result.output
+    assert ran == [["run-e2e", "tests/e2e"]]
+    assert "e2e" in gates.HINTS
+
+
 @pytest.mark.parametrize("workers", [4, 0])
 def test_task_tests_runs_on_the_projects_workers(repo: Path, monkeypatch, workers: int):
     """F71 D9: task-tests uses `-n N` with workers, and no `-n` with 0."""
@@ -217,7 +240,7 @@ def test_added_skips_finds_ways_to_silence_a_test():
 def test_is_test_file():
     assert is_test_file("tests/unit/test_thing.py")
     assert is_test_file("tests/browser/test_render.py")
-    assert not is_test_file("tests/e2e/test_display.py")  # runs on staging
+    assert not is_test_file("tests/e2e/test_display.py")  # run apart, by run_e2e
     assert not is_test_file("tests/browser/conftest.py")
     assert not is_test_file("coucou/test_utils.py")
 

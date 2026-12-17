@@ -1118,6 +1118,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a "remove it if nothing needs it" in a ticket needs the fact to check named, or the developer leaves the code in.
 - **Decisions affected:** ADR 59 item 1 (the briefs now say what it says).
 
+### F393 (2026-12-17): every merge runs the project's end-to-end tests ([review](../reviews/f393-run-a-project-s-end-to.md))
+
+- **Q1:** one lead ticket (f393-01, first attempt, 7 minutes). No checkpoint. Review round 1: one blocking finding, fixed by the review: the check went into check-all only, but a developer's pass merges on the task gates, so the merges ADR 63 aimed at still skipped the tests. Now a gate too, with the red-main path. One nit fixed, one reported, one for later. Score 6.
+- **Q3:** no developer work.
+- **Q5:** see the review's numbers.
+- **Anything else:** the card and the ADR both took "every merge waits on check-all" as fact without checking the developer's merge path. The plan was built exactly and still missed.
+- **Decisions affected:** ADR 63 items 2–3 now hold for developer passes as written.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

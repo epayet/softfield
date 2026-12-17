@@ -271,8 +271,9 @@ class Checks:
     # globs of files that hold no logic (data, text, styles, images): a ticket changing only
     # these may have no `tests:` (ADR 61 item 6)
     content: tuple[str, ...] = ()
-    # the end-to-end tests a milestone's review runs first; none skips them (2026-10-15: every
-    # review outside Coucou stopped on "end-to-end tests fail" for want of them)
+    # the end-to-end tests every merge's gates and a milestone's review run (ADR 63); none skips
+    # them (2026-10-15: every review outside Coucou stopped on "end-to-end tests fail" for want
+    # of them)
     e2e: tuple[str, ...] = ()
     # the argv that runs them, the `e2e` folders after it (F373 D1); never through a shell
     e2e_command: tuple[str, ...] = DEFAULT_E2E_COMMAND
