@@ -382,7 +382,16 @@ example. Answer with only this JSON (an empty list if none):
   "ticket": "<the done ticket at fault>"}}]}}
 """
 
-REVIEW = """\
+# F180 D18: the owner reads a suggested memory line first, so the three briefs that write them
+# (the review, the weekly report, the planner) say how, in the same words.
+PLAIN_MEMORY = """\
+The owner reads a memory line before any job does: write it as a rule in plain words with its \
+reason, and name code (a function, a file) only in brackets after the plain words. A lesson only \
+the code can hold (which functions a new request kind must join, say) is a quoted plant for a \
+check, not a memory line."""
+
+REVIEW = (
+    """\
 You are the lead, reviewing milestone {milestone} of this project. Follow "Review" above and
 docs/workflow.md (Milestone review loop).
 
@@ -484,12 +493,16 @@ review: `> Remember (<scope>): <the rule, in the owner's voice>`, `> Forget (<sc
 should be built) or this project's name (a rule that holds there only). A lesson that can be a
 check is a quoted plant for that check instead; craft that any owner would want the same way
 is a quoted plant for a Softfield card, never a Remember (ADR 59 item 8).
+"""
+    + PLAIN_MEMORY
+    + """
 ### 9. What clogged the factory line: only hours with a fix, at most 3 lines
 A section with nothing to say is left out, heading and all, except 1 and 2. The numbers come
 from `softfield report {milestone}`, between the `<!-- runner report -->` markers: leave that
 block as it is and don't recount them.
 Read-only git (diff, log, show) is fine; don't commit: the runner does.
 """
+)
 
 # ADR 52 item 7: on Softfield's own project the factory is the product, so its review writes no
 # Product bullet; everything goes under Factory.
@@ -553,7 +566,15 @@ to do with it. A repeat you do find is still a point and a `merge`.
 with your reasons and a recommendation. Agree only when you do.
 """
 
-_PLANNER_TAIL = """\
+_PLANNER_TAIL = (
+    """\
+- A memory line you suggest (a `remember` point): """
+    + PLAIN_MEMORY
+    + """
+- A message that quotes a memory suggestion (it starts with `> Remember`, `> Forget` or \
+`> Change`) is the owner asking about it. Answer what it means with a concrete example and say \
+whether to keep it; when it should read differently, give a `remember` point with the better \
+line and say to drop the old one.
 - Nothing is queued without their approval. Never touch main: the owner approves a \
 proposal from the dashboard, and only then does the runner merge the drafts and queue the \
 tickets.
@@ -583,6 +604,7 @@ in this block, that proposal's id as `proposal`:
     "title": "…", "path": "docs/…" | null, "into": "f10", "summary": "…" (a merge only),
     "key_points": [{{"n": 1, "title": "…", "text": "…", "flag": false}}]}}]}}
 ```"""
+)
 
 PLANNER = (
     _PLANNER_HEAD
@@ -732,7 +754,8 @@ def setup_prompt(
 
 # F59 D5–D7: the week's read, written once a week after Claude's seven-day window comes back. Its
 # numbers are `factory_dashboard.reports.week`'s, as the Reports page shows them (D1, D3).
-REPORT = """\
+REPORT = (
+    """\
 You are the lead, writing the factory's weekly report for the week of {week} ({monday} to \
 {sunday}). The owner reads it on the Reports page, beside the same numbers. You are headless, \
 on main. Write one file, {path}, and nothing else: no other file, and don't commit: the \
@@ -758,6 +781,9 @@ Read the files, then: merge repeats under `## Remembered`, update stale lines, d
 check now covers, and suggest cuts for a file past its budget. A craft lesson any owner would \
 want the same way is an idea for the factory, not a Memory line. At most eight lines, and no \
 Memory section when nothing is worth it.
+"""
+    + PLAIN_MEMORY
+    + """
 
 The memory files:
 {memory}
@@ -766,6 +792,7 @@ The numbers below are computed from the metrics database: quote them, never chan
 find out why, read the database with `softfield look sql "<one SELECT>"`, the week's \
 milestone reviews in .softfield/reviews/ and the blocked tickets in .softfield/tasks/blocked/.
 """
+)
 # F294 D8 (ADR 58 item 7): only in a week with a last attempt.
 LAST_ATTEMPTS = """
 The last attempts (attempt 3, which Sonnet takes since ADR 58) are below by who took them. \

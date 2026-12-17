@@ -750,6 +750,46 @@ def _names_the_scopes(text: str) -> None:
     assert "(everywhere" not in text and "`everywhere`" not in text
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        prompts.REVIEW,
+        prompts.REVIEW_FACTORY,
+        prompts.REPORT,
+        prompts.PLANNER,
+        prompts.PLANNER_GENERAL,
+    ],
+    ids=["review", "factory-review", "report", "card", "general"],
+)
+def test_every_brief_that_suggests_memory_asks_for_plain_words_once(text):
+    """F180 D18: the owner reads a memory line first; a code-only lesson goes to a check."""
+    flat = " ".join(text.split())
+    for said in (
+        "The owner reads a memory line before any job does",
+        "a rule in plain words with its reason",
+        "only in brackets after the plain words",
+        "A lesson only the code can hold",
+        "is a quoted plant for a check, not a memory line",
+    ):
+        assert flat.count(said) == 1, said
+
+
+@pytest.mark.parametrize(
+    "template", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
+)
+def test_the_planner_answers_a_question_about_a_suggestion(template):
+    """F180 D16: Ask the lead quotes the line, on a card's thread or the general one."""
+    text = template.format(thread="F7", card="f7", comments="", text="Hi", threads="none")
+    flat = " ".join(text.split())
+    assert "quotes a memory suggestion" in flat
+    for start in ("`> Remember`", "`> Forget`", "`> Change`"):
+        assert start in flat, start
+    assert "the owner asking about it" in flat
+    assert "what it means with a concrete example" in flat
+    assert "whether to keep it" in flat
+    assert "a `remember` point with the better line and say to drop the old one" in flat
+
+
 def test_lead_md_sign_off_item_8_carries_the_suggestion_rule():
     lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
     item = lead[lead.index("8. **How the work went:**") :].split("\n", 1)[0]
