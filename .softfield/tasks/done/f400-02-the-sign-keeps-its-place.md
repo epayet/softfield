@@ -29,3 +29,12 @@ Pressing the top bar's ⏸ or ▶ changes the words only: the sign stays where i
 - Pressing ▶ while paused behaves the same way (words "Resuming…", sign kept and disabled).
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1573
+gate_failures: []
+tokens: 2428497
+```
