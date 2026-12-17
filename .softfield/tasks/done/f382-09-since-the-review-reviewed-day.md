@@ -25,3 +25,12 @@ The "Since the review" plate's header says when the review ended in local time, 
 - a review that ended on an earlier day reads "reviewed <day> <month> HH:MM"
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1626
+gate_failures: []
+tokens: 2547022
+```
