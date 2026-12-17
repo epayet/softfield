@@ -25,3 +25,12 @@ While a pause is asked and a ticket's job still runs, the top bar keeps the job'
 - Once the pause has taken ("Paused by you since …") with no planner or setup job, there is no plate, as today.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1384
+gate_failures: []
+tokens: 1747173
+```
