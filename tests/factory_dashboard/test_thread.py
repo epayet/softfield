@@ -3249,6 +3249,64 @@ def test_a_ripe_cards_plate_lists_what_came_since_the_review_above_the_steps(
     assert _stands(plate) == "The review stands; the new drafts wait for your approval."
 
 
+def test_a_leads_first_sentence_over_120_is_cut_at_last_space_with_ellipsis(
+    planning, db_path, serve
+):
+    """A lead reply whose first sentence exceeds 120 characters is cut at the last space
+    before 120 and ends in "…"; the second sentence is not shown."""
+    _since_m4(
+        db_path,
+        planning,
+        (
+            "lead",
+            timedelta(hours=1),
+            (
+                "That suggestion is written in code terms, so I explain it below and "
+                "recommend dropping it because it is too technical for the project team. "
+                "I also planned what you asked for the factory."
+            ),
+        ),
+    )
+    plate = _plate(_thread(serve(), "m4"))
+    lines = [_text(li) for li in re.findall(r"<li[^>]*>.*?</li>", plate, re.S)]
+    assert len(lines) == 1
+    assert re.fullmatch(
+        (
+            r"\d\d:\d\d The lead replied That suggestion is written in code terms, "
+            r"so I explain it below and recommend dropping it because it is too "
+            r"technical… Mock-up · open · 4 key points"
+        ),
+        lines[0],
+    )
+
+
+def test_an_owner_message_of_120_characters_shows_whole(planning, db_path, serve):
+    """An owner message of 120 characters or fewer shows in full, without "…"."""
+    _since_m4(
+        db_path,
+        planning,
+        (
+            "owner",
+            timedelta(hours=1),
+            (
+                "This is exactly one hundred twenty characters long and should "
+                "display in full without any truncation. Please confirm now"
+            ),
+        ),
+    )
+    plate = _plate(_thread(serve(), "m4"))
+    lines = [_text(li) for li in re.findall(r"<li[^>]*>.*?</li>", plate, re.S)]
+    assert len(lines) == 1
+    assert re.fullmatch(
+        (
+            "\\d\\d:\\d\\d You wrote \u201cThis is exactly one hundred twenty "
+            "characters long and should display in full without any truncation. "
+            "Please confirm now\u201d"
+        ),
+        lines[0],
+    )
+
+
 def test_every_lead_reply_since_the_review_keeps_its_own_drafts(planning, db_path, serve):
     """An earlier reply's drafts stay on its line, as replaced by the newer reply; one the
     owner approved before that reply stays approved; an answer has none."""

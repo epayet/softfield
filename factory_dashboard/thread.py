@@ -420,6 +420,21 @@ class SinceLine:
     waiting: bool = False  # an owner message still waiting for the lead
 
 
+def _cut_words(text: str, limit: int = 120) -> str:
+    """Cut *text* at the last word boundary before *limit*.
+
+    If the text fits within *limit* characters it is returned whole.
+    Otherwise it is cut at the last space before *limit* and "…" is
+    appended only when something was left out.
+    """
+    if not text or len(text) <= limit:
+        return text
+    cut = text.rfind(" ", 0, limit)
+    if cut == -1:
+        cut = limit
+    return text[:cut] + "\u2026"
+
+
 @dataclass(frozen=True)
 class SinceReview:
     """What happened since a card's review ended (D2, D3)."""
@@ -818,7 +833,7 @@ def since_review(
                 SinceLine(
                     who="owner",
                     at=msg.at,
-                    words=msg.text[:120] if msg.text else "",
+                    words=_cut_words(msg.text) if msg.text else "",
                     drafts=[],
                     waiting=msg.waiting,
                 )
@@ -826,11 +841,15 @@ def since_review(
         elif msg.author == "lead":
             # A lead reply: get its proposals after the review
             lead_proposals = _lead_proposals_since(conn, project_id, thread, msg.id, proposals)
+            text = msg.text if msg.text else ""
+            first = re.search(r"([.!?](?:\s|$))", text)
+            if first:
+                text = text[: first.start() + 1]
             lines.append(
                 SinceLine(
                     who="lead",
                     at=msg.at,
-                    words=msg.text[:120] if msg.text else "",
+                    words=_cut_words(text) if text else "",
                     drafts=lead_proposals,
                 )
             )
