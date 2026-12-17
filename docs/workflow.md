@@ -81,7 +81,7 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 
 ## Milestone review loop
 
-**Trigger:** every task in the milestone is `done/` **and** `pytest -m e2e` passes on staging.
+**Trigger:** every task in the milestone is `done/` **and** the project's end-to-end tests (`[checks] e2e`, run by its `e2e_command`) pass on staging.
 
 1. **Review round:** the headless lead reviews `git diff <milestone-base>..main`, tests as closely as code (missing edges, every existing test a developer changed). It writes the findings to `.softfield/var/runs/review-mN-rK.json`, each with its file, line, detail and the ticket at fault. Each round also marks the checkpoints' findings `confirmed` or `rejected`, its own findings a checkpoint should have caught `missed`, and scores the milestone 1–10; the last round's verdicts and score are kept (ADR 14 item 13).
    - **Blocking:** bugs, security issues, AGENTS.md or ADR violations.

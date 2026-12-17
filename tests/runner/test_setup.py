@@ -48,6 +48,8 @@ def test_init_sets_up_an_empty_folder_as_a_new_project_on_main(tmp_path, machine
     assert 'name = "ducks"' in (folder / ".softfield/project.toml").read_text()
     assert 'origin = "new"' in (folder / ".softfield/project.toml").read_text()
     assert load_config(folder).project_name == "ducks"  # it loads, caps and timeouts included
+    # F373 D3: a new project's end-to-end line is plain pytest, no browsers or marker
+    assert config.project_checks(folder).e2e_command == ("uv", "run", "pytest", "-q")
     assert git(folder, "branch", "--show-current").strip() == "main"
     assert git(folder, "status", "--porcelain") == ""
     assert git(folder, "config", "core.hooksPath").strip() == ".softfield/hooks"

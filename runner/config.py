@@ -247,7 +247,7 @@ def load_config(repo: Path) -> Config:
     )
 
 
-E2E_BROWSERS = ("chromium", "webkit")  # ADR 00 and docs/testing.md
+E2E_BROWSERS = ("chromium", "webkit")  # Coucou's, the line every review ran before F373
 # Without `[checks] e2e_command`, the line every project's review ran before it (F373 D2)
 DEFAULT_E2E_COMMAND = (
     *("uv", "run", "pytest", "-q", "-m", "e2e"),
