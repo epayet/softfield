@@ -865,18 +865,9 @@ def _lead_proposals_since(
     message_id: int,
     proposals: list[Proposal],
 ) -> list[Proposal]:
-    """The proposals a lead message lists, from the thread's proposals.
-
-    Only returns proposals that belong to the specific lead message
-    (identified by ``message_id``) and are not yet approved or rejected."""
-    result: list[Proposal] = []
-    for p in proposals:
-        if p.state in (APPROVED, REJECTED):
-            continue
-        if p.message_id != message_id:
-            continue
-        result.append(p)
-    return result
+    """The proposals the lead message ``message_id`` lists, whatever their state: an approved
+    replan is what tells the owner the review no longer stands (D2, D3)."""
+    return [p for p in proposals if p.message_id == message_id]
 
 
 def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> str:
@@ -888,15 +879,15 @@ def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> str:
     for line in lines:
         if line.who == "owner" and line.waiting:
             return "Your message waits for the lead: the sign-off can wait for the answer."
-    # Rule 3: a plan or replan since the review is approved
+    # Rule 3: a plan or replan since the review is approved ("plan" for a plan, D3)
     for p in all_proposals:
         if p.kind in ("plan", "replan") and p.state == APPROVED:
-            return "The replan was approved: its tickets are built before you can sign off."
+            return f"The {p.kind} was approved: its tickets are built before you can sign off."
     # Rule 4: one is open (plan or replan)
     for p in all_proposals:
         if p.kind in ("plan", "replan") and p.state == OPEN:
             return (
-                "Still open, but the replan adds tickets: "
+                f"Still open, but the {p.kind} adds tickets: "
                 "approve it and they are built before you sign off."
             )
     # Rule 5: other drafts open (mock-up, ADR)

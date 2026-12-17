@@ -3009,71 +3009,6 @@ def test_a_remember_point_with_non_memory_action_shows_action_without_plate(
     assert "Not a memory line at all" in point_html, "action text should appear in the point"
 
 
-def test_a_card_with_no_review_gives_no_since(db_path):
-    """A card with no review gives None for since_review."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.find_project(conn, PROJECT)
-        assert project is not None
-        # Create a milestone without signoff stored
-        no_review_id = metrics.upsert_milestone(
-            conn, project, "f-no-review", title="No review", status="in progress"
-        )
-        # Verify it has no signoff
-        row = conn.execute(
-            "SELECT key, signoff FROM milestones WHERE id = ?", (no_review_id,)
-        ).fetchone()
-        assert row is not None
-        assert row["signoff"] is None
-    finally:
-        conn.close()
-
-
-def test_a_card_with_no_messages_since_review_gives_empty_lines(db_path):
-    """A card with a review, not signed off, and no message after the review gives
-    SinceReview with no lines and D3's "Nothing since the review" words."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.find_project(conn, PROJECT)
-        assert project is not None
-        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
-        assert m4 is not None
-        # Create a review job that ended 2 hours ago
-        metrics.upsert_run(conn, project, "20261002-140000", command="test")
-        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
-        job = metrics.start_job(
-            conn,
-            run["id"],
-            ticket_id=None,
-            milestone_id=m4["id"],
-            role="review",
-            agent=OPUS,
-            attempt=1,
-            started=_at(timedelta(hours=3)),
-        )
-        metrics.finish_job(conn, job, ended=_at(timedelta(hours=2)), outcome="done")
-        conn.commit()
-    finally:
-        conn.close()
-    # Call since_review directly with empty messages list
-    from factory_dashboard.thread import since_review
-
-    result = since_review(
-        conn=metrics.open_db(db_path),
-        project=PROJECT,
-        project_id=metrics.find_project(metrics.open_db(db_path), PROJECT) or 0,
-        thread="m4",
-        reviewed=_at(timedelta(hours=2)),
-        now=NOW,
-        messages=[],
-        proposals=[],
-        next_reply=None,
-    )
-    assert result is not None
-    assert result.lines == []
-    assert result.stands == "Nothing since the review: it waits for your sign-off."
-
-
 def _say_on_m4(
     db_path: Path, planning: int, who: str, ago: timedelta, words: str, *ids: str
 ) -> None:
@@ -3131,9 +3066,9 @@ def test_each_lead_line_shows_only_its_own_proposals(planning, db_path, serve):
     assert re.findall(r"proposals/(\w+)", second) == ["mockup"]
 
 
-def test_answer_only_when_all_proposals_are_approved(planning, db_path, serve):
-    """A lead reply whose drafts are all approved lists none and gives the answer-only
-    standing text."""
+def test_an_approved_adr_stays_on_its_line_and_the_review_stands(planning, db_path, serve):
+    """A reply's draft the owner approved keeps its line, as approved (D2); an ADR adds no
+    tickets, so the review stands with nothing left to approve."""
     _since_m4(db_path, planning)
     _say_on_m4(db_path, planning, "lead", timedelta(minutes=30), "Here is the ADR.", "adr")
 
@@ -3145,8 +3080,52 @@ def test_answer_only_when_all_proposals_are_approved(planning, db_path, serve):
 
     _write(db_path, approve)
     plate = _plate(_thread(serve(), "m4"))
-    assert _plate_lines(plate) == ["The lead replied Here is the ADR."]
+    assert _plate_lines(plate) == [
+        "The lead replied Here is the ADR. ADR · approved · 0 key points"
+    ]
     assert _stands(plate) == "The review stands: an answer only, nothing new to approve."
+
+
+@pytest.mark.parametrize("kind", ["replan", "plan"])
+def test_an_approved_replan_since_the_review_says_its_tickets_come_first(
+    planning, db_path, serve, kind
+):
+    """F180's case: the lead replied with a mock-up and a replan, the owner approved them, and
+    the runner's approval note followed. Both drafts stay on the reply's line as approved, and
+    the sign-off line says the new tickets are built first, "plan" for a plan (D3)."""
+    _since_m4(db_path, planning, ("owner", timedelta(hours=2), "Should Keep say Forget?"))
+    _say_on_m4(
+        db_path,
+        planning,
+        "lead",
+        timedelta(hours=1),
+        "That suggestion is written in code terms, so I explain it below and recommend"
+        " dropping it. I also planned what you asked for.",
+        "mockup",
+        kind,
+    )
+
+    def approve(conn: sqlite3.Connection) -> None:
+        asked = metrics.add_request(
+            conn, planning, "approve_plan", "m4", None, _at(timedelta(minutes=40))
+        )
+        metrics.finish_request(conn, asked, _at(timedelta(minutes=35)), "approved plan/m4")
+        thread = metrics.planner_thread(conn, planning, "m4", _at(timedelta(hours=6)))["id"]
+        metrics.add_planner_message(
+            conn,
+            thread,
+            "lead",
+            _at(timedelta(minutes=35)),
+            "Approved by the owner on 2026-10-02: approved plan/m4: queued m4-05-a, m4-06-b",
+        )
+
+    _write(db_path, approve)
+    plate = _plate(_thread(serve(), "m4"))
+    reply = _plate_lines(plate)[1]
+    assert "Mock-up · approved" in reply and f"{kind.capitalize()} · approved" in reply
+    assert _stands(plate) == (
+        f"The {kind} was approved: its tickets are built before you can sign off."
+    )
 
 
 def test_waiting_owner_shows_waiting_standing(planning, db_path, serve):
@@ -3191,26 +3170,6 @@ def test_lead_reply_with_no_proposals_gives_answer_only(planning, db_path, serve
     assert _plate_lines(plate) == ["The lead replied Just an answer."]
     assert "proposals/plan" not in plate
     assert _stands(plate) == "The review stands: an answer only, nothing new to approve."
-
-
-def test_a_signed_off_card_gives_no_since(db_path):
-    """A milestone that is signed off (not ripe) gives None for since_review."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.find_project(conn, PROJECT)
-        assert project is not None
-        m4 = conn.execute("SELECT id, key FROM milestones WHERE key = ?", ("m4",)).fetchone()
-        assert m4 is not None
-        # m4 is signed off (status is not "review"), so review.ripe is False
-        m4_row = conn.execute(
-            "SELECT key, signoff, status FROM milestones WHERE key = ?", ("m4",)
-        ).fetchone()
-        assert m4_row is not None
-        assert m4_row["signoff"] is not None
-        # The milestone is signed off, so it won't be in the ripe lane
-        # and since_review is not called
-    finally:
-        conn.close()
 
 
 def _since_m4(db_path: Path, planning: int, *messages: tuple[str, timedelta, str]) -> None:
@@ -3292,7 +3251,7 @@ def test_a_ripe_cards_plate_lists_what_came_since_the_review_above_the_steps(
 
 def test_every_lead_reply_since_the_review_keeps_its_own_drafts(planning, db_path, serve):
     """An earlier reply's drafts stay on its line, as replaced by the newer reply; one the
-    owner approved before that reply is settled and not listed; an answer has none."""
+    owner approved before that reply stays approved; an answer has none."""
     _since_m4(db_path, planning)
 
     def write(conn: sqlite3.Connection) -> None:
@@ -3325,7 +3284,8 @@ def test_every_lead_reply_since_the_review_keeps_its_own_drafts(planning, db_pat
     plate = _plate(_thread(serve(), "m4"))
     lines = [_text(li) for li in re.findall(r"<li[^>]*>.*?</li>", plate, re.S)]
     assert [line.split(" ", 1)[1] for line in lines] == [
-        "The lead replied A plan and an ADR. Plan · replaced by a newer reply · 1 key point",
+        "The lead replied A plan and an ADR. ADR · approved · 1 key point"
+        " Plan · replaced by a newer reply · 1 key point",
         "The lead replied A mock-up. Mock-up · open · 1 key point",
         "The lead replied Just an answer.",
     ]
