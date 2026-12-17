@@ -3071,7 +3071,7 @@ def test_a_card_with_no_messages_since_review_gives_empty_lines(db_path):
     )
     assert result is not None
     assert result.lines == []
-    assert "Nothing since the review" in result.stands
+    assert result.stands == "Nothing since the review: it waits for your sign-off."
 
 
 def _say_on_m4(
@@ -3113,7 +3113,10 @@ def test_an_owner_message_then_a_lead_reply_with_replan_gives_two_lines(planning
         "The lead replied I have a replan. Replan · open · 0 key points",
     ]
     assert f'<a href="/planning/m4/proposals/replan?project={PROJECT}">' in plate
-    assert "Still open, but the replan adds tickets" in _text(plate)
+    assert _stands(plate) == (
+        "Still open, but the replan adds tickets: "
+        "approve it and they are built before you sign off."
+    )
 
 
 def test_each_lead_line_shows_only_its_own_proposals(planning, db_path, serve):
@@ -3143,7 +3146,7 @@ def test_answer_only_when_all_proposals_are_approved(planning, db_path, serve):
     _write(db_path, approve)
     plate = _plate(_thread(serve(), "m4"))
     assert _plate_lines(plate) == ["The lead replied Here is the ADR."]
-    assert "Sign-off The review stands: an answer only, nothing new to approve." in _text(plate)
+    assert _stands(plate) == "The review stands: an answer only, nothing new to approve."
 
 
 def test_waiting_owner_shows_waiting_standing(planning, db_path, serve):
@@ -3163,9 +3166,8 @@ def test_waiting_owner_shows_waiting_standing(planning, db_path, serve):
         ),
     )
     plate = _plate(_thread(serve(), "m4"))
-    assert (
-        "Sign-off Your message waits for the lead: the sign-off can wait for the answer."
-        in _text(plate)
+    assert _stands(plate) == (
+        "Your message waits for the lead: the sign-off can wait for the answer."
     )
 
 
@@ -3188,7 +3190,7 @@ def test_lead_reply_with_no_proposals_gives_answer_only(planning, db_path, serve
     assert f"/planning/m4/proposals/plan?project={PROJECT}" in html  # still the thread's
     assert _plate_lines(plate) == ["The lead replied Just an answer."]
     assert "proposals/plan" not in plate
-    assert "Sign-off The review stands: an answer only, nothing new to approve." in _text(plate)
+    assert _stands(plate) == "The review stands: an answer only, nothing new to approve."
 
 
 def test_a_signed_off_card_gives_no_since(db_path):
@@ -3253,6 +3255,12 @@ def _plate(html: str) -> str:
     return found[0]
 
 
+def _stands(plate: str) -> str:
+    """The whole of the plate's sign-off sentence, without its "Sign-off" label."""
+    [said] = re.findall(r'<p class="stands"><b>Sign-off</b>(.*?)</p>', plate, re.S)
+    return _text(said)
+
+
 def test_a_ripe_cards_plate_lists_what_came_since_the_review_above_the_steps(
     planning, db_path, serve
 ):
@@ -3279,7 +3287,7 @@ def test_a_ripe_cards_plate_lists_what_came_since_the_review_above_the_steps(
     assert f'<a href="/planning/m4/proposals/mockup?project={PROJECT}">' in plate
     head = _text(plate.split("<ol>")[0])
     assert re.fullmatch(r"Since the review reviewed today \d\d:\d\d", head)
-    assert "Sign-off The review stands; the new drafts wait for your approval." in _text(plate)
+    assert _stands(plate) == "The review stands; the new drafts wait for your approval."
 
 
 def test_every_lead_reply_since_the_review_keeps_its_own_drafts(planning, db_path, serve):
@@ -3321,7 +3329,7 @@ def test_every_lead_reply_since_the_review_keeps_its_own_drafts(planning, db_pat
         "The lead replied A mock-up. Mock-up · open · 1 key point",
         "The lead replied Just an answer.",
     ]
-    assert "The review stands; the new drafts wait for your approval." in _text(plate)
+    assert _stands(plate) == "The review stands; the new drafts wait for your approval."
 
 
 def test_with_nothing_since_the_review_the_plate_says_it_waits(planning, db_path, serve):
@@ -3365,9 +3373,10 @@ def test_with_only_the_owners_line_there_is_no_read_the_reply(planning, db_path,
     assert "latest-reply" not in html
 
 
-def test_an_owner_line_still_waiting_is_dashed(planning, db_path, serve):
-    """F382: the owner's message still waiting for the lead is dashed, as its message is."""
-    _since_m4(db_path, planning)
+def test_an_owner_line_still_waiting_is_dashed(page, planning, db_path, serve):
+    """F382: the owner's message still waiting for the lead is dashed in hazard, as its message
+    is, and a line the lead already has is not."""
+    _since_m4(db_path, planning, ("owner", timedelta(hours=1), "Why Keep?"))
     _write(
         db_path,
         lambda conn: metrics.add_request(
@@ -3379,9 +3388,26 @@ def test_an_owner_line_still_waiting_is_dashed(planning, db_path, serve):
             _at(timedelta(minutes=5)),
         ),
     )
-    plate = _plate(_thread(serve(), "m4"))
+    url = serve()
+    plate = _plate(_thread(url, "m4"))
+    assert _plate_lines(plate) == ["You wrote “Why Keep?”", "You wrote “Still there?”"]
     [waiting] = re.findall(r"<li data-waiting>.*?</li>", plate, re.S)
-    assert "Still there?" in _text(waiting)
+    assert _text(waiting).split(" ", 1)[1] == "You wrote “Still there?”"
+    assert _stands(plate) == (
+        "Your message waits for the lead: the sign-off can wait for the answer."
+    )
+    open_page(page, url, "/planning/m4")
+    hazard = page.evaluate(
+        "() => { const p = document.createElement('p'); p.style.color = 'var(--hazard)';"
+        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
+    )
+    sides = (
+        "e => ['Top', 'Right', 'Bottom', 'Left'].map(s =>"
+        " [getComputedStyle(e)[`border${s}Style`], getComputedStyle(e)[`border${s}Color`]])"
+    )
+    had, still = page.locator("section.since li").all()
+    assert still.evaluate(sides) == [["dashed", hazard]] * 4
+    assert "dashed" not in [style for style, _ in had.evaluate(sides)]
 
 
 def test_no_plate_without_a_review_with_tickets_left_or_signing_off(planning, db_path, serve):
