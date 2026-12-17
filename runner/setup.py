@@ -696,8 +696,12 @@ def unit(description: str, args: str, workdir: Path, path: str, ssh_agent: str =
     """A systemd user unit for one `softfield` command, with the PATH it was installed from:
     a service doesn't get the shell's, and the runner calls claude, opencode, uv and git. The
     SSH agent too: started at boot, before the login sets the session's, it gets one without
-    the owner's key, and every push is refused (2026-12-14)."""
-    command = shutil.which("softfield") or str(Path.home() / ".local/bin/softfield")
+    the owner's key, and every push is refused (2026-12-14). Never a virtualenv's bin: a
+    work tree's .venv runs its checked-out branch and never moves ``live`` (2026-12-16)."""
+    path = os.pathsep.join(
+        d for d in path.split(os.pathsep) if d and not (Path(d).parent / "pyvenv.cfg").is_file()
+    )
+    command = shutil.which("softfield", path=path) or str(Path.home() / ".local/bin/softfield")
     agent = f"Environment=SSH_AUTH_SOCK={ssh_agent}\n" if ssh_agent else ""
     return (
         "[Unit]\n"

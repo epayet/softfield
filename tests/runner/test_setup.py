@@ -529,6 +529,28 @@ def test_the_units_run_softfield_with_the_installers_path(tmp_path):
     assert "dashboard --lan" in (tmp_path / "softfield-dashboard.service").read_text()
 
 
+def test_the_units_never_run_softfield_from_a_virtualenv(tmp_path):
+    """2026-12-16: `softfield service` run with the work tree's .venv first on PATH wrote
+    ExecStart=.venv/bin/softfield, so the runner ran the checked-out branch, never moved
+    ``live`` (`update_live` skips a run from the work tree) and the dashboard fell 80 commits
+    behind. A virtualenv's bin leaves the unit's PATH, and its softfield the ExecStart."""
+    venv = tmp_path / "work" / ".venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    (venv / "bin" / "softfield").write_text("#!/bin/sh\n")
+    (venv / "bin" / "softfield").chmod(0o755)
+    tool = tmp_path / "local" / "bin"
+    tool.mkdir(parents=True)
+    (tool / "softfield").write_text("#!/bin/sh\n")
+    (tool / "softfield").chmod(0o755)
+    units = tmp_path / "units"
+    setup.install_units(units, Path("/home/me"), path=f"{venv / 'bin'}:{tool}:/usr/bin")
+    for name in ("softfield-runner", "softfield-dashboard"):
+        text = (units / f"{name}.service").read_text()
+        assert f"ExecStart={tool / 'softfield'} " in text
+        assert f"Environment=PATH={tool}:/usr/bin\n" in text
+
+
 def test_the_runner_unit_keeps_the_installers_ssh_agent(tmp_path):
     """A runner started at boot gets the session's agent only after the owner logs in: on
     2026-12-14 it got GnuPG's empty one and every push was refused (publickey)."""
