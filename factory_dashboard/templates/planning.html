@@ -65,7 +65,7 @@
       <button type="button" class="opt" data-opt="lane" aria-pressed="false"><i></i><span class="lamp"></span>Fast lane <small></small></button>
     </div>
     <div class="send-row">
-      <button type="submit" data-send class="btn go" disabled>Plant and ask the lead</button>
+      <button type="submit" data-send class="btn go" disabled data-sending="Planting…">Plant and ask the lead</button>
       <p class="way-hint" data-hint><b>Ask the lead:</b> the lead answers it on its thread, and its plan waits for your Approve.</p>
     </div>
     <span id="plant-status" class="plant-status"></span>
@@ -121,9 +121,9 @@
           {% endif %}
           <p class="waiting-buttons">
             {% if not item.seed %}
-            <button type="submit" form="edit-{{ item.id }}" id="save-{{ item.id }}" class="btn go">Save</button>
+            <button type="submit" form="edit-{{ item.id }}" id="save-{{ item.id }}" class="btn go" data-sending="Saving…">Save</button>
             {% endif %}
-            <button type="button" id="cancel-{{ item.id }}" class="btn plain" hx-post="/requests" hx-target="#waiting-status-{{ item.id }}" hx-swap="innerHTML"
+            <button type="button" id="cancel-{{ item.id }}" class="btn plain" data-sending="Cancelling…" hx-post="/requests" hx-target="#waiting-status-{{ item.id }}" hx-swap="innerHTML"
               hx-vals='{"kind": "change", "project": {{ project | tojson }}, "subject": {{ item.id | string | tojson }}, "value": {{ '{"cancel": true}' | tojson }}}'>Cancel it</button>
             <span id="waiting-status-{{ item.id }}" class="waiting-status"></span>
           </p>
@@ -163,7 +163,7 @@
             <button type="button" id="again-{{ item.id }}" class="btn go" data-note="{{ item.note }}"
               onclick="const f = document.getElementById('plant'); f.elements.text.value = this.dataset.note; f.elements.again.value = '{{ item.id }}'; f.scrollIntoView(); f.elements.text.focus(); f.elements.text.dispatchEvent(new Event('input', {bubbles: true}))">Try again</button>
             {% endif %}
-            <button type="button" id="dismiss-{{ item.id }}" class="btn plain" hx-post="/requests" hx-target="#refused-status-{{ item.id }}" hx-swap="innerHTML"
+            <button type="button" id="dismiss-{{ item.id }}" class="btn plain" data-sending="Dismissing…" hx-post="/requests" hx-target="#refused-status-{{ item.id }}" hx-swap="innerHTML"
               hx-vals='{"kind": "dismiss", "project": {{ project | tojson }}, "subject": {{ item.id | string | tojson }}}'
               hx-on::before-request="this.closest('.refused').classList.add('dismissing')">Dismiss</button>
           </div>
@@ -311,7 +311,7 @@
     if (!form) return;
     const empty = !form.elements.text.value.trim();
     const send = form.querySelector("[data-send]");
-    if (send) send.disabled = empty;
+    if (send && !send.classList.contains("sending")) send.disabled = empty;
   }
   // The box emptied: what comes next is a new note, and the refused one keeps its card
   document.addEventListener("input", (event) => {
@@ -330,6 +330,7 @@
     plant: ["Plant", "<b>Just plant:</b> a seed card that waits for you."]
   };
   function plantChoose(form, way, on) {
+    if (form.querySelector("[data-send].sending")) return;  // F98: not under a note on its way
     for (const b of form.querySelectorAll("[data-way]")) b.setAttribute("aria-pressed", String(b.dataset.way === way));
     const lane = form.querySelector('[data-opt="lane"]');
     lane.disabled = way === "plant";

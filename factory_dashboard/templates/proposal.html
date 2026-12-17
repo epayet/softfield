@@ -113,7 +113,7 @@
         <span>A note for the lead, on the whole proposal</span>
         <textarea id="proposal-note" rows="2"></textarea>
       </label>
-      <button type="button" id="send-back" class="btn go"
+      <button type="button" id="send-back" class="btn go" data-sending="Sending back…"
           hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')" hidden
         hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
         hx-vals='js:{kind: "send_back", project: {{ project | tojson }}, subject: {{ (thread ~ "/" ~ proposal.id) | tojson }}, value: JSON.stringify({text: document.getElementById("proposal-note").value.trim(), comments: Object.fromEntries(Array.from(document.querySelectorAll("textarea.comment"), t => [t.dataset.point, t.value.trim()]).filter(c => c[1]))})}'>Send back</button>
@@ -125,24 +125,24 @@
         hx-select="#approval" hx-swap="outerHTML"{% endif %}>
       <div id="primary">
         {% if kind == "adr" and adr_number %}
-        <button type="button" id="accept-adr" class="btn go"
+        <button type="button" id="accept-adr" class="btn go" data-sending="Accepting…"
           hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')"
           hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
           hx-vals='{"kind": "accept_adr", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}, "value": {{ adr_number | tojson }}}'>Accept ADR</button>
         {% elif kind in ("plan", "mockup", "replan") %}
-        <button type="button" id="approve-plan" class="btn go"
+        <button type="button" id="approve-plan" class="btn go" data-sending="Approving…"
           hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')"{% if adr_waits %} disabled{% endif %}
           hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
           hx-vals='{"kind": "approve_plan", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}}'>Approve plan</button>
         {% if adr_waits %}<span class="aside">Accept the card's ADR first: the plan builds on it.</span>{% elif adr_on_its_way %}<span class="aside">ADR {{ adr_on_its_way }}'s acceptance is on its way: the runner applies it first.</span>{% endif %}
         {% elif kind == "merge" and merge %}
-        <button type="button" id="approve-merge" class="btn go"
+        <button type="button" id="approve-merge" class="btn go" data-sending="Approving…"
           hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')"
           hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
           hx-vals='{"kind": "approve_plan", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}}'>Approve: {{ merge }}</button>
         <span class="aside">The duplicate's notes join the kept card, its card goes, and its thread points to the kept one.</span>
         {% elif kind == "seed" %}
-        <button type="button" id="plant" class="btn go"
+        <button type="button" id="plant" class="btn go" data-sending="Planting…"
           hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')"
           hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
           hx-vals='{"kind": "plant", "project": {{ project | tojson }}, "subject": {{ ("general/" ~ proposal.id) | tojson }}}'>Plant it</button>
@@ -154,7 +154,7 @@
         <summary class="fold"><span class="words-wide">Approve first…</span><span class="words-phone">First…</span></summary>
         <div>
           <span>It goes first on the board and into the fast lane: ahead of every other job, planning and reviews too, and it may use Claude's reserve. You can take it out of the lane on its card's page.</span>
-          <button type="button" id="approve-first-button" class="btn first"
+          <button type="button" id="approve-first-button" class="btn first" data-sending="Approving…"
             hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')"{% if adr_waits %} disabled{% endif %}
             hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
             hx-vals='{"kind": "approve_plan", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}, "value": "first"}'><i></i>Approve first</button>
@@ -198,13 +198,11 @@
       {% else %}
       {% if refresh and drafted_days >= 3 %}<span id="stale" class="aside">Drafted {{ drafted_days }} days ago: the code may have moved. Refresh it before approving.</span>{% endif %}
       {% if refresh %}
-      <button type="button" id="refresh-button" class="btn plain"
-        hx-on::before-request="this.disabled = true; document.getElementById('actions').classList.add('on-its-way')"
+      <button type="button" id="refresh-button" class="btn plain"        hx-on::before-request="this.disabled = true; document.getElementById('actions').classList.add('on-its-way')"
         hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
         hx-vals='{"kind": "send_back", "project": {{ project | tojson }}, "subject": {{ (thread ~ "/" ~ proposal.id) | tojson }}, "value": {{ {"text": refresh_words, "comments": {}} | tojson | tojson }}}'>Refresh against main</button>
       {% endif %}
-      <button type="button" id="set-aside-button" class="btn plain"
-        hx-on::before-request="this.disabled = true; document.getElementById('actions').classList.add('on-its-way')"
+      <button type="button" id="set-aside-button" class="btn plain"        hx-on::before-request="this.disabled = true; document.getElementById('actions').classList.add('on-its-way')"
         hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
         hx-vals='{"kind": "archive", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}, "value": "on"}'>Set aside</button>
       <span class="aside">It leaves your desk with its drafts kept. Planning lists it under Set aside; a message from you opens it again.</span>

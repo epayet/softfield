@@ -28,6 +28,7 @@ from tests.factory_dashboard.conftest import (
     _at,
     open_page,
     poll,
+    press_and_hold,
     watch_requests,
 )
 from tests.layout import DISPLAY, PHONE, layout_problems
@@ -1243,24 +1244,25 @@ def test_a_note_half_typed_survives_coming_poll(page, planning, db_path, serve):
 def test_plant_and_build_shows_on_its_way_at_once_and_a_later_plant_does_not_build(
     page, planning, db_path, serve
 ):
-    """F321: the press says it is on its way though no good answer has come, and posts
-    ``build``; after that failed send, "Just plant" doesn't carry it over."""
+    """F321: the press says it is on its way before any answer has come, and posts
+    ``build``; after that failed send (which says so, F98), "Just plant" doesn't carry it over."""
     open_page(page, serve(), "/planning")
     sent: list[dict[str, Any]] = []
+    held: list[Any] = []
 
-    def fail(route: Any) -> None:
+    def hold(route: Any) -> None:
         sent.append(json.loads(parse_qs(route.request.post_data)["value"][0]))
-        route.fulfill(status=500, body="")
+        held.append(route)
 
-    page.route("**/requests", fail)
+    page.route("**/requests", hold)
     page.fill('#plant textarea[name="text"]', "A note about the frame")
     page.click('[data-way="build"]')
-    with page.expect_response("**/requests"):
-        page.click("[data-send]")
+    press_and_hold(page, "[data-send]", held)
     assert page.locator("#plant-status").inner_text().startswith("On its way")
+    held[0].fulfill(status=500, body="")
+    page.wait_for_selector("#plant-status.send-fail")
     page.click('[data-way="plant"]')
-    with page.expect_response("**/requests"):
-        page.click("[data-send]")
+    press_and_hold(page, "[data-send]", held)
     first, second = sent
     assert (first["ask"], first["build"]) == (True, True)
     assert second["ask"] is False and "build" not in second
@@ -4090,3 +4092,90 @@ def test_an_open_star_off_moves_a_starred_item_out_of_starred_partition(db_path,
         assert not m4_in_starred, f"m4 should not be in starred_items, got {ripe.starred_items}"
     finally:
         conn.close()
+
+
+# --- a pressed button shows it is sending (F98 D1) ----------------------------------------------
+
+
+NOTE_KEPT = (
+    "Didn't hear back from the factory. Your note is still here: press again, it won't be"
+    " planted twice."
+)
+BOX = '#plant textarea[name="text"]'
+
+
+def _plant_held(page, client, note: str, way: str = "plant") -> list[Any]:
+    """Planning open, ``note`` pressed the ``way`` asked, its request held: the held routes."""
+    open_page(page, client, "/planning")
+    held: list[Any] = []
+    page.route("**/requests", lambda route: held.append(route))
+    page.fill(BOX, note)
+    page.click(f'[data-way="{way}"]')
+    press_and_hold(page, "[data-send]", held)
+    return held
+
+
+def test_a_pressed_plant_says_planting_and_takes_no_second_press(page, planning, db_path, serve):
+    held = _plant_held(page, serve(), "A note for the factory")
+    send = page.locator("[data-send]")
+    assert send.text_content() == "Planting…"
+    assert "sending" in (send.get_attribute("class") or "")
+    assert send.is_disabled()
+    assert page.locator(BOX).evaluate("e => e.readOnly") is True
+    assert page.locator("#plant-status").inner_text() == "Sending to the factory…"
+    # the belt and the dashed edge win over the switched-off look
+    assert send.evaluate("e => getComputedStyle(e).borderTopColor") == "rgb(242, 177, 10)"
+    assert send.evaluate("e => getComputedStyle(e, '::after').animationName") == "belt"
+    page.emulate_media(reduced_motion="reduce")
+    assert send.evaluate("e => getComputedStyle(e, '::after').animationName") == "none"
+    # another way picked meanwhile doesn't draw the button again
+    page.click('[data-way="ask"]')
+    assert send.text_content() == "Planting…"
+    send.evaluate("e => { e.click(); e.form.requestSubmit(); }")
+    page.wait_for_timeout(100)
+    assert len(held) == 1
+
+
+@pytest.mark.parametrize("answer", ["error", "lost", "timeout"])
+def test_a_plant_with_no_good_answer_comes_back_and_says_to_press_again(
+    page, planning, db_path, serve, answer
+):
+    if answer == "timeout":
+        page.add_init_script("window.sendingTimeout = 300")  # the page's 30 s, shortened
+    held = _plant_held(page, serve(), "A note that fails")
+    if answer == "error":
+        held[0].fulfill(status=400, body="Bad request")
+    elif answer == "lost":
+        held[0].abort()
+    page.wait_for_selector("#plant-status.send-fail")
+    send = page.locator("[data-send]")
+    assert send.text_content() == "Plant"
+    assert send.is_enabled()
+    assert "sending" not in (send.get_attribute("class") or "")
+    assert page.input_value(BOX) == "A note that fails"
+    assert page.locator(BOX).evaluate("e => e.readOnly") is False
+    status = page.locator("#plant-status")
+    assert status.inner_text() == NOTE_KEPT
+    assert (
+        status.evaluate("e => getComputedStyle(e).color") == "rgb(201, 54, 59)"
+    )  # --fail, light theme
+
+
+def test_after_a_normal_answer_plant_behaves_as_today(page, planning, db_path, serve):
+    held = _plant_held(page, serve(), "A note that succeeds")
+    held[0].fallback()  # on to open_page's handler, which answers it
+    page.wait_for_selector("#desk-coming >> text=A note that succeeds")
+    page.wait_for_function("box => document.querySelector(box).value === ''", arg=BOX)
+    assert page.locator("[data-send].sending").count() == 0
+
+
+def test_pause_still_behaves_as_today(page, planning, db_path, serve):
+    open_page(page, serve(), "/planning")
+    held: list[Any] = []
+    page.route("**/requests", lambda route: held.append(route))
+    press_and_hold(page, "#factory-status button[data-asked]", held)
+    page.wait_for_selector("#factory-status.asked")
+    assert page.locator("#factory-status button[data-asked]").count() == 0
+    assert page.locator(".sending").count() == 0
+    held[0].abort()
+    page.wait_for_selector("#factory-status >> text=Didn't reach the factory: try again")

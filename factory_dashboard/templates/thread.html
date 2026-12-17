@@ -153,8 +153,8 @@
           <button type="button" id="edit-{{ msg.id }}" class="btn go"
             hx-on:click="document.getElementById('editor-{{ msg.id }}').hidden = false; document.getElementById('save-{{ msg.id }}').hidden = false; this.remove()"
             >Edit</button>
-          <button type="submit" form="editor-{{ msg.id }}" id="save-{{ msg.id }}" class="btn go" hidden>Save</button>
-          <button type="button" id="cancel-{{ msg.id }}" class="btn plain" hx-post="/requests" hx-target="#waiting-status-{{ msg.id }}" hx-swap="innerHTML"
+          <button type="submit" form="editor-{{ msg.id }}" id="save-{{ msg.id }}" class="btn go" hidden data-sending="Saving…">Save</button>
+          <button type="button" id="cancel-{{ msg.id }}" class="btn plain" data-sending="Cancelling…" hx-post="/requests" hx-target="#waiting-status-{{ msg.id }}" hx-swap="innerHTML"
             hx-vals='{"kind": "change", "project": {{ project | tojson }}, "subject": {{ msg.id | string | tojson }}, "value": {{ '{"cancel": true}' | tojson }}}'>Cancel it</button>
           <span id="waiting-status-{{ msg.id }}" class="aside"></span>
         </p>
@@ -259,10 +259,10 @@
       </label>
       <div class="row-of">
         {% if next_reply %}
-        <button type="submit" class="btn go">Add note</button>
+        <button type="submit" class="btn go" data-sending="Sending…">Add note</button>
         <span id="reply-status" class="aside">Every note sent before the lead starts again goes in one reply.</span>
         {% else %}
-        <button type="submit" class="btn go">{{ "Send" if has_thread else "Send to the lead" }}</button>
+        <button type="submit" class="btn go" data-sending="Sending…">{{ "Send" if has_thread else "Send to the lead" }}</button>
         <span id="reply-status" class="aside">Every point is agreed unless you comment on it.</span>
         {% endif %}
       </div>
@@ -362,7 +362,7 @@
       <summary class="fold">Remove seed</summary>
       <div class="row-of">
         <span>Remove {{ thread | upper }}? Its notes go too.</span>
-        <button type="button" id="drop-seed" class="btn go"
+        <button type="button" id="drop-seed" class="btn go" data-sending="Removing…"
           hx-post="/requests" hx-target="#drop-status" hx-swap="innerHTML"
           hx-vals='{"kind": "drop_seed", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}}'>Remove</button>
         <span id="drop-status" class="aside"></span>

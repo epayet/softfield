@@ -178,6 +178,82 @@
     button.addEventListener("htmx:responseError", failed);
     button.addEventListener("htmx:sendError", failed);
   });
+  // A button that asks the runner shows it is sending, from the press until the answer (F98 D1):
+  // one pair for every POST to /requests. What to undo is kept by the request's xhr.
+  (() => {
+    const SENDING = "Sending to the factory…";
+    const pressed = new WeakMap();
+    const isTextBox = (el) => el.matches("textarea, input:not([type]), input[type=text]");
+    // before-request, not beforeRequest: htmx fires it second, and a page's hx-on:: handlers
+    // listen to it, so on the document they have already run.
+    document.addEventListener("htmx:before-request", (event) => {
+      const { requestConfig: config, xhr, target } = event.detail || {};
+      if (config?.verb !== "post" || config.path !== "/requests") return;
+      const form = config.elt.matches("form") ? config.elt : null;
+      const button = form
+        ? config.triggeringEvent?.submitter || form.querySelector("[type=submit]")
+        : config.elt;
+      if (!button?.matches("button")) return;
+      // Left to its page, which already shows the press or took the button away. A button with
+      // data-sending that its page only disabled (Queue) still says it is sending.
+      if (button.matches("[data-asked], .asked") || !button.getClientRects().length
+          || (button.disabled && !button.dataset.sending)) return;
+      const fields = form ? Array.from(form.elements) : [];
+      const was = {
+        button,
+        label: Array.from(button.childNodes),
+        disabled: button.disabled,
+        others: fields.filter((el) => el !== button && el.type === "submit" && !el.disabled),
+        boxes: fields.filter((el) => isTextBox(el) && !el.readOnly),
+        note: fields.some(isTextBox),
+        status: target !== button && !target.contains(button) ? target : null,
+      };
+      pressed.set(xhr, was);
+      button.classList.add("sending");
+      button.disabled = true;
+      button.textContent = button.dataset.sending || "Sending…";
+      was.others.forEach((el) => { el.disabled = true; });
+      was.boxes.forEach((el) => { el.readOnly = true; });
+      const status = was.status;
+      if (status?.classList.contains("send-fail")) {
+        status.classList.remove("send-fail");
+        status.textContent = "";
+      }
+      // what the page or the server wrote there stays
+      if (status && !status.textContent.trim() && !status.children.length) {
+        status.classList.add("send-way");
+        status.textContent = SENDING;
+      }
+      // htmx opened the request already: the limit goes on it, not on htmx.config, which the
+      // polls share. A test shortens it with window.sendingTimeout.
+      xhr.timeout = window.sendingTimeout || 30000;
+    });
+    // Every end comes here: an answer, an error status, a lost connection, the timeout
+    document.addEventListener("htmx:afterRequest", (event) => {
+      const was = pressed.get(event.detail?.xhr);
+      if (!was) return;
+      pressed.delete(event.detail.xhr);
+      const { button, status } = was;
+      const ok = event.detail.successful;
+      button.classList.remove("sending");
+      button.replaceChildren(...was.label);
+      button.disabled = Boolean(ok) && was.disabled;
+      was.others.forEach((el) => { el.disabled = false; });
+      was.boxes.forEach((el) => { el.readOnly = false; });
+      if (!status) return;
+      if (status.classList.contains("send-way")) {
+        status.classList.remove("send-way");
+        if (status.textContent === SENDING) status.textContent = "";
+      }
+      if (!ok) {
+        status.textContent = was.note
+          ? "Didn't hear back from the factory. Your note is still here: press again, it won't be planted twice."
+          : "Didn't hear back from the factory: press again.";
+        status.style.color = "";
+        status.classList.add("send-fail");
+      }
+    });
+  })();
   // Text areas grow with what is typed (f82-01): set height to auto, then to scrollHeight.
   // Focus covers values set by a script, which fire no input event (the review fixed focus,
   // which threw: it took the tag test's true for the box).

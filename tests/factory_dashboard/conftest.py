@@ -133,6 +133,15 @@ def requests_until(page, entry: str, count: int = 1) -> list[str]:
     return sent
 
 
+def press_and_hold(page, selector: str, held: list[Any]) -> None:
+    """Press ``selector`` and wait until its request is in ``held``, where the test's route
+    handler puts it, unanswered."""
+    before = len(held)
+    page.click(selector)
+    while len(held) == before:
+        page.wait_for_timeout(10)
+
+
 ORIGIN = "http://127.0.0.1:8765"
 STATIC = Path(__file__).parents[2] / "factory_dashboard" / "static"
 

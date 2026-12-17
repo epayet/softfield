@@ -56,6 +56,8 @@
   /* plate ornament: ink ticks, hazard stripe, corner cut */
   --tick: var(--ink-2);
   --shot-frame: #0b0e12;      /* the frame a picture sits in (F85) */
+  /* the belt that crawls under a sending button (F98 D1) */
+  --sending-belt: repeating-linear-gradient(135deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px);
   --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
   /* the same stripe in the rules' ink, for what is set aside (the Archived bay, F262) */
   --stripe-dim: repeating-linear-gradient(135deg, var(--rule) 0 6px, transparent 6px 12px);
@@ -84,6 +86,7 @@
   --shot-frame: #dfe2dc;
   --warn-ink: #8a5d00; --serious-ink: #a4461f; --accent: #a4461f;
   --ghost: repeating-linear-gradient(135deg, transparent 0 5px, rgba(0,0,0,.06) 5px 7px);
+  --sending-belt:repeating-linear-gradient(135deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px);
 }
 
 * { box-sizing: border-box; }
@@ -412,6 +415,18 @@ span.proj::after, a.proj::after { bottom: -1px; right: -1px; border-width: 0 1px
 @keyframes blink { 50% { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .lever .knob { transition: none; }
   .lever.on-its-way .lamp { animation: none; } }
+/* A button that asks the runner and is on its way (F98 D1) */
+/* the :is() weighs enough to outrank the one switched-off look below (F364 D3) */
+.btn.sending, .btn.sending:is(.go, .build, .plain, .first):disabled { position: relative; color: var(--hazard);
+  background: var(--plate); border: 1px dashed var(--hazard); clip-path: none; cursor: progress; padding: 0 16px 4px; }
+textarea[readonly] { color: var(--ink-2); border-style: dashed; }
+/* what a request's target says while it is sending, and when no answer came */
+.send-way { color: var(--hazard) !important; }
+.send-fail { color: var(--fail) !important; }
+.btn.sending::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+  background: var(--sending-belt); background-size: 17px 4px; animation: belt .6s linear infinite; }
+@keyframes belt { to { background-position: 17px 0; } }
+@media (prefers-reduced-motion: reduce) { .btn.sending::after { animation: none; } }
 .until { color: var(--hazard); font-family: var(--mono); }
 /* A card's fast lane lever, a striped plate in its header's list (F172 D8) */
 #card-head dd.fast-lane { display: flex; flex-direction: column; align-items: flex-start; gap: 2px;

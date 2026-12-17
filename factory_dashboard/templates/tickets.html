@@ -28,7 +28,7 @@
           <td data-col="goal">{{ t.title or "–" }}</td>
           <td data-col="kind">{{ t.kind or "developer" }}</td>
           <td data-col="queue">
-            <button type="button" class="btn" hx-post="/requests" hx-swap="outerHTML"
+            <button type="button" class="btn" data-sending="Queuing…" hx-post="/requests" hx-swap="outerHTML"
               hx-target="#answer-{{ t.ticket }}"
               hx-vals='{"kind": "queue", "project": {{ project | tojson }}, "subject": {{ t.ticket | tojson }}}'
               hx-on::before-request="this.disabled = true">Queue</button>

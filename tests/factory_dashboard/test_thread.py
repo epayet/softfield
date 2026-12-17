@@ -25,6 +25,7 @@ from tests.factory_dashboard.conftest import (
     _at,
     open_page,
     poll,
+    press_and_hold,
     requests_until,
     watch_requests,
 )
@@ -728,7 +729,7 @@ def test_a_pending_reply_hides_send_and_shows_the_wait(planning, db_path, serve)
     # F84: behind general's, older, while a ticket job runs
     assert "Next for the lead · 2nd in line" in _text(html)
     _note_box(html)
-    assert "Send" not in _text(html)
+    assert "Send" not in _text(html.split("<main>", 1)[1])  # the head's script says "Sending…"
     assert "Comment…" not in html
 
 
@@ -3612,3 +3613,47 @@ def test_newest_open_star_request_wins_on_the_thread(planning, db_path, serve, p
     html = _thread(serve(), "f6")
     assert 'aria-pressed="false"' in html
     assert "☆ Star</button>" in html
+
+
+# --- a pressed button shows it is sending (F98 D1) ----------------------------------------------
+
+
+def test_a_pressed_remove_says_removing_and_comes_back_without_an_answer(
+    page, planning, db_path, serve
+):
+    open_page(page, serve(), "/planning/f9")
+    page.click("#remove-seed summary")
+    held: list[Any] = []
+    page.route("**/requests", lambda route: held.append(route))
+    press_and_hold(page, "#drop-seed", held)
+    remove = page.locator("#drop-seed")
+    assert remove.text_content() == "Removing…"
+    assert "sending" in (remove.get_attribute("class") or "")
+    assert remove.is_disabled()
+    held[0].abort()
+    page.wait_for_selector("#drop-status.send-fail")
+    assert remove.text_content() == "Remove" and remove.is_enabled()
+    # no text box, so no note to keep
+    assert page.inner_text("#drop-status") == "Didn't hear back from the factory: press again."
+    # the next press clears the failure words
+    press_and_hold(page, "#drop-seed", held)
+    assert page.inner_text("#drop-status") == "Sending to the factory…"
+    held[1].fallback()
+    page.wait_for_selector("#drop-status >> text=Asked")
+    assert page.locator("#drop-status.send-fail, #drop-status.send-way").count() == 0
+
+
+def test_a_saved_edit_says_saving_and_an_archive_stays_as_it_was(page, planning, db_path, serve):
+    """Save sits outside its form; Archive's page takes its button away itself (F98 D1)."""
+    said = _finished(db_path, planning, "plan_message", "f6", MESSAGE, None)
+    open_page(page, serve(), "/planning/f6")
+    held: list[Any] = []
+    page.route("**/requests", lambda route: held.append(route))
+    page.click(f"#edit-{said}")
+    press_and_hold(page, f"#save-{said}", held)
+    save = page.locator(f"#save-{said}")
+    assert save.text_content() == "Saving…" and save.is_disabled()
+    assert page.locator(f'#editor-{said} textarea[name="text"]').evaluate("e => e.readOnly")
+    press_and_hold(page, "#archive-button", held)
+    assert page.locator("#archive-button").count() == 0
+    assert page.locator(".sending").count() == 1  # Save's alone
