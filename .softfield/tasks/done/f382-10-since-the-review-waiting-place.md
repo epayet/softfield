@@ -27,3 +27,12 @@ An owner line on the "Since the review" plate that still waits for the lead also
 - `since_review` and `_lead_proposals_since` take only what they read
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 256
+gate_failures: ['task-tests']
+tokens: 4061
+```
