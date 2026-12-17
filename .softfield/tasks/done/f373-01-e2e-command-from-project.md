@@ -32,3 +32,10 @@ A milestone review runs a project's end-to-end tests with the command the projec
 - `runner/instructions/bootstrap.md` "Both" step 1 names `e2e_command` beside `e2e` in one short clause.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
