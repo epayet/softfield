@@ -26,3 +26,10 @@ Every brief that asks for a memory suggestion says what each scope means in the 
 - The existing assertion in `tests/runner/test_prompts.py` is updated to the new words, and a test checks that both briefs contain the one string.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
