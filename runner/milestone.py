@@ -283,14 +283,15 @@ def card(key: str, text: str) -> Card:
 
 def signed_off(repo: Path, key: str) -> bool:
     """Whether the owner signed ``key`` off: its doc says "Status: done", or failing that a
-    ``<key>-done`` tag exists (either form of the key)."""
+    ``<full key>-done`` tag exists. Only the full key's tag counts: a short one can be another
+    milestone's, left from before the split (coucou's F1 and the old factory's ``f1-done``)."""
     key = full_key(repo, key)
     doc = milestone_file(repo, "cards", key)
     status = _STATUS_RE.search(doc.read_text(encoding="utf-8")) if doc.is_file() else None
     if status and status.group(1).strip() == "done":
         return True
     try:
-        return bool(Git(repo).run("tag", "--list", f"{key}-done", f"{short_key(key)}-done").strip())
+        return bool(Git(repo).run("tag", "--list", f"{key}-done").strip())
     except GitError:
         return False
 

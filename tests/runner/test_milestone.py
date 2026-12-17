@@ -797,6 +797,38 @@ def test_a_reviewed_or_signed_off_milestone_isnt_due_again(repo):
     assert milestone.due_reviews(repo, State()) == []
 
 
+def test_another_milestones_short_done_tag_signs_nothing_off(repo):
+    """F403: coucou's F1 looked signed off by the old factory's `f1-done`, so no review."""
+    docs = repo / ".softfield" / "cards"
+    docs.mkdir(parents=True)
+    (docs / "f1-new-thing.md").write_text("# F1\n\n> **Status: planned**\n")
+    milestone_ticket(repo, "done", "f1-01-a", "f1-new-thing")
+    git(repo, "tag", "f1-done")
+    assert not milestone.signed_off(repo, "f1")
+    assert not milestone.signed_off(repo, "f1-new-thing")
+    assert milestone.due_reviews(repo, State()) == ["f1-new-thing"]
+    git(repo, "tag", "f1-new-thing-done")
+    assert milestone.signed_off(repo, "f1")
+    assert milestone.due_reviews(repo, State()) == []
+
+
+@pytest.mark.parametrize("doc", ["# F9\n\n> **Status: planned**\n", None])
+def test_a_short_named_milestones_done_tag_still_signs_it_off(repo, doc):
+    if doc:
+        (repo / ".softfield" / "cards").mkdir(parents=True)
+        (repo / ".softfield" / "cards" / "f9.md").write_text(doc)
+    assert not milestone.signed_off(repo, "f9")
+    git(repo, "tag", "f9-done")
+    assert milestone.signed_off(repo, "f9")
+
+
+def test_a_doc_saying_done_is_signed_off_with_no_tag(repo):
+    docs = repo / ".softfield" / "cards"
+    docs.mkdir(parents=True)
+    (docs / "f1-new-thing.md").write_text("# F1\n\n> **Status: done.** Signed off.\n")
+    assert milestone.signed_off(repo, "f1")
+
+
 def test_a_review_stopped_for_end_to_end_tests_the_project_doesnt_name_is_due_again(repo):
     """F135 D2: F28's and F19's reviews stopped on a `tests/e2e` the split removed. With no
     end-to-end tests in `[checks]`, that stop can only be stale: the review runs again."""
