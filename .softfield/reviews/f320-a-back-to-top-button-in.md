@@ -1,5 +1,7 @@
 # Review: F320, a floating Top button, in the factory look, on every long page
 
+- **Status:** done, signed off by the owner on 2026-12-17.
+
 **Status:** round 2 of 3: ready for sign-off. f320-02 fixed the plate's place above the bottom bars, and the review fixed one case it missed.
 
 ### 1. What changed

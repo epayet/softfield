@@ -1,6 +1,7 @@
 # Milestone F320: A floating Top button, in the factory look, on every long page
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-17. Base: git tag `f320-a-back-to-top-button-in-start`. Report: [`.softfield/reviews/f320-a-back-to-top-button-in.md`](../reviews/f320-a-back-to-top-button-in.md).
 > Planted by the owner on 2026-11-30.
 
 ## Notes
