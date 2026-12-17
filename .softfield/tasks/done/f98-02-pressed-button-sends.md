@@ -34,3 +34,12 @@ The picture to build: `.softfield/cards/f98-mockup/pressed-buttons.html` (Propos
 - Pause and Archive still behave as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 8025
+gate_failures: ['task-tests', 'task-tests']
+tokens: 12390603
+```
