@@ -25,3 +25,10 @@ Read `.softfield/cards/f180-how-does-one-mould-their-taste.md` D16 and D18. Writ
 - `PLANNER` says how to answer a message about a suggestion
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
