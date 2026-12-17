@@ -1,4 +1,4 @@
-# Milestone F399: Two review-parking tests in test_milestone.py fail when…
+# Milestone F399: Tests that fail on a busy machine: keep subprocess off the fake clock
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-17.
