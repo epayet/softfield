@@ -1,4 +1,4 @@
-# Milestone F403: lead suggested this: A milestone counts as signed off from…
+# Milestone F403: Count a milestone's done tag only under its full key
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-17.
