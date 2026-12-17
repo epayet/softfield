@@ -10,8 +10,6 @@ alone. Whatever is missing or unreadable is listed as a gap, never raised."""
 import json
 import re
 import sqlite3
-import tempfile
-import zlib
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -25,7 +23,7 @@ from runner.gates import parse_blocked
 from runner.gitops import LOCAL_MODEL_AGENT, Git, GitError, parse_trailers
 from runner.local_model import parse_events, stream_facts
 from runner.milestone import _commit_time, all_footers, milestone_doc, signoff_sections
-from runner.review import ReviewFileError, ReviewRound, parse_review
+from runner.review import ReviewFileError, parse_review
 from runner.session import CLAUDE_HEADLESS_AGENT, TICKET_FOLDERS
 from runner.state import load_state
 from runner.tasks import (
@@ -521,20 +519,6 @@ def _claude_jobs(
     return reviews
 
 
-def _parse_review(path: Path) -> ReviewRound:
-    """``parse_review`` of a review file, plain or ``.gz``."""
-    if path.suffix != runlogs.GZ:
-        return parse_review(path)
-    try:
-        text = runlogs.read_text(path)
-    except (OSError, EOFError, zlib.error) as exc:
-        raise ReviewFileError(f"cannot read {path}: {exc}") from exc
-    with tempfile.TemporaryDirectory() as tmp:
-        plain = Path(tmp) / path.name.removesuffix(runlogs.GZ)
-        plain.write_text(text, encoding="utf-8")
-        return parse_review(plain)
-
-
 def _review_findings(b: _Backfill, run: Path, reviews: dict[tuple[str, int], int]) -> None:
     found = [
         (b.key(m[1]), int(m[2]), p)
@@ -543,7 +527,7 @@ def _review_findings(b: _Backfill, run: Path, reviews: dict[tuple[str, int], int
     ]
     for key, round_, path in sorted(found):
         try:
-            review = _parse_review(path)
+            review = parse_review(path)
         except ReviewFileError as exc:
             b.gap(path, f"unreadable review ({exc})")
             continue

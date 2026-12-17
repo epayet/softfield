@@ -4,9 +4,12 @@ Checkpoints and reviews write their findings as JSON (ADR 14 item 13); the revie
 round also judges the checkpoints' findings and scores the milestone."""
 
 import json
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from runner import runlogs
 
 SEVERITIES = ("blocking", "should-fix", "nit")
 ROUTES = ("local", "claude", "adr", "later", "report", "backlog")  # backlog: old files only
@@ -57,9 +60,10 @@ class ReviewRound:
 
 
 def _read(path: Path) -> dict[str, Any]:
+    """A finding file's JSON, plain or ``.gz`` (an old run folder's, F325)."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        data = json.loads(runlogs.read_text(path))
+    except (OSError, EOFError, zlib.error, json.JSONDecodeError) as exc:
         raise ReviewFileError(f"cannot read {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ReviewFileError(f"{path} is not a JSON object")

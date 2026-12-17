@@ -20,4 +20,4 @@ var/runs take a lot of disk space and grows. does it need to
 - **Builds on** the run-start housekeeping of F175 (the per-job temp folders, D3's sweep). **Makes removable:** nothing.
 
 ## Measured after
-(The review fills this in: `softfield look disk`'s `.softfield/var/runs/` line after the first session on main compresses the old folders, against 1.7 GB above.)
+- `softfield look disk`, 2026-12-17, after the first session on main: `.softfield/var/runs/` is **712.6 MB** in 6,197 files, against 1.7 GB on 2026-12-01 and about 2.1 GB expected by now at 30 MB a day. Nothing was deleted: every folder older than 14 days now holds only `.gz` files.
