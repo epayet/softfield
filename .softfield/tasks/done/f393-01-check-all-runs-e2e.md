@@ -36,3 +36,10 @@ area: factory
 - `is_test_file`'s docstring no longer says end-to-end tests run only on staging.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
