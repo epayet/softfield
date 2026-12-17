@@ -1,6 +1,7 @@
 # Milestone F386: Why did the runner start planner jobs (F180 at 12:20, then…
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-17. Base: git tag `f386-why-did-the-runner-start-planner-start`. Report: [`.softfield/reviews/f386-why-did-the-runner-start-planner.md`](../reviews/f386-why-did-the-runner-start-planner.md).
 > Planted by the owner on 2026-12-10.
 
 ## Notes

@@ -1,6 +1,6 @@
 # Review: F386, a queued job's row says why it goes where it goes
 
-- **Status:** review round 1 done, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-17.
 
 ### 1. What changed
 - On the queue page, a queued job's Why here now says the rule that puts it there: your conversations go before every ticket, a ticket's own work goes before the tickets, or queued jobs go before the tickets; in the fast lane it starts "fast lane, ".
