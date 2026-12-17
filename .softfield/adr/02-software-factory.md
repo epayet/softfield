@@ -1126,6 +1126,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the card and the ADR both took "every merge waits on check-all" as fact without checking the developer's merge path. The plan was built exactly and still missed.
 - **Decisions affected:** ADR 63 items 2–3 now hold for developer passes as written.
 
+### F293 (2026-12-17): the planner stops telling the owner what the dashboard already says ([review](../reviews/f293-a-lot-of-conversation-points-are.md))
+
+- **Q1:** one lead ticket at difficulty 2 (f293-01, first attempt, under 5 minutes). No checkpoint. Review round 1: two should-fix, both fixed by the review: D3 wrote the rule into the package's default owner.md, against ADR 59 and hidden by this machine's own owner.md, so it now ships in lead.md; and the new bullet contradicted the bare-"go" bullet above it. One nit fixed in passing. Score 7.
+- **Q3:** no developer work.
+- **Q5:** see the review's numbers.
+- **Anything else:** a card planned before an ADR changed the rules was built as planned without being checked against that ADR. A prompt rule added next to an older one needs a read of the whole list: the tests check wording, not agreement.
+- **Decisions affected:** ADR 59 item 8 (the rule is craft, in lead.md).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

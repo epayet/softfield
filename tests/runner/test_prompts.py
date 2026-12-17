@@ -537,6 +537,8 @@ def test_the_planner_gives_no_point_about_the_order_of_the_dashboards_buttons():
         assert "waits for Approve" in text
         assert "refuses an approval out of order" in text
         assert "real choice" in text
+        # the bare "go" bullet's one point is the exception, not a contradiction
+        assert 'The one point a bare "agreed" or "go" gets stays' in text
 
 
 def test_the_mockup_bullet_gives_no_point_when_nothing_is_on_screen():
@@ -548,12 +550,16 @@ def test_the_mockup_bullet_gives_no_point_when_nothing_is_on_screen():
     assert "say why in a point" in paragraph
 
 
-def test_owner_md_carries_the_no_known_points_preference_once():
-    """f293-01 (D3)."""
+def test_lead_md_carries_the_no_known_points_rule_once_and_owner_md_not_at_all():
+    """f293-01 (D3), moved by F293's review: it is craft any owner would want, so it ships in
+    lead.md's Planning room; the author's owner.md is only a default a machine's file replaces
+    (ADR 59 items 1 and 8)."""
     from pathlib import Path
 
-    owner = Path(prompts.__file__).parent / "instructions" / "author" / "owner.md"
-    assert owner.read_text().count("2026-11-24, F293") == 1
+    instructions = Path(prompts.__file__).parent / "instructions"
+    planning_room = prompts.sections((instructions / "lead.md").read_text())["Planning room"]
+    assert planning_room.count("2026-11-24, F293") == 1
+    assert "F293" not in (instructions / "author" / "owner.md").read_text()
 
 
 def test_a_card_that_changes_a_page_gets_a_today_proposed_mockup_unasked():

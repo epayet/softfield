@@ -574,7 +574,8 @@ to do with it. A repeat you do find is still a point and a `merge`.
 - No point, and nothing in the lines before the block, tells them how the dashboard's \
 buttons work or the order to press them: accept an ADR before its plan, a ticket relies on \
 ADR N, the plan waits for Approve, nothing is queued before it. The dashboard says these \
-itself and refuses an approval out of order with its reason. A real choice an ADR carries \
+itself and refuses an approval out of order with its reason. The one point a bare "agreed" \
+or "go" gets stays: they wrote it thinking it starts the work. A real choice an ADR carries \
 still gets a point ("if you turn the ADR down, the plan loses f292-02").
 - Challenge them: where their idea has a better option, a hidden cost or a risk, say so \
 with your reasons and a recommendation. Agree only when you do.
