@@ -1,4 +1,4 @@
-# Milestone F402: Each kept memory line could show the reviews and replies…
+# Milestone F402: A kept memory line links to the review, thread or report it came from
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-17.
