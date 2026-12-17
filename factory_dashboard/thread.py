@@ -18,7 +18,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.app import Db, Now, Project, render, shown
 from factory_dashboard.board import built_cards
 from factory_dashboard.coming import (
     _MAX_REQUEST_ID,
@@ -439,7 +439,7 @@ def _cut_words(text: str, limit: int = 120) -> str:
 class SinceReview:
     """What happened since a card's review ended (D2, D3)."""
 
-    reviewed: str | datetime
+    reviewed: datetime
     lines: list[SinceLine]
     stands: str
 
@@ -725,7 +725,7 @@ def thread_page(
             "card_on_main": card_on_main,
             "build_plate": _build_plate(conn, project_id, thread, messages),
             "since": since,
-            "today": now.date(),
+            "today": shown(now, "%Y-%m-%d"),  # the plate's "reviewed today": the local day
             # F333: starred status on the thread head
             "starred": (asked_star == "on")
             if asked_star
@@ -831,7 +831,7 @@ def since_review(
             # A lead reply: get its proposals after the review
             lead_proposals = _lead_proposals_since(msg.id, proposals)
             text = msg.text if msg.text else ""
-            first = re.search(r"([.!?](?:\s|$))", text)
+            first = re.search(r"[.!?](?:\s|$)", text)
             if first:
                 text = text[: first.start() + 1]
             lines.append(

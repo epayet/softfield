@@ -27,7 +27,7 @@
          still waiting is dashed as its message is #}
       {% if since %}
       <section class="since" aria-label="Since the review">
-        <div class="plate"><b>Since the review</b><span>{% if since.reviewed.date() == today %}reviewed today {{ since.reviewed | local("%H:%M") }}{% else %}reviewed {{ since.reviewed | local("%d %b %H:%M") }}{% endif %}</span></div>
+        <div class="plate"><b>Since the review</b><span>{% if since.reviewed | local("%Y-%m-%d") == today %}reviewed today {{ since.reviewed | local("%H:%M") }}{% else %}reviewed {{ since.reviewed | local("%d %b %H:%M") }}{% endif %}</span></div>
         {% if since.lines %}
         <ol>
         {% for line in since.lines %}

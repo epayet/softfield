@@ -3280,6 +3280,32 @@ def test_a_leads_first_sentence_over_120_is_cut_at_last_space_with_ellipsis(
     )
 
 
+def test_a_lead_line_is_its_first_sentence_and_a_long_owner_message_is_cut(
+    planning, db_path, serve
+):
+    """F382 D2: a reply's first sentence that fits shows whole, without "…" or the rest; an
+    owner message over 120 characters is cut at the last space before 120, with "…"."""
+    long = (
+        "I read the replan and I am not sure the second ticket is needed, since the first one "
+        "already moves the desk row and its words. Can you check?"
+    )
+    _since_m4(
+        db_path,
+        planning,
+        ("owner", timedelta(hours=2), long),
+        (
+            "lead",
+            timedelta(hours=1),
+            "Yes, it can go! I folded its test into the first ticket. The replan is updated.",
+        ),
+    )
+    assert _plate_lines(_plate(_thread(serve(), "m4"))) == [
+        "You wrote “I read the replan and I am not sure the second ticket is needed, since the"
+        " first one already moves the desk row and its…”",
+        "The lead replied Yes, it can go! Mock-up · open · 4 key points",
+    ]
+
+
 def test_an_owner_message_of_120_characters_shows_whole(planning, db_path, serve):
     """An owner message of 120 characters or fewer shows in full, without "…"."""
     _since_m4(
@@ -3363,26 +3389,30 @@ def test_with_nothing_since_the_review_the_plate_says_it_waits(planning, db_path
     assert "<ol>" not in plate and "latest-reply" not in plate
 
 
-def test_with_a_review_ended_days_before_now_the_plate_says_the_day(planning, db_path, serve):
-    """F382 D4: a review that ended on an earlier day shows "reviewed <day> <month> HH:MM" in
-    local time, not "reviewed today"."""
-    # Review ended 4 days before NOW (2026-10-02T12:00 UTC = 2026-09-28T12:00 UTC)
+@pytest.mark.parametrize(
+    ("ago", "said"),
+    [
+        # NOW is 14:00 on 2 Oct in Paris; 23:30 UTC on 1 Oct is 01:30 there, the same day
+        (timedelta(hours=12, minutes=30), "reviewed today 01:30"),
+        (timedelta(days=4), "reviewed 28 Sep 14:00"),
+    ],
+)
+def test_the_plate_says_the_reviews_local_day_when_not_today(
+    paris, planning, db_path, serve, ago, said
+):
+    """F382 D4: the header's time is local, "today" by the local day, else with its day."""
     _since_m4(db_path, planning)
 
     def write(conn: sqlite3.Connection) -> None:
         conn.execute(
             "UPDATE jobs SET ended = ? WHERE role = 'review' AND milestone_id IN ("
             "  SELECT id FROM milestones WHERE key = 'm4')",
-            (_at(timedelta(days=4)),),
+            (_at(ago),),
         )
 
     _write(db_path, write)
     plate = _plate(_thread(serve(), "m4"))
-    assert re.fullmatch(
-        r"Since the review reviewed \d\d \w\w\w \d\d:\d\d Sign-off"
-        r" Nothing since the review: it waits for your sign-off\.",
-        _text(plate),
-    )
+    assert _text(plate.split('<p class="stands">')[0]) == f"Since the review {said}"
 
 
 def test_read_the_reply_jumps_to_the_leads_latest_message_only(planning, db_path, serve):
