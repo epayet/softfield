@@ -27,3 +27,10 @@ f180-how-does-one-mould-their-taste-C3768-2: Proposal loading still discards dra
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
