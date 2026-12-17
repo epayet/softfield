@@ -1,6 +1,6 @@
 # Review: F384, hidden dashboard tabs stop polling
 
-- **Status:** review round 2 done: f384-02's fix is in and the review tightened its test; nothing left to fix. Ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-17.
 
 ### 1. What changed
 - A dashboard tab you aren't looking at now asks for nothing but the version check (every 10 s): `/planning` went from 42 requests a minute to 6, the Overview from 29 to 6, a thread from 30 to 6, the board from 17 to 6.

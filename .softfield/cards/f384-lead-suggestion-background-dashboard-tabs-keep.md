@@ -1,6 +1,7 @@
 # Milestone F384: Hidden dashboard tabs stop polling, keeping one slow look for notifications
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-17. Base: git tag `f384-lead-suggestion-background-dashboard-tabs-keep-start`. Report: [`.softfield/reviews/f384-lead-suggestion-background-dashboard-tabs-keep.md`](../reviews/f384-lead-suggestion-background-dashboard-tabs-keep.md).
 > Planted by the owner on 2026-12-10.
 
 ## Notes
