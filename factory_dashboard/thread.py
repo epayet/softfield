@@ -6,9 +6,11 @@ import contextlib
 import json
 import re
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import partial
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -280,23 +282,73 @@ def _proposals(
         return []
     requests = _since(conn, project_id, lead[-1]["at"])
     revising = thread in _waiting_for_lead(conn, project_id)  # F100
-    listed = [p for p in json.loads(lead[-1]["proposals"]) if isinstance(p, dict) and p.get("id")]
+
+    def state_of(p: dict[str, object]) -> str:
+        state = _state(p, thread, requests, known)
+        return REVISING if revising and state == OPEN else state
+
+    return _listing(lead[-1], thread, state_of)
+
+
+def _state(
+    proposal: dict[str, object], thread: str, requests: list[sqlite3.Row], known: set[str] | None
+) -> str:
+    """``proposal_state``, except that a merge whose card has left main is approved."""
+    if _gone_merge(proposal, known):
+        return APPROVED
+    return proposal_state(proposal, thread, requests)
+
+
+def _replaced(
+    thread: str,
+    requests: list[sqlite3.Row],
+    known: set[str] | None,
+    proposal: dict[str, object],
+) -> str:
+    """Where a proposal of an earlier set stands: settled by ``requests``, else replaced."""
+    state = _state(proposal, thread, requests, known)
+    return state if state in (APPROVED, REJECTED) else REPLACED
+
+
+def _listing(
+    row: sqlite3.Row, thread: str, state_of: Callable[[dict[str, object]], str]
+) -> list[Proposal]:
+    """The proposals one lead message lists, in reading order, each where ``state_of`` says."""
+    listed = [p for p in json.loads(row["proposals"]) if isinstance(p, dict) and p.get("id")]
     found = []
     for p in reading_order(listed, lambda p: p):
-        state = APPROVED if _gone_merge(p, known) else proposal_state(p, thread, requests)
         points = p.get("key_points")
         found.append(
             Proposal(
                 str(p.get("kind") or ""),
                 str(p.get("title") or p["id"]),
                 _KIND_COLOR.get(str(p.get("kind")), "--ink-2"),
-                REVISING if revising and state == OPEN else state,
+                state_of(p),
                 f"/planning/{thread}/proposals/{p['id']}",
                 len(points) if isinstance(points, list) else 0,
-                lead[-1]["id"],
+                row["id"],
             )
         )
     return found
+
+
+def _reply_proposals(
+    conn: sqlite3.Connection,
+    project_id: int,
+    thread: str,
+    rows: list[sqlite3.Row],
+    latest: list[Proposal],
+    known: set[str] | None,
+) -> list[Proposal]:
+    """Every lead reply's proposals, for the since-the-review plate: the latest set is
+    ``latest``; an earlier one is replaced, unless the owner settled it before the next."""
+    lead = [r for r in rows if r["author"] == "lead" and _has_proposals(r["proposals"])]
+    found: list[Proposal] = []
+    for row, newer in pairwise(lead):
+        until = _when(newer["at"])
+        requests = [r for r in _since(conn, project_id, row["at"]) if _when(r["created"]) <= until]
+        found += _listing(row, thread, partial(_replaced, thread, requests, known))
+    return found + latest
 
 
 def _since(conn: sqlite3.Connection, project_id: int, at: str) -> list[sqlite3.Row]:
@@ -627,7 +679,7 @@ def thread_page(
                 reviewed_time,
                 now,
                 messages,
-                proposals,
+                _reply_proposals(conn, project_id, thread, rows, proposals, known),
                 next_reply,
             )
     return render(

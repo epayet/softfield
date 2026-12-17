@@ -3645,6 +3645,48 @@ def test_a_ripe_cards_plate_lists_what_came_since_the_review_above_the_steps(
     assert "Sign-off The review stands; the new drafts wait for your approval." in _text(plate)
 
 
+def test_every_lead_reply_since_the_review_keeps_its_own_drafts(planning, db_path, serve):
+    """An earlier reply's drafts stay on its line, as replaced by the newer reply; one the
+    owner approved before that reply is settled and not listed; an answer has none."""
+    _since_m4(db_path, planning)
+
+    def write(conn: sqlite3.Connection) -> None:
+        thread = metrics.planner_thread(conn, planning, "m4", _at(timedelta(hours=6)))["id"]
+
+        def reply(ago: timedelta, words: str, *ids: str) -> None:
+            drafts: list[dict[str, Any]] = [
+                {
+                    "id": i,
+                    "kind": i,
+                    "title": i,
+                    "path": ".softfield/adr/0007-x.md" if i == "adr" else None,
+                    "key_points": ["a"],
+                }
+                for i in ids
+            ]
+            metrics.add_planner_message(
+                conn, thread, "lead", _at(ago), words, proposals=drafts or None
+            )
+
+        reply(timedelta(hours=2), "A plan and an ADR.", "plan", "adr")
+        approval = metrics.add_request(
+            conn, planning, "accept_adr", "m4", "7", _at(timedelta(minutes=90))
+        )
+        metrics.finish_request(conn, approval, _at(timedelta(minutes=80)), "accepted ADR 7")
+        reply(timedelta(hours=1), "A mock-up.", "mockup")
+        reply(timedelta(minutes=30), "Just an answer.")
+
+    _write(db_path, write)
+    plate = _plate(_thread(serve(), "m4"))
+    lines = [_text(li) for li in re.findall(r"<li[^>]*>.*?</li>", plate, re.S)]
+    assert [line.split(" ", 1)[1] for line in lines] == [
+        "The lead replied A plan and an ADR. Plan · replaced by a newer reply · 1 key point",
+        "The lead replied A mock-up. Mock-up · open · 1 key point",
+        "The lead replied Just an answer.",
+    ]
+    assert "The review stands; the new drafts wait for your approval." in _text(plate)
+
+
 def test_with_nothing_since_the_review_the_plate_says_it_waits(planning, db_path, serve):
     """F382 D4: no message since the review: the plate's header and its one line, with no
     lines and no Read the reply link."""
