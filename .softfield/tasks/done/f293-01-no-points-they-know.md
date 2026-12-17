@@ -27,3 +27,10 @@ Read `.softfield/cards/f293-a-lot-of-conversation-points-are.md` (What we found,
 - `owner.md` carries the preference once, dated 2026-11-24
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
