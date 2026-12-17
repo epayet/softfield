@@ -349,6 +349,41 @@ def test_review_findings_hang_off_their_review_job(m4, tmp_path):
     assert findings["m4-F1"]["job_id"] == review["id"]
 
 
+def test_a_run_whose_logs_are_only_gzipped_backfills_the_same(m4, tmp_path):
+    """ADR 39 item 3 (F325): compressed logs read like the plain ones."""
+    import os
+    from datetime import UTC, datetime
+
+    from runner import runlogs
+
+    plain_db, gz_db = tmp_path / "plain.sqlite", tmp_path / "gz.sqlite"
+    _run(m4, plain_db)
+    runs = m4 / ".softfield" / "var" / "runs"
+    long_ago = datetime(2026, 9, 29, tzinfo=UTC)
+    for path in (runs / RUN).rglob("*"):
+        if path.is_file():
+            at = long_ago.timestamp()
+            os.utime(path, (at, at))
+    done = runlogs.compress_old_runs(runs, datetime(2026, 12, 17, tzinfo=UTC))
+    assert done.files == 9
+    assert not list((runs / RUN).rglob("*.log")) and not list((runs / RUN).rglob("*.jsonl"))
+    _run(m4, gz_db)
+
+    def _jobs(db: Path) -> list[dict[str, Any]]:
+        rows = _rows(db, "SELECT * FROM jobs ORDER BY role, attempt")
+        for row in rows:
+            row.pop("id"), row.pop("run_id"), row.pop("ticket_id"), row.pop("milestone_id")
+            row.pop("started"), row.pop("ended")  # the files' own times: the mtimes differ a bit
+            row["log_path"] = row["log_path"].removesuffix(".gz")
+            row["gates"] = [(g["name"], g["ok"]) for g in json.loads(row["gates"] or "[]")]
+        return rows
+
+    assert _jobs(gz_db) == _jobs(plain_db)
+    gz_jobs = _rows(gz_db, "SELECT log_path FROM jobs")
+    assert all(j["log_path"].endswith(".gz") for j in gz_jobs)
+    assert {f["key"] for f in _rows(gz_db, "SELECT key FROM findings")} == {"m4-F1", "m4-F2"}
+
+
 def test_merges_come_from_git_trailers(m4, tmp_path):
     db = tmp_path / "metrics.sqlite"
     _run(m4, db)

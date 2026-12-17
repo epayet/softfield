@@ -10,20 +10,22 @@ alone. Whatever is missing or unreadable is listed as a gap, never raised."""
 import json
 import re
 import sqlite3
+import tempfile
+import zlib
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from runner import metrics
+from runner import metrics, runlogs
 from runner.claude import stream_model
 from runner.config import project_name
 from runner.gates import parse_blocked
 from runner.gitops import LOCAL_MODEL_AGENT, Git, GitError, parse_trailers
 from runner.local_model import parse_events, stream_facts
 from runner.milestone import _commit_time, all_footers, milestone_doc, signoff_sections
-from runner.review import ReviewFileError, parse_review
+from runner.review import ReviewFileError, ReviewRound, parse_review
 from runner.session import CLAUDE_HEADLESS_AGENT, TICKET_FOLDERS
 from runner.state import load_state
 from runner.tasks import (
@@ -61,12 +63,12 @@ _KEY_RE = re.compile(r"[a-z]+\d+")
 _TICKET_RE = re.compile(r"^([a-z]+\d+)-\d+-")
 _RUN_DIR_RE = re.compile(r"^\d{8}-\d{6}$")
 _TASK_DIR_RE = re.compile(r"^(.+?)(?:-run(\d+))?$")
-_OPENCODE_RE = re.compile(r"^opencode-(\d+)\.jsonl$")
-_REVIEW_JSON_RE = re.compile(r"^review-(.+?)-r(\d+)\.json$")
+_OPENCODE_RE = re.compile(r"^opencode-(\d+)\.jsonl(?:\.gz)?$")  # .gz: ADR 39, F325
+_REVIEW_JSON_RE = re.compile(r"^review-(.+?)-r(\d+)\.json(?:\.gz)?$")
 _ROUND_RE = re.compile(r"-r(\d+)$")
 _CLAUDE_LOG_RE = re.compile(
     r"^claude-(?P<kind>lead-ticket|[a-z]+)-(?P<subject>.+?)"
-    r"(?:-(?P<number>\d+))?(?:-retry(?P<retry>\d+))?\.log$"
+    r"(?:-(?P<number>\d+))?(?:-retry(?P<retry>\d+))?\.log(?:\.gz)?$"
 )
 # A milestone doc's `> **Status: in review** (…)` or `> **Status: done.** …`
 _STATUS_RE = re.compile(r"^>\s*\*\*Status:\s*(.+?)\.?\*\*", re.MULTILINE)
@@ -332,8 +334,19 @@ def _task_dirs(run: Path) -> list[tuple[str, Path]]:
 
 
 def _opencode_logs(folder: Path) -> list[tuple[int, Path]]:
-    logs = [(int(m[1]), p) for p in folder.iterdir() if (m := _OPENCODE_RE.match(p.name))]
+    logs = [
+        (int(m[1]), p) for p in _plain_first(folder.iterdir()) if (m := _OPENCODE_RE.match(p.name))
+    ]
     return sorted(logs)
+
+
+def _plain_first(paths: Iterable[Path]) -> list[Path]:
+    """``paths`` with a ``.gz`` dropped when its plain file is there too."""
+    found = sorted(paths)
+    names = {p.name for p in found}
+    return [
+        p for p in found if not (p.suffix == runlogs.GZ and p.name[: -len(runlogs.GZ)] in names)
+    ]
 
 
 def _run(b: _Backfill, run: Path) -> None:
@@ -355,7 +368,7 @@ def _run(b: _Backfill, run: Path) -> None:
         logs = _opencode_logs(folder)
         for n, log in logs:
             attempts[ticket] += 1
-            last = n == logs[-1][0] and (folder / "direction.md").is_file()
+            last = n == logs[-1][0] and runlogs.existing(folder / "direction.md") is not None
             ends.append(_local_job(b, run_id, ticket, attempts[ticket], folder, n, log, last))
     keys = Counter(_key_of(ticket) for ticket, _ in task_dirs)
     run_key = keys.most_common(1)[0][0] if keys else None
@@ -376,7 +389,7 @@ def _local_job(
     directed: bool,
 ) -> str:
     """One OpenCode attempt as a job; returns when it ended."""
-    text = log.read_text(encoding="utf-8", errors="replace")
+    text = runlogs.read_text(log)
     lines = text.splitlines()
     tokens, facts, times = parse_events(lines), stream_facts(lines), _event_times(lines)
     timed_out = _TIMED_OUT in text
@@ -384,17 +397,18 @@ def _local_job(
     ended = _iso_ms(times[-1]) if times else started
     gates: list[dict[str, object]] | None = None
     note = None
-    blocked, gates_file = folder / f"BLOCKED-{n}.md", folder / f"gates-{n}.txt"
-    if blocked.is_file():
+    blocked = runlogs.existing(folder / f"BLOCKED-{n}.md")
+    gates_file = runlogs.existing(folder / f"gates-{n}.txt")
+    if blocked is not None:
         outcome = "failed"
-        note = f"BLOCKED: {parse_blocked(blocked.read_text(encoding='utf-8')) or 'invalid'}"
+        note = f"BLOCKED: {parse_blocked(runlogs.read_text(blocked)) or 'invalid'}"
     else:
-        if gates_file.is_file():
-            gates = parse_gates(gates_file.read_text(encoding="utf-8"), b.rel(gates_file))
+        if gates_file is not None:
+            gates = parse_gates(runlogs.read_text(gates_file), b.rel(gates_file))
             if gates is None:
                 b.gap(gates_file, "no gate results in it; the attempt's outcome is a guess")
         else:
-            b.gap(gates_file, "missing; the attempt's outcome is a guess")
+            b.gap(folder / f"gates-{n}.txt", "missing; the attempt's outcome is a guess")
         if gates and all(g["ok"] for g in gates):
             outcome = "passed"
         else:
@@ -437,7 +451,7 @@ def _claude_jobs(
     """The run's Claude jobs, a limit's retries folded into their job; returns the review
     jobs' ids by (milestone, round)."""
     groups: dict[tuple[str, str, int | None], list[tuple[int, Path]]] = {}
-    for path in sorted(run.glob("claude-*.log")):
+    for path in _plain_first(run.glob("claude-*.log*")):
         name = claude_log_name(path.name)
         if name is None:
             b.gap(path, "not a Claude job log name")
@@ -454,7 +468,7 @@ def _claude_jobs(
             key = subject.split("-", 1)[0] if _KEY_RE.fullmatch(subject.split("-", 1)[0]) else None
         key = key or run_key
         key = b.key(key) if key else None
-        results = [parse_claude_log(p.read_text(encoding="utf-8", errors="replace")) for p in paths]
+        results = [parse_claude_log(runlogs.read_text(p)) for p in paths]
         for path, result in zip(paths, results, strict=True):
             if result is None:
                 b.gap(path, "unreadable Claude log; the job's tokens and outcome are lost")
@@ -507,15 +521,29 @@ def _claude_jobs(
     return reviews
 
 
+def _parse_review(path: Path) -> ReviewRound:
+    """``parse_review`` of a review file, plain or ``.gz``."""
+    if path.suffix != runlogs.GZ:
+        return parse_review(path)
+    try:
+        text = runlogs.read_text(path)
+    except (OSError, EOFError, zlib.error) as exc:
+        raise ReviewFileError(f"cannot read {path}: {exc}") from exc
+    with tempfile.TemporaryDirectory() as tmp:
+        plain = Path(tmp) / path.name.removesuffix(runlogs.GZ)
+        plain.write_text(text, encoding="utf-8")
+        return parse_review(plain)
+
+
 def _review_findings(b: _Backfill, run: Path, reviews: dict[tuple[str, int], int]) -> None:
     found = [
         (b.key(m[1]), int(m[2]), p)
-        for p in run.iterdir()
+        for p in _plain_first(run.iterdir())
         if (m := _REVIEW_JSON_RE.match(p.name)) and _is_key(m[1])
     ]
     for key, round_, path in sorted(found):
         try:
-            review = parse_review(path)
+            review = _parse_review(path)
         except ReviewFileError as exc:
             b.gap(path, f"unreadable review ({exc})")
             continue
@@ -545,10 +573,10 @@ def _models(b: _Backfill) -> None:
         (b.project_id,),
     ).fetchall()
     for job_id, log_path in rows:
-        path = b.repo / log_path
-        if not path.is_file():
+        path = runlogs.existing(b.repo / log_path)
+        if path is None:
             continue
-        stdout = path.read_text(encoding="utf-8", errors="replace").split(_STDERR, 1)[0]
+        stdout = runlogs.read_text(path).split(_STDERR, 1)[0]
         if model := stream_model(stdout.splitlines()):
             metrics.set_job_model(b.conn, job_id, model)
 

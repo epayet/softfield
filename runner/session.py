@@ -25,6 +25,7 @@ from runner import (
     order,
     prompts,
     router,
+    runlogs,
 )
 from runner.agents import (
     ANY,
@@ -270,6 +271,10 @@ def open_session(cfg: Config, command: str | None = "run") -> Session:
     s = Session(
         cfg=cfg, git=git, state=state, report=SessionReport(started=started), run_dir=run_dir
     )
+    try:  # housekeeping never breaks the session (ADR 39 item 2)
+        runlogs.compress_old_runs(cfg.runs_dir, started, keep=run_dir, log=s.log)
+    except Exception as exc:
+        s.log(f"could not compress old run logs: {exc}")
     if cfg.backup is not None:
         s.backups = backup.Backups(cfg.metrics_db, cfg.backup)
     if command is not None:

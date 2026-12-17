@@ -2,8 +2,9 @@
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
@@ -154,6 +155,13 @@ def get_job_detail(conn: sqlite3.Connection, job_id: int) -> JobDetail | None:
     )
 
 
+def shown_log_path(repo: Path | None, log_path: str | None) -> str | None:
+    """The log's path as it is now: ``….gz`` when only the compressed log exists (ADR 39 item 3)."""
+    if repo is None or not log_path or (repo / log_path).is_file():
+        return log_path
+    return log_path + ".gz" if (repo / (log_path + ".gz")).is_file() else log_path
+
+
 def list_jobs(
     conn: sqlite3.Connection,
     project: str,
@@ -285,6 +293,9 @@ def job_page(job_id: int, request: Request, conn: Db, project: Project) -> HTMLR
     detail = get_job_detail(conn, job_id)
     if detail is None:
         return HTMLResponse(status_code=404, content="Not found")
+    from factory_dashboard.planning import _repo  # planning.py imports this module
+
+    detail = replace(detail, log_path=shown_log_path(_repo(conn, detail.project), detail.log_path))
     return render(
         request,
         conn,

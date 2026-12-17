@@ -269,6 +269,28 @@ def test_job_log_path_is_shown_not_linked(client_with_backfilled_job):
     assert "/static/logs/" not in html
 
 
+def test_job_page_shows_the_gz_path_when_only_the_compressed_log_exists(
+    client_with_backfilled_job, db_path, tmp_path
+):
+    """ADR 39 item 3 (F325): the path that exists now."""
+    client, job_id = client_with_backfilled_job
+    rel = ".softfield/var/runs/20260801-100000/m4-01-old/opencode-1.jsonl"
+    conn = open_db(db_path)
+    try:
+        conn.execute("UPDATE projects SET repo = ? WHERE name = ?", (str(tmp_path), PROJECT))
+        conn.commit()
+    finally:
+        conn.close()
+    log = tmp_path / rel
+    log.parent.mkdir(parents=True)
+    log.write_text("{}\n")
+    assert rel + ".gz" not in client.get(f"/jobs/{job_id}").text  # plain log: the path as is
+    log.unlink()
+    log.with_name(log.name + ".gz").write_bytes(b"x")
+    html = client.get(f"/jobs/{job_id}").text
+    assert rel + ".gz" in section(html, "session")
+
+
 def test_jobs_list_shows_tokens_in_thousands(client_with_backfilled_job):
     client, job_id = client_with_backfilled_job
     html = client.get("/jobs").text
