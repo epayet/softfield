@@ -198,11 +198,13 @@
       {% else %}
       {% if refresh and drafted_days >= 3 %}<span id="stale" class="aside">Drafted {{ drafted_days }} days ago: the code may have moved. Refresh it before approving.</span>{% endif %}
       {% if refresh %}
-      <button type="button" id="refresh-button" class="btn plain"        hx-on::before-request="this.disabled = true; document.getElementById('actions').classList.add('on-its-way')"
+      <button type="button" id="refresh-button" class="btn plain"
+        hx-on::before-request="this.disabled = true; document.getElementById('actions').classList.add('on-its-way')"
         hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
         hx-vals='{"kind": "send_back", "project": {{ project | tojson }}, "subject": {{ (thread ~ "/" ~ proposal.id) | tojson }}, "value": {{ {"text": refresh_words, "comments": {}} | tojson | tojson }}}'>Refresh against main</button>
       {% endif %}
-      <button type="button" id="set-aside-button" class="btn plain"        hx-on::before-request="this.disabled = true; document.getElementById('actions').classList.add('on-its-way')"
+      <button type="button" id="set-aside-button" class="btn plain"
+        hx-on::before-request="this.disabled = true; document.getElementById('actions').classList.add('on-its-way')"
         hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
         hx-vals='{"kind": "archive", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}, "value": "on"}'>Set aside</button>
       <span class="aside">It leaves your desk with its drafts kept. Planning lists it under Set aside; a message from you opens it again.</span>

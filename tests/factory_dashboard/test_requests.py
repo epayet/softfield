@@ -144,7 +144,8 @@ def _asked(response):
     return int(found[1])
 
 
-PLANT = _body("plant", None, '{"title": "One queue", "thoughts": "", "area": "factory"}')
+# as the Plant box sends it (plantValue in planning.html): JSON.stringify, no spaces
+PLANT = _body("plant", None, '{"text":"One queue for every project","ask":true,"build":true}')
 
 
 @pytest.mark.parametrize("body", [PLANT, "kind=signoff&subject=f1", "kind=pause"])

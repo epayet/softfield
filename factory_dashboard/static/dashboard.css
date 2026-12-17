@@ -86,7 +86,6 @@
   --shot-frame: #dfe2dc;
   --warn-ink: #8a5d00; --serious-ink: #a4461f; --accent: #a4461f;
   --ghost: repeating-linear-gradient(135deg, transparent 0 5px, rgba(0,0,0,.06) 5px 7px);
-  --sending-belt:repeating-linear-gradient(135deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px);
 }
 
 * { box-sizing: border-box; }
