@@ -1110,6 +1110,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** when a change makes an element visible from the start, check every old test that waits for it to appear: the wait now returns at once.
 - **Decisions affected:** none.
 
+### F388 (2026-12-17): no test reads the project.md a Memory keep writes; one string says what each memory scope means ([review](../reviews/f388-lead-suggestion-keeping-backfill-lines-on.md))
+
+- **Q1:** one developer ticket at difficulty 2, tests only (Qwen, first attempt, 10 minutes), and one lead ticket at difficulty 2 (Sonnet, 2 minutes, $0.19), each passed first time. The checkpoint after f388-01 found nothing. Review round 1: one should-fix, fixed by the review: the `_kept` skip the ticket said to remove if unused was left in, and it never fired. Score 8.
+- **Q3:** Qwen did the main change cleanly but skipped the ticket's conditional removal.
+- **Q5:** see the review's numbers.
+- **Anything else:** a "remove it if nothing needs it" in a ticket needs the fact to check named, or the developer leaves the code in.
+- **Decisions affected:** ADR 59 item 1 (the briefs now say what it says).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

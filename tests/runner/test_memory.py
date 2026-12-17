@@ -448,22 +448,13 @@ def test_every_quoted_line_of_the_backfill_is_a_suggestion_naming_its_sources():
     assert memory.suggestions(rest, "backfill") == []
 
 
-def _kept(suggestion: memory.Suggestion, text: str) -> bool:
-    """Whether the owner already kept ``suggestion`` from the Memory page, as the file shows:
-    its Remember is written, or the line its Forget or Change acts on is gone."""
-    if suggestion.verb == "remember":
-        return suggestion.text in text
-    return suggestion.old not in text
-
-
 def test_every_backfill_line_keeps_cleanly_and_all_kept_stay_within_budget():
     """Kept one after another, each Forget and Change finds its one line (none twice), and the
-    files stay under ADR 59 item 7's budgets. A line the owner already kept is skipped."""
+    files stay under ADR 59 item 7's budgets. Only the package defaults are read: a keep never
+    writes them (the owner's copies are outside the repo), and project.md is the owner's (F388)."""
     texts = {scope: path.read_text(encoding="utf-8") for scope, path in BACKFILL_FILES.items()}
     for suggestion in memory.suggestions(_backfill()[0], "backfill"):
         if suggestion.scope not in BACKFILL_FILES:
-            continue
-        if _kept(suggestion, texts[suggestion.scope]):
             continue
         texts[suggestion.scope] = memory.edit(texts[suggestion.scope], suggestion, TODAY)
     for scope, path in BACKFILL_FILES.items():
@@ -481,11 +472,10 @@ def test_no_backfill_remember_repeats_a_line_the_files_hold():
             REPO / ".softfield/developer.md",
         ]
     )
-    scoped = {scope: path.read_text(encoding="utf-8") for scope, path in BACKFILL_FILES.items()}
     for suggestion in memory.suggestions(_backfill()[0], "backfill"):
         if suggestion.scope not in BACKFILL_FILES:
             continue
-        if suggestion.verb == "remember" and not _kept(suggestion, scoped[suggestion.scope]):
+        if suggestion.verb == "remember":
             assert suggestion.text not in held
             assert suggestion.text.split(":")[0] not in held, suggestion.text
 
