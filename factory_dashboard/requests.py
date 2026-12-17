@@ -2,6 +2,8 @@
 
 - Its only write: one ``owner_requests`` row, which the runner applies as its console command
   would (``runner/requests.py``). It changes nothing else, and never git or ``.softfield/tasks/``.
+  The same press sent again within a minute writes nothing and answers with the row it made
+  (F98 D2).
 - The guard: htmx's ``HX-Request`` header, and an ``Origin`` (else a ``Referer``) whose host is
   the request's own, so a website open in the owner's browser can't post here. Anything else
   is 403, before the database is opened for writing.
@@ -12,6 +14,7 @@ The worked example for a button that asks the runner (``.softfield/developer.md`
 """
 
 import sqlite3
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
@@ -50,6 +53,8 @@ from runner.requests import (
 )
 
 router = APIRouter()
+
+SAME_PRESS = timedelta(seconds=60)  # how long an identical press is the same one (F98 D2)
 
 # The planning room's six (f6 D1) too, Now's pause and resume (f5-18), archiving a thread
 # (2026-10-07; f6-18's priority went with the number, ADR 45), dismissing
@@ -105,6 +110,21 @@ def _status(request: Request, row: sqlite3.Row) -> HTMLResponse:
     return templates.TemplateResponse(request, "_partials/request.html", {"asked": row})
 
 
+def _taken(
+    conn: sqlite3.Connection,
+    project: int,
+    asked: tuple[str, str | None, str | None],
+    now: datetime,
+) -> sqlite3.Row | None:
+    """The row this press was stored as already (F98 D2): the answer was lost and the owner
+    pressed again. Only the project's most recent request counts, so Pause, Resume, Pause
+    stays three."""
+    last = metrics.last_request(conn, project)
+    if last is None or (last["kind"], last["subject"], last["value"]) != asked:
+        return None
+    return last if now - datetime.fromisoformat(last["created"]) < SAME_PRESS else None
+
+
 @router.post("/requests", response_class=HTMLResponse)
 async def ask(request: Request, now: Now) -> HTMLResponse:
     """Write one request row for the runner, from the dashboard's own page only."""
@@ -120,10 +140,14 @@ async def ask(request: Request, now: Now) -> HTMLResponse:
         project = metrics.find_project(conn, form.get("project") or request.app.state.project)
         if project is None:
             raise HTTPException(404, "no such project")
-        request_id = metrics.add_request(
-            conn, project, kind, form.get("subject"), form.get("value"), now.isoformat()
-        )
-        row = conn.execute("SELECT * FROM owner_requests WHERE id = ?", (request_id,)).fetchone()
+        subject, value = form.get("subject"), form.get("value")
+        # no await from here to the insert, so two presses can't both miss each other
+        row = _taken(conn, project, (kind, subject, value), now)
+        if row is None:
+            request_id = metrics.add_request(conn, project, kind, subject, value, now.isoformat())
+            row = conn.execute(
+                "SELECT * FROM owner_requests WHERE id = ?", (request_id,)
+            ).fetchone()
     finally:
         conn.close()
     return _status(request, row)

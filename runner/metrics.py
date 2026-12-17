@@ -1193,6 +1193,15 @@ def add_request(
     return int(row[0])
 
 
+def last_request(conn: sqlite3.Connection, project_id: int) -> sqlite3.Row | None:
+    """The project's most recent request, finished or not."""
+    row: sqlite3.Row | None = conn.execute(
+        "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id DESC LIMIT 1",
+        (project_id,),
+    ).fetchone()
+    return row
+
+
 def open_requests(conn: sqlite3.Connection, project_id: int) -> list[sqlite3.Row]:
     """The project's requests not yet finished, oldest first."""
     return conn.execute(

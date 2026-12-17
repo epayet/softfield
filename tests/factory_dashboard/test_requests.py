@@ -2,10 +2,12 @@
 for the runner, from the dashboard's own page only."""
 
 import re
+from datetime import timedelta
 from urllib.parse import urlencode
 
 import pytest
 
+from factory_dashboard.app import get_now
 from factory_dashboard.queries import connect
 from runner import metrics
 from tests.factory_dashboard.conftest import NOW, PROJECT
@@ -125,6 +127,93 @@ def test_a_planning_request_from_another_site_gets_403_and_writes_nothing(
     headers = {"HX-Request": "true", "Origin": "http://attacker.example"}
     assert _post(client, _body(kind, subject, value), headers).status_code == 403
     assert _rows(db_path) == []
+
+
+def _post_at(client, seconds, body):
+    """A press from the dashboard's page, ``seconds`` after ``NOW`` on the app's clock."""
+    client.app.dependency_overrides[get_now] = lambda: NOW + timedelta(seconds=seconds)
+    response = _post(client, body, HTMX)
+    assert response.status_code == 200
+    return response
+
+
+def _asked(response):
+    """The request an answer names: the one its partial polls."""
+    found = re.search(r"hx-get=\"/requests/(\d+)\"", response.text)
+    assert found, response.text
+    return int(found[1])
+
+
+PLANT = _body("plant", None, '{"title": "One queue", "thoughts": "", "area": "factory"}')
+
+
+@pytest.mark.parametrize("body", [PLANT, "kind=signoff&subject=f1", "kind=pause"])
+def test_the_same_press_sent_again_is_stored_once(client, db_path, body):
+    first = _post_at(client, 0, body)
+    again = _post_at(client, 5, body)
+    [row] = _rows(db_path)
+    assert _asked(first) == _asked(again) == row["id"]
+    assert row["created"] == NOW.isoformat()
+
+
+def test_a_press_taken_already_answers_with_what_came_of_it(client, db_path):
+    _post_at(client, 0, PLANT)
+    [row] = _rows(db_path)
+    conn = metrics.open_db(db_path)
+    metrics.finish_request(conn, row["id"], NOW.isoformat(), "planted f99")
+    conn.close()
+    assert "planted f99" in _post_at(client, 5, PLANT).text
+    assert len(_rows(db_path)) == 1
+
+
+@pytest.mark.parametrize(("seconds", "rows"), [(59, 1), (60, 2), (61, 2)])
+def test_the_same_press_is_stored_again_a_minute_later(client, db_path, seconds, rows):
+    _post_at(client, 0, PLANT)
+    _post_at(client, seconds, PLANT)
+    assert len(_rows(db_path)) == rows
+
+
+def test_only_the_most_recent_request_counts(client, db_path):
+    for seconds, kind in enumerate(("pause", "resume", "pause")):
+        _post_at(client, seconds, f"kind={kind}")
+    assert [r["kind"] for r in _rows(db_path)] == ["pause", "resume", "pause"]
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "kind=reserve&subject=week&value=off",  # another value
+        "kind=reserve&subject=five_hour&value=on",  # another subject
+        "kind=reserve&subject=week",  # no value is not "on"
+    ],
+)
+def test_a_press_that_differs_is_stored(client, db_path, other):
+    _post_at(client, 0, "kind=reserve&subject=week&value=on")
+    _post_at(client, 1, other)
+    assert len(_rows(db_path)) == 2
+
+
+def test_the_same_press_on_another_project_is_that_projects_own(client, db_path):
+    """Each project is compared with its own requests only, and never answers with another's."""
+    mine = _asked(_post_at(client, 0, "kind=pause_project"))
+    theirs = _asked(_post_at(client, 1, "kind=pause_project&project=other"))
+    again = _asked(_post_at(client, 2, "kind=pause_project"))
+    assert [(r["id"], r["project_id"]) for r in _rows(db_path)] == [
+        (mine, _project_id(db_path, PROJECT)),
+        (theirs, _project_id(db_path, "other")),
+    ]
+    assert again == mine != theirs
+
+
+def test_the_console_asking_twice_is_two_requests(db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        project = _project_id(db_path, PROJECT)
+        for _ in range(2):
+            metrics.add_request(conn, project, "pause", None, None, NOW.isoformat())
+    finally:
+        conn.close()
+    assert len(_rows(db_path)) == 2
 
 
 def test_a_referer_from_the_same_host_will_do_without_an_origin(client, db_path):
