@@ -34,3 +34,10 @@ Run folders under `.softfield/var/runs/` that haven't changed for 14 days have t
 - The job page shows `…log.gz` when only the compressed log exists.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
