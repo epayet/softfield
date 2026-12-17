@@ -25,3 +25,10 @@ Read D2 in `.softfield/cards/f98-if-i-have-slow-internet-and.md`, then `ask` in 
 - pause, resume, pause posted within 60 s are three rows
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
