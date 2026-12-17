@@ -746,8 +746,26 @@ def test_the_review_and_planner_describe_the_memory_suggestion_and_its_limits():
 def _names_the_scopes(text: str) -> None:
     """The scopes ``memory.target`` takes (f180-16): ``everywhere`` names no file."""
     assert "`you` (how to work with the owner" in text
-    assert "`engineering` (how code should be built" in text
+    assert "`engineering` (taste in how code is built, true in any project" in text
     assert "(everywhere" not in text and "`everywhere`" not in text
+
+
+@pytest.mark.parametrize(
+    "brief",
+    [prompts.REVIEW, prompts.REVIEW_FACTORY, prompts.PLANNER, prompts.PLANNER_GENERAL],
+    ids=["review", "factory-review", "card", "general"],
+)
+def test_the_briefs_say_the_memory_scopes_in_the_same_words(brief):
+    assert brief.count(prompts.MEMORY_SCOPES) == 1
+
+
+def test_the_leads_review_section_says_what_engineering_means_in_the_briefs_words():
+    """ADR 59 item 1: taste true of any code, never a rule about one project."""
+    found = re.search(r"`engineering` \(([^)]*)\)", prompts.MEMORY_SCOPES)
+    assert found
+    assert "a rule that names this project's files, pages or tools" in found[1]
+    lead = (Path(__file__).parents[2] / prompts.LEAD_DOC).read_text(encoding="utf-8")
+    assert f"`engineering` ({found[1]})" in lead
 
 
 @pytest.mark.parametrize(

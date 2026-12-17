@@ -390,6 +390,14 @@ reason, and name code (a function, a file) only in brackets after the plain word
 the code can hold (which functions a new request kind must join, say) is a quoted plant for a \
 check, not a memory line."""
 
+# What each scope of a memory suggestion means, written once: the review and the planner briefs
+# use it, and lead.md's review section says the same of `engineering` (ADR 59 item 1).
+MEMORY_SCOPES = (
+    "`you` (how to work with the owner), `engineering` (taste in how code is built, true in any "
+    "project; a rule that names this project's files, pages or tools goes under the project's "
+    "name) or this project's name (a rule that holds there only)"
+)
+
 REVIEW = (
     """\
 You are the lead, reviewing milestone {milestone} of this project. Follow "Review" above and
@@ -489,8 +497,9 @@ nothing follows naturally.
 lesson may end with a quoted memory line, and at most two memory suggestions in the whole
 review: `> Remember (<scope>): <the rule, in the owner's voice>`, `> Forget (<scope>):
 <the start of the line to drop>` or `> Change (<scope>): <the start of the old line> →
-<the new line>`. The scope is `you` (how to work with the owner), `engineering` (how code
-should be built) or this project's name (a rule that holds there only). A lesson that can be a
+<the new line>`. The scope is """
+    + MEMORY_SCOPES
+    + """. A lesson that can be a
 check is a quoted plant for that check instead; craft that any owner would want the same way
 is a quoted plant for a Softfield card, never a Remember (ADR 59 item 8).
 """
@@ -590,9 +599,9 @@ last list stands. Give each point its \
 `outcome`, what it leads to: `info` (nothing for them to do), `ticket`, `adr`, `mockup`, \
 `roadmap`, `merge`, `question` (you need their answer) or `remember` (a point with that outcome \
 carries one suggestion line in its `action`, as `> Remember (<scope>): <rule in their voice>`, \
-or Forget or Change as in the review's brief, the scope being `you` (how to work with the \
-owner), `engineering` (how code should be built) or the project's name (a rule that holds \
-there only); use it when they say "always", "never" or "from now on", \
+or Forget or Change as in the review's brief, the scope being """
+    + MEMORY_SCOPES
+    + """; use it when they say "always", "never" or "from now on", \
 or correct the lead the same way twice); and, when it leads to a proposal \
 in this block, that proposal's id as `proposal`:
 
