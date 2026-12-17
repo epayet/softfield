@@ -3430,9 +3430,15 @@ def test_an_owner_line_still_waiting_is_dashed(page, planning, db_path, serve):
     )
     url = serve()
     plate = _plate(_thread(url, "m4"))
-    assert _plate_lines(plate) == ["You wrote “Why Keep?”", "You wrote “Still there?”"]
     [waiting] = re.findall(r"<li data-waiting>.*?</li>", plate, re.S)
-    assert _text(waiting).split(" ", 1)[1] == "You wrote “Still there?”"
+    # the waiting line carries the conversation's next_reply words; the other line none
+    words = "after f1-04-live, any minute now"
+    assert f"Next for the lead · {words}" in _text(_thread(url, "m4"))
+    assert _text(waiting).split(" ", 1)[1] == f"You wrote “Still there?” {words}"
+    assert _plate_lines(plate) == [
+        "You wrote “Why Keep?”",
+        f"You wrote “Still there?” {words}",
+    ]
     assert _stands(plate) == (
         "Your message waits for the lead: the sign-off can wait for the answer."
     )

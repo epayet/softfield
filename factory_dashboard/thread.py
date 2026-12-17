@@ -687,15 +687,9 @@ def thread_page(
         reviewed_time = reviewed_at(conn, project, review.key)
         if reviewed_time is not None and project_id is not None:
             since = since_review(
-                conn,
-                project,
-                project_id,
-                thread,
                 reviewed_time,
-                now,
                 messages,
                 _reply_proposals(conn, project_id, thread, rows, proposals, known),
-                next_reply,
             )
     return render(
         request,
@@ -810,15 +804,9 @@ def _note(repo: Path | None, thread: str) -> str:
 
 
 def since_review(
-    conn: sqlite3.Connection,
-    project: str,
-    project_id: int,
-    thread: str,
     reviewed: str,
-    now: datetime,
     messages: list[Message],
     proposals: list[Proposal],
-    next_reply: str | None,
 ) -> SinceReview | None:
     """What happened since the card's review ended (D2, D3); None when nothing happened."""
     reviewed_time = _when(reviewed)
@@ -841,7 +829,7 @@ def since_review(
             )
         elif msg.author == "lead":
             # A lead reply: get its proposals after the review
-            lead_proposals = _lead_proposals_since(conn, project_id, thread, msg.id, proposals)
+            lead_proposals = _lead_proposals_since(msg.id, proposals)
             text = msg.text if msg.text else ""
             first = re.search(r"([.!?](?:\s|$))", text)
             if first:
@@ -876,9 +864,6 @@ def since_review(
 
 
 def _lead_proposals_since(
-    conn: sqlite3.Connection,
-    project_id: int,
-    thread: str,
     message_id: int,
     proposals: list[Proposal],
 ) -> list[Proposal]:

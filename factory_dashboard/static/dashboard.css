@@ -1544,6 +1544,7 @@ body:has(.map-page) .to-top { display: none; }
 .thread-page .since .who { font: 700 11.5px var(--display); letter-spacing: .1em; text-transform: uppercase; display: block; }
 .thread-page .since .who.owner { color: var(--hazard); } .thread-page .since .who.lead { color: var(--opus); }
 .thread-page .since .q { color: var(--ink-2); }
+.thread-page .since .waiting-next { display: block; font: 12px var(--mono); color: var(--muted); }
 .thread-page .since .drafts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .thread-page .since .drafts a { font: 600 11.5px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); border: 1px solid var(--rule); background: var(--bay); padding: 4px 8px; min-height: 32px; display: inline-flex; align-items: center; }
 .thread-page .since .stands { margin: 8px 0 0; padding: 8px 10px; background: var(--bay); border-left: 3px solid var(--hazard); font-size: 13.5px; }

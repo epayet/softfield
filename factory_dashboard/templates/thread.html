@@ -36,6 +36,9 @@
           <span>
             {% if line.who == "owner" %}
               <span class="who owner">You wrote</span><span class="q">“{{ line.words }}”</span>
+              {% if line.waiting and next_reply %}
+              <span class="waiting-next">{{ next_reply }}</span>
+              {% endif %}
             {% else %}
               <span class="who lead">The lead replied</span>{{ line.words }}
             {% endif %}
