@@ -1,6 +1,7 @@
 # Milestone F180: The factory's memory: what it learns, where it keeps it, how you shape it
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-17. Base: git tag `f180-how-does-one-mould-their-taste-start`. Report: [`.softfield/reviews/f180-how-does-one-mould-their-taste.md`](../reviews/f180-how-does-one-mould-their-taste.md).
 > Planted by the owner on 2026-10-28.
 
 ## Notes
