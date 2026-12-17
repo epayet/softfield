@@ -1,6 +1,7 @@
 # Milestone F389: Pre-flight skips runtime files under .softfield/var/
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-17. Base: git tag `f389-lead-suggestion-the-f325-01-ticket-start`. Report: [`.softfield/reviews/f389-lead-suggestion-the-f325-01-ticket.md`](../reviews/f389-lead-suggestion-the-f325-01-ticket.md).
 > Planted by the owner on 2026-12-10.
 
 ## Notes

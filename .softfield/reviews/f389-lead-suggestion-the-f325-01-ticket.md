@@ -1,6 +1,6 @@
 # Review: F389, pre-flight skips runtime files under .softfield/var/
 
-- **Status:** review round 1 done, no findings, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-17.
 
 ### 1. What changed
 - The test suite now gives the same answer in the runner's folder, a terminal session's worktree and a fresh clone: a ticket can name a file the runner writes while it runs (a run log, `state.json`) without failing because that file isn't there.
