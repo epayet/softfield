@@ -439,7 +439,7 @@ def _cut_words(text: str, limit: int = 120) -> str:
 class SinceReview:
     """What happened since a card's review ended (D2, D3)."""
 
-    reviewed: str
+    reviewed: str | datetime
     lines: list[SinceLine]
     stands: str
 
@@ -731,6 +731,7 @@ def thread_page(
             "card_on_main": card_on_main,
             "build_plate": _build_plate(conn, project_id, thread, messages),
             "since": since,
+            "today": now.date(),
             # F333: starred status on the thread head
             "starred": (asked_star == "on")
             if asked_star
@@ -855,9 +856,8 @@ def since_review(
             )
     if not lines:
         # No messages since the review: still show the plate with the stands text
-        reviewed_display = f"reviewed today {_when(reviewed).astimezone(now.tzinfo):%H:%M}"
         return SinceReview(
-            reviewed=reviewed_display,
+            reviewed=_when(reviewed),
             lines=[],
             stands="Nothing since the review: it waits for your sign-off.",
         )
@@ -872,9 +872,7 @@ def since_review(
                     new_proposals.append(p)
     # Build the stands text (D3)
     stands = _since_stands(lines, new_proposals)
-    # Format the reviewed time
-    reviewed_display = f"reviewed today {_when(reviewed).astimezone(now.tzinfo):%H:%M}"
-    return SinceReview(reviewed=reviewed_display, lines=lines, stands=stands)
+    return SinceReview(reviewed=_when(reviewed), lines=lines, stands=stands)
 
 
 def _lead_proposals_since(

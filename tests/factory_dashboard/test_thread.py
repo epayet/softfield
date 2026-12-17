@@ -3363,6 +3363,28 @@ def test_with_nothing_since_the_review_the_plate_says_it_waits(planning, db_path
     assert "<ol>" not in plate and "latest-reply" not in plate
 
 
+def test_with_a_review_ended_days_before_now_the_plate_says_the_day(planning, db_path, serve):
+    """F382 D4: a review that ended on an earlier day shows "reviewed <day> <month> HH:MM" in
+    local time, not "reviewed today"."""
+    # Review ended 4 days before NOW (2026-10-02T12:00 UTC = 2026-09-28T12:00 UTC)
+    _since_m4(db_path, planning)
+
+    def write(conn: sqlite3.Connection) -> None:
+        conn.execute(
+            "UPDATE jobs SET ended = ? WHERE role = 'review' AND milestone_id IN ("
+            "  SELECT id FROM milestones WHERE key = 'm4')",
+            (_at(timedelta(days=4)),),
+        )
+
+    _write(db_path, write)
+    plate = _plate(_thread(serve(), "m4"))
+    assert re.fullmatch(
+        r"Since the review reviewed \d\d \w\w\w \d\d:\d\d Sign-off"
+        r" Nothing since the review: it waits for your sign-off\.",
+        _text(plate),
+    )
+
+
 def test_read_the_reply_jumps_to_the_leads_latest_message_only(planning, db_path, serve):
     """F382 D4: "Read the reply ↓" links to #latest-reply, which is the lead's latest message
     and no other; with only the owner's line since the review, there is no link."""
