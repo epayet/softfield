@@ -4175,7 +4175,10 @@ def test_pause_still_behaves_as_today(page, planning, db_path, serve):
     page.route("**/requests", lambda route: held.append(route))
     press_and_hold(page, "#factory-status button[data-asked]", held)
     page.wait_for_selector("#factory-status.asked")
-    assert page.locator("#factory-status button[data-asked]").count() == 0
+    sign = page.locator("#factory-status .sign").first
+    sign.wait_for()
+    assert sign.evaluate("e => e.disabled") is True
+    assert sign.evaluate("e => e.getAttribute('aria-disabled')") == "true"
     assert page.locator(".sending").count() == 0
     held[0].abort()
     page.wait_for_selector("#factory-status >> text=Didn't reach the factory: try again")

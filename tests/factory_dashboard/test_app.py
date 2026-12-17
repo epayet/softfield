@@ -2869,15 +2869,28 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
     words = page.locator("#factory-status [role=status]")
     assert words.inner_text() == "Running: coucou · f1-04-live"  # the job's line is hidden
     page.get_by_role("button", name="Pause after this job", exact=True).click()
+    sign_box = page.locator("#factory-status .sign").first.evaluate(
+        "e => ({x: e.getBoundingClientRect().x, width: e.getBoundingClientRect().width})"
+    )
     page.wait_for_function(
-        "document.querySelector('#factory-status [role=status]').textContent"
+        "document.querySelector('#factory-status [role=status]').firstChild.textContent"
         " === 'Pausing after f1-04-live · coucou'"
         " && document.getElementById('factory-status').classList.contains('asked')",
         timeout=1_000,
     )
     edge = page.locator("#factory-status").evaluate("e => getComputedStyle(e).borderTopStyle")
     assert edge == "dashed"
-    page.wait_for_function("document.querySelector('#factory-status .sign') === null")
+    page.wait_for_function(
+        "document.querySelector('#factory-status .sign') !== null"
+        " && document.querySelector('#factory-status .sign').disabled"
+        " && document.querySelector('#factory-status .sign')"
+        ".getAttribute('aria-disabled') === 'true'",
+        timeout=1_000,
+    )
+    sign_box_after = page.locator("#factory-status .sign").first.evaluate(
+        "e => ({x: e.getBoundingClientRect().x, width: e.getBoundingClientRect().width})"
+    )
+    assert sign_box == sign_box_after
     assert _posted_kinds(page, posted) == [["pause"]]
     conn = connect(db_path)
     try:
@@ -2908,8 +2921,8 @@ def _count_bar_polls(page) -> None:
 
 
 def test_pause_survives_a_stale_live_poll(page, serve, db_path):
-    """A /live answer still showing Running and Pause leaves Pausing after this job and no button;
-    a later /live with Pausing after this job and Resume is swapped in (f28-01 D1)."""
+    """A /live answer still showing Running and Pause leaves Pausing after this job
+    and a disabled sign; a later /live with Pausing and Resume is swapped in (f28-01 D1)."""
     client = serve()
     # A stale /live fragment showing Running and Pause (kind: pause).
     stale_fragment = _bar("Running: f1-04-live", "good", "pause", "developer")
@@ -2922,18 +2935,25 @@ def test_pause_survives_a_stale_live_poll(page, serve, db_path):
     _count_bar_polls(page)
     page.get_by_role("button", name="Pause after this job", exact=True).click()
     page.wait_for_function(
-        "document.querySelector('#factory-status [role=status]').textContent"
+        "document.querySelector('#factory-status [role=status]').firstChild.textContent"
         " === 'Pausing after f1-04-live · coucou'",
         timeout=1_000,
     )
-    page.wait_for_function("document.querySelector('#factory-status .sign') === null")
+    page.wait_for_function(
+        "document.querySelector('#factory-status .sign') !== null"
+        " && document.querySelector('#factory-status .sign').disabled"
+        " && document.querySelector('#factory-status .sign')"
+        ".getAttribute('aria-disabled') === 'true'",
+        timeout=1_000,
+    )
     assert _posted_kinds(page, posted) == [["pause"]]
 
-    # the stale poll came back and was kept out: still the asked words, no sign
+    # the stale poll came back and was kept out: still the asked words, sign disabled
     poll(page)
     assert page.evaluate("window.barPolls") >= 1
-    assert words.text_content() == "Pausing after f1-04-live · coucou"
-    assert page.locator("#factory-status .sign").count() == 0
+    assert words.evaluate("e => e.firstChild.textContent") == "Pausing after f1-04-live · coucou"
+    assert page.locator("#factory-status .sign").count() > 0
+    assert page.locator("#factory-status .sign").first.evaluate("e => e.disabled") is True
 
     # the fresh /live poll arrives with Pausing and Resume
     poll(page)
@@ -2956,18 +2976,26 @@ def test_resume_survives_a_stale_live_poll(page, serve, db_path):
     _count_bar_polls(page)
     page.get_by_role("button", name="Resume", exact=True).click()
     page.wait_for_function(
-        "document.querySelector('#factory-status [role=status]').textContent === 'Resuming…'"
+        "document.querySelector('#factory-status [role=status]').firstChild.textContent"
+        " === 'Resuming…'"
         " && document.getElementById('factory-status').classList.contains('asked')",
         timeout=1_000,
     )
-    page.wait_for_function("document.querySelector('#factory-status .sign') === null")
+    page.wait_for_function(
+        "document.querySelector('#factory-status .sign') !== null"
+        " && document.querySelector('#factory-status .sign').disabled"
+        " && document.querySelector('#factory-status .sign')"
+        ".getAttribute('aria-disabled') === 'true'",
+        timeout=1_000,
+    )
     assert _posted_kinds(page, posted) == [["resume"]]
 
-    # the stale poll came back and was kept out: still Resuming…, on its way, no sign
+    # the stale poll came back and was kept out: still Resuming…, on its way, sign disabled
     poll(page)
     assert page.evaluate("window.barPolls") >= 1
     assert words.text_content() == "Resuming…"
-    assert page.locator("#factory-status .sign").count() == 0
+    assert page.locator("#factory-status .sign").count() > 0
+    assert page.locator("#factory-status .sign").first.evaluate("e => e.disabled") is True
     assert page.locator("#factory-status.asked").count() == 1
 
     # the fresh /live poll arrives with Running and Pause

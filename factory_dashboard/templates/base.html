@@ -160,11 +160,12 @@
     askedKind = JSON.parse(button.getAttribute("hx-vals") || "{}").kind;
     const bar = button.parentElement;
     const words = bar.querySelector("[role=status]");
-    words.textContent = button.dataset.asked;
+    // Replace only the first text node so child spans (.jobline, .on) survive.
+    if (words.firstChild) words.firstChild.textContent = button.dataset.asked;
     bar.classList.add("asked");
-    setTimeout(() => button.remove());
-    // Attach failure listeners to the button itself (f28-01 D2): the button is removed from
-    // the DOM before the response arrives, so events won't bubble up to document.
+    button.disabled = true;
+    button.setAttribute("aria-disabled", "true");
+    // Attach failure listeners to the button itself (f28-01 D2).
     const failed = () => {
       const bar = document.getElementById("factory-status");
       const status = bar && bar.querySelector("[role=status]");

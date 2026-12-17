@@ -147,6 +147,7 @@ header.bar { background: var(--floor); border-bottom: 1px solid var(--rule); dis
 .factory-status .sign { width: var(--control-h); height: var(--control-h); display: grid; place-items: center; flex: none;
   border: 1px solid var(--hazard); background: var(--hazard); color: var(--hazard-ink); font-size: 18px;
   cursor: pointer; padding: 0; }
+.factory-status .sign:disabled { opacity: .45; cursor: default; pointer-events: none; }
 .factory-status .uptime { display: inline-flex; align-items: stretch; align-self: center; border: 1px solid var(--rule);
   background: var(--plate); clip-path: var(--notch); font: 12px/1 var(--mono); color: var(--fg); white-space: nowrap;
   margin-left: 8px; height: var(--control-h); flex: none; }
