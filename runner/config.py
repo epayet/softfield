@@ -247,6 +247,14 @@ def load_config(repo: Path) -> Config:
     )
 
 
+E2E_BROWSERS = ("chromium", "webkit")  # ADR 00 and docs/testing.md
+# Without `[checks] e2e_command`, the line every project's review ran before it (F373 D2)
+DEFAULT_E2E_COMMAND = (
+    *("uv", "run", "pytest", "-q", "-m", "e2e"),
+    *(arg for name in E2E_BROWSERS for arg in ("--browser", name)),
+)
+
+
 @dataclass(frozen=True)
 class Checks:
     """``[checks]`` in ``.softfield/project.toml``: what check-all and the gates run on this
@@ -266,8 +274,18 @@ class Checks:
     # the end-to-end tests a milestone's review runs first; none skips them (2026-10-15: every
     # review outside Coucou stopped on "end-to-end tests fail" for want of them)
     e2e: tuple[str, ...] = ()
+    # the argv that runs them, the `e2e` folders after it (F373 D1); never through a shell
+    e2e_command: tuple[str, ...] = DEFAULT_E2E_COMMAND
     # test folder -> (module folder, module suffix): one test file per module (ADR 00 A1)
     layouts: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+
+
+def _e2e_command(value: Any) -> tuple[str, ...]:
+    """A list of words, or the default's tuple; an empty one would run the test folder."""
+    words = isinstance(value, list | tuple) and all(isinstance(w, str) for w in value)
+    if not words or not value:
+        raise ConfigError(f"[checks] in {PROJECT_TOML}: e2e_command must be a list of strings")
+    return tuple(value)
 
 
 def project_checks(repo: Path) -> Checks:
@@ -287,6 +305,7 @@ def project_checks(repo: Path) -> Checks:
             dependency_dirs=tuple(table.get("dependency_dirs", default.dependency_dirs)),
             content=tuple(table.get("content", default.content)),
             e2e=tuple(table.get("e2e", default.e2e)),
+            e2e_command=_e2e_command(table.get("e2e_command", default.e2e_command)),
             layouts={str(k): (str(v[0]), str(v[1])) for k, v in table.get("layouts", {}).items()},
         )
     except (TypeError, IndexError, ValueError) as exc:

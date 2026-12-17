@@ -8260,6 +8260,30 @@ def test_end_to_end_tests_run_only_where_the_project_names_them(tmp_path, monkey
     ]
 
 
+@pytest.mark.parametrize("code", [0, 1, None])
+def test_end_to_end_tests_run_the_projects_command_and_name_it(tmp_path, monkeypatch, code):
+    """F373 D1, D4: the project's argv with its folders after it, no shell in between, and the
+    output's first line is that command, passed, failed or timed out."""
+    ran: list[list[str]] = []
+
+    def bounded(cmd, cwd, timeout):
+        ran.append(cmd)
+        return code, "x" * 5000, ""
+
+    monkeypatch.setattr(loop, "run_bounded", bounded)
+    (tmp_path / ".softfield").mkdir()
+    (tmp_path / ".softfield/project.toml").write_text(
+        '[checks]\ne2e = ["tests/e2e", "web/e2e"]\ne2e_command = ["run-e2e", "; rm -rf x"]\n'
+    )
+    result = loop.run_e2e(tmp_path, 60)
+    assert ran == [["run-e2e", "; rm -rf x", "tests/e2e", "web/e2e"]]
+    assert result.ok == (code == 0)
+    first, rest = result.output.split("\n", 1)
+    assert first == "run-e2e '; rm -rf x' tests/e2e web/e2e"
+    assert rest.startswith("timed out after 60s\n") == (code is None)
+    assert rest.endswith("x" * 4000)
+
+
 def _signed_off_project(repo: Path, tmp_path: Path, monkeypatch) -> Path:
     bare = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)

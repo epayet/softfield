@@ -61,7 +61,8 @@ steers from the dashboard. Your job here is the minimum the dashboard needs to t
 ## Both
 1. **The checks**, in `.softfield/project.toml` `[checks]`: the test folders, mypy's targets (if
    typed Python), the dependency files and vendored folders, and the one-test-file-per-module
-   layout if the project has one. Then `softfield check-all` must pass on a clean `main`. When the
+   layout if the project has one, and `e2e` with its `e2e_command` (the command that runs those
+   folders). Then `softfield check-all` must pass on a clean `main`. When the
    stack isn't Python, say which checks don't fit `[checks]` yet, and propose the change to
    Softfield rather than faking them.
 2. **The developers' allowed commands**: add the project's test and lint commands to

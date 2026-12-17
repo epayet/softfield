@@ -2,6 +2,7 @@
 session's rounds and the dry run. Each job kind runs in its own ``runner/<kind>_job.py``."""
 
 import hashlib
+import shlex
 import sqlite3
 import statistics
 import time
@@ -1981,21 +1982,16 @@ def print_plan(plan: dispatch.FactoryPlan) -> None:
     print(f"next: {plan.next_up}")
 
 
-# ADR 00 and docs/testing.md: end-to-end runs in Chromium and WebKit.
-E2E_BROWSERS = ("chromium", "webkit")
-
-
 NO_E2E = "no end-to-end tests in [checks]"
 
 
 def run_e2e(repo: Path, timeout: int) -> GateResult:
-    """The project's end-to-end tests (``[checks] e2e``); passed when it has none."""
-    if not (dirs := project_checks(repo).e2e):
+    """The project's end-to-end tests (``[checks] e2e``), run by its ``e2e_command``; passed
+    when it has none. The output's first line is the command run (F373 D4)."""
+    checks = project_checks(repo)
+    if not checks.e2e:
         return GateResult("e2e", True, NO_E2E)
-    browsers = [arg for name in E2E_BROWSERS for arg in ("--browser", name)]
-    code, out, err = run_bounded(
-        ["uv", "run", "pytest", "-q", "-m", "e2e", *browsers, *dirs], repo, timeout
-    )
-    if code is None:
-        return GateResult("e2e", False, f"timed out after {timeout}s\n" + (out + err)[-4000:])
-    return GateResult("e2e", code == 0, (out + err)[-4000:])
+    cmd = [*checks.e2e_command, *checks.e2e]
+    code, out, err = run_bounded(cmd, repo, timeout)
+    late = f"timed out after {timeout}s\n" if code is None else ""
+    return GateResult("e2e", code == 0, f"{shlex.join(cmd)}\n{late}{(out + err)[-4000:]}")

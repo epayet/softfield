@@ -59,6 +59,26 @@ def test_content_paths_are_read_from_checks_or_empty(tmp_path):
     assert config.project_checks(_repo(other)).content == ()
 
 
+def test_the_e2e_command_is_the_projects_or_the_line_run_before_it(tmp_path):
+    """F373 D1, D2: an argv list; without the key, the projects already here run as before."""
+    repo = _repo(tmp_path, '\n[checks]\ne2e_command = ["npx", "playwright", "test"]\n')
+    assert config.project_checks(repo).e2e_command == ("npx", "playwright", "test")
+    other = tmp_path / "other"
+    other.mkdir()
+    assert config.project_checks(_repo(other)).e2e_command == (
+        *("uv", "run", "pytest", "-q", "-m", "e2e"),
+        *("--browser", "chromium", "--browser", "webkit"),
+    )
+
+
+@pytest.mark.parametrize("value", ['"uv run pytest"', '["uv", 1]', "[]", "{ a = 1 }", "3"])
+def test_an_e2e_command_that_is_not_a_list_of_words_is_refused(tmp_path, value):
+    """A string is never split or given to a shell; an empty list would run the test folder."""
+    repo = _repo(tmp_path, f"\n[checks]\ne2e_command = {value}\n")
+    with pytest.raises(ConfigError, match="e2e_command"):
+        config.project_checks(repo)
+
+
 def test_the_bench_dir_is_read_from_the_toml_or_defaults_outside_the_repo(tmp_path):
     repo = _repo(tmp_path, '[bench]\ndir = "~/elsewhere/bench"\n')
     assert load_config(repo).bench_copies == Path.home() / "elsewhere" / "bench"
