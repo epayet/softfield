@@ -362,6 +362,8 @@ def factory_status(conn: sqlite3.Connection, project: str, now: datetime) -> Sta
     paused, asked = queries.paused_since(conn), _asked(conn, project)
     if paused and asked == "resume":
         return Status("Resuming…", "asked", None)
+    job_for: str | None = None
+    attempt: str | None = None
     if paused:
         words = f"Paused by you since {_clock(paused)}"
         jobs = overview.running_jobs(conn, project, now)
@@ -401,7 +403,11 @@ def factory_status(conn: sqlite3.Connection, project: str, now: datetime) -> Sta
     setup = job is not None and not job.ticket and not job.job_card and job.role == "setup"
     pausing = f"Pausing after the setup of {project}" if setup else f"Pausing after {doing}"
     if asked == "pause":
-        return Status(pausing, "warn asked", "resume", dot=dot)
+        if job:
+            job_for = machine.on_for_delta(job.elapsed)
+            config = _config(conn, project) if job.role in ("developer", "last-attempt") else None
+            attempt = overview.attempt_words(job, config.max_attempts if config else None)
+        return Status(pausing, "warn asked", "resume", dot=dot, job_for=job_for, attempt=attempt)
     if waiting:
         words = f"Waiting for Claude until {_clock(waiting)}"
         return Status(words, "serious", "pause", dot="waiting", pausing=pausing)

@@ -2363,6 +2363,30 @@ def _pause_asked(serve, serve_between, db_path):
     return client
 
 
+def _pause_asked_with_dev_job(serve, serve_between, db_path):
+    """Pause asked with a developer ticket's job still live."""
+    client = serve()
+    _ask(client, "pause")
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute(
+            "UPDATE jobs SET role = 'developer', attempt = 4, started = ? "
+            "WHERE outcome = 'running'",
+            ((NOW - timedelta(minutes=12)).isoformat(),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return client
+
+
+def _pause_asked_no_job(serve, serve_between, db_path):
+    """Pause asked between jobs (no live job)."""
+    client = serve_between(activity="picking the next ticket")
+    _ask(client, "pause")
+    return client
+
+
 def _pause_held_client(serve, serve_between, db_path):
     client = serve()
     _pause_held(db_path)
@@ -3872,6 +3896,7 @@ def _last_attempt(serve, serve_between, db_path):
         (_planner_running, "12 min", None),
         (_setup_held, "12 min", None),  # the lead setting up a project, while paused
         (_setup_running, "12 min", None),
+        (_pause_asked_with_dev_job, "12 min", "attempt 4 of 3"),  # pause asked, dev job live
     ],
     ids=[
         "developer",
@@ -3881,6 +3906,7 @@ def _last_attempt(serve, serve_between, db_path):
         "planner",
         "paused-setup",
         "setup",
+        "pause-asked-with-dev-job",
     ],
 )
 def test_the_top_bar_says_how_long_the_job_has_run_and_which_attempt(
@@ -3907,8 +3933,8 @@ def test_without_the_projects_config_the_attempt_has_no_cap(serve):
 
 @pytest.mark.parametrize(
     "setup",
-    [_idle, _waiting, _stopped, _runner_running, _pause_held_client, _pause_asked],
-    ids=["idle", "waiting", "stopped", "between-jobs", "paused", "pause-asked"],
+    [_idle, _waiting, _stopped, _runner_running, _pause_held_client, _pause_asked_no_job],
+    ids=["idle", "waiting", "stopped", "between-jobs", "paused", "pause-asked-no-job"],
 )
 def test_with_no_job_named_the_bar_has_no_plate_and_no_job_line(
     three_tries, serve, serve_between, db_path, setup
@@ -3918,6 +3944,20 @@ def test_with_no_job_named_the_bar_has_no_plate_and_no_job_line(
         html = client.get(path).text
         assert _job(html) == (None, None, None), path
         assert "Job running" not in html, path
+
+
+def test_pause_asked_with_dev_job_shows_the_job_plate(three_tries, serve, serve_between, db_path):
+    """D1: while a pause is asked and a developer ticket's job still runs, the bar keeps the
+    Job plate with the same time and attempt as without the pause."""
+    client = _pause_asked_with_dev_job(serve, serve_between, db_path)
+    for path in ("/", "/live"):
+        html = client.get(path).text
+        assert _job(html) == (
+            ("12 min", "attempt 4 of 3"),
+            "Job running 12 min · attempt 4 of 3",
+            "Job running 12 min · attempt 4 of 3",
+        ), path
+        assert "Pausing after" in html, path
 
 
 def test_with_two_projects_the_plate_is_the_jobs_the_words_name(three_tries, serve, db_path):
