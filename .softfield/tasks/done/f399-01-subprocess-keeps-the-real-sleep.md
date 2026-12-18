@@ -32,3 +32,12 @@ Read `def fake_clock` in `tests/runner/conftest.py`, `def clock` in `tests/runne
 - every test in `tests/runner/test_milestone.py` and `tests/runner/test_loop.py` passes with its assertions unchanged
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1375
+gate_failures: []
+tokens: 1440197
+```
