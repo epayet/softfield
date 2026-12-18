@@ -1,4 +1,7 @@
 import os
+import subprocess
+import time
+import types
 
 import pytest
 
@@ -16,3 +19,14 @@ def _bare_git_template(tmp_path_factory):
         os.environ.pop("GIT_TEMPLATE_DIR", None)
     else:
         os.environ["GIT_TEMPLATE_DIR"] = previous
+
+
+# Save the real sleep before any test can patch it
+_REAL_SLEEP = time.sleep
+
+
+@pytest.fixture(autouse=True)
+def _subprocess_real_sleep(monkeypatch):
+    """subprocess loops on ``time.sleep`` while waiting for a child; a fake clock must
+    never reach it (F399)."""
+    monkeypatch.setattr(subprocess, "time", types.SimpleNamespace(sleep=_REAL_SLEEP))

@@ -4,6 +4,7 @@ import sqlite3
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -988,13 +989,10 @@ def test_round_one_that_finds_no_commit_says_where_to_look(repo):
 
 
 @pytest.fixture
-def clock(monkeypatch) -> list[datetime]:
-    """`test_loop`'s fake clock: a sleep moves it on."""
-    at = [THURSDAY]
-    monkeypatch.setattr(session, "now", lambda: at[0])
-    monkeypatch.setattr("time.sleep", lambda s: at.__setitem__(0, at[0] + timedelta(seconds=s)))
-    monkeypatch.setattr(waits, "fresh_reading", lambda s: None)  # no real `claude -p`
-    return at
+def clock(monkeypatch, fake_clock) -> list[datetime]:
+    """`fake_clock` with a patch for no real ``claude -p`` calls."""
+    monkeypatch.setattr(waits, "fresh_reading", lambda s: None)
+    return cast(list[datetime], fake_clock)
 
 
 def _review_writes(job, repo_, findings: list[dict[str, object]]) -> None:

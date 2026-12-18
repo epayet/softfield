@@ -3325,6 +3325,19 @@ def test_fake_clock_stands_during_subprocess(fake_clock):
     assert fake_clock[0] == THURSDAY
 
 
+def test_subprocess_keeps_the_real_sleep(monkeypatch):
+    """A plain counter for ``time.sleep`` must not be touched by ``subprocess.run`` (F399)."""
+    calls = 0
+
+    def count_sleep(seconds: float) -> None:
+        nonlocal calls
+        calls += 1
+
+    monkeypatch.setattr("time.sleep", count_sleep)
+    subprocess.run(["sleep", "0.05"], timeout=5)
+    assert calls == 0
+
+
 def _lead_writes(repo_: Path, name: str) -> None:
     (repo_ / "coucou" / f"{name}.py").write_text(f"NAME = {name!r}\n")
 

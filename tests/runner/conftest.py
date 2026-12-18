@@ -1,6 +1,5 @@
 import subprocess
 import time
-import types
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -182,10 +181,8 @@ def fake_clock(monkeypatch) -> list[datetime]:
         slept.append(seconds)
         clock[0] += timedelta(seconds=seconds)
 
-    real_sleep = time.sleep
     monkeypatch.setattr(session, "now", lambda: clock[0])
     monkeypatch.setattr("time.sleep", sleep)
-    monkeypatch.setattr("subprocess.time", types.SimpleNamespace(sleep=real_sleep))
     return clock
 
 
