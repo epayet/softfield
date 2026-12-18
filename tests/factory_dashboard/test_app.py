@@ -2758,6 +2758,18 @@ def test_the_status_dot_wears_the_floors_colours_from_the_tokens(serve):
     )
 
 
+def test_the_disabled_sign_has_opacity_and_no_pointer_events():
+    """.sign:disabled sets opacity to .45 and cursor: default; pointer-events: none keeps it
+    from receiving clicks while the pause/resume request is in flight."""
+    css = (STATIC / "dashboard.css").read_text()
+    rule_text = re.search(r"\.factory-status \.sign:disabled\s*\{([^}]*)\}", css)
+    assert rule_text, "no .factory-status.sign:disabled rule"
+    decls = rule_text[1]
+    assert "opacity: .45" in decls
+    assert "cursor: default" in decls
+    assert "pointer-events: none" in decls
+
+
 def _tab(html: str) -> str:
     tab = re.search(r'<a [^>]*id="planning-tab"[^>]*>([^<]*)</a>', html)
     assert tab, "no Planning tab"
@@ -3003,6 +3015,33 @@ def test_resume_survives_a_stale_live_poll(page, serve, db_path):
     assert words.text_content() == "Running: f1-04-live"
     pause = page.get_by_role("button", name="Pause after this job", exact=True)
     assert pause.text_content() == "⏸"
+    assert pause.evaluate("e => e.disabled") is False
+
+
+def test_resume_sign_keeps_its_position(page, serve, db_path):
+    """The resume sign's bounding box doesn't move when the pause is asked (same check as
+    the pause test's sign position)."""
+    client = _pause_held_client(serve, serve_between=lambda **k: None, db_path=db_path)
+    stale_fragment = _bar("Paused by you since 11:40", "warn", "resume", "idle")
+    fresh_fragment = _bar("Running: f1-04-live", "good", "pause", "developer")
+    page.clock.install()
+    posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
+    page.get_by_role("button", name="Resume", exact=True).click()
+    sign_box = page.locator("#factory-status .sign").first.evaluate(
+        "e => ({x: e.getBoundingClientRect().x, width: e.getBoundingClientRect().width})"
+    )
+    page.wait_for_function(
+        "document.querySelector('#factory-status .sign') !== null"
+        " && document.querySelector('#factory-status .sign').disabled"
+        " && document.querySelector('#factory-status .sign')"
+        ".getAttribute('aria-disabled') === 'true'",
+        timeout=1_000,
+    )
+    sign_box_after = page.locator("#factory-status .sign").first.evaluate(
+        "e => ({x: e.getBoundingClientRect().x, width: e.getBoundingClientRect().width})"
+    )
+    assert sign_box == sign_box_after
+    assert _posted_kinds(page, posted) == [["resume"]]
 
 
 def test_refused_post_shows_error_and_restores_button(page, serve, db_path):
@@ -3513,6 +3552,30 @@ def test_on_a_phone_the_dot_and_sign_join_the_brands_row_and_a_tap_shows_the_wor
     assert words.is_visible()
     parts["dot"].click()
     assert not words.is_visible()
+
+
+def test_a_tap_on_a_phone_preserves_the_jobline_and_the_on_line(booted, page, serve):
+    """f400-04: at 390 px tapping the sign to pause shows the asked words and the sign stays;
+    the jobline and the on line inside the words panel remain visible."""
+    page.clock.install()
+    _open_tickets(page, serve(), PHONE)
+    words = page.locator("#factory-status [role=status]")
+    page.locator("#factory-status .dot-btn").click()
+    assert words.is_visible()
+    page.get_by_role("button", name="Pause after this job", exact=True).click()
+    page.wait_for_function(
+        "document.querySelector('#factory-status [role=status]').firstChild.textContent"
+        " === 'Pausing after f1-04-live · coucou'"
+        " && document.getElementById('factory-status').classList.contains('asked')",
+        timeout=1_000,
+    )
+    # the poll swaps the bar in: re-query the elements from the new DOM
+    words = page.locator("#factory-status [role=status]")
+    assert words.is_visible()
+    jobline = page.locator("#factory-status .words .jobline")
+    on = page.locator("#factory-status .words .on")
+    assert jobline.is_visible()
+    assert on.is_visible()
 
 
 def test_on_a_wide_screen_the_words_show_beside_the_dot(page, serve):
