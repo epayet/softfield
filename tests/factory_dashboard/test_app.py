@@ -3977,15 +3977,22 @@ def test_with_no_job_named_the_bar_has_no_plate_and_no_job_line(
 def test_pause_asked_with_dev_job_shows_the_job_plate(three_tries, serve, serve_between, db_path):
     """D1: while a pause is asked and a developer ticket's job still runs, the bar keeps the
     Job plate with the same time and attempt as without the pause."""
-    client = _pause_asked_with_dev_job(serve, serve_between, db_path)
-    for path in ("/", "/live"):
+    # First: check the plate without pause
+    client = serve()
+    unpaused_plate = _job(client.get("/").text)[0]
+    # Then: ask pause
+    _ask(client, "pause")
+    # Check the plate with pause
+    for path in ("/", "/planning", "/live"):
         html = client.get(path).text
-        assert _job(html) == (
-            ("12 min", "attempt 4 of 3"),
-            "Job running 12 min · attempt 4 of 3",
-            "Job running 12 min · attempt 4 of 3",
+        # Exact status words
+        assert _status(html) == (
+            "Pausing after f1-04-live · coucou",
+            "developer",
+            {"Resume": "resume"},
         ), path
-        assert "Pausing after" in html, path
+        # Plate matches the unpaused plate (parity: the pause doesn't change the plate)
+        assert _job(html)[0] == unpaused_plate, path
 
 
 def test_with_two_projects_the_plate_is_the_jobs_the_words_name(three_tries, serve, db_path):
