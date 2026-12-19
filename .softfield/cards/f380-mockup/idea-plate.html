@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F380 mock-up: a review's idea plate, with the fast lane</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a; --good-ink: #5fd17a;
+    --factory: #7fb2ff;
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --stripe-dim: repeating-linear-gradient(135deg, var(--rule) 0 6px, transparent 6px 12px);
+    --lane-stripe: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .sides { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .sides > div { flex: 1 1 390px; min-width: 0; max-width: 560px; }
+  @media (min-width: 900px) { [data-version] { display: block !important; } .switch { display: none; } }
+  .phone { width: 390px; max-width: 100%; box-sizing: border-box; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .note { display: block; font: 11.5px var(--mono); color: var(--good-ink); margin: 6px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; max-width: 560px; }
+  [hidden] { display: none !important; }
+
+  /* ---- the plate, as dashboard.css draws .idea today ---- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em;
+    text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .btn.build { background: transparent; color: var(--fg); border: 1px solid var(--hazard); position: relative; padding-left: 22px; }
+  .btn.build::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
+    background: repeating-linear-gradient(135deg, var(--hazard) 0 6px, transparent 6px 12px); }
+  .btn.first { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); gap: 10px; padding-left: 0; }
+  .btn.first i { width: 18px; align-self: stretch; background: var(--lane-stripe); }
+  .btn:disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; clip-path: none; }
+  .idea { position: relative; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--c, var(--factory));
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .idea.factory { --c: var(--factory); }
+  .idea::before, .idea::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--muted); }
+  .idea::before { top: -1px; right: -1px; border-width: 1px 1px 0 0; }
+  .idea::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+  .idea .tag { font: 600 11px var(--mono); letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+  .idea .tag b { color: var(--ink-2); font-weight: 600; }
+  .idea q { quotes: none; font-size: 15px; color: var(--fg); }
+  .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .idea .btn { padding: 0 14px; }
+  .idea .btn.build { padding-left: 22px; }
+  .idea .btn.first { padding-left: 0; }
+
+  /* ---- Proposed: the Plant box's Fast lane switch, on the plate ---- */
+  .opt { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 0; background: var(--bay);
+    border: 1px solid var(--rule); color: var(--fg); font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; align-self: flex-start; }
+  .opt i { width: 14px; align-self: stretch; background: var(--stripe-dim); }
+  .opt .lamp { width: 26px; height: 14px; border: 1px solid var(--rule); background: var(--floor); position: relative; }
+  .opt .lamp::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; background: var(--muted); transition: left .12s; }
+  .opt[aria-pressed="true"] { border-color: var(--hazard); }
+  .opt[aria-pressed="true"] i { background: var(--lane-stripe); }
+  .opt[aria-pressed="true"] .lamp::after { left: 14px; background: var(--hazard); }
+  .idea.lane-on { border-color: var(--hazard); border-left-color: var(--c); }
+</style>
+</head>
+<body>
+<h1>F380: the fast lane on a review's idea plates</h1>
+<p class="lede">An idea plate as a review, the milestone page's sheet and a weekly report draw it (<code>_partials/idea.html</code>: one partial, so one change reaches all three). The idea is a real one: the lead's suggestion you planted as F403. On a phone, flip between the two; on a wide screen they sit side by side. The Proposed plates work: tap the switch.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="sides">
+<!-- Today: copied from factory_dashboard/templates/_partials/idea.html -->
+<div data-version="today" hidden>
+  <h3>Today</h3>
+  <div class="idea factory phone">
+    <span class="tag">Idea 2 · factory · <b>for softfield</b></span>
+    <q>A milestone counts as signed off from a &lt;key&gt;-done tag even when the tag is from another milestone with the same key: coucou's F1 never gets its review because coucou still carries the old factory's f1-done tag.</q>
+    <div class="actions">
+      <button type="button" class="btn go">Plant and ask the lead</button>
+      <button type="button" class="btn build">Plant and build</button>
+      <button type="button" class="btn plain">Plant</button>
+      <button type="button" class="btn plain">Edit first</button>
+    </div>
+  </div>
+  <p class="legend">Four buttons, no fast lane: a fast build means planting, opening the new card and pulling its lane lever later.</p>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <h3>Proposed A (recommended): a Fast lane switch on the plate</h3>
+  <div class="idea factory phone" data-plate>
+    <span class="tag">Idea 2 · factory · <b>for softfield</b></span>
+    <q>A milestone counts as signed off from a &lt;key&gt;-done tag even when the tag is from another milestone with the same key: coucou's F1 never gets its review because coucou still carries the old factory's f1-done tag.</q>
+    <button type="button" class="opt new" data-lane aria-pressed="false"><i></i><span class="lamp"></span>Fast lane</button>
+    <div class="actions">
+      <button type="button" class="btn go" data-way="ask">Plant and ask the lead</button>
+      <button type="button" class="btn build" data-way="build">Plant and build</button>
+      <button type="button" class="btn plain" data-way="plant">Plant</button>
+      <button type="button" class="btn plain">Edit first</button>
+    </div>
+  </div>
+  <span class="note">the Plant box's own switch, off on every plate as it is drawn. On, the two plant buttons that run become their lane versions in the lane's stripe ("Ask · fast lane", "Build · fast lane"); Plant is switched off, as Just plant is in the box. Same four buttons, same one tap when the lane is off.</span>
+
+  <h3>The same plate, lane on</h3>
+  <div class="idea factory phone lane-on" data-plate>
+    <span class="tag">Idea 2 · factory · <b>for softfield</b></span>
+    <q>A milestone counts as signed off from a &lt;key&gt;-done tag even when the tag is from another milestone with the same key: coucou's F1 never gets its review because coucou still carries the old factory's f1-done tag.</q>
+    <button type="button" class="opt new" data-lane aria-pressed="true"><i></i><span class="lamp"></span>Fast lane</button>
+    <div class="actions">
+      <button type="button" class="btn go" data-way="ask">Plant and ask the lead</button>
+      <button type="button" class="btn build" data-way="build">Plant and build</button>
+      <button type="button" class="btn plain" data-way="plant">Plant</button>
+      <button type="button" class="btn plain">Edit first</button>
+    </div>
+  </div>
+
+  <h3>B, the calmer variant: a fifth button</h3>
+  <div class="idea factory phone">
+    <span class="tag">Idea 2 · factory · <b>for softfield</b></span>
+    <q>A milestone counts as signed off from a &lt;key&gt;-done tag even when the tag is from another milestone with the same key: coucou's F1 never gets its review because coucou still carries the old factory's f1-done tag.</q>
+    <div class="actions">
+      <button type="button" class="btn go">Plant and ask the lead</button>
+      <button type="button" class="btn build">Plant and build</button>
+      <button type="button" class="btn first new"><i></i>Build · fast lane</button>
+      <button type="button" class="btn plain">Plant</button>
+      <button type="button" class="btn plain">Edit first</button>
+    </div>
+  </div>
+  <span class="note">one tap for a fast build, but no "ask · fast lane", and five buttons wrap to four rows on a phone, on every plate of every review</span>
+
+  <p class="legend"><span class="new">Dashed green</span> marks what changes. The lane wears its black-and-yellow stripe (<code>--lane-stripe</code>), as the Plant box, Approve first and a card's lane plate do. Ornament stays in the ink.</p>
+</div>
+</div>
+
+<script>
+(function () {
+  document.querySelectorAll(".switch button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+  var words = {
+    ask: ["btn go", "Plant and ask the lead", "btn first", "Ask · fast lane"],
+    build: ["btn build", "Plant and build", "btn first", "Build · fast lane"]
+  };
+  function draw(plate) {
+    var on = plate.querySelector("[data-lane]").getAttribute("aria-pressed") === "true";
+    plate.classList.toggle("lane-on", on);
+    plate.querySelectorAll("[data-way]").forEach(function (b) {
+      var w = words[b.dataset.way];
+      if (!w) { b.disabled = on; b.title = on ? "not with the fast lane" : ""; return; }
+      b.className = on ? w[2] : w[0];
+      b.innerHTML = on ? "<i></i>" + w[3] : w[1];
+    });
+  }
+  document.querySelectorAll("[data-plate]").forEach(function (plate) {
+    var lane = plate.querySelector("[data-lane]");
+    lane.addEventListener("click", function () {
+      lane.setAttribute("aria-pressed", String(lane.getAttribute("aria-pressed") !== "true"));
+      draw(plate);
+    });
+    draw(plate);
+  });
+})();
+</script>
+</body>
+</html>

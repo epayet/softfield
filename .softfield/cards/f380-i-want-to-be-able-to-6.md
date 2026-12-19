@@ -20,6 +20,7 @@ In the Plant box the owner picks what happens next (Ask the lead, Build, Just pl
 - Ask the lead with Fast lane on: the button reads "Plant and ask the lead · fast lane", the thread is starred, its reply is the next one written, and the desk item says Approve first puts it in the lane.
 - Just plant's underline is a thin grey bar and its send button is outlined, not yellow; the lane switch is off and dashed under it.
 - Ask the lead, Build without the lane, and Just plant send what they send today.
+- On a review's idea plate, the owner switches on Fast lane and taps Build · fast lane: the card is planted, its reply comes next and its plan goes first on the board, as from the Plant box (f380-03).
 
 ## How to test
 1. Open `/planning` on a phone, plant a small note with Build and Fast lane on.
@@ -33,7 +34,9 @@ In the Plant box the owner picks what happens next (Ask the lead, Build, Just pl
 - **D4. The approval.** In `runner/planner_job.py`, a build reply that isn't held queues `approve_plan` with the new value `build-first` (`requests.BUILD_FIRST`) for a lane plant, `build` otherwise. `_approve_plan` maps `build-first` to `_built(..., first=True)`, which approves with `FIRST` (F224's path: header mark, board first, `_goes_first`); the thread's runner line becomes `BUILT` plus "; in the fast lane". F350's board mark still matches, as the line still starts with `BUILT`. A held built plan's desk item, and an asked lane plan's "your answers are wanted" item, add "You planted it for the fast lane: Approve first puts it there." Plain Approve is unchanged (last in line): the owner chooses at the approval.
 - **D5. The box** (`factory_dashboard/templates/planning.html`, picture `.softfield/cards/f380-mockup/plant-box.html`, Proposed A): a "Then" selector of three segments (Ask the lead, Build, Just plant; Ask chosen each time the box is drawn), each with its own underline when chosen: a 4 px `--hazard` bar for Ask, the 6 px `--stripe` for Build, a 2 px `--ink-2` bar for Just plant (calmer, no yellow: nothing runs; not green, which means "good" on every page). An options row of switches (Fast lane, working under Ask and Build, dashed and off under Just plant; F268's "Add a file" joins this row), and one send button whose words follow the choice: `btn go` for Ask and Build, an outlined calm button in `--ink-2` for Just plant, and `btn first` with its striped `<i>` when the lane is on. The three-sentence hint becomes one line for the chosen way. The fast lane's black-and-yellow stripe, today written out in `.fast-lane::before` and `.btn.first i`, becomes the token `--lane-stripe`, and both use it. Nothing is remembered between plants: Build and the lane spend work unseen, so each starts off.
 - **D6. Coming says the way.** A waiting plant's row in Coming (`factory_dashboard/coming.py`, `DeskItem`) carries `way`: "build", "build · fast lane" or "ask · fast lane" from its value, shown as a striped tag; plain Ask and Just plant show none.
-- **D7. Out of scope:** review idea plates (`factory_dashboard/templates/_partials/idea.html`) keep their three buttons; a lane there is in Later.
+- **D7. Out of scope (until D8):** review idea plates kept their buttons in f380-01 and f380-02.
+- **D8. The lane on idea plates** (owner, 2026-12-17: "missing the plant and build on the fast lane", picture `.softfield/cards/f380-mockup/idea-plate.html`, Proposed A). Each plantable plate (`factory_dashboard/templates/_partials/idea.html`, drawn by the review, the milestone page's sheet and the weekly report) gets the Plant box's `.opt` Fast lane switch, off as drawn. On, Plant and ask the lead and Plant and build become "Ask · fast lane" and "Build · fast lane" in `.btn.first`, Plant is disabled, Edit first stays. `ideaSendWords` (`factory_dashboard/static/idea.js`) adds `lane: true` to a value with `ask: true` when the switch is on; `idea_vals` and `runner/` are unchanged, since `_plant` (`runner/requests.py`) already reads `lane` on any plant (ADR 62, accepted 2026-12-10). Not chosen: B, a fifth "Build · fast lane" button (one tap, but no ask in the lane, and five buttons wrap to four rows on a phone on every plate). Not covered: the single "Plant and ask the lead to fix it" / "…for a stack" buttons on `/projects` (`app_row.html`, `projects.html`): they stay as they are.
+- **Builds on (D8):** the `.opt` switch and `.btn.first` from f380-02, `lane` from f380-01. **Makes removable:** nothing.
 - **Builds on:** ADR 57's build path (`_built`, `planner.builds`), F224's `FIRST` approval, F333's star, the existing `.btn.first` look. **Makes removable:** the three plant buttons and their `ask`/`dataset.build` juggling in the form (replaced by the selector in f380-02, same ticket), and the two written-out copies of the lane stripe (replaced by `--lane-stripe`, same ticket).
 
 ## Tickets
@@ -41,10 +44,13 @@ In the Plant box the owner picks what happens next (Ask the lead, Build, Just pl
 |---|---|---|---|
 | f380-01-lane-plant-goes-first | lead | D2, D3, D4 | f333-01 |
 | f380-02-plant-box-one-send | developer | D5, D6 | 01 |
+| f380-03-lane-on-idea-plates | developer | D8 | (01 and 02 are on main) |
 
 ## Before and after
 - `/planning`
 - `/board`
+- `/milestones/f403-lead-suggested-this-a-milestone-counts`
+- `/reports`
 
 ## Later
-- Fast lane on a review's idea plate.
+- A fast lane on the `/projects` page's "Plant and ask the lead to fix it" button, if a broken app ever needs it.

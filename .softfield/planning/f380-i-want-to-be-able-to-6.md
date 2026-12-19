@@ -53,3 +53,30 @@ The planning thread behind F380's plan, oldest first, as it was when the owner a
 > - ADR 62: Plant and build in the fast lane (adr)
 > - The Plant box: choose, then one send (mockup)
 > - F380: plant and build in the fast lane (plan)
+
+## The lead, 2026-12-10 23:27
+
+> Approved by the owner on 2026-12-10: approved plan/f380: queued f380-01-lane-plant-goes-first, f380-02-plant-box-one-send; F380 goes last on the board
+
+## The owner, 2026-12-17 09:42
+
+> I haven't tested all the options yet, seems to work. I think the buttons to plant suggestions from reviews and other places would benefit some similar treatment. currenly it's 'lpant and ask the lead', 'plant and build', plant' and 'edit first'. that's fine, it's just missing the plant and build on the fast lane which i'm mainly interested about. could simply add a new button, or something smarter
+
+## The lead, 2026-12-17 14:00
+
+> I've drafted a third ticket that adds the Plant box's Fast lane switch to every review idea plate, with a mock-up showing two ways to do it. Nothing changes in the runner: it already takes the fast lane on any plant. Pre-flight passes for the new ticket, f380-03.
+>
+> 1. **A Fast lane switch on each idea plate (recommended)**: Each idea plate gets the same Fast lane switch as the Plant box, off on every plate. With it off, nothing changes: the same four buttons, one tap. With it on, Plant and ask the lead becomes "Ask · fast lane" and Plant and build becomes "Build · fast lane", both in the lane's black-and-yellow stripe. Plant is switched off, as Just plant is in the box, and Edit first stays. A fast build takes two taps: the switch, then Build · fast lane. Reviews, a card's sign-off page and the weekly reports all draw ideas from one shared template, so one change covers all three.
+>    Action: Ticket f380-03, lane on idea plates (developer). Picture: Proposed A in the mock-up
+> 2. **Why not simply a fifth button**: A "Build · fast lane" button (B in the mock-up) saves one tap. But on a phone five buttons wrap to about four rows, on every idea of every review, and there would be no Ask in the fast lane unless we add a sixth button. The switch also works the way you liked in the Plant box: you pick the lane, and the buttons tell you what they'll do. I recommend A. Choices: A (switch) or B (fifth button).
+>    Action: Your answer decides f380-03's picture
+> 3. **Nothing new in the runner**: The runner already takes the fast lane on any plant, whichever page sent it (ADR 62, accepted 10 Dec). The ticket's only code change is in the plate's script: with the switch on, it adds the fast lane to what the button sends. An idea planted in the fast lane gets the same treatment as one from the Plant box: its thread is starred so the lead answers it next. Planted to build, it goes first on the board; planted to ask, its plan waits for your Approve first.
+>    Action: In D8 on the card
+> 4. **The fix buttons on Projects stay as they are**: The other plant buttons are "Plant and ask the lead to fix it" (a broken app) and "…for a stack" on the Projects page. Each is a single ask with no build option, and you didn't ask for the lane there, so this card leaves them alone. If you ever want a broken app fixed first, they're a later card.
+>    Action: Listed under Later on the card
+> 5. **It runs after the rest of F380's work and before the review**: f380-01 and f380-02 are merged, so f380-03 can run as soon as you approve. F380 is second on the board, so it should be picked within an hour or so. It's a developer ticket, simpler than f380-02 (that one took 3 attempts): one switch, one script change, no server change. The plate's "On its way" line will also say fast lane, so you can see the choice was taken.
+>    Action: Nothing
+>
+> Proposals:
+> - F380: the fast lane on a review's idea plates (plan)
+> - F380 mock-up: a review's idea plate, with the fast lane (mockup)
