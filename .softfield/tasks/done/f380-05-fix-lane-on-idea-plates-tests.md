@@ -27,3 +27,12 @@ f380-i-want-to-be-able-to-6-C4130-2: Tests check lane presence and fragments ins
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 633
+gate_failures: []
+tokens: 757798
+```
