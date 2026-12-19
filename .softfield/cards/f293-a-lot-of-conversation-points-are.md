@@ -1,6 +1,7 @@
 # Milestone F293: The planner stops telling the owner what they already know
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-19. Base: git tag `f293-a-lot-of-conversation-points-are-start`. Report: [`.softfield/reviews/f293-a-lot-of-conversation-points-are.md`](../reviews/f293-a-lot-of-conversation-points-are.md).
 > Planted by the owner on 2026-11-24.
 
 ## Notes

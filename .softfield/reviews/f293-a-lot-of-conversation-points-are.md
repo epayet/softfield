@@ -1,5 +1,7 @@
 # Review: F293, The planner stops telling the owner what they already know
 
+- **Status:** done, signed off by the owner on 2026-12-19.
+
 **Status:** review done after round 1: ready for your sign-off. The review fixed its two findings itself.
 
 ### 1. What changed
