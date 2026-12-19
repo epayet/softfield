@@ -1,6 +1,7 @@
 # Milestone F403: Count a milestone's done tag only under its full key
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-19. Base: git tag `f403-lead-suggested-this-a-milestone-counts-start`. Report: [`.softfield/reviews/f403-lead-suggested-this-a-milestone-counts.md`](../reviews/f403-lead-suggested-this-a-milestone-counts.md).
 > Planted by the owner on 2026-12-17.
 
 ## Notes

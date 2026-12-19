@@ -1,6 +1,6 @@
 # Review: F403, a done tag counts only under the card's full key
 
-- **Status:** reviewed, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-19.
 
 ### 1. What changed
 - Coucou's F1 is no longer taken as signed off because of the old factory's `f1-done` tag from before the split, so its review can now start. F2 and F3 there won't hit the same problem.
