@@ -1,6 +1,7 @@
 # Milestone F373: The review runs a project's end-to-end tests with the project's own command
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-19. Base: git tag `f373-a-new-project-s-setup-should-start`. Report: [`.softfield/reviews/f373-a-new-project-s-setup-should.md`](../reviews/f373-a-new-project-s-setup-should.md).
 > Planted by the owner on 2026-12-08.
 
 ## Notes

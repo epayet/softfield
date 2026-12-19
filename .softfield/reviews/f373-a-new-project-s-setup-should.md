@@ -1,5 +1,7 @@
 # F373 review: The review runs a project's end-to-end tests with the project's own command
 
+- **Status:** done, signed off by the owner on 2026-12-19.
+
 **Status:** review round 1 done. One should-fix (a missing test) and two nits, all fixed by the review. Ready for sign-off.
 
 ### 1. What changed
