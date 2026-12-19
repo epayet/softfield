@@ -1,6 +1,7 @@
 # Milestone F393: Every merge runs the project's end-to-end tests, not only the review
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-19. Base: git tag `f393-run-a-project-s-end-to-start`. Report: [`.softfield/reviews/f393-run-a-project-s-end-to.md`](../reviews/f393-run-a-project-s-end-to.md).
 > Planted by the owner on 2026-12-14.
 
 ## Notes

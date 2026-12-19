@@ -1,5 +1,7 @@
 # F393 review: Every merge runs the project's end-to-end tests, not only the review
 
+- **Status:** done, signed off by the owner on 2026-12-19.
+
 **Status:** review round 1 done. One blocking finding (a developer's pass still merged without the end-to-end tests) and one nit, both fixed by the review. Ready for sign-off.
 
 ### 1. What changed
