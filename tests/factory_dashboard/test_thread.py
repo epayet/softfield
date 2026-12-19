@@ -1725,6 +1725,9 @@ def test_the_lane_switch_off_leaves_the_plate_as_today(page, planning, db_path, 
         "On its way · planted at the runner's next pick"
         in page.locator("#idea-f28-1 .way").inner_text()
     )
+    plants = _plants(db_path)
+    assert len(plants) == 1
+    assert "lane" not in plants[0]
 
 
 def test_pressing_build_fast_lane_sends_lane_true(page, planning, db_path, serve):
@@ -1782,8 +1785,8 @@ def test_a_lane_plate_shows_fast_lane_in_the_on_its_way_line(page, planning, db_
     page.wait_for_selector("#idea-f28-1.on-its-way")
     assert plate.locator(".way").is_visible()
     assert (
-        "On its way · fast lane · planted at the runner's next pick"
-        in plate.locator(".way").inner_text()
+        plate.locator(".way").inner_text()
+        == "On its way · fast lane · planted at the runner's next pick"
     )
 
 
@@ -1802,8 +1805,8 @@ def test_on_a_phone_390px_the_plate_fits_and_the_switch_is_44px_tall(
     switch_box = switch.bounding_box()
     assert switch_box["height"] >= 44, "the switch is at least 44 px tall"
     # The page should not have horizontal overflow.
-    body_box = page.locator("body").bounding_box()
-    assert body_box["width"] <= 390 + 1
+    scroll_width = page.evaluate("document.documentElement.scrollWidth")
+    assert scroll_width <= 390 + 1
 
 
 def test_a_refused_plate_shows_the_lane_switch_and_buttons(planning, db_path, serve):
