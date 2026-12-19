@@ -18,25 +18,45 @@ function ideaPutBack(button) {
 
 function ideaSendWords(button, event) {
   // F302 D3: if the box is open, its value replaces the text in the plant's value JSON.
-  const box = button.closest('.idea').querySelector('textarea');
+  // F380: when the lane switch is on and the value has ask: true, add lane: true.
+  const plate = button.closest('.idea');
+  const box = plate.querySelector('textarea');
   if (!box.hidden) {
     const p = event.detail.parameters;
-    const v = JSON.parse(p.value);  // htmx hands hx-vals' object to the form as JSON text
+    const v = JSON.parse(p.value);
     v.text = box.value;
     p.value = JSON.stringify(v);
+  }
+  const lane = plate.querySelector('[data-lane]');
+  if (lane && lane.getAttribute("aria-pressed") === "true") {
+    const p = event.detail.parameters;
+    const v = JSON.parse(p.value);
+    if (v.ask) {
+      v.lane = true;
+      p.value = JSON.stringify(v);
+    }
   }
 }
 
 function ideaOnItsWay(button) {
   // F321: the plate turns "on its way" at the press, before the answer comes.
+  // F380: remove the lane switch too.
   const plate = button.closest('.idea');
   plate.classList.add('on-its-way');
-  plate.querySelector('.way').hidden = false;
+  const way = plate.querySelector('.way');
+  const lane = plate.querySelector('[data-lane]');
+  if (lane && lane.getAttribute("aria-pressed") === "true") {
+    way.textContent = "On its way · fast lane · planted at the runner's next pick";
+  } else {
+    way.textContent = "On its way · planted at the runner's next pick";
+  }
+  way.hidden = false;
   const textarea = plate.querySelector('textarea');
   if (textarea) textarea.readOnly = true;
   const leadWords = plate.querySelector('.lead-words');
   if (leadWords) leadWords.remove();
   plate.querySelector('.actions').remove();
+  if (lane) lane.remove();
 }
 
 function ideaEdit(button) {
@@ -177,4 +197,25 @@ function memoryAskCancel(button) {
   if (hint) hint.hidden = true;
   plate.querySelector('[data-ask-send]').hidden = true;
   plate.querySelector('[data-ask-cancel]').hidden = true;
+}
+
+// F380: the Fast lane switch on the idea plate.
+function ideaLane(button) {
+  const plate = button.closest('.idea');
+  const lane = plate.querySelector('[data-lane]');
+  const on = lane.getAttribute("aria-pressed") !== "true";
+  lane.setAttribute("aria-pressed", String(on));
+  plate.classList.toggle("lane-on", on);
+  plate.querySelectorAll('[data-way]').forEach(function (b) {
+    const way = b.dataset.way;
+    if (way === "ask") {
+      b.className = on ? "btn first" : "btn go";
+      b.textContent = on ? "Ask · fast lane" : "Plant and ask the lead";
+    } else if (way === "build") {
+      b.className = on ? "btn first" : "btn build";
+      b.textContent = on ? "Build · fast lane" : "Plant and build";
+    } else {
+      b.disabled = on;
+    }
+  });
 }

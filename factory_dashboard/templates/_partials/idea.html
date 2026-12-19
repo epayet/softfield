@@ -21,13 +21,14 @@
   {% if idea.state == "refused" %}
   <span class="done-note">Didn't go through: {{ idea.said }}</span>
   {% endif %}
+  <button type="button" class="opt" data-lane aria-pressed="false" onclick="ideaLane(this)"><i></i><span class="lamp"></span>Fast lane</button>
   <textarea data-editing hidden aria-label="Your words for idea {{ idea.id.split('/')[1] }}"
     oninput="ideaWordsChanged(this)"></textarea>
   <span class="lead-words"{% if not idea.sent %} data-editing hidden{% endif %}>{{ lead_line }} <button type="button" class="linkish" data-undo{% if idea.sent %} data-editing hidden{% endif %}
     onclick="ideaPutBack(this)">Put them back</button></span>
   <div class="actions">
-    {% for label, vals, cls in (("Plant and ask the lead", vals_ask, "go"), ("Plant and build", vals_build, "build"), ("Plant", vals_plant, "plain")) %}
-    <button type="button" class="btn {{ cls }}" data-press
+    {% for label, vals, cls, way in (("Plant and ask the lead", vals_ask, "go", "ask"), ("Plant and build", vals_build, "build", "build"), ("Plant", vals_plant, "plain", "plant")) %}
+    <button type="button" class="btn {{ cls }}" data-press data-way="{{ way }}"
       hx-post="/requests" hx-target="#idea-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals }}'
       hx-on::config-request="ideaSendWords(this, event)"

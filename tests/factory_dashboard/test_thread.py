@@ -1657,6 +1657,164 @@ def test_a_sheet_with_no_quoted_line_shows_no_ideas_heading(planning, db_path, s
     assert "Ideas from this review" not in _thread(serve(), "f28")
 
 
+# --- F380: the fast lane switch on idea plates (f380-03) ------------------------------------
+
+
+def test_every_plantable_plate_shows_a_fast_lane_switch_off(planning, db_path, serve):
+    """F380 D8: every plantable plate (state=plant or refused) shows a Fast lane switch,
+    off as drawn; a planted or on-its-way plate shows none."""
+    _sheet(db_path, "f28")
+    review = _review_section(_thread(serve(), "f28"))
+    assert "data-lane" in review, "a plantable plate shows a Fast lane switch"
+    assert 'aria-pressed="false"' in review
+    assert "idea.lane-on" not in review
+    # A planted plate shows no switch.
+    _plant(
+        db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"}, "x", "planted f166-plans"
+    )
+    review = _review_section(_thread(serve(), "f28"))
+    assert "data-lane" not in review
+    # An on-its-way plate shows no switch.
+    _write(db_path, lambda conn: conn.execute("DELETE FROM owner_requests"))
+    _plant(db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"})
+    review = _review_section(_thread(serve(), "f28"))
+    assert "data-lane" not in review
+
+
+def test_an_idea_plate_with_the_lane_on_shows_lane_labels(page, planning, db_path, serve):
+    """F380 D8: with the switch on, Plant and ask the lead reads Ask · fast lane,
+    Plant and build reads Build · fast lane, both with btn.first; Plant is disabled."""
+    _sheet(db_path, "f28")
+    open_page(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    # Turn the lane switch on.
+    plate.locator("[data-lane]").click()
+    # Check the button labels and classes.
+    ask_btn = plate.get_by_role("button", name="Ask · fast lane", exact=True)
+    build_btn = plate.get_by_role("button", name="Build · fast lane", exact=True)
+    plant_btn = plate.get_by_role("button", name="Plant", exact=True)
+    assert ask_btn.is_visible()
+    assert build_btn.is_visible()
+    assert "btn first" in (ask_btn.get_attribute("class") or "")
+    assert "btn first" in (build_btn.get_attribute("class") or "")
+    assert plant_btn.is_disabled()
+    # Edit first is unchanged.
+    assert plate.get_by_role("button", name="Edit first").is_visible()
+
+
+def test_the_lane_switch_off_leaves_the_plate_as_today(page, planning, db_path, serve):
+    """F380 D8: with the switch off, the plate looks and sends exactly as today."""
+    _sheet(db_path, "f28")
+    open_page(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    # The switch is off by default.
+    assert plate.locator("[data-lane]").get_attribute("aria-pressed") == "false"
+    assert "lane-on" not in (plate.get_attribute("class") or "")
+    # The buttons have their today classes.
+    ask_btn = plate.get_by_role("button", name="Plant and ask the lead", exact=True)
+    build_btn = plate.get_by_role("button", name="Plant and build", exact=True)
+    assert "btn go" in (ask_btn.get_attribute("class") or "")
+    assert "btn build" in (build_btn.get_attribute("class") or "")
+    # Pressing Plant sends as today (no lane key).
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Plant", exact=True).click()
+    assert page.locator("#idea-f28-1.on-its-way").is_visible()
+    assert (
+        "On its way · planted at the runner's next pick"
+        in page.locator("#idea-f28-1 .way").inner_text()
+    )
+
+
+def test_pressing_build_fast_lane_sends_lane_true(page, planning, db_path, serve):
+    """F380 D8: pressing Build · fast lane sends the value Plant and build sends plus lane: true."""
+    _sheet(db_path, "f28")
+    open_page(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    plate.locator("[data-lane]").click()
+    plate.get_by_role("button", name="Build · fast lane", exact=True).click()
+    assert page.locator("#idea-f28-1.on-its-way").is_visible()
+    plants = _plants(db_path)
+    assert len(plants) == 1
+    assert plants[0]["lane"] is True
+    assert plants[0]["build"] is True
+
+
+def test_pressing_ask_fast_lane_sends_lane_true(page, planning, db_path, serve):
+    """F380 D8: pressing Ask · fast lane sends Plant and ask the lead's value plus lane: true."""
+    _sheet(db_path, "f28")
+    open_page(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    plate.locator("[data-lane]").click()
+    plate.get_by_role("button", name="Ask · fast lane", exact=True).click()
+    assert page.locator("#idea-f28-1.on-its-way").is_visible()
+    plants = _plants(db_path)
+    assert len(plants) == 1
+    assert plants[0]["lane"] is True
+    assert plants[0]["ask"] is True
+
+
+def test_edit_first_with_lane_sends_edited_words(page, planning, db_path, serve):
+    """F380 D8: with Edit first open, the box's words are sent as today, plus lane: true."""
+    _sheet(db_path, "f28")
+    open_page(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    plate.locator("[data-lane]").click()
+    page.click("#idea-f28-1 [data-edit]")
+    page.locator("#idea-f28-1 textarea").fill("Changed words.\n\nMy own note.")
+    plate.get_by_role("button", name="Build · fast lane", exact=True).click()
+    assert page.locator("#idea-f28-1.on-its-way").is_visible()
+    plants = _plants(db_path)
+    assert len(plants) == 1
+    assert plants[0]["text"] == "Changed words.\n\nMy own note."
+    assert plants[0]["lane"] is True
+
+
+def test_a_lane_plate_shows_fast_lane_in_the_on_its_way_line(page, planning, db_path, serve):
+    """F380 D8: the plate's On its way line reads On its way · fast lane · planted at the
+    runner's next pick after a lane press."""
+    _sheet(db_path, "f28")
+    open_page(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    plate.locator("[data-lane]").click()
+    plate.get_by_role("button", name="Build · fast lane", exact=True).click()
+    page.wait_for_selector("#idea-f28-1.on-its-way")
+    assert plate.locator(".way").is_visible()
+    assert (
+        "On its way · fast lane · planted at the runner's next pick"
+        in plate.locator(".way").inner_text()
+    )
+
+
+def test_on_a_phone_390px_the_plate_fits_and_the_switch_is_44px_tall(
+    page, planning, db_path, serve
+):
+    """F380 D8: on a 390 px wide page the plate fits without sideways scrolling,
+    the switch at least 44 px tall."""
+    _sheet(db_path, "f28")
+    open_page(page, serve(), "/planning/f28")
+    page.set_viewport_size({"width": 390, "height": 800})
+    plate = page.locator("#idea-f28-1")
+    box = plate.bounding_box()
+    assert box["width"] <= 390, "the plate fits within 390 px"
+    switch = plate.locator("[data-lane]")
+    switch_box = switch.bounding_box()
+    assert switch_box["height"] >= 44, "the switch is at least 44 px tall"
+    # The page should not have horizontal overflow.
+    body_box = page.locator("body").bounding_box()
+    assert body_box["width"] <= 390 + 1
+
+
+def test_a_refused_plate_shows_the_lane_switch_and_buttons(planning, db_path, serve):
+    """A refused plate (refused-and-planted) shows the Fast lane switch and its buttons."""
+    _sheet(db_path, "f28")
+    _plant(db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"}, "x", "no room")
+    review = _review_section(_thread(serve(), "f28"))
+    assert "data-lane" in review
+    assert "Didn't go through" in _text(review)
+    assert "Plant and ask the lead" in _text(review)
+    assert "Plant and build" in _text(review)
+
+
 # --- a proposal says where it stands (F31 D3, f31-02) ----------------------------------------
 
 
