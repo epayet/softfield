@@ -1,6 +1,6 @@
 # Review: F382, Say at the top of a card waiting for sign-off what happened since its review
 
-- **Status:** review round 2: the three fixes are in, and the review fixed what they left. Nothing is open: ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-19.
 
 ## Sign-off sheet
 

@@ -1,6 +1,7 @@
 # Milestone F382: Say at the top of a card waiting for sign-off what happened since its review
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-19. Base: git tag `f382-on-a-planning-signoff-page-if-start`. Report: [`.softfield/reviews/f382-on-a-planning-signoff-page-if.md`](../reviews/f382-on-a-planning-signoff-page-if.md).
 > Planted by the owner on 2026-12-10.
 
 ## Notes
