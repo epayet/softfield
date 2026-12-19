@@ -26,3 +26,12 @@ f380-i-want-to-be-able-to-6-C4130-1: Lane buttons lack the required striped mark
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 443
+gate_failures: []
+tokens: 257922
+```
