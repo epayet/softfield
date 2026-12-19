@@ -31,3 +31,12 @@ A review's idea plate gets the Plant box's Fast lane switch, so an idea can be p
 - on a 390 px wide page the plate fits without sideways scrolling, the switch at least 44 px tall
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2870
+gate_failures: []
+tokens: 6796462
+```
