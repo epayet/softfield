@@ -1697,6 +1697,8 @@ def test_an_idea_plate_with_the_lane_on_shows_lane_labels(page, planning, db_pat
     assert build_btn.is_visible()
     assert "btn first" in (ask_btn.get_attribute("class") or "")
     assert "btn first" in (build_btn.get_attribute("class") or "")
+    assert ask_btn.locator("i").is_visible()
+    assert build_btn.locator("i").is_visible()
     assert plant_btn.is_disabled()
     # Edit first is unchanged.
     assert plate.get_by_role("button", name="Edit first").is_visible()

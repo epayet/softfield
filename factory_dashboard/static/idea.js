@@ -211,9 +211,23 @@ function ideaLane(button) {
     if (way === "ask") {
       b.className = on ? "btn first" : "btn go";
       b.textContent = on ? "Ask · fast lane" : "Plant and ask the lead";
+      if (on && !b.querySelector("i")) {
+        const i = document.createElement("i");
+        b.insertBefore(i, b.firstChild);
+      } else if (!on) {
+        const i = b.querySelector("i");
+        if (i) i.remove();
+      }
     } else if (way === "build") {
       b.className = on ? "btn first" : "btn build";
       b.textContent = on ? "Build · fast lane" : "Plant and build";
+      if (on && !b.querySelector("i")) {
+        const i = document.createElement("i");
+        b.insertBefore(i, b.firstChild);
+      } else if (!on) {
+        const i = b.querySelector("i");
+        if (i) i.remove();
+      }
     } else {
       b.disabled = on;
     }
