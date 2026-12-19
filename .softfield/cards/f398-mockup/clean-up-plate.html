@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F398 mock-up: a Simpler line gathers into one clean-up card</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --factory: #f2b10a; --product: #4fd1a5;
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .cols { display: grid; gap: 24px; grid-template-columns: 1fr; margin-top: 8px; }
+  @media (min-width: 900px) { .cols { grid-template-columns: 1fr 1fr; } .switch { display: none; } .cols [hidden] { display: block !important; } }
+  .col > h2 { font: 700 15px var(--display); letter-spacing: .08em; text-transform: uppercase; margin: 0;
+    padding: 6px 10px; background: var(--bay); border: 1px solid var(--rule); border-left: 4px solid var(--hazard); }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; position: relative; }
+  .note { display: block; font: 600 11px var(--mono); color: var(--good); margin: 2px 0 0; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 10px 0 0; }
+  [hidden] { display: none !important; }
+
+  /* ---- the idea plate, as drawn (dashboard.css, F164) ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; margin-top: 8px; }
+  .ideas-head { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 0; font: 600 12px var(--display);
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .ideas-head .count { font-family: var(--mono); color: var(--fg); }
+  .idea { position: relative; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--c, var(--factory));
+    padding: 10px 12px 10px 14px; display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+  .idea.factory { --c: var(--factory); }
+  .idea.product { --c: var(--product); }
+  .idea .tag { font: 600 11px var(--mono); letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+  .idea .tag b { color: var(--ink-2); font-weight: 600; }
+  .idea q { quotes: none; font-size: 15px; color: var(--fg); }
+  .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em;
+    text-transform: uppercase; min-height: 44px; padding: 0 14px; border: 0; cursor: pointer; text-decoration: none; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .btn.build { background: transparent; color: var(--fg); border: 1px solid var(--hazard); position: relative; padding-left: 22px; }
+  .btn.build::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
+    background: repeating-linear-gradient(135deg, var(--hazard) 0 6px, transparent 6px 12px); }
+  .idea .planted { display: inline-flex; align-items: center; min-height: 44px; font: 600 12px var(--display);
+    letter-spacing: .08em; text-transform: uppercase; }
+  .idea .planted .k { font-family: var(--mono); color: var(--fg); margin-right: 6px; }
+  .idea .hint { font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>F398: a Simpler line gathers into one clean-up card</h1>
+<p class="lede">Two ideas on M44's review page (travel-companion), with their real words (requests 2535 and 2536): idea 2 before it is pressed, idea 3 after. Today idea 3 became M49 and idea 2 became M50; with this card both go on one clean-up card, M52, with M49's own line as its third.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="cols">
+  <!-- Today: copied from factory_dashboard/templates/_partials/idea.html -->
+  <div class="col" data-version="today" hidden>
+    <h2>Today</h2>
+    <section class="panel">
+      <div class="ideas-head">Ideas <span class="count">2</span></div>
+      <div class="idea product">
+        <span class="tag">Idea 2 · product · <b>for travel-companion</b></span>
+        <q>Simpler: in `stampu/static/stampu.css`, drop the `.tag.again` rule: no template uses it since the trip page lost its tags (1 line).</q>
+        <div class="actions">
+          <button type="button" class="btn go">Plant and ask the lead</button>
+          <button type="button" class="btn build">Plant and build</button>
+          <button type="button" class="btn plain">Plant</button>
+          <button type="button" class="btn plain">Edit first</button>
+        </div>
+      </div>
+      <div class="idea product">
+        <span class="tag">Idea 3 · product · <b>for travel-companion</b></span>
+        <q>Simpler: in `stampu/remember.py`, find the first place not looked at from the trip's place list the view already loads, instead of building `looked_pks` and a second query (about 6 lines).</q>
+        <a class="planted" href="#"><span class="k">M49</span> Planted · open its thread ›</a>
+      </div>
+    </section>
+    <p class="legend">Each Simpler line plants a card of its own: M49, M50 and M51 each had a plan, a run, a review and a sign-off, about $0.85 each.</p>
+  </div>
+
+  <!-- Proposed -->
+  <div class="col" data-version="proposed">
+    <h2>Proposed</h2>
+    <section class="panel">
+      <div class="ideas-head">Ideas <span class="count">2</span></div>
+      <div class="idea product">
+        <span class="tag">Idea 2 · product · <b>for travel-companion</b></span>
+        <q>Simpler: in `stampu/static/stampu.css`, drop the `.tag.again` rule: no template uses it since the trip page lost its tags (1 line).</q>
+        <div class="actions new">
+          <button type="button" class="btn build">Add to clean-ups</button>
+          <button type="button" class="btn plain">Edit first</button>
+        </div>
+        <span class="note">one button for a Simpler line: it joins the open clean-up card, no lead job</span>
+        <span class="hint new">The card goes to the lead to plan and build when it holds 3 lines.</span>
+        <span class="note">says what happens next</span>
+      </div>
+      <div class="idea product">
+        <span class="tag">Idea 3 · product · <b>for travel-companion</b></span>
+        <q>Simpler: in `stampu/remember.py`, find the first place not looked at from the trip's place list the view already loads, instead of building `looked_pks` and a second query (about 6 lines).</q>
+        <a class="planted new" href="#"><span class="k">M52</span> Gathered · open its thread ›</a>
+        <span class="note">gathered, not planted: M52 is "Clean-ups from reviews", which holds 3 lines</span>
+      </div>
+    </section>
+    <p class="legend">Other ideas keep their three buttons. The board shows M52 as an idea card titled "Clean-ups from reviews" until its third line sends it to the lead.</p>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var buttons = document.querySelectorAll(".switch button");
+    buttons.forEach(function (b) {
+      b.addEventListener("click", function () {
+        buttons.forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+        document.querySelectorAll("[data-version]").forEach(function (v) {
+          v.hidden = v.getAttribute("data-version") !== b.getAttribute("data-show");
+        });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
