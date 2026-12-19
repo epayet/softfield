@@ -1,5 +1,7 @@
 # Review: F388, keeping a line on the Memory page can never make main fail its tests
 
+- **Status:** done, signed off by the owner on 2026-12-19.
+
 **Status:** round 1, no fix tickets; one finding fixed by the review.
 
 ### 1. What changed

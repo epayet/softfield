@@ -1,6 +1,7 @@
 # Milestone F388: Keeping a line on the Memory page can never make main fail its tests
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-19. Base: git tag `f388-lead-suggestion-keeping-backfill-lines-on-start`. Report: [`.softfield/reviews/f388-lead-suggestion-keeping-backfill-lines-on.md`](../reviews/f388-lead-suggestion-keeping-backfill-lines-on.md).
 > Planted by the owner on 2026-12-10.
 
 ## Notes
