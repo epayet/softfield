@@ -1,6 +1,7 @@
 # Milestone F98: A pressed button shows it is sending, and the same press is taken once
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-19. Base: git tag `f98-if-i-have-slow-internet-and-start`. Report: [`.softfield/reviews/f98-if-i-have-slow-internet-and.md`](../reviews/f98-if-i-have-slow-internet-and.md).
 > Planted by the owner on 2026-10-10.
 
 ## Notes

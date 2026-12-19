@@ -1,6 +1,6 @@
 # Review: F98, A pressed button shows it is sending, and the same press is taken once
 
-- **Status:** reviewed (round 1), waits for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-19.
 
 ## Sign-off sheet
 
