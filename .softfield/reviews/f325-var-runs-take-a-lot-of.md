@@ -1,6 +1,6 @@
 # Review: F325, run logs stop filling the disk: old ones compressed, none deleted
 
-- **Status:** in review, round 1 done; waiting for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-19.
 
 ### 1. What changed
 - Each run now compresses the run log folders nobody has touched for 14 days, one file at a time. Nothing is deleted. `.softfield/var/runs/` went from 1.7 GB (1 Dec) to **712.6 MB** today, where it would have been about 2.1 GB.

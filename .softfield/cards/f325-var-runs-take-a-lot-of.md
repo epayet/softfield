@@ -1,6 +1,7 @@
 # Milestone F325: Run logs stop filling the disk: old ones compressed, none deleted
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-19. Base: git tag `f325-var-runs-take-a-lot-of-start`. Report: [`.softfield/reviews/f325-var-runs-take-a-lot-of.md`](../reviews/f325-var-runs-take-a-lot-of.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes
