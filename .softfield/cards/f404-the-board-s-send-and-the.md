@@ -1,4 +1,4 @@
-# Milestone F404: The board's Send and the Projects page's order post with…
+# Milestone F404: The order bars' Send gets F98's sending look, 30 s limit and press-again words
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-19.
