@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F404 mock-up: the order bars' Send, sending and with no answer</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --fail: #ec5458;
+    --sending-belt: repeating-linear-gradient(135deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h2 { font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0 0 6px; }
+  h3 { font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 16px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .versions { grid-template-columns: 1fr 1fr; } .switch { display: none; }
+    [data-version][hidden] { display: block !important; } }
+  .version { min-width: 0; }
+  .version > h2 { border-bottom: 2px solid var(--hazard); padding-bottom: 4px; }
+  .new { outline: 1px dashed #5fd17a; outline-offset: 3px; }
+  .mark { display: block; font: 12px var(--mono); color: #5fd17a; margin: 4px 0 0; }
+  [hidden] { display: none !important; }
+
+  /* ---- copied: the order bar (dashboard.css .order-bar), drawn in place instead of fixed ---- */
+  .order-bar { position: relative; display: flex; flex-wrap: wrap;
+    gap: 8px 12px; align-items: center; justify-content: flex-end;
+    padding: 10px 16px; background: var(--bay); border-top: 2px solid var(--hazard); max-width: 420px; }
+  .order-bar p { margin: 0; flex: 1 1 200px; min-width: 0; font-size: 13.5px; }
+  .order-bar button { min-height: 44px; padding: 0 14px;
+    font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .order-bar .go { border-color: var(--hazard); }
+  /* copied: .btn */
+  .btn { display: inline-flex; align-items: center; justify-content: center; letter-spacing: .06em;
+    text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .btn:disabled, .btn:is(.go, .plain):disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); cursor: default; }
+  /* copied: F98's sending look, unchanged (dashboard.css) */
+  .btn.sending, .btn.sending:is(.go, .plain):disabled { position: relative; color: var(--hazard);
+    background: var(--plate); border: 1px dashed var(--hazard); clip-path: none; cursor: progress; padding: 0 16px 4px; }
+  .btn.sending::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+    background: var(--sending-belt); background-size: 17px 4px; animation: belt .6s linear infinite; }
+  @keyframes belt { to { background-position: 17px 0; } }
+  @media (prefers-reduced-motion: reduce) { .btn.sending::after { animation: none; } }
+  .send-way { color: var(--hazard) !important; }
+  .send-fail { color: var(--fail) !important; }
+  /* a card moved and held while the order is on its way (board.html's .card) */
+  .card { background: var(--plate); border: 1px solid var(--rule); padding: 6px 10px; margin: 0 0 6px; max-width: 396px;
+    font: 13px var(--body); }
+  .card b { font-family: var(--mono); color: var(--muted); margin-right: 6px; }
+  .card .way { display: block; font: 12px var(--mono); color: var(--hazard); }
+</style>
+</head>
+<body>
+<h1>F404: Send new order, sending and with no answer</h1>
+<p class="lede">The bar at the bottom of the board (<code>/board</code>) and of the Projects page (<code>/projects</code>) after a move. Cards and projects are real (the board's first planted cards; the projects in the metrics database). Proposed copies F98's look and words; nothing new is drawn.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- Today: copied from factory_dashboard/templates/board.html and projects.html, words from board.js and projects.js -->
+<section class="version" data-version="today" hidden>
+  <h2>Today</h2>
+  <h3>Board: after a move</h3>
+  <div class="card"><b>#2</b>F298, After the queue page I want…<span class="way">moved · was #4 · not sent yet</span></div>
+  <div class="order-bar"><p role="status">1 card moved. Nothing is sent yet.</p>
+    <button type="button" class="btn plain">Cancel</button><button type="button" class="go btn">Send new order</button></div>
+
+  <h3>Board: pressed, slow connection</h3>
+  <div class="order-bar"><p role="status">Sending…</p>
+    <button type="button" class="btn plain">Cancel</button><button type="button" class="go btn" disabled>Send new order</button></div>
+  <p class="lede" style="font-size:13px">Cancel can still be pressed, the cards can still be dragged, and with no answer the bar waits for ever.</p>
+
+  <h3>Board: error or connection lost</h3>
+  <div class="order-bar"><p role="status">Not sent: the dashboard didn't take it. Your moves are kept; try again.</p>
+    <button type="button" class="btn plain">Cancel</button><button type="button" class="go btn">Send new order</button></div>
+
+  <h3>Projects: pressed, slow connection</h3>
+  <div class="order-bar"><p role="status">Sending…</p>
+    <button type="button" class="btn plain">Cancel</button><button type="button" class="btn go" disabled>Send new order</button></div>
+</section>
+
+<!-- Proposed -->
+<section class="version" data-version="proposed">
+  <h2>Proposed</h2>
+  <h3>Board: after a move (unchanged)</h3>
+  <div class="card"><b>#2</b>F298, After the queue page I want…<span class="way">moved · was #4 · not sent yet</span></div>
+  <div class="order-bar"><p role="status">1 card moved. Nothing is sent yet.</p>
+    <button type="button" class="btn plain">Cancel</button><button type="button" class="go btn">Send new order</button></div>
+
+  <h3>Board: pressed, slow connection</h3>
+  <div class="order-bar new"><p role="status" class="send-way">Sending to the factory…</p>
+    <button type="button" class="btn plain" disabled>Cancel</button><button type="button" class="go btn sending" disabled>Sending…</button></div>
+  <span class="mark">F98's belt and dashed edge on Send, Cancel held, the line in hazard: the same function as Plant. Drags and the ⋯ moves are held too.</span>
+
+  <h3>Board: error, connection lost, or no answer in 30 s</h3>
+  <div class="order-bar new"><p role="status" class="send-fail">Didn't hear back from the factory. Your moves are kept: press again, they won't be sent twice.</p>
+    <button type="button" class="btn plain">Cancel</button><button type="button" class="go btn">Send new order</button></div>
+  <span class="mark">F98's red words, with "moves" for "note". The 30 s limit is new here: today the bar waits for ever.</span>
+
+  <h3>Projects: pressed, slow connection</h3>
+  <div class="order-bar new"><p role="status" class="send-way">Sending to the factory…</p>
+    <button type="button" class="btn plain" disabled>Cancel</button><button type="button" class="btn go sending" disabled>Sending…</button></div>
+  <span class="mark">The same on the Projects page (coaster-ranker moved above travel-companion), and the same red words when no answer comes.</span>
+</section>
+</div>
+
+<script>
+  (() => {
+    const buttons = document.querySelectorAll(".switch button");
+    for (const b of buttons) {
+      b.addEventListener("click", () => {
+        for (const o of buttons) o.setAttribute("aria-pressed", String(o === b));
+        for (const v of document.querySelectorAll("[data-version]")) v.hidden = v.dataset.version !== b.dataset.show;
+      });
+    }
+  })();
+</script>
+</body>
+</html>
