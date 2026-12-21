@@ -1,4 +1,4 @@
-# Milestone F405: Simpler: in factory_dashboard/thread.py, thread_page's own…
+# Milestone F405: The thread page reuses the desk's open-star lookup
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-19.
