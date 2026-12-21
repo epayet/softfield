@@ -1,4 +1,4 @@
-# Milestone F406: The desk's To sign off row could say "the lead replied…
+# Milestone F406: Say on the desk's To sign off row when the lead replied since the review
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-19.
