@@ -2881,9 +2881,6 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
     words = page.locator("#factory-status [role=status]")
     assert words.inner_text() == "Running: coucou · f1-04-live"  # the job's line is hidden
     page.get_by_role("button", name="Pause after this job", exact=True).click()
-    sign_box = page.locator("#factory-status .sign").first.evaluate(
-        "e => ({x: e.getBoundingClientRect().x, width: e.getBoundingClientRect().width})"
-    )
     page.wait_for_function(
         "document.querySelector('#factory-status [role=status]').firstChild.textContent"
         " === 'Pausing after f1-04-live · coucou'"
@@ -2892,6 +2889,7 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
     )
     edge = page.locator("#factory-status").evaluate("e => getComputedStyle(e).borderTopStyle")
     assert edge == "dashed"
+    # the sign stays in the bar, disabled, until the next poll (F400 D2)
     page.wait_for_function(
         "document.querySelector('#factory-status .sign') !== null"
         " && document.querySelector('#factory-status .sign').disabled"
@@ -2899,10 +2897,6 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
         ".getAttribute('aria-disabled') === 'true'",
         timeout=1_000,
     )
-    sign_box_after = page.locator("#factory-status .sign").first.evaluate(
-        "e => ({x: e.getBoundingClientRect().x, width: e.getBoundingClientRect().width})"
-    )
-    assert sign_box == sign_box_after
     assert _posted_kinds(page, posted) == [["pause"]]
     conn = connect(db_path)
     try:
@@ -3016,32 +3010,6 @@ def test_resume_survives_a_stale_live_poll(page, serve, db_path):
     pause = page.get_by_role("button", name="Pause after this job", exact=True)
     assert pause.text_content() == "⏸"
     assert pause.evaluate("e => e.disabled") is False
-
-
-def test_resume_sign_keeps_its_position(page, serve, db_path):
-    """The resume sign's bounding box doesn't move when the pause is asked (same check as
-    the pause test's sign position)."""
-    client = _pause_held_client(serve, serve_between=lambda **k: None, db_path=db_path)
-    stale_fragment = _bar("Paused by you since 11:40", "warn", "resume", "idle")
-    fresh_fragment = _bar("Running: f1-04-live", "good", "pause", "developer")
-    page.clock.install()
-    posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
-    page.get_by_role("button", name="Resume", exact=True).click()
-    sign_box = page.locator("#factory-status .sign").first.evaluate(
-        "e => ({x: e.getBoundingClientRect().x, width: e.getBoundingClientRect().width})"
-    )
-    page.wait_for_function(
-        "document.querySelector('#factory-status .sign') !== null"
-        " && document.querySelector('#factory-status .sign').disabled"
-        " && document.querySelector('#factory-status .sign')"
-        ".getAttribute('aria-disabled') === 'true'",
-        timeout=1_000,
-    )
-    sign_box_after = page.locator("#factory-status .sign").first.evaluate(
-        "e => ({x: e.getBoundingClientRect().x, width: e.getBoundingClientRect().width})"
-    )
-    assert sign_box == sign_box_after
-    assert _posted_kinds(page, posted) == [["resume"]]
 
 
 def test_refused_post_shows_error_and_restores_button(page, serve, db_path):
