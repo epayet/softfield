@@ -1166,6 +1166,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** two fix tickets in a row on one test, and neither asked whether the row could be seen: the sticky top bar covered it on a wide screen. The page's fixture kept a job in a group the runner had stopped storing, which also hid an older scroll fault. A ticket that changes what the runner stores should list the page tests whose fixtures copy it.
 - **Decisions affected:** none.
 
+### F398 (2026-12-22): Simpler lines from reviews gather on one clean-up card, three at a time ([review](../reviews/f398-let-one-card-gather-several-small.md))
+
+- **Q1:** one lead ticket at difficulty 4 (f398-01, Sonnet, first attempt, 4 minutes, $1.16) and one developer page ticket at difficulty 3 (f398-02), finished by Sonnet in 5 minutes for $0.23 after two local failures. No checkpoint. Review round 1: two should-fix, both fixed by the review: every old Simpler line read "Gathered" though it had a card of its own, and a weekly report's Simpler idea kept the three Plant buttons. One nit reported. Score 7.
+- **Q3:** the local model failed the page ticket twice: an hour that ended with its context full, then no edit in 20 minutes.
+- **Q5:** see the review's numbers.
+- **Anything else:** a new word for a state must be checked against the records that already have that state. The test's fixture named an ordinary card as the clean-up card, so it asserted the fault.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

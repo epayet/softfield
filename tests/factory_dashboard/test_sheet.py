@@ -1698,19 +1698,44 @@ def test_edit_first_sends_the_owners_words_with_add_to_cleanups(page, planning, 
     assert val["text"] == "Simpler: my own words."
 
 
-def test_a_planted_simpler_idea_reads_gathered(planning, db_path, serve):
-    """F398 D6: once a Simpler: idea is planted, it reads "<key> Gathered · open its thread"."""
+@pytest.mark.parametrize(
+    ("result", "word"),
+    [
+        ("planted .softfield/cards/f166-clean-ups-from-reviews.md", "Gathered"),
+        ("planted already: .softfield/cards/f166-clean-ups-from-reviews.md", "Gathered"),
+        (
+            "planted .softfield/cards/f166-clean-ups-from-reviews-2.md, queued for the lead",
+            "Gathered",
+        ),
+        # request 2536's, before F398: a card of its own, which gathered nothing
+        (
+            "planted .softfield/cards/f166-simpler-in-stampu-static-stampu-css-3.md,"
+            " queued for the lead",
+            "Planted",
+        ),
+    ],
+)
+def test_a_simpler_idea_reads_gathered_only_on_a_clean_up_card(
+    planning, db_path, serve, result, word
+):
+    """F398 D6: on a clean-up card it reads "<key> Gathered · open its thread"; one planted
+    before F398 still says Planted."""
     _sheet(db_path, "f28", what_next=f"- **Factory:**\n  > {_SIMPLER}\n")
     _plant(
         db_path,
-        {"text": f"{_SIMPLER} From F28's review.", "from": "f28/1", "area": "product"},
+        {"text": f"{_SIMPLER} From F28's review.", "from": "f28/1", "area": "factory"},
         done="2026-10-01T10:00:00+00:00",
-        result="planted .softfield/cards/f166-plans-every-done-when-line-of.md",
+        result=result,
     )
     review = _review_section(_thread(serve(), "f28"))
-    assert "Gathered" in _text(review)
-    assert "Planted" not in _text(review)
+    assert f"F166 {word} · open its thread" in _text(review)
     assert 'href="/planning/f166?project=' in review
+
+
+def test_a_weekly_reports_simpler_idea_has_the_clean_up_plate_too():
+    """F398 D3: the runner gathers any Simpler: plant, so no plate of one offers "build"."""
+    idea = sheet.Idea("report-2026-10-19/1", _SIMPLER, "factory", PROJECT, "plant", None, None)
+    assert set(_idea_buttons(sheet.idea_plate(idea))) == {"Add to clean-ups"}
 
 
 def test_other_idea_plates_are_unchanged(planning, db_path, serve):

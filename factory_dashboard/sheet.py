@@ -35,7 +35,12 @@ class Idea:
     card: str | None  # the planted card's short key, else None
     said: str | None  # a refusal's words, else None
     sent: str | None = None  # F327: the plant's words when the owner changed them, else None
-    is_simpler: bool = False  # F398: a Simpler: line that gathers into a clean-up card
+    gathered: bool = False  # F398: planted on a clean-up card, not on one of its own
+
+    @property
+    def is_simpler(self) -> bool:
+        """Whether the runner gathers it on a clean-up card (F398 D3), wherever it is shown."""
+        return planner.is_simpler(self.text)
 
 
 REPORT_IDEA = "report-"  # a weekly report's idea's id: `report-2026-10-19/1` (F59 D7)
@@ -77,7 +82,6 @@ def idea_plate(idea: Idea) -> str:
         vals_plant=idea_vals(idea, False),
         vals_ask=idea_vals(idea, True),
         vals_build=idea_vals(idea, True, build=True),
-        is_simpler=idea.is_simpler,
     )
 
 
@@ -374,8 +378,7 @@ def review_ideas(
                 if memory.suggestions(stripped, ""):
                     continue  # a memory line: a plate of its own, never an idea
                 # Simpler: lines always plant on the review's own project (D1).
-                is_simpler = planner.is_simpler(text)
-                if is_simpler:
+                if planner.is_simpler(text):
                     # Area is product unless the review's project is the factory's.
                     if factory is None:
                         factory = _factory_project(conn, project)
@@ -397,7 +400,6 @@ def review_ideas(
                         state="plant",
                         card=None,
                         said=None,
-                        is_simpler=is_simpler,
                     )
                 )
 
@@ -430,7 +432,10 @@ def _update_idea_state(idea: Idea, req: sqlite3.Row) -> Idea:
     result = str(req["result"] or "")
     if result.startswith("planted "):
         card_path = result[len("planted ") :]
-        return replace(idea, state="planted", card=short_key(Path(card_path).stem))
+        # a Simpler: line planted before F398 has a card of its own: it was never gathered
+        gathered = f"-{planner.slug(planner.CLEAN_UPS)}" in card_path
+        card = short_key(Path(card_path).stem)
+        return replace(idea, state="planted", card=card, gathered=gathered)
     return replace(idea, state="refused", said=result)
 
 
