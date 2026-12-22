@@ -824,7 +824,8 @@ def test_the_row_link_opens_its_fold_before_scrolling(
     page.wait_for_function(
         "() => { const el = document.getElementById('row-5'); "
         "if (!el) return false; const b = el.getBoundingClientRect(); "
-        "return b.top >= 0 && b.bottom <= window.innerHeight; }"
+        "return b.top >= 0 && b.bottom <= window.innerHeight "
+        "&& b.left >= 0 && b.right <= window.innerWidth; }"
     )
 
 
