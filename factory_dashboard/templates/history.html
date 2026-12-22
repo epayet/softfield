@@ -15,6 +15,7 @@
   <noscript><button type="submit">Show</button></noscript>
 </form>
 
+{% if chapters %}
 <div class="playbar" id="playbar">
   <button type="button" class="play" id="play">Play</button>
   <button type="button" class="step" id="prev" aria-label="Previous">&#9664;</button>
@@ -24,10 +25,9 @@
     <option value="1500" selected>1×</option>
     <option value="3000">½×</option>
   </select>
-  <span class="readout" id="readout" aria-live="polite">Step 0 of 0</span>
+  <span class="readout" id="readout" aria-live="polite">Play steps through the jobs oldest first, one at a time, and opens the card it is on.</span>
 </div>
-
-{% if not chapters %}
+{% else %}
 <p class="sub h-empty">No jobs ran since {{ since.strftime("%d %b %H:%M") }}.</p>
 {% endif %}
 
@@ -63,7 +63,7 @@
       {% endif %}
       {% endif %}
       {% for job in block.jobs %}
-      <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}" data-t="{{ job.started.strftime('%H:%M') }}">
+      <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}" data-t="{{ job.started.timestamp() }}">
         <span class="at">{{ job.started.strftime("%H:%M") }}</span>
         <a class="line" href="/jobs/{{ job.id }}?project={{ job.project | urlencode }}">
           <span class="role">{{ job.role_words }}</span>
@@ -85,47 +85,48 @@
 </div>
 <script>
 (function () {
-  var jobs = [];
-  document.querySelectorAll(".history-page .job").forEach(function (el) { jobs.push(el); });
-  jobs.sort(function (a, b) { return a.dataset.t.localeCompare(b.dataset.t); });
-  var idx = 0;
-  var timer = null;
+  var bar = document.getElementById("playbar");
+  if (!bar) return;
+  // data-t is the start as a moment, not HH:MM: a stretch crosses midnight
+  var jobs = Array.from(document.querySelectorAll(".history-page .job"))
+    .sort(function (a, b) { return a.dataset.t - b.dataset.t; });
+  var play = document.getElementById("play"), speed = document.getElementById("speed");
+  var at = -1, timer = null;  // no step until the owner asks: the page opens at its top
 
-  function readout() {
-    var r = document.getElementById("readout");
-    if (!jobs.length) { r.textContent = "Step 0 of 0"; return; }
-    var j = jobs[idx], k = j.closest(".chapter") || j.closest("details");
-    r.textContent = "Step " + (idx + 1) + " of " + jobs.length +
-      " · " + j.dataset.t + " · " + (k ? k.querySelector(".k") : {}).textContent +
-      " · " + j.querySelector(".line").textContent.trim();
+  function words(el) { return el.textContent.replace(/\s+/g, " ").trim(); }
+
+  function show(step) {
+    if (at >= 0) jobs[at].classList.remove("now-ring");
+    at = Math.max(0, Math.min(step, jobs.length - 1));
+    var job = jobs[at], chapter = job.closest(".chapter");
+    chapter.open = true;
+    job.classList.add("now-ring");
+    bar.classList.add("on");
+    job.scrollIntoView({ block: "center" });
+    document.getElementById("readout").textContent = ["Step " + (at + 1) + " of " + jobs.length,
+      words(job.querySelector(".at")), words(chapter.querySelector(".k")),
+      words(job.querySelector(".line"))].join(" · ");
   }
 
-  function ring() {
-    document.querySelectorAll(".history-page .job.now-ring").forEach(function (el) { el.classList.remove("now-ring"); });
-    if (!jobs.length) return;
-    jobs[idx].classList.add("now-ring");
-    var ch = jobs[idx].closest(".chapter") || jobs[idx].closest("details");
-    if (ch) ch.open = true;
-    jobs[idx].scrollIntoView({ behavior: "smooth", block: "center" });
-    readout();
+  function stop() { clearInterval(timer); timer = null; play.textContent = "Play"; }
+
+  function start() {
+    clearInterval(timer);
+    play.textContent = "Pause";
+    timer = setInterval(function () {
+      show(at + 1);
+      if (at === jobs.length - 1) stop();
+    }, +speed.value);
   }
 
-  function play() {
-    if (timer) return;
-    if (idx >= jobs.length) idx = 0;
-    document.getElementById("play").textContent = "Pause";
-    timer = setInterval(function () { idx++; ring(); if (idx >= jobs.length) stop(); }, +document.getElementById("speed").value);
-  }
-  function stop() {
-    clearInterval(timer); timer = null; document.getElementById("play").textContent = "Play";
-  }
-  function next() { stop(); idx = Math.min(idx + 1, jobs.length - 1); ring(); }
-  function prev() { stop(); idx = Math.max(idx - 1, 0); ring(); }
-
-  document.getElementById("play").addEventListener("click", function () { timer ? stop() : play(); });
-  document.getElementById("next").addEventListener("click", next);
-  document.getElementById("prev").addEventListener("click", prev);
-  ring();
+  play.addEventListener("click", function () {
+    if (timer) { stop(); return; }
+    show(at === jobs.length - 1 ? 0 : at + 1);
+    if (at < jobs.length - 1) start();
+  });
+  speed.addEventListener("change", function () { if (timer) start(); });
+  document.getElementById("next").addEventListener("click", function () { stop(); show(at + 1); });
+  document.getElementById("prev").addEventListener("click", function () { stop(); show(at - 1); });
 })();
 </script>
 {% endblock %}

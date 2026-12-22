@@ -297,7 +297,7 @@ def test_the_play_bar_shows_on_the_page(night):
     assert 'id="next"' in html
     assert 'id="speed"' in html
     assert 'id="readout"' in html
-    assert "Step 0 of 0" in html
+    assert 'id="playbar"' not in get(client, "2026-10-02T11:00:00+00:00")  # nothing to play
 
 
 def test_the_speed_select_has_two_x_one_half_x(night):
@@ -308,21 +308,85 @@ def test_the_speed_select_has_two_x_one_half_x(night):
     assert 'value="3000">½×</option>' in html
 
 
-def test_each_job_line_carries_its_start_time_as_data_t(night):
-    client, _ = night
-    html = get(client)
-    for job in re.findall(r'<div class="job[^"]*"[^>]*>', html):
-        assert "data-t=" in job
+def ringed(page) -> list[str]:
+    return list(page.eval_on_selector_all(".job.now-ring", "found => found.map(j => j.id)"))
 
 
-def test_the_play_bar_readout_says_step_time_card_and_line(page, night):
-    from playwright.sync_api import expect
+@pytest.fixture
+def playing(page, tmp_path):
+    """The History of a night with a job of the evening before, on a phone, the clock held."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        ids = write_night(conn)
+        project = metrics.upsert_project(conn, PROJECT)
+        ids["eve"] = metrics.start_job(
+            conn, metrics.upsert_run(conn, project, f"run-{PROJECT}"), ticket_id=None,
+            milestone_id=metrics.upsert_milestone(conn, project, "f7-eve", title="The evening"),
+            role="review", agent=OPUS, attempt=2, started="2026-10-01T22:30:00+00:00",
+        )  # fmt: skip
+        metrics.finish_job(conn, ids["eve"], ended="2026-10-01T22:40:00+00:00", outcome="passed")
+    finally:
+        conn.close()
+    app = create_app(path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    page.set_viewport_size({"width": 390, "height": 700})
+    page.clock.install()
+    open_page(page, client, "/history?since=2026-10-01T20:00:00%2B00:00")
+    return page, ids
 
-    client, _ = night
-    page.set_viewport_size({"width": 1280, "height": 900})
-    open_page(page, client, f"/history?since={TODAY.replace('+', '%2B')}")
-    expect(page.locator("#playbar")).to_be_visible()
+
+def test_the_page_opens_at_its_top_with_no_step_on(playing):
+    page, _ = playing
+    page.clock.run_for(5000)
+    assert ringed(page) == []
+    assert page.evaluate("window.scrollY") == 0
+
+
+def test_play_rings_each_job_oldest_first_across_midnight_and_stops_at_the_newest(playing):
+    page, ids = playing
+    errors: list[object] = []
+    page.on("pageerror", lambda error: errors.append(error))
+    page.eval_on_selector_all(".chapter", "all => all.forEach(c => { c.open = false; })")
+    page.click("#play")
+    order = ["eve", "slow", "probe", "last", "review", "next", "trip", "back"]
+    for step, name in enumerate(order, 1):
+        assert ringed(page) == [f"job-{ids[name]}"]
+        assert page.locator("#readout").inner_text().startswith(f"Step {step} of 8 · ")
+        assert page.locator(".job.now-ring").is_visible()  # its folded chapter opened
+        box = page.locator(".job.now-ring").bounding_box()
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 700
+        bar = page.locator("#playbar").bounding_box()  # Pause stays in reach
+        assert bar["y"] >= 0 and bar["y"] + bar["height"] <= 700
+        page.clock.run_for(1500)
+    page.clock.run_for(10_000)
+    assert ringed(page) == [f"job-{ids['back']}"]
+    assert page.locator("#play").inner_text().lower() == "play"
+    assert not errors
+    page.click("#play")  # from the newest it starts over
+    assert ringed(page) == [f"job-{ids['eve']}"]
+
+
+def test_pause_and_the_steps_stop_playing_and_the_speed_changes_it_at_once(playing):
+    page, ids = playing
     page.click("#next")
-    readout = page.locator("#readout").inner_text()
-    assert readout.startswith("Step 2 of ")
-    assert " · " in readout
+    assert page.locator("#readout").inner_text() == (
+        f"Step 1 of 8 · 22:30 · F7 · {PROJECT} · review Opus passed 10 min ›"
+    )
+    page.click("#play")
+    assert ringed(page) == [f"job-{ids['slow']}"]
+    page.select_option("#speed", "750")
+    page.clock.run_for(800)
+    assert ringed(page) == [f"job-{ids['probe']}"]
+    page.click("#play")  # pause
+    page.clock.run_for(5000)
+    assert ringed(page) == [f"job-{ids['probe']}"]
+    page.click("#play")
+    page.click("#prev")
+    page.clock.run_for(5000)
+    assert ringed(page) == [f"job-{ids['probe']}"]
+    page.click("#prev")
+    page.click("#prev")
+    page.click("#prev")  # stays on the oldest
+    assert ringed(page) == [f"job-{ids['eve']}"]

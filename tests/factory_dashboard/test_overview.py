@@ -3086,7 +3086,8 @@ def test_away_cards_groups_by_card_and_sorts_newest_first(tmp_path):
         conn.close()
     conn = queries.connect(path)
     try:
-        cards = queries.away_cards(conn, [PROJECT], SINCE, NOW)
+        merged = queries.away_every(conn, [PROJECT], SINCE, NOW).merged
+        cards = queries.away_cards(conn, merged, SINCE, NOW)
     finally:
         conn.close()
 

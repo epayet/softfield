@@ -1177,6 +1177,7 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
         for label, start in spans
     ]
 
+    away = queries.away_every(conn, names, since, local)
     response = render(
         request,
         conn,
@@ -1187,8 +1188,8 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
             "line": line,
             "replay": url("/line/replay", since),
             "replay_day": url("/line/replay", local - timedelta(days=1)),
-            "away": queries.away_every(conn, every_project(conn, project), since, local),
-            "cards": queries.away_cards(conn, every_project(conn, project), since, local),
+            "away": away,
+            "cards": queries.away_cards(conn, away.merged, since, local),
             "since": since,
             "choices": choices,
             "now": local,
@@ -1233,6 +1234,7 @@ def away_partial(request: Request, conn: Db, project: Project, now: Now) -> HTML
         since = looked
     if since >= local:
         since = looked
+    away = queries.away_every(conn, every_project(conn, project), since, local)
     return render(
         request,
         conn,
@@ -1240,8 +1242,8 @@ def away_partial(request: Request, conn: Db, project: Project, now: Now) -> HTML
         "_partials/away.html",
         {
             "since": since,
-            "away": queries.away_every(conn, every_project(conn, project), since, local),
-            "cards": queries.away_cards(conn, every_project(conn, project), since, local),
+            "away": away,
+            "cards": queries.away_cards(conn, away.merged, since, local),
             "now": local,
         },
         is_factory_wide=True,

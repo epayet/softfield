@@ -1405,17 +1405,14 @@ def _rough_text(tickets: Sequence[AwayTicket], jobs: Mapping[str, list[sqlite3.R
 
 
 def away_cards(
-    conn: sqlite3.Connection, projects: list[str], since: datetime, now: datetime
+    conn: sqlite3.Connection, merged: Sequence[AwayTicket], since: datetime, now: datetime
 ) -> tuple[AwayCard, ...]:
-    """``away_every``'s merged tickets by card (their ``milestone_id``), one ``AwayCard``
+    """``away_every``'s ``merged`` tickets by card (their ``milestone_id``), one ``AwayCard``
     each, the latest finish first (F298 D6). A card's span and cost take in all its jobs of
     the stretch, its own (checkpoint, review) too."""
-    merged = away_every(conn, projects, since, now).merged
     found: list[AwayCard] = []
-    for project in projects:
+    for project in dict.fromkeys(t.project for t in merged):
         tickets = {t.ticket: t for t in merged if t.project == project}
-        if not tickets:
-            continue
         rows = conn.execute(
             "SELECT j.role, j.agent, j.started, j.ended, j.outcome, j.note, j.cost_usd,"
             " j.tokens_in, j.tokens_cached, j.tokens_out, t.ticket,"

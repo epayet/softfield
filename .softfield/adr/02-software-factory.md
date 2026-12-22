@@ -1142,6 +1142,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan said how checks join the list (D2) but not how they leave it, and the ticket's test pinned that gap down as intended. When a plan makes saved state grow, it must also say what makes it shrink.
 - **Decisions affected:** ADR 47 item 2 (a check main passes again leaves the list; main is still mended only when all of them pass).
 
+### F298 (2026-12-22): the History page, and While you were away in one line per card ([review](../reviews/f298-after-the-queue-page-i-want.md))
+
+- **Q1:** seven tickets: two by the lead, first attempt; three finished by Sonnet after two local failures each; two by the local model, first attempt. Review round 1: one blocking and one should-fix on the Play bar, both fixed by the review; one should-fix on the start plate, sent to a developer ticket (f298-08); two should-fix repetitions, one fixed and one sent to a ticket (f298-09). Score 5.
+- **Q3:** both tickets the local model passed first time (f298-03, f298-06) missed several of their own Done when lines with every gate green, and no checkpoint read them.
+- **Q5:** see the review's numbers.
+- **Anything else:** the new Play test pressed one button once and expected "Step 2", which wrote the fault down as intended. The plate test counted three plates because the fixture's chapters hide the missing ones.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
