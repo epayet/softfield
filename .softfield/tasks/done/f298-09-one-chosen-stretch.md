@@ -28,3 +28,12 @@ The Overview, its While you were away panel and the History page choose their st
 - `/away`, `/` and `/history` with a `since` in the future answer 200 and show the stretch since the last look; with an unreadable `since`, the same.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 961
+gate_failures: []
+tokens: 1460669
+```
