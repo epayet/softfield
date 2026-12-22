@@ -26,3 +26,12 @@ The desk splits To sign off and Your answers wanted into starred and the rest in
 - The desk reads exactly as before: same groups, same order, same "★ Starred" and "The rest" rules.
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 640
+gate_failures: []
+tokens: 495361
+```
