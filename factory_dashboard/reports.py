@@ -1067,6 +1067,8 @@ def _page(
             "next_week": next_week,
             "tiles": tiles(shown) + owner_tiles(shown),
             "lines": tile_lines(listed, shown),
+            "own_scope": name is not None,
+            "each_project": _by_project(book, projects, day),  # F59 D13
             "first_week": _day(mondays[-1]),
             "owner": owner,
             "time_rows": time_rows(owner, own) if owner else [],

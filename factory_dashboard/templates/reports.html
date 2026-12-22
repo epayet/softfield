@@ -39,6 +39,38 @@
   <p class="spark-key"><i></i>this week · every week since {{ first_week }}, oldest on the left · a gap or an empty square: no number that week</p>
 </section>
 
+{# F59 D13: each project's share of the week's merged tickets and what it signed off; a
+   project's own page has only its list. A share is no status: its bar is plain ink #}
+{% macro signed_list(rows) -%}
+<ul class="signed">{% for key, title in rows %}<li><span class="k">{{ key }}</span>{{ title | md }}</li>{% endfor %}</ul>
+{%- endmacro %}
+<section class="panel report-projects">
+  <h2>{{ "Signed off this week" if own_scope else "Each project this week" }} <span class="src">{{ scope_name }} · {{ days }}</span></h2>
+  {% if own_scope and each_project and each_project[0].signed_off %}
+  {{ signed_list(each_project[0].signed_off) }}
+  {% elif own_scope or not each_project %}
+  <p class="report-none">Nothing signed off this week</p>
+  {% else %}
+  <div class="share-plates">
+    {% for p in each_project %}
+    <div class="share-plate">
+      <div class="share-top"><b class="name">{{ p.name }}</b><span class="share">{{ p.share }}%</span></div>
+      <div class="share-bar" aria-hidden="true"><i style="width: {{ p.share }}%"></i></div>
+      <p class="facts">{{ p.merged }} ticket{{ "s" if p.merged != 1 }} merged · {{ p.signed_off | length }} milestone{{ "s" if p.signed_off | length != 1 }} signed off · {{ p.dollars | usd }} of Claude · {{ "%.1f" | format(p.hours) }} h of agents' work</p>
+      {% if p.signed_off %}
+      <details{% if p.signed_off | length <= 4 %} open{% endif %}>
+        <summary>Signed off · <span class="c">{{ p.signed_off | length }}</span></summary>
+        {{ signed_list(p.signed_off) }}
+      </details>
+      {% else %}
+      <p class="report-none">Nothing signed off this week</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
 <section class="panel report-read">
   <h2>The lead's read <span class="src">{{ scope_name }}</span></h2>
   {% if read %}

@@ -2304,6 +2304,23 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .spark-here.hollow { fill: var(--plate); stroke: var(--hazard); }
 .spark-key { font: 11px var(--mono); color: var(--muted); margin: 8px 0 0; }
 .spark-key i { display: inline-block; width: 7px; height: 7px; background: var(--hazard); margin-right: 5px; }
+/* Each project this week (F59 D13): a plate each, notched, a stripe down its side; the share's
+   bar is plain ink, since a share is no status */
+.share-plates { display: grid; gap: 10px; }
+.share-plate { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0;
+  background: var(--plate); border: 1px solid var(--rule); padding: 8px 10px 8px 16px; clip-path: var(--notch); }
+.share-plate::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--stripe); opacity: .7; }
+.share-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.share-top .name { font: 700 14px var(--display); letter-spacing: .04em; text-transform: uppercase; min-width: 0; overflow-wrap: anywhere; }
+.share-top .share { font: 600 13px var(--mono); }
+.share-bar { height: 8px; background: var(--grid); }
+.share-bar i { display: block; height: 100%; background: var(--ink-2); }
+.report-projects .facts { font: 12px var(--mono); color: var(--ink-2); margin: 0; overflow-wrap: anywhere; }
+.report-projects summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 4px 0; }
+.report-projects .signed { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; overflow-wrap: anywhere; }
+.report-projects .signed li::marker { color: var(--muted); }
+.report-projects .signed .k { font: 11px var(--mono); color: var(--muted); margin-right: 6px; }
+.report-projects .report-none { color: var(--muted); margin: 0; }
 .report-read p, .report-read ul { margin: 0 0 8px; max-width: 72ch; }
 .report-read h3 { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
 .report-read .idea { border: 1px solid var(--rule); border-left: 3px solid var(--hazard); background: var(--plate);

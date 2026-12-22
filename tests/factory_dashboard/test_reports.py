@@ -1809,3 +1809,154 @@ def test_by_project_local_monday_edges(paris, tmp_path):
         assert statements == [], f"_by_project ran SQL: {statements}"
     finally:
         conn.close()
+
+
+# --- each project's panel (f59-10, F59 D13) ----------------------------------------------
+
+
+@pytest.fixture
+def signed_client(client, tmp_path):
+    """``client``'s weeks with, in the week of 19 Oct, five milestones signed off in softfield
+    and travel-companion's t1."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        travel = metrics.upsert_project(conn, TRAVEL)
+        for n in range(1, 6):
+            metrics.upsert_milestone(
+                conn,
+                factory,
+                f"f{n}-card",
+                title=f"Factory <card> {n} of the `line`",
+                state="done",
+                ended=_at(10, 20, n).isoformat(),
+            )
+        metrics.upsert_milestone(conn, travel, "t1", title="First trip", state="done")
+    finally:
+        conn.close()
+    return client
+
+
+def _projects_panel(html: str) -> str:
+    found = re.findall(r'<section class="panel report-projects">(.*?)</section>', html, re.S)
+    assert len(found) == 1
+    return str(found[0])
+
+
+def _words(html: str) -> str:
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+def _plates(html: str) -> list[dict[str, Any]]:
+    """Each project's plate: name, share, bar width, facts, whether its list is open (None:
+    no list), the list's summary and its (key, title) rows."""
+    found = []
+    for plate in re.split(r'<div class="share-plate">', _projects_panel(html))[1:]:
+        name = re.search(r'<b class="name">([^<]*)</b>', plate)
+        share = re.search(r'<span class="share">([^<]*)</span>', plate)
+        width = re.search(r'<i style="width: (\d+)%">', plate)
+        facts = re.search(r'<p class="facts">(.*?)</p>', plate, re.S)
+        assert name and share and width and facts
+        folded = re.search(r"<details( open)?>\s*<summary>(.*?)</summary>", plate, re.S)
+        found.append(
+            {
+                "name": name[1],
+                "share": share[1],
+                "width": int(width[1]),
+                "facts": _words(facts[1]),
+                "open": bool(folded[1]) if folded else None,
+                "summary": _words(folded[2]) if folded else None,
+                "rows": _signed_rows(plate),
+                "said": _words(plate),
+            }
+        )
+    return found
+
+
+def _signed_rows(html: str) -> list[tuple[str, str]]:
+    found = re.findall(r'<li><span class="k">([^<]*)</span>(.*?)</li>', html, re.S)
+    return [(key, _words(title)) for key, title in found]
+
+
+def test_each_project_has_its_share_facts_and_signed_off_list_most_merged_first(signed_client):
+    html = signed_client.get("/reports/2026-10-19").text
+    assert "Each project this week" in _projects_panel(html)
+    travel, factory = _plates(html)
+    assert (travel["name"], travel["share"], travel["width"]) == (TRAVEL, "67%", 67)
+    assert travel["facts"] == (
+        "2 tickets merged · 1 milestone signed off · $1.00 of Claude · 1.5 h of agents' work"
+    )
+    assert (travel["summary"], travel["open"]) == ("Signed off · 1", True)
+    assert travel["rows"] == [("T1", "First trip")]
+    assert (factory["name"], factory["share"], factory["width"]) == (FACTORY, "33%", 33)
+    assert factory["facts"] == (
+        "1 ticket merged · 5 milestones signed off · $2.00 of Claude · 0.7 h of agents' work"
+    )
+    assert (factory["summary"], factory["open"]) == ("Signed off · 5", False)  # more than four
+    assert factory["rows"][0] == ("F1", "Factory <card> 1 of the line")
+    assert [key for key, _ in factory["rows"]] == ["F1", "F2", "F3", "F4", "F5"]
+    assert "Factory &lt;card&gt; 1 of the <code>line</code>" in html
+
+
+def test_the_projects_panel_comes_right_after_the_week_in_numbers(client):
+    html = client.get("/reports/2026-10-19").text
+    panels = re.findall(r'<section class="panel (report-[a-z]+)">', html)
+    assert panels[panels.index("report-numbers") + 1] == "report-projects"
+    assert panels[panels.index("report-projects") + 1] == "report-read"
+
+
+def test_a_projects_page_shows_only_its_own_signed_off_list_open(signed_client):
+    html = signed_client.get(f"/reports/2026-10-19?scope={FACTORY}").text
+    panel = _projects_panel(html)
+    assert "Signed off this week" in panel
+    assert "Each project this week" not in panel
+    assert "share-plate" not in panel and "<details" not in panel  # open: nothing folds it
+    assert [key for key, _ in _signed_rows(panel)] == ["F1", "F2", "F3", "F4", "F5"]
+    assert "First trip" not in panel
+
+
+def test_a_week_with_nothing_signed_off_says_so(client):
+    plates = _plates(client.get("/reports/2026-10-12").text)  # m1 ended, but isn't done
+    assert [p["name"] for p in plates] == [FACTORY]
+    assert plates[0]["open"] is None
+    assert "Nothing signed off this week" in plates[0]["said"]
+    scoped = client.get(f"/reports/2026-10-12?scope={FACTORY}").text
+    assert "Nothing signed off this week" in _projects_panel(scoped)
+    idle = client.get("/reports/2026-10-05").text  # no project worked
+    assert "Nothing signed off this week" in _projects_panel(idle)
+    assert _plates(idle) == []
+
+
+def test_on_a_phone_the_project_plates_fit_and_their_bars_are_ink(page, signed_client, tmp_path):
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        travel = metrics.upsert_project(conn, TRAVEL)
+        metrics.upsert_milestone(conn, travel, "t1", title="A" * 90)  # one long word
+    finally:
+        conn.close()
+    page.set_viewport_size(PHONE)
+    open_page(page, signed_client, "/reports/2026-10-19")
+    page.evaluate("() => document.fonts.ready")
+    assert layout_problems(page) == []
+    drawn = page.evaluate(
+        """() => {
+          const probe = document.body.appendChild(document.createElement('i'));
+          probe.style.color = 'var(--ink-2)';
+          const ink = getComputedStyle(probe).color;
+          return {ink, plates: [...document.querySelectorAll('.share-plate')].map((p) => ({
+            notch: getComputedStyle(p).clipPath,
+            stripe: getComputedStyle(p, '::before').backgroundImage,
+            fill: getComputedStyle(p.querySelector('.share-bar i')).backgroundColor,
+            part: p.querySelector('.share-bar i').getBoundingClientRect().width
+              / p.querySelector('.share-bar').getBoundingClientRect().width,
+            fits: p.scrollWidth <= p.clientWidth + 1,
+          }))};
+        }"""
+    )
+    assert len(drawn["plates"]) == 2
+    for plate, share in zip(drawn["plates"], (0.67, 0.33), strict=True):
+        assert plate["notch"].startswith("polygon")
+        assert plate["stripe"].startswith("repeating-linear-gradient")
+        assert plate["fill"] == drawn["ink"]
+        assert plate["part"] == pytest.approx(share, abs=0.01)
+        assert plate["fits"]
