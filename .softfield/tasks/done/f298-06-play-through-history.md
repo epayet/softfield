@@ -26,3 +26,12 @@ Stretch: a Play bar on the History page steps through the stretch's jobs oldest 
 - A readout under the bar says "Step N of M", the time, the card and the job's line.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2255
+gate_failures: []
+tokens: 2390664
+```
