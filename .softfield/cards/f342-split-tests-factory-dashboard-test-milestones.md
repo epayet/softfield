@@ -14,7 +14,7 @@ Split tests/factory_dashboard/test_milestones.py, test_thread.py and conftest.py
 - No mock-up: nothing on screen changes.
 
 ## Decisions
-- **D1: six modules, flat in the same folders, each with its test file:**
+- **D1: eight modules (six until the replan of 2026-12-22), flat in the same folders, each with its test file:**
   ```
   factory_dashboard/
     milestones.py        the list: GET /milestones, its rows and charts                     ← test_milestones.py
@@ -24,16 +24,20 @@ Split tests/factory_dashboard/test_milestones.py, test_thread.py and conftest.py
                          and their plates (review_ideas, idea_plate), and the thread's
                          review section (Review, _review)                                     ← test_sheet.py
     markup.py            the lead's text as HTML: inline_html, _to_html                         ← test_markup.py
-    thread.py            GET /planning/{thread}: header, messages, standing, note box, links   ← test_thread.py
+    thread.py            GET /planning/{thread}: header, reply and note box, archive, star     ← test_thread.py
+    thread_messages.py   a thread's messages: Message, the lead's points and their links        ← test_thread_messages.py
     thread_proposals.py  the proposals on a thread: the strip of steps, each one's standing,
-                         the build plates (Proposal, _proposals, BuildPlate, _build_plate)      ← test_thread_proposals.py
+                         the build plates (Proposal, _proposals, Standing, _standing,
+                         BuildPlate, _build_plate)                                             ← test_thread_proposals.py
+    thread_since.py      the since-the-review plate (SinceReview, since_review)                 ← test_thread_since.py
   ```
-  Templates stay as they are. Expected sizes: `test_milestones.py` about 560 lines, `test_card.py` 1,400, `test_sheet.py` 1,550, `test_markup.py` 420, `test_thread.py` 1,650, `test_thread_proposals.py` 410. Target: no test file over 1,700, no module over 600.
+  Templates stay as they are. Expected sizes: `test_milestones.py` about 560 lines, `test_card.py` 1,400, `test_sheet.py` 1,550, `test_markup.py` 420; from `test_thread.py` as it was on 2026-12-22 (3,342): `test_thread.py` 1,300, `test_thread_messages.py` 1,070, `test_thread_proposals.py` 480, `test_thread_since.py` 510. Target: no test file over 1,700, no module over 600 (D7).
 - **D2: move only** (F143 D2). No behaviour, route, template, name or test body changes; every test keeps its name and passes unchanged. A test goes with the module whose function or route it exercises; a page test of a part (an idea plate on the thread, the strip) goes with the part's module.
-- **D3: imports run one way:** `markup` ← `sheet` ← `card` ← `thread`; `thread_proposals` may import `markup` and `sheet`; `thread` imports `thread_proposals`; `milestones` imports none of the five. The two lazy imports between `milestones.py` and `thread.py` (`_note`, `_review`) and `app.py`'s lazy `inline_html` become plain imports. Routers are included in `factory_dashboard/app.py`.
+- **D3: imports run one way:** `markup` ← `sheet` ← `card` ← `thread`; inside the thread, `thread_messages` ← `thread_proposals` ← `thread_since` ← `thread`, and the first three may import `markup` and `sheet`; `proposal` imports `thread_proposals`, no longer `thread`; `milestones` imports none of them. A test helper two of the thread's test files use stays in `test_thread.py`, which imports from none of the new ones. The two lazy imports between `milestones.py` and `thread.py` (`_note`, `_review`) and `app.py`'s lazy `inline_html` become plain imports. Routers are included in `factory_dashboard/app.py`.
 - **D4: the conftest keeps what two or more test files use** (ticket 05). A writer or fixture used by one test file moves into that file; shared test helpers stay where they are and are imported, as F143 D3 does. Nothing new goes into the conftest.
 - **D5: each move points the tickets it breaks** (F143 D5): a ticket in `.softfield/tasks/ready/` or `.softfield/tasks/later/`, or a worked example in `.softfield/developer.md`, that names a moved `def`, `class`, fixture or test beside its old path names the new path, in `files:`, `tests:` and Context, in the same commit. The one exception is ticket 05, which may change only `tests/` (`tests_only`): ticket 06 points the tickets at its moved fixtures.
 - **D6: the routing rule after the split** (ticket 06): F143 D6 already says one page's module, its test file and its template go to the developer. The replan re-routes ready tickets that were the lead's only for spanning `milestones.py` and `thread.py`, and checks the sizes against D1.
+- **D7: a size is a target, not a Done when** (replan, 2026-12-22): the files grow between the plan and the build, so a move ticket is done when what it names has moved. Ticket 06 measures against D1.
 - **Builds on** F143's split and the layout gate; adds no mechanism. Makes removable: the lazy imports named in D3.
 
 ## Tickets
@@ -42,6 +46,15 @@ Split tests/factory_dashboard/test_milestones.py, test_thread.py and conftest.py
 | 01 | markup-own-module | lead | – | `markup.py`, `test_markup.py` |
 | 02 | sheet-own-module | lead | 01 | `sheet.py`, `test_sheet.py`, from both `milestones.py` and `thread.py` |
 | 03 | card-page-own-module | lead | 02 | `card.py`, `test_card.py`; `milestones.py` keeps the list |
-| 04 | thread-proposals-own-module | lead | 03 | `thread_proposals.py`, `test_thread_proposals.py` |
-| 05 | conftest-keeps-the-shared | lead | 04 | D4 |
+| 07 | thread-messages-own-module | lead | 03 | `thread_messages.py`, `test_thread_messages.py` (added 2026-12-22) |
+| 04 | thread-proposals-own-module | lead | 07 | `thread_proposals.py`, `test_thread_proposals.py` (reworked 2026-12-22) |
+| 08 | thread-since-own-module | lead | 04 | `thread_since.py`, `test_thread_since.py` (added 2026-12-22) |
+| 05 | conftest-keeps-the-shared | lead | 08 | D4 |
 | 06 | replan | lead | 05 | D6, ticket 05's D5, sizes, logged here |
+
+## Replan (lead, 2026-12-22): f342-04 blocked, "the lead ticket changed nothing"
+- **What happened:** the job (Sonnet, 31 seconds, $0.30) read the ticket, the card and the files, then stopped without an edit; its last message in `.softfield/var/runs/20261222-180921/claude-lead-ticket-f342-04-thread-proposals-own-module.log` says why. Nothing was refused, no limit was hit, and `task/f342-04-…` has no commit of its own.
+- **The cause is the ticket:** its Done when wanted `test_thread.py` at 1,700 lines or less. The file was 2,527 lines on 2026-12-03 and 3,342 on 2026-12-22, after f342-02 had taken 502 out: the since-the-review plate (F382, 509 lines), the remember points (301), the fast lane switch (F380, 163) and the stars (F333) came in between. The tests it names are about 470 lines, which leaves about 2,870.
+- **Two gaps in its list, checked in `thread.py`:** `_proposals` needs `_since`, `_state`, `_listing` and `REVISING`, and `_build_plate` takes `Message`; left in `thread.py` they would make a circular import against D3. `proposal.py` also imports `_KIND_COLOR`, `_has_proposals`, `_proposals` and `_standing` from `thread.py`.
+- **The F321 section header covers more than F321:** remember points, the since-the-review plate and the stars were added under it with no header of their own. Tickets now name the first and last test of each range.
+- **Cost so far:** 01 $0.67, 02 $2.18, 03 $0.96, 04 $0.30.

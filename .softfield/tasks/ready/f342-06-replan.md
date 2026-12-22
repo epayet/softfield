@@ -21,6 +21,8 @@ Read D1 and D6 in `.softfield/cards/f342-split-tests-factory-dashboard-test-mile
 - Every ticket in `.softfield/tasks/ready/` with `agent: lead` whose `files:` name `factory_dashboard/milestones.py`, `factory_dashboard/thread.py` or their tests: after the split, does it touch one module of D1, its test file and its template, at difficulty 4 or less, with no protected path? Then remove `agent: lead`. Otherwise leave it and say why.
 - If the routing lines in `runner/instructions/author/known-range.md` or `runner/instructions/task-writing.md` list the planning modules by name, add D1's new ones; change nothing else there.
 - D5 for f342-05's conftest move (`git log -1 --stat` shows its commit): Grep `.softfield/tasks/ready/`, `.softfield/tasks/later/` and `.softfield/developer.md` for each fixture or writer it moved, and point them at its new test file.
+- `f380-06-fix-lane-on-idea-plates-tests` names a line number of `tests/factory_dashboard/test_thread.py`, which the moves shift: name the test at that line instead (`git log -S` or the F380 section tells which).
+- Sizes are measured here, not enforced (D7): a file of D1 over its target gets a line in the log saying what would cut it, and no ticket.
 - Log under `## Replan (f342-06, <date>)` in the card doc: each ticket re-routed or left, one line each; each file of D1 with its length against D1's target; and the conftest's length before and after f342-05.
 
 ### Done when

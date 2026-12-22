@@ -4,7 +4,7 @@ agent: lead
 milestone: f342-split-tests-factory-dashboard-test-milestones
 difficulty: 4
 max_diff: 4000                      # a move counts its lines twice: removed and added
-depends_on: [f342-04-thread-proposals-own-module]
+depends_on: [f342-08-thread-since-own-module]
 commands: [cp, sed -i]
 tests_only: true                    # a move of fixtures: no code changes, so no test can fail on main
 files:
