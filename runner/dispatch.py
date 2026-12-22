@@ -263,7 +263,7 @@ def plan(
     first, and with nothing else it goes on."""
     rows = sorted(queued, key=lambda q: (_rank(q.kind), _at(q.created), q.id or 0))
     if starred:  # stable: each part keeps the order above
-        rows.sort(key=lambda q: not (q.kind in PLANNING and _thread(q.subject) in starred))
+        rows.sort(key=lambda q: not is_starred(q.kind, q.subject, starred))
     lane_rows = [q for q in rows if q.kind in LANE_KINDS and q.subject in first]
     rows = [q for q in rows if not (q.kind in LANE_KINDS and q.subject in first)]
     lane = [_queued_line(q, windows, now, LANE_RESERVES) for q in lane_rows]
@@ -294,10 +294,11 @@ def _held(line: Line, hold: str, planning: bool) -> Line:
     return line if planning else Line(line.pick, RESUME_WAIT)
 
 
-def _thread(subject: str) -> str:
-    """A planning row's thread as its short key: ``f10`` for ``f10#1602`` or
-    ``f10-a-card#1602``."""
-    return subject.partition("#")[0].split("-")[0].lower()
+def is_starred(kind: str, subject: str, starred: Collection[str]) -> bool:
+    """A planning row of one of the ``starred`` threads (F333 D2): its thread is the subject's
+    short key, ``f10`` for ``f10#1602`` or ``f10-a-card#1602``. Tickets and the other jobs are
+    never starred: a star moves replies, not work. The Queue page marks the same rows."""
+    return kind in PLANNING and subject.partition("#")[0].split("-")[0].lower() in starred
 
 
 def _rank(kind: str) -> int:

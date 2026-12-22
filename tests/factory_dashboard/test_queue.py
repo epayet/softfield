@@ -966,59 +966,46 @@ def test_a_star_says_star_or_unstar_and_links_to_its_thread(db_path: Path) -> No
     assert all(str(row[3]).startswith("/planning/f358?project=") for row in rows)
 
 
-def test_a_stored_star_in_the_queue_page_renders_the_star_symbol(
+def test_only_a_starred_threads_reply_rows_wear_the_star_in_its_own_project(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
-    """F333 D2: a stored-star planning row in ``/queue`` renders ``★``."""
-    store(db_path)
-    # Star f199 (the first line's card) in the project
-    conn = metrics.open_db(db_path)
-    try:
-        project_id = metrics.find_project(conn, PROJECT)
-        assert project_id is not None
-        metrics.planner_thread(conn, project_id, "f199", NOW.isoformat())
-        conn.execute(
-            "UPDATE planner_threads SET starred = 1 WHERE project_id = ? AND card = ?",
-            (project_id, "f199"),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    html = serve().get("/queue").text
-    row1 = row(html, 1)
-    assert '<span class="q-star">★</span>' in row1
+    """F333 D4: the star marks the reply rows of a starred thread, the rows it moved; the same
+    card's checkpoint and ticket keep no star (a star moves replies, not work), and another
+    project's thread with the same key keeps none. A reply row is stored as the runner stores
+    it: subject ``<thread>#<message id>``, no card (`loop._project_plan`)."""
 
-
-def test_identically_keyed_cards_in_separate_projects_are_starred_independently(
-    db_path: Path, serve: Callable[..., TestClient]
-) -> None:
-    """D2: identically keyed cards in separate projects are starred independently."""
-
-    def checkpoint(project: str, ticket: str) -> PlanLine:
+    def reply(project: str, subject: str) -> PlanLine:
         return PlanLine(
-            project, "checkpoint", ticket, "after it merged", None, "jobs", None, "r", "f199"
+            project, "planner", subject, "your message on F199", None, "jobs", None, "r", None
         )
 
-    # Two projects, each with a card "f199" and a row for it; only PROJECT's is starred
+    def checkpoint(project: str) -> PlanLine:
+        return PlanLine(
+            project, "checkpoint", "f199-a-card", "after it merged", None, "jobs", None, "r", "f199"
+        )
+
+    ticket = PlanLine(PROJECT, "ticket", "f199-01-a", "A", "developer", "go", None, "r", "f199")
     conn = metrics.open_db(db_path)
     try:
-        proj_a = metrics.upsert_project(conn, PROJECT)
-        proj_b = metrics.upsert_project(conn, OTHER)
-        metrics.planner_thread(conn, proj_b, "f199", NOW.isoformat())
-        metrics.planner_thread(conn, proj_a, "f199", NOW.isoformat())
-        conn.execute(
-            "UPDATE planner_threads SET starred = 1 WHERE project_id = ? AND card = ?",
-            (proj_a, "f199"),
-        )
-        conn.commit()
+        here = metrics.upsert_project(conn, PROJECT)
+        there = metrics.upsert_project(conn, OTHER)
+        metrics.planner_thread(conn, there, "f199", NOW.isoformat())
+        thread = metrics.planner_thread(conn, here, "f199", NOW.isoformat())
+        metrics.set_thread_starred(conn, thread["id"], NOW.isoformat())
     finally:
         conn.close()
-    store(db_path, (checkpoint(PROJECT, "f199-a-here"), checkpoint(OTHER, "f199-b-there")))
+    lines = (
+        reply(PROJECT, "f199#1602"),
+        reply(OTHER, "f199#1603"),
+        checkpoint(PROJECT),
+        reply(PROJECT, "f200#1604"),
+        ticket,
+    )
+    store(db_path, lines)
     html = serve().get("/queue").text
-    here = next(row(html, n) for n in (1, 2) if "f199-a-here" in row(html, n))
-    there = next(row(html, n) for n in (1, 2) if "f199-b-there" in row(html, n))
-    assert '<span class="q-star">★</span>' in here
-    assert '<span class="q-star">★</span>' not in there
+    stars = ['<span class="q-star">★</span>' in row(html, n) for n in range(1, 6)]
+    assert "f199#1602" in row(html, 1) and "f199-01-a" in row(html, 5)
+    assert stars == [True, False, False, False, False]
 
 
 def test_a_ticket_request_names_its_ticket_and_links_to_it_with_its_project(db_path: Path) -> None:
@@ -1202,35 +1189,3 @@ def test_change_tag_marks_target_and_disappears(
     assert row.kind == "plant"
     assert row.change == "cancelling"
 
-
-def test_queue_stars_are_project_scoped(db_path: Path) -> None:
-    """F333-04: a card starred in one project does not show starred in another project's line."""
-    # Two projects, both with a card "f99"
-    conn = metrics.open_db(db_path)
-    try:
-        p1 = metrics.upsert_project(conn, "proj-a")
-        p2 = metrics.upsert_project(conn, "proj-b")
-        # Star f99 in project A only (also create thread for B so it has one but unstarred)
-        metrics.planner_thread(conn, p2, "f99", AT.isoformat())
-        thread = metrics.planner_thread(conn, p1, "f99", AT.isoformat())
-        metrics.set_thread_starred(conn, thread["id"], AT.isoformat())
-        # Store a plan with f99 from both projects
-        lines_a = PlanLine("proj-a", "ticket", "f99-01", "A", None, "go", None, "place", "f99")
-        lines_b = PlanLine("proj-b", "ticket", "f99-01", "B", None, "go", None, "place", "f99")
-        metrics.store_queue_plan(conn, FactoryPlan(AT, 0, SENTENCE, FACTS, (lines_a, lines_b)))
-    finally:
-        conn.close()
-    conn = metrics.open_db(db_path)
-    try:
-        plan = metrics.latest_queue_plan(conn)
-        assert plan is not None
-        q = lit_plan(conn, AT)
-        assert q is not None
-    finally:
-        conn.close()
-    # Only proj-a's row should be starred
-    for row in q.belt:
-        if row.project == "proj-a":
-            assert row.starred is True, f"proj-a f99 should be starred, got {row.starred}"
-        elif row.project == "proj-b":
-            assert row.starred is False, f"proj-b f99 should not be starred, got {row.starred}"

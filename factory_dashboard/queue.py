@@ -21,6 +21,7 @@ from factory_dashboard.coming import _card_titles, _thread_title
 from factory_dashboard.line import DEVELOPER_ROLES, _config
 from factory_dashboard.overview import Change, Running, attempt_words, open_changes, running_jobs
 from runner import metrics
+from runner.dispatch import is_starred
 from runner.planner import GENERAL, PlannerError, asks, builds, thread_key
 from runner.requests import (
     ACCEPT_ADR,
@@ -134,7 +135,7 @@ class Row:
     preflight: tuple[str, ...]
     at_work: Work | None = None  # the live job on this row (F343 D2)
     attempt: str | None = None  # that job's attempt, as `overview.attempt_words` gives it
-    # F333: whether this row's card is starred
+    # F333 D4: a reply of a starred thread (`dispatch.is_starred`); tickets never are
     starred: bool = False
 
     @property
@@ -309,9 +310,9 @@ def build(
             card=line["card"],
             early_for=line.get("early_for"),
             preflight=tuple(line.get("preflight") or ()),
-            starred=line["card"].lower() in (starred or {}).get(line["project"], frozenset())
-            if line.get("card")
-            else False,
+            starred=is_starred(
+                line["kind"], line["subject"], (starred or {}).get(line["project"], frozenset())
+            ),
         )
         for i, line in enumerate(plan["lines"], start=1)
     ]

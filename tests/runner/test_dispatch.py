@@ -16,6 +16,7 @@ from runner.dispatch import (
     Windows,
     group,
     is_skipped,
+    is_starred,
     pick,
     plan,
 )
@@ -515,6 +516,16 @@ def test_a_starred_setup_reply_goes_before_the_other_planning_rows():
     ]
     assert today[6:] and all(kind not in ("planner", SETUP) for kind, _ in today[6:])
     assert pick(STAR_QUEUE, [], OPEN, NOW, starred={"m1"}) == Pick(SETUP, "m1", "why setup m1")
+
+
+def test_only_a_planning_row_of_a_starred_thread_is_starred():
+    """F333 D2, D4: the one rule the runner's order and the Queue page's star share."""
+    assert is_starred("planner", "f10#2", {"f10"})
+    assert is_starred("planner", "F10-a-card#2", {"f10"})
+    assert is_starred(SETUP, "m1", {"m1"})
+    assert not is_starred("planner", "f100#2", {"f10"})
+    assert not is_starred("ticket", "f10-01-a", {"f10"})
+    assert not is_starred("checkpoint", "f10-a-card", {"f10"})
 
 
 def test_the_pick_takes_a_starred_reply_first():

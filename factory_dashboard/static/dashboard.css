@@ -1999,15 +1999,13 @@ textarea { max-height: 60vh; overflow-y: auto; }
 /* F333: the star button and starred rows on the desk */
 .desk-group .star-row { display: flex; gap: 6px; align-items: stretch; }
 .desk-group .star-row > .desk-item, .desk-group .star-row > .desk-box { flex: 1; min-width: 0; }
-.desk-group .star-row > .star-btn { flex: 0 0 44px; min-width: 44px; min-height: 44px; padding: 0; font-size: 20px; clip-path: var(--notch); }
+.desk-group .star-row > .star-btn { order: -1; flex: 0 0 44px; min-width: 44px; min-height: 44px; padding: 0; font-size: 20px; clip-path: var(--notch); }
 .desk-group .star-row.starred .desk-item, .desk-group .star-row.starred .desk-box { border-left: 4px solid var(--star); background: linear-gradient(90deg, var(--star-wash), var(--plate) 60%); }
 .desk-group .star-stamp { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--star); }
 .desk-group .split { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
   display: flex; align-items: center; gap: 8px; margin: 2px 0; }
 .desk-group .split[data-split="starred"] { color: var(--star); }
 .desk-group .split::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
-.desk-group .split[hidden] { display: none; }
-.desk-item.starred-item { border-left-color: var(--star); background: linear-gradient(90deg, var(--star-wash), var(--plate) 60%); }
 /* F333: the star button on a thread's head */
 .thread-page .card-head:has(.star-btn) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
 .thread-page .card-head:has(.star-btn) > * { grid-column: 1 / -1; }
