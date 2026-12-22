@@ -1034,37 +1034,6 @@ def write_runs(conn: sqlite3.Connection) -> None:
     )
 
 
-def write_m1_jobs(conn: sqlite3.Connection) -> int:
-    """An m1 milestone in the coucou project with a job, for the timeline milestone filter test."""
-    project = metrics.upsert_project(conn, PROJECT)
-    m1 = metrics.upsert_milestone(
-        conn, project, "m1", title="Milestone one", started=_at(timedelta(days=10))
-    )
-    m1_run = metrics.upsert_run(conn, project, "20260922-100000")
-    ticket = metrics.upsert_ticket(
-        conn, project, "m1-01-test", milestone_id=m1, kind="developer", state="done"
-    )
-    job = metrics.start_job(
-        conn,
-        m1_run,
-        ticket_id=ticket,
-        milestone_id=m1,
-        role="developer",
-        agent=LOCAL,
-        attempt=1,
-        started="2026-09-22T10:00:00+02:00",
-    )
-    metrics.finish_job(
-        conn,
-        job,
-        ended="2026-09-22T10:05:00+02:00",
-        outcome="passed",
-        tokens_in=10_000,
-        tokens_out=1_000,
-    )
-    return m1
-
-
 def write_review_job(conn: sqlite3.Connection) -> int:
     """A review job with findings, for the job detail page tests."""
     project = metrics.upsert_project(conn, PROJECT)
@@ -1248,7 +1217,7 @@ def write_tickets(conn: sqlite3.Connection) -> None:
 
 
 def write_f1_run(conn: sqlite3.Connection) -> None:
-    """A second run with F1 jobs, for the timeline run filter test."""
+    """A second run with F1 jobs."""
     project = metrics.upsert_project(conn, PROJECT)
     f1 = metrics.upsert_milestone(conn, project, "f1")
     new_run = metrics.upsert_run(conn, project, "20261001-100000", command="milestone f1")
@@ -1292,36 +1261,6 @@ def write_f1_run(conn: sqlite3.Connection) -> None:
         tokens_in=10_000,
         tokens_cached=100_000,
         tokens_out=2_000,
-    )
-
-
-def write_run_no_jobs_in_milestone(conn: sqlite3.Connection) -> None:
-    """A run with jobs in a different milestone (m1), for the timeline run filter test."""
-    project = metrics.upsert_project(conn, PROJECT)
-    m1 = metrics.upsert_milestone(
-        conn, project, "m1", title="Milestone one", started=_at(timedelta(days=10))
-    )
-    run = metrics.upsert_run(conn, project, "20260922-100000", command="milestone m1")
-    ticket = metrics.upsert_ticket(
-        conn, project, "m1-01-test", milestone_id=m1, kind="developer", state="done"
-    )
-    job = metrics.start_job(
-        conn,
-        run,
-        ticket_id=ticket,
-        milestone_id=m1,
-        role="developer",
-        agent=LOCAL,
-        attempt=1,
-        started="2026-09-22T10:00:00+02:00",
-    )
-    metrics.finish_job(
-        conn,
-        job,
-        ended="2026-09-22T10:05:00+02:00",
-        outcome="passed",
-        tokens_in=10_000,
-        tokens_out=1_000,
     )
 
 
@@ -1504,24 +1443,6 @@ def milestone_detail_with_scores_client(db_path: Path) -> TestClient:
     conn = metrics.open_db(db_path)
     try:
         write_milestone_detail_with_scores(conn)
-    finally:
-        conn.close()
-
-    app = create_app(db_path, PROJECT)
-    app.dependency_overrides[get_now] = lambda: NOW
-    return TestClient(app, base_url="http://127.0.0.1:8765")
-
-
-@pytest.fixture
-def timeline_run_no_jobs_client(db_path: Path) -> TestClient:
-    """Timeline client: fixture + write_live + write_f1_run + a run with jobs in m1."""
-    from factory_dashboard.app import create_app, get_now
-
-    conn = metrics.open_db(db_path)
-    try:
-        write_live(conn, timedelta(seconds=30))
-        write_f1_run(conn)
-        write_run_no_jobs_in_milestone(conn)
     finally:
         conn.close()
 

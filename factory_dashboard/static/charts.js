@@ -18,17 +18,6 @@
 
   const dollars = (value) => `$${value.toFixed(2)}`;
 
-  function outcomeColor(outcome) {
-    const colors = {
-      passed: '#2ecc71',
-      failed: '#e74c3c',
-      timeout: '#f39c12',
-      running: '#3498db',
-      refused: '#9b59b6',
-    };
-    return colors[outcome] || '#95a5a6';
-  }
-
   // One function per kind: (data, colours) -> ECharts option.
   const kinds = {
     // First-attempt pass rate per milestone: {labels: [...], rate: [...]}.
@@ -202,78 +191,6 @@
         series: series,
       };
     },
-
-    // Timeline: lanes per agent, bars per job, coloured by outcome.
-    timeline(data, c) {
-      const agents = data.lanes.map(l => l.agent);
-      const bars = [];
-      const markers = [];
-      for (const lane of data.lanes) {
-        for (const bar of lane.bars) {
-          bars.push({
-            value: [bar.start, bar.end, agents.indexOf(lane.agent)],
-            itemStyle: { color: outcomeColor(bar.outcome) },
-            ticket: bar.ticket,
-            role: bar.role,
-            minutes: bar.minutes,
-            job_id: bar.job_id,
-          });
-        }
-        for (const marker of lane.markers) {
-          markers.push({
-            value: [marker.at, agents.indexOf(lane.agent)],
-            agent: marker.agent,
-          });
-        }
-      }
-      return {
-        grid: { left: 60, right: 12, top: 16, bottom: 24 },
-        tooltip: {
-          trigger: 'item',
-          formatter: (p) => {
-            if (p.data && p.data.ticket) {
-              return (p.data.ticket || 'N/A') + ' (' + p.data.role + ') &middot; ' + p.data.minutes + ' min';
-            }
-            return '';
-          },
-        },
-        xAxis: { type: 'time' },
-        yAxis: { type: 'category', data: agents },
-        series: [
-          {
-            type: 'custom',
-            renderItem: (params, api) => {
-              const start = api.value(0);
-              const end = api.value(1);
-              const yPos = api.value(2);
-              const height = api.size([0, 1])[1] * 0.6;
-              const coord = api.coord([start, yPos]);
-              const width = api.size([end - start, 0])[0];
-              return {
-                type: 'rect',
-                shape: {
-                  x: coord[0],
-                  y: coord[1] - height / 2,
-                  width: Math.max(width, 4),
-                  height: height,
-                },
-                style: api.style(),
-              };
-            },
-            data: bars,
-          },
-          {
-            type: 'scatter',
-            data: markers.map(m => [m.value[0], m.value[1], m.agent]),
-            symbolSize: 10,
-            itemStyle: { color: '#ff6b6b' },
-            tooltip: {
-              formatter: (p) => (p.data[2] || '') + ': refusal',
-            },
-          },
-        ],
-      };
-    },
   };
 
   function draw(root) {
@@ -287,14 +204,6 @@
       el.dataset.drawn = "1";
       el._resize = new ResizeObserver(() => chart.resize());
       el._resize.observe(el);
-      // Timeline bars: clicking a bar opens the job page.
-      if (el.dataset.chart === "timeline") {
-        chart.on("click", (params) => {
-          if (params.data && params.data.job_id != null) {
-            window.location.href = "/jobs/" + params.data.job_id;
-          }
-        });
-      }
       // Store the chart instance for theme redraws.
       el._chart = chart;
     }

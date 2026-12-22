@@ -195,6 +195,23 @@ def test_preflight_skips_runtime_files_and_nothing_else(repo):
     ]
 
 
+def test_preflight_takes_a_file_the_tickets_own_rm_deletes(repo):
+    """f298-05 names the files its ``commands:`` delete: gone once its work is done, so its own
+    check-all failed. Only that exact path: any other missing one is still reported."""
+    path = write_task(repo / ".softfield" / "tasks" / "ready", "m1-01-thing")
+    text = path.read_text().replace("---\n", "---\nagent: lead\ncommands: [rm docs/old.md]\n", 1)
+    path.write_text(
+        text.replace(
+            "`coucou/thing.py` has `def thing() -> int`.",
+            "Remove `docs/old.md`; read `docs/gone.md` and `old.md.txt`.",
+        )
+    )
+    assert preflight(parse_task(path, 150), repo) == [
+        "referenced path does not exist: docs/gone.md",
+        "referenced path does not exist: old.md.txt",
+    ]
+
+
 def test_preflight_allows_new_files_and_unwritten_tests(repo):
     """Files listed in `files:` may be created by the task, and developers write their own
     tests, so neither has to exist yet (ADR 07 items 2 and 4)."""

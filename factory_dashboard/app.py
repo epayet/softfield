@@ -132,7 +132,6 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
         stacks_routes,
         thread,
         tickets,
-        timeline,
     )
     from factory_dashboard.milestones import inline_html
 
@@ -149,7 +148,6 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     app.include_router(line.router)
     app.include_router(tickets.router)
     app.include_router(jobs.router)
-    app.include_router(timeline.router)
     app.include_router(reports.router)
     app.include_router(projects.router)
     app.include_router(stacks_routes.router)

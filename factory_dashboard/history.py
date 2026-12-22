@@ -14,9 +14,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from itertools import groupby
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.line import SEEN, overnight
@@ -307,6 +308,12 @@ def chapters(
         title = next((j.card_title for j in own if not j.probe), "")
         found.append(Chapter(project, card, title, own))
     return found[::-1]
+
+
+@router.get("/timeline")
+def timeline(project: str | None = None) -> RedirectResponse:
+    """The History took the Timeline's place (D7): old links land here, ``?project=`` kept."""
+    return RedirectResponse("/history" + (f"?{urlencode({'project': project})}" if project else ""))
 
 
 @router.get("/history", response_class=HTMLResponse)

@@ -594,6 +594,8 @@ def preflight(task: Task, repo: Path) -> list[str]:
     for rel in sorted(paths):
         if rel.startswith(RUNTIME_DIR) or (repo / rel).exists():
             continue
+        if f"rm {rel}" in task.commands:
+            continue  # gone once a lead ticket has done its own delete (f298-05)
         if rel in listed or ("/" not in rel and rel in named):
             continue  # a listed one may be new
         problems.append(f"referenced path does not exist: {rel}")

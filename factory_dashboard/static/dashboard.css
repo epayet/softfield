@@ -678,7 +678,7 @@ tr.few .gauge { opacity: .35; }
   .brand svg { width: 24px; height: 24px; }
   .brand small { display: none; }
   .hazard { margin-top: -2px; height: 4px; }
-  /* edge to edge, in fixed proportions, so "Planning · 99" and "Timeline ▾" fit from 360 px up (F194) */
+  /* edge to edge, in fixed proportions, so "Planning · 99" and "History ▾" fit from 360 px up (F194) */
   nav.tabs.slots { justify-self: stretch; margin: 0 -16px; border-left: 0; border-top: 0;
     grid-template-columns: 1fr 1.4fr .75fr 1fr; }
   nav.tabs.slots > a, details.more > summary { min-height: 44px; padding: 0 4px; font-size: 12px; letter-spacing: .04em; }

@@ -64,8 +64,8 @@ TABS = [
     "/tickets",
     "/jobs",
     "/runs",
-    "/timeline",
-    "/reports",  # F59 D4: after Timeline
+    "/history",
+    "/reports",  # F59 D4: after History
     "/agents",
     "/bench",
     "/memory",  # F180 D7: last
@@ -133,7 +133,7 @@ def test_the_picker_sits_in_the_bar_s_top_row(client, path):
         ("/tickets", "Tickets", "/tickets"),
         ("/jobs", "Jobs", "/jobs"),
         ("/runs", "Runs", "/runs"),
-        ("/timeline", "Timeline", "/timeline"),
+        ("/history", "History", "/history"),
         ("/reports", "Reports", "/reports"),
         ("/agents", "Agents", "/agents"),
         ("/bench", "Bench", "/bench"),
@@ -155,7 +155,7 @@ def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot,
 
 
 def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
-    """F194 D2: Queue, Projects, Tickets, Jobs, Runs, Timeline, Reports (F59 D4), Agents, Bench
+    """F194 D2: Queue, Projects, Tickets, Jobs, Runs, History, Reports (F59 D4), Agents, Bench
     and Memory (F180 D7), in that order, each a plain link keeping ?project= with the mock-up's
     few words."""
     html = client.get(f"/?project={OTHER}").text
@@ -170,7 +170,7 @@ def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
         ("/tickets?project=other", "Tickets"),
         ("/jobs?project=other", "Jobs"),
         ("/runs?project=other", "Runs"),
-        ("/timeline?project=other", "Timeline"),
+        ("/history?project=other", "History"),
         ("/reports?project=other", "Reports"),
         ("/agents?project=other", "Agents"),
         ("/bench?project=other", "Bench"),
@@ -181,7 +181,7 @@ def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
         == "every project's jobs and tickets, in the order the runner takes them"
     )
     assert links[1][2] == "every project, and the order the runner works in"
-    assert links[5][2] == "the jobs along the day"
+    assert links[5][2] == "what ran, in order, and why"
     assert unescape(links[6][2]) == "one week at a time: its numbers, graphs and the lead's read"
     assert links[8][2] == "finished tickets replayed by chosen agents"
     assert unescape(links[9][2]) == "what every job is told: factory-wide and this project's"
@@ -203,7 +203,7 @@ def test_the_row_draws_the_ten_from_the_sub_menu_s_list_with_their_words(client)
         ("/tickets?project=other", "Tickets"),
         ("/jobs?project=other", "Jobs"),
         ("/runs?project=other", "Runs"),
-        ("/timeline?project=other", "Timeline"),
+        ("/history?project=other", "History"),
         ("/reports?project=other", "Reports"),
         ("/agents?project=other", "Agents"),
         ("/bench?project=other", "Bench"),
@@ -223,9 +223,9 @@ def test_the_row_draws_the_ten_from_the_sub_menu_s_list_with_their_words(client)
 
 
 def test_factory_wide_pages_crumbs_start_the_whole_factory(client):
-    """F132 D2: factory-wide pages (the Overview, Jobs, Runs, Timeline, Agents, Bench, Projects)
+    """F132 D2: factory-wide pages (the Overview, Jobs, Runs, History, Agents, Bench, Projects)
     have crumbs that start "The whole factory"."""
-    for path in ["/", "/jobs", "/runs", "/timeline", "/agents", "/bench", "/projects"]:
+    for path in ["/", "/jobs", "/runs", "/history", "/agents", "/bench", "/projects"]:
         html = client.get(path).text
         crumbs = re.search(r'<nav class="crumbs"[^>]*>(.*?)</nav>', html, re.S)
         assert crumbs, f"no crumbs on {path}"
@@ -877,7 +877,7 @@ def test_desktop_bar_unchanged_at_1440(client):
     assert re.search(r'href="/tickets\?', html)
     assert re.search(r'href="/jobs\?', html)
     assert re.search(r'href="/runs\?', html)
-    assert re.search(r'href="/timeline\?', html)
+    assert re.search(r'href="/history\?', html)
     assert re.search(r'href="/agents\?', html)
     assert re.search(r'href="/bench\?', html)
 
@@ -3620,11 +3620,11 @@ FOUR = {"width": 645, "height": 800}
 )
 def test_each_slot_keeps_its_place_on_every_page_and_whatever_the_count(page, serve, size, count):
     """F194 D1, F281 D1: the slots' left edges are the same on Overview, Planning, Board and
-    Timeline, and when the Planning count goes from 1 to 12 (the live poll rewrites #planning-tab),
+    History, and when the Planning count goes from 1 to 12 (the live poll rewrites #planning-tab),
     at every width: a phone, the four slots, 900 px, 1280 px and 1350 px (all ten pages)."""
     client = serve()
     edges = {}
-    for path in ["/", "/planning", "/board", "/timeline"]:
+    for path in ["/", "/planning", "/board", "/history"]:
         page.set_viewport_size(size)
         open_page(page, client, path)
         page.evaluate("() => document.fonts.ready")
@@ -3693,7 +3693,7 @@ SEVEN = [
     "Tickets",
     "Jobs",
     "Runs",
-    "Timeline",
+    "History",
     "Reports",
     "Agents",
     "Bench",
@@ -3744,7 +3744,7 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
 )
 def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, row, plate):
     """F281 D2: at 900 px the row ends Tickets, More, and More's plate lists Jobs, Runs,
-    Timeline, Reports, Agents, Bench, Memory; at 645 px the row is the three and More, with all
+    History, Reports, Agents, Bench, Memory; at 645 px the row is the three and More, with all
     ten in the plate; at 1200 px the row ends Reports, and the plate holds Agents, Bench and
     Memory; at 1300 px it ends Agents."""
     page.set_viewport_size({"width": width, "height": 800})
@@ -3780,8 +3780,8 @@ def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_wind
 @pytest.mark.parametrize(
     ("path", "width", "lit", "more"),
     [
-        ("/timeline", 1350, "Timeline", None),
-        ("/timeline", 900, "Timeline ▾", "Timeline ▾"),
+        ("/history", 1350, "History", None),
+        ("/history", 900, "History ▾", "History ▾"),
         ("/projects", 900, "Projects", "More ▾"),
         ("/queue", 700, "Queue", "More ▾"),
         ("/queue", 1350, "Queue", None),

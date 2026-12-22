@@ -228,6 +228,32 @@ def test_without_a_choice_the_stretch_is_since_the_last_look(night):
     assert f'id="job-{ids["next"]}"' not in html
 
 
+@pytest.mark.parametrize(
+    ("asked", "sent"),
+    [
+        ("/timeline", "/history"),
+        (f"/timeline?project={OTHER}", f"/history?project={OTHER}"),
+        ("/timeline?project=a%26b&run=x", "/history?project=a%26b"),
+    ],
+)
+def test_the_timeline_sends_to_the_history_keeping_the_project(night, asked, sent):
+    client, _ = night
+    response = client.get(asked, follow_redirects=False)
+    assert response.is_redirect
+    assert response.headers["location"] == sent
+
+
+def test_the_menu_shows_history_and_nothing_links_to_the_timeline(night):
+    client, _ = night
+    html = client.get(f"/history?project={OTHER}").text
+    assert (
+        f'href="/history?project={OTHER}" aria-current="page"><b>History</b>'
+        "<span>what ran, in order, and why</span>"
+    ) in html
+    assert "/timeline" not in html
+    assert "Timeline" not in html
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 def test_the_page_fits_a_phone_and_a_wide_screen(page, night, width):
     client, _ = night

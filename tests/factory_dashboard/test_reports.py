@@ -1161,12 +1161,12 @@ def test_who_did_what_is_a_table_of_the_week(client):
     assert 'class="scroll"' in table[0]
 
 
-def test_the_reports_tab_comes_after_timeline(client):
+def test_the_reports_tab_comes_after_history(client):
     html = client.get("/reports").text
     tabs = re.search(r'<div class="more-panel">(.*?)</details>', html, re.S)
     assert tabs
     names = re.findall(r"<b>([^<]*)</b>", tabs[1])
-    assert names[names.index("Timeline") + 1] == "Reports"
+    assert names[names.index("History") + 1] == "Reports"
     assert re.search(r'<a data-i="\d+" href="/reports\?[^"]*" aria-current="page">', tabs[1])
     crumbs = re.search(r'<nav class="crumbs"[^>]*>(.*?)</nav>', html, re.S)
     assert crumbs
