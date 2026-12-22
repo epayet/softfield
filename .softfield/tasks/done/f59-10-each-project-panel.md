@@ -29,3 +29,10 @@ The Reports page shows, right after The week in numbers, each project's share of
 - a week where nothing was signed off says so in the panel
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
