@@ -1695,6 +1695,66 @@ def test_a_second_red_main_failure_adds_its_check_to_the_first(
     assert (repo / ".softfield" / "tasks" / "ready" / "m1-01-lead.md").exists()
 
 
+def _red_state(repo: Path, **red: Any) -> Path:
+    """main is already red when the run starts, as of its current head."""
+    head = git(repo, "rev-parse", "HEAD").strip()
+    path = _config(repo).runs_dir / "state.json"
+    base = {"checks": ["tests"], "head": head, "ticket": "m9-01-gone", "mender": None}
+    save_state(State(main_red={**base, **red}), path)
+    return path
+
+
+def test_a_lead_mender_failing_a_check_main_fails_is_blocked_not_left_waiting(
+    repo, fake_model, fake_lead, monkeypatch
+):
+    """F202 D3."""
+    _lead_task(repo, "m1-01-lead")
+    script, _ = fake_lead
+    script.append(_lead_implements)
+    _red_main(monkeypatch, {"m1-01-lead": ["layout"], None: ["layout"]})
+    state_path = _red_state(repo, checks=["layout"], mender="m1-01-lead")
+    [task] = _run(repo).tasks
+    assert task.result == "stopped"
+    assert (repo / ".softfield" / "tasks" / "blocked" / "m1-01-lead.md").exists()
+    assert load_state(state_path).waits_on_main == {}
+
+
+def test_a_developer_mender_failing_only_all_tests_costs_the_attempt(repo, fake_model, monkeypatch):
+    """F202 D3: no wait on main, no regate entry."""
+    _add_task(repo, "m1-01-thing")
+    fake_model.extend([_implement, _implement_other])
+    _gates_fail_first(monkeypatch, ALL_TESTS_FAIL)
+    _red_main(monkeypatch, {None: ["tests"]})
+    state_path = _red_state(repo, mender="m1-01-thing")
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["all-tests"])
+    assert load_state(state_path).regate == {}
+
+
+def test_a_repair_ticket_made_ready_after_main_went_red_becomes_the_mender(
+    repo, fake_model, monkeypatch
+):
+    """F202 D4: it's saved in the state and isn't held."""
+    _add_task(repo, "m1-01-thing")
+    fake_model.append(_implement)
+    _red_main(monkeypatch, {None: ["tests"]})
+    state_path = _red_state(repo, said="coucou/thing.py: assert 1 == 2")
+    [task] = _run(repo).tasks
+    assert (task.id, task.result) == ("m1-01-thing", "done")
+    red = load_state(state_path).main_red
+    assert red is not None and red["mender"] == "m1-01-thing"
+
+
+def test_a_red_main_state_without_said_loads_and_its_mender_stays(repo, monkeypatch):
+    _add_task(repo, "m1-01-thing")
+    _red_main(monkeypatch, {None: ["tests"]})
+    state_path = _red_state(repo, mender="m9-02-gone")
+    assert "said" not in (load_state(state_path).main_red or {})
+    assert _run(repo).tasks == []  # held: the mender isn't ready
+    red = load_state(state_path).main_red
+    assert red is not None and red["mender"] == "m9-02-gone"
+
+
 @pytest.mark.parametrize(
     ("names", "mender", "words", "end"),
     [

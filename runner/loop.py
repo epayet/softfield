@@ -34,6 +34,7 @@ from runner.developer_job import (
     _held_by_red_main,
     _look_at_main,
     _save_thinking,
+    look_for_mender,
     run_task,
     waits_for_main,
 )
@@ -912,6 +913,7 @@ def work_queue(
             _queue_weekly_report(s)
         _look_at_main(s)
         ready = load_dir(s.tasks_dir("ready"), s.cfg.default_max_diff)
+        look_for_mender(s, ready)  # F202 D4: before a milestone filter hides it
         if milestone is not None:  # either form of the key (ADR 16 item 6)
             ready = [t for t in ready if short_key(t.milestone) == short_key(milestone)]
         done = task_ids(s.tasks_dir("done"))

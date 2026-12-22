@@ -856,7 +856,11 @@ def run_task(
             return rec
         end(stopped or ("timed out, " if run.timed_out else "") + f"failed gate {failed.name}")
         check = MAIN_CHECKS.get(failed.name)
-        if check and _waits_for_red_main(s, task, logs, attempt, job_id, agent, check):
+        if (
+            check
+            and not _is_mender(s, task)
+            and _waits_for_red_main(s, task, logs, attempt, job_id, agent, check)
+        ):
             rec.attempts = attempt - 1  # it costs no attempt (F80 F1)
             rec.result = "waits for main"
             return rec
@@ -975,13 +979,39 @@ def red_main_text(
     return text + (f" · {mender} would mend it" if mender else " · nothing would mend it yet")
 
 
+SAID_LIMIT = 4000  # characters of the failing checks' output that main_red keeps (F202 D4)
+
+
 def _mender(s: Session, task_id: str, failing: Sequence[checks.Check]) -> str | None:
     """The first ready ticket whose ``files:`` names a file the failing checks name."""
     said = "\n".join(c.output for c in failing)
-    for t in load_dir(s.tasks_dir("ready"), s.cfg.default_max_diff):
+    return _mender_in(load_dir(s.tasks_dir("ready"), s.cfg.default_max_diff), task_id, said)
+
+
+def _mender_in(ready: Iterable[Task], task_id: str, said: str) -> str | None:
+    for t in ready:
         if t.id != task_id and any(f in said for f in t.files):
             return t.id
     return None
+
+
+def _is_mender(s: Session, task: Task) -> bool:
+    """The ticket that would mend a red main never waits for main itself (F202 D3)."""
+    red = s.state.main_red
+    return red is not None and red.get("mender") == task.id
+
+
+def look_for_mender(s: Session, ready: Sequence[Task]) -> None:
+    """F202 D4: while main is red and no ready ticket is its mender, look again in what the
+    failing checks said: a repair ticket queued after main went red is found at the next pick."""
+    red = s.state.main_red
+    if red is None or any(t.id == red.get("mender") for t in ready):
+        return
+    found = _mender_in(ready, str(red.get("ticket")), str(red.get("said") or ""))
+    if found is None:
+        return
+    red["mender"] = found
+    save_state(s.state, s.state_path)
 
 
 def _main_is_red(s: Session, task: Task, failed: Sequence[str], logs: Path) -> bool:
@@ -1003,6 +1033,8 @@ def _main_is_red(s: Session, task: Task, failed: Sequence[str], logs: Path) -> b
         }
     # main already failing others: its head, ticket and mender stay, the checks add up (F202 D2)
     red["checks"] = [*red["checks"], *(n for n in failed if n not in red["checks"])]
+    said = "\n".join(c.output for c in on_main)
+    red["said"] = "\n".join(p for p in (str(red.get("said") or ""), said) if p)[:SAID_LIMIT]
     s.state.main_red = red
     s.state.waits_on_main[task.id] = branch
     save_state(s.state, s.state_path)

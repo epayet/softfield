@@ -17,6 +17,7 @@ from runner.config import project_checks
 from runner.developer_job import (
     _check_all,
     _check_results,
+    _is_mender,
     _logs_dir,
     _main_is_red,
     _merged_line,
@@ -212,7 +213,7 @@ def _settle_lead_task(
     failed = [r.name for r in _check_results(s, task.id, logs, "check-all.txt") if not r.ok]
     if failed:
         s.git.checkout(MAIN)
-        if _main_is_red(s, task, failed, logs):
+        if not _is_mender(s, task) and _main_is_red(s, task, failed, logs):  # F202 D3
             rec.result = "waits for main"
             return True
         if not last:
