@@ -1,6 +1,6 @@
 # F333 review: Star the planning threads you care about, and their replies go first
 
-**Status:** reviewed, round 1: two should-fix findings and a nit fixed by the review, one should-fix sent to a developer (f333-08, a tidy-up of the desk's code), one nit left for later.
+**Status:** reviewed, round 2: every finding resolved. The desk tidy-up (f333-08) merged first time and the desk reads as before. One nit is left for later (see 6). Ready for your sign-off.
 
 ### 1. What changed
 - Each conversation in To sign off and Your answers wanted, and each thread's head, has a star. Press it and it turns dashed at once; starred threads sit first in their group under a "★ Starred" rule, with a rose edge and stamp.
@@ -38,6 +38,7 @@
 ### 8. How the work went
 - Three rounds of queue tests and two checkpoints checked the ★ on checkpoint and ticket rows. The stored reply rows carry no card, so the star never reached them. Each fix kept the tidier fixture, and nobody compared it with a row the runner really stores. The review made the page and the runner share one rule.
 - The lead's runner ticket (f333-01) passed first time. Most of the cost was in test fixes: of eight commits, five were fix tickets, and four of those only fixed tests.
+- The review's tidy-up (f333-08) went to the local model and merged in one 11-minute attempt. A refactor ticket that names the exact shape it wants suits the local model well. Its one leftover: four test lines now only check the new properties against their own definition. That isn't worth a run.
 
 ### 9. What clogged the factory line
 - f333-02 (desk, thread, CSS and queue in one ticket) spent 2 h 30 in two local-model timeouts; Claude Sonnet then finished it in 22 minutes. F380's review already suggested sending tickets like this to Sonnet first.
