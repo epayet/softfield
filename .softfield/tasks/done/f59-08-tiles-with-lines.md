@@ -29,3 +29,10 @@ Each tile of The week in numbers carries a small line of that number over every 
 - the page has no `report-pass` or `report-spend` graph, and `charts.js` no drawer for them
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
