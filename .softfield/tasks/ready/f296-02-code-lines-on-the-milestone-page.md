@@ -7,15 +7,15 @@ depends_on:
 agent: developer
 files:
   - factory_dashboard/queries.py
-  - factory_dashboard/milestones.py
+  - factory_dashboard/card.py
   - factory_dashboard/sheet.py
   - factory_dashboard/templates/milestone.html
   - factory_dashboard/static/dashboard.css
   - tests/factory_dashboard/test_queries.py
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_card.py
 tests:
   - tests/factory_dashboard/test_queries.py
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_card.py
 ---
 
 ### Goal

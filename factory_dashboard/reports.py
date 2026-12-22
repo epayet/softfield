@@ -1067,7 +1067,7 @@ def _page(
     scopes = [("Whole factory", href(day, None), name is None)] + [
         (p, href(day, p), p == name) for p in every
     ]
-    from factory_dashboard.milestones import memory_plate
+    from factory_dashboard.card import memory_plate
     from factory_dashboard.sheet import _factory_project, idea_plate
 
     read, missing, ideas = None, NO_READ, []

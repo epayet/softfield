@@ -10,6 +10,7 @@ files:
 tests:
 - tests/factory_dashboard/test_board.py
 - tests/factory_dashboard/test_milestones.py
+- tests/factory_dashboard/test_card.py
 finding: f368-show-planted-to-build-on-the-C3518-1
 ---
 

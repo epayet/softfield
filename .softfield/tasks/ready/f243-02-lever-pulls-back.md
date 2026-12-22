@@ -4,12 +4,12 @@ milestone: f243-i-can-t-undo-a-fast
 difficulty: 3
 depends_on: [f243-01-latest-lane-pull-wins]
 files:
-  - factory_dashboard/milestones.py
+  - factory_dashboard/card.py
   - factory_dashboard/overview.py
   - factory_dashboard/templates/milestone.html
   - factory_dashboard/templates/_partials/allowance.html
 tests:
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_card.py
   - tests/factory_dashboard/test_overview.py
 ---
 
@@ -17,7 +17,7 @@ tests:
 A fast lane lever on a card's page, or a "use reserve" lever on the Overview, pulled by mistake can be pulled again at once to take it back, before the runner takes it.
 
 ### Context
-The picture to build is `.softfield/cards/f243-mockup/take-back.html`, Proposed (without its green marks and notes). Read D2 in `.softfield/cards/f243-i-can-t-undo-a-fast.md`. Read `_reserve_lever` in `factory_dashboard/milestones.py`, `reserve_switches` in `factory_dashboard/overview.py`, and the two `lever` buttons in `factory_dashboard/templates/milestone.html` and `factory_dashboard/templates/_partials/allowance.html`.
+The picture to build is `.softfield/cards/f243-mockup/take-back.html`, Proposed (without its green marks and notes). Read D2 in `.softfield/cards/f243-i-can-t-undo-a-fast.md`. Read `_reserve_lever` in `factory_dashboard/card.py`, `reserve_switches` in `factory_dashboard/overview.py`, and the two `lever` buttons in `factory_dashboard/templates/milestone.html` and `factory_dashboard/templates/_partials/allowance.html`.
 
 ### Done when
 - `ReserveLever.asked` and `Switch.asked` are the latest open request's value only when it differs from the state as it stands (the card's mark, the switch's `until`); otherwise None

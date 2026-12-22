@@ -20,7 +20,7 @@ The runner takes a `save_memory` request: the owner's whole new text for one of 
 
 ## Context
 - Read `.softfield/cards/f401-the-memory-page-could-let-me.md`, "What the code does today" and Decisions D1–D5 and D7.
-- The closest example is the `remember` request: `_remember` and `_commit_alone` in `runner/requests.py`; `target`, `default`, `apply`, `state` and `OWN_FILES` in `runner/memory.py`; `memory_vals` in `factory_dashboard/milestones.py` for which project a request is posted to.
+- The closest example is the `remember` request: `_remember` and `_commit_alone` in `runner/requests.py`; `target`, `default`, `apply`, `state` and `OWN_FILES` in `runner/memory.py`; `memory_vals` in `factory_dashboard/card.py` for which project a request is posted to.
 - A new kind that carries the owner's words joins `owners_words` and `_WORKED` in `runner/requests.py`, the kinds the dashboard accepts in `factory_dashboard/requests.py`, and a `Way` in `factory_dashboard/queue.py` (as `REMEMBER` does there).
 - The known-range file is one of your own files (`KNOWN_RANGE` in `runner/memory.py`, `OWN_FILES` in `runner/backup.py`) but not a memory scope; its default is `runner/instructions/author/known-range.md`.
 - Tests build their own files in a temporary folder and never read the repo's `.softfield/project.md` or `~/.config/softfield/` (F388 D1).

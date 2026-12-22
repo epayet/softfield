@@ -6,13 +6,13 @@ depends_on: [f211-03-open-plan-on-thread-page]
 files:
   - factory_dashboard/planning.py
   - factory_dashboard/thread.py
-  - factory_dashboard/milestones.py
+  - factory_dashboard/card.py
   - factory_dashboard/sheet.py
   - factory_dashboard/templates/thread.html
   - factory_dashboard/templates/milestone.html
 tests:
   - tests/factory_dashboard/test_thread.py
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_card.py
   - tests/factory_dashboard/test_sheet.py
 ---
 
@@ -22,7 +22,7 @@ A card's review says when work approved on its thread sits on another card and i
 ### Context
 The picture to build is `.softfield/cards/f211-mockup/open-plan.html`, picture 6. Read `.softfield/cards/f211-a-plan-must-not-get-lost.md`: "What happened" (F149) and D12.
 - `factory_dashboard/planning.py`: add `work_elsewhere` beside f211-03's `open_plan`. A worked `approve_plan` request has the subject of the thread and a `result` like "approved plan/f149: queued f164-07-review-fixes-are-quoted-too", which may list several tickets, comma-separated. `short_key` and the `tickets` table's `state` say whose a ticket is and whether it is done.
-- `factory_dashboard/sheet.py`: `_review` builds what `#review` shows. `thread.py` calls it for the thread page, `factory_dashboard/milestones.py` for the milestone page.
+- `factory_dashboard/sheet.py`: `_review` builds what `#review` shows. `thread.py` calls it for the thread page, `factory_dashboard/card.py` for the milestone page.
 - A ticket links to `/tickets/<id>`, a card to `/planning/<short key>`.
 
 ### Done when

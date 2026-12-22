@@ -5,13 +5,13 @@ difficulty: 3
 depends_on: [f261-02-thread-review-short-plate]
 agent: developer
 files:
-  - factory_dashboard/milestones.py
+  - factory_dashboard/card.py
   - factory_dashboard/thread.py
   - factory_dashboard/sheet.py
   - factory_dashboard/templates/milestone.html
   - factory_dashboard/static/dashboard.css
 tests:
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_card.py
   - tests/factory_dashboard/test_thread.py
   - tests/factory_dashboard/test_sheet.py
 ---

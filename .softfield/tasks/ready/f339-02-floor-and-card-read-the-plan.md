@@ -8,11 +8,11 @@ agent: lead
 commands: [rm .softfield/tasks/later/bug-23-queued-jobs-say-paused-by-you.md, rm .softfield/tasks/later/bug-24-a-queued-look-shows-its-message.md, rm .softfield/tasks/later/bug-42-queue-count-and-next-agree.md, rm .softfield/tasks/later/bug-47-planning-row-tests-read-their-row.md]
 files:
   - factory_dashboard/line.py
-  - factory_dashboard/milestones.py
+  - factory_dashboard/card.py
   - factory_dashboard/queries.py
 tests:
   - tests/factory_dashboard/test_line.py
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_card.py
   - tests/factory_dashboard/test_queries.py
 ---
 
@@ -22,7 +22,7 @@ The floor's crates and a card page's ticket list take their order from the runne
 ### Context
 Read `.softfield/cards/f339-simpler-once-every-factory-has-a.md` (D2, D5) and `metrics.latest_queue_plan` in `runner/metrics.py` (each line has `project`, `kind`, `subject`, `group`, `waits`).
 - The floor: `factory_dashboard/line.py` around line 788 builds the crates from `queries.run_order` per project, reviews from `_due_reviews`. Keep the same crates and markup; order them, and take their `waits`, from the plan's lines (`project` + `subject`). A ready ticket the plan doesn't list yet goes after the listed ones, by ticket number.
-- The card page: `ticket_rows` in `factory_dashboard/milestones.py` (line 572) sorts ready tickets by `run_order`: use the plan's place and `waits` instead, same rule for an unlisted one.
+- The card page: `ticket_rows` in `factory_dashboard/card.py` sorts ready tickets by `run_order`: use the plan's place and `waits` instead, same rule for an unlisted one.
 - Then delete `run_order` and `in_run_order` from `factory_dashboard/queries.py` and their tests in `tests/factory_dashboard/test_queries.py`; `runner.tasks.run_order` stays.
 - Remove the four set-aside bug tickets named in `commands:`: each fixes code f339-01 deleted (the pre-plan panel, `queued_jobs`).
 

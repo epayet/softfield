@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Now, Project, render, shown
 from factory_dashboard.board import built_cards
+from factory_dashboard.card import _note, memory_plate
 from factory_dashboard.coming import (
     _MAX_REQUEST_ID,
     GENERAL,
@@ -44,7 +45,6 @@ from factory_dashboard.merges import (
     _merged_on,
     _text_with_links,
 )
-from factory_dashboard.milestones import memory_plate
 from factory_dashboard.overview import Change, open_changes, running_jobs
 from factory_dashboard.planning import (
     _closing,
@@ -73,7 +73,7 @@ from runner.planner import (
     proposal_state,
 )
 from runner.requests import BUILT, CHANGE, PLANT, owners_words, refused
-from runner.tasks import full_key, milestone_file, short_key
+from runner.tasks import short_key
 
 router = APIRouter()
 
@@ -702,24 +702,6 @@ def _point_links(point: dict[str, object], q: str, names: Names) -> dict[str, ob
         if point.get(key)
     }
     return {**point, **linked}
-
-
-def _note(repo: Path | None, thread: str) -> str:
-    """The owner's whole note: the card's doc between ``## Notes`` and the next ``## `` line.
-    "" for no checkout, no doc, no section, "(none)" or the general thread (F90 D2)."""
-    if repo is None or thread == GENERAL:
-        return ""
-    try:
-        text = milestone_file(repo, "cards", full_key(repo, thread)).read_text(encoding="utf-8")
-    except OSError:
-        return ""
-    found = re.search(r"^## Notes[ \t]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
-    note = found[1].strip() if found else ""
-    if note == "(none)":
-        return ""
-    # the factory's marks, not the owner's words: a merged note's "### From F18: …" heading,
-    # and the backslash seed_card and merged_card put before a line's ">" or "#"
-    return re.sub(r"^(?:#{1,6} |\\(?=[>#]))", "", note, flags=re.MULTILINE)
 
 
 def since_review(

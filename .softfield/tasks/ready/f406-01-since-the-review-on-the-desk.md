@@ -20,7 +20,7 @@ The desk's To sign off row knows when the lead replied since the card's review a
 Read `.softfield/cards/f406-the-desk-s-to-sign-off.md` (D1, D2, D3, D5). The picture it serves is `.softfield/cards/f406-mockup/sign-off-rows.html` (drawn by f406-02, not here).
 - `factory_dashboard/thread.py`: `SinceReview`, `since_review` and `_since_stands` (F382). Add `brief` to `SinceReview` and have `_since_stands` give both texts from its one first-match rule (D1); the sentences the plate shows stay as they are. Add `card_since_review(...)` (D2) from `reviewed_at`, `_messages`, `_proposals` and `_reply_proposals`, loading the thread's rows as `thread_page` does.
 - `factory_dashboard/coming.py`: `DeskItem` gains `since` (D3).
-- `factory_dashboard/planning.py`: `desk()`, `_ripe`, `_ripe_takes_its_thread`. Import `card_since_review` inside the function that uses it, with a comment, as `factory_dashboard/milestones.py` imports from thread.py.
+- `factory_dashboard/planning.py`: `desk()`, `_ripe`, `_ripe_takes_its_thread`. Import `card_since_review` inside the function that uses it, with a comment, as `def milestone_detail` in `factory_dashboard/card.py` imports from planning.py.
 - `tests/factory_dashboard/test_planning.py` has `test_the_lead_replied_shows_solid_row_with_reply_words`: its `m4` card has no review job, so it keeps today's words (D3); `f1` has one. Build the new cases the same way, with a review job and messages before and after it.
 
 ### Done when

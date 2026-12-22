@@ -77,7 +77,7 @@ def _to_html(
     quoted line (``> …``) is drawn in place as the next idea's plate (F164 D5); with none
     left it stays a plain line. With *memories*, memory lines are drawn as memory plates."""
     # milestones and sheet import this module
-    from factory_dashboard.milestones import memory_plate
+    from factory_dashboard.card import memory_plate
     from factory_dashboard.sheet import idea_plate
 
     if text is None:

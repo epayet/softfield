@@ -8,12 +8,12 @@ files:
   - factory_dashboard/templates/board.html
   - factory_dashboard/templates/milestone.html
   - factory_dashboard/templates/thread.html
-  - factory_dashboard/milestones.py
+  - factory_dashboard/card.py
   - factory_dashboard/thread.py
   - factory_dashboard/static/dashboard.css
 tests:
   - tests/factory_dashboard/test_board.py
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_card.py
   - tests/factory_dashboard/test_thread.py
 ---
 
@@ -26,7 +26,7 @@ Read D3 and D4 in `.softfield/cards/f299-i-want-to-be-able-to-4.md`. The picture
 - `factory_dashboard/board.py`: `Card` gains `origin`, `origin_from` and `edited`, filled from `milestone_header(...)` where the card's doc is read (follow how `marked` reads the doc for `reserve`).
 - `factory_dashboard/templates/board.html`, `card_link`: for any origin but owner, after the key in `card-meta`, a `card-suggested` span with the small cog SVG from the mock-up and the short form ("F286 review", "lead", "Projects page"), then " · edited" when edited; the full words in its `title`. Follow `card-growing`.
 - `factory_dashboard/static/dashboard.css`: add `--suggested: var(--ink-2);` to both `:root` blocks beside the other tokens, then `.card-suggested` after `.card-growing` (dashed border, no status colour).
-- `factory_dashboard/milestones.py` (`AboutDoc`, `read_card_doc`) and `factory_dashboard/templates/milestone.html`: for a suggested card, the "Your note" label and summary read "<who> suggested" ("F286's review", "The lead", "The Projects page"), with the line "a factory suggestion · you planted it on <date>", ", edited by you" when edited, and for a review a link to `/milestones/<the reviewed card's full key>#review` (`full_key`). The date is from the header's "Planted by the owner on" line.
+- `factory_dashboard/card.py` (`AboutDoc`, `read_card_doc`) and `factory_dashboard/templates/milestone.html`: for a suggested card, the "Your note" label and summary read "<who> suggested" ("F286's review", "The lead", "The Projects page"), with the line "a factory suggestion · you planted it on <date>", ", edited by you" when edited, and for a review a link to `/milestones/<the reviewed card's full key>#review` (`full_key`). The date is from the header's "Planted by the owner on" line.
 - `factory_dashboard/thread.py` and `factory_dashboard/templates/thread.html`: the `#note` fold's "Your note" reads the same way.
 
 ## Done when

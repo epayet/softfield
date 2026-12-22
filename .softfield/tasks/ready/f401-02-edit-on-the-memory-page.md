@@ -20,7 +20,7 @@ On the Memory page, each file the owner may change has an Edit button that opens
 - The picture to build: `.softfield/cards/f401-mockup/edit-in-place.html` (Proposed).
 - Read `.softfield/cards/f401-the-memory-page-could-let-me.md`, Decisions D1 and D4–D6.
 - The page: `memory_page`, `parts` and `whose` in `factory_dashboard/memory.py`; `factory_dashboard/templates/memory.html`; `.mem-file` in `factory_dashboard/static/dashboard.css`.
-- The request, from f401-01: kind `save_memory`, subject the file's key (`you`, `engineering`, `known-range`, or the project's name), value JSON `{"text", "base"}` with `base` from `memory.fingerprint`; posted to the factory's project for your own files and to the project for its own rules file, the way `memory_vals` in `factory_dashboard/milestones.py` picks it. `memory.held(conn, key)` says why Save must wait. A request's state: its latest row in `owner_requests` (as `memory.state` reads a `remember`'s).
+- The request, from f401-01: kind `save_memory`, subject the file's key (`you`, `engineering`, `known-range`, or the project's name), value JSON `{"text", "base"}` with `base` from `memory.fingerprint`; posted to the factory's project for your own files and to the project for its own rules file, the way `memory_vals` in `factory_dashboard/card.py` picks it. `memory.held(conn, key)` says why Save must wait. A request's state: its latest row in `owner_requests` (as `memory.state` reads a `remember`'s).
 - The buttons and the box follow the memory plate's Edit (`factory_dashboard/templates/_partials/memory_line.html`), which posts to `/requests` with `hx-vals`.
 - The dashed on-its-way edge: `.way-row` in `dashboard.css`; a new colour joins the tokens at its top first.
 

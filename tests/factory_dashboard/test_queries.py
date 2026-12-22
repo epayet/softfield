@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from factory_dashboard import milestones, overview
+from factory_dashboard import card, overview
 from factory_dashboard.queries import (
     SEED_DOLLARS_PER_LINE,
     Idle,
@@ -520,7 +520,7 @@ def test_the_top_bars_paused_time_is_local(paris, serve, db_path):
 
 
 def test_a_cards_date_is_local(paris):
-    assert milestones._date("2026-10-29T08:00:00+00:00") == "29 Oct 09:00"
+    assert card._date("2026-10-29T08:00:00+00:00") == "29 Oct 09:00"
 
 
 def test_the_allowance_resets_are_local(paris, allowance_client):

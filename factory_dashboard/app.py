@@ -117,6 +117,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
         agents,
         bench,
         board,
+        card,
         history,
         jobs,
         line,
@@ -145,6 +146,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     templates.env.filters.update(md=inline_html)
     app.include_router(overview.router)
     app.include_router(milestones.router)
+    app.include_router(card.router)
     app.include_router(line.router)
     app.include_router(tickets.router)
     app.include_router(jobs.router)

@@ -15,8 +15,8 @@ from fastapi.responses import HTMLResponse
 from markupsafe import Markup, escape
 
 from factory_dashboard.app import Db, Project, render
+from factory_dashboard.card import memory_plate
 from factory_dashboard.markup import _to_html, inline_html
-from factory_dashboard.milestones import memory_plate
 from factory_dashboard.sheet import _factory_project, sheet_memories
 from runner import config, memory, metrics
 

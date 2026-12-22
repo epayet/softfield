@@ -832,7 +832,7 @@ def test_an_empty_question_sends_nothing(page, memory_client, db_path):
 
 def test_ask_the_lead_button_is_hidden_when_already_asked(db_path):
     """The "Ask the lead" button is hidden when the plate is already in asked state."""
-    from factory_dashboard.milestones import memory_plate
+    from factory_dashboard.card import memory_plate
 
     [s] = memory.suggestions("> Remember (you): a test line", "backfill")
     conn = metrics.open_db(db_path)

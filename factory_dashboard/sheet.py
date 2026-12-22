@@ -19,8 +19,8 @@ from factory_dashboard.markup import _to_html
 from runner import memory
 from runner.tasks import short_key
 
-if TYPE_CHECKING:  # milestones.py imports this module
-    from factory_dashboard.milestones import Grown, MilestoneDetail
+if TYPE_CHECKING:  # card.py imports this module
+    from factory_dashboard.card import Grown, MilestoneDetail
 
 
 @dataclass(frozen=True)
