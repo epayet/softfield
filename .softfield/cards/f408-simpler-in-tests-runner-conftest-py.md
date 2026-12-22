@@ -1,4 +1,4 @@
-# Milestone F408: Simpler: in `tests/runner/conftest.py`, `fake_clock` fills…
+# Milestone F408: Drop the unused slept list from the fake_clock test fixture
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-22.
