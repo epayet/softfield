@@ -11,7 +11,7 @@ from markupsafe import Markup
 from runner import memory
 
 if TYPE_CHECKING:
-    from factory_dashboard.milestones import Idea
+    from factory_dashboard.sheet import Idea
 
 
 def inline_html(text: str) -> Markup:
@@ -76,8 +76,9 @@ def _to_html(
     and ``[text](url)`` into links (http/https only). With *ideas*, each
     quoted line (``> …``) is drawn in place as the next idea's plate (F164 D5); with none
     left it stays a plain line. With *memories*, memory lines are drawn as memory plates."""
-    # milestones imports this module (until f342-02 moves the plates)
-    from factory_dashboard.milestones import idea_plate, memory_plate
+    # milestones and sheet import this module
+    from factory_dashboard.milestones import memory_plate
+    from factory_dashboard.sheet import idea_plate
 
     if text is None:
         return ""

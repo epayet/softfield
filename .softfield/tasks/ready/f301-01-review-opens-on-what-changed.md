@@ -7,11 +7,13 @@ agent: developer
 files:
   - factory_dashboard/milestones.py
   - factory_dashboard/thread.py
+  - factory_dashboard/sheet.py
   - factory_dashboard/templates/milestone.html
   - factory_dashboard/static/dashboard.css
 tests:
   - tests/factory_dashboard/test_milestones.py
   - tests/factory_dashboard/test_thread.py
+  - tests/factory_dashboard/test_sheet.py
 ---
 
 ### Goal
@@ -20,7 +22,7 @@ A reviewed card's page opens on What changed: "What it's about" becomes Behind i
 ### Context
 Read `.softfield/cards/f301-the-what-it-s-about-section.md` (D1–D4) and build Proposed in `.softfield/cards/f301-mockup/review-top.html`. Its dashed outlines and green notes belong to the mock-up, not the page.
 - `factory_dashboard/templates/milestone.html`: the `#about` plate is drawn only when `sheet` is empty. With a sheet, its contents move into a `<details id="meant">` first inside `#behind`, built with the `summary` macro like the other folds. The Not yet block goes at the top of `#what-changed`'s body (D2). Remove `show_note` and its conditions: without a sheet the note shows in the plate as today; with one it shows only in "Your note and how it grew".
-- The Done when tally: f261-02 counts `done_check`'s bullets by their first label for the thread. Put that function in `factory_dashboard/milestones.py` (move it there from `factory_dashboard/thread.py` if it is there) and use it from both pages. It returns the tally text and the Not yet lines; `gists()` in `milestones.py` gains the fold's gist from it.
+- The Done when tally: f261-02 counts `done_check`'s bullets by their first label for the thread. Put that function in `factory_dashboard/sheet.py` (where f261-02's `_review` is) and use it from both pages. It returns the tally text and the Not yet lines; `gists()` in `sheet.py` gains the fold's gist from it.
 - `factory_dashboard/static/dashboard.css`: `.not-yet` beside `.card-plate.asks`, from the existing tokens only (the hazard edge on `--plate`).
 
 ### Done when

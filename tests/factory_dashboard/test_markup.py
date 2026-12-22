@@ -86,7 +86,7 @@ def test_to_html_script_stays_escaped():
 def test_to_html_ideas_still_work():
     """With ``ideas``, quoted lines become idea plates in place."""
     from factory_dashboard.markup import _to_html
-    from factory_dashboard.milestones import Idea
+    from factory_dashboard.sheet import Idea
 
     ideas = iter(
         [

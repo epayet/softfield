@@ -35,8 +35,6 @@ from factory_dashboard.coming import (
     _writing,
     reply_line,
 )
-from factory_dashboard.line import live_line
-from factory_dashboard.markup import _to_html
 from factory_dashboard.merges import (
     Names,
     _adr_titles,
@@ -46,15 +44,7 @@ from factory_dashboard.merges import (
     _merged_on,
     _text_with_links,
 )
-from factory_dashboard.milestones import (
-    _IDEA_SECTIONS,
-    _factory_project,
-    asks_nothing,
-    idea_plate,
-    memory_plate,
-    review_ideas,
-    sheet_memories,
-)
+from factory_dashboard.milestones import memory_plate
 from factory_dashboard.overview import Change, open_changes, running_jobs
 from factory_dashboard.planning import (
     _closing,
@@ -65,6 +55,7 @@ from factory_dashboard.planning import (
     reading_order,
     reviewed_at,
 )
+from factory_dashboard.sheet import Review, _factory_project, _review
 from runner import memory, metrics
 from runner.planner import (
     APPROVED,
@@ -169,78 +160,6 @@ def _header(conn: sqlite3.Connection, project_id: int, thread: str) -> tuple[str
             meta = r["status"]
             return r["title"] or r["key"], meta, r["state"] == "idea"
     return thread, "", False
-
-
-_SHEET = (  # what the owner acts on (F50 D2); the rest stays on the milestone page
-    ("changed", "What changed"),
-    ("how_to_test", "How to test"),
-    ("decisions", "Decisions waiting for you"),
-    ("along_the_way", "Decisions made along the way"),  # F216 D13
-)
-
-
-@dataclass(frozen=True)
-class Review:
-    """A card's written review on its page (F50 D2, D3): its sheet's sections, and whether
-    the owner can sign it off now or a sign-off is on its way."""
-
-    key: str  # the card's full key: the milestone page's and the signoff request's
-    sections: list[tuple[str, str]]  # (heading, HTML from the lead's Markdown)
-    ripe: bool
-    signing_off: bool
-    refused: str | None = None  # the runner's word on the last sign-off, the card still ripe
-    ideas: list[str] = field(default_factory=list)  # its ideas as plates' HTML (F164 D4)
-
-
-def _review(
-    conn: sqlite3.Connection, project: str, project_id: int, thread: str, now: datetime
-) -> Review | None:
-    """The card's review once its sign-off sheet is stored; None before."""
-    if thread == GENERAL:
-        return None
-    row = next(
-        (
-            r
-            for r in conn.execute(
-                "SELECT key, signoff FROM milestones WHERE project_id = ? AND signoff IS NOT NULL",
-                (project_id,),
-            ).fetchall()
-            if short_key(r["key"]) == thread
-        ),
-        None,
-    )
-    if row is None:
-        return None
-    sheet = json.loads(row["signoff"])
-    ideas = [idea_plate(i) for i in review_ideas(conn, project, row["key"])]
-    memories = iter(sheet_memories(sheet, row["key"]))
-    factory = _factory_project(conn, project)
-    sections = [
-        (
-            heading,
-            _to_html(
-                sheet[key],
-                memories=memories if key in _IDEA_SECTIONS else None,
-                conn=conn,
-                factory_project=factory,
-            ),
-        )
-        for key, heading in _SHEET
-        if isinstance(sheet.get(key), str)
-        and sheet[key].strip()
-        and not (key == "decisions" and asks_nothing(sheet[key]))  # F216 D4
-    ]
-    ripe = any(m["key"] == row["key"] for m in live_line(conn, project, now)["field"]["ripe"])
-    last = conn.execute(
-        "SELECT done, result FROM owner_requests WHERE project_id = ? AND kind = 'signoff'"
-        " AND subject IN (?, ?) ORDER BY id DESC LIMIT 1",
-        (project_id, row["key"], thread),
-    ).fetchone()
-    signing_off = last is not None and last["done"] is None
-    # a done sign-off on a card still ripe was refused (a dirty main, tickets left): its word
-    # stays under the button after a reload (F50 D3)
-    refused = last["result"] if last is not None and last["done"] and ripe else None
-    return Review(row["key"], sections, ripe, signing_off, refused, ideas)
 
 
 def _messages(rows: list[sqlite3.Row]) -> list[Message]:

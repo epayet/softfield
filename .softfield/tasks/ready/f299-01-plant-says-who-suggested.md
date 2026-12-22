@@ -7,7 +7,7 @@ files:
   - runner/requests.py
   - runner/planner.py
   - runner/milestone.py
-  - factory_dashboard/milestones.py
+  - factory_dashboard/sheet.py
   - factory_dashboard/stacks_routes.py
   - .softfield/cards/f258-runner-when-a-third-fix-ticket.md
   - .softfield/cards/f260-the-before-pictures-should-be-taken.md
@@ -26,7 +26,7 @@ tests:
   - tests/runner/test_requests.py
   - tests/runner/test_planner.py
   - tests/runner/test_milestone.py
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_sheet.py
   - tests/factory_dashboard/test_stacks_routes.py
 agent: lead
 area: factory
@@ -40,7 +40,7 @@ Read "What we know", "Settled with the owner" and D1, D2, D3 and D5 in `.softfie
 - `runner/planner.py`: `seed_card` takes the origin (owner by default) and writes the fields on the first header line, after `**Area:**`; a helper turns the plant value into them (`from: "fN/k"` → review and `FN`; `from: "projects"` → projects; `edited: true` → yes; anything else → owner, never refused).
 - `runner/requests.py`, `_plant` and `_seed`: pass the origin to `seed_card`; an approved general-thread seed is `lead`, and `_seed` stops returning "from the general thread's pN". The commit message stays "FN planted by the owner".
 - `runner/milestone.py`: `Card` gains `origin` ("owner" when absent), `origin_from` and `edited`, read with regexes beside `CARD_RESERVE_RE`. Check the other header readers (`_CARD_STATE_RE`, `_CARD_AREA_RE`, `milestone_after`) still read a header that has the new fields.
-- `factory_dashboard/milestones.py` `idea_vals`: the text is the idea alone, without " From FN's review."; keep `from`. The plate's planted state (`v.get("from") == idea.id`) must keep working.
+- `factory_dashboard/sheet.py` `idea_vals`: the text is the idea alone, without " From FN's review."; keep `from`. The plate's planted state (`v.get("from") == idea.id`) must keep working.
 - `factory_dashboard/stacks_routes.py` `plant_value`: adds `"from": "projects"`.
 - The thirteen cards in `files:` (one-off, on main): add the fields to the first header line and change nothing else but what follows. Review, edited no, with the tail sentence dropped from Notes: F258 (F164), F260 (F222), F269, F270, F271 (F71), F292 (F97), F295 (F273), F296 (F286), F304 (F290). Review, edited no, with the "From docs/backlog.md …" line dropped: F201 (F159), F202 (F80). Review, edited yes, Notes untouched: F294 (F273), F303 (F290). Leave F164 alone.
 

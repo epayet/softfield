@@ -9,7 +9,7 @@ files:
   - runner/planner.py
   - runner/requests.py
   - runner/prompts.py
-  - factory_dashboard/milestones.py
+  - factory_dashboard/sheet.py
   - tests/runner/test_requests.py
   - tests/runner/test_planner.py
 tests:
@@ -24,7 +24,7 @@ A `plant` whose text starts with `Simpler:` joins the project's open "Clean-ups 
 - `.softfield/cards/f398-let-one-card-gather-several-small.md`: "What happened" and Decisions D1–D5.
 - `runner/requests.py`, `_plant`: the slug loop (`planner.card_named`, `planner.holds`), the commit, `metrics.upsert_milestone`, and the "Plant and build" block at its end that queues the first planner message with `planner.BUILD`. The gathering reuses that block for the third line; its message says the card holds three clean-ups to plan and build together.
 - `runner/planner.py`: `seed_card`, `next_key`, `card_named`, `holds`. Add `is_simpler(text)` and `GATHER = 3` here (D2, D4), with whatever helper finds the open clean-up card (D1: still `idea`, fewer than `GATHER` gathered bullets, no planner thread in `metrics.thread_cards`).
-- `factory_dashboard/milestones.py`, `review_ideas`: replace its own `text.startswith("Simpler:")` with `planner.is_simpler` (one rule, one place).
+- `factory_dashboard/sheet.py`, `review_ideas`: replace its own `text.startswith("Simpler:")` with `planner.is_simpler` (one rule, one place).
 - `runner/prompts.py`, `PLANNER`: add D5's sentence.
 - Tests: follow `test_a_plant_to_build_queues_its_first_message_with_build` and `test_the_same_words_again_are_planted_already_and_write_nothing` in `tests/runner/test_requests.py`.
 

@@ -26,8 +26,8 @@ from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, pct, render, usd
 from runner import memory
 
-if TYPE_CHECKING:  # milestones.py imports the runner, which imports this module
-    from factory_dashboard.milestones import Idea
+if TYPE_CHECKING:  # sheet.py imports the runner, which imports this module
+    from factory_dashboard.sheet import Idea
 
 router = APIRouter()
 
@@ -677,7 +677,7 @@ def ideas_from_read(
     """Ideas from the read's section for ``scope``, each with its state from
     ``owner_requests``. Ideas under "Ideas for the factory" target the factory's
     own project; under "Ideas for <project>", that project."""
-    from factory_dashboard.milestones import Idea, _factory_project, _update_idea_states
+    from factory_dashboard.sheet import Idea, _factory_project, _update_idea_states
 
     heading = f"Ideas for {scope}" if scope else "Ideas for the factory"
     at = next((i for i, b in enumerate(blocks) if b.kind == "h" and b.text == heading), None)
@@ -1067,7 +1067,8 @@ def _page(
     scopes = [("Whole factory", href(day, None), name is None)] + [
         (p, href(day, p), p == name) for p in every
     ]
-    from factory_dashboard.milestones import _factory_project, idea_plate, memory_plate
+    from factory_dashboard.milestones import memory_plate
+    from factory_dashboard.sheet import _factory_project, idea_plate
 
     read, missing, ideas = None, NO_READ, []
     if repo and day in written:

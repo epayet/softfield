@@ -18,7 +18,7 @@ Fix a checkpoint finding on f380-05-fix-lane-on-idea-plates-tests's tests: Lane 
 
 ### Context
 By copilot-auto, standing in for the lead at a checkpoint, on the merge of `.softfield/tasks/done/f380-05-fix-lane-on-idea-plates-tests.md`. It found the code right and its tests weak: change only tests. They pass on main's code, as they should. What it found is under Finding:
-- f380-i-want-to-be-able-to-6-C4133-1, should-fix: in `tests/factory_dashboard/test_thread.py`, line 1684.
+- f380-i-want-to-be-able-to-6-C4133-1, should-fix: in `tests/factory_dashboard/test_thread.py`, line 1192 (the F380 section; `_plants` and `_sheet` come from `tests/factory_dashboard/test_sheet.py`).
 
 ### Finding
 f380-i-want-to-be-able-to-6-C4133-1: Lane payload and off-state tests remain fragment checks
