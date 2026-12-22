@@ -31,3 +31,10 @@ When a project already in the factory lacks a step of `LATER_STEPS`, the runner 
 - A failure to plant (a dirty main, a git error) is logged and leaves the step unrecorded, so a later session tries again; it never stops the session.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
