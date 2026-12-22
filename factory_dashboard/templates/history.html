@@ -35,6 +35,21 @@
       {% else %}
       <span class="t-name">{{ block.heading }}</span>
       {% endif %}
+      {% if loop.first %}
+      {% set sp = ch._start_plates[loop.index0] %}
+      {% if sp %}
+      <div class="start">
+        <span class="lbl">When it was picked · {{ sp.timestamp }}</span>
+        <div class="meters">
+        {% for m in sp.meters %}
+        <span>{{ m.label }}</span><div class="meter"><span class="{% if (m.percent | replace('%','')) | int > 70 %}past{% endif %}" style="width:{{ m.percent }}"></span></div><span>{{ m.percent }}{% if m.reset_label %} · {{ m.reset_label }}{% endif %}</span>
+        {% endfor %}
+        </div>
+        {% if sp.why %}<div class="why"><b>Why then:</b> {{ sp.why }}</div>{% endif %}
+        {% if sp.passed %}<div class="passed">Passed over: {% for p in sp.passed %}{{ p.0 }}/{{ p.1 }} {{ p.2 }} ({{ p.3 }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+      </div>
+      {% endif %}
+      {% endif %}
       {% for job in block.jobs %}
       <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}">
         <span class="at">{{ job.started.strftime("%H:%M") }}</span>

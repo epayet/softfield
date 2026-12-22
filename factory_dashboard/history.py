@@ -7,10 +7,11 @@ works on no card: it stays in the chapter running then. Factory-wide (F132 D2): 
 project's jobs, whatever ``?project=`` says.
 """
 
+import json
 import re
 import sqlite3
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from itertools import groupby
 
@@ -57,6 +58,7 @@ class Job:
     ended: datetime | None
     cost: float
     why: str | None
+    picked_why: str | None
     queued: str | None
 
     @property
@@ -66,6 +68,25 @@ class Job:
     @property
     def took(self) -> timedelta | None:
         return self.ended - self.started if self.ended else None
+
+
+@dataclass(frozen=True)
+class _Meter:
+    """One meter row in a start plate."""
+
+    label: str
+    percent: str
+    reset_label: str | None = None
+
+
+@dataclass(frozen=True)
+class StartPlate:
+    """The start plate for a block's first job."""
+
+    timestamp: str  # HH:MM
+    meters: list[_Meter]
+    why: str | None  # "Why then:" text, or None
+    passed: list[tuple[str, str, str, str]] | None = None  # (project, kind, subject, waits)
 
 
 @dataclass
@@ -88,6 +109,45 @@ class Block:
         card = own[0].card
         return f"{card}'s {what}" if card else what.capitalize()
 
+    def start_plate(self, conn: sqlite3.Connection) -> StartPlate | None:
+        """The start plate for the first job, or None when no reading exists."""
+        first = self.jobs[0]
+        rows = conn.execute(
+            'SELECT w."window", w.value, w.resets_at FROM ('
+            '  SELECT "window", value, resets_at, '
+            '    ROW_NUMBER() OVER (PARTITION BY "window" ORDER BY at DESC, id DESC) AS rn '
+            "  FROM usage_events "
+            "  WHERE kind = 'reading' AND agent LIKE 'claude-%%' AND \"window\" IS NOT NULL "
+            "    AND julianday(?) >= julianday(at)"
+            '  ORDER BY "window"'
+            ") w WHERE w.rn = 1",
+            (first.started.isoformat(),),
+        ).fetchall()
+        if not rows:
+            return None
+        meters: list[_Meter] = []
+        for r in rows:
+            pct = f"{int(r['value'] * 100)}%"
+            reset = None
+            if r["resets_at"]:
+                dt = local(r["resets_at"])
+                reset = f"resets {dt.strftime('%H:%M')}"
+            meters.append(_Meter(r["window"].replace("_", "-"), pct, reset))
+        why = None
+        passed = None
+        if first.picked_why:
+            try:
+                data = json.loads(first.picked_why)
+            except (json.JSONDecodeError, TypeError):
+                data = {}
+            reason = data.get("reason")
+            if reason:
+                why = reason
+            pp = data.get("passed")
+            if pp:
+                passed = [(p["project"], p["kind"], p["subject"], str(p["waits"])) for p in pp]
+        return StartPlate(first.started.strftime("%H:%M"), meters, why, passed)
+
 
 @dataclass(frozen=True)
 class Chapter:
@@ -97,6 +157,7 @@ class Chapter:
     card: str | None
     title: str
     jobs: list[Job]  # oldest first
+    _start_plates: list[StartPlate | None] = field(default_factory=list, repr=False)
 
     @property
     def blocks(self) -> list[Block]:
@@ -167,6 +228,7 @@ def _jobs(
     rows = conn.execute(
         "SELECT j.id, j.role, j.agent, j.attempt, j.started, j.ended, j.outcome, j.note,"  # noqa: S608
         " j.cost_usd, j.tokens_in, j.tokens_cached, j.tokens_out, j.routing_reason,"
+        " j.picked_why,"
         " p.name AS project, t.ticket, t.title AS goal, t.state, t.merged_by,"
         " m.key AS milestone, m.title AS m_title"
         " FROM jobs j JOIN runs r ON r.id = j.run_id JOIN projects p ON p.id = r.project_id"
@@ -219,6 +281,7 @@ def _jobs(
                 ended=local(row["ended"]),
                 cost=dollars(row) if is_claude(row["agent"]) else 0.0,
                 why=row["routing_reason"],
+                picked_why=row["picked_why"],
                 queued=queued.get(row["id"]),
             )
         )
@@ -264,6 +327,10 @@ def history(request: Request, conn: Db, project: Project, now: Now) -> HTMLRespo
     ]
     if since not in [start for _, start in spans]:
         spans.append((f"since {since:%d %b %H:%M}", since))
+    chapters_list = chapters(conn, every_project(conn, project), since, here)
+    chapters_list = [
+        replace(ch, _start_plates=[b.start_plate(conn) for b in ch.blocks]) for ch in chapters_list
+    ]
     return render(
         request,
         conn,
@@ -271,7 +338,7 @@ def history(request: Request, conn: Db, project: Project, now: Now) -> HTMLRespo
         "history.html",
         {
             "active": "/history",
-            "chapters": chapters(conn, every_project(conn, project), since, here),
+            "chapters": chapters_list,
             "since": since,
             "spans": [(label, start.isoformat(), start == since) for label, start in spans],
         },

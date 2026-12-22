@@ -42,6 +42,7 @@ class Factory:
         attempt: int = 1,
         cost: float | None = None,
         why: str | None = None,
+        picked_why: dict[str, object] | None = None,
     ) -> int:
         job = metrics.start_job(
             self.conn,
@@ -53,12 +54,28 @@ class Factory:
             attempt=attempt,
             started=f"2026-10-02T{start}:00+00:00",
             routing_reason=why,
+            picked_why=picked_why,
         )
         if end is not None:
             metrics.finish_job(
                 self.conn, job, ended=f"2026-10-02T{end}:00+00:00", outcome=outcome, cost_usd=cost
             )
         return job
+
+    def usage_event(
+        self,
+        agent: str,
+        at: str,
+        window: str,
+        value: float,
+        resets_at: str | None = None,
+    ) -> None:
+        self.conn.execute(
+            "INSERT INTO usage_events "
+            "(agent, at, kind, window, value, resets_at) VALUES "
+            "(?, ?, 'reading', ?, ?, ?)",
+            (agent, f"2026-10-02T{at}:00+00:00", window, value, resets_at),
+        )
 
 
 def test_history_names_agents_with_the_overviews_function():
@@ -93,6 +110,11 @@ def write_night(conn: sqlite3.Connection) -> dict[str, int]:
         "slow": f.job(
             here, f123, drag, "developer", QWEN, "03:00", "04:16", "timeout",
             why="the floor: no cloud agent listed",
+            picked_why={
+                "sentence": "place 1 on the board",
+                "reason": "the floor: no cloud agent listed",
+                "passed": [],
+            },
         ),
         "probe": f.job(here, None, None, "probe", HAIKU, "04:20", "04:20", cost=0.01),
         "last": f.job(
@@ -105,6 +127,8 @@ def write_night(conn: sqlite3.Connection) -> dict[str, int]:
     }  # fmt: skip
     queued = metrics.queue_job(conn, here[0], "review", "f123", "its tickets are done", TODAY)
     conn.execute("UPDATE work_queue SET started_job = ? WHERE id = ?", (ids["review"], queued))
+    f.usage_event("claude-opus", "02:50", "five_hour", 0.42, "2026-10-02T05:20:00+00:00")
+    f.usage_event("claude-opus", "02:50", "seven_day", 0.73)
     conn.commit()
     return ids
 
@@ -213,3 +237,25 @@ def test_the_page_fits_a_phone_and_a_wide_screen(page, night, width):
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     box = page.locator(".history-page").bounding_box()
     assert box and box["width"] <= 860
+
+
+def test_a_tickets_first_block_shows_the_start_plate_with_meters_and_why(night):
+    client, _ = night
+    html = get(client)
+    plate_count = len(re.findall(r'class="lbl">When it was picked', html))
+    assert plate_count == 3
+    # newest chapter first (05:20, 05:10, 03:00)
+    assert "When it was picked \u00b7 05:20" in html
+    assert "When it was picked \u00b7 05:10" in html
+    assert "When it was picked \u00b7 03:00" in html
+    # meters present
+    assert "five-hour" in html
+    assert "42%" in html
+    assert "resets 05:20" in html
+    assert "seven-day" in html
+    assert "73%" in html
+    assert 'class="past"' in html
+    # only the 03:00 chapter has picked_why
+    assert html.count("Why then:") == 1
+    assert "the floor: no cloud agent listed" in html
+    assert "Passed over:" not in html
