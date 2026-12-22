@@ -3826,7 +3826,7 @@ def test_the_plan_lists_the_pre_review_as_a_job_that_goes_when_nothing_else_can(
     repo, fake_clock, monkeypatch
 ):
     """F279 D12: with a pre-review due, its row is in group `jobs`; it is the pick with nothing
-    else to start, and waits (still listed) when a ticket can go."""
+    else to start, and is in `waits`, its place kept, when a ticket can go (F355 D1)."""
     cfg = replace(_config(repo), roles=IDLE_ROLES)
     monkeypatch.setattr(loop, "pre_review_pick", lambda *a: "m1")
     metrics.open_db(cfg.metrics_db).close()
@@ -3838,7 +3838,8 @@ def test_the_plan_lists_the_pre_review_as_a_job_that_goes_when_nothing_else_can(
     _add_task(repo, "m1-01-thing")
     busy = loop.factory_plan([cfg], session.now())
     [line] = [line for line in busy.lines if line.kind == "pre-review"]
-    assert (line.group, line.waits) == (dispatch.JOBS, "goes when nothing else can start")
+    assert (line.group, line.waits) == (dispatch.WAITS, "goes when nothing else can start")
+    assert [line.subject for line in busy.lines] == ["m1", "m1-01-thing"]
     assert busy.lines[busy.picked or 0].subject == "m1-01-thing"
 
 

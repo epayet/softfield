@@ -1559,7 +1559,7 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
                 milestone,
                 PRE_REVIEW_REASON,
                 None,
-                dispatch.JOBS,
+                dispatch.JOBS if wait is None else dispatch.WAITS,  # as `dispatch.group` (F355 D1)
                 wait,
                 PRE_REVIEW_REASON,
                 _card_of(milestone),

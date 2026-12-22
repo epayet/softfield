@@ -1158,6 +1158,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the first card it planted was a wrong one: F409 offered Run to Softfield, which ADR 46 leaves out by name. The lead said so and drafted nothing, for $1.00. A plan that checks every project should first list what the check says of each project there is.
 - **Decisions affected:** none.
 
+### F355 (2026-12-22): the queue shows what works now first, and jobs that can't go are in Waits ([review](../reviews/f355-the-queue-page-put-jobs-go.md))
+
+- **Q1:** four tickets. f355-01 and f355-04 by the lead (Sonnet), first attempt; f355-02 (a page, difficulty 3) finished by Sonnet after two local failures; f355-03 (tests only) by the local model, first attempt. Two checkpoints read the page and asked only for better tests. Review round 1: six should-fix and one nit, all fixed by the review; four of the should-fix were in code a checkpoint had read. Score 6.
+- **Q3:** the local model failed the page ticket twice (a timeout, then a failed attempt) and passed the tests-only one.
+- **Q5:** see the review's numbers.
+- **Anything else:** two fix tickets in a row on one test, and neither asked whether the row could be seen: the sticky top bar covered it on a wide screen. The page's fixture kept a job in a group the runner had stopped storing, which also hid an older scroll fault. A ticket that changes what the runner stores should list the page tests whose fixtures copy it.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

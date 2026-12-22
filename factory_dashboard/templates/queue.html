@@ -5,8 +5,9 @@
 {% macro way_row(p) %}
 <li class="way-row">{% if p.link %}<a class="line" href="{{ p.link }}">{% endif %}<span class="n">{% if p.joins %}+{% endif %}</span><span>{{ plate(p.project) }}<span class="t">{{ p.what }}{% if p.change %} <span class="way-tag">{{ p.change }}</span>{% endif %}</span><span class="becomes">{{ p.becomes }}</span></span>{% if p.link %}</a>{% endif %}</li>
 {% endmacro %}
-{% macro row(r, link=None) %}
-<li class="{{ r.classes }}"{% if not link %} id="row-{{ r.n }}"{% endif %}><details{% if not link %} id="q-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"{% endif %}><summary><span class="n">{{ r.n }}</span>{% if r.starred %}<span class="q-star">★</span>{% endif %}<span>{% if r.at_work %}<span class="now-tag">{% if not r.at_work.waiting_clock %}<i class="lamp lit"></i>{% endif %}{{ r.now_words }}</span>{% endif %}{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
+{# `now`: the row's copy on the Working now plate, with ids of its own and a link down to the row #}
+{% macro row(r, now=False) %}
+<li class="{{ r.classes }}"{% if not now %} id="row-{{ r.n }}"{% endif %}><details id="{{ "now" if now else "q" }}-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"><summary><span class="n">{{ r.n }}</span>{% if r.starred %}<span class="q-star">★</span>{% endif %}<span>{% if r.at_work %}<span class="now-tag">{% if not r.at_work.waiting_clock %}<i class="lamp lit"></i>{% endif %}{{ r.now_words }}</span>{% endif %}{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
   {% if r.title and r.title != r.reason %}<span class="t">{{ r.title }}</span>{% endif %}
   <span class="why"><span class="who-{{ r.who_css }}">{{ r.who_words }}</span>{% if r.card %} · {{ r.card | upper }}{% endif %} · {{ r.reason }}{% if r.waits %} · {{ r.waits }}{% endif %}</span></span></summary>
   <div class="more-row">
@@ -17,7 +18,7 @@
       {% if r.is_ticket %}<dt>Pre-flight</dt><dd>{% if r.preflight %}<ul>{% for p in r.preflight %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}no problem{% endif %}</dd>{% endif %}
     </dl>
     {% if r.is_ticket %}<a href="/tickets/{{ r.subject }}?project={{ r.project | urlencode }}">The ticket ›</a>{% endif %}{% if r.is_ticket and r.card %} · {% endif %}{% if r.card %}<a href="/planning/{{ r.card | lower }}?project={{ r.project | urlencode }}">{{ r.card | upper }}'s thread ›</a>{% endif %}
-  </div></details>{% if link %}{{ link | safe }}{% endif %}</li>
+  </div></details>{% if now %}<a class="to-row" href="#row-{{ r.n }}">Row {{ r.n }} in the queue ↓</a>{% endif %}</li>
 {% endmacro %}
 {% block content %}
 <div class="page queue-page">
@@ -26,15 +27,15 @@
   <div class="q-head"><h1>The queue</h1></div>
   <p id="no-plan" class="sub">{{ no_plan }}</p>
 {% else %}
+<div class="q-head"><h1>The queue</h1><span class="src">worked out at {{ plan.at | local("%H:%M") }}, the runner's last pick · refreshes every 30 s</span></div>
+{% if plan.working %}
+<section class="q-now" id="q-now">
+  <h2>Working now</h2>
+  <ol class="rows">{% for r in plan.working %}{{ row(r, now=True) }}{% endfor %}</ol>
+</section>
+{% endif %}
 <div class="q-top">
   <div>
-    <div class="q-head"><h1>The queue</h1><span class="src">worked out at {{ plan.at | local("%H:%M") }}, the runner's last pick · refreshes every 30 s</span></div>
-    {% if plan.working %}
-    <section class="q-now" id="q-now">
-      <h2>Working now</h2>
-      <ol class="rows">{% for r in plan.working %}{{ row(r, link='<a class="to-row" href="#row-' ~ r.n ~ '">Row ' ~ r.n ~ ' in the queue ↓</a>') }}{% endfor %}</ol>
-    </section>
-    {% endif %}
     <div class="mode" id="q-mode">
       <div class="key">What drives the order now</div>
       <div class="say">{{ plan.sentence }}</div>
@@ -115,14 +116,17 @@
   // toggle keeps the list of open ones, and only the #queue-live swap opens them again (the top
   // bar's 5 s poll settles too, and must not reopen a fold closed since).
   (function () {
-    let open = [];
+    let open = [], scrolled = 0;
     document.addEventListener("htmx:beforeSwap", (event) => {
       if (event.detail.target.id !== "queue-live") return;
+      scrolled = window.scrollY;
       open = Array.from(document.querySelectorAll("#queue-live details[open]"), (d) => d.id);
     });
     document.addEventListener("htmx:afterSettle", (event) => {
       if (event.detail.target.id !== "queue-live") return;
       open.forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; });
+      // the swap draws the folds shut: near the end of the shorter page the browser moves the scroll
+      window.scrollTo(0, scrolled);
     });
     document.addEventListener("toggle", (event) => {
       const el = event.target;
@@ -134,20 +138,17 @@
       }
     }, { capture: true });
   })();
-  // D3: open every details that holds #row-N before scrolling to it.
-  function openFoldForRow(n) {
-    const rowId = "row-" + n;
-    document.querySelectorAll("#q-waits details, #q-more-go, #q-lane details, #q-jobs details").forEach((d) => {
-      const row = d.querySelector("[id='" + rowId + "']");
-      if (row) d.open = true;
-    });
-    const target = document.getElementById(rowId);
-    if (target) setTimeout(() => target.scrollIntoView(), 50);
+  // The plate's link (F355 D3) opens the fold its row is in, then brings the row to the middle of
+  // the screen: at its top, where the link alone puts it, the top bar covers it.
+  function goToRow(event) {
+    const link = event.target.closest("a.to-row");
+    const row = link && document.querySelector(link.getAttribute("href"));
+    if (!row) return;
+    event.preventDefault();
+    const fold = row.closest("details");
+    if (fold) fold.open = true;
+    row.scrollIntoView({ block: "center" });
   }
-  document.addEventListener("click", (event) => {
-    const a = event.target.closest && event.target.closest("a.to-row");
-    if (!a) return;
-    openFoldForRow(a.getAttribute("href").replace("#row-", ""));
-  });
+  document.addEventListener("click", goToRow);
 </script>
 {% endblock %}

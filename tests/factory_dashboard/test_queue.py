@@ -56,8 +56,8 @@ LINES = (
         "f279-i-would-like-to-be-able",
         "F279's tickets are all done",
         None,
-        "jobs",
-        "would park or go to a stand-in (claude: 5-hour window 89% used, over its cap of 75%)",
+        "waits",  # a job that can't go keeps its place and is in Waits (F355 D1)
+        "waits until Fri 2 Oct 17:00",
         WHY_HERE[REVIEW],
         "f279",
     ),
@@ -168,8 +168,7 @@ def test_the_rows_are_numbered_in_the_plans_order_with_plate_who_card_and_why(
     review = text(row(html, 2)).split(" What ")[0]
     assert review == (
         f"2 {PROJECT} review · f279-i-would-like-to-be-able F279's tickets are all done a job ·"
-        " F279 · queued jobs go before the tickets · would park or go to a stand-in (claude:"
-        " 5-hour window 89% used, over its cap of 75%)"
+        " F279 · queued jobs go before the tickets · waits until Fri 2 Oct 17:00"
     )
     trip = row(html, 3)
     assert text(trip).startswith(
@@ -204,15 +203,20 @@ def test_a_ticket_row_opens_its_goal_waits_reason_and_preflight_with_its_project
     assert f'href="/planning/f132?project={PROJECT}"' in row(html, 4)
 
 
-def test_the_review_job_says_why_it_is_held(
+def test_a_job_that_waits_is_in_waits_and_jobs_goes_when_none_can_go(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
+    """F355 D1: the held review keeps its number, folded under what it waits for."""
     store(db_path)
     html = serve().get("/queue").text
-    review = text(row(html, 2))
-    assert "would park or go to a stand-in" in review
-    assert "5-hour window 89% used" in review
-    assert "over its cap of 75%" in review
+    jobs = html.split('id="q-jobs"')[1].split('id="q-go"')[0]
+    assert re.findall(r'id="row-(\d+)"', jobs) == ["1"]
+    assert 'id="row-2"' in section(html, "q-waits")
+    assert "Waits for waits until Fri 2 Oct 17:00" in text(row(html, 2))
+    store(db_path, LINES[1:])
+    html = serve().get("/queue").text
+    assert 'id="q-jobs"' not in html
+    assert "go before any ticket" not in html
 
 
 def test_waiting_tickets_fold_by_the_first_ticket_they_wait_for_with_counts(
@@ -225,6 +229,7 @@ def test_waiting_tickets_fold_by_the_first_ticket_they_wait_for_with_counts(
     folds = re.findall(fold, waits, re.S)
     assert [text(f) for f in folds] == [
         f"for f132-02-overview-live (4) {PROJECT} 2",
+        f"waits until Fri 2 Oct 17:00 {PROJECT} 1",
         f"waits for f8's sign-off {PROJECT} 1",
     ]
     first = waits.split('<li class="group">')[1]
@@ -241,9 +246,8 @@ def test_the_waits_head_counts_jobs_and_tickets(
     html = serve().get("/queue").text
     bay_head = re.search(r'<div class="bay-head">Waits <small>(.*?)</small></div>', html, re.S)
     assert bay_head
-    assert "jobs and tickets" in bay_head.group(1)
-    # N counts both jobs and tickets waiting
-    assert "3" in bay_head.group(1)
+    # the held review and the three tickets
+    assert bay_head.group(1) == "4, by what they wait for, jobs and tickets"
 
 
 def test_a_pending_approve_plan_shows_on_its_way_and_goes_once_done(
@@ -703,58 +707,7 @@ def test_the_row_at_work_has_its_edge_wash_and_a_lamp_that_minds_reduced_motion(
 
 # --- The Working now plate (F355 D2, D3)
 
-SECOND_TICKET = "f9-01-held"  # row 6 of LINES, in "waits"
-
-
-def at_work_two(
-    db_path: Path,
-    role1: str,
-    ticket1: str,
-    role2: str,
-    ticket2: str,
-) -> None:
-    """Two live jobs, each on a different row."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        run = metrics.upsert_run(
-            conn,
-            project,
-            "at-work",
-            command="run",
-            started=(NOW - timedelta(minutes=20)).isoformat(),
-            heartbeat=(NOW - timedelta(seconds=30)).isoformat(),
-        )
-        metrics.start_job(
-            conn,
-            run,
-            ticket_id=metrics.upsert_ticket(conn, project, ticket1),
-            milestone_id=None,
-            role=role1,
-            agent="claude-opus",
-            attempt=1,
-            started=(NOW - timedelta(minutes=4)).isoformat(),
-        )
-        run2 = metrics.upsert_run(
-            conn,
-            project,
-            "at-work-2",
-            command="run",
-            started=(NOW - timedelta(minutes=19)).isoformat(),
-            heartbeat=(NOW - timedelta(seconds=29)).isoformat(),
-        )
-        metrics.start_job(
-            conn,
-            run2,
-            ticket_id=metrics.upsert_ticket(conn, project, ticket2),
-            milestone_id=None,
-            role=role2,
-            agent="claude-opus",
-            attempt=1,
-            started=(NOW - timedelta(minutes=3)).isoformat(),
-        )
-    finally:
-        conn.close()
+SECOND_TICKET = "f9-01-held"  # row 7 of LINES, in "waits"
 
 
 def plate(html: str) -> str | None:
@@ -772,28 +725,28 @@ def test_the_working_now_plate_shows_the_row_at_work(
     html = serve(live=True).get("/queue").text
     p = plate(html)
     assert p is not None
-    assert "at-work" in p
-    assert "developer" in p
-    assert 'href="#row-4"' in p
-    assert "Row 4 in the queue" in p
-    # rows without live job are not in the plate
-    assert "row-3" not in p
-    assert "row-5" not in p
+    words = f"Working now 4 Working now · 4 min · attempt 1 of 3 {PROJECT} {TICKET_AT_WORK}"
+    assert text(p).startswith(words)
+    assert '<li class="at-work developer">' in p
+    # the one row at work, and its link down
+    assert re.findall(r'<a class="to-row" href="(.*?)">(.*?)</a>', p) == [
+        ("#row-4", "Row 4 in the queue ↓")
+    ]
+    # the copy's ids are its own, and the row below keeps its place and its light
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+    assert lit(html) == [4]
 
 
 def test_two_live_jobs_give_two_entries_in_plan_order(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
     store(db_path)
-    at_work_two(db_path, "lead-ticket", TICKET_AT_WORK, "developer", SECOND_TICKET)
-    html = serve(live=True).get("/queue").text
-    p = plate(html)
+    at_work(db_path, "developer", ticket=SECOND_TICKET)  # started first, later in the plan
+    at_work(db_path, "lead-ticket", ticket=TICKET_AT_WORK)
+    p = plate(serve(live=True).get("/queue").text)
     assert p is not None
-    # both rows present (rows 4 and 7 of LINES)
-    assert "row-4" in p
-    assert "row-7" in p
-    # in plan order: row 4 (n=4) before row 7 (n=7)
-    assert p.index("row-4") < p.index("row-7")
+    assert re.findall(r'href="#row-(\d+)"', p) == ["4", "7"]
 
 
 def test_with_no_live_job_there_is_no_plate(
@@ -829,10 +782,59 @@ def test_the_row_link_opens_its_fold_before_scrolling(
     )
 
 
+@pytest.mark.parametrize("width", [390, 1200])
+def test_the_row_link_lands_on_the_row_clear_of_the_top_bar(
+    page, db_path: Path, serve: Callable[..., TestClient], width: int
+) -> None:
+    """D3, on a page long enough to scroll the row to the very top, where the bar covers it; the
+    row is in the "more that can go" fold."""
+    lines = tuple(
+        PlanLine(PROJECT, "ticket", f"f9-{n:02}-x", "A goal.", "lead", "go", None, "place", "f9")
+        for n in range(1, 41)
+    )
+    store(db_path, lines)
+    at_work(db_path, "developer", ticket="f9-12-x")
+    page.set_viewport_size({"width": width, "height": 700})
+    open_queue(page, serve(live=False))
+    assert not is_open(page, "#q-more-go")
+    page.click("#q-now a.to-row")
+    assert is_open(page, "#q-more-go")
+    seen = """() => {
+        const b = document.getElementById("row-12").getBoundingClientRect();
+        const at = (y) => document.elementFromPoint(b.left + 60, y)?.closest("li")?.id;
+        return at(b.top + 2) === "row-12" && at(b.bottom - 2) === "row-12";
+    }"""
+    page.wait_for_function(seen)
+
+
+def test_a_row_opened_on_the_plate_stays_open_across_the_refresh(
+    page, db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path)
+    at_work(db_path, "developer", ticket=TICKET_AT_WORK)
+    open_queue(page, serve(live=False))
+    page.click("#q-now summary")
+    refresh(page)
+    assert is_open(page, "#q-now details")
+    assert not is_open(page, ROW)  # its row below is another fold
+
+
+def test_the_plate_is_as_wide_as_the_page_on_a_wide_screen(
+    page, db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """D2: above both columns, not in the left one."""
+    store(db_path)
+    at_work(db_path, "developer", ticket=TICKET_AT_WORK)
+    page.set_viewport_size({"width": 1200, "height": 800})
+    open_page(page, serve(live=False), "/queue")
+    plate_box, columns = (page.locator(s).bounding_box() for s in ("#q-now", ".q-cols"))
+    assert (plate_box["x"], plate_box["width"]) == (columns["x"], columns["width"])
+
+
 def test_the_working_now_plate_comes_after_the_title_and_before_the_mode(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
-    """#q-now sits in .q-top before #q-mode (\"What drives the order now\")."""
+    """#q-now sits under the title, before #q-mode ("What drives the order now")."""
     store(db_path)
     at_work(db_path, "developer", ticket=TICKET_AT_WORK)
     html = serve(live=True).get("/queue").text
