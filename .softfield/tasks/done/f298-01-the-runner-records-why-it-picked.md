@@ -30,3 +30,10 @@ Every job the runner starts from a pick keeps why it was picked then: the plan's
 - Jobs started inside the turn without a pick, and every job before the migration, have `picked_why` NULL; old databases open and migrate.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
