@@ -41,3 +41,10 @@ f333-i-would-like-to-star-or-C3866-3: The cross-project Queue test does not use 
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
