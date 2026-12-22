@@ -50,6 +50,14 @@ The owner's notes after using the page: "read written" makes no sense; a horizon
 - **D15. The lead's report, short:** the title "The lead's report"; each scope's section is In short (three bullets), What changed and What went wrong (bullets, at most six each), then the ideas and Memory. The page shows In short open and folds the rest. Reports already written show as before.
 - **D16. Who did what sorts** by any column, most dollars first by default, in `factory_dashboard/static/reports.js` (made by f59-07).
 
+## As built (f59-06)
+- **Timed** with `pytest --durations` on a fixture of the live size (`live_size` in `tests/factory_dashboard/test_reports.py`: 13 projects, 247 ended milestones, 3,808 jobs, 2,460 presses, 13 weeks), `GET /reports`: **2.30 s before, 0.23 s after** (the first request of the run; a second one takes 0.08 s). Before, the page ran 2,674 statements, 1,011 of them on `jobs`.
+- **What the timing showed:** a profile put 1.59 s of the 2.7 s in savings: `queries.savings` read the jobs twice per milestone, for every milestone of every week and of the week before it. The 26 full reads of the jobs in `_numbers` took most of the rest. So both went.
+- **One pass:** `_every_job` reads every job once per page; `_book` reads milestones, presses, waits and card titles once each, buckets them by `monday_of`, and every `Week` is built from the buckets. `week(conn, projects, monday)` keeps its signature (the weekly job's `report_scopes` calls it) and builds a book of its own. Nothing is stored (D1).
+- **Savings:** `queries.savings_by_milestone` gives `savings(conn, project, key)` for many milestones from the jobs already read. Its rules stay in one place: `_milestone_savings` and `_lead_rates` now call the pure `_savings_of` and `_rates_of`, which the batch calls too.
+- **Same numbers:** checked once against a copy of the old code, on the four-week fixture and the live-size one, every field of 64 weeks. They are equal, except that sums of dollars and hours can differ in the last float digit (the jobs now come in id order). The test `series` == `week` one by one stays.
+- **Reads of `jobs`:** the Reports page's own code now reads them once. The frame every page shares (the top bar, the running lane, through `app.render`) reads them 6 more times. That count doesn't grow with the data and took 0.03 s here, so the test counts the page's reads with the frame left out.
+
 ## Before and after
 - `/reports`
 - `/reports/2026-12-07?scope=softfield`

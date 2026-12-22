@@ -123,11 +123,6 @@ class Week:
         return sum(self.passed.values()) / attempts if attempts else None
 
 
-def _midnight(day: date) -> datetime:
-    """Local midnight of ``day``, with that date's own offset (summer time changes)."""
-    return datetime(day.year, day.month, day.day).astimezone()
-
-
 def monday_of(moment: datetime) -> date:
     """The Monday of ``moment``'s week, in the machine's local time (D2)."""
     day = moment.astimezone().date()
@@ -142,22 +137,39 @@ def _rows(conn: sqlite3.Connection, sql: str, projects: Sequence[str]) -> list[s
     return conn.execute(f"{sql} ({marks})", list(projects)).fetchall()
 
 
+def _every_job(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Every job in the database by id, with its run's project's name as ``project``: the
+    page's one read of the jobs (F59 D10), which every number of every week comes from."""
+    return conn.execute(
+        "SELECT j.*, p.name AS project FROM jobs j LEFT JOIN runs r ON r.id = j.run_id"
+        " LEFT JOIN projects p ON p.id = r.project_id ORDER BY j.id"
+    ).fetchall()
+
+
+def _started(every: Sequence[sqlite3.Row], projects: Sequence[str]) -> list[sqlite3.Row]:
+    """``every``'s started jobs of the named projects, by id."""
+    return [j for j in every if j["started"] is not None and j["project"] in projects]
+
+
 def _jobs(conn: sqlite3.Connection, projects: Sequence[str]) -> list[sqlite3.Row]:
-    return _rows(
-        conn,
-        "SELECT j.* FROM jobs j JOIN runs r ON r.id = j.run_id"
-        " JOIN projects p ON p.id = r.project_id WHERE j.started IS NOT NULL AND p.name IN",
-        projects,
-    )
+    return _started(_every_job(conn), projects)
 
 
-def _last_attempts(every: list[sqlite3.Row], week: list[sqlite3.Row]) -> list[LastAttempts]:
-    """The ``week``'s last attempts by who took them (ADR 58 item 7). A local agent's counts as
-    directed when the job on its ticket just before it is a Copilot ``direction``; its dollars
-    take the ``escalation`` jobs on the ticket after it, up to the ticket's next last attempt."""
-    by_ticket: dict[int, list[sqlite3.Row]] = defaultdict(list)
-    for job in sorted(every, key=lambda j: queries._time(j["started"])):
-        by_ticket[job["ticket_id"]].append(job)
+def _by_week(rows: Sequence[sqlite3.Row], column: str) -> dict[date, list[sqlite3.Row]]:
+    """``rows`` by the Monday of their ``column``'s time, each week's in ``rows``' order."""
+    found: dict[date, list[sqlite3.Row]] = defaultdict(list)
+    for row in rows:
+        found[monday_of(queries._time(row[column]))].append(row)
+    return found
+
+
+def _last_attempts(
+    by_ticket: dict[int, list[sqlite3.Row]], week: list[sqlite3.Row]
+) -> list[LastAttempts]:
+    """The ``week``'s last attempts by who took them (ADR 58 item 7), with every job of the
+    projects ``by_ticket`` in time order. A local agent's counts as directed when the job on its
+    ticket just before it is a Copilot ``direction``; its dollars take the ``escalation`` jobs
+    on the ticket after it, up to the ticket's next last attempt."""
     groups: dict[tuple[str, bool | None], LastAttempts] = {}
     for job in week:
         if job["role"] != "last-attempt":
@@ -189,20 +201,76 @@ def _last_attempts(every: list[sqlite3.Row], week: list[sqlite3.Row]) -> list[La
     return sorted(groups.values(), key=lambda g: g.label)
 
 
-def _numbers(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> Week:
-    start, end = _midnight(monday), _midnight(monday + timedelta(days=7))
-    every = _jobs(conn, projects)
-    jobs = [j for j in every if start <= queries._time(j["started"]) < end]
-    milestones = [
-        m
-        for m in _rows(
-            conn,
-            "SELECT m.key, p.name AS project, m.ended FROM milestones m"
-            " JOIN projects p ON p.id = m.project_id WHERE m.ended IS NOT NULL AND p.name IN",
-            projects,
-        )
-        if start <= queries._time(m["ended"]) < end
-    ]
+@dataclass(frozen=True)
+class _Press:
+    at: datetime
+    project: str
+    kind: str
+    subject: str | None
+    minutes: float
+    sitting: int
+
+
+@dataclass(frozen=True)
+class _Book:
+    """Everything the weeks of some projects need, read once and bucketed by ``monday_of``
+    (F59 D10); nothing is kept after the call that built it (D1)."""
+
+    jobs: dict[date, list[sqlite3.Row]]  # the projects' jobs, by the week they started in
+    by_ticket: dict[int, list[sqlite3.Row]]  # the projects' jobs by ticket, in time order
+    milestones: dict[date, list[sqlite3.Row]]  # by the week they ended in
+    savings: dict[tuple[str, str], float]  # net, by (project, key)
+    presses: dict[date, list[_Press]]  # the projects' own, by week
+    first: date | None  # the Monday of the first press of any project's
+    titles: dict[tuple[str, str], str]
+    waited: dict[date, list[float]]  # hours, by the week the item was resolved in
+
+
+def _book(conn: sqlite3.Connection, projects: Sequence[str], every: Sequence[sqlite3.Row]) -> _Book:
+    """``projects``' book, with ``every`` job in the database (``_every_job``)."""
+    jobs = _started(every, projects)
+    by_ticket: dict[int, list[sqlite3.Row]] = defaultdict(list)
+    for job in sorted(jobs, key=lambda j: queries._time(j["started"])):
+        by_ticket[job["ticket_id"]].append(job)
+    milestones = _rows(
+        conn,
+        "SELECT m.key, p.name AS project, m.ended FROM milestones m"
+        " JOIN projects p ON p.id = m.project_id WHERE m.ended IS NOT NULL AND p.name IN",
+        projects,
+    )
+    savings = queries.savings_by_milestone(
+        conn, every, [(m["project"], m["key"]) for m in milestones]
+    )
+    pressed = _presses(conn)
+    presses: dict[date, list[_Press]] = defaultdict(list)
+    for press in pressed:
+        if press.project in projects:
+            presses[monday_of(press.at)].append(press)
+    waited: dict[date, list[float]] = defaultdict(list)
+    for row in _rows(
+        conn,
+        "SELECT i.created, i.resolved FROM owner_items i JOIN projects p ON p.id = i.project_id"
+        " WHERE i.created IS NOT NULL AND i.resolved IS NOT NULL AND p.name IN",
+        projects,
+    ):
+        resolved = queries._time(row["resolved"])
+        took = (resolved - queries._time(row["created"])).total_seconds() / 3600
+        waited[monday_of(resolved)].append(took)
+    return _Book(
+        jobs=_by_week(jobs, "started"),
+        by_ticket=by_ticket,
+        milestones=_by_week(milestones, "ended"),
+        savings={key: found.net for key, found in savings.items()},
+        presses=presses,
+        first=monday_of(pressed[0].at) if pressed else None,
+        titles=_card_titles(conn, projects),
+        waited=waited,
+    )
+
+
+def _numbers(book: _Book, monday: date) -> Week:
+    jobs = book.jobs.get(monday, [])
+    milestones = book.milestones.get(monday, [])
     merged: dict[str, int] = defaultdict(int)
     dollars: dict[str, float] = defaultdict(float)
     hours: dict[str, float] = defaultdict(float)
@@ -230,20 +298,10 @@ def _numbers(conn: sqlite3.Connection, projects: Sequence[str], monday: date) ->
         passed=dict(passed),
         timeouts=sum(j["outcome"] == "timeout" for j in jobs),
         escalations=sum(j["role"] == "escalation" for j in jobs),
-        savings=sum(queries.savings(conn, m["project"], m["key"]).net for m in milestones),
+        savings=sum(book.savings[(m["project"], m["key"])] for m in milestones),
         jobs=len(jobs),
-        last_attempts=_last_attempts(every, jobs),
+        last_attempts=_last_attempts(book.by_ticket, jobs),
     )
-
-
-@dataclass(frozen=True)
-class _Press:
-    at: datetime
-    project: str
-    kind: str
-    subject: str | None
-    minutes: float
-    sitting: int
 
 
 def _presses(conn: sqlite3.Connection) -> list[_Press]:
@@ -268,14 +326,6 @@ def _presses(conn: sqlite3.Connection) -> list[_Press]:
     return found
 
 
-def _first_recorded(conn: sqlite3.Connection) -> date | None:
-    """The Monday of the first ``owner_requests`` row's week; None with none."""
-    rows = conn.execute("SELECT created FROM owner_requests").fetchall()
-    if not rows:
-        return None
-    return monday_of(min(queries._time(r["created"]) for r in rows))
-
-
 def _card_titles(conn: sqlite3.Connection, projects: Sequence[str]) -> dict[tuple[str, str], str]:
     """Each project's card titles by short key (``f158`` for ``f158-milestones-…``)."""
     titles: dict[tuple[str, str], str] = {}
@@ -291,28 +341,11 @@ def _card_titles(conn: sqlite3.Connection, projects: Sequence[str]) -> dict[tupl
     return titles
 
 
-def _waited(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> list[float]:
-    """Hours each item resolved in the week waited for the owner (F86 D4)."""
-    start, end = _midnight(monday), _midnight(monday + timedelta(days=7))
-    waited = []
-    for row in _rows(
-        conn,
-        "SELECT i.created, i.resolved FROM owner_items i JOIN projects p ON p.id = i.project_id"
-        " WHERE i.created IS NOT NULL AND i.resolved IS NOT NULL AND p.name IN",
-        projects,
-    ):
-        resolved = queries._time(row["resolved"])
-        if start <= resolved < end:
-            waited.append((resolved - queries._time(row["created"])).total_seconds() / 3600)
-    return waited
-
-
-def _owner_week(
-    conn: sqlite3.Connection, projects: Sequence[str], monday: date, presses: list[_Press]
-) -> OwnerTime:
-    start, end = _midnight(monday), _midnight(monday + timedelta(days=7))
-    mine = [p for p in presses if p.project in projects and start <= p.at < end]
-    titles = _card_titles(conn, projects)
+def _owner_week(book: _Book, monday: date) -> OwnerTime:
+    """The owner's time in one week, with no week before (F86 D2–D4); the hours each item
+    resolved in the week waited for them are ``book.waited``'s."""
+    mine = book.presses.get(monday, [])
+    titles = book.titles
     actions: dict[str, int] = defaultdict(int)
     cards: dict[tuple[str | None, str | None], float] = defaultdict(float)
     for press in mine:
@@ -330,7 +363,7 @@ def _owner_week(
         else CardTime(None, None, key or STEERING, minutes)
         for (project, key), minutes in cards.items()
     ]
-    waited = _waited(conn, projects, monday)
+    waited = book.waited.get(monday, [])
     return OwnerTime(
         hours=sum(p.minutes for p in mine) / 60,
         sittings=len({p.sitting for p in mine}),
@@ -346,28 +379,39 @@ def owner_time(conn: sqlite3.Connection, projects: list[str], monday: date) -> O
     """The owner's time in the week starting on ``monday`` for ``projects`` (F86 D5), with the
     week before's hours and wait. Sittings are found over every project's actions together;
     each action's minutes count for its own project, so a sitting can split between them."""
-    presses = _presses(conn)
-    now = _owner_week(conn, projects, monday, presses)
-    first = _first_recorded(conn)
+    return _owner_time(_book(conn, projects, _every_job(conn)), monday)
+
+
+def _owner_time(book: _Book, monday: date) -> OwnerTime:
+    now = _owner_week(book, monday)
     before = monday - timedelta(days=7)
-    if first is None or before < first:
+    if book.first is None or before < book.first:
         return now
-    then = _owner_week(conn, projects, before, presses)
+    then = _owner_week(book, before)
     return replace(now, hours_before=then.hours, waited_hours_before=then.waited_hours)
 
 
 def week(conn: sqlite3.Connection, projects: list[str], monday: date) -> Week:
     """The week starting on ``monday`` for ``projects``, with the week before; ``owner`` is
     None for a week before the owner's actions were first recorded."""
-    previous = _numbers(conn, projects, monday - timedelta(days=7))
-    first = _first_recorded(conn)
-    owner = owner_time(conn, projects, monday) if first is not None and monday >= first else None
-    return replace(_numbers(conn, projects, monday), previous=previous, owner=owner)
+    return _week(_book(conn, projects, _every_job(conn)), monday)
+
+
+def _week(book: _Book, monday: date) -> Week:
+    previous = _numbers(book, monday - timedelta(days=7))
+    recorded = book.first is not None and monday >= book.first
+    owner = _owner_time(book, monday) if recorded else None
+    return replace(_numbers(book, monday), previous=previous, owner=owner)
 
 
 def weeks(conn: sqlite3.Connection, projects: list[str]) -> list[date]:
     """Every Monday from the first job's week to this one, newest first."""
-    started = [queries._time(j["started"]) for j in _jobs(conn, projects)]
+    return _mondays(_jobs(conn, projects))
+
+
+def _mondays(jobs: Sequence[sqlite3.Row]) -> list[date]:
+    """``weeks`` over the projects' started ``jobs``."""
+    started = [queries._time(j["started"]) for j in jobs]
     if not started:
         return []
     monday, last = monday_of(min(started)), monday_of(datetime.now(UTC))
@@ -379,8 +423,15 @@ def weeks(conn: sqlite3.Connection, projects: list[str]) -> list[date]:
 
 
 def series(conn: sqlite3.Connection, projects: list[str]) -> list[Week]:
-    """``weeks``' weeks with their numbers, oldest first."""
-    return [week(conn, projects, monday) for monday in reversed(weeks(conn, projects))]
+    """``weeks``' weeks with their numbers, oldest first, from one read of each table (F59
+    D10): the same ``Week``s as ``week`` gives one by one."""
+    every = _every_job(conn)
+    return _series(_book(conn, projects, every), _started(every, projects))
+
+
+def _series(book: _Book, jobs: Sequence[sqlite3.Row]) -> list[Week]:
+    """``book``'s weeks from the first of the projects' started ``jobs``."""
+    return [_week(book, monday) for monday in reversed(_mondays(jobs))]
 
 
 # --- the Reports page (f59-02, F59 D4, D5, D7) -------------------------------------------
@@ -401,11 +452,13 @@ class WhoRow:
 def who_did_what(conn: sqlite3.Connection, projects: list[str], monday: date) -> list[WhoRow]:
     """The week's jobs by agent and role, by agent then role; a running job counts, with no
     hours yet."""
-    start, end = _midnight(monday), _midnight(monday + timedelta(days=7))
+    return _who(_by_week(_jobs(conn, projects), "started").get(monday, []))
+
+
+def _who(jobs: Sequence[sqlite3.Row]) -> list[WhoRow]:
+    """``who_did_what`` over the week's ``jobs``."""
     rows: dict[tuple[str, str], WhoRow] = {}
-    for job in _jobs(conn, projects):
-        if not start <= queries._time(job["started"]) < end:
-            continue
+    for job in jobs:
         key = (job["agent"], job["role"])
         row = rows.get(key, WhoRow(*key))
         hours = 0.0
@@ -767,13 +820,15 @@ def _page(
     every = overview.every_project(conn, project)
     name = scope if scope in every else None
     projects = [name] if name else every
-    mondays = weeks(conn, every) or [monday_of(now)]
+    jobs = _every_job(conn)  # the page's one read of the jobs (F59 D10)
+    mondays = _mondays(_started(jobs, every)) or [monday_of(now)]
     if day is None:
         day = mondays[1] if len(mondays) > 1 else mondays[0]
     elif day not in mondays:
         raise HTTPException(status_code=404, detail="No such week")
-    numbers = series(conn, projects)
-    shown = next((w for w in numbers if w.monday == day), None) or week(conn, projects, day)
+    book = _book(conn, projects, jobs)
+    numbers = _series(book, _started(jobs, projects))
+    shown = next((w for w in numbers if w.monday == day), None) or _week(book, day)
 
     def href(monday: date, scoped: str | None) -> str:
         query = {"project": project, **({"scope": scoped} if scoped else {})}
@@ -848,7 +903,7 @@ def _page(
             "read": read,
             "missing": missing,
             "charts": charts(numbers, shown),
-            "who": who_did_what(conn, projects, day),
+            "who": _who(book.jobs.get(day, [])),
             "ideas": ideas,
             "idea_plate": idea_plate,
         },

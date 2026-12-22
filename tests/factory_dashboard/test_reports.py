@@ -3,6 +3,7 @@ Reports page (f59-02)."""
 
 import json
 import re
+import sqlite3
 from datetime import date, datetime, timedelta
 from html import unescape
 from typing import Any
@@ -17,6 +18,7 @@ from factory_dashboard.reports import (
     CardTime,
     OwnerTime,
     WhoRow,
+    monday_of,
     owner_time,
     read_blocks,
     series,
@@ -1129,6 +1131,192 @@ def test_on_a_phone_the_owners_parts_add_no_sideways_scroll(page, owner_client):
           .map((p) => p.getAttribute('fill'))"""
     )
     assert _rgb(ink) in {_rgb(f) for f in fills if f and f.startswith(("#", "rgb"))}
+
+
+# --- one pass over the database (f59-06, F59 D10) ----------------------------------------
+
+
+def _four_weeks(tmp_path):
+    """``db``'s four weeks (28 Sep to 19 Oct) with the last attempts of ``_last_attempts``
+    moved into them, and the owner's presses, waits and card titles of the page's tests."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        run = metrics.upsert_run(conn, factory, "20261005-090000")
+
+        def ticket(key):
+            return metrics.upsert_ticket(conn, factory, key, milestone_id=None, kind="developer")
+
+        s01, s02, q01, q02 = (ticket(k) for k in ("s-01", "s-02", "q-01", "q-02"))
+        _job(conn, run, s01, "last-attempt", SONNET, _at(10, 6, 10), 20, cost=0.5)
+        _job(conn, run, s02, "last-attempt", SONNET, _at(10, 7, 10), 20, "failed", cost=0.75)
+        _job(conn, run, s02, "escalation", OPUS, _at(10, 13, 11), 30, cost=2.0)
+        _job(conn, run, q01, "direction", COPILOT, _at(10, 11, 23), 5)
+        _job(conn, run, q01, "last-attempt", REAL_QWEN, _at(10, 12, 0, 30), 30)
+        _job(conn, run, q02, "direction", COPILOT, _at(10, 20, 8), 5)
+        _job(conn, run, q02, "developer", REAL_QWEN, _at(10, 20, 9), 30, "failed")
+        _job(conn, run, q02, "last-attempt", REAL_QWEN, _at(10, 21, 10), 30, "failed")
+    finally:
+        conn.close()
+    _owner(tmp_path, presses=OWNER_PRESSES, items=OWNER_ITEMS, titles=OWNER_TITLES)
+    return queries.connect(path)
+
+
+@pytest.mark.parametrize("projects", [BOTH, [FACTORY], [TRAVEL], []])
+def test_series_gives_the_same_weeks_as_week_does_one_by_one(db, tmp_path, projects):
+    conn = _four_weeks(tmp_path)
+    found = series(conn, projects)
+    assert found == [week(conn, projects, monday) for monday in reversed(weeks(conn, projects))]
+    if projects == BOTH:  # the fixture reaches every number it compares
+        assert any(w.last_attempts for w in found)
+        assert any(w.owner and w.owner.by_card for w in found)
+        assert any(w.owner and w.owner.waited_items for w in found)
+        assert any(w.savings for w in found) and any(w.milestones_done for w in found)
+        assert any(w.previous and w.previous.last_attempts for w in found)
+
+
+LIVE_WEEKS = 13  # the live metrics database on 22 Dec 2026 (f59-06)
+LIVE_PROJECTS = 13
+LIVE_MILESTONES = 247  # ended
+LIVE_JOBS = 3808
+LIVE_PRESSES = 2460
+
+
+@pytest.fixture(scope="module")
+def live_size(tmp_path_factory):
+    """A metrics database of the live one's size, over the 13 weeks up to this one: 13
+    projects, 247 ended milestones of 3 tickets each, 3,808 jobs of every role, 2,460 presses
+    and some waits on the desk."""
+    path = tmp_path_factory.mktemp("live") / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    first = monday_of(datetime.now().astimezone()) - timedelta(weeks=LIVE_WEEKS - 1)
+    start = datetime(first.year, first.month, first.day, 9).astimezone()
+    span = timedelta(weeks=LIVE_WEEKS - 1, days=2)  # up to this week's Wednesday at most
+    roles = [
+        ("direction", COPILOT),
+        ("developer", REAL_QWEN),
+        ("last-attempt", REAL_QWEN),
+        ("escalation", OPUS),
+        ("last-attempt", SONNET),
+        ("lead-ticket", OPUS),
+        ("review", OPUS),
+        ("checkpoint", OPUS),
+    ]
+    try:
+        conn.execute("BEGIN")
+        names = [FACTORY] + [f"project-{n:02d}" for n in range(1, LIVE_PROJECTS)]
+        ids = [metrics.upsert_project(conn, name) for name in names]
+        runs = [metrics.upsert_run(conn, i, "20261001-090000") for i in ids]
+        tickets: list[tuple[int, int, int]] = []  # (project index, ticket id, milestone id)
+        for m in range(LIVE_MILESTONES):
+            p = m % LIVE_PROJECTS
+            ended = start + span * (m + 1) / (LIVE_MILESTONES + 1)
+            milestone = metrics.upsert_milestone(
+                conn, ids[p], f"f{m}-card-{m}", title=f"Card {m}", ended=ended.isoformat()
+            )
+            for t in range(3):
+                lead = t == 2
+                tickets.append(
+                    (
+                        p,
+                        metrics.upsert_ticket(
+                            conn,
+                            ids[p],
+                            f"f{m}-0{t}",
+                            milestone_id=milestone,
+                            kind="lead" if lead else "developer",
+                            merged_by=OPUS if lead else REAL_QWEN,
+                            commit="a" * 40,
+                            lines_changed=40 + t,
+                            difficulty=1 + m % 5 if lead else None,
+                        ),
+                        milestone,
+                    )
+                )
+        for n in range(LIVE_JOBS):
+            p, ticket_id, milestone = tickets[n % len(tickets)]
+            role, agent = roles[n % len(roles)]
+            at = start + span * n / LIVE_JOBS
+            job = metrics.start_job(
+                conn,
+                runs[p],
+                ticket_id=None if role == "review" else ticket_id,
+                milestone_id=milestone,
+                role=role,
+                agent=agent,
+                attempt=n,
+                started=at.isoformat(),
+            )
+            outcome = ("passed", "failed", "timeout")[n % 3]
+            finished = (at + timedelta(minutes=20 + n % 40)).isoformat()
+            cost = 0.4 + n % 7 / 10 if queries.is_claude(agent) else None
+            metrics.finish_job(conn, job, ended=finished, outcome=outcome, cost_usd=cost)
+        for n in range(LIVE_PRESSES):
+            at = start + span * n / LIVE_PRESSES
+            subject = f"f{n % LIVE_MILESTONES}" if n % 4 else None
+            kind = ("plant", "message", "approve", "pause")[n % 4]
+            metrics.add_request(conn, ids[n % LIVE_PROJECTS], kind, subject, None, at.isoformat())
+        for n in range(300):
+            at = start + span * n / 300
+            item = metrics.upsert_owner_item(
+                conn, ids[n % LIVE_PROJECTS], "verdict", f"item-{n}", created=at.isoformat()
+            )
+            metrics.resolve_owner_item(conn, item, (at + timedelta(hours=n % 9)).isoformat())
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
+    return path
+
+
+def _live_client(path, statements: list[str] | None = None) -> TestClient:
+    """The dashboard over ``path``; each SQL statement it runs is added to ``statements``."""
+    from factory_dashboard.app import create_app, get_db
+
+    app = create_app(path, FACTORY)
+    if statements is not None:
+
+        def traced():
+            conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            conn.set_trace_callback(statements.append)
+            try:
+                yield conn
+            finally:
+                conn.close()
+
+        app.dependency_overrides[get_db] = traced
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_reports_on_the_live_size_opens_timed(live_size):
+    """Timed with ``--durations`` (f59-06): the time is written in the card's As built."""
+    response = _live_client(live_size).get("/reports")
+    assert response.status_code == 200
+    assert f"<h1>Week of {_label(monday_of(datetime.now().astimezone()) - timedelta(7))}" in (
+        response.text
+    )
+
+
+def test_reports_on_the_live_size_reads_the_jobs_table_at_most_twice(live_size, monkeypatch):
+    """Every week's numbers, the strip and who did what come from the page's own reads; the
+    frame every page shares (the top bar, the running lane) is left out, as ``render``'s."""
+    from fastapi.responses import HTMLResponse
+
+    from factory_dashboard import reports
+
+    drawn: list[dict[str, Any]] = []
+
+    def frame(request, conn, project, template, context, **_):
+        drawn.append(context)
+        return HTMLResponse("")
+
+    monkeypatch.setattr(reports, "render", frame)
+    statements: list[str] = []
+    assert _live_client(live_size, statements).get("/reports").status_code == 200
+    assert len(drawn[0]["charts"]["report-spend"]["labels"]) == LIVE_WEEKS
+    reads = [s for s in statements if re.search(r"\b(FROM|JOIN)\s+jobs\b", s, re.I)]
+    assert len(reads) <= 2, f"{len(reads)} reads of jobs, of {len(statements)} statements"
 
 
 def _rgb(colour: str) -> str:
