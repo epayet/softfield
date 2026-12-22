@@ -27,3 +27,10 @@ The Reports page opens fast: every week's numbers come from one read of the data
 - the before and after times are in the card doc
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
