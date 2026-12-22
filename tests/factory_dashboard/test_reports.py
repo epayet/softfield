@@ -4,7 +4,7 @@ Reports page (f59-02)."""
 import json
 import re
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -20,6 +20,9 @@ from factory_dashboard.reports import (
     OwnerTime,
     Week,
     WhoRow,
+    _book,
+    _by_project,
+    _every_job,
     by_project,
     monday_of,
     owner_time,
@@ -1487,87 +1490,6 @@ def _rgb(colour: str) -> str:
 # --- by_project (f59-09) ------------------------------------------------------------------
 
 
-def _by_project_fixture(tmp_path):
-    """Two projects over the week of 19 Oct.
-
-    softfield: 2 merged (f1-01, f1-02), $4.00 Claude dollars, 1.75 h, milestone m1 ended 15 Oct.
-    travel-companion: 2 merged (t-01, t-02), $1.00 Claude dollars, 1.0 h, milestone t1
-    ended 21 Oct.
-    """
-    path = tmp_path / "factory-metrics.sqlite"
-    conn = metrics.open_db(path)
-    try:
-        factory = metrics.upsert_project(conn, FACTORY)
-        travel = metrics.upsert_project(conn, TRAVEL)
-
-        # Milestones: m1 done, ended 15 Oct (in week of 12 Oct); t1 done, ended 21 Oct
-        # (in week of 19 Oct)
-        m1 = metrics.upsert_milestone(
-            conn,
-            factory,
-            "m1",
-            title="Milestone m1",
-            state="done",
-            ended=_at(10, 15, 12).isoformat(),
-        )
-        t1 = metrics.upsert_milestone(
-            conn,
-            travel,
-            "t1",
-            title="Milestone t1",
-            state="done",
-            ended=_at(10, 21, 12).isoformat(),
-        )
-        # A milestone ended in the week of 19 Oct but NOT done (state=building)
-        metrics.upsert_milestone(
-            conn,
-            factory,
-            "m2",
-            title="Milestone m2",
-            state="building",
-            ended=_at(10, 20, 12).isoformat(),
-        )
-        # A milestone ended the week before (in week of 12 Oct) but done
-        metrics.upsert_milestone(
-            conn,
-            travel,
-            "m3",
-            title="Milestone m3",
-            state="done",
-            ended=_at(10, 14, 12).isoformat(),
-        )
-
-        run = metrics.upsert_run(conn, factory, "20261019-090000")
-        trip = metrics.upsert_run(conn, travel, "20261019-090000")
-
-        def ticket(project, key, milestone=None, kind="developer", merged_by=None, lines=None):
-            return metrics.upsert_ticket(
-                conn,
-                project,
-                key,
-                milestone_id=milestone,
-                kind=kind,
-                merged_by=merged_by,
-                commit="a" * 40 if merged_by else None,
-                lines_changed=lines,
-            )
-
-        # softfield jobs (week of 19 Oct)
-        f101 = ticket(factory, "f1-01", m1, kind="lead", merged_by=OPUS, lines=100)
-        _job(conn, run, f101, "lead-ticket", OPUS, _at(10, 19, 9), 60, cost=3.0)
-        f102 = ticket(factory, "f1-02", m1, kind="lead", merged_by=OPUS, lines=20)
-        _job(conn, run, f102, "lead-ticket", OPUS, _at(10, 19, 10), 45, cost=1.0)
-
-        # travel-companion jobs (week of 19 Oct)
-        t01 = ticket(travel, "t-01", t1, kind="lead", merged_by=OPUS, lines=50)
-        _job(conn, trip, t01, "lead-ticket", OPUS, _at(10, 19, 9), 60, cost=1.0)
-        t02 = ticket(travel, "t-02", t1, kind="lead", merged_by=OPUS, lines=10)
-        _job(conn, trip, t02, "lead-ticket", OPUS, _at(10, 19, 10), 30, cost=0.0)
-    finally:
-        conn.close()
-    return queries.connect(path)
-
-
 def test_by_project_two_projects_counts_merged_dollars_hours_and_share(tmp_path):
     """On a fixture of two projects, each project's merged, dollars, hours, share and
     signed-off list match its jobs and milestones; the project with more merged comes first."""
@@ -1777,3 +1699,113 @@ def test_by_project_sorts_by_merged_then_name(db, tmp_path):
     # Tie on merged (1 each), so sorted by name
     assert found[0].name == "alpha-project"
     assert found[1].name == "zeta-project"
+
+
+def _utc_at_monday_oct19() -> datetime:
+    """Monday 19 Oct 00:10 local (Paris) = Sunday 22:10 UTC."""
+    return _at(10, 19, 0, 10).astimezone(UTC)
+
+
+def _utc_at_monday_oct26() -> datetime:
+    """Monday 26 Oct 00:10 local (Paris) = Sunday 22:10 UTC."""
+    return _at(10, 26, 0, 10).astimezone(UTC)
+
+
+def test_by_project_local_monday_edges(paris, tmp_path):
+    """In Paris, with times stored in UTC: a job started Monday 19 Oct 00:10 local is in
+    by_project's week of 19 Oct and not in the week of 12 Oct; one started Monday 26 Oct
+    00:10 local is not in the week of 19 Oct. The same two edges hold for a done milestone's
+    ended and signed_off. On that data, each project's merged equals the sum of week(conn,
+    [project], monday).merged for the same Monday. _by_project, given a book, runs no SQL
+    statement."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        travel = metrics.upsert_project(conn, TRAVEL)
+
+        # --- week of 19 Oct edges ---
+
+        # Milestone done Monday 19 Oct 00:10 local = Sunday 22:10 UTC
+        m19 = metrics.upsert_milestone(
+            conn,
+            factory,
+            "m19",
+            title="Milestone m19",
+            state="done",
+            ended=_utc_at_monday_oct19().isoformat(),
+        )
+
+        # Milestone done Monday 26 Oct 00:10 local = Sunday 22:10 UTC
+        m26 = metrics.upsert_milestone(
+            conn,
+            travel,
+            "m26",
+            title="Milestone m26",
+            state="done",
+            ended=_utc_at_monday_oct26().isoformat(),
+        )
+
+        run_f = metrics.upsert_run(conn, factory, "20261019-090000")
+        run_t = metrics.upsert_run(conn, travel, "20261026-090000")
+
+        def ticket(project, key, milestone=None, kind="developer", merged_by=None, lines=None):
+            return metrics.upsert_ticket(
+                conn,
+                project,
+                key,
+                milestone_id=milestone,
+                kind=kind,
+                merged_by=merged_by,
+                commit="a" * 40 if merged_by else None,
+                lines_changed=lines,
+            )
+
+        # Job started Monday 19 Oct 00:10 local = Sunday 22:10 UTC
+        f1 = ticket(factory, "f-01", m19, kind="lead", merged_by=OPUS, lines=10)
+        _job(conn, run_f, f1, "lead-ticket", OPUS, _utc_at_monday_oct19(), 30, cost=1.0)
+
+        # Job started Monday 26 Oct 00:10 local = Sunday 22:10 UTC
+        t1 = ticket(travel, "t-01", m26, kind="lead", merged_by=OPUS, lines=10)
+        _job(conn, run_t, t1, "lead-ticket", OPUS, _utc_at_monday_oct26(), 30, cost=1.0)
+
+        # --- Verify week of 19 Oct ---
+        found_19 = by_project(conn, [FACTORY, TRAVEL], date(2026, 10, 19))
+        factory_19 = next((p for p in found_19 if p.name == FACTORY), None)
+        travel_19 = next((p for p in found_19 if p.name == TRAVEL), None)
+
+        assert factory_19 is not None, "factory should appear in week of 19 Oct"
+        assert factory_19.merged == 1
+        assert ("M19", "Milestone m19") in factory_19.signed_off
+
+        assert travel_19 is None, "travel should not appear in week of 19 Oct"
+
+        # Neither Monday 19 Oct's job nor its milestone is in the week before
+        assert by_project(conn, [FACTORY, TRAVEL], date(2026, 10, 12)) == []
+
+        # --- Verify week of 26 Oct ---
+        found_26 = by_project(conn, [FACTORY, TRAVEL], date(2026, 10, 26))
+        factory_26 = next((p for p in found_26 if p.name == FACTORY), None)
+        travel_26 = next((p for p in found_26 if p.name == TRAVEL), None)
+
+        assert factory_26 is None, "factory should not appear in week of 26 Oct"
+        assert travel_26 is not None, "travel should appear in week of 26 Oct"
+        assert travel_26.merged == 1
+        assert ("M26", "Milestone m26") in travel_26.signed_off
+
+        # --- merged equals sum of week() per project ---
+        for monday in [date(2026, 10, 19), date(2026, 10, 26)]:
+            for project in [FACTORY, TRAVEL]:
+                merged = sum(p.merged for p in by_project(conn, [project], monday))
+                counted = sum(week(conn, [project], monday).merged.values())
+                assert merged == counted, f"merged mismatch for {project} week {monday}"
+
+        # --- _by_project runs no SQL ---
+        book = _book(conn, [FACTORY, TRAVEL], _every_job(conn))
+        statements: list[str] = []
+        conn.set_trace_callback(statements.append)
+        _by_project(book, [FACTORY, TRAVEL], date(2026, 10, 19))
+        conn.set_trace_callback(None)
+        assert statements == [], f"_by_project ran SQL: {statements}"
+    finally:
+        conn.close()

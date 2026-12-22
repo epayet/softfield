@@ -234,7 +234,7 @@ def _book(conn: sqlite3.Connection, projects: Sequence[str], every: Sequence[sql
         by_ticket[job["ticket_id"]].append(job)
     milestones = _rows(
         conn,
-        "SELECT m.key, p.name AS project, m.ended FROM milestones m"
+        "SELECT m.key, p.name AS project, m.ended, m.state, m.title FROM milestones m"
         " JOIN projects p ON p.id = m.project_id WHERE m.ended IS NOT NULL AND p.name IN",
         projects,
     )
@@ -487,8 +487,8 @@ def _who(jobs: Sequence[sqlite3.Row]) -> list[WhoRow]:
     return [rows[key] for key in sorted(rows)]
 
 
-def by_project(conn: sqlite3.Connection, projects: list[str], monday: date) -> list[ProjectWeek]:
-    """One project's week: merged, dollars, hours, signed-off milestones, and share.
+def _by_project(book: _Book, projects: list[str], monday: date) -> list[ProjectWeek]:
+    """One project's week from ``book``: merged, dollars, hours, signed-off milestones, and share.
 
     A job counts in the week of its ``started``, a milestone in the week of its ``ended``.
     Most merged first, then by name. A project with no job and nothing signed off that week
@@ -497,63 +497,41 @@ def by_project(conn: sqlite3.Connection, projects: list[str], monday: date) -> l
     if not projects:
         return []
 
-    week_start = monday
-    week_end = monday + timedelta(days=7)
+    jobs = book.jobs.get(monday, [])
+    milestones = book.milestones.get(monday, [])
 
-    # Get all jobs for the week across all listed projects
-    marks = ",".join("?" * len(projects))
-    all_jobs = conn.execute(
-        f"SELECT j.*, p.name AS project FROM jobs j"  # noqa: S608
-        " JOIN runs r ON r.id = j.run_id"
-        " JOIN projects p ON p.id = r.project_id"
-        " WHERE j.started IS NOT NULL"
-        f" AND j.started >= ? AND j.started < ?"
-        f" AND p.name IN ({marks})",
-        [week_start.isoformat(), week_end.isoformat(), *projects],
-    ).fetchall()
-
-    # Get total merged across all listed projects (for share calculation)
+    # Total merged across all listed projects (for share calculation)
     total_merged = sum(
-        1 for job in all_jobs if job["outcome"] == "passed" and job["role"] in MERGING_ROLES
+        1 for job in jobs if job["outcome"] == "passed" and job["role"] in MERGING_ROLES
     )
 
     # Group jobs by project
     jobs_by_project: dict[str, list[sqlite3.Row]] = defaultdict(list)
-    for job in all_jobs:
+    for job in jobs:
         jobs_by_project[job["project"]].append(job)
 
-    # Get signed-off milestones per project
-    marks2 = ",".join("?" * len(projects))
-    milestone_rows = conn.execute(
-        f"SELECT m.key, m.title, m.state, m.ended, p.name AS project FROM milestones m"  # noqa: S608
-        " JOIN projects p ON p.id = m.project_id"
-        f" WHERE m.state = 'done' AND m.ended IS NOT NULL"
-        f" AND m.ended >= ? AND m.ended < ?"
-        f" AND p.name IN ({marks2})",
-        [week_start.isoformat(), week_end.isoformat(), *projects],
-    ).fetchall()
-
+    # Group milestones by project
     milestones_by_project: dict[str, list[sqlite3.Row]] = defaultdict(list)
-    for m in milestone_rows:
+    for m in milestones:
         milestones_by_project[m["project"]].append(m)
 
     # Build results per project
     results: list[ProjectWeek] = []
     for project in projects:
-        jobs = jobs_by_project.get(project, [])
-        milestones = milestones_by_project.get(project, [])
+        proj_jobs = jobs_by_project.get(project, [])
+        proj_milestones = milestones_by_project.get(project, [])
 
         # Count merged (a passed job of a role in MERGING_ROLES)
         merged = sum(
-            1 for job in jobs if job["outcome"] == "passed" and job["role"] in MERGING_ROLES
+            1 for job in proj_jobs if job["outcome"] == "passed" and job["role"] in MERGING_ROLES
         )
 
         # Claude's dollars
-        dollars = sum(queries.dollars(job) for job in jobs if queries.is_claude(job["agent"]))
+        dollars = sum(queries.dollars(job) for job in proj_jobs if queries.is_claude(job["agent"]))
 
         # Every agent's hours
         hours = 0.0
-        for job in jobs:
+        for job in proj_jobs:
             if job["ended"]:
                 started = queries._time(job["started"])
                 ended = queries._time(job["ended"])
@@ -561,7 +539,10 @@ def by_project(conn: sqlite3.Connection, projects: list[str], monday: date) -> l
 
         # Signed-off milestones: (key, title), oldest first, key short and upper case
         signed_off: list[tuple[str, str]] = []
-        for m in sorted(milestones, key=lambda x: x["ended"]):
+        for m in sorted(
+            (m for m in proj_milestones if m["state"] == "done"),
+            key=lambda x: queries._time(x["ended"]),
+        ):
             key = m["key"].upper()
             # Extract short key: first alphabetic series + digits
             matched = _CARD_KEY.match(m["key"])
@@ -571,7 +552,7 @@ def by_project(conn: sqlite3.Connection, projects: list[str], monday: date) -> l
             signed_off.append((key, title))
 
         # Skip projects with no work and nothing signed off
-        if not jobs and not signed_off:
+        if not proj_jobs and not signed_off:
             continue
 
         # Share as whole percent
@@ -591,6 +572,17 @@ def by_project(conn: sqlite3.Connection, projects: list[str], monday: date) -> l
     # Sort: most merged first, then by name
     results.sort(key=lambda pw: (-pw.merged, pw.name))
     return results
+
+
+def by_project(conn: sqlite3.Connection, projects: list[str], monday: date) -> list[ProjectWeek]:
+    """One project's week: merged, dollars, hours, signed-off milestones, and share.
+
+    A job counts in the week of its ``started``, a milestone in the week of its ``ended``.
+    Most merged first, then by name. A project with no job and nothing signed off that week
+    is left out. ``share`` is its ``merged`` over every listed project's, as a whole percent.
+    """
+    book = _book(conn, projects, _every_job(conn))
+    return _by_project(book, projects, monday)
 
 
 @dataclass(frozen=True)
