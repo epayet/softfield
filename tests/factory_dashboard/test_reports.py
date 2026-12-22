@@ -476,6 +476,30 @@ def test_who_did_what_is_by_agent_and_role(db):
     assert who_did_what(db, BOTH, date(2026, 10, 5)) == []
 
 
+def test_who_did_what_sorts_by_dollars_most_first(tmp_path):
+    """Rows are ordered most dollars first, then by agent and role."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        proj = metrics.upsert_project(conn, FACTORY)
+        run = metrics.upsert_run(conn, proj, "20261019-090000")
+        t1 = metrics.upsert_ticket(conn, proj, "f1")
+        t2 = metrics.upsert_ticket(conn, proj, "f2")
+        t3 = metrics.upsert_ticket(conn, proj, "f3")
+        _job(conn, run, t1, "developer", QWEN, _at(10, 19, 9), 60, cost=10.0)
+        _job(conn, run, t2, "developer", OPUS, _at(10, 19, 10), 60, cost=5.0)
+        _job(conn, run, t3, "lead-ticket", OPUS, _at(10, 19, 11), 60, cost=20.0)
+    finally:
+        conn.close()
+    db = queries.connect(path)
+    rows = who_did_what(db, [FACTORY], date(2026, 10, 19))
+    assert len(rows) == 3
+    assert rows[0].dollars == pytest.approx(20.0)
+    assert rows[1].dollars == pytest.approx(5.0)
+    assert rows[2].dollars == pytest.approx(0.0)
+    db.close()
+
+
 # --- the lead's read (f59-02, F59 D5, D7) -------------------------------------------------
 
 READ = """# Week of 19 Oct
@@ -1164,6 +1188,105 @@ def test_on_a_phone_only_the_table_scroll_sideways(page, client):
           .map((el) => el.className)"""
     )
     assert set(scrollers) <= {"scroll"}
+
+
+def test_who_did_what_shows_dollars_most_first(page, client):
+    page.set_viewport_size(PHONE)
+    open_page(page, client, "/reports/2026-10-19")
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
+    page.evaluate("() => document.fonts.ready")
+    agents = page.evaluate(
+        """() => [...document.querySelectorAll('#who tbody tr')]
+          .map((r) => r.querySelector('td.mono').textContent)"""
+    )
+    assert agents == [OPUS, OPUS, QWEN]
+    note = page.evaluate("() => document.querySelector('.report-who .sorted-by').textContent")
+    assert "dollars" in note.lower()
+    assert "most first" in note.lower()
+
+
+def test_tapping_a_heading_sorts_by_it(page, client):
+    page.set_viewport_size(PHONE)
+    open_page(page, client, "/reports/2026-10-19")
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
+    page.evaluate("() => document.fonts.ready")
+    # Verify the script loaded and the sort API is exposed
+    sort_api = page.evaluate("() => typeof window.__reportsSort")
+    assert sort_api == "object", "window.__reportsSort should be defined"
+    who_exists = page.evaluate("() => document.getElementById('who') !== null")
+    assert who_exists, "#who table should exist"
+    note_before = page.evaluate(
+        "() => document.querySelector('.report-who .sorted-by').textContent"
+    )
+    assert "dollars" in note_before.lower()
+    # Verify initial sort state
+    initial_key = page.evaluate("() => window.__reportsSort.getKey()")
+    assert initial_key == 5
+    initial_down = page.evaluate("() => window.__reportsSort.getDown()")
+    assert initial_down is True
+    # Click the Jobs column header (index 2)
+    page.evaluate("() => document.querySelector('#who thead th:nth-child(3) button').click()")
+    # Verify the sort changed
+    new_key = page.evaluate("() => window.__reportsSort.getKey()")
+    assert new_key == 2
+    new_down = page.evaluate("() => window.__reportsSort.getDown()")
+    assert new_down is True
+    agents = page.evaluate(
+        """() => [...document.querySelectorAll('#who tbody tr')]
+          .map((r) => r.querySelector('td.mono').textContent)"""
+    )
+    assert agents == [QWEN, OPUS, OPUS]
+    note = page.evaluate("() => document.querySelector('.report-who .sorted-by').textContent")
+    assert "jobs" in note.lower()
+    assert "most first" in note.lower()
+    active = page.evaluate("() => document.querySelector('#who thead th[aria-sort]')")
+    assert active is not None
+
+
+def test_tapping_again_flips_the_order(page, client):
+    page.set_viewport_size(PHONE)
+    open_page(page, client, "/reports/2026-10-19")
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
+    page.evaluate("() => document.fonts.ready")
+    # Click once: sort by jobs, most first
+    page.evaluate("() => document.querySelector('#who thead th:nth-child(3) button').click()")
+    new_key = page.evaluate("() => window.__reportsSort.getKey()")
+    assert new_key == 2
+    # Click again: flip to least first
+    page.evaluate("() => document.querySelector('#who thead th:nth-child(3) button').click()")
+    flipped_down = page.evaluate("() => window.__reportsSort.getDown()")
+    assert flipped_down is False
+    agents = page.evaluate(
+        """() => [...document.querySelectorAll('#who tbody tr')]
+          .map((r) => r.querySelector('td.mono').textContent)"""
+    )
+    assert agents == [OPUS, OPUS, QWEN]
+    note = page.evaluate("() => document.querySelector('.report-who .sorted-by').textContent")
+    assert "least first" in note.lower()
+
+
+def test_changing_the_week_select_navigates(page, client):
+    page.set_viewport_size(PHONE)
+    open_page(page, client, "/reports/2026-10-19")
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
+    page.evaluate("() => document.fonts.ready")
+    options = page.evaluate(
+        """() => [...document.querySelectorAll('[data-reports-week-select] option')]
+          .map((o) => o.value)"""
+    )
+    assert len(options) > 1
+    page.select_option("[data-reports-week-select]", options[1])
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
 
 
 # --- the owner's time on the page (f86-02, F86 D6) ---------------------------------------

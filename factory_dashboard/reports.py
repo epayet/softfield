@@ -462,13 +462,13 @@ class WhoRow:
 
 
 def who_did_what(conn: sqlite3.Connection, projects: list[str], monday: date) -> list[WhoRow]:
-    """The week's jobs by agent and role, by agent then role; a running job counts, with no
-    hours yet."""
+    """The week's jobs by agent and role, most dollars first, then by agent and role; a
+    running job counts, with no hours yet."""
     return _who(_by_week(_jobs(conn, projects), "started").get(monday, []))
 
 
 def _who(jobs: Sequence[sqlite3.Row]) -> list[WhoRow]:
-    """``who_did_what`` over the week's ``jobs``."""
+    """``who_did_what`` over the week's ``jobs``: most dollars first, then by agent and role."""
     rows: dict[tuple[str, str], WhoRow] = {}
     for job in jobs:
         key = (job["agent"], job["role"])
@@ -484,7 +484,7 @@ def _who(jobs: Sequence[sqlite3.Row]) -> list[WhoRow]:
             hours=row.hours + hours,
             dollars=row.dollars + queries.dollars(job),
         )
-    return [rows[key] for key in sorted(rows)]
+    return sorted(rows.values(), key=lambda r: (-r.dollars, r.agent, r.role))
 
 
 def _by_project(book: _Book, projects: list[str], monday: date) -> list[ProjectWeek]:
