@@ -1,4 +1,4 @@
-# Milestone F412: reorder the menu. i want queue, history, projects, memory,…
+# Milestone F412: The menu in your order: Queue, History, Projects, Memory, Reports first
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-22.
