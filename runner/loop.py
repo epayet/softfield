@@ -852,7 +852,7 @@ def work_queue(
     wait: bool = True,
     lane_only: bool = False,
     fill_gap: bool = True,
-    before_job: Callable[[], None] | None = None,
+    before_job: Callable[[dispatch.Pick], None] | None = None,
 ) -> bool:
     """Work through .softfield/tasks/ready (one milestone's, if given) and the queued jobs their
     runs
@@ -884,8 +884,9 @@ def work_queue(
     without ``fill_gap`` a lead ticket that would only fill the gap over the pace is left
     (F279 D5);
     without ``wait`` it never holds or sleeps here (for Claude's reset, the owner's pause or
-    nothing to run) but returns, so the next project can go; ``before_job`` runs once a job is
-    picked, before it starts (the factory's plan is stored then, F279 D1).
+    nothing to run) but returns, so the next project can go; ``before_job`` gets each job once
+    it is picked, before it starts (the factory's plan is stored then, F279 D1, and why the job
+    was picked kept for it, F298 D4).
 
     With ``reviews`` and without ``once`` (the standing `runner run`), it doesn't return with
     nothing to run: it holds, saying what it waits for (`_idle_line`), and each turn applies
@@ -1013,7 +1014,7 @@ def work_queue(
             idle = None
             session.set_activity(s, PICKING)
         if before_job is not None:
-            before_job()
+            before_job(job)
         if job.kind == REVIEW:
             if park_review(s, job.subject):  # the line goes on meanwhile (F53 D1)
                 continue
@@ -1209,15 +1210,21 @@ def run_projects(
     running: list[Config] = []  # the round's projects, whose plan is stored (F279 D1)
     planned: list[datetime] = []  # when it was stored last
 
-    def plan_now() -> None:  # never stops the run
+    def plan_now() -> dispatch.FactoryPlan | None:  # never stops the run
         at = session.now()
         planned[:] = [at]
         try:
-            store_plan(running, at)
+            return store_plan(running, at)
         except Exception as exc:
             stamp = f"{local_clock():%H:%M:%S}"
             line = f"the queue's plan wasn't stored ({type(exc).__name__}: {exc})"
             print(f"[{stamp}] [{RUNNER_AGENT}] {line}", flush=True)
+            return None
+
+    def picked(cfg: Config, job: dispatch.Pick) -> None:  # F298 D4: for the first job it starts
+        plan = plan_now()
+        why = None if plan is None else dispatch.picked_why(plan, cfg.project_name, job)
+        session.set_picked_why(cfg.repo, why)
 
     def turn(s: Session, **kw: Any) -> tuple[bool, bool]:
         # A card or ticket committed outside the run (`softfield init`'s setup session, a
@@ -1228,18 +1235,26 @@ def run_projects(
             sync_cards(s)
             synced[s.repo] = head
         before = s.picks
-        busy.append(s)
-        restart = work_queue(
-            s, escalate=escalate, reviews=True, wait=False, before_job=plan_now, **kw
-        )
-        busy.remove(s)
-        key = s.report.review
-        if key is not None and not restart:
-            close_session(sessions.pop(s.repo))
-            # its project opens a new session next round; a review that changed runner/
-            # restarts through the `finally` below, which closes the others' sessions
-            return review(s.cfg, key), True
-        return restart, s.picks > before
+        try:
+            busy.append(s)
+            restart = work_queue(
+                s,
+                escalate=escalate,
+                reviews=True,
+                wait=False,
+                before_job=partial(picked, s.cfg),
+                **kw,
+            )
+            busy.remove(s)
+            key = s.report.review
+            if key is not None and not restart:
+                close_session(sessions.pop(s.repo))
+                # its project opens a new session next round; a review that changed runner/
+                # restarts through the `finally` below, which closes the others' sessions
+                return review(s.cfg, key), True
+            return restart, s.picks > before
+        finally:  # a pick that started no job leaves its reason to no later one
+            session.set_picked_why(s.repo, None)
 
     try:
         while True:
@@ -1680,8 +1695,9 @@ def _runway(count: int, minutes: Sequence[float]) -> str:
     return text
 
 
-def store_plan(configs: Sequence[Config], at: datetime) -> None:
-    """The factory's plan stored in the metrics database (F279 D1), replacing the last one."""
+def store_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPlan:
+    """The factory's plan stored in the metrics database (F279 D1), replacing the last one, and
+    returned."""
     plan = factory_plan(configs, at)
     for db in dict.fromkeys(cfg.metrics_db for cfg in configs):
         conn = metrics.open_db(db)
@@ -1689,6 +1705,7 @@ def store_plan(configs: Sequence[Config], at: datetime) -> None:
             metrics.store_queue_plan(conn, plan)
         finally:
             conn.close()
+    return plan
 
 
 def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:

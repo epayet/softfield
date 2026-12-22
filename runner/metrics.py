@@ -340,6 +340,12 @@ _V20 = """
 ALTER TABLE planner_threads ADD COLUMN starred TEXT;
 """
 
+# F298 D4: why the runner picked the job then, as JSON (`dispatch.picked_why`); NULL for a job that
+# started outside a pick, and for every job before this column.
+_V21 = """
+ALTER TABLE jobs ADD COLUMN picked_why TEXT;
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -369,6 +375,7 @@ MIGRATIONS: list[str] = [
     _V18,
     _V19,
     _V20,
+    _V21,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
@@ -849,8 +856,10 @@ def start_job(
     session_id: str | None = None,
     log_path: str | None = None,
     model: str | None = None,
+    picked_why: Mapping[str, object] | None = None,
 ) -> int:
-    """Write a job as ``running`` (f1 D3). Starting it again restarts the same row."""
+    """Write a job as ``running`` (f1 D3), with why it was picked when a pick started it (F298
+    D4). Starting it again restarts the same row."""
     key: dict[str, Value] = {
         "run_id": run_id,
         "ticket_id": ticket_id,
@@ -870,6 +879,7 @@ def start_job(
         session_id=session_id,
         log_path=log_path,
         model=model,
+        picked_why=picked_why,
     )
     conflict = "run_id, ifnull(ticket_id, 0), role, attempt"
     return _upsert(conn, "jobs", conflict, key, values)

@@ -18,6 +18,7 @@ from runner.dispatch import (
     is_skipped,
     is_starred,
     pick,
+    picked_why,
     plan,
 )
 
@@ -607,3 +608,32 @@ def test_the_factorys_plan_and_its_lines_are_plain_values():
     factory = FactoryPlan(NOW, 0, "Your board's order, the lead and developers alike", (), (line,))
     assert factory.next_up == "nothing"
     assert replace(factory, picked=None).lines == (line,)
+
+
+def test_why_a_job_was_picked_is_its_own_line_and_the_nearest_that_waited_above_it():
+    """F298 D4: found by the job, not the plan's index (the owner's skip passes one over); a line
+    above that could go, or one below, isn't among those that waited."""
+
+    def line(subject: str, waits: str | None, project: str = "softfield") -> PlanLine:
+        return PlanLine(project, "ticket", subject, "", "lead", "go", waits, f"why {subject}", "f8")
+
+    lines = (
+        line("f8-01", "w1"),
+        line("f8-02", "w2"),
+        line("f8-03", None),
+        line("f8-04", "w4", "coucou"),
+        line("f8-05", "w5"),
+        line("f8-06", None),
+        line("f8-07", "w7"),
+    )
+    factory = FactoryPlan(NOW, 2, "Your board's order", (), lines)
+    assert picked_why(factory, "softfield", Pick("ticket", "f8-06", "place 6")) == {
+        "sentence": "Your board's order",
+        "reason": "why f8-06",
+        "passed": [
+            {"project": "softfield", "kind": "ticket", "subject": "f8-05", "waits": "w5"},
+            {"project": "coucou", "kind": "ticket", "subject": "f8-04", "waits": "w4"},
+            {"project": "softfield", "kind": "ticket", "subject": "f8-02", "waits": "w2"},
+        ],
+    }
+    assert picked_why(factory, "coucou", Pick("ticket", "f8-06", "")) is None  # another project's

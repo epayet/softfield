@@ -980,6 +980,18 @@ def next_number(s: Session, ticket: str | None, group: str) -> int:
     return number
 
 
+# Why each project's job was just picked (`dispatch.picked_why`, F298 D4), until the first job the
+# pick starts takes it. By repo, not on the session: a due review runs in a session of its own.
+PICKED_WHY: dict[Path, Mapping[str, object]] = {}
+
+
+def set_picked_why(repo: Path, why: Mapping[str, object] | None) -> None:
+    """Keep ``why`` for the first job the pick starts; None forgets one no job took."""
+    PICKED_WHY.pop(repo, None)
+    if why is not None:
+        PICKED_WHY[repo] = why
+
+
 def record_start(
     s: Session,
     ticket: str | None,
@@ -995,7 +1007,8 @@ def record_start(
     """Write a job as running (f1 D3), with why its agent was chosen, and beat the run's
     heartbeat. The page shows the job while it runs; the run's activity stays, for when it
     ends (f2-03). A job of the queued job running now (its role is the row's kind) is the
-    row's job. Returns the job's id."""
+    row's job. The first job a pick starts keeps why it was picked (F298 D4). Returns the
+    job's id."""
     if s.run_id is None or s.project_id is None:
         return None
     at = now().isoformat()
@@ -1016,6 +1029,7 @@ def record_start(
         routing_reason=routing_reason,
         context_limit=context_limit,
         log_path=log_path,
+        picked_why=PICKED_WHY.pop(s.repo, None),
     )
     row = s.running_row
     if job_id is not None and row is not None and row.kind == role and row.id and row.id > 0:

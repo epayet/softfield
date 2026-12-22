@@ -8813,6 +8813,129 @@ def test_a_run_stores_the_factorys_plan_before_its_job_starts(repo, monkeypatch)
     assert datetime.fromisoformat(str(stored["at"])).utcoffset() == timedelta(0)
 
 
+# --- why each job was picked (F298 D4) ------------------------------------------------------
+
+
+def _picked_why(repo: Path) -> list[tuple[object, Any]]:
+    """Each job's role and its ``picked_why``, in the order they started."""
+    return [
+        (job["role"], json.loads(str(job["picked_why"])) if job["picked_why"] else None)
+        for job in _rows(repo, "jobs")
+    ]
+
+
+BOARD_ORDER = "Your board's order, the lead and developers alike"
+
+
+@pytest.mark.parametrize("waiting", [0, 1, 4])
+def test_a_tickets_first_attempt_keeps_why_it_was_picked_and_its_second_doesnt(
+    repo, fake_model, waiting
+):
+    """The plan's sentence, the ticket's own reason, and up to three jobs above it that waited,
+    nearest first."""
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-later", "[m1-09-not-yet]")  # so no review is due after the first
+    cfg = _config(repo)
+    for n in range(waiting):  # a kind this runner doesn't know waits above the tickets
+        _queue_job(cfg, "mystery", f"f{n}", "why")
+    fake_model.extend([_stray, _undo_and_implement])
+    assert loop.run_projects(lambda: [cfg], lambda cfg, key: False, escalate=False) is False
+    [(_, first), (_, second)] = _picked_why(repo)
+    assert first == {
+        "sentence": BOARD_ORDER,
+        "reason": "place 1, developer ticket",
+        "passed": [
+            {
+                "project": cfg.project_name,
+                "kind": "mystery",
+                "subject": f"f{n}",
+                "waits": dispatch.UNKNOWN_KIND,
+            }
+            for n in reversed(range(waiting))
+        ][:3],
+    }
+    assert second is None
+
+
+def test_a_planner_reply_and_a_checkpoint_keep_why_they_were_picked(repo, fake_model, monkeypatch):
+    _plan_message(repo, "f7", "Why one queue?")
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-next", "[m1-01-thing]")
+    _add_task(repo, "m1-03-later", "[m1-09-not-yet]")
+    monkeypatch.setattr(
+        claude, "run_claude", lambda *a, **k: JobResult(ok=True, text="Yes.", duration_s=1.0)
+    )
+
+    def again(repo_: Path, prompt: str) -> None:
+        (repo_ / "coucou" / "next.py").write_text("NEXT = 1\n")
+
+    fake_model.extend([_implement, again])
+    cfg = _config(repo)
+    assert loop.run_projects(lambda: [cfg], lambda cfg, key: False, escalate=False) is False
+    found = _picked_why(repo)
+    assert [(role, why["reason"]) for role, why in found] == [
+        ("planner", CONVERSATIONS),
+        ("developer", "place 1, developer ticket"),
+        ("developer", "place 1, developer ticket"),
+        ("checkpoint", BEFORE_TICKETS),
+    ]
+    assert all(why["sentence"] == BOARD_ORDER and why["passed"] == [] for _, why in found)
+
+
+def test_a_review_keeps_why_it_was_picked_in_a_session_of_its_own(repo, monkeypatch):
+    from runner import milestone
+
+    path = write_task(repo / ".softfield" / "tasks" / "done", "f9-01-a")
+    path.write_text(path.read_text().replace("milestone: 1\n", "milestone: f9\n"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "tickets")
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        out = log_path.parent / "review-f9-r1.json"
+        out.write_text(json.dumps({"findings": [], "stop": None}))
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
+    cfg = _config(repo)
+
+    def review(cfg: Config, key: str) -> bool:
+        assert milestone.run_due_review(cfg, key) == "clean"
+        return False
+
+    assert loop.run_projects(lambda: [cfg], review) is False
+    [(role, why)] = _picked_why(repo)
+    assert role == "review"
+    assert why == {"sentence": BOARD_ORDER, "reason": BEFORE_TICKETS, "passed": []}
+
+
+def test_a_pick_that_starts_no_job_leaves_its_reason_to_no_other(repo, monkeypatch):
+    """Nor does a plan that can't be made stop the ticket: its job has no reason."""
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-next")
+    _add_task(repo, "m1-03-later", "[m1-09-not-yet]")
+    cfg = _config(repo)
+    held: list[object] = []
+    merge = _merge_any(repo, [])
+
+    def run_task(s, task):  # starts no job row
+        held.append(session.PICKED_WHY.get(repo))
+        return merge(s, task)
+
+    real = loop.store_plan
+
+    def store_plan(configs, at):
+        if held:  # the second ticket's plan fails
+            raise ValueError("no plan")
+        return real(configs, at)
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    monkeypatch.setattr(loop, "store_plan", store_plan)
+    assert loop.run_projects(lambda: [cfg], lambda cfg, key: False) is False
+    assert held[0] is not None and held[1] is None
+    assert repo not in session.PICKED_WHY
+
+
 def test_a_round_that_runs_nothing_stores_the_plan_at_most_once_a_minute(monkeypatch):
     from types import SimpleNamespace
 

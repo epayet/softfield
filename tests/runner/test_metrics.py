@@ -71,7 +71,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 20 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 21 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -698,6 +698,34 @@ def test_a_thread_is_starred_and_unstarred_and_the_projects_starred_threads_are_
     assert metrics.starred_threads(conn, 1) == frozenset({"f7", "f9"})
     metrics.set_thread_starred(conn, f9["id"], None)
     assert metrics.starred_threads(conn, 1) == frozenset({"f7"})
+    conn.close()
+
+
+def test_a_job_keeps_why_it_was_picked_and_an_older_databases_jobs_have_none(tmp_path):
+    """F298 D4: ``jobs.picked_why`` is JSON, NULL without a pick and for every job before it."""
+    path = tmp_path / "factory-metrics.sqlite"
+    old = sqlite3.connect(path, isolation_level=None)
+    steps = "\n".join(metrics.MIGRATIONS[:20])
+    old.executescript(f"BEGIN;\n{steps}\nPRAGMA user_version = 20;\nCOMMIT;")
+    old.execute("INSERT INTO projects (name) VALUES ('coucou')")
+    old.execute("INSERT INTO runs (project_id, run_dir, started) VALUES (1, 'r', ?)", (T0,))
+    old.execute(
+        "INSERT INTO jobs (run_id, role, agent, attempt, started)"
+        " VALUES (1, 'planner', 'claude', 1, ?)",
+        (T0,),
+    )
+    old.close()
+
+    conn = metrics.open_db(path)
+    why = {"sentence": "The fast lane goes first", "reason": "place 1", "passed": []}
+    for attempt, picked in ((2, why), (3, None)):
+        metrics.start_job(
+            conn, 1, ticket_id=None, milestone_id=None, role="planner", agent="claude",
+            attempt=attempt, started=T1, picked_why=picked,
+        )  # fmt: skip
+    before, first, later = [r[0] for r in conn.execute("SELECT picked_why FROM jobs ORDER BY id")]
+    assert before is None and later is None
+    assert json.loads(first) == why
     conn.close()
 
 

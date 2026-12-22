@@ -187,6 +187,40 @@ class FactoryPlan:
     next_up: str = "nothing"  # what goes next, in the dry run's words
 
 
+PASSED_MAX = 3  # how many waiting lines above its own a job keeps (F298 D4)
+
+
+def picked_why(plan: FactoryPlan, project: str, job: Pick) -> dict[str, object] | None:
+    """Why ``job`` of ``project`` goes now, kept on the job it starts (F298 D4): the plan's
+    sentence, its own line's reason, and the nearest lines above it that waited, nearest first.
+    Its line is found by the job, not by ``plan.picked``: the round may take another (one the
+    owner skipped is passed over). None when the plan doesn't list it."""
+    at = next(
+        (
+            n
+            for n, line in enumerate(plan.lines)
+            if (line.project, line.kind, line.subject) == (project, job.kind, job.subject)
+        ),
+        None,
+    )
+    if at is None:
+        return None
+    waited = [line for line in reversed(plan.lines[:at]) if line.waits is not None]
+    return {
+        "sentence": plan.sentence,
+        "reason": plan.lines[at].reason,
+        "passed": [
+            {
+                "project": line.project,
+                "kind": line.kind,
+                "subject": line.subject,
+                "waits": line.waits,
+            }
+            for line in waited[:PASSED_MAX]
+        ],
+    }
+
+
 def group(line: Line, *, lane: Collection[str], chosen: bool = False) -> str:
     """``line``'s group in the factory's plan (F279 D3): a lane row or ticket (``lane``'s
     ids), a queued job, a ticket that can go (the one chosen, one with no wait, or a lead one
