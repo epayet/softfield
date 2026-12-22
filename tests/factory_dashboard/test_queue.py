@@ -1188,4 +1188,3 @@ def test_change_tag_marks_target_and_disappears(
     row = result[0]
     assert row.kind == "plant"
     assert row.change == "cancelling"
-

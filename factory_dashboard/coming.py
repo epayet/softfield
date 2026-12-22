@@ -138,9 +138,14 @@ class DeskGroup:
     name: str
     color: str  # a token from dashboard.css
     items: list[DeskItem]
-    # F333: starred and rest sub-sets for "To sign off" and "Your answers wanted"
-    starred_items: list[DeskItem] = field(default_factory=list, kw_only=True)
-    rest_items: list[DeskItem] = field(default_factory=list, kw_only=True)
+
+    @property
+    def starred_items(self) -> list[DeskItem]:
+        return [i for i in self.items if i.starred is True]
+
+    @property
+    def rest_items(self) -> list[DeskItem]:
+        return [i for i in self.items if i.starred is not True]
 
 
 def _when(at: str) -> datetime:

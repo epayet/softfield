@@ -866,6 +866,11 @@ def _with_starred(
     return result
 
 
+def _order_starred_first(items: list[DeskItem]) -> list[DeskItem]:
+    """Starred items first, each part in the order they appear in ``items``."""
+    return [i for i in items if i.starred is True] + [i for i in items if i.starred is not True]
+
+
 def desk(
     conn: sqlite3.Connection, project: str, now: datetime, *, line: dict[str, Any] | None = None
 ) -> list[DeskGroup]:
@@ -907,7 +912,6 @@ def desk(
     asked = _open_star_requests(conn, project_id) if project_id else {}
     ripe = _with_starred(ripe, starred, asked)
     answers = _with_starred(answers, starred, asked)
-    seeds = _with_starred(seeds, starred, asked)
     return [
         DeskGroup("refused", "Didn't go through", "--hazard", refusals),
         DeskGroup("blocked", "Blocked tickets", "--hazard", blocked),
@@ -915,18 +919,13 @@ def desk(
             "ripe",
             "To sign off",
             "--qwen",
-            [i for i in ripe if i.starred is True] + [i for i in ripe if i.starred is not True],
-            starred_items=[i for i in ripe if i.starred is True],
-            rest_items=[i for i in ripe if i.starred is not True],
+            _order_starred_first(ripe),
         ),
         DeskGroup(
             "answers",
             "Your answers wanted",
             "--hazard",
-            [i for i in answers if i.starred is True]
-            + [i for i in answers if i.starred is not True],
-            starred_items=[i for i in answers if i.starred is True],
-            rest_items=[i for i in answers if i.starred is not True],
+            _order_starred_first(answers),
         ),
         DeskGroup("seeds", "Seeds, not asked about yet", "--ink-2", seeds),
     ]
