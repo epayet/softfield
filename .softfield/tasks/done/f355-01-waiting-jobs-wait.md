@@ -27,3 +27,10 @@ A queued job that can't go now is in the plan's `waits` group, whatever it waits
 - a queued job with no wait is in `jobs`; a lane job and every ticket keep the group they have today
 - the order of `plan`'s lines is unchanged
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
