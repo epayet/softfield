@@ -1,6 +1,7 @@
 # Milestone F399: Tests that fail on a busy machine: keep subprocess off the fake clock
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-22. Base: git tag `f399-two-review-parking-tests-in-test-start`. Report: [`.softfield/reviews/f399-two-review-parking-tests-in-test.md`](../reviews/f399-two-review-parking-tests-in-test.md).
 > Planted by the owner on 2026-12-17.
 
 ## Notes

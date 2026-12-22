@@ -1,5 +1,7 @@
 # Review: F399 Tests that fail on a busy machine: keep subprocess off the fake clock
 
+- **Status:** done, signed off by the owner on 2026-12-22.
+
 **Status:** round 1 done, ready for sign-off.
 
 ### 1. What changed
