@@ -1,5 +1,7 @@
 # F355 review: The queue shows what works now first, and puts jobs that can't go with Waits
 
+- **Status:** done, signed off by the owner on 2026-12-22.
+
 **Status:** round 1: ready for sign-off. The review found 6 should-fix problems and 1 nit, and fixed them all itself.
 
 ### 1. What changed

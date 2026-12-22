@@ -1,6 +1,7 @@
 # Milestone F355: The queue shows what works now first, and puts jobs that can't go with Waits
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-22. Base: git tag `f355-the-queue-page-put-jobs-go-start`. Report: [`.softfield/reviews/f355-the-queue-page-put-jobs-go.md`](../reviews/f355-the-queue-page-put-jobs-go.md).
 > Planted by the owner on 2026-12-05.
 
 ## Notes
