@@ -30,3 +30,12 @@ finding: f59-cp4
 - the existing `by_project` tests pass with their assertions unchanged
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 5339
+gate_failures: ['mypy', 'stopped']
+tokens: 7050460
+```
