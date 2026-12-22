@@ -33,3 +33,12 @@ The sorted heading's mark in Who did what points the way the rows are sorted, an
 - `__reportsSort` is nowhere in `factory_dashboard/` or `tests/`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1651
+gate_failures: []
+tokens: 3352024
+```
