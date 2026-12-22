@@ -31,3 +31,10 @@ The History page takes the Timeline page's place: `/timeline` sends to `/history
 - No code, template, chart or test of the Timeline page is left.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
