@@ -969,6 +969,39 @@ def _grouped(blocks: list[Block]) -> list[tuple[str, Any]]:
     return grouped
 
 
+IN_SHORT = "In short"  # the read's section that shows open (F59 D15), as `prompts.REPORT` asks
+
+
+def _folded(parts: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
+    """The read's grouped ``parts`` to read in a minute (F59 D15): In short's bullets are one
+    ``short`` list, with no heading, and every other section but the ideas and Memory is one
+    ``fold`` of (heading, count of bullets, parts). A read with no In short stays as it is."""
+    if ("h", IN_SHORT) not in parts:
+        return parts
+    found: list[tuple[str, Any]] = []
+    section: str | None = None  # the heading of the section being read
+    inside: list[tuple[str, Any]] | None = None  # its fold's parts, None when it shows open
+    for kind, value in parts:
+        if kind == "h":
+            section, inside = value, None
+            if value == IN_SHORT:
+                continue
+            if value != "Memory" and not value.startswith("Ideas for "):
+                inside = []
+                found.append(("fold", (value, inside)))
+                continue
+        if inside is not None:
+            inside.append((kind, value))
+        else:
+            found.append(("short" if section == IN_SHORT and kind == "ul" else kind, value))
+    return [
+        (kind, (value[0], sum(len(v) for k, v in value[1] if k == "ul"), value[1]))
+        if kind == "fold"
+        else (kind, value)
+        for kind, value in found
+    ]
+
+
 def _page(
     request: Request,
     conn: sqlite3.Connection,
@@ -1029,11 +1062,13 @@ def _page(
                 memory_plate(s, memory.state(conn, s), factory, conn)
                 for s in read_memories(text, name or WHOLE_FACTORY, day)
             )
-            read = [
-                ("plate", next(plates)) if k == "memory" else (k, t)
-                for k, t in _grouped(blocks)
-                if k != "idea"
-            ]
+            read = _folded(
+                [
+                    ("plate", next(plates)) if k == "memory" else (k, t)
+                    for k, t in _grouped(blocks)
+                    if k != "idea"
+                ]
+            )
             ideas = ideas_from_read(blocks, name, conn, day)
     recorded = [w.monday for w in numbers if w.owner is not None]
     unrecorded = (

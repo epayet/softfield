@@ -878,6 +878,84 @@ def test_a_reports_memory_line_waits_on_the_memory_page(client, db_path, tmp_pat
     ]
 
 
+# --- the report reads in a minute (F59 D15) ---------------------------------------------------
+
+_SHORT_READ = """## The whole factory
+
+### In short
+- A good week: **130** merged (119).
+- Claude's limit ran out on Thursday.
+
+### What changed
+- Merged 130 (119).
+- Savings $1.69 (-$31.48).
+
+### What went wrong
+- 10 timeouts (12).
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+
+### Memory
+> Forget (engineering): Prefer tabs
+"""
+
+
+def _folds(read: str) -> list[tuple[str, str]]:
+    """Each folded section's (summary in plain words, what it holds)."""
+    found = re.findall(
+        r'<details class="fold">\s*<summary>(.*?)</summary>(.*?)</details>', read, re.S
+    )
+    return [(unescape(re.sub(r"<[^>]+>", "", summary)), body) for summary, body in found]
+
+
+def test_a_report_in_short_shows_it_open_and_folds_its_other_sections(client, db_path, tmp_path):
+    read = _read_section(_idea_client(tmp_path, _SHORT_READ))
+    short = re.search(r'<ul class="short">(.*?)</ul>', read, re.S)
+    assert short
+    assert re.findall(r"<li>(.*?)</li>", short[1]) == [
+        "A good week: <strong>130</strong> merged (119).",
+        "Claude's limit ran out on Thursday.",
+    ]
+    assert "<details" not in read[: short.end()]  # open: nothing folds it
+    folds = _folds(read)
+    assert [summary for summary, _ in folds] == ["What changed · 2", "What went wrong · 1"]
+    assert "<li>Merged 130 (119).</li>" in folds[0][1]
+    assert "<li>10 timeouts (12).</li>" in folds[1][1]
+    assert "open>" not in read
+    # the ideas and Memory are not folded, and their plates show as before
+    outside = re.sub(r"<details.*?</details>", "", read, flags=re.S)
+    assert "<h3>Ideas for the factory</h3>" in outside and "<h3>Memory</h3>" in outside
+    assert "Idea 1 · factory" in outside
+    assert [key for key, _ in _memory_plates(outside)] == ["report-2026-10-19-r1"]
+
+
+def test_a_report_without_in_short_shows_whole(client, db_path, tmp_path):
+    """A report written before F59 D15, as the week of 7 Dec's was."""
+    old = """## The whole factory
+
+**What changed.** A good week.
+
+**What went wrong.**
+- **Timeouts: 10**.
+  - two of them after a direction
+
+### Ideas for the factory
+> Write Softfield's tickets smaller.
+"""
+    read = _read_section(_idea_client(tmp_path, old))
+    assert "<details" not in read and 'class="short"' not in read
+    assert "<p><strong>What changed.</strong> A good week.</p>" in read
+    assert "<li><strong>Timeouts: 10</strong>.</li>" in read
+    assert "<li>two of them after a direction</li>" in read
+    assert "<h3>Ideas for the factory</h3>" in read and "Idea 1 · factory" in read
+
+
+def test_the_panel_is_titled_the_leads_report(client):
+    read = _read_section(client)
+    assert "<h2>The lead's report <" in read
+
+
 def test_a_week_without_a_read_says_missing(client):
     html = client.get("/reports/2026-10-12").text
     assert "No read for this week: numbers only" in html

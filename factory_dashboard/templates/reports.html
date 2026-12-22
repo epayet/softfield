@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Reports · {{ title }}{% endblock %}
 {% block content %}
-{# F59 D4: the week in numbers, The lead's read, the two graphs, Who did what #}
+{# F59 D4: the week in numbers, The lead's report, the two graphs, Who did what #}
 <div class="page report">
 
 <section class="panel report-head">
@@ -71,14 +71,24 @@
   {% endif %}
 </section>
 
-<section class="panel report-read">
-  <h2>The lead's read <span class="src">{{ scope_name }}</span></h2>
-  {% if read %}
-  {% for kind, text in read %}
+{% macro read_part(kind, text) -%}
   {% if kind == "h" %}<h3>{{ text | md }}</h3>
-  {% elif kind == "ul" %}<ul>{% for item in text %}<li>{{ item | md }}</li>{% endfor %}</ul>
+  {% elif kind in ("ul", "short") %}<ul{% if kind == "short" %} class="short"{% endif %}>{% for item in text %}<li>{{ item | md }}</li>{% endfor %}</ul>
   {% elif kind == "plate" %}{{ text | safe }}
   {% else %}<p>{{ text | md }}</p>
+  {% endif %}
+{%- endmacro %}
+<section class="panel report-read">
+  <h2>The lead's report <span class="src">{{ scope_name }}</span></h2>
+  {% if read %}
+  {% for kind, text in read %}
+  {% if kind == "fold" %}
+  {% set heading, count, parts = text %}
+  <details class="fold">
+    <summary>{{ heading | md }} · <span class="c">{{ count }}</span></summary>
+    {% for k, t in parts %}{{ read_part(k, t) }}{% endfor %}
+  </details>
+  {% else %}{{ read_part(kind, text) }}
   {% endif %}
   {% endfor %}
   {% for idea in ideas %}

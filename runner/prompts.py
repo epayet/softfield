@@ -785,11 +785,16 @@ on main. Write one file, {path}, and nothing else: no other file, and don't comm
 runner commits it.
 
 The file's sections, in this order: `## The whole factory`, then `## <project>` for each \
-project whose numbers are below, its name as the heading. In each, in plain words:
-1. What changed this week and whether it is good, with the numbers it rests on, the week \
-before beside them.
-2. What went wrong (timeouts, blocked tickets, escalations) and why.
-3. Then `### Ideas for the factory` (in a project's section, `### Ideas for <project>`): each \
+project whose numbers are below, its name as the heading. The owner reads it in a minute: \
+plain words, short `- ` bullets and no paragraphs, about 300 words a scope, the ideas and \
+Memory lines not counted. Each has these sections, in this order:
+1. `### In short`: at most three bullets, one sentence each, the week's verdict first: what \
+matters most and whether it is good.
+2. `### What changed`: at most six bullets, one line each, a number with the week before's in \
+brackets: `130 merged (119)`.
+3. `### What went wrong`: at most six bullets, one line each: timeouts, blocked tickets and \
+escalations, and why.
+4. `### Ideas for the factory` (in a project's section, `### Ideas for <project>`): each \
 idea on a line of its own that starts with `> `, one sentence, self-contained, naming the \
 place and the change, as the owner would plant it as a card. Only ideas and the Memory \
 lines below are quoted: everything else is your own words.
@@ -819,8 +824,9 @@ milestone reviews in .softfield/reviews/ and the blocked tickets in .softfield/t
 # F294 D8 (ADR 58 item 7): only in a week with a last attempt.
 LAST_ATTEMPTS = """
 The last attempts (attempt 3, which Sonnet takes since ADR 58) are below by who took them. \
-Under What changed, compare each one's dollars per ticket, with the escalations that followed, \
-against the $1.59 per ticket they cost before ADR 58, and say whether Sonnet is worth it.
+Under What changed, in one or two bullets, compare each one's dollars per ticket, with the \
+escalations that followed, against the $1.59 per ticket they cost before ADR 58, and say \
+whether Sonnet is worth it.
 """
 
 

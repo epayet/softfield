@@ -1,12 +1,13 @@
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from factory_dashboard.app import HOST, PORT
 from factory_dashboard.queries import connect
-from runner import claude, cli, metrics
+from factory_dashboard.reports import LastAttempts, Week
+from runner import claude, cli, metrics, prompts
 from runner.agents import JobResult
 from runner.claude import ClaudeJob
 from runner.config import read_protected
@@ -310,6 +311,43 @@ def _fails_after_writing_the_report(monkeypatch, jobs: list[ClaudeJob]) -> None:
         return JobResult(ok=False, text="it broke", duration_s=1.0)
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+
+
+# --- the weekly report reads in a minute (F59 D15) --------------------------------------------
+
+
+def _brief(last_attempts: bool = False) -> str:
+    """The weekly report's prompt, unwrapped, up to its numbers."""
+    monday = date(2026, 12, 14)
+    rows = [LastAttempts("claude-sonnet", None, attempts=1, passed=1, dollars=1.0)]
+    week = Week(monday=monday, last_attempts=rows if last_attempts else [])
+    text = prompts.report_prompt(monday, "r.md", [("The whole factory", week)])
+    return " ".join(text.split("### Numbers:")[0].split())
+
+
+def test_the_weekly_report_is_asked_for_in_short_first_then_bullets():
+    text = _brief()
+    asked = [
+        "`### In short`",
+        "`### What changed`",
+        "`### What went wrong`",
+        "`### Ideas for the factory`",
+        "`### Memory`",
+    ]
+    assert [text.index(heading) for heading in asked] == sorted(map(text.index, asked))
+    short, changed, wrong = (text.index(heading) for heading in asked[:3])
+    in_short = text[short:changed]
+    for limit in ("at most three bullets", "one sentence each", "verdict first"):
+        assert limit in in_short, limit
+    for part in (text[changed:wrong], text[wrong : text.index(asked[3])]):
+        assert "at most six bullets, one line each" in part
+    assert "`130 merged (119)`" in text
+    assert "no paragraphs" in text.lower()
+    assert "about 300 words a scope, the ideas and Memory lines not counted" in text
+
+
+def test_the_last_attempts_are_a_bullet_or_two_under_what_changed():
+    assert "Under What changed, in one or two bullets" in _brief(last_attempts=True)
 
 
 def test_runner_report_refuses_an_unknown_milestone_or_database(in_repo, tmp_path, capsys):
