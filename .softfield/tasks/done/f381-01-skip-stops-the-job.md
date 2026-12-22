@@ -40,3 +40,10 @@ The owner's `skip` request stops the job in hand within a minute, puts its work 
 - The job's note and the run report say "skipped by you", so a review can count skips apart from interruptions and timeouts.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
