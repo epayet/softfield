@@ -747,6 +747,7 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
 # --- the weekly report (F59 D5, D6) ----------------------------------------------------------
 
 REPORTS = reports.REPORTS.as_posix()  # the page reads them where the job writes them
+REPORT_ITEM = "report"  # the owner item of a new report; subject: its week's Monday (D14)
 SEVEN_DAY = "seven_day"  # Claude's seven-day window, as its readings name it
 
 
@@ -854,8 +855,9 @@ def run_report(s: Session, row: dispatch.Queued) -> None:
 
 
 def _commit_report(s: Session, monday: date, path: str, *, ok: bool) -> None:
-    """After a report job, on main: its file committed alone, what it left anywhere else
-    dropped. With no file, or a job that failed, nothing is committed and the job is failed."""
+    """After a report job, on main: its file committed alone and the owner told, what it left
+    anywhere else dropped. With no file, or a job that failed, nothing is committed and the
+    job is failed."""
     if s.git.current_branch() != MAIN:
         s.report.notes.append(f"The report of {monday} left {MAIN}: nothing committed.")
         return
@@ -873,13 +875,33 @@ def _commit_report(s: Session, monday: date, path: str, *, ok: bool) -> None:
         s.report.notes.append(f"The report of {monday}: the lead's job failed, nothing committed.")
         return
     if (s.repo / path).is_file():
-        claude_commit(s, f"Report for the week of {monday.day} {monday:%b}")
+        week = f"the week of {monday.day} {monday:%b}"
+        if claude_commit(s, f"Report for {week}"):
+            _report_is_in(s, monday, week)
         return
     if s.last_job_id is not None:
         at = session.now().isoformat()
         note = "wrote no report"
         _record(s, metrics.finish_job, s.last_job_id, ended=at, outcome="failed", note=note)
     s.report.notes.append(f"The report of {monday}: the lead's job wrote no report.")
+
+
+def _report_is_in(s: Session, monday: date, week: str) -> None:
+    """A report just committed goes on the owner's desk and to their phone (F59 D14), until a
+    ``read_report`` request says they opened it."""
+    if s.project_id is None:
+        return
+    subject = monday.isoformat()
+    _record(
+        s,
+        metrics.upsert_owner_item,
+        s.project_id,
+        REPORT_ITEM,
+        subject,
+        text=f"{notify.REPORT}: {week}",
+        created=session.now().isoformat(),
+    )
+    session._notify(s, *notify.item_message(REPORT_ITEM, subject))
 
 
 def _left_on_main(s: Session, subject: str) -> None:

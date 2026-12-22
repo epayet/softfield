@@ -13,15 +13,18 @@ import pytest
 
 from runner import claude, cli, metrics, notify, owner
 from runner.agents import JobResult
+from runner.claude import ClaudeJob
 from runner.state import State
 from runner.tasks import append_footer
 from tests.runner.conftest import git, write_task
 from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     _blocks_then_looks,
     _lead_task,
+    _on_wednesday,
     _passes,
     _plan_message,
     _run,
+    _writes_the_report,
     fake_model,
 )
 from tests.runner.test_owner import _db, _review
@@ -139,6 +142,30 @@ def test_each_reply_sends_though_its_item_is_still_open(repo, sent, monkeypatch)
     )
     _run(repo)
     assert [s["body"] for s in sent] == [f"{repo.name} · The lead answered you"] * 2
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_weekly_report_that_lands_sends_one_opening_its_week(repo, sent, monkeypatch):
+    """F59 D14: its kind alone, no number and no text of the report (ADR 31 item 1)."""
+    _on_wednesday(repo, monkeypatch)
+    _writes_the_report(monkeypatch, [], text="## The whole factory\nSecret: 42 tickets\n")
+    _run(repo)
+    [one] = sent
+    assert one == {
+        "address": "https://ntfy.sh/abc",
+        "body": f"{repo.name} · A weekly report is in",
+        "Title": repo.name,
+        "Click": f"{HOME}/reports/2026-10-26?project={repo.name}",
+    }
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_weekly_report_job_that_wrote_nothing_sends_nothing(repo, sent, monkeypatch):
+    _on_wednesday(repo, monkeypatch)
+    jobs: list[ClaudeJob] = []
+    _writes_the_report(monkeypatch, jobs, text="")
+    _run(repo)
+    assert len(jobs) == 1 and sent == []
 
 
 def test_a_plan_approved_on_its_own_sends_that_and_opens_its_thread(repo, sent):

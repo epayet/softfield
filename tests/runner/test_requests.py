@@ -4587,6 +4587,58 @@ def test_a_review_again_request_for_no_stopped_review_changes_nothing(repo, subj
     assert state.review_counts == {"f9": [1]} and state.review_stop == {}
 
 
+# --- read_report: a weekly report the owner opened leaves the desk (F59 D14) ------------------
+
+
+def test_a_read_report_request_resolves_that_weeks_item_alone(repo):
+    """It touches no file, so another branch doesn't hold it."""
+    _item(repo, "report", "2026-12-07")
+    _item(repo, "report", "2026-11-30")
+    _item(repo, "planning", "2026-12-07")  # another kind of the same subject
+    git(repo, "checkout", "-q", "-b", "elsewhere")
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "read_report", "2026-12-07")
+    said = "the report of 2026-12-07 is read"
+    assert _apply(repo) == [f"read_report 2026-12-07: {said}"]
+    assert [(k, s, open_) for k, s, _, open_ in _items(repo)] == [
+        ("report", "2026-12-07", False),
+        ("report", "2026-11-30", True),
+        ("planning", "2026-12-07", True),
+    ]
+    assert _request(repo, asked) == (NOW.isoformat(), said)
+    assert git(repo, "rev-parse", "HEAD") == head
+    again = _ask(repo, "read_report", "2026-12-07")  # no open item: done, nothing to do
+    _apply(repo)
+    assert _request(repo, again) == (
+        NOW.isoformat(),
+        "the report of 2026-12-07 isn't on the desk: nothing to do",
+    )
+
+
+@pytest.mark.parametrize("subject", ["not-a-date", "2026-13-01", "", None])
+def test_a_read_report_request_names_its_week_by_a_date(repo, subject):
+    _item(repo, "report", "2026-12-07")
+    asked = _ask(repo, "read_report", subject)
+    _apply(repo)
+    assert _request(repo, asked) == (
+        NOW.isoformat(),
+        f"a read_report names its week by its Monday's date, not {subject!r}",
+    )
+    assert _items(repo) == [("report", "2026-12-07", "x", True)]
+
+
+def test_a_read_report_request_leaves_another_projects_item(repo):
+    conn = metrics.open_db(_db(repo))
+    try:
+        other = metrics.upsert_project(conn, "coucou", repo="/r/coucou")
+        metrics.upsert_owner_item(conn, other, "report", "2026-12-07", created=NOW.isoformat())
+    finally:
+        conn.close()
+    _ask(repo, "read_report", "2026-12-07")
+    _apply(repo)
+    assert _items(repo) == [("report", "2026-12-07", None, True)]
+
+
 # --- remember: a kept memory line written by the runner (F180 D3, ADR 59 item 3) -------------
 
 

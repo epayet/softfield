@@ -15,7 +15,7 @@ The runner tells your phone the moment something needs you, screen off and brows
 ## What a notification says
 - One line per thing that needs you: the project and what kind of thing it is, never a card's title or a reply's words. For example "softfield · The lead answered you", "softfield · A card is ready for your sign-off", "softfield · A review stopped", "softfield · A ticket needs your decision", "softfield · Claude's reserve: your choice".
 - Several things raised at once about one card come as one: "softfield · 3 things need you on one card".
-- A tap opens the page where you act: the card's thread for a reply, a sign-off or a stopped review, the Overview for the rest.
+- A tap opens the page where you act: the card's thread for a reply, a sign-off or a stopped review, the week's page for a weekly report, the Overview for the rest.
 - The page opens only on the home Wi-Fi, as the dashboard does. Away from home the notification still arrives; open it once you're back.
 
 ## Nothing twice

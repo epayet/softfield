@@ -14,7 +14,7 @@ import sqlite3
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -84,6 +84,7 @@ STAR = "star"  # subject: the card's short key; value: on or off (F333 D3)
 PAUSE = "pause"  # no subject, no value (f5-18); the runner's usage event while it holds too
 RESUME = "resume"
 DISMISS = "dismiss"  # subject: a refused request's id; no value (F31 D9)
+READ_REPORT = "read_report"  # subject: a weekly report's Monday; no value (F59 D14)
 REJECT = "reject"  # subject: <thread>/<proposal id>; no value: won't do (F31 D2)
 # subject: an open plant's or plan_message's request id; value: its new words, or {cancel: true}
 CHANGE = "change"  # (F14 D1)
@@ -1665,6 +1666,20 @@ def _dismiss(conn: sqlite3.Connection, project_id: int, now: datetime, subject: 
     return f"dismissed request {wanted}"
 
 
+def _read_report(conn: sqlite3.Connection, project_id: int, now: datetime, subject: object) -> str:
+    """The owner opened a weekly report (F59 D14): its item leaves the desk. Refused for a
+    subject that isn't a date; a week with no open item has nothing to do."""
+    try:
+        monday = date.fromisoformat(subject if isinstance(subject, str) else "").isoformat()
+    except ValueError:
+        return f"a read_report names its week by its Monday's date, not {subject!r}"
+    for item in metrics.open_owner_items(conn, project_id):
+        if item["kind"] == planner_job.REPORT_ITEM and item["subject"] == monday:
+            metrics.resolve_owner_item(conn, item["id"], now.isoformat())
+            return f"the report of {monday} is read"
+    return f"the report of {monday} isn't on the desk: nothing to do"
+
+
 # --- change: a waiting plant or message edited or cancelled (F14 D1 to D4) --------------------
 
 
@@ -2235,6 +2250,8 @@ def _apply(
             return _review_again(repo, conn, project_id, state, now, subject)
         if kind == DISMISS:
             return _dismiss(conn, project_id, now, subject)
+        if kind == READ_REPORT:
+            return _read_report(conn, project_id, now, subject)
         if kind == REJECT:
             return _reject(repo, conn, project_id, now, subject)
         if kind == CHANGE:

@@ -33,10 +33,13 @@ SIGNOFF = "A card is ready for your sign-off"
 REVIEW_STOP = "A review stopped"
 DECISION = "A ticket needs your decision"
 RESERVE = "Claude's reserve: your choice"
+REPORT = "A weekly report is in"
 OTHER = "Something needs you"
-# Each owner item's kind (runner/owner.py, runner/loop.py, runner/requests.py): its words,
-# and whether it opens its card's thread rather than the Overview (item 1)
+# Each owner item's kind (runner/owner.py, runner/loop.py, runner/requests.py,
+# runner/planner_job.py): its words, and whether it opens its card's thread rather than the
+# Overview (item 1); a report opens its week's page (`item_message`)
 _KINDS = {
+    "report": (REPORT, False),
     "planning": (REPLY, True),
     "signoff": (SIGNOFF, True),
     "review-stop": (REVIEW_STOP, True),
@@ -59,8 +62,11 @@ def thread_page(card: str) -> str:
 
 
 def item_message(kind: str, subject: str) -> tuple[str, str]:
-    """An owner item's words and the page it opens: its card's thread or the Overview."""
+    """An owner item's words and the page it opens: its card's thread, a weekly report's own
+    page (its subject is the week's Monday, F59 D14) or the Overview."""
     words, on_card = _KINDS.get(kind, (OTHER, False))
+    if kind == "report":
+        return words, f"/reports/{subject}"
     return words, thread_page(subject) if on_card else OVERVIEW
 
 

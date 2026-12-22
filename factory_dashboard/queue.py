@@ -39,6 +39,7 @@ from runner.requests import (
     PLANT,
     PROJECT_ORDER,
     QUEUE,
+    READ_REPORT,
     REJECT,
     REMEMBER,
     REORDER,
@@ -112,8 +113,8 @@ TO_ALL = Way("Your message on the General thread", "the lead answers it", True, 
 KEPT = "a new card, kept as an idea"  # a plant that doesn't ask the lead
 BUILT = "a new card the lead plans; approved on its own"  # a plant to build (ADR 57)
 # A change marks its request's row; priority is retired; a skip acts within a minute, not at the
-# pick, and shows on the running row instead (F381 D5)
-NO_ROW = (CHANGE, DISMISS, "priority", SKIP)
+# pick, and shows on the running row instead (F381 D5); opening a report asks for no work (F59 D14)
+NO_ROW = (CHANGE, DISMISS, "priority", READ_REPORT, SKIP)
 CHANGED = "changed"
 
 

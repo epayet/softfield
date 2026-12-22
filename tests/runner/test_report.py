@@ -6,7 +6,9 @@ import pytest
 
 from factory_dashboard.app import HOST, PORT
 from factory_dashboard.queries import connect
-from runner import cli, metrics
+from runner import claude, cli, metrics
+from runner.agents import JobResult
+from runner.claude import ClaudeJob
 from runner.config import read_protected
 from runner.gates import touching_protected
 from runner.gitops import Git
@@ -25,6 +27,14 @@ from runner.report import (
 from runner.usage import ClaudeUsage
 from tests.factory_dashboard.conftest import PROJECT, write_fixture
 from tests.factory_dashboard.test_queries import write_sonnet_ticket
+from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
+    REPORT_FILE,
+    _on_wednesday,
+    _rows,
+    _run,
+    _writes_the_report,
+    fake_model,
+)
 
 T0 = datetime(2026, 9, 27, 14, 0, tzinfo=UTC)
 
@@ -253,6 +263,53 @@ def test_the_reports_numbers_are_protected_and_the_queries_are_not():
         ["tests/runner/test_report.py", "factory_dashboard/queries.py", "runner/report.py"],
         protected,
     ) == ["runner/report.py", "tests/runner/test_report.py"]
+
+
+# --- the weekly report's item on the desk (F59 D14) ------------------------------------------
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_weekly_report_that_lands_opens_one_item_on_the_desk(repo, monkeypatch):
+    _on_wednesday(repo, monkeypatch)
+    _writes_the_report(monkeypatch, [])
+    _run(repo)
+    [item] = _rows(repo, "owner_items")
+    [project] = [p for p in _rows(repo, "projects") if p["name"] == repo.name]
+    assert (item["project_id"], item["kind"], item["subject"], item["text"], item["resolved"]) == (
+        project["id"],
+        "report",
+        "2026-10-26",
+        "A weekly report is in: the week of 26 Oct",
+        None,
+    )
+    _run(repo)  # the same week again: no second item
+    assert len(_rows(repo, "owner_items")) == 1
+
+
+@pytest.mark.usefixtures("fake_model")
+@pytest.mark.parametrize("case", ["wrote nothing", "failed after writing"])
+def test_a_weekly_report_job_that_failed_opens_no_item(repo, monkeypatch, case):
+    _on_wednesday(repo, monkeypatch)
+    jobs: list[ClaudeJob] = []
+    if case == "wrote nothing":
+        _writes_the_report(monkeypatch, jobs, text="")
+    else:
+        _fails_after_writing_the_report(monkeypatch, jobs)
+    _run(repo)
+    assert len(jobs) == 1
+    assert _rows(repo, "owner_items") == []
+
+
+def _fails_after_writing_the_report(monkeypatch, jobs: list[ClaudeJob]) -> None:
+    """Headless Claude as a report's lead that writes the week's file, then fails."""
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        jobs.append(job)
+        (repo_ / REPORT_FILE).parent.mkdir(parents=True, exist_ok=True)
+        (repo_ / REPORT_FILE).write_text("## The whole factory\n")
+        return JobResult(ok=False, text="it broke", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
 
 
 def test_runner_report_refuses_an_unknown_milestone_or_database(in_repo, tmp_path, capsys):
