@@ -29,3 +29,12 @@ On a review page, a `Simpler:` idea's plate offers one "Add to clean-ups" button
 - a planted `Simpler:` idea reads "<key> Gathered · open its thread", linking to the card's thread
 - every other idea's plate is unchanged
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 5122
+gate_failures: ['task-tests', 'stopped']
+tokens: 7089062
+```
