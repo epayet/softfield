@@ -1647,6 +1647,83 @@ def test_once_main_passes_the_waiting_developer_tickets_gates_run_again_and_it_m
     assert item["kind"] == "main-red" and item["resolved"] is not None
 
 
+def test_main_failing_tests_holds_every_ready_ticket_but_the_mender(repo):
+    """ADR 47 item 1, F202 D1."""
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-mend")
+    _lead_task(repo, "m1-03-lead")
+    ready = load_dir(repo / ".softfield" / "tasks" / "ready", 3)
+    red = {"checks": ["tests"], "head": "h", "ticket": "m1-01-thing", "mender": "m1-02-mend"}
+    held = developer_job._held_by_red_main(repo, State(main_red=red), ready)
+    assert held == {"m1-01-thing", "m1-03-lead"}
+    red["checks"] = ["layout", "tests"]
+    assert developer_job._held_by_red_main(repo, State(main_red=red), ready) == held
+
+
+def test_main_failing_only_a_diff_check_holds_the_lead_and_the_waiting_only(repo):
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-waits")
+    _lead_task(repo, "m1-03-lead")
+    ready = load_dir(repo / ".softfield" / "tasks" / "ready", 3)
+    red = {"checks": ["layout"], "head": "h", "ticket": "m1-03-lead", "mender": None}
+    state = State(main_red=red, waits_on_main={"m1-02-waits": "task/m1-02-waits"})
+    held = developer_job._held_by_red_main(repo, state, ready)
+    assert held == {"m1-02-waits", "m1-03-lead"}
+
+
+def test_a_second_red_main_failure_adds_its_check_to_the_first(
+    repo, fake_model, fake_lead, monkeypatch
+):
+    _lead_task(repo, "m1-01-lead")
+    _add_task(repo, "m2-01-thing")
+    script, _ = fake_lead
+    script.append(_lead_implements)
+    fake_model.append(_implement)
+    _gates_fail_first(monkeypatch, ALL_TESTS_FAIL)
+    fails: dict[str | None, list[str]] = {"m1-01-lead": ["layout"], None: ["layout", "tests"]}
+    _red_main(monkeypatch, fails)
+    _run(repo)
+    state_path = _config(repo).runs_dir / "state.json"
+    red = load_state(state_path).main_red
+    assert red is not None
+    assert (red["checks"], red["ticket"]) == (["layout", "tests"], "m1-01-lead")
+    fails[None] = ["layout"]  # tests are mended on main, layout still fails
+    _fix_main(repo)
+    _run(repo)
+    red = load_state(state_path).main_red
+    assert red is not None and red["checks"] == ["layout", "tests"]
+    assert (repo / ".softfield" / "tasks" / "ready" / "m1-01-lead.md").exists()
+
+
+@pytest.mark.parametrize(
+    ("names", "mender", "words", "end"),
+    [
+        (
+            ["tests"],
+            "m1-02-mend",
+            "no other ticket runs until main passes",
+            "m1-02-mend would mend it",
+        ),
+        (
+            ["layout"],
+            None,
+            "no other lead ticket runs until main passes",
+            "nothing would mend it yet",
+        ),
+        (
+            ["layout", "tests"],
+            None,
+            "no other ticket runs until main passes",
+            "nothing would mend it yet",
+        ),
+    ],
+)
+def test_the_red_main_item_says_what_is_held(names, mender, words, end):
+    failing = checks.Check(names[-1], False, "boom")
+    text = developer_job.red_main_text(failing, "m1-01-thing", "task/m1-01-thing", mender, names)
+    assert words in text and text.endswith(end)
+
+
 def test_a_checkpoint_runs_after_every_two_developer_merges(repo, fake_model, fake_lead):
     for n in (1, 2, 3):
         _add_task(repo, f"m1-0{n}-thing")

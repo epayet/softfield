@@ -956,12 +956,23 @@ MAIN_RED_KIND = "main-red"  # main fails a lead ticket's checks too; its subject
 FIRST_LINES = 3  # of the failing check's output, in the owner's item
 
 
-def red_main_text(failing: checks.Check, task_id: str, branch: str, mender: str | None) -> str:
-    """The owner's item when main fails a check a lead ticket failed (F106 D5)."""
+MAIN_TESTS = "tests"  # check-all's name for the test suite
+
+
+def red_main_text(
+    failing: checks.Check,
+    task_id: str,
+    branch: str,
+    mender: str | None,
+    names: Sequence[str] = (),
+) -> str:
+    """The owner's item when main fails a check a lead ticket failed (F106 D5); ``names`` are
+    the checks main fails, and with the tests among them no ticket runs but the mender (ADR 47)."""
     lines = " / ".join(line for line in failing.output.splitlines()[:FIRST_LINES] if line.strip())
     text = f"main fails {failing.name}" + (f": {lines}" if lines else "")
-    text += f" · {task_id}'s work waits on {branch}; no other lead ticket runs until main passes"
-    return text + (f" · {mender} would mend it" if mender else "")
+    held = "no other ticket" if MAIN_TESTS in names else "no other lead ticket"
+    text += f" · {task_id}'s work waits on {branch}; {held} runs until main passes"
+    return text + (f" · {mender} would mend it" if mender else " · nothing would mend it yet")
 
 
 def _mender(s: Session, task_id: str, failing: Sequence[checks.Check]) -> str | None:
@@ -982,15 +993,20 @@ def _main_is_red(s: Session, task: Task, failed: Sequence[str], logs: Path) -> b
         return False
     branch = f"task/{task.id}"
     mender = _mender(s, task.id, on_main)
-    s.state.main_red = {
-        "checks": list(failed),
-        "head": session._main_head(s),
-        "ticket": task.id,
-        "mender": mender,
-    }
+    red = s.state.main_red
+    if red is None:
+        red = {
+            "checks": [],
+            "head": session._main_head(s),
+            "ticket": task.id,
+            "mender": mender,
+        }
+    # main already failing others: its head, ticket and mender stay, the checks add up (F202 D2)
+    red["checks"] = [*red["checks"], *(n for n in failed if n not in red["checks"])]
+    s.state.main_red = red
     s.state.waits_on_main[task.id] = branch
     save_state(s.state, s.state_path)
-    text = red_main_text(on_main[0], task.id, branch, mender)
+    text = red_main_text(on_main[0], task.id, branch, red["mender"], red["checks"])
     if s.project_id is not None:
         _record(
             s,
@@ -1009,7 +1025,7 @@ def _main_is_red(s: Session, task: Task, failed: Sequence[str], logs: Path) -> b
 
 ALL_TESTS = "all-tests"
 # The gates main itself can fail, by check-all's name for each: the others judge the diff alone.
-MAIN_CHECKS = {ALL_TESTS: "tests", "e2e": "e2e"}
+MAIN_CHECKS = {ALL_TESTS: MAIN_TESTS, "e2e": "e2e"}
 
 
 def _waits_for_red_main(
@@ -1069,10 +1085,11 @@ def _held_by_red_main(repo: Path, state: State, ready: Iterable[Task]) -> set[st
     if red is None:
         return set()
     protected = tuple(read_protected(repo))
+    every = MAIN_TESTS in red["checks"]  # every ticket fails its tests on this main (ADR 47)
     return {
         t.id
         for t in ready
-        if (router.lead_only(t.agent, t.files, protected) or t.id in state.waits_on_main)
+        if (every or router.lead_only(t.agent, t.files, protected) or t.id in state.waits_on_main)
         and t.id != red.get("mender")
     }
 
