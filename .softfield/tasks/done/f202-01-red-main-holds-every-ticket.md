@@ -25,3 +25,10 @@ Read D1, D2 and D5 in `.softfield/cards/f202-while-main-is-red-hold-tickets.md` 
 - the owner's item reads "no other ticket runs until main passes" when the checks hold `tests`, "no other lead ticket" otherwise, and ends "nothing would mend it yet" with no mender
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
