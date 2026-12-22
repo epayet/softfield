@@ -32,3 +32,10 @@ The weekly report reads in a minute: three lines in short first, then short bull
 - the panel is titled "The lead's report"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
