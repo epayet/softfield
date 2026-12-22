@@ -73,15 +73,4 @@ document.addEventListener("DOMContentLoaded", function () {
       draw();
     });
   });
-
-  // Expose for testing
-  window.__reportsSort = {
-    draw: draw,
-    getKey: function () {
-      return key;
-    },
-    getDown: function () {
-      return down;
-    },
-  };
 });

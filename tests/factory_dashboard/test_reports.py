@@ -1214,27 +1214,21 @@ def test_tapping_a_heading_sorts_by_it(page, client):
         "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
     )
     page.evaluate("() => document.fonts.ready")
-    # Verify the script loaded and the sort API is exposed
-    sort_api = page.evaluate("() => typeof window.__reportsSort")
-    assert sort_api == "object", "window.__reportsSort should be defined"
     who_exists = page.evaluate("() => document.getElementById('who') !== null")
     assert who_exists, "#who table should exist"
     note_before = page.evaluate(
         "() => document.querySelector('.report-who .sorted-by').textContent"
     )
     assert "dollars" in note_before.lower()
-    # Verify initial sort state
-    initial_key = page.evaluate("() => window.__reportsSort.getKey()")
-    assert initial_key == 5
-    initial_down = page.evaluate("() => window.__reportsSort.getDown()")
-    assert initial_down is True
     # Click the Jobs column header (index 2)
-    page.evaluate("() => document.querySelector('#who thead th:nth-child(3) button').click()")
-    # Verify the sort changed
-    new_key = page.evaluate("() => window.__reportsSort.getKey()")
-    assert new_key == 2
-    new_down = page.evaluate("() => window.__reportsSort.getDown()")
-    assert new_down is True
+    page.click("#who thead th:nth-child(3) button")
+    # Verify the sort changed: aria-sort on Jobs, arrow ▼, rows reordered
+    assert page.locator("#who thead th:nth-child(3)").get_attribute("aria-sort") == "descending"
+    arrow = page.evaluate(
+        "() => getComputedStyle(document.querySelector('#who thead th:nth-child(3) button'), "
+        "'::after').content"
+    )
+    assert arrow == '" ▼"'
     agents = page.evaluate(
         """() => [...document.querySelectorAll('#who tbody tr')]
           .map((r) => r.querySelector('td.mono').textContent)"""
@@ -1243,8 +1237,6 @@ def test_tapping_a_heading_sorts_by_it(page, client):
     note = page.evaluate("() => document.querySelector('.report-who .sorted-by').textContent")
     assert "jobs" in note.lower()
     assert "most first" in note.lower()
-    active = page.evaluate("() => document.querySelector('#who thead th[aria-sort]')")
-    assert active is not None
 
 
 def test_tapping_again_flips_the_order(page, client):
@@ -1254,14 +1246,30 @@ def test_tapping_again_flips_the_order(page, client):
         "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
     )
     page.evaluate("() => document.fonts.ready")
-    # Click once: sort by jobs, most first
-    page.evaluate("() => document.querySelector('#who thead th:nth-child(3) button').click()")
-    new_key = page.evaluate("() => window.__reportsSort.getKey()")
-    assert new_key == 2
-    # Click again: flip to least first
-    page.evaluate("() => document.querySelector('#who thead th:nth-child(3) button').click()")
-    flipped_down = page.evaluate("() => window.__reportsSort.getDown()")
-    assert flipped_down is False
+    # Click once: sort by jobs, most first (▼)
+    page.click("#who thead th:nth-child(3) button")
+    arrow1 = page.evaluate(
+        "() => getComputedStyle(document.querySelector('#who thead th:nth-child(3) button'), "
+        "'::after').content"
+    )
+    assert arrow1 == '" \u25bc"'
+    assert page.locator("#who thead th:nth-child(3)").get_attribute("aria-sort") == "descending"
+    agents = page.evaluate(
+        """() => [...document.querySelectorAll('#who tbody tr')]
+          .map((r) => r.querySelector('td.mono').textContent)"""
+    )
+    assert agents == [QWEN, OPUS, OPUS]
+    note = page.evaluate("() => document.querySelector('.report-who .sorted-by').textContent")
+    assert "jobs" in note.lower()
+    assert "most first" in note.lower()
+    # Click again: flip to least first (▲)
+    page.click("#who thead th:nth-child(3) button")
+    arrow2 = page.evaluate(
+        "() => getComputedStyle(document.querySelector('#who thead th:nth-child(3) button'), "
+        "'::after').content"
+    )
+    assert arrow2 == '" ▲"'
+    assert page.locator("#who thead th:nth-child(3)").get_attribute("aria-sort") == "ascending"
     agents = page.evaluate(
         """() => [...document.querySelectorAll('#who tbody tr')]
           .map((r) => r.querySelector('td.mono').textContent)"""
@@ -1271,9 +1279,40 @@ def test_tapping_again_flips_the_order(page, client):
     assert "least first" in note.lower()
 
 
-def test_changing_the_week_select_navigates(page, client):
+def test_pressing_agent_sorts_a_to_z(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, "/reports/2026-10-19")
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
+    page.evaluate("() => document.fonts.ready")
+    # Click Agent column header (index 0)
+    page.click("#who thead th:nth-child(1) button")
+    # Verify the sort changed: aria-sort on Agent, rows A to Z
+    assert page.locator("#who thead th:nth-child(1)").get_attribute("aria-sort") == "ascending"
+    agents = page.evaluate(
+        """() => [...document.querySelectorAll('#who tbody tr')]
+          .map((r) => r.querySelector('td.mono').textContent)"""
+    )
+    assert agents == [OPUS, OPUS, QWEN]
+    note = page.evaluate("() => document.querySelector('.report-who .sorted-by').textContent")
+    assert "agent" in note.lower()
+    assert "a to z" in note.lower()
+    # Click again: flip to Z to A
+    page.click("#who thead th:nth-child(1) button")
+    assert page.locator("#who thead th:nth-child(1)").get_attribute("aria-sort") == "descending"
+    agents = page.evaluate(
+        """() => [...document.querySelectorAll('#who tbody tr')]
+          .map((r) => r.querySelector('td.mono').textContent)"""
+    )
+    assert agents == [QWEN, OPUS, OPUS]
+    note = page.evaluate("() => document.querySelector('.report-who .sorted-by').textContent")
+    assert "z to a" in note.lower()
+
+
+def test_changing_the_week_select_navigates(page, client):
+    page.set_viewport_size(PHONE)
+    open_page(page, client, "/reports/2026-10-19?project=travel-companion")
     page.wait_for_function(
         "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
     )
@@ -1283,10 +1322,16 @@ def test_changing_the_week_select_navigates(page, client):
           .map((o) => o.value)"""
     )
     assert len(options) > 1
-    page.select_option("[data-reports-week-select]", options[1])
+    target = options[1]
+    with page.expect_navigation():
+        page.select_option("[data-reports-week-select]", target)
     page.wait_for_function(
         "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
     )
+    assert target in page.url
+    assert "project=travel-companion" in page.url
+    select_value = page.evaluate("() => document.querySelector('[data-reports-week-select]').value")
+    assert select_value == target
 
 
 # --- the owner's time on the page (f86-02, F86 D6) ---------------------------------------
