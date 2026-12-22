@@ -1,6 +1,7 @@
 # Milestone F400: Pausing keeps the top bar's job time and attempt, and nothing moves
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-22. Base: git tag `f400-pausingthe-runner-on-desktop-stops-showing-start`. Report: [`.softfield/reviews/f400-pausingthe-runner-on-desktop-stops-showing.md`](../reviews/f400-pausingthe-runner-on-desktop-stops-showing.md).
 > Planted by the owner on 2026-12-17.
 
 ## Notes
