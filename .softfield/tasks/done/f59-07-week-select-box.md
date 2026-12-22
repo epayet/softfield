@@ -30,3 +30,12 @@ On the Reports page the week is chosen in one select box with previous and next 
 - no "read written" and no strip are left on the page
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 4840
+gate_failures: ['task-tests', 'stopped']
+tokens: 5687421
+```
