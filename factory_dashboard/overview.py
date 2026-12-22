@@ -1142,7 +1142,7 @@ def has_work(conn: sqlite3.Connection, projects: Collection[str]) -> bool:
 @router.get("/", response_class=HTMLResponse)
 def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     from factory_dashboard.board import board  # board.py imports from here
-    from factory_dashboard.line import SEEN, live_line, overnight
+    from factory_dashboard.line import SEEN, chosen_stretch, live_line
 
     local = now.astimezone()
     # each project's board once, and the floor once: the whole factory's (F132 D9, F228)
@@ -1157,13 +1157,9 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
 
     # f3-21: the span the panel and the replay show, from ?since= (an option chosen), else
     # since the owner last looked (the cookie, read before it is set again below)
-    looked = overnight(local, request.cookies.get(SEEN))
-    try:
-        since = datetime.fromisoformat(request.query_params["since"]).astimezone(local.tzinfo)
-    except (KeyError, ValueError):
-        since = looked
-    if since >= local:
-        since = looked
+    stretch = chosen_stretch(request, local, request.cookies.get(SEEN))
+    since = stretch.since
+    looked = stretch.looked
     spans = [
         (f"since you last looked ({looked:%H:%M})", looked),
         ("the last hour", local - timedelta(hours=1)),
@@ -1224,16 +1220,11 @@ def live(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse
 @router.get("/away", response_class=HTMLResponse)
 def away_partial(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     """The 'While you were away' section for a chosen ``since``, for in-place swap (f9-14)."""
-    from factory_dashboard.line import SEEN, overnight
+    from factory_dashboard.line import SEEN, chosen_stretch
 
     local = now.astimezone()
-    try:
-        since = datetime.fromisoformat(request.query_params["since"]).astimezone(local.tzinfo)
-    except (KeyError, ValueError):
-        looked = overnight(local, request.cookies.get(SEEN))
-        since = looked
-    if since >= local:
-        since = looked
+    stretch = chosen_stretch(request, local, request.cookies.get(SEEN))
+    since = stretch.since
     away = queries.away_every(conn, every_project(conn, project), since, local)
     return render(
         request,

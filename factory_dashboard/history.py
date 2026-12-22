@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from factory_dashboard.app import Db, Now, Project, render
-from factory_dashboard.line import SEEN, overnight
+from factory_dashboard.line import SEEN, chosen_stretch
 from factory_dashboard.overview import FIVE_HOUR_MARK, WEEK_MARK, every_project
 from factory_dashboard.queries import display_name, dollars, is_claude, local
 from runner.tasks import BUGS, short_key
@@ -350,13 +350,9 @@ def timeline(project: str | None = None) -> RedirectResponse:
 def history(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     here = now.astimezone()
     # the replay bar's stretches (D1): the one chosen by ?since=, else since the last look
-    looked = overnight(here, request.cookies.get(SEEN))
-    try:
-        since = datetime.fromisoformat(request.query_params["since"]).astimezone(here.tzinfo)
-    except (KeyError, ValueError):
-        since = looked
-    if since >= here:
-        since = looked
+    stretch = chosen_stretch(request, here, request.cookies.get(SEEN))
+    since = stretch.since
+    looked = stretch.looked
     spans = [
         (f"since you last looked ({looked:%H:%M})", looked),
         ("today", here.replace(hour=0, minute=0, second=0, microsecond=0)),

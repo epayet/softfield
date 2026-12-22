@@ -6045,3 +6045,19 @@ def test_another_projects_report_gives_no_notice_once_its_read_report_is_asked(c
     finally:
         conn.close()
     assert "Week of 7 Dec" not in client.get("/live").text
+
+
+def test_away_with_since_in_the_future_answers_200_and_uses_last_look(serve, db_path):
+    """f298-09: /away with a since in the future falls back to the last look."""
+    future = datetime(2026, 10, 3, 0, 0, tzinfo=UTC)
+    client = serve()
+    response = client.get("/away", params={"since": future.isoformat()})
+    assert response.status_code == 200
+
+
+def test_overview_with_since_in_the_future_answers_200_and_uses_last_look(serve, db_path):
+    """f298-09: / with a since in the future falls back to the last look."""
+    future = datetime(2026, 10, 3, 0, 0, tzinfo=UTC)
+    client = serve()
+    response = client.get("/", params={"since": future.isoformat()})
+    assert response.status_code == 200

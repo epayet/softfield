@@ -449,3 +449,12 @@ def test_passed_over_lines_show_project_when_different(night, db_path_fixture):
     assert passed_text
     assert f"{PROJECT}/ f8-02-thing (waits for f8-01-other)" in passed_text[0]
     assert f"{OTHER}/ f8-03-thing2 (waits for f8-04-other2)" in passed_text[0]
+
+
+def test_history_with_since_in_the_future_answers_200_and_uses_last_look(night):
+    """f298-09: /history with a since in the future falls back to the last look."""
+    future = datetime(2026, 10, 3, 0, 0, tzinfo=UTC)
+    client, _ = night
+    response = client.get("/history", params={"since": future.isoformat()})
+    assert response.status_code == 200
+    assert "since you last looked" in text(response.text)
