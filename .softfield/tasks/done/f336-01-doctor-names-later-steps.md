@@ -26,3 +26,10 @@ area: factory
 - A project with neither still passes `setup.passes` and `setup.join`; a broken `[shots]` is a failed finding with the config error's words, not a crash.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
