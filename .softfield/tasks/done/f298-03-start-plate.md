@@ -29,3 +29,12 @@ On the History page, each ticket opens with its start plate: the agents' meters 
 - A job with no `picked_why` shows "Why then: not recorded then"; a queued job's chapter (a review, a planner reply) shows its plate the same way.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 3342
+gate_failures: []
+tokens: 7179433
+```
