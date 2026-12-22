@@ -15,11 +15,13 @@ from runner import (
     backup,
     claude,
     metrics,
+    procs,
     session,
 )
 from runner.agents import JobResult, JobSpec, Reading
 from runner.claude import Progress, TransientError, UsageLimited
 from runner.config import Backup, Config
+from runner.gitops import Git
 from runner.local_model import TokenTotals
 from runner.state import State, save_state
 from tests.runner.conftest import git, write_task
@@ -754,3 +756,145 @@ def test_an_interrupted_job_whose_branch_is_gone_starts_again(repo, capsys):
     assert (
         "m1-01-thing's branch task/m1-01-thing is gone: it starts again" in capsys.readouterr().out
     )
+
+
+# --- the owner's skip (F381 D1-D3) ---------------------------------------------------------
+
+
+@pytest.fixture
+def no_cut_left():
+    """The skip's stop is the process's (`procs.cut`): no test leaves it for the next."""
+    yield
+    procs.clear_cut()
+
+
+def _ask_skip(repo: Path, subject: str) -> int:
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+        return metrics.add_request(conn, project, session.SKIP, subject, None, "2026-12-10")
+    finally:
+        conn.close()
+
+
+def _skip_result(repo: Path, request_id: int) -> object:
+    [row] = [r for r in _rows(repo, "owner_requests") if r["id"] == request_id]
+    return row["result"]
+
+
+def _in_flight(s: session.Session, ticket: str = "m1-01-thing") -> None:
+    session._set_in_flight(
+        s, kind="local", ticket=ticket, branch="main", agent="local-m", job_id=None, attempt=1
+    )
+
+
+def test_a_skip_stops_a_running_gate_within_a_beat(repo, fast_beat, no_cut_left):
+    """F381 D1, D2: the heartbeat finds the skip while a gate's command runs, stops its group,
+    and the command's own thread unwinds; the run goes on beating."""
+    s = session.open_session(_config(repo))
+    _in_flight(s)
+    session.settle_skip(s, skippable=True)
+    asked = _ask_skip(repo, "m1-01-thing")
+    started = time.monotonic()
+    with pytest.raises(procs.Skipped):
+        procs.run_bounded(["sleep", "30"], repo, 60)
+    assert time.monotonic() - started < procs.GRACE + 5
+    assert _skip_result(repo, asked) == session.SKIPPING
+    assert s.skipping is not None and s.skipping["ticket"] == "m1-01-thing"
+    assert s.heartbeat is not None and s.heartbeat.is_alive()
+    [run] = _rows(repo, "runs")
+    assert run["ended"] is None
+    session._finish_run(s, "done")
+
+
+def test_a_skip_of_another_job_or_of_a_result_going_to_main_stops_nothing(repo, no_cut_left):
+    """F381 D1, D2: a skip of a job not in flight finds it had ended; once its result goes to
+    main it is too late; a job outside the queue's turn (a review) is not stopped."""
+    s = session.open_session(_config(repo), None)
+    _in_flight(s)
+    assert session.ask_skip(s, "m1-01-thing") == session.SKIP_NOT_HERE
+    session.settle_skip(s, skippable=True)
+    assert session.ask_skip(s, "m1-02-other") == session.SKIP_ENDED
+    assert session.ask_skip(s, None) == session.SKIP_ENDED
+    session.to_main(s, "m1-01-thing")
+    assert session.ask_skip(s, "m1-01-thing") == session.SKIP_TOO_LATE
+    assert s.skipping is None
+    procs.check_cut()  # nothing was stopped: commands run on
+    session._clear_in_flight(s)
+    assert session.ask_skip(s, "m1-01-thing") == session.SKIP_TOO_LATE  # its merge finished
+
+
+def test_a_skip_taken_before_the_merge_starts_stops_it_there(repo, no_cut_left):
+    """A skip that came while the job's last command ended is taken at the merge's door, its
+    in-flight entry kept: no merge is ever cut half-way."""
+    s = session.open_session(_config(repo), None)
+    _in_flight(s)
+    session.settle_skip(s, skippable=True)
+    assert session.ask_skip(s, "m1-01-thing") == session.SKIPPING
+    with pytest.raises(procs.Skipped):
+        session._clear_in_flight(s)
+    assert s.state.in_flight is not None
+    with pytest.raises(procs.Skipped):
+        session.to_main(s, "m1-01-thing")
+    assert s.finished is None
+
+
+def test_a_skipped_claude_job_is_put_away_and_resumes_told_it_was_paused(
+    repo, monkeypatch, fast_beat, no_cut_left
+):
+    """F381 D2, D3, D6: an agent's process stopped, the job unwinds inside the run, keeps its
+    session and is passed over at the next pick; its note and the report say skipped by you."""
+    prompts: list[tuple[str, str | None]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        prompts.append((job.prompt, resume))
+        if len(prompts) == 1:
+            procs.run_bounded(["sleep", "30"], repo_, 60)  # the agent, working
+        return JobResult(ok=True, text="", duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    s = session.open_session(_config(repo))
+    session.settle_skip(s, skippable=True)
+    asked = _ask_skip(repo, "m1-01-lead")
+    with pytest.raises(procs.Skipped):
+        session.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
+    assert s.state.in_flight is not None  # kept for the putting away
+    session.put_away_skipped(s)
+    assert _skip_result(repo, asked) == session.SKIPPING
+    state = _state(repo)
+    assert state.in_flight is None and state.skipped == "m1-01-lead"
+    assert state.interrupted["lead-ticket:m1-01-lead"]["cause"] == session.SKIPPED_CAUSE
+    assert state.timed_out == {}
+    [job] = _rows(repo, "jobs")
+    assert (job["outcome"], job["note"]) == ("failed", session.SKIPPED_BY_YOU)
+    assert any(session.SKIPPED_BY_YOU in note for note in s.report.notes)
+    [run] = _rows(repo, "runs")
+    assert run["ended"] is None and s.heartbeat is not None and s.heartbeat.is_alive()
+    procs.check_cut()  # the next job's commands run
+
+    session.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
+    prompt, resume = prompts[-1]
+    assert resume is None  # no session id was known before the stop: it starts again, told
+    assert "paused part-way by the owner, to let other work go first" in prompt
+    assert "interrupted" not in prompt
+    session._finish_run(s, "done")
+
+
+def test_a_skipped_local_attempt_keeps_its_number_and_counts_no_timeout(repo):
+    """F381 D3: its work committed on its branch as skipped; the next attempt keeps its number."""
+    cfg = _config(repo)
+    git(repo, "checkout", "-q", "-b", "task/m1-01-thing")
+    (repo / "coucou" / "helper.py").write_text("HELP = 1\n")
+    state = State(
+        in_flight={
+            "kind": "local", "ticket": "m1-01-thing", "branch": "task/m1-01-thing",
+            "agent": "local-m", "attempt": 2, "job_id": None,
+        }
+    )  # fmt: skip
+    line = session._recover(Git(repo), state, cfg.runs_dir / "state.json", cfg.agents, skipped=True)
+    assert git(repo, "log", "-1", "--format=%s", "task/m1-01-thing").strip() == (
+        "wip m1-01-thing attempt 2 (skipped)"
+    )
+    assert state.skipped_attempts == {"m1-01-thing": 2} and state.timed_out == {}
+    assert state.in_flight is None and Git(repo).current_branch() == "main"
+    assert session.SKIPPED_BY_YOU in line and "attempt 2" in line

@@ -48,6 +48,7 @@ from runner.requests import (
     SEND_BACK,
     SET_ASIDE,
     SIGNOFF,
+    SKIP,
     STAR,
     UNARCHIVE_PROJECT,
 )
@@ -63,7 +64,7 @@ SAME_PRESS = timedelta(seconds=60)  # how long an identical press is the same on
 # the Projects page's order (ADR 30 item 6), a project started there (F122 D2) and one paused or
 # resumed alone (F124 D3), a blocked ticket set aside (F106 D3), and a stopped review started
 # again (F97), a review's memory plate kept or dropped (F180 D3), and a thread starred or
-# unstarred (F333 D3); the runner checks each
+# unstarred (F333 D3), and the job in hand skipped (F381 D1); the runner checks each
 # value, as for the first three
 KINDS = (
     SIGNOFF,
@@ -93,6 +94,7 @@ KINDS = (
     REVIEW_AGAIN,
     REMEMBER,
     STAR,
+    SKIP,
 )
 
 

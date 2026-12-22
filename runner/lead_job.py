@@ -220,6 +220,7 @@ def _settle_lead_task(
         rec.result = "stopped"
         block(s, task.path, f"check-all failed; the work is on {branch}")
         return True
+    session.to_main(s, task.id)  # a skip is too late from here (F381 D2)
     rec.commit = s.git.squash_merge(
         branch,
         MAIN,

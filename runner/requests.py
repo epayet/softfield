@@ -101,6 +101,9 @@ FORGET_PROJECT = "forget_project"  # an archived project leaves every list; noth
 NEW_PROJECT = "new_project"
 # subject: a milestone whose review stopped; no value: it runs again from round 1 (F97, 2026-11-24)
 REVIEW_AGAIN = "review_again"
+# subject: the in-flight job's key, no value (F381 D1). Taken while the job runs, by the run's
+# heartbeat (`session.take_skips`); one still open at a pick finds no job in hand
+SKIP = session.SKIP
 _STATE_ONLY = (RESERVE, PAUSE, RESUME)  # they change state.json alone: a wait takes them
 _APPROVALS = (ACCEPT_ADR, APPROVE_PLAN)  # they commit on main: the only way drafts reach it
 _COMMITS = (SIGNOFF, QUEUE, SET_ASIDE, PLANT, DROP_SEED, REORDER, REJECT, REMEMBER, *_APPROVALS)
@@ -2194,6 +2197,8 @@ def _apply(
             return _reserve(repo, conn, project_id, state, now, subject, value)
         if kind in (PAUSE, RESUME):
             return _pause(conn, state, now, kind)
+        if kind == SKIP:  # a pick runs between jobs: the one it named had ended (F381 D1)
+            return session.SKIP_ENDED
         if kind == PLAN_MESSAGE:
             return _plan_message(conn, project_id, now, row, repo)
         if kind == SEND_BACK:

@@ -201,6 +201,17 @@ def group(line: Line, *, lane: Collection[str], chosen: bool = False) -> str:
     return WAITS
 
 
+def is_skipped(job: Pick, skipped: str | None) -> bool:
+    """Whether ``job`` is the one the owner skipped (F381 D4), by the key the Queue page names
+    it (`session.in_flight_key`): a ticket by its id, with its own work (its last attempt, its
+    escalation); any other job by its kind and subject."""
+    if skipped is None:
+        return False
+    if job.kind in (TICKET, *GOES_WITH) and job.subject == skipped:
+        return True
+    return f"{job.kind} · {job.subject}" == skipped
+
+
 def pick(
     queued: Sequence[Queued],
     tickets: Sequence[Ticket],
@@ -212,6 +223,7 @@ def pick(
     hold: str = PAUSED,
     planning: bool = False,
     starred: Collection[str] = frozenset(),
+    skipped: str | None = None,
 ) -> Pick | None:
     """The job that runs next, or None when every one waits."""
     lines = plan(
@@ -224,6 +236,7 @@ def pick(
         hold=hold,
         planning=planning,
         starred=starred,
+        skipped=skipped,
     )
     return next((line.pick for line in lines if not line.waits), None)
 
@@ -239,12 +252,15 @@ def plan(
     hold: str = PAUSED,
     planning: bool = False,
     starred: Collection[str] = frozenset(),
+    skipped: str | None = None,
 ) -> list[Line]:
     """Every job in the order it would run, each with what it waits for, the fast lane's
     (``first``'s ticket ids) on top. While ``paused`` every one waits, ``hold``, and a planner
     or setup job "waits for your resume" (ADR 54 items 1 and 4); with ``planning`` (a project's
     own pause or archive, F124 D1) those keep their own wait instead. The planning rows of the
-    ``starred`` threads (their short keys) go before the other planning rows (F333 D2)."""
+    ``starred`` threads (their short keys) go before the other planning rows (F333 D2). The job
+    the owner ``skipped`` (`is_skipped`, F381 D4) goes last: anything else that can go goes
+    first, and with nothing else it goes on."""
     rows = sorted(queued, key=lambda q: (_rank(q.kind), _at(q.created), q.id or 0))
     if starred:  # stable: each part keeps the order above
         rows.sort(key=lambda q: not (q.kind in PLANNING and _thread(q.subject) in starred))
@@ -263,6 +279,8 @@ def plan(
     lines += [_ticket_line(t, windows, now) for t in ordered if not t.regate]
     unknown = [q for q in rows if q.kind not in KINDS]
     lines += [Line(Pick(q.kind, q.subject, q.reason), UNKNOWN_KIND) for q in unknown]
+    if skipped is not None:  # stable: each part keeps its order
+        lines.sort(key=lambda line: is_skipped(line.pick, skipped))
     if not paused:
         return lines
     return [_held(line, hold, planning) for line in lines]

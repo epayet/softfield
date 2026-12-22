@@ -15,6 +15,7 @@ from runner.dispatch import (
     Ticket,
     Windows,
     group,
+    is_skipped,
     pick,
     plan,
 )
@@ -521,6 +522,48 @@ def test_the_pick_takes_a_starred_reply_first():
     assert pick(STAR_QUEUE, [], OPEN, NOW) == Pick("planner", "f9#1", "why planner f9#1")
     got = pick(STAR_QUEUE, [], OPEN, NOW, starred={"f10"})
     assert got == Pick("planner", "f10#2", "why planner f10#2")
+
+
+# --- The job the owner skipped goes last, once (F381 D4) ----------------------------------
+
+
+def test_a_skipped_ticket_goes_after_everything_else_that_can_go():
+    """F381 D4: the next line in the order runs; the rest keep their order."""
+    tickets = [_dev("f8-05"), _dev("f8-06"), _dev("f8-07", waits="waiting on f8-06")]
+    today = _order(plan([], tickets, OPEN, NOW))
+    skipped = plan([], tickets, OPEN, NOW, skipped="f8-05")
+    assert _order(skipped) == [today[1], today[2], today[0]]
+    assert pick([], tickets, OPEN, NOW, skipped="f8-05") == Pick(
+        "ticket", "f8-06", "place 1, developer ticket"
+    )
+
+
+def test_a_plant_just_applied_goes_before_the_skipped_ticket_anyway():
+    """F381 D4: the planner's reply to a plant goes before any ticket, skipped or not."""
+    queued = [_row("planner", "f400#9")]
+    assert pick(queued, [_dev("f8-05")], OPEN, NOW, skipped="f8-05") == Pick(
+        "planner", "f400#9", "why planner f400#9"
+    )
+
+
+def test_with_nothing_else_to_run_the_skipped_ticket_goes_on():
+    tickets = [_dev("f8-05"), _dev("f8-06", waits="waiting on f8-05")]
+    assert pick([], tickets, OPEN, NOW, skipped="f8-05") == Pick(
+        "ticket", "f8-05", "place 1, developer ticket"
+    )
+
+
+def test_a_skipped_queued_job_and_a_tickets_own_work_are_passed_over():
+    """A job by its kind and subject (`session.in_flight_key`); a ticket's own last attempt or
+    escalation by the ticket's id; nothing else matches."""
+    queued = [_row("planner", "f9#1", minutes_ago=20), _row("planner", "f10#2")]
+    assert pick(queued, [], OPEN, NOW, skipped="planner · f9#1") == Pick(
+        "planner", "f10#2", "why planner f10#2"
+    )
+    assert is_skipped(Pick("escalation", "f8-05", ""), "f8-05")
+    assert is_skipped(Pick("last-attempt", "f8-05", ""), "f8-05")
+    assert not is_skipped(Pick("checkpoint", "f8-05", ""), "f8-05")
+    assert not is_skipped(Pick("ticket", "f8-05", ""), None)
 
 
 # --- The factory's plan (F279 D2, D3) ----------------------------------------------------

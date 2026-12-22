@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +50,7 @@ from runner.planner_job import (
     setting_up,
     ticket_minutes,
 )
-from runner.procs import run_bounded
+from runner.procs import Skipped, run_bounded
 from runner.report import SessionReport, TaskRecord
 from runner.review_job import (
     PRE_REVIEW,
@@ -104,7 +105,9 @@ from runner.session import (
     local_clock,
     open_rows,
     open_session,
+    put_away_skipped,
     row_key,
+    settle_skip,
     switch_on,
     sync_cards,
     sync_tickets,
@@ -274,6 +277,25 @@ def run_queued(
         s.running_row = before
     if not _row_waits(s, row.kind, row.subject):
         finish_row(s, row)
+
+
+def skippable[T](s: Session, work: Callable[[], T]) -> T | None:
+    """``work``, a job the owner's skip may stop (F381 D2). Stopped, it is put away inside the
+    run (`put_away_skipped`): None comes back, and the run goes on to its next pick, which
+    passes it over once (D4)."""
+    settle_skip(s, skippable=True)
+    try:
+        return work()
+    except Skipped:
+        put_away_skipped(s)
+        return None
+    finally:
+        settle_skip(s)
+
+
+def _run_ticket(s: Session, task: Task) -> TaskRecord:
+    with doing(s, task.id):
+        return run_task(s, task)
 
 
 def after_ticket(s: Session, task: Task, rec: TaskRecord, *, escalate: bool) -> None:
@@ -898,13 +920,12 @@ def work_queue(
         rows = _runnable_rows(s, ready, escalate=escalate, reviews=reviews)
         behind = waiting_rows(s, ready)
         red = waits_for_main(s, ready)
-        task = (
-            _next_task(
-                s, ready, done, paused | held.keys() | behind.keys() | red, fill_gap=fill_gap
-            )
-            if take_tickets
-            else None
-        )
+        waiting = paused | held.keys() | behind.keys() | red
+        task = None
+        if take_tickets and s.state.skipped is not None:  # F381 D4: another ticket, if one can go
+            task = _next_task(s, ready, done, waiting | {s.state.skipped}, fill_gap=fill_gap)
+        if take_tickets and task is None:
+            task = _next_task(s, ready, done, waiting, fill_gap=fill_gap)
         # the fast lane (ADR 35), with the escalated tickets of its cards (F191 D2)
         lane = lane_with_escalated(
             s.repo, ready, load_dir(s.tasks_dir("escalated"), s.cfg.default_max_diff)
@@ -932,7 +953,14 @@ def work_queue(
             hold=dispatch.ARCHIVED if archived and not paused_by_owner else dispatch.PAUSED,
             planning=not paused_by_owner,  # the factory's pause holds planning too (ADR 54)
             starred=_starred(s),  # F333 D2: a starred thread's reply first among the replies
+            skipped=s.state.skipped,  # F381 D4: the job the owner skipped goes last, once
         )
+        if s.state.skipped is not None and job is not None:
+            if dispatch.is_skipped(job, s.state.skipped) and (lane_only or not take_tickets):
+                job = None  # a pass that sees part of the line: the round's next may hold more
+            else:
+                s.state.skipped = None  # passed over, or nothing else could go: its place again
+                save_state(s.state, s.state_path)
         if once and ran is not None and not _about(job, ran):
             return False  # the round goes on: the lane, then the queue in project order
         if job is None:
@@ -992,16 +1020,16 @@ def work_queue(
             return False
         if job.kind != dispatch.TICKET or task is None:  # a ticket: the one it was given
             row = next(r for r in rows if (r.kind, r.subject) == (job.kind, job.subject))
-            run_queued(s, row, escalate=escalate)
+            skippable(s, partial(run_queued, s, row, escalate=escalate))
             s.picks += 1
             if _new_code(s, code):  # the job just merged into Softfield: its code, now
                 return True
             if not take_tickets:  # one queued job a round: the fast lane goes next (F235 D1)
                 return False
             continue
-        with doing(s, task.id):
-            rec = run_task(s, task)
-        after_ticket(s, task, rec, escalate=escalate)
+        rec = skippable(s, partial(_run_ticket, s, task))
+        if rec is not None:  # a skipped ticket comes back at its own place (F381 D4)
+            after_ticket(s, task, rec, escalate=escalate)
         s.picks += 1
         if _new_code(s, code):
             return True
@@ -1155,7 +1183,7 @@ def _last_resort_turn(s: Session, *, escalate: bool) -> bool:
     row = last_resort_pick(rows, ready, session.now())
     if row is None:
         return False
-    run_queued(s, row, escalate=escalate, last_resort=True)
+    skippable(s, partial(run_queued, s, row, escalate=escalate, last_resort=True))
     s.picks += 1
     return True
 

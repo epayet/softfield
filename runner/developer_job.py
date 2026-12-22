@@ -217,10 +217,15 @@ def _prompt(
     reset: str = "",
     earlier: Collection[str] = (),
     kept: Collection[str] = (),
+    paused: Collection[str] | None = None,
 ) -> str:
     """The developer's prompt. A retry builds on the branch unless ``reset`` says why it was
     reset (`prompts.RESET`); a requeued ticket's first attempt lists the ``earlier`` run's
-    files left on its branch, and a retry after a timeout the files ``kept`` on it."""
+    files left on its branch, and a retry after a timeout the files ``kept`` on it. An attempt
+    the owner skipped goes on told it was ``paused``, with the files it had changed (F381 D3)."""
+    if paused is not None:
+        note = prompts.PAUSED.format(files=", ".join(paused) or "none")
+        return prompts.local_prompt(task, note)
     if last is None:
         extra = prompts.EARLIER.format(files=", ".join(earlier)) if earlier else ""
         return prompts.local_prompt(task, extra)
@@ -692,11 +697,16 @@ def run_task(
     branch = f"task/{task.id}"
     # Attempts an interruption cut off count as timed out; their work stays on the branch.
     cut_off = s.state.timed_out.pop(task.id, 0)
-    if cut_off:
+    # An attempt the owner skipped costs none (F381 D3): the next keeps its number
+    paused_at = s.state.skipped_attempts.pop(task.id, None)
+    if cut_off or paused_at is not None:
         save_state(s.state, s.state_path)
     last = GateResult(INTERRUPTED_GATE, False, INTERRUPTED_OUTPUT) if cut_off else None
     timeouts = [True] * cut_off
     rec.attempts = rec.timeouts = cut_off
+    if paused_at is not None and directing is None:
+        rec.attempts, timeouts = paused_at - 1, [False] * (paused_at - 1)
+    pausing = paused_at is not None and directing is None
     if directing is not None:  # its attempts so far, then the direction it waited for
         last = GateResult(str(directing["gate"]), False, str(directing["output"]))
         timeouts = [bool(t) for t in directing["timeouts"]]
@@ -762,7 +772,9 @@ def run_task(
             reset=reset,
             earlier=earlier,
             kept=s.git.changed_files(MAIN) if timed_out and not reset else (),
+            paused=s.git.changed_files(MAIN) if pausing and not reset else None,
         )
+        pausing = False
         agent, run, job_id, context_limit, log = _develop(
             s,
             task,
@@ -868,7 +880,9 @@ def run_task(
 
 
 def _merge(s: Session, task: Task, rec: TaskRecord, agent: str) -> None:
-    """Merge the work of ``agent``, the developer whose attempt passed."""
+    """Merge the work of ``agent``, the developer whose attempt passed. From here a skip is too
+    late (F381 D2)."""
+    session.to_main(s, task.id)
     branch = f"task/{task.id}"
     changed = s.git.changed_files(MAIN)
     rec.outside_files = outside_allowed(changed, (*task.files, *task.tests))

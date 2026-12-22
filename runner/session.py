@@ -23,6 +23,7 @@ from runner import (
     metrics,
     notify,
     order,
+    procs,
     prompts,
     router,
     runlogs,
@@ -144,6 +145,7 @@ def with_progress[T](
             poll()
         if thread.is_alive() and (elapsed := ticker.due()) is not None:
             tick(elapsed)
+    procs.check_cut()  # a skip stopped its work (F381 D2): whatever it returned, it unwinds
     if "error" in box:
         raise box["error"]
     value: T = box["value"]
@@ -209,6 +211,13 @@ class Session:
     backup_failed: bool = False
     utc_settled: bool = False  # F187 D5: the old times are converted, or a collision was said once
     picks: int = 0  # jobs run so far, tickets and queued jobs (`run_projects`'s round)
+    # The owner's skip (F381): the heartbeat thread takes it while the main thread runs the job,
+    # each under this lock. ``skipping`` is the in-flight entry a skip stopped, as it was;
+    # ``finished`` the key of the job whose result goes to main, too late to skip.
+    skip_lock: threading.Lock = field(default_factory=threading.Lock)
+    skipping: dict[str, Any] | None = None
+    finished: str | None = None
+    skippable: bool = False  # a job `put_away_skipped` can put away runs (`loop.skippable`)
 
     @property
     def repo(self) -> Path:
@@ -310,6 +319,126 @@ ON_ANOTHER_BRANCH = (
     " {main}...{branch}` shows them. Make again the ones you still want."
 )
 WIP_INTERRUPTED = "wip {name} (interrupted)"
+WIP_SKIPPED = "wip {name} (skipped)"
+# A Claude job the owner skipped (F381 D3), resumed: told why it stopped, not that it failed.
+SKIPPED_CAUSE = "skipped"  # an interrupted entry's cause
+SKIPPED_PROMPT = (
+    "Your earlier run of this job was paused by the owner to let other work go first. Carry on"
+    " with the same job from where you stopped."
+)
+SKIPPED_NOTE = (
+    "\n\nAn earlier run of this job was paused part-way by the owner, to let other work go first."
+)
+
+# --- the owner's skip (F381 D1, D2) ---------------------------------------------------------
+
+SKIP = "skip"  # an owner request: subject the in-flight job's key (`in_flight_key`), no value
+SKIPPED_BY_YOU = "skipped by you"  # in the job's note and the run report (F381)
+SKIPPING = "skipping: it stops, keeps its work, and the next job goes first"
+SKIP_ENDED = "it had ended"
+SKIP_TOO_LATE = "too late: it had finished"
+SKIP_NOT_HERE = "this job can't be skipped: it goes on"  # one outside the queue's turn (a review)
+
+
+def in_flight_key(job: Mapping[str, Any] | None) -> str | None:
+    """The key the Queue page names a job in flight by (F381 D1): its ticket's id, else its
+    kind and subject (``planner · f10#1602``); None with no job."""
+    if not job:
+        return None
+    if job.get("ticket"):
+        return str(job["ticket"])
+    return f"{job.get('kind')} · {job.get('subject') or job.get('kind')}"
+
+
+def _decide_skip(s: Session, subject: object) -> tuple[str, bool]:
+    """The answer to a skip, and whether it stops the job now: the in-flight job it names, kept
+    in ``s.skipping`` for `put_away_skipped` (`ask_skip`)."""
+    with s.skip_lock:
+        if subject is not None and subject == s.finished:
+            return SKIP_TOO_LATE, False
+        job = s.state.in_flight
+        if subject is None or in_flight_key(job) != subject or job is None:
+            return SKIP_ENDED, False
+        if not s.skippable:
+            return SKIP_NOT_HERE, False
+        if s.skipping is not None:  # asked twice: it is stopping already
+            return SKIPPING, False
+        s.skipping = dict(job)
+        return SKIPPING, True
+
+
+def ask_skip(s: Session, subject: object) -> str:
+    """The owner's skip, answered (F381 D1, D2). The job in flight that it names is stopped: its
+    entry is kept in ``s.skipping`` and its groups are stopped (`procs.cut`), so it unwinds into
+    `put_away_skipped`. Once its result goes to main (`to_main`) it is too late; a skip of any
+    other job, or of none, finds it had ended; a job outside the queue's turn goes on."""
+    answer, stop = _decide_skip(s, subject)
+    if stop:
+        procs.cut()
+    return answer
+
+
+def take_skips(s: Session, conn: sqlite3.Connection) -> None:
+    """Each open ``skip`` of the project answered (`ask_skip`), on ``conn``, the heartbeat
+    thread's own: it looks at every beat, whatever the job is doing (F381 D1). The answer is
+    written before the job's groups are stopped, so it shows at once."""
+    if s.project_id is None:
+        return
+    for row in metrics.open_requests(conn, s.project_id):
+        if row["kind"] == SKIP:
+            answer, stop = _decide_skip(s, row["subject"])
+            metrics.finish_request(conn, row["id"], now().isoformat(), answer)
+            if stop:
+                procs.cut()
+
+
+def to_main(s: Session, key: str) -> None:
+    """The job ``key``'s result goes to main from here (F381 D2): a skip asked before is taken
+    now (``Skipped``), with nothing merged yet; one asked after is too late, and the merge is
+    never cut."""
+    with s.skip_lock:
+        if s.skipping is not None:
+            raise procs.Skipped
+        s.finished = key
+
+
+def _end_in_flight(s: Session) -> None:
+    """The in-flight entry goes, unless a skip stopped the job: then ``Skipped``, the entry kept
+    for `put_away_skipped` (taken under the lock `ask_skip` takes, so none falls between)."""
+    with s.skip_lock:
+        if s.skipping is not None:
+            raise procs.Skipped
+        s.state.in_flight = None
+
+
+def settle_skip(s: Session, *, skippable: bool = False) -> None:
+    """Before and after a job: a skip that stopped nothing more (the job parked itself, or
+    ended first) holds no command of the next job. ``skippable``: the job about to run is one a
+    skip may stop (`put_away_skipped` puts it away)."""
+    with s.skip_lock:
+        s.skipping = None
+        s.skippable = skippable
+    procs.clear_cut()
+
+
+def put_away_skipped(s: Session) -> None:
+    """The skipped job put away inside the run (F381 D2, D3): its work kept as after a Ctrl-C,
+    but costing no attempt (`_recover`), its job's row noted "skipped by you", and the job
+    passed over at the next pick (``state.skipped``, D4). The run goes on: no report, no
+    restart, the heartbeat beating."""
+    job = s.state.in_flight or s.skipping
+    settle_skip(s)
+    if job is None:  # it had put itself away (parked) before it unwound
+        return
+    s.state.in_flight = job
+    line = _recover(s.git, s.state, s.state_path, s.cfg.agents, skipped=True)
+    s.state.skipped = in_flight_key(job)
+    save_state(s.state, s.state_path)
+    if job.get("job_id") is not None and s.run_id is not None:
+        at, job_id = now().isoformat(), job["job_id"]
+        _record(s, metrics.finish_job, job_id, ended=at, outcome="failed", note=SKIPPED_BY_YOU)
+    s.log(line)
+    s.report.notes.append(line)
 
 
 def job_key(kind: str, name: str) -> str:
@@ -319,12 +448,13 @@ def job_key(kind: str, name: str) -> str:
 
 def _set_in_flight(s: Session, **entry: Any) -> None:
     s.state.in_flight = {**entry, "started": now().isoformat()}
+    s.finished = None  # a new job: a skip of it is taken
     save_state(s.state, s.state_path)
 
 
 def _clear_in_flight(s: Session) -> None:
     if s.state.in_flight is not None:
-        s.state.in_flight = None
+        _end_in_flight(s)
         save_state(s.state, s.state_path)
 
 
@@ -345,12 +475,23 @@ def _free_branch(git: Git, name: str) -> str:
     return candidate
 
 
-def _recover(git: Git, state: State, state_path: Path, agents: Mapping[str, Agent]) -> str:
+def _recover(
+    git: Git,
+    state: State,
+    state_path: Path,
+    agents: Mapping[str, Agent],
+    *,
+    skipped: bool = False,
+) -> str:
     """Put away what an interrupted job left: its changes committed to its branch (or to
     ``interrupted/…`` when it ran on main), main checked out clean, co-authored by the job's
     agent among ``agents``. A Claude job keeps its session id for its next run; a local attempt
     counts as timed out, unless it had finished: then its gates run again. Returns the console
-    line that says what was recovered."""
+    line that says what was recovered.
+
+    ``skipped``: the owner skipped it (F381 D3). Nothing counts against it: an unfinished local
+    attempt keeps its number for the next (``state.skipped_attempts``), and a Claude job's next
+    run is told it was paused, not interrupted."""
     job = state.in_flight or {}
     kind, ticket, branch = str(job["kind"]), job.get("ticket"), str(job["branch"])
     agent = str(job.get("agent") or RUNNER_AGENT)
@@ -380,22 +521,28 @@ def _recover(git: Git, state: State, state_path: Path, agents: Mapping[str, Agen
             done,
             f"{done} (formatted)",
         )
+        stop = "skipped" if skipped else "interrupted"
         kept = finished or git.commit_all(
-            with_trailers(f"{done} (interrupted)", by=by, agent=LOCAL_MODEL_AGENT)
+            with_trailers(f"{done} ({stop})", by=by, agent=LOCAL_MODEL_AGENT)
         )
+        attempt = job.get("attempt")
         if finished:
             state.regate[str(ticket)] = {
-                "attempt": job.get("attempt"),
+                "attempt": attempt,
                 "agent": agent,
                 "job_id": job.get("job_id"),
+                **({"note": f"{SKIPPED_BY_YOU}; its gates ran again"} if skipped else {}),
             }
             after = "it had finished, so only its gates run again"
+        elif skipped and isinstance(attempt, int):
+            state.skipped_attempts[str(ticket)] = attempt
+            after = f"it goes on as attempt {attempt}, costing none"
         else:
             state.timed_out[str(ticket)] = state.timed_out.get(str(ticket), 0) + 1
             after = "it counts as timed out"
     else:
         what = f"{kind} {name}"
-        message = WIP_INTERRUPTED.format(name=ticket or kind)
+        message = (WIP_SKIPPED if skipped else WIP_INTERRUPTED).format(name=ticket or kind)
         kept = git.commit_all(with_trailers(message, by=by, agent=CLAUDE_HEADLESS_AGENT))
         session = str(job.get("session_id") or "")
         # off main, its branch holds the work even with nothing left to commit (a lead ticket
@@ -406,6 +553,7 @@ def _recover(git: Git, state: State, state_path: Path, agents: Mapping[str, Agen
             "session_id": session,
             "branch": where,
             "agent": agent,  # the session resumes on it (ADR 32 item 1)
+            **({"cause": SKIPPED_CAUSE} if skipped else {}),
         }
         after = (
             f"its session {session} resumes on its next run"
@@ -417,6 +565,8 @@ def _recover(git: Git, state: State, state_path: Path, agents: Mapping[str, Agen
     state.in_flight = None
     save_state(state, state_path)
     changes = f"its changes are on {target}" if kept else "it had changed nothing"
+    if skipped:
+        return f"↷ [{agent}] put away the {what}, {SKIPPED_BY_YOU}: {changes}; {after}"
     return f"↺ [{agent}] recovered the interrupted {what}: {changes}; {after}"
 
 
@@ -522,7 +672,8 @@ def _start_heartbeat(s: Session, run_id: int) -> None:
     """Beat the run's heartbeat every ``HEARTBEAT_EVERY`` seconds, whatever the run is doing
     (f1-49): a Claude job, the gates, check-all or a pause write nothing until they end. The
     thread has its own connection (sqlite3's can't cross threads) and is a daemon, so a crash
-    or a Ctrl-C leaves the heartbeat stale, as D3 wants."""
+    or a Ctrl-C leaves the heartbeat stale, as D3 wants. Each beat also answers the owner's skips
+    (`take_skips`, F381 D1): the one moment a request is looked at while a job runs."""
 
     def beat() -> None:
         try:
@@ -534,6 +685,10 @@ def _start_heartbeat(s: Session, run_id: int) -> None:
             while not s.heartbeat_stop.wait(HEARTBEAT_EVERY):
                 try:
                     metrics.update_run_heartbeat(conn, run_id, now().isoformat())
+                except Exception as exc:
+                    _metrics_failed(s, exc)
+                try:
+                    take_skips(s, conn)
                 except Exception as exc:
                     _metrics_failed(s, exc)
         finally:
@@ -1439,6 +1594,8 @@ def call_claude(
         )
         if earlier.get("cause") == "limit":
             resume_prompt, partial_note = PARKED_PROMPT + where, PARKED_NOTE + where
+        elif earlier.get("cause") == SKIPPED_CAUSE:  # F381 D3: paused, not failed
+            resume_prompt, partial_note = SKIPPED_PROMPT + where, SKIPPED_NOTE + where
         else:
             resume_prompt, partial_note = INTERRUPTED_PROMPT + where, INTERRUPTED_NOTE + where
         resume_prompt += RUN_FOLDER_NOTE.format(run=_shown(s, s.run_dir))
@@ -1592,7 +1749,7 @@ def call_claude(
             continue
         break
     s.state.paused_until = None
-    s.state.in_flight = None
+    _end_in_flight(s)  # a skip asked while it ran unwinds it here, its entry kept (F381 D2)
     s.state.count_run(milestone)
     save_state(s.state, s.state_path)
     if job_id is not None:

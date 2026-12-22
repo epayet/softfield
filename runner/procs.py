@@ -209,6 +209,37 @@ _live: dict[subprocess.Popen[str], Path | None] = {}  # each group and its temp 
 _live_lock = threading.Lock()
 
 
+class Skipped(BaseException):
+    """The owner skipped the job in hand (F381 D2): its groups were stopped, and it unwinds as a
+    Ctrl-C does, but inside the run, which puts its work away and goes on. Not an ``Exception``,
+    so no job's own ``except Exception`` takes it for a failure."""
+
+
+_cut = threading.Event()  # a skip was asked: no command of the job in hand runs on (F381 D2)
+
+
+def cut() -> None:
+    """Stop the job in hand for the owner's skip, from any thread (the heartbeat's): every live
+    group is stopped, and each command of the job, running or about to start, raises
+    ``Skipped`` in its own thread once its group is gone, until ``clear_cut``."""
+    with _live_lock:
+        _cut.set()
+        procs = list(_live)
+    for proc in procs:
+        _stop(proc)
+
+
+def check_cut() -> None:
+    """``Skipped``, if a skip stopped the job in hand."""
+    if _cut.is_set():
+        raise Skipped
+
+
+def clear_cut() -> None:
+    """The skipped job is put away: the next job's commands run."""
+    _cut.clear()
+
+
 def _kill(proc: subprocess.Popen[str]) -> None:
     with contextlib.suppress(ProcessLookupError):
         os.killpg(proc.pid, signal.SIGKILL)
@@ -234,7 +265,10 @@ def _owned(proc: subprocess.Popen[str], folder: Path | None) -> Iterator[None]:
     editing the working tree for 15 minutes (f3-13). Its temp folder goes with it."""
     with _live_lock:
         _live[proc] = folder
+        skipped = _cut.is_set()  # under the lock: `cut` stops this group or it is seen here
     try:
+        if skipped:
+            raise Skipped
         yield
     except BaseException:
         _stop(proc)
@@ -286,16 +320,20 @@ def run_bounded(
 ) -> tuple[int | None, str, str]:
     """Run ``args`` in its own process group: (exit code, stdout, stderr), the code None on
     timeout. A timeout kills the whole group: ``subprocess.run`` kills only the direct child,
-    so `uv run pytest` left pytest running for a day (2026-10-01)."""
+    so `uv run pytest` left pytest running for a day (2026-10-01). A skip that stopped it
+    raises ``Skipped`` (`cut`)."""
     proc, folder = _start(args, cwd, env, subprocess.DEVNULL, subprocess.PIPE, subprocess.PIPE)
+    code: int | None
     with _owned(proc, folder):
         try:
             out, err = proc.communicate(timeout=timeout)
+            code = proc.returncode
         except subprocess.TimeoutExpired:
             _kill(proc)
             out, err = proc.communicate()
-            return None, out, err
-    return proc.returncode, out, err
+            code = None
+    check_cut()
+    return code, out, err
 
 
 def run_streaming(
@@ -343,5 +381,6 @@ def run_streaming(
                         os.killpg(proc.pid, signal.SIGKILL)
                     proc.wait()
                     break
+        check_cut()  # a skip stopped it (`cut`)
         err.seek(0)
         return err.read(), code

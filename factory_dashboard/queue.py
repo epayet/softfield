@@ -48,6 +48,7 @@ from runner.requests import (
     SEND_BACK,
     SET_ASIDE,
     SIGNOFF,
+    SKIP,
     STAR,
     UNARCHIVE_PROJECT,
     owners_words,
@@ -109,7 +110,9 @@ UNSTAR = Way("Unstar {key}", "its replies take their place again", link=_THREAD)
 TO_ALL = Way("Your message on the General thread", "the lead answers it", True, _THREAD)
 KEPT = "a new card, kept as an idea"  # a plant that doesn't ask the lead
 BUILT = "a new card the lead plans; approved on its own"  # a plant to build (ADR 57)
-NO_ROW = (CHANGE, DISMISS, "priority")  # a change marks its request's row; priority is retired
+# A change marks its request's row; priority is retired; a skip acts within a minute, not at the
+# pick, and shows on the running row instead (F381 D5)
+NO_ROW = (CHANGE, DISMISS, "priority", SKIP)
 CHANGED = "changed"
 
 

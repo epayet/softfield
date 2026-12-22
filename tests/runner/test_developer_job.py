@@ -9,14 +9,21 @@ from pathlib import Path
 
 import pytest
 
-from runner import checks, developer_job, prompts, session, waits
+from runner import checks, developer_job, procs, prompts, session, waits
 from runner.gates import GateResult
 from runner.local_model import STOP_LOST, STOP_NO_EDIT, STOP_REPEATING
 from runner.tasks import parse_task
 from tests.runner.conftest import write_task
-from tests.runner.test_loop import (
+from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     _activity,
+    _add_task,
     _config,
+    _implement,
+    _implement_other,
+    _rows,
+    _run,
+    _state,
+    fake_model,
 )
 
 
@@ -151,3 +158,44 @@ def test_the_run_names_check_all_while_it_runs(repo, monkeypatch, tmp_path):
     assert developer_job._check_all(s, None, tmp_path, "check-all.txt")
     assert seen == ["check-all · m1-01-lead", "check-all on main"]
     assert _activity(repo) == before == ("picking the next ticket", None)
+
+
+def test_a_skipped_attempt_lets_the_next_ticket_go_then_keeps_its_number(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+):
+    """F381's Done when: the attempt stops, its work kept on its branch; the next ticket in line
+    runs in the same run; then the skipped one goes on as the same attempt, told it was paused,
+    not that it failed or ran out of time."""
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-other")
+
+    def edit_then_skipped(repo_: Path, prompt: str) -> None:
+        (repo_ / "coucou" / "helper.py").write_text("HELP = 1\n")
+        raise procs.Skipped  # the heartbeat's stop (`procs.cut`), as the attempt's thread sees it
+
+    def other(repo_: Path, prompt: str) -> None:
+        assert "--task m1-02-other" in prompt
+        _implement_other(repo_, prompt)
+
+    def carry_on(repo_: Path, prompt: str) -> None:
+        assert "--task m1-01-thing" in prompt
+        assert "paused part-way to let other work go first" in prompt
+        assert "coucou/helper.py" in prompt and (repo_ / "coucou" / "helper.py").is_file()
+        assert "ran out of time" not in prompt
+        _implement(repo_, prompt)
+
+    fake_model.extend([edit_then_skipped, other, carry_on])
+    report = _run(repo)
+    assert [(t.id, t.result, t.attempts, t.timeouts) for t in report.tasks] == [
+        ("m1-02-other", "done", 1, 0),
+        ("m1-01-thing", "done", 1, 0),
+    ]
+    state = _state(repo)
+    assert state.skipped is None and state.skipped_attempts == {} and state.timed_out == {}
+    skipped, other_job, again = _rows(repo, "jobs")
+    assert (skipped["outcome"], skipped["note"]) == ("failed", session.SKIPPED_BY_YOU)
+    assert (other_job["outcome"], again["outcome"]) == ("passed", "passed")
+    assert any(session.SKIPPED_BY_YOU in note for note in report.notes)
+    [run] = _rows(repo, "runs")  # one run all along: no restart
+    assert run["verdict"] is not None

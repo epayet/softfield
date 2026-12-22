@@ -2636,6 +2636,22 @@ def test_the_pause_and_resume_requests_are_taken_during_a_wait(repo):
         conn.close()
 
 
+def test_a_skip_still_open_at_a_pick_finds_its_job_had_ended(repo):
+    """F381 D1: a skip is taken while the job runs; at a pick no job is in hand, so the one it
+    named had ended, and nothing changes."""
+    state = State()
+    asked = _ask(repo, requests.SKIP, "m1-01-thing")
+    assert _apply(repo, state) == ["skip m1-01-thing: it had ended"]
+    assert _request(repo, asked) == (NOW.isoformat(), "it had ended")
+    assert state == State()
+
+
+def test_the_dashboard_may_send_a_skip():
+    from factory_dashboard import requests as dashboard
+
+    assert requests.SKIP == "skip" and requests.SKIP in dashboard.KINDS
+
+
 # --- one project paused alone (F124 D2, D3) ---------------------------------------------------
 
 

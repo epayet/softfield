@@ -176,6 +176,13 @@ NOTE: this branch already holds an earlier run's work on this task, which the le
 with the ticket above. Check it and build on it. Files it changed: {files}
 """
 
+# F381 D3: an attempt the owner skipped goes on under its own number, told it wasn't its fault.
+PAUSED = """
+NOTE: this attempt was paused part-way to let other work go first, not because of anything it
+did. Its changes so far are committed on this branch: check them and carry on from there. Files
+it had changed: {files}
+"""
+
 # ADR 12 item 5: a retry after a timeout says so, before the gate output.
 TIMED_OUT = """
 Your previous attempt ran out of time. Keep what works and finish the smallest remaining piece

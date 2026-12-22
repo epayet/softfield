@@ -52,6 +52,12 @@ class State:
     # task id -> its branch: a lead ticket whose work waits there for main to pass, and merges
     # on its next run without a new session
     waits_on_main: dict[str, str] = field(default_factory=dict)
+    # The job the owner skipped (F381 D4), by the key the Queue page names it: passed over at
+    # the next pick only, which clears it
+    skipped: str | None = None
+    # task id -> the attempt a skip stopped before it finished (F381 D3): the next keeps its
+    # number, told it was paused, and nothing counts as timed out
+    skipped_attempts: dict[str, int] = field(default_factory=dict)
 
     def runs_used(self, milestone: str) -> int:
         return self.headless_runs.get(milestone, 0)
