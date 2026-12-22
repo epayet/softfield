@@ -35,3 +35,12 @@ On the History page every ticket's first job of the stretch carries its start pl
 - The plates are part of what a `Block` holds: `Chapter` has no `_start_plates` list matched by index, and the styles sit under `.history-page`.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2472
+gate_failures: []
+tokens: 5575199
+```
