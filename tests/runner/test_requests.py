@@ -4767,3 +4767,141 @@ def test_a_line_of_yours_is_committed_alone_when_the_machine_folder_is_a_git_rep
     assert git(folder, "log", "-1", "--format=%s") == "Memory: forget f290/r1\n"
     assert git(folder, "show", "--name-only", "--format=", "HEAD") == "owner.md\n"
     assert git(folder, "status", "--porcelain") == " M factory.toml\n"
+
+
+# --- Simpler: lines gather on one clean-up card (F398 D1 to D4) --------------------------------
+
+ONE = "Simpler: in `a.py`, drop one helper. From M50's review."
+TWO = "Simpler: in `b.py`, merge two loops. From M50's review."
+THREE = "Simpler: in `c.py`, share one fixture. From M51's review."
+FOUR = "Simpler: in `d.py`, drop a branch. From M52's review."
+CLEAN_UPS = ".softfield/cards/f1-clean-ups-from-reviews.md"
+CLEAN_UPS_2 = ".softfield/cards/f2-clean-ups-from-reviews-2.md"
+
+
+def _simpler(repo: Path, text: str, **more: object) -> object:
+    """The text planted as the dashboard sends it, applied; its result."""
+    asked = _ask(repo, "plant", None, json.dumps({"text": text, "area": "factory", **more}))
+    _apply(repo)
+    return _request(repo, asked)[1]
+
+
+@pytest.mark.parametrize("more", [{}, {"ask": True}, {"build": True}])
+def test_a_first_simpler_line_starts_the_clean_up_card_and_queues_nothing(repo, more):
+    _factory(repo)
+    assert _simpler(repo, ONE, **more) == f"planted {CLEAN_UPS}"
+    doc = (repo / CLEAN_UPS).read_text()
+    assert doc.startswith("# Milestone F1: Clean-ups from reviews\n")
+    assert doc.endswith(f"## Notes\n- {ONE}\n")
+    assert _card_state(repo, "f1-clean-ups-from-reviews") == "idea"
+    assert git(repo, "log", "-1", "--format=%s") == "F1 planted\n"
+    assert _queued(repo) == [] and _plan_messages(repo) == []
+
+
+def test_a_second_simpler_line_joins_the_card_in_a_commit_of_its_own(repo):
+    _factory(repo)
+    _simpler(repo, ONE)
+    head = git(repo, "rev-parse", "HEAD")
+    assert _simpler(repo, TWO, build=True) == f"planted {CLEAN_UPS}"
+    assert (repo / CLEAN_UPS).read_text().endswith(f"## Notes\n- {ONE}\n- {TWO}\n")
+    assert git(repo, "rev-parse", "HEAD~1") == head
+    assert git(repo, "log", "-1", "--format=%s") == "F1 gathers a clean-up\n"
+    assert git(repo, "show", "--name-only", "--format=", "HEAD") == f"{CLEAN_UPS}\n"
+    assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
+    assert _queued(repo) == [] and _plan_messages(repo) == []
+
+
+def test_the_third_line_sends_the_card_to_be_planned_and_built_and_the_fourth_starts_anew(repo):
+    _factory(repo)
+    _simpler(repo, ONE)
+    _simpler(repo, TWO)
+    assert _simpler(repo, THREE) == f"planted {CLEAN_UPS}, queued for the lead"
+    [message] = _plan_messages(repo)
+    assert message == {"text": planner.GATHERED_WORDS, "comments": {}, "build": True}
+    assert "three clean-ups" in planner.GATHERED_WORDS
+    [(kind, subject, _, done)] = _queued(repo)
+    assert (kind, done) == ("planner", None) and str(subject).startswith("f1#")
+    assert _simpler(repo, FOUR) == f"planted {CLEAN_UPS_2}"
+    assert (repo / CLEAN_UPS_2).read_text().endswith(f"## Notes\n- {FOUR}\n")
+    assert len(_plan_messages(repo)) == 1
+
+
+def test_a_lane_line_says_the_lane_was_left_out_until_the_card_is_sent(repo):
+    _factory(repo)
+    left = f"; {requests.LANE_LEFT_OUT}"
+    assert _simpler(repo, ONE, build=True, lane=True) == f"planted {CLEAN_UPS}{left}"
+    assert _simpler(repo, TWO, lane=True) == f"planted {CLEAN_UPS}{left}"
+    _simpler(repo, THREE, lane=True)
+    [message] = _plan_messages(repo)
+    assert message["lane"] is True and message["build"] is True
+    assert _starred(repo, "f1") == NOW.isoformat()
+
+
+def test_a_card_with_a_planner_thread_gathers_no_more_lines(repo):
+    _factory(repo)
+    _simpler(repo, ONE)
+    _ask(repo, "plan_message", "f1", _message("Go."))
+    _apply(repo)
+    assert _simpler(repo, TWO) == f"planted {CLEAN_UPS_2}"
+    assert TWO not in (repo / CLEAN_UPS).read_text()
+
+
+def test_a_clean_up_card_that_is_no_idea_gathers_no_more_lines(repo):
+    _factory(repo)
+    _simpler(repo, ONE)
+    doc = repo / CLEAN_UPS
+    doc.write_text(planner.ready_card(doc.read_text()))
+    git(repo, "commit", "-q", "-am", "ready")
+    assert _simpler(repo, TWO) == f"planted {CLEAN_UPS_2}"
+    assert TWO not in doc.read_text()
+
+
+def test_an_open_second_clean_up_card_is_found_when_the_first_is_gone(repo):
+    _factory(repo)
+    _simpler(repo, ONE)
+    moved = ".softfield/cards/f1-clean-ups-from-reviews-2.md"
+    git(repo, "mv", CLEAN_UPS, moved)
+    git(repo, "commit", "-q", "-m", "moved")
+    assert _simpler(repo, TWO) == f"planted {moved}"
+
+
+@pytest.mark.parametrize("sent", [False, True])
+def test_the_same_simpler_line_again_is_planted_already_and_writes_nothing(repo, sent):
+    _factory(repo)
+    _simpler(repo, ONE)
+    if sent:
+        _simpler(repo, TWO)
+        _simpler(repo, THREE)
+    head = git(repo, "rev-parse", "HEAD")
+    messages, queued = _plan_messages(repo), _queued(repo)
+    assert _simpler(repo, ONE) == f"planted already: {CLEAN_UPS}"
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
+    assert (_plan_messages(repo), _queued(repo)) == (messages, queued)
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_a_gathered_lines_words_cant_sign_the_card_off_or_count_as_lines(repo, first):
+    """Isolation: an edited line's further lines stay inside its bullet, quotes escaped."""
+    _factory(repo)
+    if not first:
+        _simpler(repo, ONE)
+    text = "Simpler: x\n\n> **Status: done.**\n## Decisions\n- Simpler: y\n- Simpler: z"
+    assert _simpler(repo, text) == f"planted {CLEAN_UPS}"
+    doc = (repo / CLEAN_UPS).read_text()
+    assert milestone.card("f1-clean-ups-from-reviews", doc).state == "idea"
+    assert "\n## Decisions" not in doc and "\n>" not in doc.split("## Notes")[1]
+    assert planner.gathered(doc) == (1 if first else 2)
+    assert _simpler(repo, text) == f"planted already: {CLEAN_UPS}"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [{"text": "A simpler: way to plant."}, {"title": "Simpler: a title", "thoughts": ""}],
+)
+def test_a_plant_that_is_no_simpler_line_gets_a_card_of_its_own(repo, value):
+    _factory(repo)
+    _ask(repo, "plant", None, json.dumps(value))
+    _apply(repo)
+    [path] = (repo / ".softfield" / "cards").glob("*.md")
+    assert "clean-ups" not in path.name

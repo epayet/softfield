@@ -16,7 +16,7 @@ from factory_dashboard.app import templates
 from factory_dashboard.coming import GENERAL
 from factory_dashboard.line import live_line
 from factory_dashboard.markup import _to_html
-from runner import memory
+from runner import memory, planner
 from runner.tasks import short_key
 
 if TYPE_CHECKING:  # card.py imports this module
@@ -370,8 +370,7 @@ def review_ideas(
                 if memory.suggestions(stripped, ""):
                     continue  # a memory line: a plate of its own, never an idea
                 # Simpler: lines always plant on the review's own project (D1).
-                is_simpler = text.startswith("Simpler:")
-                if is_simpler:
+                if planner.is_simpler(text):
                     # Area is product unless the review's project is the factory's.
                     if factory is None:
                         factory = _factory_project(conn, project)

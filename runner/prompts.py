@@ -688,6 +688,9 @@ on it, name it: give a short `title` at the top level of the block, beside `poin
 (`"title": "…"`), one line of at most 80 characters saying what the card is about. The \
 runner then rewrites the card's heading on main. Don't edit the heading yourself, and give \
 no `title` on any other card.
+- A "Clean-ups from reviews" card is planned as one developer ticket per line (two lines on \
+one file share one), each `refactor: true` (F366) when it keeps the behaviour, with no \
+mock-up, and its Done when is each line's change.
 """
     + _PLANNER_TAIL
 )

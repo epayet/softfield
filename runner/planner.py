@@ -558,6 +558,64 @@ def seed_card(key: str, title: str, thoughts: str, area: str, note: str) -> str:
     return f"# Milestone {key.upper()}: {title}\n\n{header}{said}\n\n## Notes\n{notes}\n"
 
 
+# --- clean-ups: a review's `Simpler:` lines gather on one card, three at a time (F398) --------
+
+GATHER = 3  # the lines that send a clean-up card to the lead (F398 D4)
+CLEAN_UPS = "Clean-ups from reviews"
+# what the third line sends on the card's thread
+GATHERED_WORDS = "This card holds three clean-ups from reviews: plan and build them together."
+_SIMPLER = "Simpler:"
+_GATHERED_RE = re.compile(rf"^- {_SIMPLER}", re.MULTILINE)
+_NOTES_RE = re.compile(r"^## Notes[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+
+
+def is_simpler(text: str) -> bool:
+    """Whether a text is a review's ``Simpler:`` line (ADR 52, F398 D2)."""
+    return text.startswith(_SIMPLER)
+
+
+def simpler_line(value: object) -> str | None:
+    """A ``plant``'s text when it is a ``Simpler:`` line (F398 D3), else None."""
+    text = _note_text(_plant_data(value))
+    return text if text is not None and is_simpler(text) else None
+
+
+def clean_up_bullet(line: str) -> str:
+    """A gathered line as one bullet under Notes (F398 D2): its further lines indented, so none
+    reads as a heading or a bullet of its own, and its quoted ones escaped."""
+    first, *rest = _notes(line).splitlines()
+    return "\n".join([f"- {first}", *(f"  {more}".rstrip() for more in rest)])
+
+
+def gathered(doc: str) -> int:
+    """How many ``Simpler:`` lines a card holds."""
+    return len(_GATHERED_RE.findall(doc))
+
+
+def with_clean_up(doc: str, line: str) -> str:
+    """A clean-up card's doc with ``line`` at the end of its Notes section (made when it has
+    none)."""
+    bullet = clean_up_bullet(line)
+    section = _NOTES_RE.search(doc)
+    if section is None:
+        return f"{doc.rstrip()}\n\n## Notes\n{bullet}\n"
+    body = section[0].rstrip("\n")
+    after = doc[section.end() :]
+    return f"{doc[: section.start()]}{body}\n{bullet}\n" + (f"\n{after}" if after else "")
+
+
+def clean_up_cards(repo: Path) -> list[Path]:
+    """The clean-up cards' docs, by their slug (F398 D1): ``clean-ups-from-reviews``, then
+    ``-2``, ``-3``… in that order."""
+    named = re.compile(rf"[a-z]+\d+-{slug(CLEAN_UPS)}(?:-(\d+))?")
+    found = [
+        (int(match[1] or 1), path)
+        for path in (repo / ".softfield" / "cards").glob("*.md")
+        if (match := named.fullmatch(path.stem))
+    ]
+    return [path for _, path in sorted(found)]
+
+
 def cards(repo: Path) -> set[str]:
     """Every card's short key, from its milestone doc: the cards a ``merge`` may name."""
     found = set()

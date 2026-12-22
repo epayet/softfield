@@ -1901,3 +1901,21 @@ def test_a_plant_passes_over_the_key_of_a_card_merged_away(repo):
     _apply(repo)
     found = sorted(p.name for p in (repo / ".softfield" / "cards").glob("f*.md"))
     assert found == ["f6-planning-room.md", "f8-one.md", "f9-two.md"]
+
+
+# --- Simpler: lines and their clean-up card (F398) ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "simpler"),
+    [("Simpler: drop it.", True), ("A simpler: way", False), ("simpler: no", False)],
+)
+def test_a_simpler_line_starts_with_the_word(text, simpler):
+    assert planner.is_simpler(text) is simpler
+
+
+def test_the_prompt_says_how_a_clean_up_card_is_planned():
+    said = planner.prompt("f7", "Plan this card.", {})
+    assert f'"{planner.CLEAN_UPS}" card' in said
+    for words in ("one developer ticket per line", "share one", "`refactor: true`", "no mock-up"):
+        assert words in said

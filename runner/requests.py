@@ -1463,39 +1463,57 @@ def plant_missed_steps(
     return f"planted {planted.rel}: set-up steps this project missed"
 
 
-def _plant(
-    repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row
+def _gather(
+    repo: Path,
+    conn: sqlite3.Connection,
+    project_id: int,
+    line: str,
+    area: str,
+    note: str,
+) -> tuple[_Planted, bool]:
+    """A ``Simpler:`` line added to the project's open clean-up card, committed alone, or
+    planted on a new one (F398 D1, D2): the card, and whether this line filled it. Open: still
+    an idea, with room, and no planner thread. A line any clean-up card holds is there
+    already."""
+    threads = set(metrics.thread_cards(conn, project_id))
+    found: tuple[str, Path, str] | None = None
+    for path in planner.clean_up_cards(repo):
+        key = path.stem.partition("-")[0]
+        doc = path.read_text(encoding="utf-8")
+        if planner.holds(doc, "", line):
+            return _Planted(key, path.relative_to(repo).as_posix(), already=True), False
+        if (
+            found is None
+            and key not in threads
+            and milestone.card(path.stem, doc).state == planner.IDEA
+            and planner.gathered(doc) < planner.GATHER
+        ):
+            found = (key, path, doc)
+    if found is None:
+        bullet = planner.clean_up_bullet(line)
+        planted = _plant_card(repo, conn, project_id, planner.CLEAN_UPS, bullet, area, note)
+        return planted, False
+    key, path, doc = found
+    changed = planner.with_clean_up(doc, line)
+    _commit_file(Git(repo), path, changed, f"{key.upper()} gathers a clean-up")
+    full = planner.gathered(changed) >= planner.GATHER
+    return _Planted(key, path.relative_to(repo).as_posix()), full
+
+
+def _send_planted(
+    conn: sqlite3.Connection,
+    project_id: int,
+    now: datetime,
+    row: sqlite3.Row,
+    planted: _Planted,
+    words: dict[str, object],
 ) -> str:
-    """Write the idea's seed card and commit it alone (f6 D5): the next free key in its
-    area's series, the slug from its title, the owner's words under Notes. No Claude, so it
-    goes on at a limit. The board has the card at once. The value's ``again`` (F48 D2) is the
-    desk's: nothing here reads it."""
-    subject, value = row["subject"], row["value"]
-    if subject:
-        title, thoughts, source = _seed(conn, project_id, str(subject))
-        area = planner.seed_area(value, planner.project_area(repo))
-    else:
-        title, thoughts, area = planner.planting(value, planner.project_area(repo))
-        source = ""
-    note = " ".join(
-        filter(None, [f"Planted by the owner on {now.astimezone().date().isoformat()}", source])
-    )
-    planted = _plant_card(repo, conn, project_id, title, thoughts, area, note + ".")
-    key, rel = planted.key, planted.rel
-    if planted.already:
-        return f"planted already: {rel}"
-    if subject:  # a seed the lead wrote
-        return f"planted {rel}"
-    if not planner.asks(value):  # one the owner sends later: nothing runs, so no lane (ADR 62)
-        return f"planted {rel}; {LANE_LEFT_OUT}" if planner.lanes(value) else f"planted {rel}"
-    # "Plant and ask the lead": the owner's words are also the card thread's first message, so
-    # the lead answers them (the owner, 2026-10-07 and 2026-10-08). It waits at a limit.
-    words: dict[str, object] = {"text": planner.plant_words(value, title, thoughts), "comments": {}}
-    if planner.builds(value):  # "Plant and build": the reply's plan is approved on its own
-        words[planner.BUILD] = True
-    lane = planner.lanes(value)
+    """A planted card's first planner message, ``words``, queued as any message is; in the
+    fast lane when the plant asked for it (ADR 62). The plant's result."""
+    key = planted.key
+    lane = planner.lanes(row["value"])
     if lane:  # ADR 62: approved first when built, Approve first's when asked
-        words[planner.LANE] = True
+        words = {**words, planner.LANE: True}
     said = json.dumps(words)
     at = now.isoformat()
     request_id = metrics.add_request(conn, project_id, PLAN_MESSAGE, key, said, at)
@@ -1506,7 +1524,55 @@ def _plant(
     if lane:  # ADR 62 item 2: starred when the owner asked, as F333's star is
         starred = metrics.planner_thread(conn, project_id, key, at)
         metrics.set_thread_starred(conn, starred["id"], str(row["created"]))
-    return f"planted {rel}, {QUEUED_FOR_THE_LEAD}"
+    return f"planted {planted.rel}, {QUEUED_FOR_THE_LEAD}"
+
+
+def _plant(
+    repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row
+) -> str:
+    """Write the idea's seed card and commit it alone (f6 D5): the next free key in its
+    area's series, the slug from its title, the owner's words under Notes. No Claude, so it
+    goes on at a limit. The board has the card at once. The value's ``again`` (F48 D2) is the
+    desk's: nothing here reads it. A ``Simpler:`` line gathers on a clean-up card instead
+    (F398), whatever its ``ask`` and ``build`` say, and the line that fills it sends the card
+    to the lead to plan and build."""
+    subject, value = row["subject"], row["value"]
+    if subject:
+        title, thoughts, source = _seed(conn, project_id, str(subject))
+        area = planner.seed_area(value, planner.project_area(repo))
+    else:
+        title, thoughts, area = planner.planting(value, planner.project_area(repo))
+        source = ""
+    note = " ".join(
+        filter(None, [f"Planted by the owner on {now.astimezone().date().isoformat()}", source])
+    )
+    line = None if subject else planner.simpler_line(value)
+    full = False
+    if line is None:
+        planted = _plant_card(repo, conn, project_id, title, thoughts, area, note + ".")
+    else:
+        planted, full = _gather(repo, conn, project_id, line, area, note + ".")
+    rel = planted.rel
+    if planted.already:
+        return f"planted already: {rel}"
+    if subject:  # a seed the lead wrote
+        return f"planted {rel}"
+    # one the owner sends later, or a clean-up card with room: nothing runs, so no lane (ADR 62)
+    if not (full if line is not None else planner.asks(value)):
+        return f"planted {rel}; {LANE_LEFT_OUT}" if planner.lanes(value) else f"planted {rel}"
+    if line is not None:  # F398 D3: the line that fills the card is the owner's go
+        go: dict[str, object] = {
+            "text": planner.GATHERED_WORDS,
+            "comments": {},
+            planner.BUILD: True,
+        }
+        return _send_planted(conn, project_id, now, row, planted, go)
+    # "Plant and ask the lead": the owner's words are also the card thread's first message, so
+    # the lead answers them (the owner, 2026-10-07 and 2026-10-08). It waits at a limit.
+    words: dict[str, object] = {"text": planner.plant_words(value, title, thoughts), "comments": {}}
+    if planner.builds(value):  # "Plant and build": the reply's plan is approved on its own
+        words[planner.BUILD] = True
+    return _send_planted(conn, project_id, now, row, planted, words)
 
 
 def _drop_seed(
