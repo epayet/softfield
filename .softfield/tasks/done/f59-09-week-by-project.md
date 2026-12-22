@@ -24,3 +24,12 @@ One function gives a week's work split by project and what each project signed o
 - a project with no work that week is not in the list
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2626
+gate_failures: []
+tokens: 4667868
+```
