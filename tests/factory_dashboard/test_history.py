@@ -18,6 +18,12 @@ TODAY = "2026-10-02T00:00:00+00:00"
 QWEN, OPUS, HAIKU = "local-qwen3.6-35b-a3b", "claude-opus", "claude-haiku"
 
 
+@pytest.fixture
+def db_path_fixture(tmp_path_factory):
+    path = tmp_path_factory.mktemp("db")
+    return path
+
+
 class Factory:
     """A database written job by job, as the runner writes it."""
 
@@ -274,15 +280,16 @@ def test_a_tickets_first_block_shows_the_start_plate_with_meters_and_why(night):
     assert "When it was picked \u00b7 05:20" in html
     assert "When it was picked \u00b7 05:10" in html
     assert "When it was picked \u00b7 03:00" in html
-    # meters present
-    assert "five-hour" in html
+    # meters with allowance_bar marks
+    assert "Claude 5-hour" in html
     assert "42%" in html
     assert "resets 05:20" in html
-    assert "seven-day" in html
+    assert "Claude week" in html
     assert "73%" in html
-    assert 'class="past"' in html
-    # only the 03:00 chapter has picked_why
-    assert html.count("Why then:") == 1
+    assert "past-mark" in html
+    # every plate shows "Why then:" (the old rule only showed it with picked_why)
+    assert html.count("Why then:") == 3
+    assert html.count("not recorded then") == 2
     assert "the floor: no cloud agent listed" in html
     assert "Passed over:" not in html
 
@@ -390,3 +397,55 @@ def test_pause_and_the_steps_stop_playing_and_the_speed_changes_it_at_once(playi
     page.click("#prev")
     page.click("#prev")  # stays on the oldest
     assert ringed(page) == [f"job-{ids['eve']}"]
+
+
+def test_passed_over_lines_show_project_when_different(night, db_path_fixture):
+    """f298-08: 'Passed over' lines show the project name when it is another project's."""
+    _client, _ = night
+    # add a second project for the test
+    db_path = db_path_fixture / "metrics.sqlite"
+    conn = metrics.open_db(db_path)
+    try:
+        second = metrics.upsert_project(conn, "test-project")
+        metrics.upsert_run(conn, second, "run-test")
+        m2 = metrics.upsert_milestone(conn, second, "f2-test", title="Test card")
+        t2 = metrics.upsert_ticket(conn, second, "f2-01-t", milestone_id=m2, title="Test ticket")
+        job_id = metrics.start_job(
+            conn,
+            metrics.upsert_run(conn, second, "run-test"),
+            ticket_id=t2,
+            milestone_id=m2,
+            role="developer",
+            agent=QWEN,
+            attempt=1,
+            started="2026-10-02T06:00:00+00:00",
+            picked_why={
+                "sentence": "place 1 on the board",
+                "reason": "the floor: no cloud agent listed",
+                "passed": [
+                    {
+                        "project": PROJECT,
+                        "kind": "review",
+                        "subject": "f8-02-thing",
+                        "waits": "waits for f8-01-other",
+                    },
+                    {
+                        "project": OTHER,
+                        "kind": "review",
+                        "subject": "f8-03-thing2",
+                        "waits": "waits for f8-04-other2",
+                    },
+                ],
+            },
+        )  # fmt: skip
+        metrics.finish_job(conn, job_id, ended="2026-10-02T06:10:00+00:00", outcome="passed")
+    finally:
+        conn.close()
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    c = TestClient(app, base_url="http://127.0.0.1:8765")
+    html = c.get("/history", params={"since": TODAY}).text
+    passed_text = re.search(r"Passed over:.*?</div>", html, re.S)
+    assert passed_text
+    assert f"{PROJECT}/ f8-02-thing (waits for f8-01-other)" in passed_text[0]
+    assert f"{OTHER}/ f8-03-thing2 (waits for f8-04-other2)" in passed_text[0]

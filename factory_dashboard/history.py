@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.line import SEEN, overnight
-from factory_dashboard.overview import every_project
+from factory_dashboard.overview import FIVE_HOUR_MARK, WEEK_MARK, every_project
 from factory_dashboard.queries import display_name, dollars, is_claude, local
 from runner.tasks import BUGS, short_key
 
@@ -76,7 +76,10 @@ class _Meter:
     """One meter row in a start plate."""
 
     label: str
-    percent: str
+    value: float
+    ahead: float | None = None
+    mark: float | None = None
+    mark_label: str | None = None
     reset_label: str | None = None
 
 
@@ -110,32 +113,59 @@ class Block:
         card = own[0].card
         return f"{card}'s {what}" if card else what.capitalize()
 
-    def start_plate(self, conn: sqlite3.Connection) -> StartPlate | None:
-        """The start plate for the first job, or None when no reading exists."""
+    def start_plate(
+        self,
+        conn: sqlite3.Connection,
+        ticket_project: str,
+    ) -> StartPlate:
+        """The start plate for the first job, with meters and the reason at pick."""
         first = self.jobs[0]
         rows = conn.execute(
             'SELECT w."window", w.value, w.resets_at FROM ('
             '  SELECT "window", value, resets_at, '
             '    ROW_NUMBER() OVER (PARTITION BY "window" ORDER BY at DESC, id DESC) AS rn '
             "  FROM usage_events "
-            "  WHERE kind = 'reading' AND agent LIKE 'claude-%%' AND \"window\" IS NOT NULL "
+            "  WHERE kind = 'reading' AND (agent LIKE 'claude-%%' OR agent LIKE 'copilot-%%') "
+            '    AND "window" IS NOT NULL '
             "    AND julianday(?) >= julianday(at)"
+            "    AND (resets_at IS NULL OR julianday(resets_at) > julianday(?))"
             '  ORDER BY "window"'
             ") w WHERE w.rn = 1",
-            (first.started.isoformat(),),
+            (first.started.isoformat(), first.started.isoformat()),
         ).fetchall()
-        if not rows:
-            return None
         meters: list[_Meter] = []
         for r in rows:
-            pct = f"{int(r['value'] * 100)}%"
-            reset = None
-            if r["resets_at"]:
-                dt = local(r["resets_at"])
-                reset = f"resets {dt.strftime('%H:%M')}"
-            meters.append(_Meter(r["window"].replace("_", "-"), pct, reset))
-        why = None
-        passed = None
+            label = r["window"]
+            if label == "five_hour":
+                label = "Claude 5-hour"
+            elif label == "seven_day":
+                label = "Claude week"
+            elif label == "month":
+                label = "Copilot month"
+            mark = None
+            mark_label = None
+            reset_label = None
+            if label == "Claude 5-hour":
+                mark = FIVE_HOUR_MARK
+                mark_label = "lead tickets go last from here"
+                if r["resets_at"]:
+                    dt = local(r["resets_at"])
+                    reset_label = f"resets {dt.strftime('%H:%M')}"
+            elif label == "Claude week":
+                mark = WEEK_MARK
+                mark_label = "lead tickets go last from here"
+            meters.append(
+                _Meter(
+                    label=label,
+                    value=r["value"],
+                    ahead=None,
+                    mark=mark,
+                    mark_label=mark_label,
+                    reset_label=reset_label,
+                )
+            )
+        why: str | None = None
+        passed: list[tuple[str, str, str, str]] | None = None
         if first.picked_why:
             try:
                 data = json.loads(first.picked_why)
@@ -336,7 +366,11 @@ def history(request: Request, conn: Db, project: Project, now: Now) -> HTMLRespo
         spans.append((f"since {since:%d %b %H:%M}", since))
     chapters_list = chapters(conn, every_project(conn, project), since, here)
     chapters_list = [
-        replace(ch, _start_plates=[b.start_plate(conn) for b in ch.blocks]) for ch in chapters_list
+        replace(
+            ch,
+            _start_plates=[b.start_plate(conn, b.jobs[0].project) for b in ch.blocks],
+        )
+        for ch in chapters_list
     ]
     return render(
         request,
