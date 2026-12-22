@@ -1,6 +1,7 @@
 # Milestone F202: While main fails its tests, only the ticket that mends it runs
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-22. Base: git tag `f202-while-main-is-red-hold-tickets-start`. Report: [`.softfield/reviews/f202-while-main-is-red-hold-tickets.md`](../reviews/f202-while-main-is-red-hold-tickets.md).
 > From docs/backlog.md (f80-review), written by the lead on 2026-11-02.
 
 ## Notes

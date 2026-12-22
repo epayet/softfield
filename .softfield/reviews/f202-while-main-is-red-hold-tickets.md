@@ -1,5 +1,7 @@
 # F202 review: While main fails its tests, only the ticket that mends it runs
 
+- **Status:** done, signed off by the owner on 2026-12-22.
+
 **Status:** round 1 done, two fixes made by the review, nothing waiting for you.
 
 ### 1. What changed
