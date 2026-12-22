@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F412 mock-up: the menu in the new order</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --good: #5fd17a; --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0 0 10px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end; margin-bottom: 8px; }
+  .switch { display: inline-flex; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 16px;
+    min-height: 44px; background: var(--bay); color: var(--muted); border: 0; border-right: 1px solid var(--rule); cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .label { color: var(--ink-2); font-size: 13px; }
+  .width-plate { display: flex; align-items: center; gap: 10px; border: 1px solid var(--rule); background: var(--bay); padding: 6px 10px; min-height: 44px; }
+  .width-plate input { width: 190px; accent-color: var(--hazard); }
+  .width-plate output { font: 600 14px var(--mono); min-width: 64px; }
+  .versions { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
+  .col-head { font: 700 15px var(--display); letter-spacing: .08em; text-transform: uppercase; margin: 4px 0 0; }
+  [data-version][data-off] { display: none; }
+  @media (min-width: 900px) {
+    .versions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .switch { display: none; }
+    [data-version][data-off] { display: block; }
+  }
+  .scaler { overflow: hidden; }
+  .frame { border: 1px solid var(--rule); background: var(--floor); transform-origin: 0 0; height: 420px; }
+  .phone { width: 360px; max-width: 100%; border: 1px solid var(--rule); background: var(--floor); }
+  .moved { outline: 1px dashed var(--good); outline-offset: -4px; }
+  ul.notes { margin: 10px 0 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 13.5px; }
+  ul.notes li { padding: 4px 0 4px 12px; border-left: 2px solid var(--rule); margin-bottom: 6px; }
+  .legend { outline: 1px dashed var(--good); padding: 0 4px; }
+
+  /* ---- the top bar, copied from dashboard.css and base.html (2026-12-22) ---- */
+  header.bar { background: var(--floor); border-bottom: 1px solid var(--rule); display: grid; gap: 10px;
+    grid-template-columns: minmax(0, 1fr); padding: 12px 16px 10px; position: relative; }
+  .bar-top { display: flex; align-items: center; gap: 8px 18px; min-height: 44px; }
+  .brand { font: 700 22px/1.1 var(--display); letter-spacing: .04em; white-space: nowrap; }
+  .brand-soft { color: var(--hazard); } .brand-field { color: var(--good); }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--opus); box-shadow: 0 0 0 4px color-mix(in srgb, var(--opus) 18%, transparent); }
+  .words { font: 600 15px/1.3 var(--display); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .picker { margin-left: auto; font: 600 13px var(--display); border: 1px solid var(--rule); background: var(--plate); padding: 8px 10px; white-space: nowrap; }
+  .hazard { height: 6px; background: repeating-linear-gradient(-45deg, var(--hazard) 0 10px, var(--floor) 10px 20px); opacity: .85; }
+  nav.tabs { display: grid; grid-auto-flow: column; grid-template-columns: 120px 150px 92px; grid-auto-columns: auto;
+    justify-self: start; position: relative; border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+  .slot { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 38px;
+    font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 10px;
+    border: solid var(--rule); border-width: 0 1px 1px 0; white-space: nowrap; }
+  .slot.here { background: var(--hazard); color: var(--hazard-ink); }
+  .slot.also { font-size: 12.5px; }
+  .slot.more { width: 130px; background: var(--plate); color: var(--ink); }
+  .seam { width: 14px; border: solid var(--rule); border-width: 0 1px 1px 0; background: var(--stripe); opacity: .7; }
+  .w76 { width: 76px; } .w86 { width: 86px; } .w96 { width: 96px; } .w100 { width: 100px; } .w110 { width: 110px; }
+  .panel { background: var(--plate); border: 1px solid var(--rule); box-shadow: 0 8px 22px rgba(0, 0, 0, .55); position: relative; }
+  .frame .panel { position: absolute; top: 100%; right: 0; width: 340px; margin-top: 4px; }
+  .panel::before { content: ""; display: block; height: 6px; background: var(--stripe); opacity: .8; }
+  .panel::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border: solid var(--tick); border-width: 0 1px 1px 0; }
+  .more-head { font: 600 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 6px 12px 2px; }
+  .item { display: flex; align-items: baseline; gap: 10px; padding: 11px 12px; min-height: 44px; border-top: 1px solid var(--rule); }
+  .item b { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; flex: 0 0 84px; }
+  .item span { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+  .phone header.bar { padding: 2px 16px; gap: 2px; }
+  .phone .brand { font-size: 18px; }
+  .phone .hazard { height: 4px; }
+  .phone nav.tabs { justify-self: stretch; margin: 0 -16px; border: 0; grid-template-columns: 1fr 1.4fr .75fr 1fr; }
+  .phone .slot { min-height: 44px; padding: 0 4px; font-size: 12px; letter-spacing: .04em; }
+  .phone .slot.more { width: auto; }
+</style>
+</head>
+<body>
+<h1>F412: the menu in the new order</h1>
+<p class="lede">The top bar on Overview, on a computer and on a phone with More open. Drag the width to see which pages stay in the row and which go to More.</p>
+<div class="controls">
+  <div class="switch" role="group" aria-label="Which version">
+    <button type="button" data-show="today" aria-pressed="false">Today</button>
+    <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+  </div>
+  <div><span class="label">Window width on a computer</span>
+    <div class="width-plate"><input id="width" type="range" min="640" max="1400" step="10" value="1350" aria-label="Window width"><output id="width-out">1350 px</output></div>
+  </div>
+</div>
+
+<div class="versions">
+  <section data-version="today" data-steps="650,740,840,910,990,1100,1200,1300,1350" data-off>
+    <p class="col-head">Today</p>
+    <h3>On a computer</h3>
+    <div class="scaler"><div class="frame" style="width:1350px">
+      <header class="bar">
+        <div class="bar-top"><span class="brand"><span class="brand-soft">Soft</span><span class="brand-field">Field</span></span><span class="dot"></span><span class="words">Running: softfield · planner F412</span><span class="picker">softfield ▾</span></div>
+        <div class="hazard"></div>
+        <nav class="tabs" aria-label="Pages today"><span class="slot here">Overview</span><span class="slot">Planning · 1</span><span class="slot">Board</span><span class="seam"></span><span class="slot also w86" data-i="1">Queue</span><span class="slot also w110" data-i="2">Projects</span><span class="slot also w100" data-i="3">Tickets</span><span class="slot also w76" data-i="4">Jobs</span><span class="slot also w76" data-i="5">Runs</span><span class="slot also w110" data-i="6">History</span><span class="slot also w100" data-i="7">Reports</span><span class="slot also w96" data-i="8">Agents</span><span class="slot also w86" data-i="9">Bench</span><span class="slot also w100" data-i="10">Memory</span><div class="rest" hidden><span class="slot more">More ▾</span><div class="panel"><div class="more-head">More pages</div>
+          <div class="item" data-i="1"><b>Queue</b></div>
+          <div class="item" data-i="2"><b>Projects</b></div>
+          <div class="item" data-i="3"><b>Tickets</b></div>
+          <div class="item" data-i="4"><b>Jobs</b></div>
+          <div class="item" data-i="5"><b>Runs</b></div>
+          <div class="item" data-i="6"><b>History</b></div>
+          <div class="item" data-i="7"><b>Reports</b></div>
+          <div class="item" data-i="8"><b>Agents</b></div>
+          <div class="item" data-i="9"><b>Bench</b></div>
+          <div class="item" data-i="10"><b>Memory</b></div>
+        </div></div></nav>
+      </header>
+    </div></div>
+    <h3>On a phone, More open</h3>
+    <div class="phone">
+      <header class="bar">
+        <div class="bar-top"><span class="brand"><span class="brand-soft">Soft</span><span class="brand-field">Field</span></span><span class="dot"></span><span class="picker">softfield ▾</span></div>
+        <div class="hazard"></div>
+        <nav class="tabs" aria-label="Phone pages today"><span class="slot here">Overview</span><span class="slot">Planning · 1</span><span class="slot">Board</span><span class="slot more">More ▾</span></nav>
+      </header>
+      <div class="panel"><div class="more-head">More pages</div>
+        <div class="item"><b>Queue</b><span>every project's jobs and tickets, in the order the runner takes them</span></div>
+        <div class="item"><b>Projects</b><span>every project, and the order the runner works in</span></div>
+        <div class="item"><b>Tickets</b><span>this project's tickets, latest work first</span></div>
+        <div class="item"><b>Jobs</b><span>every job an agent ran, newest first</span></div>
+        <div class="item"><b>Runs</b><span>every runner command, newest first</span></div>
+        <div class="item"><b>History</b><span>what ran, in order, and why</span></div>
+        <div class="item"><b>Reports</b><span>one week at a time: its numbers, graphs and the lead's read</span></div>
+        <div class="item"><b>Agents</b><span>who did what, and how well</span></div>
+        <div class="item"><b>Bench</b><span>finished tickets replayed by chosen agents</span></div>
+        <div class="item"><b>Memory</b><span>what every job is told: factory-wide and this project's</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-version="proposed" data-steps="650,740,850,950,1050,1120,1200,1300,1350">
+    <p class="col-head">Proposed</p>
+    <h3>On a computer</h3>
+    <div class="scaler"><div class="frame" style="width:1350px">
+      <header class="bar">
+        <div class="bar-top"><span class="brand"><span class="brand-soft">Soft</span><span class="brand-field">Field</span></span><span class="dot"></span><span class="words">Running: softfield · planner F412</span><span class="picker">softfield ▾</span></div>
+        <div class="hazard"></div>
+        <nav class="tabs" aria-label="Pages proposed"><span class="slot here">Overview</span><span class="slot">Planning · 1</span><span class="slot">Board</span><span class="seam"></span><span class="slot also w86" data-i="1">Queue</span><span class="slot also w110 moved" data-i="2">History</span><span class="slot also w110 moved" data-i="3">Projects</span><span class="slot also w100 moved" data-i="4">Memory</span><span class="slot also w100 moved" data-i="5">Reports</span><span class="slot also w76 moved" data-i="6">Jobs</span><span class="slot also w76 moved" data-i="7">Runs</span><span class="slot also w96" data-i="8">Agents</span><span class="slot also w86" data-i="9">Bench</span><span class="slot also w100 moved" data-i="10">Tickets</span><div class="rest" hidden><span class="slot more">More ▾</span><div class="panel"><div class="more-head">More pages</div>
+          <div class="item" data-i="1"><b>Queue</b></div>
+          <div class="item moved" data-i="2"><b>History</b></div>
+          <div class="item moved" data-i="3"><b>Projects</b></div>
+          <div class="item moved" data-i="4"><b>Memory</b></div>
+          <div class="item moved" data-i="5"><b>Reports</b></div>
+          <div class="item moved" data-i="6"><b>Jobs</b></div>
+          <div class="item moved" data-i="7"><b>Runs</b></div>
+          <div class="item" data-i="8"><b>Agents</b></div>
+          <div class="item" data-i="9"><b>Bench</b></div>
+          <div class="item moved" data-i="10"><b>Tickets</b></div>
+        </div></div></nav>
+      </header>
+    </div></div>
+    <h3>On a phone, More open</h3>
+    <div class="phone">
+      <header class="bar">
+        <div class="bar-top"><span class="brand"><span class="brand-soft">Soft</span><span class="brand-field">Field</span></span><span class="dot"></span><span class="picker">softfield ▾</span></div>
+        <div class="hazard"></div>
+        <nav class="tabs" aria-label="Phone pages proposed"><span class="slot here">Overview</span><span class="slot">Planning · 1</span><span class="slot">Board</span><span class="slot more">More ▾</span></nav>
+      </header>
+      <div class="panel"><div class="more-head">More pages</div>
+        <div class="item"><b>Queue</b><span>every project's jobs and tickets, in the order the runner takes them</span></div>
+        <div class="item moved"><b>History</b><span>what ran, in order, and why</span></div>
+        <div class="item moved"><b>Projects</b><span>every project, and the order the runner works in</span></div>
+        <div class="item moved"><b>Memory</b><span>what every job is told: factory-wide and this project's</span></div>
+        <div class="item moved"><b>Reports</b><span>one week at a time: its numbers, graphs and the lead's read</span></div>
+        <div class="item moved"><b>Jobs</b><span>every job an agent ran, newest first</span></div>
+        <div class="item moved"><b>Runs</b><span>every runner command, newest first</span></div>
+        <div class="item"><b>Agents</b><span>who did what, and how well</span></div>
+        <div class="item"><b>Bench</b><span>finished tickets replayed by chosen agents</span></div>
+        <div class="item moved"><b>Tickets</b><span>this project's tickets, latest work first</span></div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><span class="legend">Dashed green</span> marks a page whose place changes; the dashes aren't part of the design.</li>
+      <li>Tickets wasn't in the list, so it goes last rather than away.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+  // The pictures are plain HTML above, drawn at 1350 px; this only resizes them and flips the switch.
+  (function () {
+    const slider = document.getElementById("width");
+    function draw() {
+      const width = Number(slider.value);
+      document.getElementById("width-out").textContent = width + " px";
+      document.querySelectorAll("[data-version]").forEach((version) => {
+        const steps = version.dataset.steps.split(",").map(Number);
+        const reached = steps.filter((step) => width >= step).length;
+        const shown = reached === steps.length ? 10 : reached; // the last step shows the last two
+        const frame = version.querySelector(".frame");
+        frame.style.width = width + "px";
+        frame.querySelectorAll(".also").forEach((el) => { el.hidden = Number(el.dataset.i) > shown; });
+        frame.querySelectorAll(".item").forEach((el) => { el.hidden = Number(el.dataset.i) <= shown; });
+        frame.querySelector(".rest").hidden = shown === 10;
+        const box = version.querySelector(".scaler");
+        if (!box.clientWidth) return;
+        const scale = Math.min(1, box.clientWidth / width);
+        const height = shown === 10 ? 150 : 190 + 45 * (10 - shown);
+        frame.style.height = height + "px";
+        frame.style.transform = "scale(" + scale + ")";
+        box.style.height = height * scale + "px";
+      });
+    }
+    slider.addEventListener("input", draw);
+    addEventListener("resize", draw);
+    document.querySelectorAll(".switch button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        document.querySelectorAll("[data-version]").forEach((v) => v.toggleAttribute("data-off", v.dataset.version !== button.dataset.show));
+        draw();
+      });
+    });
+    draw();
+  })();
+</script>
+</body>
+</html>
