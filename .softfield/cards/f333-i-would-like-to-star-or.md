@@ -1,6 +1,7 @@
 # Milestone F333: Star the planning threads you care about, and their replies go first
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-22. Base: git tag `f333-i-would-like-to-star-or-start`. Report: [`.softfield/reviews/f333-i-would-like-to-star-or.md`](../reviews/f333-i-would-like-to-star-or.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes

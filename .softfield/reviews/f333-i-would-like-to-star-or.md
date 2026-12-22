@@ -1,5 +1,7 @@
 # F333 review: Star the planning threads you care about, and their replies go first
 
+- **Status:** done, signed off by the owner on 2026-12-22.
+
 **Status:** reviewed, round 2: every finding resolved. The desk tidy-up (f333-08) merged first time and the desk reads as before. One nit is left for later (see 6). Ready for your sign-off.
 
 ### 1. What changed
