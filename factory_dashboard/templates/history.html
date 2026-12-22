@@ -15,6 +15,18 @@
   <noscript><button type="submit">Show</button></noscript>
 </form>
 
+<div class="playbar" id="playbar">
+  <button type="button" class="play" id="play">Play</button>
+  <button type="button" class="step" id="prev" aria-label="Previous">&#9664;</button>
+  <button type="button" class="step" id="next" aria-label="Next">&#9654;</button>
+  <select id="speed" aria-label="Speed">
+    <option value="750">2×</option>
+    <option value="1500" selected>1×</option>
+    <option value="3000">½×</option>
+  </select>
+  <span class="readout" id="readout" aria-live="polite">Step 0 of 0</span>
+</div>
+
 {% if not chapters %}
 <p class="sub h-empty">No jobs ran since {{ since.strftime("%d %b %H:%M") }}.</p>
 {% endif %}
@@ -51,7 +63,7 @@
       {% endif %}
       {% endif %}
       {% for job in block.jobs %}
-      <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}">
+      <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}" data-t="{{ job.started.strftime('%H:%M') }}">
         <span class="at">{{ job.started.strftime("%H:%M") }}</span>
         <a class="line" href="/jobs/{{ job.id }}?project={{ job.project | urlencode }}">
           <span class="role">{{ job.role_words }}</span>
@@ -71,4 +83,49 @@
 </details>
 {% endfor %}
 </div>
+<script>
+(function () {
+  var jobs = [];
+  document.querySelectorAll(".history-page .job").forEach(function (el) { jobs.push(el); });
+  jobs.sort(function (a, b) { return a.dataset.t.localeCompare(b.dataset.t); });
+  var idx = 0;
+  var timer = null;
+
+  function readout() {
+    var r = document.getElementById("readout");
+    if (!jobs.length) { r.textContent = "Step 0 of 0"; return; }
+    var j = jobs[idx], k = j.closest(".chapter") || j.closest("details");
+    r.textContent = "Step " + (idx + 1) + " of " + jobs.length +
+      " · " + j.dataset.t + " · " + (k ? k.querySelector(".k") : {}).textContent +
+      " · " + j.querySelector(".line").textContent.trim();
+  }
+
+  function ring() {
+    document.querySelectorAll(".history-page .job.now-ring").forEach(function (el) { el.classList.remove("now-ring"); });
+    if (!jobs.length) return;
+    jobs[idx].classList.add("now-ring");
+    var ch = jobs[idx].closest(".chapter") || jobs[idx].closest("details");
+    if (ch) ch.open = true;
+    jobs[idx].scrollIntoView({ behavior: "smooth", block: "center" });
+    readout();
+  }
+
+  function play() {
+    if (timer) return;
+    if (idx >= jobs.length) idx = 0;
+    document.getElementById("play").textContent = "Pause";
+    timer = setInterval(function () { idx++; ring(); if (idx >= jobs.length) stop(); }, +document.getElementById("speed").value);
+  }
+  function stop() {
+    clearInterval(timer); timer = null; document.getElementById("play").textContent = "Play";
+  }
+  function next() { stop(); idx = Math.min(idx + 1, jobs.length - 1); ring(); }
+  function prev() { stop(); idx = Math.max(idx - 1, 0); ring(); }
+
+  document.getElementById("play").addEventListener("click", function () { timer ? stop() : play(); });
+  document.getElementById("next").addEventListener("click", next);
+  document.getElementById("prev").addEventListener("click", prev);
+  ring();
+})();
+</script>
 {% endblock %}

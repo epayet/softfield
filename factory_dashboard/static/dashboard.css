@@ -38,9 +38,11 @@
   --lit: #e6f4ff;             /* what the board's Find lights up (F283 D3) */
   --lit-wash: color-mix(in srgb, var(--lit) 10%, var(--plate)); /* a lit card's plate, either theme */
    --good: #5fd17a; --dev: #5b9cf5; --a7: #9085e9;
-   --good-ink: #5fd17a; --critical-ink: #ef6b6b;
-   --accent-wash: #2a2416;
-   --star: #ff6fb1; --star-ink: #2a0b1a; --star-wash: #2b1a24;
+    --good-ink: #5fd17a; --critical-ink: #ef6b6b;
+    --accent-wash: #2a2416;
+    --star: #ff6fb1; --star-ink: #2a0b1a; --star-wash: #2b1a24;
+    /* the step a playback is on (ink, not a status colour) */
+   --now-ring: var(--fg);
   --ghost: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255,255,255,.07) 5px 7px);
   /* the older names, on the new tokens */
   --bg: var(--floor); --surface: var(--bay); --ink: var(--fg);
@@ -2258,6 +2260,21 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .history-page .job .route { grid-column: 2; font-size: 12.5px; color: var(--muted); }
 .history-page .job.small { padding-top: 3px; padding-bottom: 3px; }
 .history-page .job.small .line, .history-page .job.small .line span { font-size: 12px; color: var(--muted); }
+
+/* F298 D5: the Play bar on the History page */
+.history-page .playbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px;
+  padding: 8px 10px; background: var(--plate); border: 1px solid var(--rule);
+  font: 600 11px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.history-page .playbar > * { min-height: 36px; }
+.history-page .playbar .play { font: inherit; padding: 0 12px; background: var(--hazard);
+  color: var(--hazard-ink); border: 1px solid var(--hazard); cursor: pointer; }
+.history-page .playbar .step { font: inherit; padding: 0 8px; background: var(--plate);
+  color: var(--ink-2); border: 1px solid var(--rule); cursor: pointer; }
+.history-page .playbar select { min-height: 36px; font: inherit; background: var(--plate);
+  color: var(--fg); border: 1px solid var(--rule); padding: 0 6px; }
+.history-page .playbar .readout { display: block; width: 100%; margin-top: 4px;
+  font: 11px/1.6 var(--mono); color: var(--muted); text-transform: none; }
+.history-page .job.now-ring { border-left: 3px solid var(--now-ring); padding-left: 3px; }
 
 /* Card lines in "While you were away" (f298-04) */
 .cardline { display: grid; gap: 2px; }

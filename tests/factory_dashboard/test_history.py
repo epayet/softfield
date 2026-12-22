@@ -161,7 +161,7 @@ def chapters(html: str) -> list[str]:
 
 
 def line(html: str, job: int) -> str:
-    found = re.search(rf'<div class="job[^"]*" id="job-{job}">.*?</div>', html, re.S)
+    found = re.search(rf'<div class="job[^"]*"[^>]*id="job-{job}"[^>]*>.*?</div>', html, re.S)
     assert found
     return str(found[0])
 
@@ -285,3 +285,44 @@ def test_a_tickets_first_block_shows_the_start_plate_with_meters_and_why(night):
     assert html.count("Why then:") == 1
     assert "the floor: no cloud agent listed" in html
     assert "Passed over:" not in html
+
+
+def test_the_play_bar_shows_on_the_page(night):
+    """F298 D5: Play, ◀ ▶, the speed choices and the readout."""
+    client, _ = night
+    html = get(client)
+    assert 'id="playbar"' in html
+    assert 'id="play"' in html
+    assert 'id="prev"' in html
+    assert 'id="next"' in html
+    assert 'id="speed"' in html
+    assert 'id="readout"' in html
+    assert "Step 0 of 0" in html
+
+
+def test_the_speed_select_has_two_x_one_half_x(night):
+    client, _ = night
+    html = get(client)
+    assert 'value="750">2×</option>' in html
+    assert 'value="1500" selected>1×</option>' in html
+    assert 'value="3000">½×</option>' in html
+
+
+def test_each_job_line_carries_its_start_time_as_data_t(night):
+    client, _ = night
+    html = get(client)
+    for job in re.findall(r'<div class="job[^"]*"[^>]*>', html):
+        assert "data-t=" in job
+
+
+def test_the_play_bar_readout_says_step_time_card_and_line(page, night):
+    from playwright.sync_api import expect
+
+    client, _ = night
+    page.set_viewport_size({"width": 1280, "height": 900})
+    open_page(page, client, f"/history?since={TODAY.replace('+', '%2B')}")
+    expect(page.locator("#playbar")).to_be_visible()
+    page.click("#next")
+    readout = page.locator("#readout").inner_text()
+    assert readout.startswith("Step 2 of ")
+    assert " · " in readout
