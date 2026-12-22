@@ -1,6 +1,7 @@
 # Milestone F336: Projects set up before a step existed get a card for the steps they missed
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-22. Base: git tag `f336-when-a-project-is-set-up-start`. Report: [`.softfield/reviews/f336-when-a-project-is-set-up.md`](../reviews/f336-when-a-project-is-set-up.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes

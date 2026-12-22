@@ -1,5 +1,7 @@
 # F336 review: Projects set up before a step existed get a card for the steps they missed
 
+- **Status:** done, signed off by the owner on 2026-12-22.
+
 **Status:** round 1: ready for sign-off.
 
 ### 1. What changed
