@@ -438,6 +438,18 @@ def _series(book: _Book, jobs: Sequence[sqlite3.Row]) -> list[Week]:
 
 
 @dataclass(frozen=True)
+class ProjectWeek:
+    """One project's week: merged tickets, dollars, hours, signed-off milestones, and share."""
+
+    name: str
+    merged: int = 0
+    dollars: float = 0.0
+    hours: float = 0.0
+    signed_off: list[tuple[str, str]] = field(default_factory=list)  # (key, title)
+    share: int = 0
+
+
+@dataclass(frozen=True)
 class WhoRow:
     """Who did what in a week: one agent's jobs of one role."""
 
@@ -473,6 +485,112 @@ def _who(jobs: Sequence[sqlite3.Row]) -> list[WhoRow]:
             dollars=row.dollars + queries.dollars(job),
         )
     return [rows[key] for key in sorted(rows)]
+
+
+def by_project(conn: sqlite3.Connection, projects: list[str], monday: date) -> list[ProjectWeek]:
+    """One project's week: merged, dollars, hours, signed-off milestones, and share.
+
+    A job counts in the week of its ``started``, a milestone in the week of its ``ended``.
+    Most merged first, then by name. A project with no job and nothing signed off that week
+    is left out. ``share`` is its ``merged`` over every listed project's, as a whole percent.
+    """
+    if not projects:
+        return []
+
+    week_start = monday
+    week_end = monday + timedelta(days=7)
+
+    # Get all jobs for the week across all listed projects
+    marks = ",".join("?" * len(projects))
+    all_jobs = conn.execute(
+        f"SELECT j.*, p.name AS project FROM jobs j"  # noqa: S608
+        " JOIN runs r ON r.id = j.run_id"
+        " JOIN projects p ON p.id = r.project_id"
+        " WHERE j.started IS NOT NULL"
+        f" AND j.started >= ? AND j.started < ?"
+        f" AND p.name IN ({marks})",
+        [week_start.isoformat(), week_end.isoformat(), *projects],
+    ).fetchall()
+
+    # Get total merged across all listed projects (for share calculation)
+    total_merged = sum(
+        1 for job in all_jobs if job["outcome"] == "passed" and job["role"] in MERGING_ROLES
+    )
+
+    # Group jobs by project
+    jobs_by_project: dict[str, list[sqlite3.Row]] = defaultdict(list)
+    for job in all_jobs:
+        jobs_by_project[job["project"]].append(job)
+
+    # Get signed-off milestones per project
+    marks2 = ",".join("?" * len(projects))
+    milestone_rows = conn.execute(
+        f"SELECT m.key, m.title, m.state, m.ended, p.name AS project FROM milestones m"  # noqa: S608
+        " JOIN projects p ON p.id = m.project_id"
+        f" WHERE m.state = 'done' AND m.ended IS NOT NULL"
+        f" AND m.ended >= ? AND m.ended < ?"
+        f" AND p.name IN ({marks2})",
+        [week_start.isoformat(), week_end.isoformat(), *projects],
+    ).fetchall()
+
+    milestones_by_project: dict[str, list[sqlite3.Row]] = defaultdict(list)
+    for m in milestone_rows:
+        milestones_by_project[m["project"]].append(m)
+
+    # Build results per project
+    results: list[ProjectWeek] = []
+    for project in projects:
+        jobs = jobs_by_project.get(project, [])
+        milestones = milestones_by_project.get(project, [])
+
+        # Count merged (a passed job of a role in MERGING_ROLES)
+        merged = sum(
+            1 for job in jobs if job["outcome"] == "passed" and job["role"] in MERGING_ROLES
+        )
+
+        # Claude's dollars
+        dollars = sum(queries.dollars(job) for job in jobs if queries.is_claude(job["agent"]))
+
+        # Every agent's hours
+        hours = 0.0
+        for job in jobs:
+            if job["ended"]:
+                started = queries._time(job["started"])
+                ended = queries._time(job["ended"])
+                hours += (ended - started).total_seconds() / 3600
+
+        # Signed-off milestones: (key, title), oldest first, key short and upper case
+        signed_off: list[tuple[str, str]] = []
+        for m in sorted(milestones, key=lambda x: x["ended"]):
+            key = m["key"].upper()
+            # Extract short key: first alphabetic series + digits
+            matched = _CARD_KEY.match(m["key"])
+            if matched:
+                key = matched.group(1).upper()
+            title = m["title"] or m["key"]
+            signed_off.append((key, title))
+
+        # Skip projects with no work and nothing signed off
+        if not jobs and not signed_off:
+            continue
+
+        # Share as whole percent
+        share = round(merged / total_merged * 100) if total_merged else 0
+
+        results.append(
+            ProjectWeek(
+                name=project,
+                merged=merged,
+                dollars=round(dollars, 2),
+                hours=round(hours, 1),
+                signed_off=signed_off,
+                share=share,
+            )
+        )
+
+    # Sort: most merged first, then by name
+    results.sort(key=lambda pw: (-pw.merged, pw.name))
+    return results
 
 
 @dataclass(frozen=True)

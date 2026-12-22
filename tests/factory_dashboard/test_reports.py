@@ -20,6 +20,7 @@ from factory_dashboard.reports import (
     OwnerTime,
     Week,
     WhoRow,
+    by_project,
     monday_of,
     owner_time,
     read_blocks,
@@ -1481,3 +1482,298 @@ def _rgb(colour: str) -> str:
     return ",".join(
         p.strip() for p in colour[colour.index("(") + 1 : colour.index(")")].split(",")[:3]
     )
+
+
+# --- by_project (f59-09) ------------------------------------------------------------------
+
+
+def _by_project_fixture(tmp_path):
+    """Two projects over the week of 19 Oct.
+
+    softfield: 2 merged (f1-01, f1-02), $4.00 Claude dollars, 1.75 h, milestone m1 ended 15 Oct.
+    travel-companion: 2 merged (t-01, t-02), $1.00 Claude dollars, 1.0 h, milestone t1
+    ended 21 Oct.
+    """
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        travel = metrics.upsert_project(conn, TRAVEL)
+
+        # Milestones: m1 done, ended 15 Oct (in week of 12 Oct); t1 done, ended 21 Oct
+        # (in week of 19 Oct)
+        m1 = metrics.upsert_milestone(
+            conn,
+            factory,
+            "m1",
+            title="Milestone m1",
+            state="done",
+            ended=_at(10, 15, 12).isoformat(),
+        )
+        t1 = metrics.upsert_milestone(
+            conn,
+            travel,
+            "t1",
+            title="Milestone t1",
+            state="done",
+            ended=_at(10, 21, 12).isoformat(),
+        )
+        # A milestone ended in the week of 19 Oct but NOT done (state=building)
+        metrics.upsert_milestone(
+            conn,
+            factory,
+            "m2",
+            title="Milestone m2",
+            state="building",
+            ended=_at(10, 20, 12).isoformat(),
+        )
+        # A milestone ended the week before (in week of 12 Oct) but done
+        metrics.upsert_milestone(
+            conn,
+            travel,
+            "m3",
+            title="Milestone m3",
+            state="done",
+            ended=_at(10, 14, 12).isoformat(),
+        )
+
+        run = metrics.upsert_run(conn, factory, "20261019-090000")
+        trip = metrics.upsert_run(conn, travel, "20261019-090000")
+
+        def ticket(project, key, milestone=None, kind="developer", merged_by=None, lines=None):
+            return metrics.upsert_ticket(
+                conn,
+                project,
+                key,
+                milestone_id=milestone,
+                kind=kind,
+                merged_by=merged_by,
+                commit="a" * 40 if merged_by else None,
+                lines_changed=lines,
+            )
+
+        # softfield jobs (week of 19 Oct)
+        f101 = ticket(factory, "f1-01", m1, kind="lead", merged_by=OPUS, lines=100)
+        _job(conn, run, f101, "lead-ticket", OPUS, _at(10, 19, 9), 60, cost=3.0)
+        f102 = ticket(factory, "f1-02", m1, kind="lead", merged_by=OPUS, lines=20)
+        _job(conn, run, f102, "lead-ticket", OPUS, _at(10, 19, 10), 45, cost=1.0)
+
+        # travel-companion jobs (week of 19 Oct)
+        t01 = ticket(travel, "t-01", t1, kind="lead", merged_by=OPUS, lines=50)
+        _job(conn, trip, t01, "lead-ticket", OPUS, _at(10, 19, 9), 60, cost=1.0)
+        t02 = ticket(travel, "t-02", t1, kind="lead", merged_by=OPUS, lines=10)
+        _job(conn, trip, t02, "lead-ticket", OPUS, _at(10, 19, 10), 30, cost=0.0)
+    finally:
+        conn.close()
+    return queries.connect(path)
+
+
+def test_by_project_two_projects_counts_merged_dollars_hours_and_share(tmp_path):
+    """On a fixture of two projects, each project's merged, dollars, hours, share and
+    signed-off list match its jobs and milestones; the project with more merged comes first."""
+    # First set up the fixture: softfield has 3 merged, travel-companion has 1 merged.
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        travel = metrics.upsert_project(conn, TRAVEL)
+
+        m1 = metrics.upsert_milestone(
+            conn,
+            factory,
+            "m1",
+            title="Milestone m1",
+            state="done",
+            ended=_at(10, 19, 12).isoformat(),
+        )
+        t1 = metrics.upsert_milestone(
+            conn,
+            travel,
+            "t1",
+            title="Milestone t1",
+            state="done",
+            ended=_at(10, 19, 14).isoformat(),
+        )
+
+        run = metrics.upsert_run(conn, factory, "20261019-090000")
+        trip = metrics.upsert_run(conn, travel, "20261019-090000")
+
+        def ticket(project, key, milestone=None, kind="developer", merged_by=None, lines=None):
+            return metrics.upsert_ticket(
+                conn,
+                project,
+                key,
+                milestone_id=milestone,
+                kind=kind,
+                merged_by=merged_by,
+                commit="a" * 40 if merged_by else None,
+                lines_changed=lines,
+            )
+
+        # softfield: 3 merged, $4.00, 3.0 h
+        f101 = ticket(factory, "f1-01", m1, kind="lead", merged_by=OPUS, lines=100)
+        _job(conn, run, f101, "lead-ticket", OPUS, _at(10, 19, 9), 60, cost=3.0)
+        f102 = ticket(factory, "f1-02", m1, kind="lead", merged_by=OPUS, lines=20)
+        _job(conn, run, f102, "lead-ticket", OPUS, _at(10, 19, 10), 60, cost=1.0)
+        f103 = ticket(factory, "f1-03", m1, kind="lead", merged_by=OPUS, lines=5)
+        _job(conn, run, f103, "lead-ticket", OPUS, _at(10, 19, 11), 60, cost=0.0)
+
+        # travel-companion: 1 merged, $1.00, 1.0 h
+        t01 = ticket(travel, "t-01", t1, kind="lead", merged_by=OPUS, lines=50)
+        _job(conn, trip, t01, "lead-ticket", OPUS, _at(10, 19, 9), 60, cost=1.0)
+
+        found = by_project(conn, [FACTORY, TRAVEL], date(2026, 10, 19))
+    finally:
+        conn.close()
+
+    assert len(found) == 2
+
+    # softfield first (more merged: 3 vs 1)
+    assert found[0].name == FACTORY
+    assert found[0].merged == 3
+    assert found[0].dollars == pytest.approx(4.0)
+    assert found[0].hours == pytest.approx(3.0)
+    assert found[0].share == 75  # 3/4 * 100
+    assert found[0].signed_off == [("M1", "Milestone m1")]
+
+    assert found[1].name == TRAVEL
+    assert found[1].merged == 1
+    assert found[1].dollars == pytest.approx(1.0)
+    assert found[1].hours == pytest.approx(1.0)
+    assert found[1].share == 25  # 1/4 * 100
+    assert found[1].signed_off == [("T1", "Milestone t1")]
+
+
+def test_milestone_not_done_is_not_in_signed_off(tmp_path):
+    """A milestone ended that week but not done is not in signed_off; one ended the week
+    before is not either."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+
+        # Done milestone ended this week
+        m_done = metrics.upsert_milestone(
+            conn, factory, "m1", title="Done m1", state="done", ended=_at(10, 19, 12).isoformat()
+        )
+        # Building milestone ended this week (should NOT appear)
+        metrics.upsert_milestone(
+            conn,
+            factory,
+            "m2",
+            title="Building m2",
+            state="building",
+            ended=_at(10, 19, 14).isoformat(),
+        )
+        # Done milestone ended the week before (should NOT appear)
+        metrics.upsert_milestone(
+            conn, factory, "m3", title="Old m3", state="done", ended=_at(10, 14, 12).isoformat()
+        )
+
+        run = metrics.upsert_run(conn, factory, "20261019-090000")
+        f1 = metrics.upsert_ticket(
+            conn,
+            factory,
+            "f1-01",
+            milestone_id=m_done,
+            kind="lead",
+            merged_by=OPUS,
+            commit="a" * 40,
+            lines_changed=10,
+        )
+        _job(conn, run, f1, "lead-ticket", OPUS, _at(10, 19, 9), 30, cost=1.0)
+
+        found = by_project(conn, [FACTORY], date(2026, 10, 19))
+    finally:
+        conn.close()
+
+    assert len(found) == 1
+    assert found[0].signed_off == [("M1", "Done m1")]
+    assert ("M2", "Building m2") not in found[0].signed_off
+    assert ("M3", "Old m3") not in found[0].signed_off
+
+
+def test_project_with_no_work_is_not_in_list(tmp_path):
+    """A project with no work that week is not in the list."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+
+        # Only softfield has work
+        m1 = metrics.upsert_milestone(
+            conn, factory, "m1", title="M1", state="done", ended=_at(10, 19, 12).isoformat()
+        )
+        run = metrics.upsert_run(conn, factory, "20261019-090000")
+        f1 = metrics.upsert_ticket(
+            conn,
+            factory,
+            "f1-01",
+            milestone_id=m1,
+            kind="lead",
+            merged_by=OPUS,
+            commit="a" * 40,
+            lines_changed=10,
+        )
+        _job(conn, run, f1, "lead-ticket", OPUS, _at(10, 19, 9), 30, cost=1.0)
+
+        found = by_project(conn, [FACTORY, TRAVEL], date(2026, 10, 19))
+    finally:
+        conn.close()
+
+    assert len(found) == 1
+    assert found[0].name == FACTORY
+
+
+def test_by_project_empty_projects_returns_empty_list(db):
+    """An empty project list returns an empty list."""
+    found = by_project(db, [], date(2026, 10, 19))
+    assert found == []
+
+
+def test_by_project_sorts_by_merged_then_name(db, tmp_path):
+    """Most merged first, then by name."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        zeta = metrics.upsert_project(conn, "zeta-project")
+        alpha = metrics.upsert_project(conn, "alpha-project")
+
+        m_zeta = metrics.upsert_milestone(
+            conn, zeta, "m1", title="M1", state="done", ended=_at(10, 19, 12).isoformat()
+        )
+        m_alpha = metrics.upsert_milestone(
+            conn, alpha, "m1", title="M1", state="done", ended=_at(10, 19, 12).isoformat()
+        )
+
+        run_z = metrics.upsert_run(conn, zeta, "20261019-090000")
+        run_a = metrics.upsert_run(conn, alpha, "20261019-090000")
+
+        def ticket(project, key, milestone=None, kind="developer", merged_by=None, lines=None):
+            return metrics.upsert_ticket(
+                conn,
+                project,
+                key,
+                milestone_id=milestone,
+                kind=kind,
+                merged_by=merged_by,
+                commit="a" * 40 if merged_by else None,
+                lines_changed=lines,
+            )
+
+        # zeta: 1 merged
+        z1 = ticket(zeta, "z-01", m_zeta, kind="lead", merged_by=OPUS, lines=10)
+        _job(conn, run_z, z1, "lead-ticket", OPUS, _at(10, 19, 9), 30, cost=1.0)
+
+        # alpha: 1 merged (tie on merged, alpha should come first by name)
+        a1 = ticket(alpha, "a-01", m_alpha, kind="lead", merged_by=OPUS, lines=10)
+        _job(conn, run_a, a1, "lead-ticket", OPUS, _at(10, 19, 9), 30, cost=1.0)
+
+        found = by_project(conn, ["zeta-project", "alpha-project"], date(2026, 10, 19))
+    finally:
+        conn.close()
+
+    assert len(found) == 2
+    # Tie on merged (1 each), so sorted by name
+    assert found[0].name == "alpha-project"
+    assert found[1].name == "zeta-project"
