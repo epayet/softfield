@@ -1375,20 +1375,25 @@ def _seed(conn: sqlite3.Connection, project_id: int, subject: str) -> tuple[str,
     return title, thoughts, f"from the general thread's {wanted}"
 
 
-def _plant(
-    repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row
-) -> str:
-    """Write the idea's seed card and commit it alone (f6 D5): the next free key in its
-    area's series, the slug from its title, the owner's words under Notes. No Claude, so it
-    goes on at a limit. The board has the card at once. The value's ``again`` (F48 D2) is the
-    desk's: nothing here reads it."""
-    subject, value = row["subject"], row["value"]
-    if subject:
-        title, thoughts, source = _seed(conn, project_id, str(subject))
-        area = planner.seed_area(value, planner.project_area(repo))
-    else:
-        title, thoughts, area = planner.planting(value, planner.project_area(repo))
-        source = ""
+class _Planted(NamedTuple):
+    """A planted card: its short key, its doc's path in the repo, and whether it was there."""
+
+    key: str
+    rel: str
+    already: bool = False
+
+
+def _plant_card(
+    repo: Path,
+    conn: sqlite3.Connection,
+    project_id: int,
+    title: str,
+    thoughts: str,
+    area: str,
+    note: str,
+) -> _Planted:
+    """An idea's seed card written, committed alone and put on the board: the owner's plant
+    (`_plant`) and the runner's own (`plant_missed_steps`). Nothing is left if git refuses."""
     # A taken slug is no refusal (F48 D1): the same words again are planted already, and a
     # note that only starts like a card takes the slug's first free -2, -3, …
     slug = name = planner.slug(title)
@@ -1396,20 +1401,18 @@ def _plant(
     while (taken := planner.card_named(repo, name)) is not None:
         there = repo / ".softfield" / "cards" / f"{taken}.md"
         if planner.holds(there.read_text(encoding="utf-8"), title, thoughts):
-            return f"planted already: {there.relative_to(repo).as_posix()}"
+            rel = there.relative_to(repo).as_posix()
+            return _Planted(taken.partition("-")[0], rel, already=True)
         n += 1
         name = f"{slug}-{n}"
     key = planner.next_key(repo, area, metrics.thread_cards(conn, project_id))
     full = f"{key}-{name}"
-    note = " ".join(
-        filter(None, [f"Planted by the owner on {now.astimezone().date().isoformat()}", source])
-    )
-    doc = planner.seed_card(key, title, thoughts, area, note + ".")
+    doc = planner.seed_card(key, title, thoughts, area, note)
     found = milestone.card(full, doc)
     if (found.state, found.area) != (planner.IDEA, area) or milestone.milestone_after(doc):
-        return f"an idea's title can't set its card: {title!r}"
+        raise planner.PlannerError(f"an idea's title can't set its card: {title!r}")
     if milestone.milestone_doc(doc).get("title") != title:
-        return f"an idea's title can't set its card: {title!r}"
+        raise planner.PlannerError(f"an idea's title can't set its card: {title!r}")
     path = repo / ".softfield" / "cards" / f"{full}.md"
     rel = path.relative_to(repo).as_posix()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1424,6 +1427,63 @@ def _plant(
         path.unlink(missing_ok=True)
         raise
     metrics.upsert_milestone(conn, project_id, full, title=title, state=found.state, area=area)
+    return _Planted(key, rel)
+
+
+# Projects the runner offers no missed step to (F336 D3); one being set up meets them in its setup
+_NOT_OFFERED = (metrics.FORGOTTEN, metrics.ARCHIVED, metrics.SETTING_UP)
+_MISSED_NOTE = "Planted by the runner: set-up steps this project missed."
+
+
+def plant_missed_steps(
+    repo: Path, db: Path, conn: sqlite3.Connection, name: str, now: datetime
+) -> str | None:
+    """One card for the set-up steps the project ``name`` lacks and was never offered (F336
+    D3), the lead asked to plan it, then each step recorded as offered: a removed or done card
+    is never planted again. What it did, in words; None with nothing to offer. Raises, nothing
+    recorded, when it can't plant: a later session tries again, and finds a card it had
+    planted."""
+    project_id = metrics.find_project(conn, name)
+    state = metrics.project_state(conn, name)
+    if project_id is None or state is None or state[1] in _NOT_OFFERED:
+        return None
+    steps = setup.missed_steps(repo, conn, name)
+    if not steps:
+        return None
+    git = Git(repo)
+    if git.current_branch() != session.MAIN or not git.is_clean():
+        raise session.RunnerError(f"the repo isn't on a clean {session.MAIN}")
+    title, notes = setup.missed_words(repo, steps)
+    area = planner.project_area(repo)
+    planted = _plant_card(repo, conn, project_id, title, notes, area, _MISSED_NOTE)
+    at = now.isoformat()
+    setup.plan_first_card(name, planted.key, db, at)
+    for step in steps:
+        metrics.once(conn, setup.offer_name(name, step), at)
+    return f"planted {planted.rel}: set-up steps this project missed"
+
+
+def _plant(
+    repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row
+) -> str:
+    """Write the idea's seed card and commit it alone (f6 D5): the next free key in its
+    area's series, the slug from its title, the owner's words under Notes. No Claude, so it
+    goes on at a limit. The board has the card at once. The value's ``again`` (F48 D2) is the
+    desk's: nothing here reads it."""
+    subject, value = row["subject"], row["value"]
+    if subject:
+        title, thoughts, source = _seed(conn, project_id, str(subject))
+        area = planner.seed_area(value, planner.project_area(repo))
+    else:
+        title, thoughts, area = planner.planting(value, planner.project_area(repo))
+        source = ""
+    note = " ".join(
+        filter(None, [f"Planted by the owner on {now.astimezone().date().isoformat()}", source])
+    )
+    planted = _plant_card(repo, conn, project_id, title, thoughts, area, note + ".")
+    key, rel = planted.key, planted.rel
+    if planted.already:
+        return f"planted already: {rel}"
     if subject:  # a seed the lead wrote
         return f"planted {rel}"
     if not planner.asks(value):  # one the owner sends later: nothing runs, so no lane (ADR 62)

@@ -464,7 +464,8 @@ def plan_first_card(name: str, card: str, db: Path, at: str, *, begun: bool = Fa
     its thread, so a proposal waits on the desk (2026-10-15: the card sat unplanned until the
     owner wrote to it). Not when a message waits for it, nor when the card's thread has begun,
     unless ``begun`` says it has and asks all the same: a project set up from the Projects page
-    talked on it (F122 D4). Whether it asked."""
+    talked on it (F122 D4). The runner asks the same for its card of missed steps (F336 D3).
+    Whether it asked."""
     thread = planner.thread_key(card)
     conn = metrics.open_db(db)
     try:
@@ -598,6 +599,36 @@ def _later_finding(folder: Path, later: LaterStep) -> Finding:
     if found is None:
         return Finding(False, f"{said}: not set up, {missing}", False)
     return Finding(True, f"{said}: set up", False)
+
+
+def offer_name(project: str, later: LaterStep) -> str:
+    """The ``once_steps`` record that ``project`` was offered the step (F336 D3)."""
+    return f"setup {project} {later.name}"
+
+
+def missed_steps(folder: Path, conn: sqlite3.Connection, project: str) -> list[LaterStep]:
+    """The later steps ``project`` lacks and the runner never offered it (F336 D3)."""
+    offered = {str(row[0]) for row in conn.execute("SELECT name FROM once_steps")}
+    return [
+        later
+        for later in LATER_STEPS
+        if offer_name(project, later) not in offered and not _later_finding(folder, later).ok
+    ]
+
+
+def missed_words(folder: Path, steps: list[LaterStep]) -> tuple[str, str]:
+    """The title and the notes of the card that offers ``steps``: all the lead needs to plan it."""
+    title = "Set up what the factory added since: " + ", ".join(s.what for s in steps)
+    lines = "\n".join(f"- {_later_finding(folder, later).what}" for later in steps)
+    notes = (
+        "This project was set up before the factory had these steps, or without them:\n\n"
+        f"{lines}\n\n"
+        'Each step is the one of that number under "Both" in Softfield\'s'
+        " `runner/instructions/bootstrap.md`, which says how to do it. If the project has no"
+        " pages, say so on this card's thread: the owner then removes the card, and it isn't"
+        " planted again."
+    )
+    return title, notes
 
 
 def _adr_00(folder: Path) -> Path | None:

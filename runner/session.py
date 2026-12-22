@@ -657,6 +657,23 @@ def _start_run(s: Session, command: str, cut_off_job: int | None = None) -> None
             _start_heartbeat(s, s.run_id)
         sync_tickets(s)
         sync_cards(s)
+        offer_missed_steps(s)
+
+
+def offer_missed_steps(s: Session) -> None:
+    """The set-up steps the project missed, offered once on one card (F336 D3). A failure is a
+    console line and never stops the session: a later one tries again."""
+    if s.db is None:
+        return
+    try:
+        from runner import requests  # runner.requests imports this module
+
+        name = s.cfg.project_name
+        said = requests.plant_missed_steps(s.repo, s.cfg.metrics_db, s.db, name, now())
+    except Exception as exc:
+        said = f"could not plant the set-up steps this project missed: {exc}"
+    if said is not None:
+        s.log(f"[{RUNNER_AGENT}] {said}")
 
 
 def _resolve_reserve_parks(conn: sqlite3.Connection, project_id: int, at: str) -> None:

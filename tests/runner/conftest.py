@@ -213,6 +213,13 @@ def _new_command(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_missed_steps(monkeypatch):
+    """No card for the set-up steps a test's bare repo lacks (F336 D3), unless a test asks for
+    it: it would be one more commit, card and planning job in every session."""
+    monkeypatch.setattr(session, "offer_missed_steps", lambda s: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_probe(monkeypatch):
     """No fresh reading of Claude's windows (f4-07), unless a test asks for one: the stored
     readings decide, and no real `claude -p` runs."""

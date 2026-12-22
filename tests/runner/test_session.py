@@ -16,12 +16,14 @@ from runner import (
     claude,
     metrics,
     procs,
+    requests,
     session,
+    setup,
 )
 from runner.agents import JobResult, JobSpec, Reading
 from runner.claude import Progress, TransientError, UsageLimited
 from runner.config import Backup, Config
-from runner.gitops import Git
+from runner.gitops import Git, GitError
 from runner.local_model import TokenTotals
 from runner.state import State, save_state
 from tests.runner.conftest import git, write_task
@@ -756,6 +758,194 @@ def test_an_interrupted_job_whose_branch_is_gone_starts_again(repo, capsys):
     assert (
         "m1-01-thing's branch task/m1-01-thing is gone: it starts again" in capsys.readouterr().out
     )
+
+
+# --- the set-up steps a project missed (F336 D3) --------------------------------------------
+
+REAL_OFFER = session.offer_missed_steps  # conftest's `_no_missed_steps` stubs it for every test
+SHOTS = '\n[shots]\nprepare = "make data"\nserve = "serve --port {port}"\n'
+RUN = '\n[run]\nservice = "web"\n'
+BOTH = "Set up what the factory added since: pictures for reviews, Run on the Projects page"
+
+
+@pytest.fixture
+def offers(monkeypatch):
+    monkeypatch.setattr(session, "offer_missed_steps", REAL_OFFER)
+
+
+def _set_up(repo: Path, tables: str) -> None:
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text(toml.read_text() + tables)
+    git(repo, "commit", "-qam", "set up")
+
+
+def _one_session(repo: Path) -> None:
+    session._finish_run(session.open_session(_config(repo)), "done")
+
+
+def _cards(repo: Path) -> list[Path]:
+    return sorted((repo / ".softfield" / "cards").glob("*.md"))
+
+
+def _offered(repo: Path) -> set[str]:
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        rows = conn.execute("SELECT name FROM once_steps WHERE name LIKE 'setup %'")
+        return {row["name"].removeprefix(f"setup {repo.name} ") for row in rows}
+    finally:
+        conn.close()
+
+
+def _asked(repo: Path) -> list[object]:
+    rows = _rows(repo, "owner_requests")
+    assert all(r["kind"] == "plan_message" and "Plan this card." in str(r["value"]) for r in rows)
+    return [r["subject"] for r in rows]
+
+
+def test_a_project_missing_one_step_gets_its_card_and_the_lead_is_asked(repo, offers, capsys):
+    _set_up(repo, RUN)
+    _one_session(repo)
+    [card] = _cards(repo)
+    text = card.read_text()
+    assert text.startswith(
+        "# Milestone M1: Set up what the factory added since: pictures for reviews\n"
+    )
+    assert "\n> Planted by the runner: set-up steps this project missed.\n" in text
+    assert "- pictures for reviews ([shots], ADR 40): not set up, bootstrap step 4\n" in text
+    assert "`runner/instructions/bootstrap.md`" in text and "[run]" not in text
+    rel = card.relative_to(repo).as_posix()
+    assert git(repo, "show", "--format=%s", "--name-only", "main").split("\n") == [
+        "M1 planted",
+        "",
+        rel,
+        "",
+    ]
+    assert git(repo, "status", "--porcelain") == ""
+    [row] = _rows(repo, "milestones")
+    assert (row["key"], row["state"]) == (card.stem, "idea")
+    assert _asked(repo) == ["m1"]
+    assert _offered(repo) == {"shots"}
+    assert f"planted {rel}" in capsys.readouterr().out
+
+    cfg = _config(repo)
+    requests.apply_requests(repo, cfg.metrics_db, session.now(), State())
+    [message] = _rows(repo, "planner_messages")
+    assert message["text"] == "Plan this card."
+    [queued] = _rows(repo, "work_queue")
+    assert queued["kind"] == "planner"
+
+
+def test_both_missed_steps_share_one_card_offered_once_even_when_it_is_removed(repo, offers):
+    _one_session(repo)
+    [card] = _cards(repo)
+    text = card.read_text()
+    assert f": {BOTH}\n" in text
+    assert "bootstrap step 4\n" in text and "ADR 48 item 7): not set up, bootstrap step 5\n" in text
+    assert _offered(repo) == {"shots", "run"}
+    head = git(repo, "rev-parse", "main")
+    _one_session(repo)
+    assert git(repo, "rev-parse", "main") == head
+    git(repo, "rm", "-q", card.relative_to(repo).as_posix())
+    git(repo, "commit", "-qm", "removed")
+    _one_session(repo)
+    assert _cards(repo) == [] and _asked(repo) == ["m1"]
+
+
+def test_a_step_added_later_is_offered_on_its_own_card(repo, offers, monkeypatch):
+    _one_session(repo)
+    later = setup.LaterStep("bells", "ADR 99", lambda folder: None, "bells", 9)
+    monkeypatch.setattr(setup, "LATER_STEPS", (*setup.LATER_STEPS, later))
+    _one_session(repo)
+    _, card = _cards(repo)
+    text = card.read_text()
+    assert "# Milestone M2: Set up what the factory added since: bells\n" in text
+    assert "- bells ([bells], ADR 99): not set up, bootstrap step 9\n" in text
+    assert "[shots]" not in text
+    assert _offered(repo) == {"shots", "run", "bells"} and _asked(repo) == ["m1", "m2"]
+
+
+def test_a_project_with_every_step_gets_no_card(repo, offers):
+    _set_up(repo, SHOTS + RUN)
+    _one_session(repo)
+    assert _cards(repo) == [] and _offered(repo) == set() and _asked(repo) == []
+
+
+@pytest.mark.parametrize("paused", [metrics.FORGOTTEN, metrics.ARCHIVED, metrics.SETTING_UP])
+def test_a_project_out_of_the_factory_or_still_being_set_up_is_offered_nothing(
+    repo, offers, paused
+):
+    conn = metrics.open_db(_config(repo).metrics_db)
+    metrics.upsert_project(conn, repo.name, repo=str(repo))
+    metrics.set_project_paused(conn, repo.name, paused)
+    _one_session(repo)
+    assert _cards(repo) == [] and _offered(repo) == set()
+    metrics.set_project_paused(conn, repo.name, None)
+    conn.close()
+    _one_session(repo)  # back in the factory: it is offered then
+    assert len(_cards(repo)) == 1
+
+
+def test_an_offer_is_the_projects_own(repo, offers):
+    conn = metrics.open_db(_config(repo).metrics_db)
+    for step in setup.LATER_STEPS:
+        metrics.once(conn, setup.offer_name("another", step), "2026-12-22")
+    conn.close()
+    _one_session(repo)
+    assert len(_cards(repo)) == 1
+
+
+def test_a_dirty_main_plants_nothing_and_a_later_session_tries_again(repo, offers, capsys):
+    s = session.open_session(_config(repo), None)
+    session._start_run(s, "run")
+    git(repo, "reset", "-q", "--hard", "HEAD~1")  # as before the card, its offer forgotten
+    assert s.db is not None
+    s.db.execute("DELETE FROM once_steps")
+    s.db.execute("DELETE FROM owner_requests")
+    (repo / "coucou" / "thing.py").write_text("DIRTY = 1\n")
+    capsys.readouterr()
+    session.offer_missed_steps(s)
+    assert "could not plant" in capsys.readouterr().out
+    assert _cards(repo) == [] and _offered(repo) == set() and _asked(repo) == []
+    git(repo, "checkout", "-q", "--", "coucou")
+    session._finish_run(s, "done")
+    _one_session(repo)
+    assert len(_cards(repo)) == 1 and _offered(repo) == {"shots", "run"}
+
+
+def test_a_git_error_leaves_the_step_unoffered_and_the_session_goes_on(
+    repo, offers, monkeypatch, capsys
+):
+    real = Git.run
+
+    def refuses(self: Git, *args: str, **kw: bool) -> str:
+        if args[0] == "commit":
+            raise GitError("no space left")
+        return real(self, *args, **kw)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(Git, "run", refuses)
+        s = session.open_session(_config(repo))
+    assert s.run_id is not None and s.heartbeat is not None
+    session._finish_run(s, "done")
+    assert "could not plant" in capsys.readouterr().out
+    assert _cards(repo) == [] and _offered(repo) == set() and _asked(repo) == []
+    assert git(repo, "status", "--porcelain") == ""
+    _one_session(repo)
+    assert len(_cards(repo)) == 1 and _offered(repo) == {"shots", "run"}
+
+
+def test_a_card_planted_but_not_recorded_is_found_again_not_planted_twice(
+    repo, offers, monkeypatch
+):
+    def locked(*args: object, **kw: object) -> bool:
+        raise sqlite3.OperationalError("database is locked")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(setup, "plan_first_card", locked)
+        _one_session(repo)
+    assert len(_cards(repo)) == 1 and _offered(repo) == set() and _asked(repo) == []
+    _one_session(repo)
+    assert len(_cards(repo)) == 1 and _offered(repo) == {"shots", "run"} and _asked(repo) == ["m1"]
 
 
 # --- the owner's skip (F381 D1-D3) ---------------------------------------------------------
