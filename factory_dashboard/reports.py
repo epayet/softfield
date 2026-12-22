@@ -585,7 +585,6 @@ def ideas_from_read(
 REPORTS = Path(".softfield") / "reports"  # the written reports, in the factory's own repo (D5)
 WHOLE_FACTORY = "The whole factory"  # the read's first section, as the weekly job names it (D5)
 NO_READ = "No read for this week: numbers only"
-NO_READ_TAG = "numbers only"  # a week in the strip with no written read
 ROLE_NAMES = {
     "planner": "Planning replies",
     "lead-ticket": "Lead tickets",
@@ -836,19 +835,17 @@ def _page(
 
     repo = factory_repo(conn)
     written = {m for m in mondays if repo and (repo / REPORTS / f"{m.isoformat()}.md").is_file()}
-    strip = [
+    today_monday = monday_of(now)
+    weeks = [
         {
-            "label": "This week" if i == 0 else _day(m),
-            "words": f"from {_day(m)}"
-            if i == 0
-            else "read written"
-            if m in written
-            else NO_READ_TAG,
+            "text": f"This week, so far · from {_day(m)}"
+            if m == today_monday
+            else f"Week of {_day(m)}" + (" · report" if m in written else ""),
             "href": href(m, name),
-            "on": m == day,
-            "live": i == 0,
+            "selected": m == day,
+            "day": _day(m),
         }
-        for i, m in enumerate(mondays)
+        for m in mondays
     ]
     scopes = [("Whole factory", href(day, None), name is None)] + [
         (p, href(day, p), p == name) for p in every
@@ -883,6 +880,11 @@ def _page(
     )
     owner = shown.owner
     own = None if name else _factory_project(conn, _FACTORY_NAME)
+    day_index = mondays.index(day) if day in mondays else None
+    prev_week = (
+        weeks[day_index + 1] if day_index is not None and day_index + 1 < len(weeks) else None
+    )
+    next_week = weeks[day_index - 1] if day_index is not None and day_index - 1 >= 0 else None
 
     return render(
         request,
@@ -895,7 +897,9 @@ def _page(
             "days": _days(day),
             "scope_name": name or "Whole factory",
             "scopes": scopes,
-            "strip": strip,
+            "weeks": weeks,
+            "prev_week": prev_week,
+            "next_week": next_week,
             "tiles": tiles(shown) + owner_tiles(shown),
             "owner": owner,
             "time_rows": time_rows(owner, own) if owner else [],

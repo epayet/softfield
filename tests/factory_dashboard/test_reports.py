@@ -544,12 +544,18 @@ def client(db, tmp_path):
     return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
-def _strip(html: str) -> list[tuple[str, str, str]]:
-    """The week strip's plates: (label, words, classes)."""
-    found = re.findall(
-        r'<a class="(week[^"]*)" href="[^"]*"[^>]*><b>([^<]*)</b>\s*<span>([^<]*)</span></a>', html
-    )
-    return [(label, words, classes) for classes, label, words in found]
+def _weeks(html: str) -> list[tuple[str, str, bool]]:
+    """The week select's options: (words, address, selected)."""
+    select = re.findall(r'<select aria-label="Week"[^>]*>(.*?)</select>', html, re.S)
+    assert len(select) == 1
+    found = re.findall(r'<option value="([^"]*)"( selected)?>([^<]*)</option>', select[0])
+    return [(unescape(text), unescape(href), bool(sel)) for href, sel, text in found]
+
+
+def _steps(html: str) -> list[tuple[str, str]]:
+    """Previous and next beside the box: (words, address)."""
+    found = re.findall(r'<a class="step" href="([^"]*)">([^<]*)</a>', html)
+    return [(unescape(text), unescape(href)) for href, text in found]
 
 
 def _tiles(html: str) -> dict[str, tuple[str, str]]:
@@ -580,8 +586,7 @@ def test_reports_opens_the_newest_finished_week(client):
     html = client.get("/reports").text
     finished = _mondays_since(date(2026, 9, 28))[1]
     assert f"<h1>Week of {_label(finished)}</h1>" in html
-    on = [label for label, _, classes in _strip(html) if " on" in classes]
-    assert on == [_label(finished)]
+    assert [words for words, _, sel in _weeks(html) if sel] == [f"Week of {_label(finished)}"]
 
 
 def test_a_mondays_date_opens_that_week_and_anything_else_is_not_found(client):
@@ -593,17 +598,44 @@ def test_a_mondays_date_opens_that_week_and_anything_else_is_not_found(client):
     assert client.get("/reports/not-a-date").status_code == 404
 
 
-def test_the_strip_has_this_week_dashed_then_every_past_week_newest_first(client):
-    strip = _strip(client.get("/reports/2026-10-19").text)
+def _address(monday: date, scope: str = "") -> str:
+    return f"/reports/{monday.isoformat()}?project={FACTORY}{scope}"
+
+
+def test_one_select_lists_every_week_newest_first_with_the_shown_one_selected(client):
+    html = client.get("/reports/2026-10-19").text
+    weeks = _weeks(html)
     mondays = _mondays_since(date(2026, 9, 28))
-    assert [label for label, _, _ in strip] == ["This week", *[_label(m) for m in mondays[1:]]]
-    assert "live" in strip[0][2]
-    assert strip[0][1] == f"from {_label(mondays[0])}"
-    words = {label: said for label, said, _ in strip[1:]}
-    assert words["19 Oct"] == "read written"
-    assert words["12 Oct"] == "numbers only"
-    assert words["28 Sep"] == "numbers only"
-    assert [label for label, _, classes in strip if " on" in classes] == ["19 Oct"]
+    assert [href for _, href, _ in weeks] == [_address(m) for m in mondays]
+    assert [words for words, _, _ in weeks] == [
+        f"This week, so far · from {_label(mondays[0])}",
+        *[
+            f"Week of {_label(m)}" + (" · report" if m == date(2026, 10, 19) else "")
+            for m in mondays[1:]
+        ],
+    ]
+    assert [words for words, _, sel in weeks if sel] == ["Week of 19 Oct · report"]
+    assert "read written" not in html
+    assert "report-strip" not in html
+    assert re.search(r'<script src="[^"]*reports\.js[^"]*">', html)
+
+
+def test_previous_and_next_open_the_weeks_either_side_in_the_same_scope(client):
+    scope = f"&scope={TRAVEL}"
+    html = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
+    assert _steps(html) == [
+        ("‹ 12 Oct", _address(date(2026, 10, 12), scope)),
+        ("26 Oct ›", _address(date(2026, 10, 26), scope)),
+    ]
+    assert all(href.endswith(scope) for _, href, _ in _weeks(html))
+
+
+def test_the_oldest_week_has_no_previous_and_the_running_week_no_next(client):
+    mondays = _mondays_since(date(2026, 9, 28))
+    oldest = _steps(client.get("/reports/2026-09-28").text)
+    assert oldest == [("5 Oct ›", _address(date(2026, 10, 5)))]
+    running = _steps(client.get(f"/reports/{mondays[0].isoformat()}").text)
+    assert running == [(f"‹ {_label(mondays[1])}", _address(mondays[1]))]
 
 
 def test_each_tile_shows_its_number_and_the_week_befores(client):
@@ -645,7 +677,7 @@ def test_a_scope_shows_only_its_project_and_an_unknown_one_the_whole_factory(cli
     assert "A quiet week" in unknown
 
 
-def test_the_strip_and_the_scope_keep_each_other(client):
+def test_the_scope_links_keep_each_other(client):
     html = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
     assert 'href="/reports/2026-10-12?project=softfield&amp;scope=travel-companion"' in html
 
@@ -839,7 +871,7 @@ def test_a_reports_memory_line_waits_on_the_memory_page(client, db_path, tmp_pat
     ]
 
 
-def test_a_week_without_a_read_says_numbers_only(client):
+def test_a_week_without_a_read_says_missing(client):
     html = client.get("/reports/2026-10-12").text
     assert "No read for this week: numbers only" in html
     assert '<blockquote class="idea">' not in html
@@ -912,10 +944,9 @@ def test_the_reports_tab_comes_after_timeline(client):
     assert "The whole factory" in crumbs[1]
 
 
-def test_on_a_phone_only_the_strip_and_the_table_scroll_sideways(page, client):
+def test_on_a_phone_only_the_table_scroll_sideways(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, f"/reports/2026-10-19?scope={TRAVEL}")
-    page.wait_for_selector(".report-strip", state="visible")
     page.wait_for_function(
         "() => document.querySelectorAll('[data-chart][data-drawn]').length === 4"
     )
@@ -927,7 +958,7 @@ def test_on_a_phone_only_the_strip_and_the_table_scroll_sideways(page, client):
             && el.scrollWidth > el.clientWidth + 1)
           .map((el) => el.className)"""
     )
-    assert set(scrollers) <= {"report-strip", "scroll"}
+    assert set(scrollers) <= {"scroll"}
 
 
 # --- the owner's time on the page (f86-02, F86 D6) ---------------------------------------
@@ -1119,7 +1150,7 @@ def test_on_a_phone_the_owners_parts_add_no_sideways_scroll(page, owner_client):
             && el.scrollWidth > el.clientWidth + 1)
           .map((el) => el.className)"""
     )
-    assert set(scrollers) <= {"report-strip", "scroll"}
+    assert set(scrollers) <= {"scroll"}
     # the drawn graph says which weeks weren't recorded, and draws the owner's part in ink
     drawn = page.locator('[data-chart="report-hours"] svg')
     assert drawn.locator("text", has_text="not recorded").count() == 2  # 28 Sep, 5 Oct

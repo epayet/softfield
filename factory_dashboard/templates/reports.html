@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Reports · {{ title }}{% endblock %}
 {% block content %}
-{# F59 D4: the week strip, The week in numbers, The lead's read, the four graphs, Who did what #}
+{# F59 D4: the week in numbers, The lead's read, the four graphs, Who did what #}
 <div class="page report">
 
 <section class="panel report-head">
@@ -11,9 +11,13 @@
       {%- for label, href, on in scopes %}<a href="{{ href }}"{% if on %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor -%}
     </nav>
   </div>
-  <nav class="report-strip" aria-label="Weeks">
-    {% for w in strip %}<a class="week{% if w.live %} live{% endif %}{% if w.on %} on{% endif %}" href="{{ w.href }}"{% if w.on %} aria-current="page"{% endif %}><b>{{ w.label }}</b> <span>{{ w.words }}</span></a>{% endfor %}
-  </nav>
+  <div class="week-pick">
+    {% if prev_week %}<a class="step" href="{{ prev_week.href }}">‹ {{ prev_week.day }}</a>{% endif %}
+    <select aria-label="Week" data-reports-week-select>
+      {% for w in weeks %}<option value="{{ w.href }}"{% if w.selected %} selected{% endif %}>{{ w.text }}</option>{% endfor %}
+    </select>
+    {% if next_week %}<a class="step" href="{{ next_week.href }}">{{ next_week.day }} ›</a>{% endif %}
+  </div>
 </section>
 
 <section class="panel report-numbers">
@@ -114,4 +118,5 @@
 </section>
 
 </div>
+<script src="{{ static('reports.js') }}"></script>
 {% endblock %}
