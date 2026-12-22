@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -225,6 +226,14 @@ def test_the_later_steps_are_one_list_with_their_adr_and_bootstrap_step():
     for step, heading in zip(setup.LATER_STEPS, ("**Pictures", "**The stack"), strict=True):
         assert step.what
         assert f"\n{step.step}. {heading}" in both  # the step its finding points at
+
+
+def test_each_table_the_setup_guide_asks_for_is_a_later_step():
+    """f336-F1: a step added to the guide alone would never reach the projects set up before it.
+    ``[checks]`` is no later step: a project can't join without it."""
+    guide = setup.bootstrap().read_text(encoding="utf-8")
+    both = guide.split("\n## Both\n")[1].split("\n## ")[0]
+    assert set(re.findall(r"`\[(\w+)\]`", both)) - {"checks"} == {s.name for s in setup.LATER_STEPS}
 
 
 def test_doctor_names_the_later_steps_a_project_lacks(tmp_path, machine):

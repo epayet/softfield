@@ -1150,6 +1150,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the new Play test pressed one button once and expected "Step 2", which wrote the fault down as intended. The plate test counted three plates because the fixture's chapters hide the missing ones.
 - **Decisions affected:** none.
 
+### F336 (2026-12-22): a project set up before a step existed gets a card for the steps it missed ([review](../reviews/f336-when-a-project-is-set-up.md))
+
+- **Q1:** two lead tickets, each first attempt: f336-01 by Sonnet (difficulty 3, under 3 minutes, $0.41), f336-02 by Opus (difficulty 5, 4 minutes, $2.08). No checkpoint. Review round 1: one nit fixed by the review (nothing tied the setup guide to the list, so a step added to the guide alone would never be offered), one for later (the runner's words show as "Your note"), one reported. Score 8.
+- **Q3:** no developer work.
+- **Q5:** see the review's numbers.
+- **Anything else:** the first card it planted was a wrong one: F409 offered Run to Softfield, which ADR 46 leaves out by name. The lead said so and drafted nothing, for $1.00. A plan that checks every project should first list what the check says of each project there is.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
