@@ -5997,3 +5997,50 @@ def test_next_in_line_has_no_tag_when_nothing_runs(serve, db_path):
     # The rows still show with their normal classes
     assert re.search(r'<li class="lead"', html)
     assert re.search(r'<li class="developer"', html)
+
+
+# --- a new weekly report on the desk (f59-14, F59 D14) ------------------------------------
+
+
+def _needs_text(html: str) -> str:
+    return unescape(html.split('id="needs-you"', 1)[1].split("</section>", 1)[0])
+
+
+def test_a_new_report_shows_in_needs_you_until_its_read_report_is_asked(serve_between, db_path):
+    """The week and a link to it; gone the moment the owner opens it."""
+    client = serve_between()
+    sign_off_all(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        for monday in ("2026-12-07", "2026-11-30"):
+            metrics.upsert_owner_item(
+                conn, project, "report", monday, text="A report.", created=NOW.isoformat()
+            )
+    finally:
+        conn.close()
+    for html in (client.get("/").text, client.get("/live").text):
+        [row] = [li for li in _needs_text(html).split("<li")[1:] if "Week of 7 Dec" in li]
+        assert "A weekly report is in" in row
+        assert re.search(r'<a [^>]*href="/reports/2026-12-07\?[^>]*>Open it</a>', row)
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.add_request(conn, project, "read_report", "2026-12-07", None, NOW.isoformat())
+    finally:
+        conn.close()
+    for html in (client.get("/").text, client.get("/live").text):
+        assert "Week of 7 Dec" not in _needs_text(html)
+        assert "Week of 30 Nov" in _needs_text(html)
+        assert "/reports/2026-12-07" not in html
+
+
+def test_another_projects_report_gives_no_notice_once_its_read_report_is_asked(client, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        other = metrics.upsert_project(conn, "another")
+        metrics.upsert_owner_item(conn, other, "report", "2026-12-07", text="A report.")
+        assert "Week of 7 Dec" in client.get("/live").text
+        metrics.add_request(conn, other, "read_report", "2026-12-07", None, NOW.isoformat())
+    finally:
+        conn.close()
+    assert "Week of 7 Dec" not in client.get("/live").text

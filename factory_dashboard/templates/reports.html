@@ -3,6 +3,11 @@
 {% block content %}
 {# F59 D4: the week in numbers, The lead's report, the two graphs, Who did what #}
 <div class="page report">
+{# F59 D14: this week's report is on the desk and now opened: tell the runner, once #}
+{% for owner_project in read_reports %}
+<span hidden hx-post="/requests" hx-trigger="load" hx-swap="none"
+  hx-vals='{"kind": "read_report", "project": {{ owner_project | tojson }}, "subject": {{ monday | tojson }}}'></span>
+{% endfor %}
 
 <section class="panel report-head">
   <div class="report-title">

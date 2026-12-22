@@ -10,7 +10,7 @@ import json
 import sqlite3
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 from urllib.parse import quote
 
@@ -27,6 +27,7 @@ from factory_dashboard.app import (
     factory_wide_status,
     render,
 )
+from factory_dashboard.reports import unread_reports
 from runner import allowance, developer_job, metrics, session, waits
 from runner.requests import CHANGE, PLANT, RESERVE, owners_words
 from runner.state import State, load_state
@@ -404,6 +405,12 @@ def open_changes(conn: sqlite3.Connection, project_id: int) -> dict[str, Change]
 
 
 REVIEW_STOP = "review-stop"  # the runner's owner item when a review stopped
+REPORT = "report"  # the runner's owner item when a weekly report landed (F59 D14)
+
+
+def _week_of(monday: str) -> str:
+    day = date.fromisoformat(monday)
+    return f"Week of {day.day} {day:%b}"
 
 
 @dataclass(frozen=True)
@@ -441,11 +448,12 @@ def needs_you(
             (project,),
         )
     }
+    unread = unread_reports(conn)
     found = [
         Need(
             f"{project}/owner-{i['id']}",
             i["kind"],
-            i["text"] or i["subject"],
+            _week_of(i["subject"]) if i["kind"] == REPORT else i["text"] or i["subject"],
             # a stopped review is started again with its button, never a command (F97)
             None if i["kind"] == REVIEW_STOP else i["command"],
             None,
@@ -454,6 +462,8 @@ def needs_you(
             on_its_way=i["kind"] == REVIEW_STOP and i["subject"] in asked,
         )
         for i in items
+        # opening the report shows at once: the item goes while its request waits
+        if i["kind"] != REPORT or (project, i["subject"]) in unread
     ]
     stopped: dict[str, Running] = {}
     for job in jobs:
@@ -562,6 +572,7 @@ NEEDS_YOU = "Something needs you"
 # The items that open the Overview, by kind (D1); all the work done is notify.js's own
 _OVERVIEW_TITLES = {
     "adr": "A decision for you",
+    REPORT: "A weekly report is in",
     "push": "A push to GitHub waits",
     "blocked": "A ticket is blocked",
     "escalated": "A ticket is blocked",
@@ -1025,7 +1036,11 @@ def _live_context(
         other_id = metrics.find_project(conn, name)
         if other_id is None:
             continue
-        other_items = metrics.open_owner_items(conn, other_id)
+        other_items = [
+            i
+            for i in metrics.open_owner_items(conn, other_id)
+            if i["kind"] != REPORT or (name, i["subject"]) in unread_reports(conn)
+        ]
         if not other_items:
             continue
         other_needs: list[Need] = []
@@ -1034,7 +1049,7 @@ def _live_context(
                 Need(
                     f"owner-{i['id']}",
                     i["kind"],
-                    i["text"] or i["subject"],
+                    _week_of(i["subject"]) if i["kind"] == REPORT else i["text"] or i["subject"],
                     i["command"],
                     None,
                     i["subject"],

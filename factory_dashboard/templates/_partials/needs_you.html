@@ -17,7 +17,10 @@
       <span class="when"><span class="pill warn">{{ need.kind }}</span></span>
       <span class="what">
         {% with name=need.project %}{% include "_partials/project_plate.html" %}{% endwith %}
+        {# F59 D14: a new weekly report, until its week is opened #}
+        {% if need.kind == "report" %}<b>A weekly report is in</b>{% endif %}
         <span>{{ need.text }}{% if need.ticket %} (<a class="mono" href="/tickets/{{ need.ticket }}{{ pq }}">{{ need.ticket }}</a>){% endif %}</span>
+        {% if need.kind == "report" %}<a class="btn go" href="/reports/{{ need.subject }}{{ pq }}">Open it</a>{% endif %}
         {% if need.command %}<code>{{ need.command }}</code>{% endif %}
         {# F97: a stopped review starts again from here; on its way (dashed orange, its note instead of the button) until the runner's next pick #}
         {% if need.kind == "review-stop" %}

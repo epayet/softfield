@@ -2206,3 +2206,53 @@ def test_on_a_phone_the_project_plates_fit_and_their_bars_are_ink(page, signed_c
         assert plate["fill"] == drawn["ink"]
         assert plate["part"] == pytest.approx(share, abs=0.01)
         assert plate["fits"]
+
+
+# --- opening a report clears it (f59-14, F59 D14) -----------------------------------------
+
+
+def _report_item(tmp_path, monday: str) -> None:
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        metrics.upsert_owner_item(conn, factory, "report", monday, text="A report.")
+    finally:
+        conn.close()
+
+
+def _read_posts(html: str) -> list[dict[str, str]]:
+    """What the page posts to the runner as it loads."""
+    tags = re.findall(r'<[^>]*hx-trigger="load"[^>]*>', html)
+    return [
+        json.loads(unescape(re.findall(r"hx-vals='([^']*)'", tag)[0]))
+        for tag in tags
+        if 'hx-post="/requests"' in tag
+    ]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/reports/2026-10-19",
+        f"/reports/2026-10-19?scope={TRAVEL}",
+        f"/reports/2026-10-19?project={TRAVEL}",
+    ],
+)
+def test_a_week_with_an_open_report_item_posts_one_read_report(client, tmp_path, url):
+    _report_item(tmp_path, "2026-10-19")
+    assert _read_posts(client.get(url).text) == [
+        {"kind": "read_report", "project": FACTORY, "subject": "2026-10-19"}
+    ]
+
+
+def test_opening_it_again_or_another_week_posts_none(client, tmp_path):
+    _report_item(tmp_path, "2026-10-19")
+    assert _read_posts(client.get("/reports/2026-10-12").text) == []
+    [vals] = _read_posts(client.get("/reports/2026-10-19").text)
+    headers = {"HX-Request": "true", "Origin": "http://127.0.0.1:8765"}
+    assert client.post("/requests", data=vals, headers=headers).status_code == 200
+    assert _read_posts(client.get("/reports/2026-10-19").text) == []
+
+
+def test_a_week_with_no_open_item_posts_nothing(client):
+    assert _read_posts(client.get("/reports/2026-10-19").text) == []

@@ -434,6 +434,25 @@ def _series(book: _Book, jobs: Sequence[sqlite3.Row]) -> list[Week]:
     return [_week(book, monday) for monday in reversed(_mondays(jobs))]
 
 
+# --- a new report on the desk (f59-14, F59 D14) -------------------------------------------
+
+
+def unread_reports(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """The (project, Monday) of every open ``report`` item the owner hasn't opened: one with a
+    ``read_report`` waiting for the runner is opened already."""
+    from runner.planner_job import REPORT_ITEM  # planner_job.py imports this module
+    from runner.requests import READ_REPORT
+
+    rows = conn.execute(
+        "SELECT p.name, i.subject FROM owner_items i JOIN projects p ON p.id = i.project_id"
+        " WHERE i.kind = ? AND i.resolved IS NULL AND NOT EXISTS (SELECT 1 FROM owner_requests r"
+        " WHERE r.project_id = i.project_id AND r.kind = ? AND r.subject = i.subject"
+        " AND r.done IS NULL)",
+        (REPORT_ITEM, READ_REPORT),
+    ).fetchall()
+    return {(row[0], row[1]) for row in rows}
+
+
 # --- the Reports page (f59-02, F59 D4, D5, D7) -------------------------------------------
 
 
@@ -1094,6 +1113,9 @@ def _page(
         {
             "active": "/reports",
             "title": f"Week of {_day(day)}",
+            # F59 D14: opening the week says so to the runner, whatever the scope
+            "read_reports": sorted(p for p, m in unread_reports(conn) if m == day.isoformat()),
+            "monday": day.isoformat(),
             "days": _days(day),
             "scope_name": name or "Whole factory",
             "scopes": scopes,
