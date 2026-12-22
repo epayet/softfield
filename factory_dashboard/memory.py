@@ -15,10 +15,9 @@ from fastapi.responses import HTMLResponse
 from markupsafe import Markup, escape
 
 from factory_dashboard.app import Db, Project, render
+from factory_dashboard.markup import _to_html, inline_html
 from factory_dashboard.milestones import (
     _factory_project,
-    _to_html,
-    inline_html,
     memory_plate,
     sheet_memories,
 )

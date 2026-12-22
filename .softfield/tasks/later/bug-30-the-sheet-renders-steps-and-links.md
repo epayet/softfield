@@ -7,16 +7,16 @@ agent: lead
 area: factory
 finding: f50-the-data-safety-review-it-asks-F5
 files:
-  - factory_dashboard/milestones.py
+  - factory_dashboard/markup.py
 tests:
-  - tests/factory_dashboard/test_milestones.py
+  - tests/factory_dashboard/test_markup.py
 ---
 
 ### Goal
 A review's sheet shows its numbered "How to test" steps as a list and its `[text](link)` as links, on the card's page and the milestone page.
 
 ### Context
-Read `def _to_html` in `factory_dashboard/milestones.py`: it renders only `- ` lists and `**bold**`, escaping first, and its output goes through `| safe` in `factory_dashboard/templates/thread.html`. **Security:** the sheet is the lead's Markdown, so keep escaping first, and make a link only of a target that starts with `/`, `#`, `http://` or `https://` (anything else, `javascript:` included, stays text). Test-first: write the escaping and link-scheme cases before the code.
+Read `def _to_html` in `factory_dashboard/markup.py`: it renders only `- ` lists and `**bold**`, escaping first, and its output goes through `| safe` in `factory_dashboard/templates/thread.html`. **Security:** the sheet is the lead's Markdown, so keep escaping first, and make a link only of a target that starts with `/`, `#`, `http://` or `https://` (anything else, `javascript:` included, stays text). Test-first: write the escaping and link-scheme cases before the code.
 
 ### Done when
 - lines `1. Open the board` and `2. Drag F12` become one `<ol>` with two `<li>`

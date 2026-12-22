@@ -36,6 +36,7 @@ from factory_dashboard.coming import (
     reply_line,
 )
 from factory_dashboard.line import live_line
+from factory_dashboard.markup import _to_html
 from factory_dashboard.merges import (
     Names,
     _adr_titles,
@@ -48,7 +49,6 @@ from factory_dashboard.merges import (
 from factory_dashboard.milestones import (
     _IDEA_SECTIONS,
     _factory_project,
-    _to_html,
     asks_nothing,
     idea_plate,
     memory_plate,

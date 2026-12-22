@@ -28,6 +28,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from factory_dashboard import machine
+from factory_dashboard.markup import inline_html
 from factory_dashboard.queries import local
 from runner.usage import short
 
@@ -133,7 +134,6 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
         thread,
         tickets,
     )
-    from factory_dashboard.milestones import inline_html
 
     app = FastAPI(title="softfield", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.db, app.state.project = db, project
