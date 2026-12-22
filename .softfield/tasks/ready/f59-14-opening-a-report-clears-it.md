@@ -2,7 +2,7 @@
 id: f59-14-opening-a-report-clears-it
 milestone: f59-periodic-review-of-the-factory
 difficulty: 4
-depends_on: [f59-11-new-report-on-the-desk, f59-13-who-did-what-sorts]
+depends_on: [f59-11-new-report-on-the-desk, f59-13-who-did-what-sorts, f59-16-fix-who-did-what-sorts]
 files:
   - factory_dashboard/requests.py
   - factory_dashboard/reports.py
