@@ -744,6 +744,25 @@ def test_dry_run_prints_the_pickers_list_with_reasons_and_until_when(repo, capsy
     assert "next: checkpoint m1" in out
 
 
+def test_a_job_in_waits_keeps_its_place_in_the_factorys_plan(repo):
+    """F355 D1: it is shown with what waits, and keeps its order and number."""
+    _add_task(repo, "m1-01-thing")
+    cfg = _config(repo)
+    at = session.now()
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        project = metrics.upsert_project(conn, repo.name)
+        later = (at + timedelta(hours=3)).isoformat()
+        metrics.queue_job(conn, project, "escalation", "m1-03", "why", at.isoformat(), later)
+    finally:
+        conn.close()
+    lines = loop.factory_plan([cfg], at).lines
+    assert [(line.subject, line.group) for line in lines] == [
+        ("m1-03", dispatch.WAITS),
+        ("m1-01-thing", dispatch.GO),
+    ]
+
+
 def test_dry_run_lists_a_parked_escalation_first_once_its_reset_has_passed(repo, capsys):
     """Today's order (ADR 22, Risk): `_resume_support` before any ticket."""
     _add_task(repo, "m1-01-thing")

@@ -599,6 +599,25 @@ def test_each_line_has_its_group_in_the_factorys_order():
     assert group(limited[0], lane=set(), chosen=True) == "go"  # what the pick takes can go
 
 
+def test_a_queued_job_that_waits_is_in_waits_whatever_it_waits_for():
+    """F355 D1: "Jobs go before any ticket" lists only the jobs that can go."""
+    later = NOW + timedelta(hours=3)
+    limited = Windows(limited_until=later)
+    held = (
+        plan([_row("escalation", "f1-21", not_before=later)], [], OPEN, NOW),
+        plan([_row("checkpoint", "f8")], [], limited, NOW),
+        plan([_row("review", "f7")], [], OPEN, NOW, paused=True),
+    )
+    for [line] in held:
+        assert line.waits is not None
+        assert group(line, lane=set()) == "waits"
+    [free] = plan([_row("review", "f7")], [], OPEN, NOW)
+    assert group(free, lane=set()) == "jobs"
+    [in_lane] = plan([_row("review", "f7")], [], limited, NOW, first={"f7"})
+    assert in_lane.waits is not None
+    assert group(in_lane, lane={"f7"}) == LANE
+
+
 def test_the_factorys_plan_and_its_lines_are_plain_values():
     """F279 D2: what the runner stores and the dry run prints."""
     line = PlanLine(

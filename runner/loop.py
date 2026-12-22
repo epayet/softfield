@@ -1534,7 +1534,7 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
         # A lead ticket that only fills the gap goes after every project's tickets that can
         # start (F279 D5), as `project_round`'s second pass runs it; else project by project
         gap = line.group == dispatch.GO and (line.waits or "").startswith(dispatch.GAP)
-        return dispatch.GROUPS.index(line.group), gap
+        return dispatch.GROUPS.index(_ordered_with(line)), gap
 
     pre_reviews = {p.name: milestone for p in projects if (milestone := p.pre_review())}
     lines = tuple(sorted((line for p in projects for line in p.lines), key=place))
@@ -1593,6 +1593,15 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
     return dispatch.FactoryPlan(
         at, picked, _sentence(projects, lines, at), tuple(facts), lines, next_up
     )
+
+
+def _ordered_with(line: dispatch.PlanLine) -> str:
+    """The group ``line`` is ordered with: a job in Waits keeps its place, and its number, among
+    the jobs (F355 D1), unless Claude's real limit holds it (F279 D10)."""
+    held = line.group == dispatch.WAITS and line.kind != dispatch.TICKET
+    if held and not (line.waits or "").startswith(dispatch.RESET):
+        return dispatch.JOBS
+    return line.group
 
 
 def _sentence(
@@ -2012,8 +2021,8 @@ def print_plan(plan: dispatch.FactoryPlan) -> None:
             print(f"  · {fact}")
     heading = None
     for n, line in enumerate(plan.lines):
-        if line.group != heading:
-            heading = line.group
+        if (group := _ordered_with(line)) != heading:
+            heading = group
             print(f"{_HEADS.get(heading, 'Waits')}:")
         marker = "->" if n == plan.picked else "  "
         name = _job_name(line.kind, line.subject)

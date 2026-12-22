@@ -223,13 +223,13 @@ def picked_why(plan: FactoryPlan, project: str, job: Pick) -> dict[str, object] 
 
 def group(line: Line, *, lane: Collection[str], chosen: bool = False) -> str:
     """``line``'s group in the factory's plan (F279 D3): a lane row or ticket (``lane``'s
-    ids), a queued job, a ticket that can go (the one chosen, one with no wait, or a lead one
-    that fills a gap), or one that waits."""
+    ids), a queued job that can go, a ticket that can go (the one chosen, one with no wait, or
+    a lead one that fills a gap), or one that waits, a queued job for whatever reason (F355 D1)."""
     kind, subject = line.pick.kind, line.pick.subject
     if subject in lane and (kind == TICKET or kind in LANE_KINDS):
         return LANE
     if kind != TICKET:
-        return WAITS if (line.waits or "").startswith(RESET) else JOBS
+        return JOBS if line.waits is None else WAITS
     if chosen or line.waits is None or line.waits.startswith(GAP):
         return GO
     return WAITS
