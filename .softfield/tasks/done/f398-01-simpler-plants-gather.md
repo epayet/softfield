@@ -37,3 +37,10 @@ A `plant` whose text starts with `Simpler:` joins the project's open "Clean-ups 
 - a plant that doesn't start with `Simpler:` behaves as today
 - `PLANNER` says how a clean-up card is planned (D5)
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
