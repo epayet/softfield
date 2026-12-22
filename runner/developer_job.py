@@ -1098,7 +1098,12 @@ def _look_at_main(s: Session) -> None:
     if checks.hook_can_skip(changed):
         return
     names = list(red["checks"])
-    if not all(r.ok for r in _on_main(s, names, _logs_dir(s.run_dir, "main"))):
+    results = _on_main(s, names, _logs_dir(s.run_dir, "main"))
+    if not all(r.ok for r in results):
+        # a check main passes again leaves the list: once its tests pass, the developers'
+        # tickets go on while the rest is mended (ADR 47 item 1, F202 review)
+        red["checks"] = [r.name for r in results if not r.ok]
+        save_state(s.state, s.state_path)
         return
     s.state.main_red = None
     save_state(s.state, s.state_path)

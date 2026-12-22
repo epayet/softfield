@@ -1134,6 +1134,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a card planned before an ADR changed the rules was built as planned without being checked against that ADR. A prompt rule added next to an older one needs a read of the whole list: the tests check wording, not agreement.
 - **Decisions affected:** ADR 59 item 8 (the rule is craft, in lead.md).
 
+### F202 (2026-12-22): while main fails its tests, only the ticket that mends it runs ([review](../reviews/f202-while-main-is-red-hold-tickets.md))
+
+- **Q1:** two lead tickets by Sonnet (f202-01, f202-02), one attempt each, about 3 minutes and $0.31–0.37 apiece. No checkpoint (no developer merges). Review round 1: two should-fix, both fixed by the review. First, the checks main passes again never left the red main's list, so a main whose tests were mended kept every ticket held. Second, docs/workflow.md still said "Developer tickets go on". One nit is left for later: the owner's item isn't rewritten when a mender is found. Score 8.
+- **Q3:** no developer work.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan said how checks join the list (D2) but not how they leave it, and the ticket's test pinned that gap down as intended. When a plan makes saved state grow, it must also say what makes it shrink.
+- **Decisions affected:** ADR 47 item 2 (a check main passes again leaves the list; main is still mended only when all of them pass).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

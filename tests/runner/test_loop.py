@@ -1691,8 +1691,13 @@ def test_a_second_red_main_failure_adds_its_check_to_the_first(
     _fix_main(repo)
     _run(repo)
     red = load_state(state_path).main_red
-    assert red is not None and red["checks"] == ["layout", "tests"]
+    assert red is not None and red["checks"] == ["layout"]  # not mended: layout still fails
     assert (repo / ".softfield" / "tasks" / "ready" / "m1-01-lead.md").exists()
+    # with its tests passing again, main holds only the lead's tickets (F202 review)
+    _add_task(repo, "m3-01-thing")
+    ready = load_dir(repo / ".softfield" / "tasks" / "ready", 3)
+    held = developer_job._held_by_red_main(repo, load_state(state_path), ready)
+    assert "m3-01-thing" not in held and "m1-01-lead" in held
 
 
 def _red_state(repo: Path, **red: Any) -> Path:
