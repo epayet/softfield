@@ -1,6 +1,6 @@
 # Milestone F398: Simpler lines from reviews gather on one clean-up card, three at a time
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-12-16.
 
 ## Notes
