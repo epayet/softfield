@@ -30,3 +30,12 @@ Who did what on the Reports page can be sorted by any column, most dollars first
 - in a browser, choosing another week in the select box opens that week's page, in the same scope (f59-07's behaviour, untested until now)
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2858
+gate_failures: []
+tokens: 4066006
+```
