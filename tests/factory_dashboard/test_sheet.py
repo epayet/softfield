@@ -1646,3 +1646,78 @@ def test_idea_vals_build_sets_ask_to_true(db_path):
     )
     vals = json.loads(idea_vals(idea, True, build=True))
     assert vals["value"]["ask"] is True
+
+
+# --- F398: a Simpler: idea's clean-up plate -----------------------------------------------
+
+_SIMPLER = "Simpler: in stampu/static/stampu.css, drop the .tag.again rule."
+
+
+def test_a_simpler_idea_plate_shows_add_to_cleanups_and_edit_first(planning, db_path, serve):
+    """F398 D6: on a review page, a Simpler: idea shows "Add to clean-ups" and "Edit first"
+    only, with no Plant buttons, and the hint text."""
+    _sheet(db_path, "f28", what_next=f"- **Factory:**\n  > {_SIMPLER}\n")
+    review = _review_section(_thread(serve(), "f28"))
+    assert "Add to clean-ups" in _text(review)
+    assert "Edit first" in _text(review)
+    assert "Plant and ask the lead" not in _text(review)
+    assert "Plant and build" not in _text(review)
+    assert "Plant" not in _text(review)
+    assert "The card goes to the lead to plan and build when it holds 3 lines." in _text(review)
+
+
+def test_add_to_cleanups_sends_a_plant_with_text_area_and_from(page, planning, db_path, serve):
+    """F398 D6: "Add to clean-ups" sends a plant request with the idea's text, area and from,
+    without ask or build."""
+    _sheet(db_path, "f28", what_next=f"- **Factory:**\n  > {_SIMPLER}\n")
+    open_page(page, serve(), "/planning/f28?project=" + PROJECT)
+    with page.expect_response("**/requests"):
+        page.locator("#idea-f28-1").get_by_role(
+            "button", name="Add to clean-ups", exact=True
+        ).click()
+    plants = _plants(db_path)
+    assert len(plants) == 1
+    val = plants[0]
+    assert val["text"].startswith("Simpler:")
+    assert val["area"] == "factory"
+    assert val["from"] == "f28/1"
+    assert "ask" not in val
+    assert "build" not in val
+
+
+def test_edit_first_sends_the_owners_words_with_add_to_cleanups(page, planning, db_path, serve):
+    """F398 D6: the words typed after "Edit first" go with "Add to clean-ups"."""
+    _sheet(db_path, "f28", what_next=f"- **Factory:**\n  > {_SIMPLER}\n")
+    open_page(page, serve(), "/planning/f28?project=" + PROJECT)
+    plate = page.locator("#idea-f28-1")
+    plate.get_by_role("button", name="Edit first", exact=True).click()
+    plate.locator("textarea").fill("Simpler: my own words.")
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Add to clean-ups", exact=True).click()
+    [val] = _plants(db_path)
+    assert val["text"] == "Simpler: my own words."
+
+
+def test_a_planted_simpler_idea_reads_gathered(planning, db_path, serve):
+    """F398 D6: once a Simpler: idea is planted, it reads "<key> Gathered · open its thread"."""
+    _sheet(db_path, "f28", what_next=f"- **Factory:**\n  > {_SIMPLER}\n")
+    _plant(
+        db_path,
+        {"text": f"{_SIMPLER} From F28's review.", "from": "f28/1", "area": "product"},
+        done="2026-10-01T10:00:00+00:00",
+        result="planted .softfield/cards/f166-plans-every-done-when-line-of.md",
+    )
+    review = _review_section(_thread(serve(), "f28"))
+    assert "Gathered" in _text(review)
+    assert "Planted" not in _text(review)
+    assert 'href="/planning/f166?project=' in review
+
+
+def test_other_idea_plates_are_unchanged(planning, db_path, serve):
+    """F398: every other idea's plate is unchanged: three Plant buttons plus Edit first."""
+    _sheet(db_path, "f28")
+    review = _review_section(_thread(serve(), "f28"))
+    buttons = _idea_buttons(review)
+    assert set(buttons.keys()) == {"Plant", "Plant and ask the lead", "Plant and build"}
+    assert "Plant and ask the lead" in _text(review)
+    assert "Plant and build" in _text(review)

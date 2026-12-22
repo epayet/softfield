@@ -35,6 +35,7 @@ class Idea:
     card: str | None  # the planted card's short key, else None
     said: str | None  # a refusal's words, else None
     sent: str | None = None  # F327: the plant's words when the owner changed them, else None
+    is_simpler: bool = False  # F398: a Simpler: line that gathers into a clean-up card
 
 
 REPORT_IDEA = "report-"  # a weekly report's idea's id: `report-2026-10-19/1` (F59 D7)
@@ -54,15 +55,17 @@ def idea_source(idea: Idea) -> str:
 def idea_vals(idea: Idea, ask: bool, *, build: bool = False) -> str:
     """The JSON ``hx-vals`` of an idea's Plant (``ask`` false) or Plant and ask the lead: a
     ``plant`` request whose value is ``{text, ask, area, from}`` (D4), to the idea's project.
-    When ``build`` is true, the value also carries ``"build": true`` (D1)."""
+    When ``build`` is true, the value also carries ``"build": true`` (D1).
+    For a Simpler: line the value is ``{text, area, from}`` only (F398 D3)."""
     value: dict[str, object] = {
         "text": f"{idea.text} From {idea_source(idea)}.",
-        "ask": ask,
         "area": idea.area,
         "from": idea.id,
     }
-    if build:
-        value["build"] = True
+    if not idea.is_simpler:
+        value["ask"] = ask
+        if build:
+            value["build"] = True
     return json.dumps({"kind": "plant", "project": idea.project, "value": value})
 
 
@@ -74,6 +77,7 @@ def idea_plate(idea: Idea) -> str:
         vals_plant=idea_vals(idea, False),
         vals_ask=idea_vals(idea, True),
         vals_build=idea_vals(idea, True, build=True),
+        is_simpler=idea.is_simpler,
     )
 
 
@@ -370,7 +374,8 @@ def review_ideas(
                 if memory.suggestions(stripped, ""):
                     continue  # a memory line: a plate of its own, never an idea
                 # Simpler: lines always plant on the review's own project (D1).
-                if planner.is_simpler(text):
+                is_simpler = planner.is_simpler(text)
+                if is_simpler:
                     # Area is product unless the review's project is the factory's.
                     if factory is None:
                         factory = _factory_project(conn, project)
@@ -392,6 +397,7 @@ def review_ideas(
                         state="plant",
                         card=None,
                         said=None,
+                        is_simpler=is_simpler,
                     )
                 )
 

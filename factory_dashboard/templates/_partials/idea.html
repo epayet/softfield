@@ -3,7 +3,8 @@
    F302: Edit first opens a box holding the `text` the plant sends (read from the button's own
    `hx-vals`), and each Plant button sends the box's words while it is open (D3, D4).
    F327: a plant sent with the owner's own words (`idea.sent`) shows them, tagged "your words",
-   with the lead's first line under them; a refused one's Edit first starts from them (D5). #}
+   with the lead's first line under them; a refused one's Edit first starts from them (D5).
+   F398: a Simpler: line shows "Add to clean-ups" and "Edit first" only; planted reads "Gathered". #}
 {% set slug = idea.id | replace("/", "-") %}
 {% set plantable = not (idea.state == "planted" and idea.card) and idea.state != "on its way" %}
 {% set lead_line %}The lead wrote: “{{ idea.text | truncate(80, true, "…", 0) }}”{% endset %}
@@ -21,13 +22,16 @@
   {% if idea.state == "refused" %}
   <span class="done-note">Didn't go through: {{ idea.said }}</span>
   {% endif %}
+  {% if not is_simpler %}
   <button type="button" class="opt" data-lane aria-pressed="false" onclick="ideaLane(this)"><i></i><span class="lamp"></span>Fast lane</button>
+  {% endif %}
   <textarea data-editing hidden aria-label="Your words for idea {{ idea.id.split('/')[1] }}"
     oninput="ideaWordsChanged(this)"></textarea>
   <span class="lead-words"{% if not idea.sent %} data-editing hidden{% endif %}>{{ lead_line }} <button type="button" class="linkish" data-undo{% if idea.sent %} data-editing hidden{% endif %}
     onclick="ideaPutBack(this)">Put them back</button></span>
   <div class="actions">
-    {% for label, vals, cls, way in (("Plant and ask the lead", vals_ask, "go", "ask"), ("Plant and build", vals_build, "build", "build"), ("Plant", vals_plant, "plain", "plant")) %}
+    {% set presses = [("Add to clean-ups", vals_plant, "build", "plant")] if is_simpler else [("Plant and ask the lead", vals_ask, "go", "ask"), ("Plant and build", vals_build, "build", "build"), ("Plant", vals_plant, "plain", "plant")] %}
+    {% for label, vals, cls, way in presses %}
     <button type="button" class="btn {{ cls }}" data-press data-way="{{ way }}"
       hx-post="/requests" hx-target="#idea-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals }}'
@@ -37,11 +41,14 @@
     <button type="button" class="btn plain" data-edit{% if idea.sent %} data-sent="{{ idea.sent }} From {{ source }}."{% endif %}
       onclick="ideaEdit(this)">Edit first</button>
   </div>
+  {% if is_simpler %}
+  <span class="hint">The card goes to the lead to plan and build when it holds 3 lines.</span>
+  {% endif %}
   <span class="way" hidden>On its way · planted at the runner's next pick</span>
   <span class="done-note" id="idea-status-{{ slug }}"></span>
   {% elif idea.state == "on its way" %}
   <span class="way">On its way · planted at the runner's next pick</span>
   {% else %}
-  <a class="planted" href="/planning/{{ idea.card }}?project={{ idea.project | urlencode }}"><span class="k">{{ idea.card | upper }}</span> Planted · open its thread ›</a>
+  <a class="planted" href="/planning/{{ idea.card }}?project={{ idea.project | urlencode }}"><span class="k">{{ idea.card | upper }}</span>{% if is_simpler %} Gathered{% else %} Planted{% endif %} · open its thread ›</a>
   {% endif %}
 </div>
