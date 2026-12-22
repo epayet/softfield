@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Reports · {{ title }}{% endblock %}
 {% block content %}
-{# F59 D4: the week in numbers, The lead's read, the four graphs, Who did what #}
+{# F59 D4: the week in numbers, The lead's read, the two graphs, Who did what #}
 <div class="page report">
 
 <section class="panel report-head">
@@ -26,9 +26,17 @@
     {% for t in tiles %}
     <div class="report-tile" data-tile="{{ t.key }}"><span class="k">{{ t.label }}</span>
       <b class="v">{{ t.value }}</b>
-      <span class="d">{{ t.before }}</span></div>
+      <span class="d">{{ t.before }}</span>
+      {% set line = lines[t.key] %}
+      {# F59 D12: the inner svg stretches the line to the tile; the square, outside it, keeps its shape #}
+      <svg class="spark" aria-hidden="true">
+        <line class="spark-zero" x1="0" x2="100%" y1="{{ line.zero }}" y2="{{ line.zero }}"/>
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none">{% for points in line.runs %}<polyline class="spark-line" points="{{ points }}"/>{% endfor %}</svg>
+        <rect class="spark-here{% if line.hollow %} hollow{% endif %}" x="{{ line.x }}%" y="{{ line.y }}" width="5" height="5"/>
+      </svg></div>
     {% endfor %}
   </div>
+  <p class="spark-key"><i></i>this week · every week since {{ first_week }}, oldest on the left · a gap or an empty square: no number that week</p>
 </section>
 
 <section class="panel report-read">
@@ -57,26 +65,14 @@
     <div class="key"><span><i class="swatch opus"></i>Claude's dollars (API-equivalent)</span></div>
   </section>
   <section class="panel">
-    <h2>How helpful the local developer is <span class="src">attempts that passed, by week</span></h2>
-    <div class="chart" data-chart="report-pass"></div>
-    <script type="application/json">{{ charts["report-pass"] | tojson }}</script>
-    <div class="key"><span><i class="swatch qwen"></i>Developer attempts that passed</span></div>
-  </section>
-  <section class="panel">
     <h2>Hours worked <span class="src">by week</span></h2>
     <div class="chart" data-chart="report-hours"></div>
     <script type="application/json">{{ charts["report-hours"] | tojson }}</script>
     <div class="key"><span><i class="swatch qwen"></i>Local and other free agents</span><span><i class="swatch opus"></i>Claude</span><span><i class="swatch owner"></i>You, on the dashboard</span>{% if unrecorded %}<span class="unrecorded">You: {{ unrecorded }}</span>{% endif %}</div>
   </section>
-  <section class="panel">
-    <h2>Claude's dollars and milestones done <span class="src">by week</span></h2>
-    <div class="chart" data-chart="report-spend"></div>
-    <script type="application/json">{{ charts["report-spend"] | tojson }}</script>
-    <div class="key"><span><i class="swatch opus"></i>Claude's dollars (API-equivalent)</span><span><i class="swatch ink"></i>Milestones done</span></div>
-  </section>
 </div>
 
-{# F86 D6: the owner's time, after the four graphs #}
+{# F86 D6: the owner's time, after the graphs #}
 <section class="panel report-time">
   <h2>Where your time went <span class="src">{{ scope_name }} · {{ days }}, by card</span></h2>
   {% if not owner %}

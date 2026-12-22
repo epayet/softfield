@@ -11,7 +11,7 @@ import contextlib
 import re
 import sqlite3
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -639,12 +639,81 @@ def _rate(numbers: Week) -> str:
     return "no attempts" if numbers.rate is None else pct(numbers.rate * 100)
 
 
+# Each tile's number in a week, by the tile's key, None in a week that has none: what the tile
+# says and what its line draws (F59 D12).
+TILE_NUMBERS: dict[str, Callable[[Week], float | None]] = {
+    "milestones": lambda w: w.milestones_done,
+    "merged": lambda w: sum(w.merged.values()),
+    "dollars": lambda w: sum(w.dollars.values()),
+    "passed": lambda w: w.rate,
+    "timeouts": lambda w: w.timeouts,
+    "escalations": lambda w: w.escalations,
+    "savings": lambda w: w.savings,
+    "owner-hours": lambda w: w.owner.hours if w.owner else None,
+    "owner-waited": lambda w: w.owner.waited_hours if w.owner else None,
+}
+
+LINE_HEIGHT = 30  # px, as .spark in dashboard.css
+LINE_EDGE = 4  # px kept free above and below a line, for the shown week's square
+LINE_SIDE = 3.0  # % kept free left and right
+
+
+@dataclass(frozen=True)
+class Line:
+    """A tile's number over the weeks, ready to draw: x in % of the width, y in px down."""
+
+    runs: list[str]  # the points of each run of weeks with a number: a gap parts two runs
+    x: float  # the shown week's square
+    y: float
+    zero: float  # where 0 is
+    hollow: bool  # the shown week has no number: its square stands on 0, empty
+
+
+def _line(values: Sequence[float | None], at: int) -> Line:
+    """``values`` (oldest first) as a line, with the one ``at`` marked."""
+    known = [v for v in values if v is not None]
+    low, high = min([0.0, *known]), max([0.0, *known])
+    span = (high - low) or 1.0
+    step = (100 - 2 * LINE_SIDE) / max(len(values) - 1, 1)
+
+    def x(n: int) -> float:
+        return round(LINE_SIDE + n * step, 1)
+
+    def y(value: float) -> float:
+        room = LINE_HEIGHT - 2 * LINE_EDGE
+        return round(LINE_HEIGHT - LINE_EDGE - (value - low) / span * room, 1)
+
+    runs: list[list[tuple[float, float]]] = [[]]
+    for n, value in enumerate(values):
+        if value is not None:
+            runs[-1].append((x(n), y(value)))
+        elif runs[-1]:
+            runs.append([])
+    drawn = []
+    for run in runs:
+        if len(run) == 1:  # a week alone between two gaps: a short dash, a point draws nothing
+            ((across, down),) = run
+            run = [(round(across - 1, 1), down), (round(across + 1, 1), down)]
+        if run:
+            drawn.append(" ".join(f"{across},{down}" for across, down in run))
+    marked = values[at]
+    return Line(drawn, x(at), y(marked or 0.0), y(0.0), marked is None)
+
+
+def tile_lines(numbers: Sequence[Week], shown: Week) -> dict[str, Line]:
+    """Each tile's line over ``numbers`` (oldest first), by the tile's key, with the ``shown``
+    week marked."""
+    at = [w.monday for w in numbers].index(shown.monday)
+    return {key: _line([of(w) for w in numbers], at) for key, of in TILE_NUMBERS.items()}
+
+
 def tiles(shown: Week) -> list[Tile]:
     """The week in numbers, each with the week before's; a rate with no attempts says so."""
     before = shown.previous or Week(shown.monday - timedelta(days=7))
 
-    def counted(label: str, key: str, now: float | str, then: float | str) -> Tile:
-        return Tile(key, label, str(now), f"{then} the week before")
+    def counted(label: str, key: str, said: Callable[[Any], str] = str) -> Tile:
+        number = TILE_NUMBERS[key]
+        return Tile(key, label, said(number(shown)), f"{said(number(before))} the week before")
 
     attempts = sum(shown.attempts.values())
     rate_before = f"{_rate(before)} the week before"
@@ -654,20 +723,13 @@ def tiles(shown: Week) -> list[Tile]:
         else rate_before
     )
     return [
-        counted("Milestones done", "milestones", shown.milestones_done, before.milestones_done),
-        counted(
-            "Tickets merged", "merged", sum(shown.merged.values()), sum(before.merged.values())
-        ),
-        counted(
-            "Claude's dollars",
-            "dollars",
-            usd(sum(shown.dollars.values())),
-            usd(sum(before.dollars.values())),
-        ),
+        counted("Milestones done", "milestones"),
+        counted("Tickets merged", "merged"),
+        counted("Claude's dollars", "dollars", usd),
         Tile("passed", "Developer attempts passed", _rate(shown), passed),
-        counted("Timeouts", "timeouts", shown.timeouts, before.timeouts),
-        counted("Escalations", "escalations", shown.escalations, before.escalations),
-        counted("Saved by delegating", "savings", usd(shown.savings), usd(before.savings)),
+        counted("Timeouts", "timeouts"),
+        counted("Escalations", "escalations"),
+        counted("Saved by delegating", "savings", usd),
     ]
 
 
@@ -762,7 +824,7 @@ def _role_rows(numbers: Week) -> list[tuple[str, float]]:
 
 
 def charts(numbers: list[Week], shown: Week) -> dict[str, dict[str, Any]]:
-    """The four graphs' data over every week of ``numbers`` (``series``), for charts.js."""
+    """The two graphs' data over every week of ``numbers`` (``series``), for charts.js."""
     labels = [_day(w.monday) for w in numbers]
 
     def hours(w: Week, claude: bool) -> float:
@@ -774,21 +836,12 @@ def charts(numbers: list[Week], shown: Week) -> dict[str, dict[str, Any]]:
             "weeks": [_role_rows(w) for w in numbers],
             "rows": _role_rows(shown),
         },
-        "report-pass": {
-            "labels": labels,
-            "rate": [None if w.rate is None else round(w.rate * 100) for w in numbers],
-        },
         "report-hours": {
             "labels": labels,
             "local": [hours(w, False) for w in numbers],
             "claude": [hours(w, True) for w in numbers],
             # the owner's part (F86 D6); None for a week before their first press
             "owner": [None if w.owner is None else round(w.owner.hours, 1) for w in numbers],
-        },
-        "report-spend": {
-            "labels": labels,
-            "dollars": [round(sum(w.dollars.values()), 2) for w in numbers],
-            "done": [w.milestones_done for w in numbers],
         },
     }
 
@@ -826,8 +879,10 @@ def _page(
     elif day not in mondays:
         raise HTTPException(status_code=404, detail="No such week")
     book = _book(conn, projects, jobs)
-    numbers = _series(book, _started(jobs, projects))
-    shown = next((w for w in numbers if w.monday == day), None) or _week(book, day)
+    listed = [_week(book, m) for m in reversed(mondays)]  # the select box's weeks: the lines'
+    shown = next(w for w in listed if w.monday == day)
+    own_weeks = _mondays(_started(jobs, projects))  # a project's graphs start at its first job
+    numbers = [w for w in listed if w.monday in own_weeks]
 
     def href(monday: date, scoped: str | None) -> str:
         query = {"project": project, **({"scope": scoped} if scoped else {})}
@@ -901,6 +956,8 @@ def _page(
             "prev_week": prev_week,
             "next_week": next_week,
             "tiles": tiles(shown) + owner_tiles(shown),
+            "lines": tile_lines(listed, shown),
+            "first_week": _day(mondays[-1]),
             "owner": owner,
             "time_rows": time_rows(owner, own) if owner else [],
             "unrecorded": unrecorded,

@@ -6,6 +6,7 @@ import re
 import sqlite3
 from datetime import date, datetime, timedelta
 from html import unescape
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,11 +18,13 @@ from factory_dashboard.reports import (
     STEERING,
     CardTime,
     OwnerTime,
+    Week,
     WhoRow,
     monday_of,
     owner_time,
     read_blocks,
     series,
+    tile_lines,
     time_rows,
     week,
     weeks,
@@ -884,21 +887,143 @@ def test_a_scope_with_no_section_in_the_read_says_so(client, db, tmp_path):
     assert f"No read for {TRAVEL} this week: numbers only" in html
 
 
-def test_the_four_graphs_carry_every_week_and_name_their_colours(client):
+# --- each tile's line over the weeks (f59-08, F59 D12) -----------------------------------
+
+
+def _lines(html: str) -> dict[str, dict[str, Any]]:
+    """Each tile's drawn line: its ``runs`` of points between gaps, the square's place ``at``,
+    and whether that square is ``hollow`` (no number in the shown week)."""
+    found: dict[str, dict[str, Any]] = {}
+    for tile in re.split(r'<div class="report-tile" ', html)[1:]:
+        key = re.match(r'data-tile="([^"]+)"', tile)
+        svg = re.search(r'<svg class="spark".*?</svg>\s*<rect[^>]*>\s*</svg>', tile, re.S)
+        assert key and svg, tile[:80]
+        square = re.search(r'<rect class="spark-here( hollow)?" x="([\d.]+)%" y="([\d.]+)"', svg[0])
+        assert square
+        found[key[1]] = {
+            "runs": [
+                [tuple(map(float, p.split(","))) for p in points.split()]
+                for points in re.findall(r'<polyline class="spark-line" points="([^"]*)"', svg[0])
+            ],
+            "at": (float(square[2]), float(square[3])),
+            "hollow": bool(square[1]),
+        }
+    return found
+
+
+@pytest.mark.parametrize("scope", ["", f"?scope={FACTORY}"])
+@pytest.mark.parametrize("monday", [date(2026, 10, 19), date(2026, 9, 28)])
+def test_every_tile_draws_the_select_boxs_weeks_with_the_shown_one_marked(client, scope, monday):
+    """softfield's own first job is two weeks after the first of the select box's weeks."""
+    html = client.get(f"/reports/{monday.isoformat()}{scope}").text
+    lines = _lines(html)
+    assert list(lines) == list(_tiles(html))
+    shown = [selected for _, _, selected in _weeks(html)][::-1].index(True)
+    for key in ("milestones", "merged", "dollars", "timeouts", "escalations", "savings"):
+        (run,) = lines[key]["runs"]
+        assert len(run) == len(_weeks(html)), key
+        assert [x for x, _ in run] == sorted({x for x, _ in run})
+        assert lines[key]["at"] == run[shown], key
+        assert not lines[key]["hollow"]
+    # every tile's square stands over the same week, one with no number too
+    assert {line["at"][0] for line in lines.values()} == {lines["merged"]["at"][0]}
+
+
+def test_a_tiles_line_follows_its_number(client):
+    (run,) = _lines(client.get("/reports/2026-10-19").text)["milestones"]["runs"]
+    low, high = 26.0, 4.0  # the drawing's y runs down: 0 milestones, then 1
+    assert [y for _, y in run][:5] == [low, low, high, high, low]
+
+
+def test_a_week_with_no_attempt_is_a_gap_in_the_pass_rate_not_a_zero(client):
+    line = _lines(client.get("/reports/2026-10-19").text)["passed"]
+    alone, pair = line["runs"]  # 28 Sep (0%), a gap on 5 Oct, then 12 and 19 Oct (67%)
+    assert {y for _, y in alone} == {26.0}
+    assert [y for _, y in pair] == [4.0, 4.0]
+    assert line["at"] == pair[1] and not line["hollow"]
+    empty = _lines(client.get("/reports/2026-10-05").text)["passed"]
+    assert empty["runs"] == line["runs"]
+    assert empty["hollow"]
+    assert alone[-1][0] < empty["at"][0] < pair[0][0]
+
+
+def test_your_time_is_a_gap_before_the_first_press(owner_client):
+    lines = _lines(owner_client.get("/reports/2026-10-19").text)
+    (hours,) = lines["owner-hours"]["runs"]
+    assert hours[0][0] == lines["passed"]["runs"][1][0][0]  # from the week of 12 Oct
+    (waited,) = lines["owner-waited"]["runs"]  # nothing was resolved after 19 Oct
+    assert [y for _, y in waited] == [pytest.approx(26 - 22 * 2 / 3, abs=0.1), 4.0]
+
+
+def test_a_number_below_zero_draws_below_the_zero_line():
+    weeks = [Week(date(2026, 10, 5) + timedelta(7 * n), savings=s) for n, s in enumerate((-10, 10))]
+    line = tile_lines(weeks, weeks[1])["savings"]
+    assert line.zero == 15
+    assert [p.split(",")[1] for p in line.runs[0].split()] == ["26.0", "4.0"]
+
+
+def test_the_key_says_what_the_square_and_the_line_are(client):
+    html = client.get(f"/reports/2026-10-19?scope={FACTORY}").text
+    key = re.search(r'<p class="spark-key">(.*?)</p>', html, re.S)
+    assert key
+    words = " ".join(unescape(re.sub(r"<[^>]+>", "", key[1])).split())
+    assert words.startswith("this week · every week since 28 Sep, oldest on the left")
+
+
+def test_the_lines_have_their_colours_and_a_square_that_stays_square(page, owner_client):
+    page.set_viewport_size(PHONE)
+    open_page(page, owner_client, "/reports/2026-10-19")
+    drawn = page.evaluate(
+        """() => {
+          const probe = document.body.appendChild(document.createElement('i'));
+          const names = {};
+          for (const n of ['--ink-2', '--opus', '--qwen', '--owner', '--hazard']) {
+            probe.style.color = `var(${n})`;
+            names[n] = getComputedStyle(probe).color;
+          }
+          return {names, tiles: [...document.querySelectorAll('.report-tile')].map((t) => {
+            const here = t.querySelector('.spark-here'), line = t.querySelector('.spark-line');
+            const box = here.getBoundingClientRect();
+            const svg = t.querySelector('.spark').getBoundingClientRect();
+            return {key: t.dataset.tile, line: getComputedStyle(line).stroke,
+              here: getComputedStyle(here).fill, w: box.width, h: box.height,
+              inside: box.left >= svg.left && box.right <= svg.right
+                && box.top >= svg.top && box.bottom <= svg.bottom};
+          })};
+        }"""
+    )
+    names = drawn["names"]
+    colours = {"dollars": "--opus", "passed": "--qwen"}
+    colours |= {"owner-hours": "--owner", "owner-waited": "--owner"}
+    assert len(drawn["tiles"]) == 9
+    for tile in drawn["tiles"]:
+        assert tile["line"] == names[colours.get(tile["key"], "--ink-2")], tile["key"]
+        assert tile["here"] == names["--hazard"]
+        assert tile["w"] == pytest.approx(tile["h"], abs=0.1)
+        assert tile["inside"], tile["key"]
+
+
+def test_the_graphs_the_lines_repeat_are_gone():
+    from factory_dashboard import app
+
+    drawers = (Path(app.__file__).parent / "static" / "charts.js").read_text()
+    assert "report-roles" in drawers and "report-hours" in drawers
+    assert "report-pass" not in drawers and "report-spend" not in drawers
+
+
+def test_the_two_graphs_carry_every_week_and_name_their_colours(client):
     html = client.get("/reports/2026-10-19").text
+    assert "report-pass" not in html and "report-spend" not in html
     charts = _charts(html)
-    assert sorted(charts) == ["report-hours", "report-pass", "report-roles", "report-spend"]
+    assert sorted(charts) == ["report-hours", "report-roles"]
     labels = [_label(m) for m in _mondays_since(date(2026, 9, 28))[::-1]]
     assert all(c["labels"] == labels for c in charts.values())
     at = labels.index("19 Oct")
     roles = charts["report-roles"]
     assert len(roles["weeks"]) == len(labels)
     assert roles["rows"] == roles["weeks"][at] == [["Escalations", 2.0], ["Lead tickets", 1.0]]
-    assert charts["report-pass"]["rate"][:4] == [0, None, 67, 67]
     assert charts["report-hours"]["local"][at] == pytest.approx(round(70 / 60, 1))
     assert charts["report-hours"]["claude"][at] == pytest.approx(1.0)
-    assert charts["report-spend"]["dollars"][at] == pytest.approx(3.0)
-    assert charts["report-spend"]["done"][:4] == [0, 0, 1, 1]
     # each graph's colours are named beside it, from the existing tokens only
     keys = re.findall(r'data-chart="(report-[a-z]+)".*?<div class="key">(.*?)</div>', html, re.S)
     named = {
@@ -907,20 +1032,18 @@ def test_the_four_graphs_carry_every_week_and_name_their_colours(client):
     }
     assert named == {
         "report-roles": [("opus", "Claude's dollars (API-equivalent)")],
-        "report-pass": [("qwen", "Developer attempts that passed")],
         "report-hours": [
             ("qwen", "Local and other free agents"),
             ("opus", "Claude"),
             ("owner", "You, on the dashboard"),
         ],
-        "report-spend": [("opus", "Claude's dollars (API-equivalent)"), ("ink", "Milestones done")],
     }
 
 
 def test_a_scope_s_graphs_carry_its_own_weeks(client):
     charts = _charts(client.get(f"/reports/2026-10-19?scope={FACTORY}").text)
     labels = [_label(m) for m in _mondays_since(date(2026, 10, 12))[::-1]]
-    assert charts["report-spend"]["labels"] == labels
+    assert charts["report-hours"]["labels"] == labels
 
 
 def test_who_did_what_is_a_table_of_the_week(client):
@@ -948,7 +1071,7 @@ def test_on_a_phone_only_the_table_scroll_sideways(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, f"/reports/2026-10-19?scope={TRAVEL}")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 4"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
     )
     page.evaluate("() => document.fonts.ready")
     assert layout_problems(page) == []
@@ -1140,7 +1263,7 @@ def test_on_a_phone_the_owners_parts_add_no_sideways_scroll(page, owner_client):
     page.set_viewport_size(PHONE)
     open_page(page, owner_client, "/reports/2026-10-19")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 4"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
     )
     page.evaluate("() => document.fonts.ready")
     assert layout_problems(page) == []
@@ -1345,7 +1468,7 @@ def test_reports_on_the_live_size_reads_the_jobs_table_at_most_twice(live_size, 
     monkeypatch.setattr(reports, "render", frame)
     statements: list[str] = []
     assert _live_client(live_size, statements).get("/reports").status_code == 200
-    assert len(drawn[0]["charts"]["report-spend"]["labels"]) == LIVE_WEEKS
+    assert len(drawn[0]["charts"]["report-hours"]["labels"]) == LIVE_WEEKS
     reads = [s for s in statements if re.search(r"\b(FROM|JOIN)\s+jobs\b", s, re.I)]
     assert len(reads) <= 2, f"{len(reads)} reads of jobs, of {len(statements)} statements"
 
