@@ -32,3 +32,10 @@ A weekly report that lands opens an item on the owner's desk and sends the phone
 - a `read_report` request for that Monday resolves the item; one for `not-a-date` is refused with its reason
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
