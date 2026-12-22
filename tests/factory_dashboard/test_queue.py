@@ -993,12 +993,18 @@ def test_identically_keyed_cards_in_separate_projects_are_starred_independently(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
     """D2: identically keyed cards in separate projects are starred independently."""
-    # Set up two projects with the same card key
+
+    def checkpoint(project: str, ticket: str) -> PlanLine:
+        return PlanLine(
+            project, "checkpoint", ticket, "after it merged", None, "jobs", None, "r", "f199"
+        )
+
+    # Two projects, each with a card "f199" and a row for it; only PROJECT's is starred
     conn = metrics.open_db(db_path)
     try:
         proj_a = metrics.upsert_project(conn, PROJECT)
-        metrics.upsert_project(conn, OTHER)
-        # Star f199 in project A only
+        proj_b = metrics.upsert_project(conn, OTHER)
+        metrics.planner_thread(conn, proj_b, "f199", NOW.isoformat())
         metrics.planner_thread(conn, proj_a, "f199", NOW.isoformat())
         conn.execute(
             "UPDATE planner_threads SET starred = 1 WHERE project_id = ? AND card = ?",
@@ -1007,13 +1013,12 @@ def test_identically_keyed_cards_in_separate_projects_are_starred_independently(
         conn.commit()
     finally:
         conn.close()
-    store(db_path)
+    store(db_path, (checkpoint(PROJECT, "f199-a-here"), checkpoint(OTHER, "f199-b-there")))
     html = serve().get("/queue").text
-    row1 = row(html, 1)
-    assert '<span class="q-star">★</span>' in row1
-    # f279 is in PROJECT too but not starred
-    row2 = row(html, 2)
-    assert '<span class="q-star">★</span>' not in row2
+    here = next(row(html, n) for n in (1, 2) if "f199-a-here" in row(html, n))
+    there = next(row(html, n) for n in (1, 2) if "f199-b-there" in row(html, n))
+    assert '<span class="q-star">★</span>' in here
+    assert '<span class="q-star">★</span>' not in there
 
 
 def test_a_ticket_request_names_its_ticket_and_links_to_it_with_its_project(db_path: Path) -> None:

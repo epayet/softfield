@@ -566,7 +566,7 @@ def thread_page(
         # F333: the newest open star request for this thread
         asked_star = conn.execute(
             "SELECT value FROM owner_requests WHERE project_id = ? AND kind = 'star'"
-            " AND subject = ? AND done IS NULL ORDER BY id DESC LIMIT 1",
+            " AND subject = ? AND done IS NULL ORDER BY created DESC, id DESC LIMIT 1",
             (project_id, thread),
         ).fetchone()
         asked_star = str(asked_star["value"] or "") if asked_star else None

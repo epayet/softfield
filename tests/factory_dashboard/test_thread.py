@@ -3725,10 +3725,14 @@ def test_the_star_button_shows_unstarred_when_the_thread_is_not_starred(planning
 
 def test_an_open_star_request_shows_dashed_on_the_thread(planning, db_path, serve, page):
     """An open ``star`` request shows the thread's star button dashed."""
+    before = _thread(serve(), "f6")
+    assert 'class="star-btn"' in before and "☆ Star</button>" in before
     _star(db_path, planning, "f6", "on")
     html = _thread(serve(), "f6")
     assert 'class="star-btn asked"' in html
     assert 'aria-pressed="true"' in html
+    assert "★ Starred</button>" in html
+    assert "☆ Star</button>" not in html
 
 
 def test_an_open_star_off_overrides_a_stored_star_on_the_thread(planning, db_path, serve, page):
@@ -3752,30 +3756,43 @@ def test_an_open_star_off_overrides_a_stored_star_on_the_thread(planning, db_pat
 
 def test_newest_open_star_request_wins_on_the_thread(planning, db_path, serve, page):
     """F333-03: the newest open ``star`` request wins over older requests on the thread page."""
-    # Store a star for f6
+
+    # Rows are inserted newest first, so the row ids run against the timestamps: only
+    # ``created`` can tell which request is the newest.
+    def ask(value: str, created: Any) -> None:
+        conn = metrics.open_db(db_path)
+        try:
+            conn.execute(
+                "INSERT INTO owner_requests "
+                "(project_id, kind, subject, value, created) "
+                "VALUES (?, 'star', ?, ?, ?)",
+                (planning, "f6", value, created.isoformat()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    # Stored: not starred. The newest request (``on``, inserted first, lowest id) wins over the
+    # older ``off`` (inserted last, highest id).
+    ask("on", NOW)
+    ask("off", NOW - timedelta(hours=1))
+    html = _thread(serve(), "f6")
+    assert 'aria-pressed="true"' in html
+    assert "★ Starred</button>" in html
+    assert 'class="star-btn asked"' in html
+    # The reverse: a newer ``off`` over an older ``on`` with the higher id.
     conn = metrics.open_db(db_path)
     try:
-        conn.execute("UPDATE planner_threads SET starred = ? WHERE card = 'f6'", (NOW.isoformat(),))
+        conn.execute("DELETE FROM owner_requests WHERE kind = 'star'")
         conn.commit()
     finally:
         conn.close()
-    # Older ``on`` request (earlier created time)
-    conn = metrics.open_db(db_path)
-    try:
-        conn.execute(
-            "INSERT INTO owner_requests "
-            "(project_id, kind, subject, value, created) "
-            "VALUES (?, 'star', ?, ?, ?)",
-            (planning, "f6", "on", (NOW - timedelta(hours=1)).isoformat()),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    # Newest ``off`` request (later created time)
-    _star(db_path, planning, "f6", "off")
+    ask("off", NOW)
+    ask("on", NOW - timedelta(hours=1))
     html = _thread(serve(), "f6")
     assert 'aria-pressed="false"' in html
     assert "☆ Star</button>" in html
+    assert 'class="star-btn asked"' in html
 
 
 # --- a pressed button shows it is sending (F98 D1) ----------------------------------------------

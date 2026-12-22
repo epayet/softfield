@@ -3928,9 +3928,32 @@ def test_each_desk_row_has_a_44_px_star_button(planning, db_path, serve):
 
 def test_an_open_star_request_shows_dashed(planning, db_path, serve):
     """An open ``star`` request shows the button dashed; the asked value is shown."""
+    ripe = _groups(_page(serve()))["ripe"]
+    assert "★ Starred" not in ripe and 'class="star-btn asked"' not in ripe
     _ask_star(db_path, planning, "m4", "on")
-    html = _page(serve())
-    assert 'class="star-btn asked"' in html
+    ripe = _groups(_page(serve()))["ripe"]
+    assert 'class="star-btn asked"' in ripe
+    assert "★ Starred" in ripe
+    assert 'class="star-stamp">★ Starred</span>' in ripe
+    assert 'class="star-row starred"' in ripe
+    # an open ``off`` over a stored star takes it out of the starred partition, still dashed
+    _starred(db_path, planning, ["m4"])
+    _ask_star(db_path, planning, "m4", "off")
+    # the request's ``off`` is the newest by time: an older ``on`` after it by id does not win
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO owner_requests (project_id, kind, subject, value, created) "
+            "VALUES (?, 'star', 'm4', 'on', ?)",
+            (planning, (NOW - timedelta(hours=1)).isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    ripe = _groups(_page(serve()))["ripe"]
+    assert 'class="star-btn asked"' in ripe
+    assert "★ Starred" not in ripe
+    assert 'class="star-row starred"' not in ripe
 
 
 def test_an_open_star_on_moves_the_row_into_starred_partition_with_stamp_and_rose(
