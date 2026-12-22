@@ -146,7 +146,7 @@ def test_doctor_says_what_the_web_still_needs_then_passes(tmp_path, machine):
     (folder / "stray.py").unlink()
     found = setup.doctor(folder, db, run_checks=False)
     assert setup.passes(found)  # the phone's notifications aren't set up: they don't hold it
-    assert [f.ok for f in found if not f.needed] == [False]
+    assert [f.ok for f in found if not f.needed] == [False, False, False]
     assert _row(db, "ducks") is None  # doctor only checks: no row, passing or not
 
 
@@ -188,8 +188,7 @@ def test_doctor_says_whether_the_phones_notifications_are_set_up(tmp_path, monke
     monkeypatch.setattr("urllib.request.urlopen", no_request)
 
     def phone() -> setup.Finding:
-        (finding,) = [f for f in setup.doctor(folder, db, run_checks=False) if not f.needed]
-        return finding
+        return setup.doctor(folder, db, run_checks=False)[-1]  # said last
 
     off = phone()
     assert not off.ok
@@ -203,6 +202,91 @@ def test_doctor_says_whether_the_phones_notifications_are_set_up(tmp_path, monke
     monkeypatch.chdir(folder)
     cli.main(["doctor", "--quick"])
     assert f"ok  {on.what}" in capsys.readouterr().out
+
+
+SHOTS = '\n[shots]\nprepare = "make data"\nserve = "serve --port {port}"\n'
+RUN = '\n[run]\nservice = "web"\n'
+
+
+def _later(folder: Path, db: Path) -> list[setup.Finding]:
+    """doctor's findings for the later steps: after the checks, before the phone's."""
+    found = setup.doctor(folder, db, run_checks=False)
+    assert "phone" in found[-1].what
+    return found[-1 - len(setup.LATER_STEPS) : -1]
+
+
+def test_the_later_steps_are_one_list_with_their_adr_and_bootstrap_step():
+    """F336 D1: the runner reuses it, and each step named is one the guide has."""
+    assert [(s.name, s.adr) for s in setup.LATER_STEPS] == [
+        ("shots", "ADR 40"),
+        ("run", "ADR 48 item 7"),
+    ]
+    both = setup.bootstrap().read_text(encoding="utf-8").split("\n## Both\n")[1]
+    for step, heading in zip(setup.LATER_STEPS, ("**Pictures", "**The stack"), strict=True):
+        assert step.what
+        assert f"\n{step.step}. {heading}" in both  # the step its finding points at
+
+
+def test_doctor_names_the_later_steps_a_project_lacks(tmp_path, machine):
+    """F336 D2: said, never waited for."""
+    db = tmp_path / "m.sqlite"
+    folder = tmp_path / "ducks"
+    folder.mkdir()
+    setup.init(folder, db)
+    assert _later(folder, db) == [
+        setup.Finding(
+            False, "pictures for reviews ([shots], ADR 40): not set up, bootstrap step 4", False
+        ),
+        setup.Finding(
+            False,
+            "Run on the Projects page ([run], ADR 48 item 7): not set up, bootstrap step 5",
+            False,
+        ),
+    ]
+    toml = folder / ".softfield/project.toml"
+    toml.write_text(toml.read_text() + SHOTS + RUN)
+    assert _later(folder, db) == [
+        setup.Finding(True, "pictures for reviews ([shots], ADR 40): set up", False),
+        setup.Finding(True, "Run on the Projects page ([run], ADR 48 item 7): set up", False),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("table", "at", "words"),
+    [
+        ('\n[shots]\nprepare = "x"\nserve = "no port"\n', 0, "serve must say {port}"),
+        ('\n[shots]\nserve = "x {port}"\n', 0, "'prepare' is missing"),
+        ('\n[run]\npath = "/"\n', 1, "service, the main service, is missing"),
+    ],
+)
+def test_a_broken_later_step_is_said_with_the_config_errors_words(
+    tmp_path, machine, table, at, words
+):
+    db = tmp_path / "m.sqlite"
+    folder = tmp_path / "ducks"
+    folder.mkdir()
+    setup.init(folder, db)
+    toml = folder / ".softfield/project.toml"
+    toml.write_text(toml.read_text() + table)
+    finding = _later(folder, db)[at]
+    assert not finding.ok and not finding.needed
+    assert words in finding.what and f"bootstrap step {4 + at}" in finding.what
+
+
+@pytest.mark.parametrize("tables", ["", '\n[shots]\nserve = "no port"\n'])
+def test_a_later_step_never_holds_a_project_back(tmp_path, monkeypatch, machine, tables):
+    db = tmp_path / "m.sqlite"
+    folder = _ready_ducks(tmp_path, db)
+    if tables:
+        toml = folder / ".softfield/project.toml"
+        toml.write_text(toml.read_text() + tables)
+        git(folder, "commit", "-qam", "tables", "--no-verify")
+    monkeypatch.setattr(checks, "check_all", lambda where, timeout: [])
+    assert [f.ok for f in _later(folder, db)] == [False, False]
+    assert setup.passes(setup.doctor(folder, db))
+    setup.register(folder, db, "ducks", paused=metrics.SETTING_UP)
+    assert setup.join(folder, db, "ducks", "2026-12-22T10:00:00+00:00") == []
+    assert _row(db, "ducks") == (str(folder), None)
 
 
 def test_the_phone_steps_name_the_commands_as_the_cli_has_them():

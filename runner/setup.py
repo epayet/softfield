@@ -569,6 +569,37 @@ def _phone_finding() -> Finding:
     )
 
 
+@dataclass(frozen=True)
+class LaterStep:
+    """A set-up step added after some projects were set up (F336 D1)."""
+
+    name: str
+    adr: str
+    # reads it in a folder: None without it, ConfigError when it's broken
+    check: Callable[[Path], object]
+    what: str  # for the owner
+    step: int  # of bootstrap.md's "Both"
+
+
+LATER_STEPS = (
+    LaterStep("shots", "ADR 40", config.project_shots, "pictures for reviews", 4),
+    LaterStep("run", "ADR 48 item 7", config.project_run, "Run on the Projects page", 5),
+)
+
+
+def _later_finding(folder: Path, later: LaterStep) -> Finding:
+    """Not needed (F336 D2): a project without pages still joins."""
+    said = f"{later.what} ([{later.name}], {later.adr})"
+    missing = f"bootstrap step {later.step}"
+    try:
+        found = later.check(folder)
+    except ConfigError as exc:
+        return Finding(False, f"{said}: {exc}, {missing}", False)
+    if found is None:
+        return Finding(False, f"{said}: not set up, {missing}", False)
+    return Finding(True, f"{said}: set up", False)
+
+
 def _adr_00(folder: Path) -> Path | None:
     found = sorted((folder / ".softfield" / "adr").glob("00-*.md"))
     return found[0] if found else None
@@ -664,6 +695,7 @@ def doctor(
         failed = [c.name for c in checks.check_all(folder, timeout) if not c.ok]
         found.append(Finding(not failed, "softfield check-all passes" + (
             f": {', '.join(failed)} failed" if failed else "")))  # fmt: skip
+    found.extend(_later_finding(folder, later) for later in LATER_STEPS)
     found.append(_phone_finding())
     return found
 
