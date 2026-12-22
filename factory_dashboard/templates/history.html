@@ -48,20 +48,19 @@
       {% else %}
       <span class="t-name">{{ block.heading }}</span>
       {% endif %}
-      {% if loop.first %}
-      {% set sp = ch._start_plates[loop.index0] %}
-      {% if sp %}
+      {% if block.plate %}
       <div class="start">
-        <span class="lbl">When it was picked · {{ sp.timestamp }}</span>
+        <span class="lbl">When it was picked · {{ block.plate.at.strftime("%H:%M") }}</span>
+        {% if block.plate.meters %}
         <div class="meters">
-        {% for m in sp.meters %}
-        <span>{{ m.label }}</span>{{ ab.allowance_bar(m) }}<span>{{ '%.0f' | format(m.value * 100) }}%{% if m.reset_label %} · {{ m.reset_label }}{% elif m.mark is not none %} · {{ m.mark_label }}{% endif %}</span>
+        {% for m in block.plate.meters %}
+        <span>{{ m.label }}</span>{{ ab.allowance_bar(m) }}<span>{{ '%.0f' | format(m.value * 100) }}%{% if m.reset_label %} · {{ m.reset_label }}{% endif %}</span>
         {% endfor %}
         </div>
-        <div class="why"><b>Why then:</b> {% if sp.why %}{{ sp.why }}{% else %}not recorded then{% endif %}</div>
-        {% if sp.passed %}<div class="passed">Passed over: {% for p in sp.passed %}{% if p[0] != block.jobs[0].project %}{{ p[0] }}/ {% endif %}{{ p[2] }} ({{ p[3] }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+        {% endif %}
+        <div class="why"><b>Why then:</b> {{ block.plate.why or "not recorded then" }}</div>
+        {% if block.plate.passed %}<div class="passed">Passed over: {% for p in block.plate.passed %}{% if p.project != ch.project %}{{ p.project }} {% endif %}{{ p.subject }} ({{ p.waits }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
       </div>
-      {% endif %}
       {% endif %}
       {% for job in block.jobs %}
       <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}" data-t="{{ job.started.timestamp() }}">

@@ -46,6 +46,7 @@ LIVE = timedelta(minutes=2)  # D3: an older heartbeat means the runner stopped
 WEEK_MARK = 0.70
 # [claude] in the machine's factory.toml: reserve for you starts at 75% of the 5-hour window.
 FIVE_HOUR_MARK = 0.75
+MARK_LABEL = "lead tickets go last from here"  # what either mark means
 FIVE_HOUR = timedelta(hours=5)
 WEEK = timedelta(days=7)
 
@@ -763,8 +764,8 @@ def agent_allowances(conn: sqlite3.Connection, now: datetime) -> list[WindowAllo
         queries.LEAD_PREFIX,
         "Claude",
         [
-            ("five_hour", "5-hour window", FIVE_HOUR_MARK, "lead tickets go last from here"),
-            ("seven_day", "week", WEEK_MARK, "lead tickets go last from here"),
+            ("five_hour", "5-hour window", FIVE_HOUR_MARK, MARK_LABEL),
+            ("seven_day", "week", WEEK_MARK, MARK_LABEL),
         ],
         now,
     )
@@ -1157,9 +1158,7 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
 
     # f3-21: the span the panel and the replay show, from ?since= (an option chosen), else
     # since the owner last looked (the cookie, read before it is set again below)
-    stretch = chosen_stretch(request, local, request.cookies.get(SEEN))
-    since = stretch.since
-    looked = stretch.looked
+    looked, since = chosen_stretch(request, local)
     spans = [
         (f"since you last looked ({looked:%H:%M})", looked),
         ("the last hour", local - timedelta(hours=1)),
@@ -1220,11 +1219,10 @@ def live(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse
 @router.get("/away", response_class=HTMLResponse)
 def away_partial(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     """The 'While you were away' section for a chosen ``since``, for in-place swap (f9-14)."""
-    from factory_dashboard.line import SEEN, chosen_stretch
+    from factory_dashboard.line import chosen_stretch
 
     local = now.astimezone()
-    stretch = chosen_stretch(request, local, request.cookies.get(SEEN))
-    since = stretch.since
+    _, since = chosen_stretch(request, local)
     away = queries.away_every(conn, every_project(conn, project), since, local)
     return render(
         request,

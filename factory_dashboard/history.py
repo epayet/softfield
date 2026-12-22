@@ -10,8 +10,9 @@ project's jobs, whatever ``?project=`` says.
 import json
 import re
 import sqlite3
+from bisect import bisect_right
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import groupby
 from urllib.parse import urlencode
@@ -20,8 +21,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from factory_dashboard.app import Db, Now, Project, render
-from factory_dashboard.line import SEEN, chosen_stretch
-from factory_dashboard.overview import FIVE_HOUR_MARK, WEEK_MARK, every_project
+from factory_dashboard.line import chosen_stretch
+from factory_dashboard.overview import FIVE_HOUR_MARK, MARK_LABEL, WEEK_MARK, every_project
 from factory_dashboard.queries import display_name, dollars, is_claude, local
 from runner.tasks import BUGS, short_key
 
@@ -37,6 +38,14 @@ ROLE_WORDS = {
 OUTCOME_WORDS = {"timeout": "ran out of time", "interrupted": "stopped"}
 # the roles whose passing job can be the one that merged its ticket
 MERGING = ("developer", "last-attempt", "lead-ticket", "escalation")
+# a start plate's meters in order: the stored window, its name, its mark and what the mark means
+WINDOWS = (
+    ("five_hour", "Claude 5-hour", FIVE_HOUR_MARK, MARK_LABEL),
+    ("seven_day", "Claude week", WEEK_MARK, MARK_LABEL),
+    ("month", "Copilot month", None, None),
+)
+# by window, oldest first: when it was read, its value, when it resets
+Readings = dict[str, list[tuple[datetime, float, datetime | None]]]
 
 
 @dataclass(frozen=True)
@@ -73,24 +82,24 @@ class Job:
 
 @dataclass(frozen=True)
 class _Meter:
-    """One meter row in a start plate."""
+    """One meter row in a start plate, as ``allowance_bar`` reads it."""
 
     label: str
     value: float
-    ahead: float | None = None
-    mark: float | None = None
-    mark_label: str | None = None
-    reset_label: str | None = None
+    mark: float | None
+    mark_label: str | None
+    reset_label: str | None
+    ahead: None = None  # the past has no projection
 
 
 @dataclass(frozen=True)
 class StartPlate:
-    """The start plate for a block's first job."""
+    """What the runner saw when it picked a block's first job (D3)."""
 
-    timestamp: str  # HH:MM
+    at: datetime
     meters: list[_Meter]
-    why: str | None  # "Why then:" text, or None
-    passed: list[tuple[str, str, str, str]] | None = None  # (project, kind, subject, waits)
+    why: str | None  # None when it wasn't recorded
+    passed: list[dict[str, str]]  # the lines that waited, as `dispatch.picked_why` stores them
 
 
 @dataclass
@@ -99,6 +108,7 @@ class Block:
 
     ticket: str | None
     jobs: list[Job] = field(default_factory=list)
+    plate: StartPlate | None = None  # on a ticket's oldest block of the stretch only
 
     @property
     def goal(self) -> str | None:
@@ -113,72 +123,6 @@ class Block:
         card = own[0].card
         return f"{card}'s {what}" if card else what.capitalize()
 
-    def start_plate(
-        self,
-        conn: sqlite3.Connection,
-        ticket_project: str,
-    ) -> StartPlate:
-        """The start plate for the first job, with meters and the reason at pick."""
-        first = self.jobs[0]
-        rows = conn.execute(
-            'SELECT w."window", w.value, w.resets_at FROM ('
-            '  SELECT "window", value, resets_at, '
-            '    ROW_NUMBER() OVER (PARTITION BY "window" ORDER BY at DESC, id DESC) AS rn '
-            "  FROM usage_events "
-            "  WHERE kind = 'reading' AND (agent LIKE 'claude-%%' OR agent LIKE 'copilot-%%') "
-            '    AND "window" IS NOT NULL '
-            "    AND julianday(?) >= julianday(at)"
-            "    AND (resets_at IS NULL OR julianday(resets_at) > julianday(?))"
-            '  ORDER BY "window"'
-            ") w WHERE w.rn = 1",
-            (first.started.isoformat(), first.started.isoformat()),
-        ).fetchall()
-        meters: list[_Meter] = []
-        for r in rows:
-            label = r["window"]
-            if label == "five_hour":
-                label = "Claude 5-hour"
-            elif label == "seven_day":
-                label = "Claude week"
-            elif label == "month":
-                label = "Copilot month"
-            mark = None
-            mark_label = None
-            reset_label = None
-            if label == "Claude 5-hour":
-                mark = FIVE_HOUR_MARK
-                mark_label = "lead tickets go last from here"
-                if r["resets_at"]:
-                    dt = local(r["resets_at"])
-                    reset_label = f"resets {dt.strftime('%H:%M')}"
-            elif label == "Claude week":
-                mark = WEEK_MARK
-                mark_label = "lead tickets go last from here"
-            meters.append(
-                _Meter(
-                    label=label,
-                    value=r["value"],
-                    ahead=None,
-                    mark=mark,
-                    mark_label=mark_label,
-                    reset_label=reset_label,
-                )
-            )
-        why: str | None = None
-        passed: list[tuple[str, str, str, str]] | None = None
-        if first.picked_why:
-            try:
-                data = json.loads(first.picked_why)
-            except (json.JSONDecodeError, TypeError):
-                data = {}
-            reason = data.get("reason")
-            if reason:
-                why = reason
-            pp = data.get("passed")
-            if pp:
-                passed = [(p["project"], p["kind"], p["subject"], str(p["waits"])) for p in pp]
-        return StartPlate(first.started.strftime("%H:%M"), meters, why, passed)
-
 
 @dataclass(frozen=True)
 class Chapter:
@@ -188,17 +132,7 @@ class Chapter:
     card: str | None
     title: str
     jobs: list[Job]  # oldest first
-    _start_plates: list[StartPlate | None] = field(default_factory=list, repr=False)
-
-    @property
-    def blocks(self) -> list[Block]:
-        """The jobs under their tickets, in time order; a probe stays where it ran."""
-        blocks: list[Block] = []
-        for job in self.jobs:
-            if not blocks or (not job.probe and job.ticket != blocks[-1].ticket):
-                blocks.append(Block(job.ticket))
-            blocks[-1].jobs.append(job)
-        return blocks
+    blocks: list[Block]  # the same jobs under their tickets
 
     @property
     def first_start(self) -> datetime:
@@ -319,6 +253,62 @@ def _jobs(
     return jobs
 
 
+def _blocks(jobs: Sequence[Job]) -> list[Block]:
+    """The jobs under their tickets, in time order; a probe stays where it ran."""
+    blocks: list[Block] = []
+    for job in jobs:
+        if not blocks or (not job.probe and job.ticket != blocks[-1].ticket):
+            blocks.append(Block(job.ticket))
+        blocks[-1].jobs.append(job)
+    return blocks
+
+
+def _readings(conn: sqlite3.Connection, since: datetime) -> Readings:
+    """Each window's readings that could still count in the stretch, oldest first."""
+    readings: Readings = {window: [] for window, *_ in WINDOWS}
+    for row in conn.execute(
+        'SELECT "window", at, value, resets_at FROM usage_events'
+        " WHERE kind = 'reading' AND value IS NOT NULL"
+        " AND (resets_at IS NULL OR julianday(resets_at) > julianday(?)) ORDER BY at, id",
+        (since.isoformat(),),
+    ):
+        if row["window"] in readings:
+            moment = (local(row["at"]), row["value"], local(row["resets_at"]))
+            readings[row["window"]].append(moment)
+    return readings
+
+
+def _plate(job: Job, readings: Readings) -> StartPlate:
+    """The meters as last read when ``job`` started, less those that had reset, and why then."""
+    meters = []
+    for window, label, mark, mark_label in WINDOWS:
+        read = bisect_right(readings[window], job.started, key=lambda reading: reading[0])
+        if not read:
+            continue
+        _, value, resets = readings[window][read - 1]
+        if resets and resets <= job.started:
+            continue
+        reset = f"resets {resets:%H:%M}" if resets and window == "five_hour" else None
+        meters.append(_Meter(label, value, mark, mark_label, reset))
+    picked = json.loads(job.picked_why) if job.picked_why else {}
+    return StartPlate(job.started, meters, picked.get("reason"), picked.get("passed", []))
+
+
+def _add_plates(blocks: Sequence[Block], readings: Readings) -> None:
+    """One plate a ticket, on its oldest block, and one on each of a card's own blocks. A probe
+    isn't picked, so the plate is of the first job that isn't one."""
+    seen: set[tuple[str, str]] = set()
+    for block in blocks:  # oldest first
+        first = next((job for job in block.jobs if not job.probe), None)
+        if first is None:
+            continue
+        if first.ticket:
+            if (first.project, first.ticket) in seen:
+                continue
+            seen.add((first.project, first.ticket))
+        block.plate = _plate(first, readings)
+
+
 def chapters(
     conn: sqlite3.Connection, projects: Sequence[str], since: datetime, now: datetime
 ) -> list[Chapter]:
@@ -336,7 +326,8 @@ def chapters(
     for (project, card), run in groupby(keyed, key=lambda pair: pair[0]):
         own = [job for _, job in run]
         title = next((j.card_title for j in own if not j.probe), "")
-        found.append(Chapter(project, card, title, own))
+        found.append(Chapter(project, card, title, own, _blocks(own)))
+    _add_plates([block for chapter in found for block in chapter.blocks], _readings(conn, since))
     return found[::-1]
 
 
@@ -350,9 +341,7 @@ def timeline(project: str | None = None) -> RedirectResponse:
 def history(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     here = now.astimezone()
     # the replay bar's stretches (D1): the one chosen by ?since=, else since the last look
-    stretch = chosen_stretch(request, here, request.cookies.get(SEEN))
-    since = stretch.since
-    looked = stretch.looked
+    looked, since = chosen_stretch(request, here)
     spans = [
         (f"since you last looked ({looked:%H:%M})", looked),
         ("today", here.replace(hour=0, minute=0, second=0, microsecond=0)),
@@ -360,14 +349,6 @@ def history(request: Request, conn: Db, project: Project, now: Now) -> HTMLRespo
     ]
     if since not in [start for _, start in spans]:
         spans.append((f"since {since:%d %b %H:%M}", since))
-    chapters_list = chapters(conn, every_project(conn, project), since, here)
-    chapters_list = [
-        replace(
-            ch,
-            _start_plates=[b.start_plate(conn, b.jobs[0].project) for b in ch.blocks],
-        )
-        for ch in chapters_list
-    ]
     return render(
         request,
         conn,
@@ -375,7 +356,7 @@ def history(request: Request, conn: Db, project: Project, now: Now) -> HTMLRespo
         "history.html",
         {
             "active": "/history",
-            "chapters": chapters_list,
+            "chapters": chapters(conn, every_project(conn, project), since, here),
             "since": since,
             "spans": [(label, start.isoformat(), start == since) for label, start in spans],
         },

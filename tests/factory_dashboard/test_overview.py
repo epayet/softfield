@@ -6047,17 +6047,12 @@ def test_another_projects_report_gives_no_notice_once_its_read_report_is_asked(c
     assert "Week of 7 Dec" not in client.get("/live").text
 
 
-def test_away_with_since_in_the_future_answers_200_and_uses_last_look(serve, db_path):
-    """f298-09: /away with a since in the future falls back to the last look."""
-    future = datetime(2026, 10, 3, 0, 0, tzinfo=UTC)
-    client = serve()
-    response = client.get("/away", params={"since": future.isoformat()})
+@pytest.mark.parametrize("page", ["/", "/away"])
+@pytest.mark.parametrize("since", ["2026-10-03T00:00:00+00:00", "not a time"])
+def test_a_since_in_the_future_or_unreadable_is_the_last_look(client, page, since):
+    """f298-09: /away failed on a since in the future."""
+    looked = NOW.astimezone() - timedelta(hours=2, minutes=15)
+    client.cookies.set("line_seen", looked.isoformat(timespec="seconds"))
+    response = client.get(page, params={"since": since})
     assert response.status_code == 200
-
-
-def test_overview_with_since_in_the_future_answers_200_and_uses_last_look(serve, db_path):
-    """f298-09: / with a since in the future falls back to the last look."""
-    future = datetime(2026, 10, 3, 0, 0, tzinfo=UTC)
-    client = serve()
-    response = client.get("/", params={"since": future.isoformat()})
-    assert response.status_code == 200
+    assert f"since {looked:%H:%M}" in section(response.text, "away")

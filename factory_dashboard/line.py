@@ -1185,25 +1185,15 @@ def overnight(now: datetime, seen: str | None) -> datetime:
     return last.astimezone(now.tzinfo) if last is not None and last < now else evening
 
 
-@dataclass
-class Stretch:
-    """The stretch chosen for a page: the start and when the owner last looked."""
-
-    since: datetime
-    looked: datetime
-
-
-def chosen_stretch(request: Request, now: datetime, seen: str | None) -> Stretch:
-    """Where a page starts: from ``?since=`` if it parses and is before now, else the
-    last look (``overnight`` with the ``SEEN`` cookie)."""
-    looked = overnight(now, seen)
+def chosen_stretch(request: Request, now: datetime) -> tuple[datetime, datetime]:
+    """The owner's last look (``overnight``), and where the page starts: ``?since=`` when it is
+    a time before now, else that last look."""
+    looked = overnight(now, request.cookies.get(SEEN))
     try:
         since = datetime.fromisoformat(request.query_params["since"]).astimezone(now.tzinfo)
     except (KeyError, ValueError):
-        return Stretch(since=looked, looked=looked)
-    if since >= now:
-        return Stretch(since=looked, looked=looked)
-    return Stretch(since=since, looked=looked)
+        return looked, looked
+    return looked, since if since < now else looked
 
 
 # --- the routes -----------------------------------------------------------------------------

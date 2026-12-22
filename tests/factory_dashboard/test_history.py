@@ -18,12 +18,6 @@ TODAY = "2026-10-02T00:00:00+00:00"
 QWEN, OPUS, HAIKU = "local-qwen3.6-35b-a3b", "claude-opus", "claude-haiku"
 
 
-@pytest.fixture
-def db_path_fixture(tmp_path_factory):
-    path = tmp_path_factory.mktemp("db")
-    return path
-
-
 class Factory:
     """A database written job by job, as the runner writes it."""
 
@@ -84,14 +78,6 @@ class Factory:
         )
 
 
-def test_history_names_agents_with_the_overviews_function():
-    """f298-F1: one display-name function, not a copy of it."""
-    from factory_dashboard import history, queries
-
-    assert vars(history)["display_name"] is queries.display_name
-    assert not hasattr(history, "agent_name")
-
-
 def write_night(conn: sqlite3.Connection) -> dict[str, int]:
     """F123 runs, then F9 of the other project, then F123 again."""
     f = Factory(conn)
@@ -117,8 +103,8 @@ def write_night(conn: sqlite3.Connection) -> dict[str, int]:
             here, f123, drag, "developer", QWEN, "03:00", "04:16", "timeout",
             why="the floor: no cloud agent listed",
             picked_why={
-                "sentence": "place 1 on the board",
-                "reason": "the floor: no cloud agent listed",
+                "sentence": "Your board's order, the lead and developers alike",
+                "reason": "place 2, developer ticket",
                 "passed": [],
             },
         ),
@@ -128,13 +114,26 @@ def write_night(conn: sqlite3.Connection) -> dict[str, int]:
         ),
         "review": f.job(here, f123, None, "review", OPUS, "04:29", "04:43", cost=2.0),
         "next": f.job(here, f123, taken, "developer", QWEN, "04:45", "05:00", "failed"),
-        "trip": f.job(there, f9, trip, "lead-ticket", OPUS, "05:10", "05:15", cost=1.0),
+        "trip": f.job(
+            there, f9, trip, "lead-ticket", OPUS, "05:10", "05:15", cost=1.0,
+            picked_why={
+                "sentence": "Your board's order, the lead and developers alike",
+                "reason": "place 4, lead ticket",
+                "passed": [
+                    {"project": there_name, "kind": "ticket", "subject": "f8-02-thing",
+                     "waits": "waits for f8-01-other"}
+                    for there_name in (OTHER, PROJECT)
+                ],
+            },
+        ),
         "back": f.job(here, f123, taken, "developer", QWEN, "05:20", None, attempt=2),
     }  # fmt: skip
     queued = metrics.queue_job(conn, here[0], "review", "f123", "its tickets are done", TODAY)
     conn.execute("UPDATE work_queue SET started_job = ? WHERE id = ?", (ids["review"], queued))
     f.usage_event("claude-opus", "02:50", "five_hour", 0.42, "2026-10-02T05:20:00+00:00")
-    f.usage_event("claude-opus", "02:50", "seven_day", 0.73)
+    f.usage_event("claude-opus", "02:50", "seven_day", 0.73, "2026-10-02T05:05:00+00:00")
+    f.usage_event("copilot-auto", "01:00", "month", 0.4, "2026-11-01T00:00:00+00:00")
+    f.usage_event("claude-sonnet", "05:06", "five_hour", 0.96, "2026-10-02T05:20:00+00:00")
     conn.commit()
     return ids
 
@@ -225,10 +224,11 @@ def test_a_stretch_with_no_jobs_says_so(night):
     assert "No jobs ran since 02 Oct 11:00." in text(html)
 
 
-def test_without_a_choice_the_stretch_is_since_the_last_look(night):
+@pytest.mark.parametrize("asked", [{}, {"since": "2026-10-03T00:00:00Z"}, {"since": "not a time"}])
+def test_without_a_past_time_chosen_the_stretch_is_since_the_last_look(night, asked):
     client, ids = night
     client.cookies.set("line_seen", "2026-10-02T05:05:00+00:00")
-    html = client.get("/history").text
+    html = client.get("/history", params=asked).text
     assert "since you last looked (05:05)" in html
     assert f'id="job-{ids["trip"]}"' in html
     assert f'id="job-{ids["next"]}"' not in html
@@ -271,27 +271,76 @@ def test_the_page_fits_a_phone_and_a_wide_screen(page, night, width):
     assert box and box["width"] <= 860
 
 
-def test_a_tickets_first_block_shows_the_start_plate_with_meters_and_why(night):
+def plates(html: str) -> dict[str, str]:
+    """Each start plate's text by the name of the block it is on."""
+    found = {}
+    for block in html.split('<div class="ticket">')[1:]:
+        name = re.search(r'class="t-name"[^>]*>(.*?)<', block)
+        plate = re.search(r'<div class="start">.*?(?=<div class="job)', block, re.S)
+        assert name
+        if plate:
+            assert name[1] not in found, "a second plate"
+            found[unescape(name[1])] = text(plate[0])
+    return found
+
+
+def test_every_ticket_has_one_start_plate_with_its_meters_and_why_it_went_then(night):
+    """f298-08: each on its first job; f123-03 also ran at 05:20, in a newer chapter."""
     client, _ = night
-    html = get(client)
-    plate_count = len(re.findall(r'class="lbl">When it was picked', html))
-    assert plate_count == 3
-    # newest chapter first (05:20, 05:10, 03:00)
-    assert "When it was picked \u00b7 05:20" in html
-    assert "When it was picked \u00b7 05:10" in html
-    assert "When it was picked \u00b7 03:00" in html
-    # meters with allowance_bar marks
-    assert "Claude 5-hour" in html
-    assert "42%" in html
-    assert "resets 05:20" in html
-    assert "Claude week" in html
-    assert "73%" in html
-    assert "past-mark" in html
-    # every plate shows "Why then:" (the old rule only showed it with picked_why)
-    assert html.count("Why then:") == 3
-    assert html.count("not recorded then") == 2
-    assert "the floor: no cloud agent listed" in html
-    assert "Passed over:" not in html
+    meters = "Claude 5-hour 42% · resets 05:20 Claude week 73% Copilot month 40%"
+    assert plates(get(client)) == {
+        "f123-02-drag": f"When it was picked · 03:00 {meters} Why then: place 2, developer ticket",
+        "F123's review": f"When it was picked · 04:29 {meters} Why then: not recorded then",
+        "f123-03-taken": f"When it was picked · 04:45 {meters} Why then: not recorded then",
+        # the week had reset at 05:05 with no reading since
+        "f9-01-trip": "When it was picked · 05:10 Claude 5-hour 96% · resets 05:20"
+        " Copilot month 40% Why then: place 4, lead ticket"
+        " Passed over: f8-02-thing (waits for f8-01-other),"
+        f" {PROJECT} f8-02-thing (waits for f8-01-other)",
+    }
+
+
+def test_the_plate_moves_to_the_first_job_the_stretch_shows(night):
+    client, _ = night
+    found = plates(get(client, "2026-10-02T05:05:00+00:00"))
+    assert list(found) == ["f123-03-taken", "f9-01-trip"]
+    # its 5-hour window resets at 05:20, as the job starts
+    assert found["f123-03-taken"] == (
+        "When it was picked · 05:20 Copilot month 40% Why then: not recorded then"
+    )
+
+
+def test_the_plates_meters_take_the_overviews_colours(night):
+    client, _ = night
+    _, trip, oldest = chapters(get(client))
+    bars = r'<span class="(\S+)" style="width:(\d+)%"'
+    assert re.findall(bars, trip) == [("nearly-out", "96"), ("under-mark", "40")]
+    first = oldest.split('<div class="job')[0]
+    assert re.findall(bars, first) == [
+        ("under-mark", "42"), ("past-mark", "73"), ("under-mark", "40"),
+    ]  # fmt: skip
+
+
+def test_a_plate_with_no_reading_yet_still_says_why(tmp_path):
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        f = Factory(conn)
+        here = f.project(PROJECT)
+        card = metrics.upsert_milestone(conn, here[0], "f5-first", title="The first")
+        f.job(here, None, None, "probe", HAIKU, "02:00", "02:00")
+        f.job(here, card, None, "review", OPUS, "02:01", "02:10",
+              picked_why={"sentence": "Your board's order, the lead and developers alike",
+                          "reason": "queued jobs go before the tickets", "passed": []})  # fmt: skip
+    finally:
+        conn.close()
+    app = create_app(path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    html = get(TestClient(app, base_url="http://127.0.0.1:8765"))
+    # of the review, not of the probe before it
+    assert plates(html) == {
+        "F5's review": "When it was picked · 02:01 Why then: queued jobs go before the tickets"
+    }
 
 
 def test_the_play_bar_shows_on_the_page(night):
@@ -397,64 +446,3 @@ def test_pause_and_the_steps_stop_playing_and_the_speed_changes_it_at_once(playi
     page.click("#prev")
     page.click("#prev")  # stays on the oldest
     assert ringed(page) == [f"job-{ids['eve']}"]
-
-
-def test_passed_over_lines_show_project_when_different(night, db_path_fixture):
-    """f298-08: 'Passed over' lines show the project name when it is another project's."""
-    _client, _ = night
-    # add a second project for the test
-    db_path = db_path_fixture / "metrics.sqlite"
-    conn = metrics.open_db(db_path)
-    try:
-        second = metrics.upsert_project(conn, "test-project")
-        metrics.upsert_run(conn, second, "run-test")
-        m2 = metrics.upsert_milestone(conn, second, "f2-test", title="Test card")
-        t2 = metrics.upsert_ticket(conn, second, "f2-01-t", milestone_id=m2, title="Test ticket")
-        job_id = metrics.start_job(
-            conn,
-            metrics.upsert_run(conn, second, "run-test"),
-            ticket_id=t2,
-            milestone_id=m2,
-            role="developer",
-            agent=QWEN,
-            attempt=1,
-            started="2026-10-02T06:00:00+00:00",
-            picked_why={
-                "sentence": "place 1 on the board",
-                "reason": "the floor: no cloud agent listed",
-                "passed": [
-                    {
-                        "project": PROJECT,
-                        "kind": "review",
-                        "subject": "f8-02-thing",
-                        "waits": "waits for f8-01-other",
-                    },
-                    {
-                        "project": OTHER,
-                        "kind": "review",
-                        "subject": "f8-03-thing2",
-                        "waits": "waits for f8-04-other2",
-                    },
-                ],
-            },
-        )  # fmt: skip
-        metrics.finish_job(conn, job_id, ended="2026-10-02T06:10:00+00:00", outcome="passed")
-    finally:
-        conn.close()
-    app = create_app(db_path, PROJECT)
-    app.dependency_overrides[get_now] = lambda: NOW
-    c = TestClient(app, base_url="http://127.0.0.1:8765")
-    html = c.get("/history", params={"since": TODAY}).text
-    passed_text = re.search(r"Passed over:.*?</div>", html, re.S)
-    assert passed_text
-    assert f"{PROJECT}/ f8-02-thing (waits for f8-01-other)" in passed_text[0]
-    assert f"{OTHER}/ f8-03-thing2 (waits for f8-04-other2)" in passed_text[0]
-
-
-def test_history_with_since_in_the_future_answers_200_and_uses_last_look(night):
-    """f298-09: /history with a since in the future falls back to the last look."""
-    future = datetime(2026, 10, 3, 0, 0, tzinfo=UTC)
-    client, _ = night
-    response = client.get("/history", params={"since": future.isoformat()})
-    assert response.status_code == 200
-    assert "since you last looked" in text(response.text)

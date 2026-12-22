@@ -1144,8 +1144,8 @@ _(to fill in at the M3 review)_
 
 ### F298 (2026-12-22): the History page, and While you were away in one line per card ([review](../reviews/f298-after-the-queue-page-i-want.md))
 
-- **Q1:** seven tickets: two by the lead, first attempt; three finished by Sonnet after two local failures each; two by the local model, first attempt. Review round 1: one blocking and one should-fix on the Play bar, both fixed by the review; one should-fix on the start plate, sent to a developer ticket (f298-08); two should-fix repetitions, one fixed and one sent to a ticket (f298-09). Score 5.
-- **Q3:** both tickets the local model passed first time (f298-03, f298-06) missed several of their own Done when lines with every gate green, and no checkpoint read them.
+- **Q1:** seven tickets: two by the lead, first attempt; three finished by Sonnet after two local failures each; two by the local model, first attempt. Review round 1: one blocking and one should-fix on the Play bar, both fixed by the review; one should-fix on the start plate, sent to a developer ticket (f298-08); two should-fix repetitions, one fixed and one sent to a ticket (f298-09). Round 2: f298-09 did its job; f298-08 merged at its first attempt without its first Done when line (still one plate a chapter), so the review fixed the plate itself. Score 5.
+- **Q3:** three of the four tickets the local model passed first time (f298-03, f298-06, f298-08) missed several of their own Done when lines with every gate green, and no checkpoint read them. "The tests fail without the change" doesn't help when the test asserts only the part that was built.
 - **Q5:** see the review's numbers.
 - **Anything else:** the new Play test pressed one button once and expected "Step 2", which wrote the fault down as intended. The plate test counted three plates because the fixture's chapters hide the missing ones.
 - **Decisions affected:** none.
