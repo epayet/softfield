@@ -1,4 +1,4 @@
-# Milestone F409: Set up what the factory added since: Run on the Projects page
+# Milestone F409: Run on the Projects page: not for Softfield, which runs itself
 
 > **State:** idea · **Area:** factory
 > Planted by the runner: set-up steps this project missed.
