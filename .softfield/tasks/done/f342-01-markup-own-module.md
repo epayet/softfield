@@ -32,3 +32,10 @@ Read the Decisions in `.softfield/cards/f342-split-tests-factory-dashboard-test-
 - no file in `.softfield/tasks/ready/` or `.softfield/tasks/later/`, and no worked example in `.softfield/developer.md`, names `_to_html`, `inline_html` or a moved test beside `factory_dashboard/milestones.py` or `tests/factory_dashboard/test_milestones.py`
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
