@@ -28,3 +28,10 @@ Read D3 and D4 in `.softfield/cards/f202-while-main-is-red-hold-tickets.md` and 
 - a state file whose `main_red` has no `said` loads, and its mender stays as it was
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
