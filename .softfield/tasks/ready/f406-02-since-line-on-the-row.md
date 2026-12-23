@@ -2,7 +2,7 @@
 id: f406-02-since-line-on-the-row
 milestone: f406-the-desk-s-to-sign-off
 difficulty: 2
-depends_on: [f406-01-since-the-review-on-the-desk]
+depends_on: [f406-01-since-the-review-on-the-desk, f406-03-fix-sign-off-row-words]
 agent: developer
 files:
   - factory_dashboard/templates/planning.html

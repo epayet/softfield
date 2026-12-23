@@ -9,6 +9,7 @@ commands: [cp, sed -i]
 files:
   - factory_dashboard/thread_since.py
   - factory_dashboard/thread.py
+  - factory_dashboard/planning.py
   - tests/factory_dashboard/test_thread.py
 tests:
   - tests/factory_dashboard/test_thread_since.py
@@ -23,7 +24,8 @@ Read the Decisions in `.softfield/cards/f342-split-tests-factory-dashboard-test-
 - Move from `tests/factory_dashboard/test_thread.py`: `def _say_on_m4` to `test_the_since_plate_fits_a_phone`, inclusive and in the file's order, with their helpers (`_plate_lines`, `_since_m4`, `_plate`, `_stands`). The star tests after them stay.
 - A helper that a test left in `test_thread.py` also uses stays there, and the new test file imports it; `test_thread.py` imports nothing from the new one.
 - For a long move, `cp` the file and delete line ranges with `sed -i 'A,Bd' <file>`; check with `git diff --stat`.
-- Then D5: Grep `.softfield/tasks/ready/`, `.softfield/tasks/later/` and `.softfield/developer.md` for each moved name and point them at the new files. `f406-01-since-the-review-on-the-desk` builds on `since_review` and `_since_stands`: its `files:`, `tests:` and Context name the new module and test file.
+- Then D5: Grep `.softfield/tasks/ready/`, `.softfield/tasks/later/` and `.softfield/developer.md` for each moved name and point them at the new files.
+- F406 has merged since this was planned: `def card_since_review` in `factory_dashboard/thread.py` belongs to the same move (it calls `since_review` and `_reply_proposals`), and `def _since_the_review` in `factory_dashboard/planning.py` imports it from `factory_dashboard.thread` inside the function. Its tests are in `tests/factory_dashboard/test_planning.py` and stay there.
 - If a listed name turns out to be needed on both sides, put it where the imports still run one way (D3), and say so in your final message: that is no reason to stop.
 
 ### Done when

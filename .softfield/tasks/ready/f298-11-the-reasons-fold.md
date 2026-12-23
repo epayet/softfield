@@ -21,6 +21,7 @@ On the History page a ticket shows its name, its goal and its job lines; "When i
 - Today `factory_dashboard/templates/history.html` always shows the plate (`<div class="start">`), and under each job its "queued: …" and "why <agent>: …" lines (`.route`).
 - A ticket whose jobs span two chapters has its plate on its oldest block only (`_add_plates` in `factory_dashboard/history.py`); its other blocks have reasons and no plate.
 - `picked_why` also stores a `sentence`, what drove the factory's order at that pick ("Over pace: developers first, the lead when nothing else can"). `_plate` in `factory_dashboard/history.py` drops it.
+- The docstring at the top of `factory_dashboard/history.py` still says "Inside, jobs run oldest first under their ticket": since f298-10 that is the data's order only, and the page draws them newest first.
 - The page's script reads a job's `.at` and `.line` for the Play bar's words; the reasons are in neither.
 
 ## Done when
