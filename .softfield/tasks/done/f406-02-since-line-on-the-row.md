@@ -25,3 +25,12 @@ Read `.softfield/cards/f406-the-desk-s-to-sign-off.md` (D4) and build Proposed i
 - no horizontal scroll at 390 px
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 940
+gate_failures: []
+tokens: 1430031
+```
