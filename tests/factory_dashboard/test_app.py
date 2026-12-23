@@ -155,9 +155,8 @@ def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot,
 
 
 def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
-    """F194 D2: Queue, History, Projects, Memory, Reports, Jobs, Runs, Agents, Bench
-    and Tickets, in that order, each a plain link keeping ?project= with the mock-up's
-    few words."""
+    """F412 D1: Queue, History, Projects, Memory, Reports, Jobs, Runs, Agents, Bench and
+    Tickets, in that order, each a plain link keeping ?project= with its few words (F194 D2)."""
     html = client.get(f"/?project={OTHER}").text
     panel = re.search(r'<div class="more-panel">(.*?)</details>', html, re.S)
     assert panel
@@ -3687,7 +3686,7 @@ _PLATE_PAGES = """() => [...document.querySelectorAll('.more-panel a')]
 _HAZARD = """() => { const d = document.createElement('div'); d.style.background = 'var(--hazard)';
   document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; }"""
 _BG = "el => getComputedStyle(el).backgroundColor"
-SEVEN = [
+TEN = [
     "Queue",
     "History",
     "Projects",
@@ -3708,7 +3707,7 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
     open_page(page, serve(), "/")
     page.evaluate("() => document.fonts.ready")
     slots = page.evaluate(_SLOT_BOXES)
-    assert [s["text"] for s in slots] == ["Overview", "Planning · 1", "Board", "", *SEVEN]
+    assert [s["text"] for s in slots] == ["Overview", "Planning · 1", "Board", "", *TEN]
     assert [round(s["width"]) for s in slots] == [
         120,
         150,
@@ -3736,10 +3735,10 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
 @pytest.mark.parametrize(
     ("width", "row", "plate"),
     [
-        (645, [], SEVEN),
-        (900, SEVEN[:3], SEVEN[3:]),
-        (1200, SEVEN[:7], SEVEN[7:]),
-        (1300, SEVEN[:8], SEVEN[8:]),
+        (645, [], TEN),
+        (900, TEN[:3], TEN[3:]),
+        (1200, TEN[:7], TEN[7:]),
+        (1300, TEN[:8], TEN[8:]),
     ],
 )
 def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, row, plate):
@@ -3784,7 +3783,9 @@ def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_wind
         ("/projects", 900, "Projects", "More ▾"),
         ("/queue", 700, "Queue", "More ▾"),
         ("/queue", 1350, "Queue", None),
+        ("/reports", 900, "Reports ▾", "Reports ▾"),
         ("/reports", 1200, "Reports", "More ▾"),
+        ("/tickets", 1300, "Tickets ▾", "Tickets ▾"),
         ("/agents", 1280, "Agents ▾", "Agents ▾"),
         ("/agents", 1300, "Agents", "More ▾"),
         ("/memory", 1200, "Memory", "More ▾"),

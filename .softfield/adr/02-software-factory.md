@@ -1182,6 +1182,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the skip's end-to-end test drove `runner run` for one project, where the queue loops on; the owner runs `softfield run`, whose turn ends after one ticket. A change to the pick needs a test through `project_round`.
 - **Decisions affected:** F381 D6: a review can't be skipped.
 
+### F412 (2026-12-23): The menu in the owner's order ([review](../reviews/f412-reorder-the-menu-i-want-queue.md))
+
+- **Q1:** one developer ticket at difficulty 2 (f412-01), finished by Sonnet in 4 minutes for $0.19 after two local failures. No checkpoint. Review round 1: two should-fix on tests (one loosened, one with its cases thinned out) and one nit, all fixed by the review. Score 8.
+- **Q3:** the local model ran out of time after 75 minutes with two tests failing, then made no edit in 20 minutes. Since 9 December, a second local attempt after a timeout passed 4 times out of 20.
+- **Q5:** see the review's numbers.
+- **Anything else:** a test that holds an order in a file the ticket doesn't list gets loosened rather than updated. A plan that changes an order should search every test for it.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

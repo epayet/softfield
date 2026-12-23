@@ -213,7 +213,7 @@ details.more { min-width: 0; width: 130px; }
 details.more > summary { list-style: none; }
 details.more > summary .slot-more { display: none; }
 /* F281: from 640 px a seam after Board, then the ten at fixed widths (card D1), shown by the
-    steps below; under 640 px neither shows and More is the fourth slot (F194) */
+   steps below; under 640 px neither shows and More is the fourth slot (F194) */
 nav.tabs.slots > .seam, nav.tabs.slots > a.also { display: none; }
 nav.tabs.slots > .seam { width: 14px; border: solid var(--rule); border-width: 0 1px 1px 0; background: var(--stripe); opacity: .7; }
 nav.tabs.slots > a.also { font-size: 12.5px; }
@@ -221,9 +221,9 @@ a.also[data-i="1"] { width: 86px; } a.also[data-i="2"] { width: 110px; } a.also[
 a.also[data-i="4"] { width: 100px; } a.also[data-i="5"] { width: 100px; } a.also[data-i="6"] { width: 76px; }
 a.also[data-i="7"] { width: 76px; } a.also[data-i="8"] { width: 96px; } a.also[data-i="9"] { width: 86px; }
 a.also[data-i="10"] { width: 100px; }
-/* each step (card D2, D4) puts one more page in the row,
-    takes it out of the sub menu, and, when it is the page shown, More stops naming and lighting it;
-    steps are 650, 740, 850, 950, 1050, 1120, 1200, 1300 px for pages 1-8, then 1350 for 9-10 */
+/* each step (F281 D2, D4: 362 + 14 + the pages shown + 130 + 32 px, rounded up) puts one more page
+   in the row, takes it out of the sub menu, and, when it is the page shown, More stops naming and
+   lighting it. The widths above and the steps go by place, so a new order moves both (F412 D2) */
 @media (min-width: 640px) { nav.tabs.slots > .seam { display: block; } }
 @media (min-width: 650px) {
   nav.tabs.slots > a.also[data-i="1"] { display: flex; }
