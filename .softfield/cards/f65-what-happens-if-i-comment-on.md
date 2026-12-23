@@ -24,6 +24,15 @@ When I don't sign off a card and comment on it instead, I would like to see it o
 ### From F217: if i left a comment on a sign off review, i want to see… (merged by the lead on 2026-11-04)
 if i left a comment on a sign off review, i want to see that it's being revised with orange dashes in the planning desk
 
+### From F410: if a review is done adn i don't signoff, and instead i… (merged by the lead on 2026-12-23)
+if a review is done adn i don't signoff, and instead i iterate and ask more things which end up on adr changes, replans etc., i do that often. is the review up to date or still from the first time it finished?
+
+What was said on F410's thread:
+Asked: when a review is done and the owner doesn't sign off but asks for more, ending in ADR changes and replans (which they do often), is the review up to date or still the first one?
+Answered: still the first one. `_reviewed` in runner/milestone.py sees the stop stored in `state.review_stop`, and approving a plan or replan doesn't clear it, so no new review runs and the sign-off sheet is not rewritten. Later developer merges get a checkpoint; later lead merges don't.
+Measured on 2026-12-23: at least 40 cards (the query's limit) had finished tickets with passed jobs after their last review, the review's own last-round fixes included; F59 had 11, F380 had 3.
+Still open: F65 is about 49th on the board; the lead recommends moving it near the top, as f65-01 is the ticket that brings the new review.
+
 ## Expected outcome
 Commenting on a card that waits for sign-off starts a round: the lead answers and drafts the follow-up, you approve it, the line builds it, a short review checks it, and the card comes back to your desk opening on **"Round 2: what changed since your comment"**: your comment quoted, each change with how to test it, and the tickets linked. Earlier rounds fold below. Repeat until you press Sign off.
 
