@@ -175,10 +175,8 @@ THURSDAY = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
 def fake_clock(monkeypatch) -> list[datetime]:
     """``session.now`` reads the clock; a sleep moves it on, so a reset can pass in a test."""
     clock = [THURSDAY]
-    slept: list[float] = []
 
     def sleep(seconds: float) -> None:
-        slept.append(seconds)
         clock[0] += timedelta(seconds=seconds)
 
     monkeypatch.setattr(session, "now", lambda: clock[0])
