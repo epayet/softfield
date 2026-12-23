@@ -1,4 +1,4 @@
-# Milestone F411: Simpler: in `tests/factory_dashboard/test_queue.py`,…
+# Milestone F411: Drop the repeated change-tag test from the queue page's tests
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-22.
