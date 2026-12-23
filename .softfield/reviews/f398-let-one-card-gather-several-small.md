@@ -1,6 +1,6 @@
 # Review: F398, Simpler lines from reviews gather on one clean-up card, three at a time
 
-- **Status:** reviewed in round 1, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-23.
 
 ## Sign-off sheet
 

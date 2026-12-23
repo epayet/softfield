@@ -1,6 +1,7 @@
 # Milestone F398: Simpler lines from reviews gather on one clean-up card, three at a time
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f398-let-one-card-gather-several-small-start`. Report: [`.softfield/reviews/f398-let-one-card-gather-several-small.md`](../reviews/f398-let-one-card-gather-several-small.md).
 > Planted by the owner on 2026-12-16.
 
 ## Notes
