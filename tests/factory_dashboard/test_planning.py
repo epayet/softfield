@@ -3248,6 +3248,59 @@ def test_only_lead_reply_before_review_has_no_since(planning, db_path, db):
     assert item.words.endswith(" · waits for your sign-off")
 
 
+def test_a_ripe_row_with_since_shows_since_line_on_the_row(planning, db_path, serve):
+    """A ripe row with ``since`` shows \"Since the review\" and \"the lead replied\"
+    and its words between the title and the row's words."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        thread = metrics.planner_thread(conn, project, "m4", _at(timedelta(hours=5)))
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=59)),
+            "Here is my answer.",
+        )
+    finally:
+        conn.close()
+    html = _page(serve())
+    ripe_group = _groups(html)["ripe"]
+    assert 'class="desk-since"' in ripe_group
+    assert "Since the review" in ripe_group
+    assert "the lead replied" in ripe_group
+    assert "waits for your sign-off" in ripe_group
+
+
+def test_a_ripe_row_without_since_draws_no_since_line(planning, db_path, serve):
+    """A row without ``since`` draws no such line."""
+    # f1 is ripe with a review job but no lead reply after review
+    html = _page(serve())
+    ripe_group = _groups(html)["ripe"]
+    assert 'class="desk-since"' not in ripe_group
+
+
+def test_no_horizontal_scroll_at_390px_with_since_line(page, planning, db_path, serve):
+    """No horizontal scroll at 390 px when the since line is present."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        thread = metrics.planner_thread(conn, project, "m4", _at(timedelta(hours=5)))
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            _at(timedelta(minutes=59)),
+            "Here is my answer.",
+        )
+    finally:
+        conn.close()
+    open_page(page, serve(), "/planning")
+    page.set_viewport_size({"width": 390, "height": 800})
+    body = page.locator("body")
+    assert body.evaluate("e => e.scrollWidth <= e.clientWidth")
+
+
 def test_row_whose_message_waits_for_lead_stays_on_its_way(planning, db_path, db):
     """A row whose message waits for the lead stays on its way, \"being revised\", with
     no ``since``."""

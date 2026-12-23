@@ -227,6 +227,7 @@
         {% if item.starred is true %}<span class="star-stamp">★ Starred</span>{% endif %}
         {% if writing %}<span class="writing-label">Writing now</span>{% endif %}
         <span class="desk-title">{{ item.title }}</span>
+        {% if item.since %}<span class="desk-since"><span class="desk-since-tag">Since the review</span><span class="desk-since-lead">the lead replied</span> <span class="desk-since-time">{{ item.since }}</span></span>{% endif %}
         {% if item.words %}<span class="desk-words">{{ item.words }}</span>{% endif %}
         {% if writing and item.place.typical %}
         <span class="writing-bar" title="time spent against a typical reply"><span style="width: {{ [100, (item.place.elapsed / item.place.typical * 100) | int] | min }}%"></span></span>
