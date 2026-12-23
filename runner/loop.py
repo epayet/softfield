@@ -855,6 +855,7 @@ def work_queue(
     take_tickets: bool = True,
     wait: bool = True,
     lane_only: bool = False,
+    starred_only: bool = False,
     fill_gap: bool = True,
     before_job: Callable[[dispatch.Pick], None] | None = None,
 ) -> bool:
@@ -885,6 +886,9 @@ def work_queue(
     the round asks the fast lane again before the next;
     with ``lane_only`` (F235 D1) only the fast lane, its tickets and the directions and
     escalations about them, so the round can run every project's lane before any queued job;
+    with ``starred_only`` (F414 D1) only the planning rows of the starred threads
+    (`dispatch.is_starred`) and no ticket, so the round can run every project's starred reply
+    before any other queued job;
     without ``fill_gap`` a lead ticket that would only fill the gap over the pace is left
     (F279 D5);
     without ``wait`` it never holds or sleeps here (for Claude's reset, the owner's pause or
@@ -929,9 +933,10 @@ def work_queue(
         red = waits_for_main(s, ready)
         waiting = paused | held.keys() | behind.keys() | red
         task = None
-        if take_tickets and s.state.skipped is not None:  # F381 D4: another ticket, if one can go
+        tickets_too = take_tickets and not starred_only
+        if tickets_too and s.state.skipped is not None:  # F381 D4: another ticket, if one can go
             task = _next_task(s, ready, done, waiting | {s.state.skipped}, fill_gap=fill_gap)
-        if take_tickets and task is None:
+        if tickets_too and task is None:
             task = _next_task(s, ready, done, waiting, fill_gap=fill_gap)
         # the fast lane (ADR 35), with the escalated tickets of its cards (F191 D2)
         lane = lane_with_escalated(
@@ -943,6 +948,9 @@ def work_queue(
         if lane_only:  # the round's first pass (F235 D1): nothing but the lane
             rows = [r for r in rows if r.kind in dispatch.LANE_KINDS and r.subject in lane]
             task = task if task is not None and task.id in lane else None
+        if starred_only:  # F414 D1: the round's second pass, the starred replies alone
+            starred = _starred(s)
+            rows = [r for r in rows if dispatch.is_starred(r.kind, r.subject, starred)]
         if being_set_up:
             rows, task, lane = [r for r in rows if r.kind == SETUP], None, set()
         tickets = [] if task is None else [_dispatch_ticket(s, task, ready)]
@@ -965,7 +973,8 @@ def work_queue(
         if once and ran is not None and not _about(job, ran):
             return False  # the round goes on: the lane, then the queue in project order
         if s.state.skipped is not None and job is not None:  # below: a pick that starts its job
-            if dispatch.is_skipped(job, s.state.skipped) and (lane_only or not take_tickets):
+            part = lane_only or starred_only or not take_tickets
+            if dispatch.is_skipped(job, s.state.skipped) and part:
                 job = None  # a pass that sees part of the line: the round's next may hold more
             else:
                 s.state.skipped = None  # passed over, or nothing else could go: its place again
@@ -1031,7 +1040,7 @@ def work_queue(
             s.picks += 1
             if _new_code(s, code):  # the job just merged into Softfield: its code, now
                 return True
-            if not take_tickets:  # one queued job a round: the fast lane goes next (F235 D1)
+            if not tickets_too:  # one queued job a round: the fast lane goes next (F235 D1)
                 return False
             continue
         rec = skippable(s, partial(_run_ticket, s, task))
@@ -1116,7 +1125,8 @@ type Turn = Callable[..., tuple[bool, bool]]  # one project's turn: (restart, it
 def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
     """One round of `run_projects`, the projects in the owner's order: first every project's
     fast lane (ADR 35 item 2, F235 D1: its lane tickets, and the directions and escalations
-    about them), then one queued job, the first project's that has one (the owner's planning
+    about them), then a starred thread's reply, the first project's that has one that can go
+    (F414 D1), then one queued job, the first project's that has one (the owner's planning
     replies, directions, checkpoints, escalations: they never wait behind another project's
     ticket, and the lane is asked again before the next), then one ticket
     from the first project that has one it can run, a lead ticket that only fills the gap over
@@ -1127,6 +1137,10 @@ def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
     held = any(s.state.owner_pause is not None for s in sessions)
     for s in [] if held else sessions:
         restart, ran = turn(s, lane_only=True, once=True)
+        if restart or ran:
+            return restart, ran
+    for s in [] if held else sessions:
+        restart, ran = turn(s, take_tickets=False, starred_only=True)
         if restart or ran:
             return restart, ran
     for s in sessions:
@@ -1521,12 +1535,14 @@ class _ProjectPlan:
     pre_review: Callable[[], str | None]  # the milestone Copilot would pre-review (ADR 51)
     last_resort: str | None  # the next-up words for its last resort (ADR 58 item 4), if any
     minutes: tuple[float, ...]  # its last merged tickets' minutes (`ticket_minutes`)
+    starred: frozenset[str]  # its starred threads' short keys (F333 D2)
 
 
 def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPlan:
     """The whole factory's plan (F279 D1–D4), in `project_round`'s order: every project's fast
-    lane, then the queued jobs project by project in the owner's order, then the tickets that can
-    go, then those that wait. The line picked is the first that goes: a job with no wait, or a
+    lane, then every project's starred replies (F414 D2), then the other queued jobs, both
+    project by project in the owner's order, then the tickets that can go, then those that
+    wait. The line picked is the first that goes: a job with no wait, or a
     project's `choose_ticket` ticket. With none, the oldest last attempt parked for Claude
     (ADR 58 item 4), else Copilot's pre-review if one is due (ADR 51).
     Reads each project's .softfield/tasks/, state.json and the metrics database if there is one;
@@ -1534,11 +1550,15 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
     projects = [_project_plan(cfg, at) for cfg in configs]
     chosen = {p.name: p.chosen for p in projects}
 
-    def place(line: dispatch.PlanLine) -> tuple[int, bool]:
+    starred = {p.name: p.starred for p in projects}
+
+    def place(line: dispatch.PlanLine) -> tuple[int, bool, bool]:
         # A lead ticket that only fills the gap goes after every project's tickets that can
-        # start (F279 D5), as `project_round`'s second pass runs it; else project by project
+        # start (F279 D5), as `project_round`'s second pass runs it; else the starred replies of
+        # every project first (F414 D2), then project by project
         gap = line.group == dispatch.GO and (line.waits or "").startswith(dispatch.GAP)
-        return dispatch.GROUPS.index(_ordered_with(line)), gap
+        plain = not dispatch.is_starred(line.kind, line.subject, starred[line.project])
+        return dispatch.GROUPS.index(_ordered_with(line)), gap, plain
 
     pre_reviews = {p.name: milestone for p in projects if (milestone := p.pre_review())}
     lines = tuple(sorted((line for p in projects for line in p.lines), key=place))
@@ -1572,7 +1592,7 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
     if pre:
         rows = [(place(line), n, line) for n, line in enumerate(lines)]
         for line in pre:  # after the last job of its own project, before the tickets
-            rows.append(((dispatch.GROUPS.index(dispatch.JOBS), False), len(lines), line))
+            rows.append(((dispatch.GROUPS.index(dispatch.JOBS), False, True), len(lines), line))
         rows.sort(key=lambda row: (row[0], row[1]))
         lines = tuple(row[2] for row in rows)
         picked = next((n for n, line in enumerate(lines) if goes(line)), None)
@@ -1841,6 +1861,8 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
                 card = _card_of(subject)
             where = dispatch.group(line, lane=lane)
             why = dispatch.WHY_HERE.get(kind)  # the rule, not its What again (F386 D1)
+            if dispatch.is_starred(kind, subject, starred):
+                why = dispatch.WHY_STARRED  # F414 D2
             if why is not None and where == dispatch.LANE:
                 why = f"fast lane, {why}"
             title = line.pick.reason
@@ -1873,6 +1895,7 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
         pre_review_next,
         last_resort,
         tuple(_stored_minutes(cfg)),
+        starred,
     )
 
 

@@ -7801,14 +7801,16 @@ def _projects(*names, paused=()):
 
 
 def _turns(jobs, restart_on=None):
-    """A fake turn: ``jobs`` maps (project, "lane" | "queued" | "ticket") to whether it runs
-    one. The lane pass (F235 D1) is recorded in ``turn.lanes``, the others in ``calls``."""
+    """A fake turn: ``jobs`` maps (project, "lane" | "starred" | "queued" | "ticket") to
+    whether it runs one. The lane pass (F235 D1) is recorded in ``turn.lanes``, the others in
+    ``calls``."""
     calls: list[tuple[str, str]] = []
     lanes: list[tuple[str, str]] = []
     gaps: list[tuple[str, bool]] = []
 
-    def turn(s, take_tickets=True, once=False, lane_only=False, fill_gap=True):
+    def turn(s, take_tickets=True, once=False, lane_only=False, fill_gap=True, starred_only=False):
         kind = "lane" if lane_only else "ticket" if take_tickets else "queued"
+        kind = "starred" if starred_only else kind
         (lanes if lane_only else calls).append((s.name, kind))
         if kind == "ticket":
             gaps.append((s.name, fill_gap))
@@ -7833,7 +7835,13 @@ def test_with_no_lane_job_the_round_runs_the_queued_jobs_then_a_ticket():
     turn, calls = _turns({("softfield", "ticket"): True})
     assert loop.project_round(_projects("softfield", "coucou"), turn) == (False, True)
     assert turn.lanes == [("softfield", "lane"), ("coucou", "lane")]
-    assert calls == [("softfield", "queued"), ("coucou", "queued"), ("softfield", "ticket")]
+    assert calls == [
+        ("softfield", "starred"),
+        ("coucou", "starred"),
+        ("softfield", "queued"),
+        ("coucou", "queued"),
+        ("softfield", "ticket"),
+    ]
 
 
 def test_a_pause_skips_the_lane_pass_and_the_planning_still_goes():
@@ -8046,7 +8054,7 @@ def test_every_projects_queued_jobs_go_before_any_ticket():
     first project's ticket."""
     turn, calls = _turns({("coucou", "queued"): True, ("softfield", "ticket"): True})
     assert loop.project_round(_projects("softfield", "coucou"), turn) == (False, True)
-    assert calls == [("softfield", "queued"), ("coucou", "queued")]
+    assert calls[2:] == [("softfield", "queued"), ("coucou", "queued")]
 
 
 def test_a_ticket_comes_from_the_first_project_that_can_run_one():
@@ -8090,7 +8098,7 @@ def test_a_pause_in_any_project_holds_every_ticket_but_not_the_planning():
 def test_a_runner_change_in_one_project_restarts_the_round():
     turn, calls = _turns({}, restart_on=("softfield", "queued"))
     assert loop.project_round(_projects("softfield", "coucou"), turn) == (True, False)
-    assert calls == [("softfield", "queued")]
+    assert calls[2:] == [("softfield", "queued")]
 
 
 def _real_turn(s: session.Session, **kw: Any) -> tuple[bool, bool]:
@@ -8786,6 +8794,174 @@ def test_under_the_five_hour_mark_the_week_over_its_pace_reads_as_before(repo, f
     plan = loop.factory_plan([_config(repo)], THURSDAY)
     assert plan.sentence == "Over pace: developers first, the lead when nothing else can"
     assert plan.facts[0].startswith("Claude's week 65% used")
+
+
+# --- A starred reply goes before every project's other replies (F414 D1, D2) ------------------
+
+STARRED = "starred: goes before your other replies; only the fast lane goes first"
+
+
+def _star(cfg: Config, thread: str) -> None:
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        project = metrics.upsert_project(conn, cfg.project_name, repo=str(cfg.repo))
+        at = session.now().isoformat()
+        metrics.set_thread_starred(
+            conn, metrics.planner_thread(conn, project, thread, at)["id"], at
+        )
+    finally:
+        conn.close()
+
+
+def _replies(monkeypatch, *cfgs: Config) -> tuple[list[session.Session], list[tuple[str, str]]]:
+    """A session per project, and the replies run: (project, subject), each job then done."""
+    ran: list[tuple[str, str]] = []
+
+    def run_queued(s, row, escalate):
+        ran.append((s.cfg.project_name, row.subject))
+        metrics.finish_queued(s.db, row.id, session.now().isoformat())
+
+    monkeypatch.setattr(loop, "run_queued", run_queued)
+    return [session.open_session(cfg) for cfg in cfgs], ran
+
+
+def _rounds(sessions: list[session.Session]) -> None:
+    """`project_round` with real turns until a round runs nothing."""
+    for _ in range(6):
+        if loop.project_round(sessions, _real_turn) == (False, False):
+            break
+    for s in sessions:
+        session.close_session(s)
+
+
+def test_a_starred_reply_goes_before_an_earlier_projects_unstarred_one(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    _star(second, "f8")
+    sessions, ran = _replies(monkeypatch, first, second)
+    _rounds(sessions)
+    assert ran == [(second.project_name, "f8#2"), (first.project_name, "f7#1")]
+
+
+def test_fast_lane_work_goes_before_a_starred_reply(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    second = _second_project(repo, tmp_path_factory)
+    _on_card(repo, "f9-01-lane", 9)
+    _fast_lane(repo, "f9", 9)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "cards")
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    _star(second, "f8")
+    sessions, ran = _replies(monkeypatch, _config(repo), second)
+    merge = _merge_any(repo, [])
+
+    def run_task(s, task):
+        ran.append((s.cfg.project_name, task.id))
+        return merge(s, task)
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    _rounds(sessions)
+    assert ran[:2] == [(repo.name, "f9-01-lane"), (second.project_name, "f8#2")]
+
+
+def test_starred_replies_in_two_projects_go_in_the_owners_order(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    fake_clock[0] += timedelta(minutes=1)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    _star(second, "f8")
+    _star(first, "f7")
+    sessions, ran = _replies(monkeypatch, first, second)
+    _rounds(sessions)
+    assert ran == [(first.project_name, "f7#1"), (second.project_name, "f8#2")]
+
+
+def test_a_starred_reply_that_waits_holds_nothing(repo, tmp_path_factory, fake_clock, monkeypatch):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    _star(second, "f8")
+    sessions, ran = _replies(monkeypatch, first, second)
+    conn = metrics.open_db(second.metrics_db)  # after the start, which retries parked rows
+    try:
+        later = (session.now() + timedelta(hours=1)).isoformat()
+        conn.execute("UPDATE work_queue SET not_before = ? WHERE subject = 'f8#2'", (later,))
+        conn.commit()
+    finally:
+        conn.close()
+    _rounds(sessions)
+    assert ran == [(first.project_name, "f7#1")]
+
+
+def test_a_skipped_starred_reply_lets_the_other_projects_reply_go_first_once(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    _star(second, "f8")
+    sessions, ran = _replies(monkeypatch, first, second)
+    sessions[1].state.skipped = "planner · f8#2"
+    _rounds(sessions)
+    assert ran == [(first.project_name, "f7#1"), (second.project_name, "f8#2")]
+    assert sessions[1].state.skipped is None
+
+
+def test_no_starred_reply_runs_while_the_owner_pauses(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    _star(second, "f8")
+    sessions, ran = _replies(monkeypatch, first, second)
+    for s in sessions:  # the factory's pause, as `run_projects` syncs it to each
+        s.state.owner_pause = THURSDAY.isoformat()
+    _rounds(sessions)
+    assert ran == []
+
+
+def test_a_project_paused_by_you_still_runs_its_starred_reply_first(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    _star(second, "f8")
+    conn = metrics.open_db(second.metrics_db)
+    try:
+        metrics.set_project_paused(conn, second.project_name, THURSDAY.isoformat())
+    finally:
+        conn.close()
+    sessions, ran = _replies(monkeypatch, first, second)
+    _rounds(sessions)
+    assert ran == [(second.project_name, "f8#2"), (first.project_name, "f7#1")]
+
+
+def test_the_factorys_plan_lists_starred_replies_before_every_projects_other_jobs(
+    repo, tmp_path_factory, fake_clock
+):
+    """F414 D2: the Queue page shows the order the round takes."""
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    _queue_job(first, "planner", "f6#3", "your message on F6")
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    _queue_job(second, "checkpoint", "m1", "after m1-01 merged")
+    _star(second, "f8")
+    _star(first, "f6")
+    plan = loop.factory_plan([first, second], session.now())
+    assert [(ln.project, ln.subject, ln.reason) for ln in plan.lines] == [
+        (first.project_name, "f6#3", STARRED),
+        (second.project_name, "f8#2", STARRED),
+        (first.project_name, "f7#1", CONVERSATIONS),
+        (second.project_name, "m1", BEFORE_TICKETS),
+    ]
+    assert (plan.picked, plan.next_up) == (0, "planner f6#3")
 
 
 def test_softfield_runs_dry_run_prints_one_list_for_every_project_and_writes_nothing(

@@ -26,7 +26,9 @@ callers read the metrics database, ``.softfield/tasks/`` and ``state.json``.
   the owner's until they resume. A project's own pause or archive still lets its planning go
   (``planning``, F124 D1, F262 D3).
 - A starred thread's replies go before the other planning rows, in the caller's ``starred``
-  (F333 D2); every other line keeps its place.
+  (F333 D2); every other line keeps its place. Across projects the caller keeps the same order:
+  after every project's fast lane, a starred reply goes before any project's other queued jobs,
+  two projects' in the owner's project order (F414 D1, `loop.project_round`).
 - The fast lane goes before everything (ADR 35 item 2): the caller's ``first`` (a lane card's
   tickets and what they wait for), each queued last attempt or escalation about one of them,
   a lane card's checkpoint or review (F242 D1, F329 D4), then those tickets in the order
@@ -69,6 +71,8 @@ WHY_HERE = {
     REPORT: _BEFORE_TICKETS,
     REVIEW: _BEFORE_TICKETS,
 }
+# a starred thread's planning row instead (F414 D2)
+WHY_STARRED = "starred: goes before your other replies; only the fast lane goes first"
 
 CLAUDE = "claude"
 COST = 0.0  # a job's share of Claude's windows isn't learned yet (`loop.LEAD_COST`)
