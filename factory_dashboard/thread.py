@@ -49,6 +49,7 @@ from factory_dashboard.overview import Change, open_changes, running_jobs
 from factory_dashboard.planning import (
     _closing,
     _open_proposals,
+    _open_star_requests,
     _repo,
     _waiting_for_lead,
     desk_trail,
@@ -483,12 +484,7 @@ def thread_page(
         found = metrics.find_thread(conn, project_id, thread)
         archived_at = found["archived"] if found is not None else None
         # F333: the newest open star request for this thread
-        asked_star = conn.execute(
-            "SELECT value FROM owner_requests WHERE project_id = ? AND kind = 'star'"
-            " AND subject = ? AND done IS NULL ORDER BY created DESC, id DESC LIMIT 1",
-            (project_id, thread),
-        ).fetchone()
-        asked_star = str(asked_star["value"] or "") if asked_star else None
+        asked_star = _open_star_requests(conn, project_id).get(thread.lower())
         asked = conn.execute(
             "SELECT value FROM owner_requests WHERE project_id = ? AND kind = 'archive'"
             " AND subject = ? AND done IS NULL ORDER BY id DESC LIMIT 1",
