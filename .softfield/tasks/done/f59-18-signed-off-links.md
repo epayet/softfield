@@ -28,3 +28,12 @@ Each milestone listed as signed off on the Reports page links to its card's page
 - two projects with the same short key signed off in one week each link to their own card
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1352
+gate_failures: []
+tokens: 2787707
+```
