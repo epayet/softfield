@@ -1,6 +1,7 @@
 # Milestone F407: Move the factory's Claude jobs to Opus 5.6 and Sonnet 5.6
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f407-there-s-a-new-model-for-start`. Report: [`.softfield/reviews/f407-there-s-a-new-model-for.md`](../reviews/f407-there-s-a-new-model-for.md).
 > Planted by the owner on 2026-12-22.
 
 ## Notes

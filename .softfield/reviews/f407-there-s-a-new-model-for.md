@@ -1,6 +1,6 @@
 # Review: F407, Move the factory's Claude jobs to Opus 5.6 and Sonnet 5.6
 
-- **Status:** reviewed in round 1, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-23.
 
 ## Sign-off sheet
 
