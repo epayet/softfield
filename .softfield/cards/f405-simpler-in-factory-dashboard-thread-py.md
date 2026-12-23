@@ -11,7 +11,7 @@ One developer ticket: `f405-01-thread-star-uses-the-desk-helper`.
 
 ### Decisions
 - D1: `thread_page` calls `_open_star_requests(conn, project_id).get(thread.lower())` (`factory_dashboard/planning.py`); its own star SQL goes. Builds on the desk's function; adds no mechanism, removes one copy of the rule ("one rule, one place").
-- D2: the newest open request is chosen by `created`, then `id`, on the thread as on the desk. Today the thread orders by `id` only.
+- D2: the newest open request is chosen by `created`, then `id`, on the thread as on the desk. Done on main by f333-07 (`963a1a77`, 2026-12-22), with its test, before f405-01 ran: f405-01 is now a refactor (`refactor: true`) that only removes the repeated SQL.
 - D3: the archive query beside it stays (one theme; its two other copies in `board.py` and `proposal.py` ask different questions).
 
 ### What was found (2026-12-21)
