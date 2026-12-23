@@ -1,4 +1,4 @@
-# Milestone F416: Let me skip a milestone's review from Working now too: it…
+# Milestone F416: Skip a milestone's review from Working now, and go on from the same round
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-23.
