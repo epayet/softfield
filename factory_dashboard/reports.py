@@ -1120,7 +1120,7 @@ def _page(
     active_options = [{"value": "", "text": "Whole factory", "selected": name is None}] + [
         {
             "value": p,
-            "text": f"{p} · archived" if p in archived_names else p,
+            "text": p,
             "selected": p == name,
         }
         for p in every
@@ -1129,7 +1129,7 @@ def _page(
     archived_options = [
         {
             "value": p,
-            "text": f"{p} · archived" if p in archived_names else p,
+            "text": f"{p} · archived",
             "selected": p == name,
         }
         for p in every
