@@ -1,6 +1,6 @@
 # Milestone F415: Run this now: a row of the queue goes next, once, ahead of the job in hand
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-12-23.
 
 ## Notes
