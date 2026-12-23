@@ -50,6 +50,19 @@ The owner's notes after using the page: "read written" makes no sense; a horizon
 - **D15. The lead's report, short:** the title "The lead's report"; each scope's section is In short (three bullets), What changed and What went wrong (bullets, at most six each), then the ideas and Memory. The page shows In short open and folds the rest. Reports already written show as before.
 - **D16. Who did what sorts** by any column, most dollars first by default, in `factory_dashboard/static/reports.js` (made by f59-07).
 
+## Third round (owner, 2026-12-23)
+The owner's notes after using the second round: the tiles and their small lines are good at that size, but they can't hover a date or browse the history as on a normal graph, so bigger, detailed graphs lower down; the project choice as a picker too, in the current project order, archived ones clearly marked and not first; the signed-off list should link. Mock-up: `.softfield/cards/f59-mockup/reports-v3.html`.
+
+- **D17. A select box for the project,** like the week's (D11): Whole factory, the active projects in the owner's order, then the archived ones in a group named Archived, each reading "… · archived". Replaces the row of links and its CSS (`.report-scope`), and D4's scope switch.
+- **D18. Signed-off lines link** to the card's page, `/milestones/<full key>?project=<its own project>`. `ProjectWeek.signed_off` carries the full key.
+- **D19. Week by week:** the tiles stay as they are (D12) and each number also gets a full-size ECharts graph where the two graphs stand, in the tiles' order, two related numbers to a graph, the shown week marked, any week read by hovering or tapping. A tile links to its graph. This reverses the part of D12 that kept history out of the page's lower half: the graphs it removed (`report-pass`, `report-spend`) come back as parts of D19's. Built on `charts` and `TILE_NUMBERS` in `factory_dashboard/reports.py`; no new read of the database (D10). It makes the `weeks` rows in `report-roles` removable: nothing reads them.
+
+### What we found (2026-12-23)
+- `every_project` (`factory_dashboard/overview.py`) keeps archived projects. Five of the seven are archived, and three of them (video-game-guide, wardrobe-teller, coaster-ranker) hold places 1 to 3, so they came first on the page. Active: travel-companion (4), softfield (6).
+- "Where Claude's dollars went" shows only the chosen week, so it has no history either; only Hours worked does.
+- Savings are below zero in 12 of the 14 weeks and at $0.61 at best (week of 7 Dec).
+- f179-04 (weekly report, the lead's split; ready) also changes `factory_dashboard/reports.py`, in `Week` and the brief, not on the page.
+
 ## As built (f59-06)
 - **Timed** with `pytest --durations` on a fixture of the live size (`live_size` in `tests/factory_dashboard/test_reports.py`: 13 projects, 247 ended milestones, 3,808 jobs, 2,460 presses, 13 weeks), `GET /reports`: **2.30 s before, 0.23 s after** (the first request of the run; a second one takes 0.08 s). Before, the page ran 2,674 statements, 1,011 of them on `jobs`.
 - **What the timing showed:** a profile put 1.59 s of the 2.7 s in savings: `queries.savings` read the jobs twice per milestone, for every milestone of every week and of the week before it. The 26 full reads of the jobs in `_numbers` took most of the rest. So both went.
@@ -60,6 +73,7 @@ The owner's notes after using the page: "read written" makes no sense; a horizon
 
 ## Before and after
 - `/reports`
+- `/reports/2026-12-14`
 - `/reports/2026-12-07?scope=softfield`
 - `/`
 
@@ -89,3 +103,6 @@ Each a section that shows for every past week at once (D1):
 | 12 | shorter-report | lead | 4 | 10 | D15 |
 | 13 | who-did-what-sorts | developer | 3 | 12 | D16 |
 | 14 | opening-a-report-clears-it | developer | 4 | 11, 13 | D14 |
+| 17 | project-select-box | developer | 3 | – | D17 |
+| 18 | signed-off-links | developer | 2 | 17 | D18 |
+| 19 | week-by-week-graphs | lead | 5 | 18 | D19 |

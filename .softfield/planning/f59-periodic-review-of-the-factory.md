@@ -75,3 +75,34 @@ The planning thread behind F59's plan, oldest first, as it was when the owner ap
 > Proposals:
 > - F59, A weekly report page: the second round from your notes (plan)
 > - F59 mock-up: Reports, second round (mockup)
+
+## The lead, 2026-12-15 18:55
+
+> Approved by the owner on 2026-12-15: approved plan/f59: queued f59-06-reports-one-pass, f59-07-week-select-box, f59-08-tiles-with-lines, f59-09-week-by-project, f59-10-each-project-panel, f59-11-new-report-on-the-desk, f59-12-shorter-report, f59-13-who-did-what-sorts, f59-14-opening-a-report-clears-it
+
+## The owner, 2026-12-22 21:07
+
+> the tiles with the numbers and the small graphs are good with the number from the previous week, but i can't browse the history and hover different dates like i could in a normal graph. i do like the size of it at the top though. maybe some more detailed and bigger graphs could be at the bottom, like where claude's dollars went and hours worked for example? these are proper graphs. -- make the project selection a picker as well,  keep the current project order. it's fine to have the archived ones, but should be clear they are now archived, and not first. -- also when listing to what was signed, it should link to it as well
+
+## The lead, 2026-12-23 01:46
+
+> I've drafted three tickets for your three notes, and a mock-up you can hover: `.softfield/cards/f59-mockup/reports-v3.html`. The tickets pass the ticket check, but I couldn't open the mock-up in a browser from here.
+>
+> 1. **Full-size graphs lower down, one for every number in the tiles**: Agreed, and I was wrong last round to advise against them. The tiles keep their size and small lines. Lower down, where today's two graphs are, a "Week by week" block has a proper graph for every tile number: hover a week, or tap it on a phone, to read its date and numbers. The week you're viewing is marked on each one. Tapping a tile jumps to its graph.
+>    Action: Ticket f59-19 (lead).
+> 2. **Eight graphs, not eleven**: One graph per tile would make nine new ones, a very long page on a phone. I paired related numbers, which gives six new graphs in the tiles' order: tickets merged with milestones done; Claude's dollars; developer attempts passed and not passed; timeouts with escalations; savings; your time with what waited for you. Today's two sit among them. The page still gets longer by about six graphs.
+>    Action: Built this way in f59-19 unless you'd rather have one graph per number.
+> 3. **Claude's dollars get a history too**: "Where Claude's dollars went" only shows the week you're on, so you can't see how the split changed. One of the new graphs shows every week's dollars split into planning replies, lead tickets, reviews and everything else. The one-week graph stays beside it because it has the full detail.
+>    Action: Part of ticket f59-19.
+> 4. **The savings graph will mostly sit below zero**: With the full history in view, delegating cost more than it saved in 12 of the 14 weeks. The best week was 7 Dec, at $0.61. The report of 14 Dec blames reviews: each milestone pays for a whole review, often for one or two Qwen tickets. That report's idea 4, folding a project's small "simpler" cards into one milestone with one review, goes straight at this.
+>    Action: Plant idea 4 from the report of 14 Dec if you haven't yet.
+> 5. **The project becomes a select box**: It works like the week's box and sits just above it: Whole factory, then travel-companion and softfield, then a group named Archived with the other five, each reading "coucou · archived". Both groups keep your project order. Archived projects came first until now because three of them still hold places 1 to 3 in that order.
+>    Action: Ticket f59-17 (developer).
+> 6. **Signed-off lines link to their card**: Tapping a line opens that card's page, with its review and what changed. It opens in the card's own project, so travel-companion's M14 can't open another project's M14.
+>    Action: Ticket f59-18 (developer).
+> 7. **The mock-up**: It has a Today / Proposed switch, using the real numbers of all 14 weeks. The new graphs answer to hover and tap, so you can try them. Dashed green outlines mark what changes. The hours and the dollars by kind of job come from my own database query, so an October week can differ slightly from the page.
+>    Action: Try the graphs in Proposed.
+>
+> Proposals:
+> - F59, A weekly report page: the third round from your notes (plan)
+> - F59 mock-up: Reports, third round (mockup)
