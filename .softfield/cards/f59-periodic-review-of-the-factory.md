@@ -1,6 +1,7 @@
 # Milestone F59: A weekly report page: the factory's numbers over time and the lead's read
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f59-periodic-review-of-the-factory-start`. Report: [`.softfield/reviews/f59-periodic-review-of-the-factory.md`](../reviews/f59-periodic-review-of-the-factory.md).
 > Planted by the owner on 2026-10-08.
 
 ## Notes

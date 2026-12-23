@@ -1,5 +1,7 @@
 # F59 review: A weekly report page: the factory's numbers over time and the lead's read
 
+- **Status:** done, signed off by the owner on 2026-12-23.
+
 **Status:** review loop done after round 2: ready for your sign-off. f59-05 merged the report's idea code into the review's. The review tidied what f59-05 left: about 25 dead or copied lines, and fixtures that didn't look like real plants. Nothing is open but one nit about the page's speed.
 
 ### 1. What changed
