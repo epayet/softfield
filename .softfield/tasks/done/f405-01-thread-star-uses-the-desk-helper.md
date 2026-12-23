@@ -40,3 +40,12 @@ attempts: 3
 tokens: 724969
 logs: .softfield/var/runs/20261223-162435/f405-01-thread-star-uses-the-desk-helper
 ```
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 409
+gate_failures: []
+tokens: 164802
+```
