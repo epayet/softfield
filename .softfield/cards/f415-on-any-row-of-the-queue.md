@@ -1,4 +1,4 @@
-# Milestone F415: On any row of the Queue page that can go, give me a "Run…
+# Milestone F415: Run this now: a row of the queue goes next, once, ahead of the job in hand
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-23.
