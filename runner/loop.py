@@ -28,6 +28,8 @@ from runner import (
     stacks,
     waits,
 )
+from runner.claude_update import KIND as CLAUDE_UPDATE_KIND
+from runner.claude_update import check_update
 from runner.config import Config, read_protected
 from runner.developer_job import (
     MAIN_RED_KIND,
@@ -527,6 +529,7 @@ OWNER_WAITS = {
     "planning": "planning reply",
     MAIN_RED_KIND: "failing check on main",
     LOGIN_KIND: "expired Claude login",
+    CLAUDE_UPDATE_KIND: "failing Claude Code update",
 }
 
 
@@ -911,6 +914,7 @@ def work_queue(
             session.set_activity(s, PICKING)
         apply_owner_requests(s)
         check_backup(s)
+        check_update(s)
         check_push(s)
         set_aside_unreadable(s)
         check_login(s)

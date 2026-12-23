@@ -224,3 +224,15 @@ def _no_probe(monkeypatch):
     """No fresh reading of Claude's windows (f4-07), unless a test asks for one: the stored
     readings decide, and no real `claude -p` runs."""
     monkeypatch.setattr(waits, "fresh_reading", lambda s: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_claude_update(monkeypatch):
+    """No pick updates Claude Code (F407), and no test ever runs the real `claude update`: a
+    test of it stands in for the command."""
+
+    def refused(*args, **kwargs):
+        raise OSError("a test reached the real `claude update`")
+
+    monkeypatch.setattr("runner.loop.check_update", lambda s: None)
+    monkeypatch.setattr("runner.claude_update.run_bounded", refused)

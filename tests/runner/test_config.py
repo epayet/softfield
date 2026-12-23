@@ -124,6 +124,16 @@ def test_the_owners_share_of_the_5_hour_window_and_the_developers_cap_are_read(t
     assert (cfg.five_hour_reserve, cfg.developer_five_hour_cap) == (0.2, 0.4)
 
 
+def test_claude_codes_daily_update_is_on_unless_the_toml_turns_it_off(tmp_path, machine):
+    """F407 D1: `[claude] update`, true when unset."""
+    assert load_config(REPO).claude_update is True
+    repo = _repo(tmp_path, "")
+    toml = repo / ".softfield" / "project.toml"
+    assert load_config(repo).claude_update is True
+    toml.write_text(toml.read_text().replace("[claude]\n", "[claude]\nupdate = false\n"))
+    assert load_config(repo).claude_update is False
+
+
 def test_the_first_lead_agents_limit_is_read_and_is_0_unset(tmp_path, machine):
     """ADR 32 item 1 (F153 D1): with no setting, no lead ticket goes to the first agent."""
     assert load_config(REPO).lead_first_up_to == 0

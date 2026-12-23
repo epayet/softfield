@@ -98,6 +98,7 @@ five_hour_reserve = 0.25                # of the 5-hour window, kept for the own
 developer_five_hour_cap = 0.5           # Claude takes developer tickets only under it (item 2)
 usage_limit_backoff_min = 900           # 15 min
 usage_limit_backoff_max = 18000         # 5 h, for a limit that only looks like one
+update = true                           # `claude update` once a day, by the runner (F407)
 
 [metrics]
 db = "~/.local/share/software-factory/factory-metrics.sqlite"  # every project's runs (ADR 13)
