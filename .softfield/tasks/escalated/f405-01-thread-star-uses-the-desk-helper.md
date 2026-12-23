@@ -28,3 +28,12 @@ A card's thread page finds its open star request with the desk's own function, `
 - The existing F333 star tests in `tests/factory_dashboard/test_thread.py` pass unchanged.
 - the listed `tests:` pass, and the new one fails without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: gates failed 3x (last: tests-fail-on-main)
+attempts: 3
+tokens: 724969
+logs: .softfield/var/runs/20261223-162435/f405-01-thread-star-uses-the-desk-helper
+```
