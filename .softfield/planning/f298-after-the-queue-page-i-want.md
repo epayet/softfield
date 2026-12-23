@@ -30,3 +30,36 @@ The planning thread behind F298's plan, oldest first, as it was when the owner a
 > Proposals:
 > - History page and a shorter While you were away (mockup)
 > - F298: History, what ran in order and why (plan)
+
+## The lead, 2026-12-03 08:45
+
+> Approved by the owner on 2026-12-03: approved plan/f298: queued bug-69-planner-replies-waited-behind-tickets, f298-01-the-runner-records-why-it-picked, f298-02-history-page, f298-03-start-plate, f298-04-away-one-line-per-card, f298-05-history-replaces-timeline, f298-06-play-through-history; F298 goes last on the board
+
+## The owner, 2026-12-22 21:07
+
+> the cards are in reverse order, but within a card they are in chronological order, so it's a bit confusing, i'd say use reverse order everywhere, scrolling down makes go down in history. -- the when it was picked allowances, it doesn't show pacing which influences the decision. not sure what the white current bar is? -- i think it's very noisy tho, i'd collapse the 'when it was picked, and i can cilkc on it if i want to see further. --
+
+## The lead, 2026-12-23 01:50
+
+> The History now reads newest first everywhere, with the reasons folded away and the pace added. I drafted a new mock-up and three tickets.
+>
+> 1. **Newest first everywhere**: Agreed. Inside a card, the last ticket comes first, and inside a ticket the last job comes first, so scrolling down always goes back in time. The ticket's name and goal stay on top of its jobs. "When it was picked" moves under the ticket's oldest job, because that is when it happened. Play still runs from oldest to newest, so it now moves up the page.
+>    Action: Ticket f298-10 (developer).
+> 2. **"When it was picked" is closed until you tap it**: Each ticket gets one closed line, "When it was picked · 23:10", and a tap opens the meters and the reason.
+>    Action: Ticket f298-11 (lead).
+> 3. **I'd fold two more things you didn't ask for**: The meters are only part of the noise. Under almost every job there is also a grey line such as "why Opus: claude-opus, the first agent [roles] review names", often with a "queued: …" line. I'd move those into the same fold. You would then see only who ran, what came of it, how long and how much. Headings like "F412's planner reply" go too, since the line under them says the same. The cost is one tap to see why Sonnet took over.
+>    Action: In tickets f298-10 and f298-11, and drawn in the mock-up. Tell me if you want the "why" lines to stay visible.
+> 4. **What the white bar is**: It marks where the kept-back part starts. That is 75% on Claude's 5-hour window (the last quarter is kept for you) and 70% on the week (the last 30% is kept for planning and reviews). Past it, lead tickets go after the developers'. Today only a mouse-over explains it, which a phone never shows. The opened fold will say it in words.
+>    Action: Ticket f298-12 (lead).
+> 5. **The pace shows, as it was at that pick**: You're right, it was missing. Claude's week and Copilot's month get the Overview's dashed yellow post, plus the number. For example, f412-01 was picked at 20% used with a pace of 23%, so Claude was under it. On 3 December f123-02 was picked at 74% used with a pace of 35%, well over. It works for older jobs too, as the readings are stored. The 5-hour window has no pace, only its limit. When Claude was over its pace, the closed line adds "Claude over pace", so you can spot those picks without opening anything.
+>    Action: Ticket f298-12 (lead).
+> 6. **What the pace did to the order was stored but never shown**: At each pick the runner also keeps a sentence on what drove the order, such as "Over pace: developers first, the lead when nothing else can". The page left it out. The opened fold will show it as "The order then". All 36 picks recorded since 22 December have one: 27 followed your board's order and 9 the fast lane. None was made over the pace yet.
+>    Action: In ticket f298-11.
+> 7. **Two of the three tickets go to the lead**: On this card the local model's first tries merged with parts missing while every check was green, and the reviews had to finish them. So only the simple reordering goes to a developer. The other two are scored for Sonnet, which lately costs about $0.63 a ticket at that difficulty.
+>    Action: f298-10 developer; f298-11 and f298-12 lead, one after the other.
+> 8. **The mock-up**: It shows Today and Proposed with last night's real jobs, plus the 3 December pick made over the pace. Two folds are open so you can see inside; on the page they all start closed. I couldn't open it in a browser from here.
+>    Action: Look at newest-first.html and tap a few folds.
+>
+> Proposals:
+> - History: newest first everywhere, the reasons folded, the pace shown (mockup)
+> - F298, History: three tickets after your look at the page (plan)
