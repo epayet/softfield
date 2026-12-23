@@ -24,3 +24,12 @@ tests:
 - the order, the shares and the empty list when nothing cost anything are unchanged
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 421
+gate_failures: []
+tokens: 213096
+```
