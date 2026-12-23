@@ -2149,6 +2149,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .queue-page .way-bay > .bay-head .count { font: 700 15px var(--display); color: var(--fg); }
 .queue-page .way-sub { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 8px 0 4px; }
 .queue-page .rows > li.way-row { border: 1px dashed var(--opus); border-left-width: 3px; border-left-style: dashed; background: var(--plate); }
+.queue-page .way-row .line { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 6px 8px 6px 0; color: inherit; }
 .queue-page .rows > li.way-row .n { color: var(--opus); font-weight: 700; }
 .queue-page .rows > li.way-row .becomes { display: block; font-size: 12.5px; color: var(--muted); }
 .queue-page .rows > li.way-row .becomes::before { content: "→ "; color: var(--ink-2); }
@@ -2185,7 +2186,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
   box-shadow: 0 0 0 1px var(--who), 0 0 14px color-mix(in srgb, var(--who) 35%, transparent); }
 .queue-page .rows > li.at-work.held, .belt li.at-work.held {
   background: var(--plate) !important; box-shadow: 0 0 0 1px var(--who) !important; }
-.now-tag { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 2px 0; padding: 1px 8px;
+.now-tag, .run-tag { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 2px 0; padding: 1px 8px;
   background: var(--who); color: var(--hazard-ink); font: 700 11px var(--display); letter-spacing: .1em;
   text-transform: uppercase; vertical-align: 1px; }
 /* its lamp is the plate's (`.lamp`, which breathes when lit), smaller and in the tag's ink */
@@ -2214,7 +2215,9 @@ textarea { max-height: 60vh; overflow-y: auto; }
 
 /* The row when a skip is asked: dashed edge, no glow */
 .queue-page .rows > li.at-work.skipping { border: 1px dashed var(--opus); border-left: 6px dashed var(--opus); box-shadow: none; background: var(--plate); }
-.skipping .now-tag { background: none; color: var(--opus); box-shadow: inset 0 0 0 1px var(--opus); }
+/* a row asked to run now (F415 D7) has the same dashed edge, and its tag the same look */
+.queue-page .rows > li.run-next { border: 1px dashed var(--opus); border-left: 6px dashed var(--opus); }
+.skipping .now-tag, .run-tag { background: none; color: var(--opus); box-shadow: inset 0 0 0 1px var(--opus); }
 
 @media (min-width: 900px) {
   .queue-page .q-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }

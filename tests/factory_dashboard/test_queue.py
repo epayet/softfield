@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from playwright.sync_api import Route
 
 from factory_dashboard.queries import local
 from factory_dashboard.queue import BUILT, NO_ROW, WAY, Pending, build, lit_plan, live_jobs, pending
@@ -1390,3 +1391,184 @@ def test_an_open_skip_does_not_show_in_on_its_way(
         assert "skip" not in bay.group(1).lower()
     else:
         assert 'class="way-bay"' not in html
+
+
+# --- Run this now on a row (F415 D6, D7) -----------------------------------------
+
+
+def run_bar(html: str, n: int) -> str | None:
+    found = re.search(r'<div class="skip-bar run-bar">(.*?)</div>', row(html, n), re.S)
+    return found.group(1) if found else None
+
+
+def ask_run(db_path: Path, key: str, project: str = PROJECT) -> int:
+    conn = metrics.open_db(db_path)
+    try:
+        project_id = metrics.upsert_project(conn, project)
+        return metrics.add_request(conn, project_id, RUN_NOW, key, None, NOW.isoformat())
+    finally:
+        conn.close()
+
+
+def test_every_row_that_can_go_has_run_this_now_and_no_other(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    pre = PlanLine(PROJECT, "pre-review", "f5-x", "Copilot.", None, "jobs", None, "r", "f5")
+    lines = (*LINES, pre, *(go_line(f"f1-{n:02}-x") for n in range(10)))
+    store(db_path, lines)
+    html = serve(live=False).get("/queue").text
+    # a job, a developer's ticket, a lead ticket that goes when nothing else can, one folded away
+    for n in (1, 3, 4, len(lines)):
+        bar = run_bar(html, n)
+        assert bar is not None, n
+        assert "Run this now" in bar
+    for n in (2, 5, 6, 7, 8):  # rows that wait, and Copilot's pre-review
+        assert run_bar(html, n) is None, n
+    asked = re.search(r"hx-vals='([^']+)'", run_bar(html, 1) or "")
+    assert asked
+    assert json.loads(unescape(asked.group(1))) == {
+        "kind": "run_now",
+        "subject": "checkpoint · f199-let-s-improve-the-factory-floor",
+        "project": PROJECT,
+    }
+
+
+def test_the_row_at_work_has_no_run_this_now(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, SKIP_LINES)
+    at_work(db_path, "developer", ticket=RUNNING)
+    html = serve(live=False).get("/queue").text
+    assert run_bar(html, 1) is None
+    assert "run-bar" not in (plate(html) or "")
+
+
+@pytest.mark.parametrize(
+    ("job", "words"),
+    [
+        (
+            "developer",
+            f"Stops {RUNNING} , keeps its work, and this goes next, once. The board's order stays.",
+        ),
+        ("review", "Goes next, once, when review · f1-x ends: it can't be stopped."),
+        ("held", f"Goes next, once, when {RUNNING} ends: it can't be stopped."),
+        (None, "Goes next, once. The board's order stays."),
+    ],
+)
+def test_the_line_beside_the_button_says_what_the_press_does(
+    db_path: Path, serve: Callable[..., TestClient], job: str | None, words: str
+) -> None:
+    review = go_line("f1-x", "review", "jobs")
+    store(db_path, (review, go_line(RUNNING), go_line("f1-03-next")))
+    if job == "developer":
+        at_work(db_path, "developer", ticket=RUNNING)
+    elif job == "held":
+        until = "2026-10-02T14:00:00+00:00"
+        at_work(db_path, "developer", ticket=RUNNING, waiting_until=until)
+    elif job == "review":
+        at_work(db_path, "review", card="f1-x")
+    html = serve(live=False).get("/queue").text
+    before = re.search(r'<span class="says before">(.*?)</span>', run_bar(html, 3) or "", re.S)
+    assert before
+    said = " ".join(unescape(re.sub(r"</?b>", "", before.group(1))).split())
+    assert said == words.replace(" ,", ",")
+
+
+def test_an_open_run_now_shows_on_its_row_the_plate_and_on_its_way(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, SKIP_LINES)
+    at_work(db_path, "developer", ticket=RUNNING)
+    ask_run(db_path, "f1-03-next")
+    html = serve(live=False).get("/queue").text
+    assert "run-next" in classes(html, 3)
+    assert "Runs next…" in text(row(html, 3))
+    assert "run-btn" not in row(html, 3)
+    p = plate(html) or ""
+    assert "Skipping…" in p
+    assert "then <b>f1-03-next</b> goes" in p
+    assert 'class="skip-btn"' not in p
+    assert "Run now · f1-03-next" in text(html)
+
+
+def test_an_open_run_now_waits_for_a_review_which_says_nothing_of_skipping(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, (go_line("f1-x", "review", "jobs"), go_line("f1-03-next")))
+    at_work(db_path, "review", card="f1-x")
+    ask_run(db_path, "f1-03-next")
+    html = serve(live=False).get("/queue").text
+    assert "run-next" in classes(html, 2)
+    assert "Skipping" not in html.split("<script>")[0]
+
+
+def test_only_the_newest_run_now_marks_its_row_and_only_in_its_own_project(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    there = PlanLine(OTHER, "ticket", "f1-03-next", "A.", "developer", "go", None, "r", "f1")
+    store(db_path, (go_line(RUNNING), go_line("f1-03-next"), there))
+    ask_run(db_path, RUNNING)
+    ask_run(db_path, "f1-03-next", OTHER)
+    html = serve(live=False).get("/queue").text
+    assert [n for n in (1, 2, 3) if "run-next" in classes(html, n)] == [3]
+
+
+def test_an_answered_run_now_marks_nothing(db_path: Path, serve: Callable[..., TestClient]) -> None:
+    store(db_path, SKIP_LINES)
+    asked = ask_run(db_path, "f1-03-next")
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.finish_request(conn, asked, NOW.isoformat(), "it went next")
+    finally:
+        conn.close()
+    html = serve(live=False).get("/queue").text
+    assert "run-next" not in classes(html, 3)
+    assert run_bar(html, 3) is not None
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+@pytest.mark.parametrize("width", [390, 1200])
+def test_pressing_run_this_now_asks_and_shows_it_without_a_reload(
+    page, db_path: Path, serve: Callable[..., TestClient], width: int, scheme: str
+) -> None:
+    store(db_path, SKIP_LINES)
+    at_work(db_path, "developer", ticket=RUNNING)
+    page.set_viewport_size({"width": width, "height": 800})
+    page.emulate_media(color_scheme=scheme)
+    open_queue(page, serve(live=False))
+    button = page.locator("#row-3 .run-btn")
+    assert not button.is_visible()  # the closed row shows none
+    page.click("#row-3 summary")
+    assert button.bounding_box()["height"] >= 44
+    button.click()
+    page.wait_for_selector("#row-3 .run-btn", state="detached")
+    page.wait_for_selector(".way-bay")
+    page.wait_for_selector("#row-3 details[open]")
+    asked = page.locator("#row-3")
+    assert "runs next…" in asked.inner_text().lower()
+    assert asked.evaluate("el => getComputedStyle(el).borderTopStyle") == "dashed"
+    page.wait_for_selector("#q-now li.skipping")
+    page.wait_for_selector(".way-bay")
+    page.wait_for_selector("#row-3 details[open]")  # reopened once the swap settles
+    assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+    assert open_requests(db_path) == [("run_now", "f1-03-next", None)]
+
+
+def test_a_run_now_shows_before_the_answer_and_a_lost_one_gives_the_button_back(
+    page, db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, SKIP_LINES)
+    at_work(db_path, "developer", ticket=RUNNING)
+    open_queue(page, serve(live=False))
+    held: list[Route] = []
+    page.route("**/requests", lambda route: held.append(route))
+    page.click("#row-3 summary")
+    page.click("#row-3 .run-btn")
+    page.wait_for_selector("#row-3.run-next .run-tag")
+    assert not page.is_visible("#row-3 .run-btn")
+    held[0].fulfill(status=500)
+    page.wait_for_selector("#row-3 .send-fail", state="visible")
+    assert page.is_visible("#row-3 .run-btn")
+    assert page.locator("#row-3 .run-tag").count() == 0
+    assert "run-next" not in (page.get_attribute("#row-3", "class") or "")
+    assert page.inner_text("#row-3 .send-fail") == "Didn't reach the factory: press again."

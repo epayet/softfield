@@ -21,7 +21,7 @@ from factory_dashboard.coming import _card_titles, _thread_title
 from factory_dashboard.line import DEVELOPER_ROLES, _config
 from factory_dashboard.overview import Change, Running, attempt_words, open_changes, running_jobs
 from runner import metrics
-from runner.dispatch import REVIEW, is_starred, line_key
+from runner.dispatch import REVIEW, held_by, is_starred, line_key
 from runner.planner import GENERAL, PlannerError, asks, builds, thread_key
 from runner.requests import (
     ACCEPT_ADR,
@@ -56,6 +56,7 @@ from runner.requests import (
     UNARCHIVE_PROJECT,
     owners_words,
 )
+from runner.review_job import PRE_REVIEW
 from runner.tasks import short_key
 
 router = APIRouter()
@@ -142,6 +143,8 @@ class Row:
     starred: bool = False
     skipping: bool = False  # an open skip names the job on this row (F381 D5)
     takes: "Row | None" = None  # on a row at work: the line that goes if it is skipped
+    asked: bool = False  # the newest open run_now names this row (F415 D7)
+    hand: "Row | None" = None  # the job in hand, which Run this now stops or waits for
 
     @property
     def is_ticket(self) -> bool:
@@ -168,6 +171,16 @@ class Row:
         return self.skipping or not self.at_work.waiting_clock
 
     @property
+    def runnable(self) -> bool:
+        """Whether the row has Run this now (F415 D6): it can go by the runner's own rule
+        (``dispatch.held_by``), isn't the job in hand, and isn't Copilot's pre-review, which
+        runs by itself when nothing else can."""
+        if self.at_work is not None or self.kind == PRE_REVIEW or held_by(self.waits):
+            return False
+        hand = self.hand
+        return hand is None or (hand.project, hand.job_key) != (self.project, self.key)
+
+    @property
     def css(self) -> str:
         return self.who if self.is_ticket and self.who else "job"
 
@@ -175,7 +188,7 @@ class Row:
     def classes(self) -> str:
         """The list item's classes; a row at work takes the colour of who works on it."""
         if self.at_work is None:
-            return self.css
+            return f"{self.css} run-next" if self.asked else self.css
         held = " held" if self.at_work.waiting_clock else ""
         skip = " skipping" if self.skipping else ""
         job = "" if self.is_ticket else "job "
@@ -333,16 +346,33 @@ def _takes(rows: list[Row], at: Row) -> Row | None:
     )
 
 
+def _run_now(rows: list[Row], asked: tuple[str, str] | None) -> list[Row]:
+    """The rows with the open run_now on them (F415 D7): the row it names is marked, each row
+    not at work knows the job in hand (the first one that can be stopped, else the first), and
+    that job shows as skipping for the asked row, unless it can't be stopped (D3)."""
+    working = [r for r in rows if r.at_work is not None]
+    hand = next((r for r in working if r.skippable), working[0] if working else None)
+    rows = [
+        r if r.at_work else replace(r, hand=hand, asked=(r.project, r.key) == asked) for r in rows
+    ]
+    row = next((r for r in rows if r.asked), None)
+    if row is None or hand is None or not hand.skippable or not row.runnable:
+        return rows
+    return [replace(r, skipping=True, takes=row) if r.n == hand.n else r for r in rows]
+
+
 def build(
     plan: dict[str, Any],
     live: Sequence[Running] = (),
     max_attempts: Mapping[str, int] | None = None,
     starred: Mapping[str, frozenset[str]] | None = None,
     skipped: Collection[tuple[str, str]] = (),
+    run_now: tuple[str, str] | None = None,
 ) -> Queue:
     """The page's groups from a stored plan, its rows numbered in its order; ``live`` jobs mark
     the rows they work on, ``max_attempts`` (by project) completes their attempt; ``skipped``
-    holds the open skips, as (project, job key)."""
+    holds the open skips, as (project, job key), and ``run_now`` the newest open run_now, as
+    (project, row key)."""
     rows = [
         Row(
             n=i,
@@ -370,6 +400,7 @@ def build(
         else replace(row, skipping=(row.project, row.job_key) in skipped, takes=_takes(rows, row))
         for row in rows
     ]
+    rows = _run_now(rows, run_now)
     numbers = {(r.project, r.subject): r.n for r in rows if r.is_ticket}
     folds: dict[tuple[str, str], Fold] = {}
     for row in (r for r in rows if r.group == "waits"):
@@ -478,6 +509,19 @@ def open_skips(conn: sqlite3.Connection) -> set[tuple[str, str]]:
     return {(r["project"], str(r["subject"])) for r in rows}
 
 
+def open_run_now(conn: sqlite3.Connection) -> tuple[str, str] | None:
+    """The newest run_now the runner hasn't answered yet, as (project, row key): the one that
+    wins, whichever project it is of (F415 D1)."""
+    row = conn.execute(
+        "SELECT p.name AS project, r.subject FROM owner_requests r"
+        " JOIN projects p ON p.id = r.project_id"
+        " WHERE r.done IS NULL AND r.dismissed IS NULL AND r.kind = ? AND p.paused IS NOT ?"
+        " ORDER BY r.id DESC LIMIT 1",
+        (RUN_NOW, metrics.FORGOTTEN),
+    ).fetchone()
+    return None if row is None else (row["project"], str(row["subject"]))
+
+
 def _card(subject: str) -> str:
     """The card a request's subject names, as its short key (``f7`` of ``f7/adr-23``); "" when it
     names none (a ticket, ``week``)."""
@@ -510,7 +554,8 @@ def lit_plan(conn: sqlite3.Connection, now: datetime) -> Queue | None:
         found = metrics.find_project(conn, p)
         if found is not None:
             per_project[p] = metrics.starred_threads(conn, found)
-    return build(plan, live, max_attempts, per_project, open_skips(conn))
+    skips, run_now = open_skips(conn), open_run_now(conn)
+    return build(plan, live, max_attempts, per_project, skips, run_now)
 
 
 @router.get("/queue", response_class=HTMLResponse)
