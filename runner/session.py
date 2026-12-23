@@ -38,7 +38,7 @@ from runner.agents import (
     Reading,
     adapter_for,
 )
-from runner.claude import Progress, backoff_seconds
+from runner.claude import Progress, backoff_seconds, stream_session
 from runner.config import Config, read_protected
 from runner.gitops import (
     LOCAL_MODEL_AGENT,
@@ -341,7 +341,7 @@ SKIPPED_BY_YOU = "skipped by you"  # in the job's note and the run report (F381)
 SKIPPING = "skipping: it stops, keeps its work, and the next job goes first"
 SKIP_ENDED = "it had ended"
 SKIP_TOO_LATE = "too late: it had finished"
-SKIP_NOT_HERE = "this job can't be skipped: it goes on"  # one outside the queue's turn (a review)
+SKIP_NOT_HERE = "this job can't be skipped: it goes on"  # no queue to go back to (F416)
 
 
 def in_flight_key(job: Mapping[str, Any] | None) -> str | None:
@@ -456,7 +456,8 @@ def _in_hand(s: Session, job: Mapping[str, Any], key: str) -> bool:
 
 def _stoppable(s: Session) -> bool:
     """Whether the job in hand can stop for a run_now, asked under ``skip_lock``: not one going
-    to main, one stopping already, or one outside the queue's turn (a review; F415 D3)."""
+    to main, one stopping already, or one a skip can't stop. A review's round can be skipped
+    (F416), but its session takes no run_now (``run_now_from`` is empty; F415 D3)."""
     job = s.state.in_flight
     return (
         job is not None and s.skippable and s.skipping is None and in_flight_key(job) != s.finished
@@ -1821,9 +1822,16 @@ def call_claude(
         )
         if runner.harness == CLAUDE:
             run = partial(run, on_progress=partial(latest.__setitem__, "progress"))
-        result = with_progress(
-            run, lambda elapsed: s.log(console.running(agent, what, elapsed)), write_progress
-        )
+        try:
+            result = with_progress(
+                run, lambda elapsed: s.log(console.running(agent, what, elapsed)), write_progress
+            )
+        except procs.Skipped:
+            # stopped before a result: the session to resume is in its stream (F416)
+            if runner.harness == CLAUDE and log.is_file():
+                lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+                _in_flight_session(s, stream_session(lines))
+            raise
         _record_readings(s, agent, result.readings)
         if result.error == LOGIN:
             _login_expired(s)
@@ -1914,6 +1922,7 @@ def call_claude(
             continue
         break
     s.state.paused_until = None
+    _in_flight_session(s, result.session_id)  # a skip from here on resumes it too
     _end_in_flight(s)  # a skip asked while it ran unwinds it here, its entry kept (F381 D2)
     s.state.count_run(milestone)
     save_state(s.state, s.state_path)

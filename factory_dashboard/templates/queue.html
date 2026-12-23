@@ -22,7 +22,7 @@
 {# Run this now on a row that can go (F415 D6), inside the opened row only, in Skip's own styles.
    An asked row is drawn from the open request, so it has no button until that is answered. #}
 {% macro run_bar(r) %}
-{% set stops = r.hand and r.hand.skippable %}
+{% set stops = r.hand and r.hand.stoppable %}
 <div class="skip-bar run-bar">
   {% if not r.asked %}
   <span class="says before">{% if stops %}Stops <b>{{ r.hand.key }}</b>, keeps its work, and this goes next, once. The board's order stays.{% elif r.hand %}Goes next, once, when <b>{{ r.hand.key }}</b> ends: it can't be stopped.{% else %}Goes next, once. The board's order stays.{% endif %}</span>

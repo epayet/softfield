@@ -164,11 +164,17 @@ class Row:
     @property
     def skippable(self) -> bool:
         """Whether Working now offers a skip of this row, or shows the one asked: not while the
-        job waits for Claude, and never a review or Copilot's pre-review, which the runner runs
-        outside the queue's turn (``session.SKIP_NOT_HERE``)."""
-        if self.at_work is None or self.kind in (REVIEW, PRE_REVIEW):
+        job waits for Claude, and never Copilot's pre-review, which the runner runs outside the
+        queue's turn (``session.SKIP_NOT_HERE``). A review's round can be skipped (F416)."""
+        if self.at_work is None or self.kind == PRE_REVIEW:
             return False
         return self.skipping or not self.at_work.waiting_clock
+
+    @property
+    def stoppable(self) -> bool:
+        """Whether Run this now stops this job: one a skip can stop, except a review, whose
+        session takes no run_now (F415 D3): it is waited for."""
+        return self.skippable and self.kind != REVIEW
 
     @property
     def runnable(self) -> bool:
@@ -349,16 +355,20 @@ def _takes(rows: list[Row], at: Row) -> Row | None:
 def _run_now(rows: list[Row], asked: tuple[str, str] | None) -> list[Row]:
     """The rows with the open run_now on them (F415 D7): the row it names is marked, each row
     not at work knows the job in hand (the first one that can be stopped, else the first), and
-    that job shows as skipping for the asked row, unless it can't be stopped (D3)."""
+    that job shows as skipping for the asked row, unless it can't be stopped (D3). A review
+    isn't stopped, but its Skip names the asked row as what would go (F416)."""
     working = [r for r in rows if r.at_work is not None]
-    hand = next((r for r in working if r.skippable), working[0] if working else None)
+    hand = next((r for r in working if r.stoppable), working[0] if working else None)
     rows = [
         r if r.at_work else replace(r, hand=hand, asked=(r.project, r.key) == asked) for r in rows
     ]
     row = next((r for r in rows if r.asked), None)
     if row is None or hand is None or not hand.skippable or not row.runnable:
         return rows
-    return [replace(r, skipping=True, takes=row) if r.n == hand.n else r for r in rows]
+    return [
+        replace(r, skipping=r.skipping or r.stoppable, takes=row) if r.n == hand.n else r
+        for r in rows
+    ]
 
 
 def build(

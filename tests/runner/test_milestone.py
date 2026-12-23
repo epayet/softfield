@@ -15,6 +15,7 @@ from runner import (
     metrics,
     milestone,
     owner,
+    procs,
     review_job,
     session,
     shots,
@@ -1474,6 +1475,128 @@ def test_a_resumed_review_is_told_its_runs_folder_and_its_findings_are_found_in_
     state = load_state(cfg.runs_dir / "state.json")
     assert state.review_counts["m1"] == [0] and state.review_stop == {"m1": "clean"}
     assert "review M1 round 1" in git(repo, "log", "--format=%s").splitlines()  # F312 D1
+
+
+# --- the owner's skip of a review's round (F416) ----------------------------------------------
+
+
+def _skipped_once(
+    repo, monkeypatch, key: str
+) -> tuple[list[tuple[str, str | None, str]], list[str]]:
+    """Reviews whose first Claude call edits a file, names its session in its log and is skipped
+    by the owner while it runs; later ones write a clean round. Returns each call's (round,
+    resumed session, prompt) and the skips' answers."""
+    calls: list[tuple[str, str | None, str]] = []
+    answers: list[str] = []
+    opened: list[session.Session] = []
+    real_open = session.open_session
+
+    def open_review(*args):
+        opened.append(real_open(*args))
+        return opened[-1]
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        found = re.match(r"claude-review-(\w+)-review-r(\d)", log_path.name)
+        assert found
+        calls.append((f"{found[1]} round {found[2]}", resume, job.prompt))
+        if len(calls) == 1:
+            init = {"type": "system", "subtype": "init", "session_id": "s-1"}
+            log_path.write_text(json.dumps(init) + "\n")
+            (repo_ / "reviewed.txt").write_text("half a round's edit\n")
+            answers.append(session.ask_skip(opened[-1], f"review · {key}"))
+        else:
+            _resumed_review_writes(log_path)
+        return JobResult(ok=True, text="", duration_s=1.0, session_id="s-1")
+
+    monkeypatch.setattr(milestone, "open_session", open_review)
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
+    return calls, answers
+
+
+def test_a_skipped_review_keeps_its_row_its_edits_and_counts_no_round(repo, monkeypatch, clock):
+    """F416 D1, D3: it ends as a round stopped by a limit does, and its job says who stopped it."""
+    _milestone_repo(repo)
+    cfg = _config(repo)
+    calls, answers = _skipped_once(repo, monkeypatch, "m1")
+    assert milestone.review_milestone(cfg, "m1", "m1-start", park=True) == milestone.PARKED
+    assert answers == [session.SKIPPING] and len(calls) == 1
+    state = load_state(cfg.runs_dir / "state.json")
+    assert "m1" not in state.review_stop and state.review_counts["m1"] == []
+    assert state.skipped == "review · m1" and state.in_flight is None
+    assert state.interrupted["review:m1-review-r1"]["session_id"] == "s-1"
+    assert state.interrupted["review:m1-review-r1"]["branch"] == "interrupted/review-m1"
+    [row] = _rows(repo, "work_queue")
+    assert row["kind"] == "review" and row["done"] is None and row["not_before"] is None
+    [job] = _rows(repo, "jobs")
+    assert job["note"] == session.SKIPPED_BY_YOU
+    assert git(repo, "branch", "--show-current").strip() == "main"
+    assert git(repo, "status", "--porcelain") == ""
+    assert "reviewed.txt" in git(repo, "show", "--name-only", "interrupted/review-m1")
+    reports = (repo / ".softfield" / "sessions").glob("*.md")
+    assert any(session.SKIPPED_BY_YOU in r.read_text() for r in reports)
+
+
+@pytest.mark.parametrize("with_a_ticket", [True, False], ids=["another job", "nothing else"])
+def test_a_skipped_review_lets_the_next_job_go_then_resumes_its_round(
+    repo, monkeypatch, clock, with_a_ticket
+):
+    """F416 D2, through `softfield run`'s round, a new session opened after the review: the
+    skipped review is passed over once, and with nothing else to run it goes on at once."""
+    milestone_ticket(repo, "done", "f9-01-a", "f9")
+    if with_a_ticket:
+        milestone_ticket(repo, "ready", "f10-01-next", "f10")
+    (repo / ".softfield" / "project.toml").write_text("")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "tickets")
+    calls, answers = _skipped_once(repo, monkeypatch, "f9")
+    ran: list[tuple[str, int]] = []
+
+    def run_task(s, task):
+        procs.check_cut()  # the skip was the review's: it stops no later job
+        ran.append((task.id, len(calls)))
+        git(
+            repo,
+            "mv",
+            f".softfield/tasks/ready/{task.path.name}",
+            f".softfield/tasks/done/{task.path.name}",
+        )
+        git(repo, "commit", "-q", "-m", f"{task.id}: done\n\nAgent: local-m\nTask: {task.id}")
+        return TaskRecord(id=task.id, milestone=task.milestone, result="done")
+
+    cfg = _config(repo)
+
+    def review(cfg_, key: str) -> bool:
+        milestone.run_due_review(cfg_, key)
+        return False
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    assert loop.run_projects(lambda: [cfg], review) is False
+    assert answers == [session.SKIPPING]
+    assert ran == ([("f10-01-next", 1)] if with_a_ticket else [])
+    (first, again) = calls[:2]
+    assert (first[0], first[1]) == ("f9 round 1", None)
+    assert (again[0], again[1]) == ("f9 round 1", "s-1")
+    assert "paused by the owner" in again[2] and "interrupted/review-f9" in again[2]
+    state = load_state(cfg.runs_dir / "state.json")
+    assert state.review_counts["f9"] == [0] and state.review_stop["f9"] == "clean"
+    assert state.skipped is None and state.interrupted == {}
+
+
+def test_a_review_with_no_queue_to_go_back_to_cant_be_skipped(repo, monkeypatch, clock):
+    """`softfield milestone` (F416): the skip is answered, and the round goes on."""
+    _milestone_repo(repo)
+    calls, answers = _skipped_once(repo, monkeypatch, "m1")
+    opened_writes = claude.run_claude
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        result = opened_writes(job, repo_, timeout, log_path, now, resume=resume)
+        _resumed_review_writes(log_path)
+        return result
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    assert milestone.review_milestone(_config(repo), "m1", "m1-start") == "clean"
+    assert answers == [session.SKIP_NOT_HERE] and len(calls) == 1
 
 
 @pytest.mark.parametrize("subject", ["review F9 round 1", "review f9-queue round 1 (by Claude)"])

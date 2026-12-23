@@ -17,8 +17,9 @@ from runner.agents import ANY, CHECK_COMMANDS, GIT_READ_COMMANDS, JobSpec
 from runner.config import Config, project_checks, read_protected
 from runner.gates import NO_E2E, GateResult, run_e2e
 from runner.gitops import Git, GitError, parse_trailers
-from runner.loop import work_queue
+from runner.loop import skippable, work_queue
 from runner.rating_store import rate_verdicts, starting_ratings
+from runner.report import ClaudeRunRecord
 from runner.review import (
     RECURRED,
     ReviewFileError,
@@ -784,7 +785,8 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
     Claude's room is checked before each round, e2e run included. With ``park`` (`runner
     run`), a round Claude can't take now parks the review's row and returns PARKED: no stop
     is recorded, and it goes on from that round once the queue picks it again (F53 D1); so does
-    a round a certain limit or an expired login stops half-way, its session resumed (F191 D4).
+    a round a certain limit or an expired login stops half-way, its session resumed (F191 D4),
+    and a round the owner skips (F416): no stop, no round counted, its row open.
     Also with ``park``, a round runs no queue of its own (F191 D7): one that leaves its card
     tickets in ready/ and no stop returns PARKED, its row done, and the main queue runs the
     fixes first among tickets (`review_job.under_review`); a last round's fixes run there in the
@@ -846,8 +848,17 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
         if s.project_id is not None and not signed_off(s.repo, milestone):
             _record(s, metrics.upsert_milestone, s.project_id, milestone, status="review")
         started = time.time()
+        name = f"{milestone}-review-r{round_no}"
+        run = partial(call_claude, s, job, milestone, name, park=park)
         try:  # a limit or a lost login inside the round parks it too (F191 D4)
-            call_claude(s, job, milestone, f"{milestone}-review-r{round_no}", park=park)
+            if not park:  # no queue to go back to: a skip is answered `SKIP_NOT_HERE`
+                run()
+            elif skippable(s, run) is None:  # the owner skipped it (F416): put away, its row open
+                # in the session report, as a parked job is, with its "skipped by you" note
+                s.report.claude_runs.append(ClaudeRunRecord("review", name, 0.0, 0, 0, 0, False))
+                s.running_row = None
+                close_session(s)
+                return PARKED
         except Parked:
             s.running_row = None
             close_session(s)

@@ -1363,11 +1363,11 @@ def test_no_skip_button_while_job_held(db_path: Path, serve: Callable[..., TestC
     ("kind", "key"),
     [
         ("checkpoint", "checkpoint · f381-i-want-the-ability-to-skip"),
-        ("review", None),  # the runner refuses it: a review runs outside the queue's turn
-        ("pre-review", None),  # and so does Copilot's (F415's review)
+        ("review", "review · f381-i-want-the-ability-to-skip"),  # F416
+        ("pre-review", None),  # the runner refuses it: it runs outside the queue's turn
     ],
 )
-def test_a_job_rows_skip_names_the_job_as_its_row_does_and_a_review_has_none(
+def test_a_job_rows_skip_names_the_job_as_its_row_does_and_a_pre_review_has_none(
     db_path: Path, serve: Callable[..., TestClient], kind: str, key: str | None
 ) -> None:
     card = "f381-i-want-the-ability-to-skip"  # a real row's subject: the whole key
@@ -1501,7 +1501,19 @@ def test_an_open_run_now_waits_for_a_review_which_says_nothing_of_skipping(
     ask_run(db_path, "f1-03-next")
     html = serve(live=False).get("/queue").text
     assert "run-next" in classes(html, 2)
-    assert "Skipping" not in html.split("<script>")[0]
+    assert "Skipping" not in text(plate(html) or "")
+    # its Skip is still offered (F416), and would let the asked row go
+    bar = skip_bar(html)
+    assert bar is not None and 'class="skip-btn"' in bar
+    assert "and takes row 2: <b>f1-03-next</b>" in bar
+
+
+def test_a_review_waiting_for_claude_has_no_skip(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, (go_line("f1-x", "review", "jobs"), go_line("f1-03-next")))
+    at_work(db_path, "review", card="f1-x", waiting_until="2026-10-02T14:00:00+00:00")
+    assert skip_bar(serve(live=False).get("/queue").text) is None
 
 
 def test_only_the_newest_run_now_marks_its_row_and_only_in_its_own_project(
