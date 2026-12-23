@@ -2,7 +2,7 @@
 id: f59-19-week-by-week-graphs
 milestone: f59-periodic-review-of-the-factory
 difficulty: 5
-depends_on: [f59-18-signed-off-links]
+depends_on: [f59-18-signed-off-links, f59-20-fix-project-box-options]
 agent: lead
 files:
   - factory_dashboard/reports.py
