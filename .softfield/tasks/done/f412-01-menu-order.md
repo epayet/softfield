@@ -28,3 +28,12 @@ Read the Decisions in `.softfield/cards/f412-reorder-the-menu-i-want-queue.md`; 
 - on a page that is in the row its own slot is lit and More reads "More"; on one held in More, More is lit and names it
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 251
+gate_failures: ['task-tests', 'stopped']
+tokens: 3538
+```
