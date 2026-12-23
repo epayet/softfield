@@ -1190,6 +1190,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a test that holds an order in a file the ticket doesn't list gets loosened rather than updated. A plan that changes an order should search every test for it.
 - **Decisions affected:** none.
 
+### F414 (2026-12-23): A starred reply goes before every project's other replies ([review](../reviews/f414-i-m-not-sure-planting-on.md))
+
+- **Q1:** one lead ticket at difficulty 4 (f414-01, Sonnet, first attempt, 6 minutes, $0.74). No checkpoint. Review round 1: one should-fix, fixed by the review (the ticket pass was switched off in two places), and one nit for later (the desk counts a reply's place in its own project only). Score 9.
+- **Q3:** no local model on this card.
+- **Q5:** see the review's numbers.
+- **Anything else:** the ticket named each case to test through `project_round` with real turns, the lesson of F381, and the review found no fault in the behaviour.
+- **Decisions affected:** F333 D2's "Within one project only" is replaced by F414 D1.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

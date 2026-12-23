@@ -886,9 +886,9 @@ def work_queue(
     the round asks the fast lane again before the next;
     with ``lane_only`` (F235 D1) only the fast lane, its tickets and the directions and
     escalations about them, so the round can run every project's lane before any queued job;
-    with ``starred_only`` (F414 D1) only the planning rows of the starred threads
-    (`dispatch.is_starred`) and no ticket, so the round can run every project's starred reply
-    before any other queued job;
+    with ``starred_only`` too (F414 D1) that job is one of the starred threads' planning rows
+    (`dispatch.is_starred`), so the round can run every project's starred reply before any
+    other queued job;
     without ``fill_gap`` a lead ticket that would only fill the gap over the pace is left
     (F279 D5);
     without ``wait`` it never holds or sleeps here (for Claude's reset, the owner's pause or
@@ -933,10 +933,9 @@ def work_queue(
         red = waits_for_main(s, ready)
         waiting = paused | held.keys() | behind.keys() | red
         task = None
-        tickets_too = take_tickets and not starred_only
-        if tickets_too and s.state.skipped is not None:  # F381 D4: another ticket, if one can go
+        if take_tickets and s.state.skipped is not None:  # F381 D4: another ticket, if one can go
             task = _next_task(s, ready, done, waiting | {s.state.skipped}, fill_gap=fill_gap)
-        if tickets_too and task is None:
+        if take_tickets and task is None:
             task = _next_task(s, ready, done, waiting, fill_gap=fill_gap)
         # the fast lane (ADR 35), with the escalated tickets of its cards (F191 D2)
         lane = lane_with_escalated(
@@ -948,8 +947,8 @@ def work_queue(
         if lane_only:  # the round's first pass (F235 D1): nothing but the lane
             rows = [r for r in rows if r.kind in dispatch.LANE_KINDS and r.subject in lane]
             task = task if task is not None and task.id in lane else None
+        starred = _starred(s)
         if starred_only:  # F414 D1: the round's second pass, the starred replies alone
-            starred = _starred(s)
             rows = [r for r in rows if dispatch.is_starred(r.kind, r.subject, starred)]
         if being_set_up:
             rows, task, lane = [r for r in rows if r.kind == SETUP], None, set()
@@ -967,14 +966,13 @@ def work_queue(
             first=lane,
             hold=dispatch.ARCHIVED if archived and not paused_by_owner else dispatch.PAUSED,
             planning=not paused_by_owner,  # the factory's pause holds planning too (ADR 54)
-            starred=_starred(s),  # F333 D2: a starred thread's reply first among the replies
+            starred=starred,  # F333 D2: a starred thread's reply first among the replies
             skipped=s.state.skipped,  # F381 D4: the job the owner skipped goes last, once
         )
         if once and ran is not None and not _about(job, ran):
             return False  # the round goes on: the lane, then the queue in project order
         if s.state.skipped is not None and job is not None:  # below: a pick that starts its job
-            part = lane_only or starred_only or not take_tickets
-            if dispatch.is_skipped(job, s.state.skipped) and part:
+            if dispatch.is_skipped(job, s.state.skipped) and (lane_only or not take_tickets):
                 job = None  # a pass that sees part of the line: the round's next may hold more
             else:
                 s.state.skipped = None  # passed over, or nothing else could go: its place again
@@ -1040,7 +1038,7 @@ def work_queue(
             s.picks += 1
             if _new_code(s, code):  # the job just merged into Softfield: its code, now
                 return True
-            if not tickets_too:  # one queued job a round: the fast lane goes next (F235 D1)
+            if not take_tickets:  # one queued job a round: the fast lane goes next (F235 D1)
                 return False
             continue
         rec = skippable(s, partial(_run_ticket, s, task))
