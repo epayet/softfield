@@ -448,6 +448,7 @@ def _settle_escalation(
     notes = logs / "escalation.md"
     if notes.is_file():
         s.report.notes.append(f"Escalation {task.id} ({outcome}): " + notes.read_text().strip())
+    session.to_main(s, task.id)  # a skip is too late from here (F381 D2)
     # Only an implemented ticket merges here, so only its commit is found by `Task:`
     task_trailer = {"task": task.id} if outcome == "implemented" else {}
     claude_commit(s, f"escalation {task.id}: {outcome or 'no decision'}", **task_trailer)
@@ -485,6 +486,7 @@ def _finish_branch(
         s.git.checkout(MAIN)
         block(s, escalated, f"{why}; its work is on {on}")
         return
+    session.to_main(s, task.id)  # a skip is too late from here (F381 D2)
     commit = s.git.squash_merge(
         branch,
         MAIN,

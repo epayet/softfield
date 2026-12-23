@@ -29,6 +29,8 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 
 **The standing command stays up** (F101). With nothing it can run, `runner run` no longer ends: it holds and says why on the console and in Now, each cause once, for example "Idle: 22 lead tickets wait for Claude's week · until about Sun 23:12", "Idle: nothing is ready", or what waits for the owner by kind. Every 5 seconds it applies the dashboard's requests, checks the backup and picks again, so a switch turned on, an approved plan's tickets or the week's reset start work with no terminal. The hold starts no job itself. To end the run, press Ctrl-C: while idle it writes the session report first. An idle run that has work to report also closes its session at the first poll of a new day and opens the next, so a run up for a week leaves a report per day worked and none for an empty day. `runner run --once`, `--dry-run` and `runner milestone` end as before.
 
+**The owner can skip the job in hand** (F381), with Skip on the Queue page's Working now. The run's heartbeat finds the request within a minute, stops the job's processes and puts its work away as after a Ctrl-C, inside the same run. It costs no attempt: a developer's next attempt keeps its number and is told it was paused, and a Claude job resumes its session. The next pick that starts a job passes the skipped one over, once; then it is back at its place, and with nothing else to run it goes on. A job whose result is going to main is never cut, and a milestone's review can't be skipped, since it runs outside the queue's turn.
+
 ## Per-task loop
 
 1. Pick the next `.softfield/tasks/ready/*.md` whose `depends_on` are all in `done/`.

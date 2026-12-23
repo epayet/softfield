@@ -1029,6 +1029,41 @@ def test_a_skip_taken_before_the_merge_starts_stops_it_there(repo, no_cut_left):
     assert s.finished is None
 
 
+def test_a_job_that_unwinds_while_its_skip_is_answered_leaves_the_next_one_alone(repo, no_cut_left):
+    """The answer is written before the stop: a job already put away by then has nothing left to
+    stop, and the next job's commands run."""
+    s = session.open_session(_config(repo), None)
+    _in_flight(s)
+    session.settle_skip(s, skippable=True)
+    answers: list[str] = []
+
+    def put_away_meanwhile(answer: str) -> None:
+        answers.append(answer)
+        session.put_away_skipped(s)
+
+    session.ask_skip(s, "m1-01-thing", put_away_meanwhile)
+    assert answers == [session.SKIPPING]
+    procs.check_cut()
+
+
+def test_a_checkpoint_in_flight_is_named_by_its_queued_row(repo, monkeypatch):
+    """The Queue page names a checkpoint by its row (``checkpoint · m1``), as its skip does; its
+    job's own subject is only "checkpoint"."""
+    keys: list[str | None] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        keys.append(session.in_flight_key(s.state.in_flight))
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    s = session.open_session(_config(repo))
+    s.running_row = session.enqueue(s, session.CHECKPOINT, "m1", "after two merges")
+    session.call_claude(s, _job(), "m1", session.CHECKPOINT)
+    session.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
+    assert keys == ["checkpoint · m1", "m1-01-lead"]
+    session._finish_run(s, "done")
+
+
 def test_a_skipped_claude_job_is_put_away_and_resumes_told_it_was_paused(
     repo, monkeypatch, fast_beat, no_cut_left
 ):

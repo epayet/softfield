@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import checks, developer_job, procs, prompts, session, waits
+from runner import checks, claude, developer_job, loop, procs, prompts, session, waits
 from runner.gates import GateResult
 from runner.local_model import STOP_LOST, STOP_NO_EDIT, STOP_REPEATING
 from runner.tasks import parse_task
@@ -20,9 +20,13 @@ from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     _config,
     _implement,
     _implement_other,
+    _real_turn,
     _rows,
     _run,
+    _run_last_try,
+    _sonnet_finishes,
     _state,
+    _stray,
     fake_model,
 )
 
@@ -199,3 +203,60 @@ def test_a_skipped_attempt_lets_the_next_ticket_go_then_keeps_its_number(
     assert any(session.SKIPPED_BY_YOU in note for note in report.notes)
     [run] = _rows(repo, "runs")  # one run all along: no restart
     assert run["verdict"] is not None
+
+
+def test_in_softfield_runs_round_the_next_ticket_goes_after_a_skip(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+):
+    """F381 D4 under `softfield run`, whose ticket turn ends after one ticket: the pick that ends
+    the turn starts nothing, so it doesn't use the skip up, and the next round passes it over."""
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-other")
+    ran: list[str] = []
+
+    def skipped(repo_: Path, prompt: str) -> None:
+        ran.append("m1-01-thing" if "--task m1-01-thing" in prompt else "m1-02-other")
+        raise procs.Skipped
+
+    def merges(repo_: Path, prompt: str) -> None:
+        ran.append("m1-01-thing" if "--task m1-01-thing" in prompt else "m1-02-other")
+        _implement_other(repo_, prompt)
+
+    fake_model.extend([skipped, merges])
+    s = session.open_session(_config(repo))
+    assert loop.project_round([s], _real_turn) == (False, True)
+    assert loop.project_round([s], _real_turn) == (False, True)
+    assert ran == ["m1-01-thing", "m1-02-other"]
+    assert s.state.skipped is None
+    session.close_session(s)
+
+
+def test_a_skipped_last_attempt_goes_on_as_the_last_attempt(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    monkeypatch,
+):
+    """F381 D3: its queued row comes back, so attempt 3 is still the last attempt's agent's, with
+    the gate output it has to mend, not a plain developer's."""
+    _add_task(repo, "m1-01-thing")
+    calls: list[tuple[str, str, str]] = []
+    finishes = _sonnet_finishes(calls)
+
+    def run_claude(job, *args, **kwargs):
+        if not calls:
+            calls.append((job.kind, job.model, job.prompt))
+            raise procs.Skipped
+        return finishes(job, *args, **kwargs)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    fake_model.extend([_stray, _stray])
+    [task] = _run_last_try(repo).tasks
+    assert (task.result, task.attempts) == ("done", 3)
+    assert [(kind, model) for kind, model, _ in calls] == [("last-attempt", "sonnet")] * 2
+    again = calls[1][2]
+    assert "paused part-way to let other work go first" in again
+    assert "failed the `protected-paths` gate" in again
+    rows = [row for row in _rows(repo, "work_queue") if row["kind"] == "last-attempt"]
+    assert [row["done"] is not None for row in rows] == [True, True]
+    assert _state(repo).skipped_attempts == {}

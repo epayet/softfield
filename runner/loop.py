@@ -262,8 +262,12 @@ def run_queued(
             path = s.tasks_dir("ready") / f"{row.subject}.md"
             if path.is_file() and needs.get("logs"):
                 task = parse_task(path, s.cfg.default_max_diff)
-                with doing(s, task.id):
-                    rec = run_task(s, task, directing=needs, last_resort=last_resort)
+                try:
+                    with doing(s, task.id):
+                        rec = run_task(s, task, directing=needs, last_resort=last_resort)
+                except Skipped:  # F381 D3: its row, done as its turn came, is back in the line
+                    enqueue(s, LAST_ATTEMPT, row.subject, row.reason, **needs)
+                    raise
                 after_ticket(s, task, rec, escalate=escalate)
         elif row.kind == PLANNER:
             with doing(s, f"answering {row.reason}"):
@@ -958,14 +962,14 @@ def work_queue(
             starred=_starred(s),  # F333 D2: a starred thread's reply first among the replies
             skipped=s.state.skipped,  # F381 D4: the job the owner skipped goes last, once
         )
-        if s.state.skipped is not None and job is not None:
+        if once and ran is not None and not _about(job, ran):
+            return False  # the round goes on: the lane, then the queue in project order
+        if s.state.skipped is not None and job is not None:  # below: a pick that starts its job
             if dispatch.is_skipped(job, s.state.skipped) and (lane_only or not take_tickets):
                 job = None  # a pass that sees part of the line: the round's next may hold more
             else:
                 s.state.skipped = None  # passed over, or nothing else could go: its place again
                 save_state(s.state, s.state_path)
-        if once and ran is not None and not _about(job, ran):
-            return False  # the round goes on: the lane, then the queue in project order
         if job is None:
             if paused_by_owner:
                 if wait and _hold_for_the_owner(s):

@@ -342,11 +342,14 @@ SKIP_NOT_HERE = "this job can't be skipped: it goes on"  # one outside the queue
 
 def in_flight_key(job: Mapping[str, Any] | None) -> str | None:
     """The key the Queue page names a job in flight by (F381 D1): its ticket's id, else its
-    kind and subject (``planner · f10#1602``); None with no job."""
+    queued row's kind and subject (``planner · f10#1602``; a checkpoint's row names its
+    milestone, its job only "checkpoint"); None with no job."""
     if not job:
         return None
     if job.get("ticket"):
         return str(job["ticket"])
+    if job.get("row"):
+        return str(job["row"])
     return f"{job.get('kind')} · {job.get('subject') or job.get('kind')}"
 
 
@@ -367,14 +370,20 @@ def _decide_skip(s: Session, subject: object) -> tuple[str, bool]:
         return SKIPPING, True
 
 
-def ask_skip(s: Session, subject: object) -> str:
-    """The owner's skip, answered (F381 D1, D2). The job in flight that it names is stopped: its
-    entry is kept in ``s.skipping`` and its groups are stopped (`procs.cut`), so it unwinds into
-    `put_away_skipped`. Once its result goes to main (`to_main`) it is too late; a skip of any
-    other job, or of none, finds it had ended; a job outside the queue's turn goes on."""
+def ask_skip(s: Session, subject: object, say: Callable[[str], object] = lambda _: None) -> str:
+    """The owner's skip, answered (F381 D1, D2), ``say`` told before anything is stopped. The job
+    in flight that it names is stopped: its entry is kept in ``s.skipping`` and its groups are
+    stopped (`procs.cut`), so it unwinds into `put_away_skipped`. Once its result goes to main
+    (`to_main`) it is too late; a skip of any other job, or of none, finds it had ended; a job
+    outside the queue's turn goes on."""
     answer, stop = _decide_skip(s, subject)
-    if stop:
-        procs.cut()
+    try:
+        say(answer)
+    finally:
+        if stop:
+            with s.skip_lock:
+                if s.skipping is not None:  # else it unwound meanwhile: the next job isn't cut
+                    procs.cut()
     return answer
 
 
@@ -386,10 +395,8 @@ def take_skips(s: Session, conn: sqlite3.Connection) -> None:
         return
     for row in metrics.open_requests(conn, s.project_id):
         if row["kind"] == SKIP:
-            answer, stop = _decide_skip(s, row["subject"])
-            metrics.finish_request(conn, row["id"], now().isoformat(), answer)
-            if stop:
-                procs.cut()
+            at = now().isoformat()
+            ask_skip(s, row["subject"], partial(metrics.finish_request, conn, row["id"], at))
 
 
 def to_main(s: Session, key: str) -> None:
@@ -1653,11 +1660,13 @@ def call_claude(
         log_path=_rel(s, log),
         routing_reason=reason,
     )
+    row = s.running_row
     _set_in_flight(
         s,
         kind=job.role,
         ticket=ticket,
         subject=subject,
+        row=f"{row.kind} · {row.subject}" if row is not None else None,
         milestone=milestone,
         branch=s.git.current_branch(),
         agent=agent,

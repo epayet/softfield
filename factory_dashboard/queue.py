@@ -21,7 +21,7 @@ from factory_dashboard.coming import _card_titles, _thread_title
 from factory_dashboard.line import DEVELOPER_ROLES, _config
 from factory_dashboard.overview import Change, Running, attempt_words, open_changes, running_jobs
 from runner import metrics
-from runner.dispatch import is_starred
+from runner.dispatch import REVIEW, is_starred
 from runner.planner import GENERAL, PlannerError, asks, builds, thread_key
 from runner.requests import (
     ACCEPT_ADR,
@@ -155,6 +155,15 @@ class Row:
         """The job at work here as a skip names it (F381 D1, ``session.in_flight_key``): its
         ticket's id, even on its escalation or last attempt, else the row's kind and subject."""
         return self.at_work.ticket if self.at_work and self.at_work.ticket else self.key
+
+    @property
+    def skippable(self) -> bool:
+        """Whether Working now offers a skip of this row, or shows the one asked: not while the
+        job waits for Claude, and never a review, which the runner runs outside the queue's turn
+        (``session.SKIP_NOT_HERE``)."""
+        if self.at_work is None or self.kind == REVIEW:
+            return False
+        return self.skipping or not self.at_work.waiting_clock
 
     @property
     def css(self) -> str:

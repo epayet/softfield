@@ -222,13 +222,15 @@ def _prompt(
     """The developer's prompt. A retry builds on the branch unless ``reset`` says why it was
     reset (`prompts.RESET`); a requeued ticket's first attempt lists the ``earlier`` run's
     files left on its branch, and a retry after a timeout the files ``kept`` on it. An attempt
-    the owner skipped goes on told it was ``paused``, with the files it had changed (F381 D3)."""
+    the owner skipped goes on told it was ``paused``, with the files it had changed (F381 D3),
+    before the gate output a last attempt has to mend."""
+    note = ""
     if paused is not None:
         note = prompts.PAUSED.format(files=", ".join(paused) or "none")
-        return prompts.local_prompt(task, note)
     if last is None:
-        extra = prompts.EARLIER.format(files=", ".join(earlier)) if earlier else ""
-        return prompts.local_prompt(task, extra)
+        if earlier and not note:
+            note = prompts.EARLIER.format(files=", ".join(earlier))
+        return prompts.local_prompt(task, note)
     branch = prompts.RESET[reset] if reset else prompts.KEPT
     if direction:
         template, hint = prompts.DIRECTED, ""
@@ -244,7 +246,7 @@ def _prompt(
         cut_short = prompts.TIMED_OUT
         if kept:
             cut_short += prompts.TIMED_OUT_FILES.format(files=", ".join(kept))
-    return prompts.local_prompt(task, cut_short + extra)
+    return prompts.local_prompt(task, note + cut_short + extra)
 
 
 RESET_LINE = "reset: true"
@@ -706,7 +708,7 @@ def run_task(
     rec.attempts = rec.timeouts = cut_off
     if paused_at is not None and directing is None:
         rec.attempts, timeouts = paused_at - 1, [False] * (paused_at - 1)
-    pausing = paused_at is not None and directing is None
+    pausing = paused_at is not None
     if directing is not None:  # its attempts so far, then the direction it waited for
         last = GateResult(str(directing["gate"]), False, str(directing["output"]))
         timeouts = [bool(t) for t in directing["timeouts"]]

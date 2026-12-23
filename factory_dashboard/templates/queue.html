@@ -32,7 +32,7 @@
       {% if r.is_ticket %}<dt>Pre-flight</dt><dd>{% if r.preflight %}<ul>{% for p in r.preflight %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}no problem{% endif %}</dd>{% endif %}
     </dl>
     {% if r.is_ticket %}<a href="/tickets/{{ r.subject }}?project={{ r.project | urlencode }}">The ticket ›</a>{% endif %}{% if r.is_ticket and r.card %} · {% endif %}{% if r.card %}<a href="/planning/{{ r.card | lower }}?project={{ r.project | urlencode }}">{{ r.card | upper }}'s thread ›</a>{% endif %}
-  </div></details>{% if now %}{% if r.skipping or not r.at_work.waiting_clock %}{{ skip_bar(r) }}{% endif %}<a class="to-row" href="#row-{{ r.n }}">Row {{ r.n }} in the queue ↓</a>{% endif %}</li>
+  </div></details>{% if now %}{% if r.skippable %}{{ skip_bar(r) }}{% endif %}<a class="to-row" href="#row-{{ r.n }}">Row {{ r.n }} in the queue ↓</a>{% endif %}</li>
 {% endmacro %}
 {% block content %}
 <div class="page queue-page">

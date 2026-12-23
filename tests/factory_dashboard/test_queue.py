@@ -1,6 +1,7 @@
 """The queue page (F279 D6, f279-03): the whole factory's line from the runner's stored plan."""
 
 import inspect
+import json
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -1196,39 +1197,13 @@ def test_change_tag_marks_target_and_disappears(
 # --- Skip on Working now (F381 D5) -----------------------------------------------
 
 
-def at_work_skip(
-    db_path: Path,
-    role: str,
-    *,
-    ticket: str | None = None,
-    card: str | None = None,
-    skip: bool = False,
-) -> None:
-    """A job of ``PROJECT`` running for 4 min at ``NOW``, optionally with a skip request."""
+def at_work_skipped(db_path: Path, ticket: str) -> None:
+    """``at_work`` on ``ticket``, its skip asked and not answered yet."""
+    at_work(db_path, "developer", ticket=ticket)
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
-        run = metrics.upsert_run(
-            conn,
-            project,
-            "at-work",
-            command="run",
-            started=(NOW - timedelta(minutes=20)).isoformat(),
-            heartbeat=(NOW - timedelta(seconds=30)).isoformat(),
-        )
-        metrics.start_job(
-            conn,
-            run,
-            ticket_id=metrics.upsert_ticket(conn, project, ticket) if ticket else None,
-            milestone_id=metrics.upsert_milestone(conn, project, card) if card else None,
-            role=role,
-            agent="claude-opus",
-            attempt=1,
-            started=(NOW - timedelta(minutes=4)).isoformat(),
-        )
-        if skip:
-            subj = ticket if ticket else f"{role} · {card}"
-            metrics.add_request(conn, project, "skip", subj, None, NOW.isoformat())
+        metrics.add_request(conn, project, "skip", ticket, None, NOW.isoformat())
     finally:
         conn.close()
 
@@ -1243,32 +1218,7 @@ def test_the_working_row_shows_a_skip_button_with_its_line(
 ) -> None:
     """The running row on Working now has a Skip button and the line
     "Stops it, keeps its work, and takes row N: <next line's id>"."""
-    # Use a custom plan with a row after the working one that can go
-    lines = (
-        PlanLine(
-            PROJECT,
-            "ticket",
-            "f132-02-overview-live",
-            "The Overview's live part.",
-            "lead",
-            "go",
-            None,
-            "place 1",
-            "f132",
-        ),
-        PlanLine(
-            PROJECT,
-            "ticket",
-            "f133-next-that-can-go",
-            "A next line.",
-            "developer",
-            "go",
-            None,
-            "place 2",
-            "f133",
-        ),
-    )
-    store(db_path, lines)
+    store(db_path, (go_line("f132-02-overview-live"), go_line("f133-next-that-can-go")))
     at_work(db_path, "developer", ticket="f132-02-overview-live")
     html = serve(live=True).get("/queue").text
     bar = skip_bar(html)
@@ -1368,21 +1318,8 @@ def test_an_open_skip_shows_asked_after_reload(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
     """After a reload, an open ``skip`` for the job in flight shows the same."""
-    lines = (
-        PlanLine(
-            PROJECT,
-            "ticket",
-            "f132-02-overview-live",
-            "The Overview's live part.",
-            "lead",
-            "go",
-            None,
-            "place 1",
-            "f132",
-        ),
-    )
-    store(db_path, lines)
-    at_work_skip(db_path, "developer", ticket="f132-02-overview-live", skip=True)
+    store(db_path, (go_line("f132-02-overview-live"),))
+    at_work_skipped(db_path, "f132-02-overview-live")
     html = serve(live=True).get("/queue").text
     bar = skip_bar(html)
     assert bar is not None
@@ -1400,20 +1337,7 @@ def test_no_skip_button_when_nothing_runs(db_path: Path, serve: Callable[..., Te
 
 def test_no_skip_button_while_job_held(db_path: Path, serve: Callable[..., TestClient]) -> None:
     """No Skip button while the job waits for Claude (the held row)."""
-    lines = (
-        PlanLine(
-            PROJECT,
-            "ticket",
-            "f132-02-overview-live",
-            "The Overview's live part.",
-            "lead",
-            "go",
-            None,
-            "place 1",
-            "f132",
-        ),
-    )
-    store(db_path, lines)
+    store(db_path, (go_line("f132-02-overview-live"),))
     at_work(
         db_path,
         "developer",
@@ -1424,25 +1348,32 @@ def test_no_skip_button_while_job_held(db_path: Path, serve: Callable[..., TestC
     assert skip_bar(html) is None
 
 
+@pytest.mark.parametrize(
+    ("kind", "key"),
+    [
+        ("checkpoint", "checkpoint · f381-i-want-the-ability-to-skip"),
+        ("review", None),  # the runner refuses it: a review runs outside the queue's turn
+    ],
+)
+def test_a_job_rows_skip_names_the_job_as_its_row_does_and_a_review_has_none(
+    db_path: Path, serve: Callable[..., TestClient], kind: str, key: str | None
+) -> None:
+    card = "f381-i-want-the-ability-to-skip"  # a real row's subject: the whole key
+    store(db_path, (go_line(card, kind, "jobs"), go_line("f1-03-next")))
+    at_work(db_path, kind, card=card)
+    html = serve(live=False).get("/queue").text
+    assert 'class="to-row" href="#row-1"' in html  # it is on Working now
+    asked = re.search(r"class=\"skip-btn\".*?hx-vals='([^']+)'", html, re.S)
+    assert (json.loads(unescape(asked.group(1)))["subject"] if asked else None) == key
+    assert (skip_bar(html) is None) == (key is None)
+
+
 def test_an_open_skip_does_not_show_in_on_its_way(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
     """An open ``skip`` is not listed in On its way."""
-    lines = (
-        PlanLine(
-            PROJECT,
-            "ticket",
-            "f132-02-overview-live",
-            "The Overview's live part.",
-            "lead",
-            "go",
-            None,
-            "place 1",
-            "f132",
-        ),
-    )
-    store(db_path, lines)
-    at_work_skip(db_path, "developer", ticket="f132-02-overview-live", skip=True)
+    store(db_path, (go_line("f132-02-overview-live"),))
+    at_work_skipped(db_path, "f132-02-overview-live")
     html = serve(live=True).get("/queue").text
     bay = re.search(r'<section class="way-bay">(.*?)</section>', html, re.S)
     if bay:

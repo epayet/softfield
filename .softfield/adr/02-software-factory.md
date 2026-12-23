@@ -1174,6 +1174,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a new word for a state must be checked against the records that already have that state. The test's fixture named an ordinary card as the clean-up card, so it asserted the fault.
 - **Decisions affected:** none.
 
+### F381 (2026-12-23): Skip stops the job in hand, keeps its work, and the next job goes ([review](../reviews/f381-i-want-the-ability-to-skip.md))
+
+- **Q1:** one lead ticket at difficulty 6 (f381-01, Opus, first attempt once Claude's limit let it start, 16 minutes, $8.13) and one developer page ticket at difficulty 3 (f381-02), finished by Sonnet in 7 minutes for $0.83 after two local failures. No checkpoint. Review round 1: one blocking (under `softfield run` the skipped ticket was taken again at once) and six should-fix, all fixed by the review; one nit for later. Score 5.
+- **Q3:** the local model failed the page ticket twice: 75 minutes to a timeout on `ruff`, then `task-tests`.
+- **Q5:** see the review's numbers.
+- **Anything else:** the skip's end-to-end test drove `runner run` for one project, where the queue loops on; the owner runs `softfield run`, whose turn ends after one ticket. A change to the pick needs a test through `project_round`.
+- **Decisions affected:** F381 D6: a review can't be skipped.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
