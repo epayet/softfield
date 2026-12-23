@@ -55,20 +55,24 @@ def _third_party_problems(text: str) -> list[str]:
     return problems
 
 
+SUB_MENU = [
+    ("/queue", "Queue"),
+    ("/history", "History"),
+    ("/projects", "Projects"),
+    ("/memory", "Memory"),
+    ("/reports", "Reports"),
+    ("/jobs", "Jobs"),
+    ("/runs", "Runs"),
+    ("/agents", "Agents"),
+    ("/bench", "Bench"),
+    ("/tickets", "Tickets"),
+]
+
 TABS = [
     "/",  # the three slots (F194 D1), then the sub menu, Queue first (D2)
     "/planning",
     "/board",
-    "/queue",
-    "/history",
-    "/projects",
-    "/memory",
-    "/reports",
-    "/jobs",
-    "/runs",
-    "/agents",
-    "/bench",
-    "/tickets",
+    *[p for p, _ in SUB_MENU],
 ]
 PAGES = [*TABS, "/milestones"]  # the list has no tab since the board (f5-17), and still answers
 
@@ -127,17 +131,8 @@ def test_the_picker_sits_in_the_bar_s_top_row(client, path):
         ("/", "More", "/"),
         ("/planning", "More", "/planning"),
         ("/board", "More", "/board"),
-        ("/queue", "Queue", "/queue"),
         ("/milestones/f1", "More", "/board"),
-        ("/projects", "Projects", "/projects"),
-        ("/tickets", "Tickets", "/tickets"),
-        ("/jobs", "Jobs", "/jobs"),
-        ("/runs", "Runs", "/runs"),
-        ("/history", "History", "/history"),
-        ("/reports", "Reports", "/reports"),
-        ("/agents", "Agents", "/agents"),
-        ("/bench", "Bench", "/bench"),
-        ("/memory", "Memory", "/memory"),
+        *[(p, n, p) for p, n in SUB_MENU],
     ],
 )
 def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot, lit):
@@ -164,16 +159,7 @@ def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
         r'<a data-i="\d+" href="([^"]*)"><b>([^<]*)</b><span>([^<]*)</span></a>', panel[1]
     )
     assert [(href, name) for href, name, _ in links] == [
-        ("/queue?project=other", "Queue"),
-        ("/history?project=other", "History"),
-        ("/projects?project=other", "Projects"),
-        ("/memory?project=other", "Memory"),
-        ("/reports?project=other", "Reports"),
-        ("/jobs?project=other", "Jobs"),
-        ("/runs?project=other", "Runs"),
-        ("/agents?project=other", "Agents"),
-        ("/bench?project=other", "Bench"),
-        ("/tickets?project=other", "Tickets"),
+        (f"{p}?project=other", n) for p, n in SUB_MENU
     ]
     assert (
         unescape(links[0][2])
@@ -197,16 +183,7 @@ def test_the_row_draws_the_ten_from_the_sub_menu_s_list_with_their_words(client)
     assert re.search(seam, tabs[1])
     row = re.findall(r'<a class="also" href="([^"]*)"([^>]*)>([^<]*)</a>', tabs[1])
     assert [(href, name) for href, _, name in row] == [
-        ("/queue?project=other", "Queue"),
-        ("/history?project=other", "History"),
-        ("/projects?project=other", "Projects"),
-        ("/memory?project=other", "Memory"),
-        ("/reports?project=other", "Reports"),
-        ("/jobs?project=other", "Jobs"),
-        ("/runs?project=other", "Runs"),
-        ("/agents?project=other", "Agents"),
-        ("/bench?project=other", "Bench"),
-        ("/tickets?project=other", "Tickets"),
+        (f"{p}?project=other", n) for p, n in SUB_MENU
     ]
     titles = [
         unescape(t[0]) for t in [re.findall(r'title="([^"]*)"', attrs) for _, attrs, _ in row]
@@ -3686,18 +3663,7 @@ _PLATE_PAGES = """() => [...document.querySelectorAll('.more-panel a')]
 _HAZARD = """() => { const d = document.createElement('div'); d.style.background = 'var(--hazard)';
   document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; }"""
 _BG = "el => getComputedStyle(el).backgroundColor"
-TEN = [
-    "Queue",
-    "History",
-    "Projects",
-    "Memory",
-    "Reports",
-    "Jobs",
-    "Runs",
-    "Agents",
-    "Bench",
-    "Tickets",
-]
+TEN = [n for _, n in SUB_MENU]
 FULL = {"width": 1350, "height": 800}  # all ten fit (F59 added Reports)
 
 
