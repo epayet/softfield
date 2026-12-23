@@ -164,9 +164,9 @@ class Row:
     @property
     def skippable(self) -> bool:
         """Whether Working now offers a skip of this row, or shows the one asked: not while the
-        job waits for Claude, and never a review, which the runner runs outside the queue's turn
-        (``session.SKIP_NOT_HERE``)."""
-        if self.at_work is None or self.kind == REVIEW:
+        job waits for Claude, and never a review or Copilot's pre-review, which the runner runs
+        outside the queue's turn (``session.SKIP_NOT_HERE``)."""
+        if self.at_work is None or self.kind in (REVIEW, PRE_REVIEW):
             return False
         return self.skipping or not self.at_work.waiting_clock
 

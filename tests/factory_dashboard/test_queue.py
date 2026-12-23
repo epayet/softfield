@@ -1364,6 +1364,7 @@ def test_no_skip_button_while_job_held(db_path: Path, serve: Callable[..., TestC
     [
         ("checkpoint", "checkpoint · f381-i-want-the-ability-to-skip"),
         ("review", None),  # the runner refuses it: a review runs outside the queue's turn
+        ("pre-review", None),  # and so does Copilot's (F415's review)
     ],
 )
 def test_a_job_rows_skip_names_the_job_as_its_row_does_and_a_review_has_none(
@@ -1451,6 +1452,7 @@ def test_the_row_at_work_has_no_run_this_now(
             f"Stops {RUNNING} , keeps its work, and this goes next, once. The board's order stays.",
         ),
         ("review", "Goes next, once, when review · f1-x ends: it can't be stopped."),
+        ("pre-review", "Goes next, once, when pre-review · f1-x ends: it can't be stopped."),
         ("held", f"Goes next, once, when {RUNNING} ends: it can't be stopped."),
         (None, "Goes next, once. The board's order stays."),
     ],
@@ -1458,15 +1460,15 @@ def test_the_row_at_work_has_no_run_this_now(
 def test_the_line_beside_the_button_says_what_the_press_does(
     db_path: Path, serve: Callable[..., TestClient], job: str | None, words: str
 ) -> None:
-    review = go_line("f1-x", "review", "jobs")
+    review = go_line("f1-x", "pre-review" if job == "pre-review" else "review", "jobs")
     store(db_path, (review, go_line(RUNNING), go_line("f1-03-next")))
     if job == "developer":
         at_work(db_path, "developer", ticket=RUNNING)
     elif job == "held":
         until = "2026-10-02T14:00:00+00:00"
         at_work(db_path, "developer", ticket=RUNNING, waiting_until=until)
-    elif job == "review":
-        at_work(db_path, "review", card="f1-x")
+    elif job is not None:
+        at_work(db_path, job, card="f1-x")
     html = serve(live=False).get("/queue").text
     before = re.search(r'<span class="says before">(.*?)</span>', run_bar(html, 3) or "", re.S)
     assert before

@@ -179,6 +179,14 @@
     row.scrollIntoView({ block: "center" });
   }
   document.addEventListener("click", goToRow);
+  // The words beside a pressed button, Skip's or Run this now's: asked, or as before the press.
+  function showAsked(button, asked) {
+    const row = button.closest("li");
+    row.querySelector(".says.before").hidden = asked;
+    row.querySelector(".says.after").hidden = !asked;
+    row.querySelector(".says.send-fail").hidden = true;
+    button.hidden = asked;
+  }
   // Skip (F381 D5) shows as asked from the press; a press that doesn't arrive is undone.
   function showSkip(button, asked) {
     const row = button.closest("li");
@@ -186,10 +194,7 @@
     if (asked) button.dataset.tag = tag.textContent;
     tag.textContent = asked ? button.dataset.asked : button.dataset.tag;
     row.classList.toggle("skipping", asked);
-    row.querySelector(".says.before").hidden = asked;
-    row.querySelector(".says.after").hidden = !asked;
-    row.querySelector(".says.send-fail").hidden = true;
-    button.hidden = asked;
+    showAsked(button, asked);
   }
   // Run this now (F415 D7) shows on its row from the press; once it arrives the page is drawn
   // again, for the Working now plate and On its way.
@@ -204,10 +209,7 @@
     } else {
       row.querySelector(".run-tag").remove();
     }
-    row.querySelector(".says.before").hidden = asked;
-    row.querySelector(".says.after").hidden = !asked;
-    row.querySelector(".says.send-fail").hidden = true;
-    button.hidden = asked;
+    showAsked(button, asked);
   }
   // A press that didn't arrive: the button is back, its line saying why.
   function sendFailed(button) {

@@ -1206,6 +1206,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a rule counted in days needs a test with the runner off for some of them: the ticket's words, "no worked update in the last three days", were built as written and counted days nothing was tried.
 - **Decisions affected:** none.
 
+### F415 (2026-12-23): Run this now on a row of the queue: it goes next, once ([review](../reviews/f415-on-any-row-of-the-queue.md))
+
+- **Q1:** two lead tickets, both at the first attempt: f415-01 at difficulty 6 (Opus, 12 minutes, $4.92) and f415-02 at difficulty 4 (Sonnet, 9 minutes, $1.18). No checkpoint. Review round 1: two should-fix, both fixed by the review (the page said Copilot's pre-review can be stopped, which the runner never does; Skip's and Run this now's scripts repeated the same lines), and one nit for later (a refused press says why nowhere on the page). Score 9.
+- **Q3:** no local model on this card.
+- **Q5:** see the review's numbers.
+- **Anything else:** the pick was tested through `project_round` with two projects, F381's lesson, and the review found no fault in the runner. The page's rule for what can be stopped is its own copy of the runner's, and it missed one kind of job.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
