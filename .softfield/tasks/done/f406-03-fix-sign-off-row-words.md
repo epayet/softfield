@@ -32,3 +32,12 @@ Read D1 and D3 in `.softfield/cards/f406-the-desk-s-to-sign-off.md`; the first r
 - the card's plate on its thread shows the same sentences as before
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2786
+gate_failures: []
+tokens: 5766296
+```
