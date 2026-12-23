@@ -23,3 +23,12 @@ tests:
 - `tests/factory_dashboard/test_queue.py` no longer contains `test_change_tag_marks_target_and_disappears`
 - every other test in the file is unchanged and passes
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 379
+gate_failures: []
+tokens: 108775
+```
