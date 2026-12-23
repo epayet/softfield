@@ -33,3 +33,12 @@ The Queue page's Working now plate has a Skip button on the running job's row th
 - It looks as in the mock-up on a phone (390 px) and on a wide screen, dark and light.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 420
+gate_failures: ['ruff', 'task-tests']
+tokens: 25027
+```
