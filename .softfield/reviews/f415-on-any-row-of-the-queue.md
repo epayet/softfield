@@ -1,6 +1,6 @@
 # Review: F415, Run this now: a row of the queue goes next, once
 
-- **Status:** review stopped after round 1, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-23.
 
 ## Sign-off sheet
 

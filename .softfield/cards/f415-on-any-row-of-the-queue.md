@@ -1,6 +1,7 @@
 # Milestone F415: Run this now: a row of the queue goes next, once, ahead of the job in hand
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f415-on-any-row-of-the-queue-start`. Report: [`.softfield/reviews/f415-on-any-row-of-the-queue.md`](../reviews/f415-on-any-row-of-the-queue.md).
 > Planted by the owner on 2026-12-23.
 
 ## Notes
