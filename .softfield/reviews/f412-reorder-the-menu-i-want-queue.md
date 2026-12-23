@@ -1,6 +1,6 @@
 # Review: F412, The menu in your order: Queue, History, Projects, Memory, Reports first
 
-- **Status:** reviewed in round 1, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-23.
 
 ## Sign-off sheet
 

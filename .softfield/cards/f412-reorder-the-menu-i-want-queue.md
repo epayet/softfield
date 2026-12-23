@@ -1,6 +1,7 @@
 # Milestone F412: The menu in your order: Queue, History, Projects, Memory, Reports first
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f412-reorder-the-menu-i-want-queue-start`. Report: [`.softfield/reviews/f412-reorder-the-menu-i-want-queue.md`](../reviews/f412-reorder-the-menu-i-want-queue.md).
 > Planted by the owner on 2026-12-22.
 
 ## Notes
