@@ -44,3 +44,10 @@ Every number in the tiles has a full-size graph over the weeks lower on the Repo
 - on a phone, nothing but the table scrolls sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
