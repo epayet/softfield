@@ -1238,6 +1238,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the rule was wrong on the first real row, on the other project's page: a plan approved and built outranked a newer open one. The tests held one reply per card; the real card had two plans and an approval note.
 - **Decisions affected:** F382 D3's order and its words for an approved plan, and F406 D1's short form of them.
 
+### F408 (2026-12-23): Drop the unused slept list from the fake_clock test fixture ([review](../reviews/f408-simpler-in-tests-runner-conftest-py.md))
+
+- **Q1:** one developer ticket at difficulty 1 (f408-01), passed by the local model at the first attempt in 6 minutes. No checkpoint. Review round 1: no findings. Score 10.
+- **Q3:** the local model did all of it: two lines removed, no test edited.
+- **Q5:** see the review's numbers.
+- **Anything else:** the review's one serial run of the runner and dashboard tests took 9 min 58 s, two seconds under the 10-minute cap on one command; bug-06 (ready) is the fix.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
