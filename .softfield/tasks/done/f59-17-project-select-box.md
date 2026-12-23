@@ -31,3 +31,12 @@ The Reports page picks its project from a select box, archived projects last and
 - on a phone, nothing but the table scrolls sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1324
+gate_failures: []
+tokens: 2936996
+```
