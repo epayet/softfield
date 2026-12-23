@@ -30,3 +30,12 @@ The whole History page reads newest first: scrolling down always goes back in ti
 - A card's head still reads its span from start to end ("23:08 → 00:46").
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 377
+gate_failures: ['stopped', 'task-tests']
+tokens: 5352
+```
