@@ -34,3 +34,10 @@ Every row of the Queue page that can go has a Run this now button inside its ope
 - It looks as in the mock-up on a phone (390 px) and on a wide screen, dark and light.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
