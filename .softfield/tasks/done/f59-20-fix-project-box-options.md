@@ -29,3 +29,12 @@ The Reports page's project box lists "Whole factory" once, then the active proje
 - a browser test chooses a project on an older week and lands on that week for that project, then chooses Whole factory and lands on that week for all of them
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1614
+gate_failures: []
+tokens: 3381625
+```
