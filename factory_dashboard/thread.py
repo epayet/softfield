@@ -817,7 +817,7 @@ def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> tupl
         if p.kind in ("plan", "replan") and p.state == APPROVED:
             return (
                 f"The {p.kind} was approved: its tickets are built before you can sign off.",
-                "its replan was approved: new tickets come first",
+                f"its {p.kind} was approved: new tickets come first",
             )
     # Rule 4: one is open (plan or replan)
     for p in all_proposals:
@@ -827,7 +827,7 @@ def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> tupl
                     f"Still open, but the {p.kind} adds tickets: "
                     "approve it and they are built before you sign off."
                 ),
-                "its replan waits for your approval",
+                f"its {p.kind} waits for your approval",
             )
     # Rule 5: other drafts open (mock-up, ADR)
     for p in all_proposals:

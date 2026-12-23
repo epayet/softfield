@@ -846,6 +846,11 @@ def _since_the_review(
         replied = [line.at for line in review.lines if line.who == "lead"]
         since = f"{ago(now - _when(replied[-1]))} ago · {review.brief}" if replied else None
         words = f"reviewed {ago(now - review.reviewed)} ago · waits for your sign-off"
+        # Preserve the proposals' words added by _with_proposals (F406 D3)
+        if " · " in item.words:
+            last_segment = item.words.rsplit(" · ", 1)[1]
+            if last_segment.endswith("key points") or "accept the ADR first" in last_segment:
+                words = f"{words} · {last_segment}"
         result.append(replace(item, words=words, since=since))
     return result
 
@@ -936,7 +941,6 @@ def desk(
         }
         listed = _listed(conn, project_id, known)
         ripe, answers = _with_proposals(ripe, answers, listed, repo, now, revising)
-        # thread.py imports planning — import here to avoid circular import
 
         ripe = _since_the_review(conn, project, project_id, ripe, now, known)
         ripe = _acted_on(conn, project_id, ripe)

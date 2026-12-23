@@ -412,7 +412,7 @@ def _acted_on(
             words = asked.get(thread) if "/proposals/" not in item.link else None
             if words is None and thread in closing and "/proposals/" not in item.link:
                 words = "archiving at the runner's next pick"  # F75: the runner will archive it
-        found.append(replace(item, words=words, on_its_way=True) if words else item)
+        found.append(replace(item, words=words, on_its_way=True, since=None) if words else item)
     return found
 
 

@@ -2965,6 +2965,7 @@ def test_lead_reply_after_review_with_open_replan_shows_replan_waits(planning, d
             "kind": "replan",
             "title": "A replan",
             "path": None,
+            "key_points": ["point 1", "point 2"],
         }
         metrics.add_planner_message(
             conn,
@@ -2979,6 +2980,232 @@ def test_lead_reply_after_review_with_open_replan_shows_replan_waits(planning, d
     [item] = [i for i in _group(db, "ripe") if i.link == "/planning/f4"]
     assert item.since is not None
     assert "its replan waits for your approval" in item.since
+    assert "reviewed 4 h ago · waits for your sign-off · 2 key points" in item.words
+
+
+def test_ripe_card_with_proposals_before_review_keeps_key_points(planning, db_path, db):
+    """A ripe card whose proposals came before its review keeps their key points in its
+    words too, with no ``since``."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run_id = metrics.upsert_run(conn, project, "20261002-113500", command="milestone f8")
+        f8 = metrics.upsert_milestone(
+            conn,
+            project,
+            "f8-test-before",
+            title="Test before",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "f8-01-only", milestone_id=f8, state="done", merged_by=LOCAL
+        )
+        conn.execute("UPDATE milestones SET status = 'review' WHERE id = ?", (f8,))
+        job = metrics.start_job(
+            conn,
+            run_id,
+            ticket_id=None,
+            milestone_id=f8,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=4)), outcome="passed")
+        # Lead reply before review with a plan that has key points
+        thread = metrics.planner_thread(conn, project, "f8", _at(timedelta(hours=8)))["id"]
+        plan_proposal = {
+            "id": "plan-1",
+            "kind": "plan",
+            "title": "A plan",
+            "path": None,
+            "key_points": ["point 1", "point 2", "point 3"],
+        }
+        metrics.add_planner_message(
+            conn,
+            thread,
+            "lead",
+            _at(timedelta(hours=6)),
+            "Here is the plan.",
+            proposals=[plan_proposal],
+        )
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/f8"]
+    assert item.since is None
+    assert "reviewed 4 h ago · waits for your sign-off · 3 key points" in item.words
+
+
+def test_ripe_card_with_open_plan_shows_plan_in_since(planning, db_path, db):
+    """With a plan in place of the replan, ``since`` ends ``its plan waits for your
+    approval`` while it is open."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run_id = metrics.upsert_run(conn, project, "20261002-113500", command="milestone f9")
+        f9 = metrics.upsert_milestone(
+            conn,
+            project,
+            "f9-test-plan",
+            title="Test plan",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "f9-01-only", milestone_id=f9, state="done", merged_by=LOCAL
+        )
+        conn.execute("UPDATE milestones SET status = 'review' WHERE id = ?", (f9,))
+        job = metrics.start_job(
+            conn,
+            run_id,
+            ticket_id=None,
+            milestone_id=f9,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=4)), outcome="passed")
+        # Lead reply after review with an open plan
+        thread = metrics.planner_thread(conn, project, "f9", _at(timedelta(hours=3)))["id"]
+        plan_proposal = {
+            "id": "plan-1",
+            "kind": "plan",
+            "title": "A plan",
+            "path": None,
+            "key_points": ["point 1"],
+        }
+        metrics.add_planner_message(
+            conn,
+            thread,
+            "lead",
+            _at(timedelta(hours=2)),
+            "We need a plan.",
+            proposals=[plan_proposal],
+        )
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/f9"]
+    assert item.since is not None
+    assert "its plan waits for your approval" in item.since
+
+
+def test_ripe_card_with_approved_plan_shows_approved_in_since(planning, db_path, db):
+    """With a plan in place of the replan, ``since`` ends ``its plan was approved: new
+    tickets come first`` once approved; a replan still says ``its replan …``."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run_id = metrics.upsert_run(conn, project, "20261002-113500", command="milestone fa1")
+        fa1 = metrics.upsert_milestone(
+            conn,
+            project,
+            "fa1-test-approved",
+            title="Test approved",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "fa1-01-only", milestone_id=fa1, state="done", merged_by=LOCAL
+        )
+        conn.execute("UPDATE milestones SET status = 'review' WHERE id = ?", (fa1,))
+        job = metrics.start_job(
+            conn,
+            run_id,
+            ticket_id=None,
+            milestone_id=fa1,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=4)), outcome="passed")
+        # Lead reply after review with an approved plan
+        thread = metrics.planner_thread(conn, project, "fa1", _at(timedelta(hours=3)))["id"]
+        plan_proposal = {
+            "id": "plan-1",
+            "kind": "plan",
+            "title": "A plan",
+            "path": None,
+            "key_points": ["point 1"],
+        }
+        metrics.add_planner_message(
+            conn,
+            thread,
+            "lead",
+            _at(timedelta(hours=2)),
+            "We need a plan.",
+            proposals=[plan_proposal],
+        )
+        # Approve the plan via an owner request
+        conn.execute(
+            "INSERT INTO owner_requests (project_id, kind, subject, value, created, done, result) "
+            "VALUES (?, 'approve_plan', 'fa1', NULL, ?, ?, 'approved')",
+            (
+                project,
+                (NOW - timedelta(hours=1)).isoformat(),
+                (NOW - timedelta(hours=0.5)).isoformat(),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/fa1"]
+    assert item.since is not None
+    assert "its plan was approved: new tickets come first" in item.since
+
+
+def test_ripe_row_on_its_way_has_no_since(planning, db_path, db):
+    """A ripe row on its way has no ``since``: once its sign-off is asked, and once every
+    proposal is on its way."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run_id = metrics.upsert_run(conn, project, "20261002-113500", command="milestone fb1")
+        fb1 = metrics.upsert_milestone(
+            conn,
+            project,
+            "fb1-test-on-way",
+            title="Test on way",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "fb1-01-only", milestone_id=fb1, state="done", merged_by=LOCAL
+        )
+        conn.execute("UPDATE milestones SET status = 'review' WHERE id = ?", (fb1,))
+        job = metrics.start_job(
+            conn,
+            run_id,
+            ticket_id=None,
+            milestone_id=fb1,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=4)), outcome="passed")
+        thread = metrics.planner_thread(conn, project, "fb1", _at(timedelta(hours=3)))["id"]
+        metrics.add_planner_message(
+            conn,
+            thread,
+            "lead",
+            _at(timedelta(hours=2)),
+            "Reply.",
+        )
+        # Ask for sign-off: this makes the row on its way
+        conn.execute(
+            "INSERT INTO owner_requests (project_id, kind, subject, value, created) "
+            "VALUES (?, 'signoff', 'fb1', NULL, ?)",
+            (project, (NOW - timedelta(hours=1)).isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/fb1"]
+    assert item.on_its_way is True
+    assert item.since is None
 
 
 def test_only_lead_reply_before_review_has_no_since(planning, db_path, db):
