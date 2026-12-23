@@ -114,15 +114,6 @@ class Block:
     def goal(self) -> str | None:
         return self.jobs[0].goal
 
-    @property
-    def heading(self) -> str:
-        """What a block without a ticket is: "F123's review"."""
-        own = [j for j in self.jobs if not j.probe] or self.jobs
-        roles = {j.role_words for j in own}
-        what = roles.pop() if len(roles) == 1 else "own jobs"
-        card = own[0].card
-        return f"{card}'s {what}" if card else what.capitalize()
-
 
 @dataclass(frozen=True)
 class Chapter:

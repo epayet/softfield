@@ -181,14 +181,17 @@ def test_chapters_newest_first_a_new_one_when_the_card_changes(night):
     ]
 
 
-def test_jobs_run_oldest_first_under_their_ticket_the_cards_own_between(night):
+def test_jobs_run_newest_first_under_their_ticket_the_cards_own_between(night):
     client, ids = night
-    oldest = chapters(get(client))[-1]
-    order = [int(n) for n in re.findall(r'id="job-(\d+)"', oldest)]
-    assert order == [ids[k] for k in ("slow", "probe", "last", "review", "next")]
+    html = get(client)
+    order = [int(n) for n in re.findall(r'id="job-(\d+)"', html)]
+    started = ("slow", "probe", "last", "review", "next", "trip", "back")
+    assert order == [ids[k] for k in reversed(started)]
+    oldest = chapters(html)[-1]
     names = [text(n) for n in re.findall(r'class="t-name"[^>]*>(.*?)<', oldest)]
-    assert names == ["f123-02-drag", "F123's review", "f123-03-taken"]
-    assert "Drag the projects." in oldest
+    assert names == ["f123-03-taken", "f123-02-drag"]  # none over the card's own review
+    assert oldest.index("Drag the projects.") < oldest.index(f'id="job-{ids["last"]}"')
+    assert "data-t=" not in html
 
 
 def test_a_job_line_says_who_why_and_what_came_of_it(night):
@@ -272,25 +275,29 @@ def test_the_page_fits_a_phone_and_a_wide_screen(page, night, width):
 
 
 def plates(html: str) -> dict[str, str]:
-    """Each start plate's text by the name of the block it is on."""
-    found = {}
-    for block in html.split('<div class="ticket">')[1:]:
+    """Each start plate's text by its ticket, or else by the oldest job of its block ("job-4")."""
+    found: dict[str, str] = {}
+    for part in html.split('<div class="ticket">')[1:]:
+        block = part.split("</details>")[0]
+        plate = re.search(r'<div class="start">.*', block, re.S)
+        if not plate:
+            continue
+        assert '<div class="job' not in plate[0], "a job under its plate"
         name = re.search(r'class="t-name"[^>]*>(.*?)<', block)
-        plate = re.search(r'<div class="start">.*?(?=<div class="job)', block, re.S)
-        assert name
-        if plate:
-            assert name[1] not in found, "a second plate"
-            found[unescape(name[1])] = text(plate[0])
+        key = unescape(name[1]) if name else re.findall(r'id="(job-\d+)"', block)[-1]
+        assert key not in found, "a second plate"
+        found[key] = text(plate[0])
     return found
 
 
 def test_every_ticket_has_one_start_plate_with_its_meters_and_why_it_went_then(night):
-    """f298-08: each on its first job; f123-03 also ran at 05:20, in a newer chapter."""
-    client, _ = night
+    """f298-08: each under its oldest job; f123-03 also ran at 05:20, in a newer chapter."""
+    client, ids = night
     meters = "Claude 5-hour 42% · resets 05:20 Claude week 73% Copilot month 40%"
     assert plates(get(client)) == {
         "f123-02-drag": f"When it was picked · 03:00 {meters} Why then: place 2, developer ticket",
-        "F123's review": f"When it was picked · 04:29 {meters} Why then: not recorded then",
+        # the card's own review has no name over it
+        f"job-{ids['review']}": f"When it was picked · 04:29 {meters} Why then: not recorded then",
         "f123-03-taken": f"When it was picked · 04:45 {meters} Why then: not recorded then",
         # the week had reset at 05:05 with no reading since
         "f9-01-trip": "When it was picked · 05:10 Claude 5-hour 96% · resets 05:20"
@@ -315,7 +322,7 @@ def test_the_plates_meters_take_the_overviews_colours(night):
     _, trip, oldest = chapters(get(client))
     bars = r'<span class="(\S+)" style="width:(\d+)%"'
     assert re.findall(bars, trip) == [("nearly-out", "96"), ("under-mark", "40")]
-    first = oldest.split('<div class="job')[0]
+    first = oldest.split('<div class="start">')[-1]  # the oldest block's, at the bottom
     assert re.findall(bars, first) == [
         ("under-mark", "42"), ("past-mark", "73"), ("under-mark", "40"),
     ]  # fmt: skip
@@ -328,7 +335,7 @@ def test_a_plate_with_no_reading_yet_still_says_why(tmp_path):
         f = Factory(conn)
         here = f.project(PROJECT)
         card = metrics.upsert_milestone(conn, here[0], "f5-first", title="The first")
-        f.job(here, None, None, "probe", HAIKU, "02:00", "02:00")
+        probe = f.job(here, None, None, "probe", HAIKU, "02:00", "02:00")
         f.job(here, card, None, "review", OPUS, "02:01", "02:10",
               picked_why={"sentence": "Your board's order, the lead and developers alike",
                           "reason": "queued jobs go before the tickets", "passed": []})  # fmt: skip
@@ -339,7 +346,7 @@ def test_a_plate_with_no_reading_yet_still_says_why(tmp_path):
     html = get(TestClient(app, base_url="http://127.0.0.1:8765"))
     # of the review, not of the probe before it
     assert plates(html) == {
-        "F5's review": "When it was picked · 02:01 Why then: queued jobs go before the tickets"
+        f"job-{probe}": "When it was picked · 02:01 Why then: queued jobs go before the tickets"
     }
 
 

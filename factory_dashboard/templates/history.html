@@ -40,14 +40,27 @@
     <span class="span">{{ ch.first_start.strftime("%H:%M") }} → {{ ch.last_end.strftime("%H:%M") if ch.last_end else "running" }} · {{ ch.tickets }} ticket{{ "" if ch.tickets == 1 else "s" }} · {{ ch.jobs | length }} job{{ "" if ch.jobs | length == 1 else "s" }} · {{ ch.claude_usd | usd }} on Claude</span>
   </div></summary>
   <div class="ch-body">
-    {% for block in ch.blocks %}
+    {% for block in ch.blocks | reverse %}
     <div class="ticket">
       {% if block.ticket %}
       <a class="t-name" href="/tickets/{{ block.ticket }}?project={{ block.jobs[0].project | urlencode }}">{{ block.ticket }}</a>
       {% if block.goal %}<div class="t-goal">{{ block.goal }}</div>{% endif %}
-      {% else %}
-      <span class="t-name">{{ block.heading }}</span>
       {% endif %}
+      {% for job in block.jobs | reverse %}
+      <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}">
+        <span class="at">{{ job.started.strftime("%H:%M") }}</span>
+        <a class="line" href="/jobs/{{ job.id }}?project={{ job.project | urlencode }}">
+          <span class="role">{{ job.role_words }}</span>
+          <span class="who {{ job.colour }}">{{ job.agent }}</span>
+          <span class="out {{ job.tone }}">{{ job.outcome }}</span>
+          {% if job.took is not none %}<span class="took">{{ job.took | ago }}</span>{% endif %}
+          {% if job.cost >= 0.005 %}<span class="cost">{{ job.cost | usd }}</span>{% endif %}
+          <span class="go" aria-hidden="true">›</span>
+        </a>
+        {% if job.queued %}<span class="route queued">queued: {{ job.queued }}</span>{% endif %}
+        {% if job.why %}<span class="route">why {{ job.agent }}: {{ job.why }}</span>{% endif %}
+      </div>
+      {% endfor %}
       {% if block.plate %}
       <div class="start">
         <span class="lbl">When it was picked · {{ block.plate.at.strftime("%H:%M") }}</span>
@@ -62,21 +75,6 @@
         {% if block.plate.passed %}<div class="passed">Passed over: {% for p in block.plate.passed %}{% if p.project != ch.project %}{{ p.project }} {% endif %}{{ p.subject }} ({{ p.waits }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
       </div>
       {% endif %}
-      {% for job in block.jobs %}
-      <div class="job{% if job.probe %} small{% endif %}" id="job-{{ job.id }}" data-t="{{ job.started.timestamp() }}">
-        <span class="at">{{ job.started.strftime("%H:%M") }}</span>
-        <a class="line" href="/jobs/{{ job.id }}?project={{ job.project | urlencode }}">
-          <span class="role">{{ job.role_words }}</span>
-          <span class="who {{ job.colour }}">{{ job.agent }}</span>
-          <span class="out {{ job.tone }}">{{ job.outcome }}</span>
-          {% if job.took is not none %}<span class="took">{{ job.took | ago }}</span>{% endif %}
-          {% if job.cost >= 0.005 %}<span class="cost">{{ job.cost | usd }}</span>{% endif %}
-          <span class="go" aria-hidden="true">›</span>
-        </a>
-        {% if job.queued %}<span class="route queued">queued: {{ job.queued }}</span>{% endif %}
-        {% if job.why %}<span class="route">why {{ job.agent }}: {{ job.why }}</span>{% endif %}
-      </div>
-      {% endfor %}
     </div>
     {% endfor %}
   </div>
@@ -87,9 +85,7 @@
 (function () {
   var bar = document.getElementById("playbar");
   if (!bar) return;
-  // data-t is the start as a moment, not HH:MM: a stretch crosses midnight
-  var jobs = Array.from(document.querySelectorAll(".history-page .job"))
-    .sort(function (a, b) { return a.dataset.t - b.dataset.t; });
+  var jobs = Array.from(document.querySelectorAll(".history-page .job")).reverse();
   var play = document.getElementById("play"), speed = document.getElementById("speed");
   var at = -1, timer = null;  // no step until the owner asks: the page opens at its top
 
