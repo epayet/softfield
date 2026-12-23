@@ -2849,8 +2849,8 @@ def test_a_ripe_card_with_waiting_plan_message_shows_dashed_row(planning, db_pat
 
 
 def test_the_lead_replied_shows_solid_row_with_reply_words(planning, db_path, db, serve):
-    """The lead has replied: one solid row in To sign off, \"the lead replied … ago · reviewed,
-    waits for your sign-off\", counted once."""
+    """The lead has replied since the review: one solid row in To sign off, \"reviewed … ago ·
+    waits for your sign-off\", the reply in ``since``, counted once."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
@@ -2866,8 +2866,8 @@ def test_the_lead_replied_shows_solid_row_with_reply_words(planning, db_path, db
         conn.close()
     [item] = [i for i in _group(db, "ripe") if i.link == "/planning/m4"]
     assert not item.on_its_way
-    assert item.words.startswith("the lead replied")
-    assert item.words.endswith(" ago · reviewed, waits for your sign-off")
+    assert item.words == "reviewed 2.2 days ago · waits for your sign-off"
+    assert item.since == "59 min ago · an answer only; the review stands"
     assert "/planning/m4" not in [i.link for i in _group(db, "answers")]
     # f1, ripe with a review job, shows the review time
     [f1] = [i for i in _group(db, "ripe") if i.link == "/planning/f1"]
@@ -2882,8 +2882,214 @@ def test_the_lead_replied_shows_solid_row_with_reply_words(planning, db_path, db
     assert _desk_count(html) == 3
     ripe_group = _groups(html)["ripe"]
     assert "on-its-way-item" not in ripe_group
-    assert "the lead replied" in ripe_group
-    assert "reviewed, waits for your sign-off" in ripe_group
+    assert "waits for your sign-off" in ripe_group
+
+
+def test_a_ripe_card_whose_lead_replied_after_its_review_has_since_and_reviewed_words(
+    planning, db_path, db
+):
+    """A ripe card whose lead replied after its review, with no drafts, has ``since``
+    \"N ago · an answer only; the review stands\", N from the reply, and words
+    \"reviewed N ago\", N from the review."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run_id = metrics.upsert_run(conn, project, "20261002-113500", command="milestone f3")
+        f3 = metrics.upsert_milestone(
+            conn,
+            project,
+            "f3-test-review",
+            title="Test review",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "f3-01-only", milestone_id=f3, state="done", merged_by=LOCAL
+        )
+        conn.execute("UPDATE milestones SET status = 'review' WHERE id = ?", (f3,))
+        job = metrics.start_job(
+            conn,
+            run_id,
+            ticket_id=None,
+            milestone_id=f3,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=4)), outcome="passed")
+        thread = metrics.planner_thread(conn, project, "f3", _at(timedelta(hours=3)))["id"]
+        metrics.add_planner_message(
+            conn, thread, "lead", _at(timedelta(hours=2)), "Here is my answer."
+        )
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/f3"]
+    assert item.since == "2 h ago · an answer only; the review stands"
+    assert item.words == "reviewed 4 h ago · waits for your sign-off"
+
+
+def test_lead_reply_after_review_with_open_replan_shows_replan_waits(planning, db_path, db):
+    """A lead reply after the review listing an open replan gives \"… · its replan waits
+    for your approval\"."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run_id = metrics.upsert_run(conn, project, "20261002-113500", command="milestone f4")
+        f4 = metrics.upsert_milestone(
+            conn,
+            project,
+            "f4-test-replan",
+            title="Test replan",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "f4-01-only", milestone_id=f4, state="done", merged_by=LOCAL
+        )
+        conn.execute("UPDATE milestones SET status = 'review' WHERE id = ?", (f4,))
+        job = metrics.start_job(
+            conn,
+            run_id,
+            ticket_id=None,
+            milestone_id=f4,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=4)), outcome="passed")
+        thread = metrics.planner_thread(conn, project, "f4", _at(timedelta(hours=3)))["id"]
+        replan_proposal = {
+            "id": "replan-1",
+            "kind": "replan",
+            "title": "A replan",
+            "path": None,
+        }
+        metrics.add_planner_message(
+            conn,
+            thread,
+            "lead",
+            _at(timedelta(hours=2)),
+            "We need a replan.",
+            proposals=[replan_proposal],
+        )
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/f4"]
+    assert item.since is not None
+    assert "its replan waits for your approval" in item.since
+
+
+def test_only_lead_reply_before_review_has_no_since(planning, db_path, db):
+    """A ripe card whose only lead reply came before its review has no ``since``, and
+    words \"reviewed N ago · waits for your sign-off\"."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run_id = metrics.upsert_run(conn, project, "20261002-113500", command="milestone f5")
+        f5 = metrics.upsert_milestone(
+            conn,
+            project,
+            "f5-test-before",
+            title="Test before review",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "f5-01-only", milestone_id=f5, state="done", merged_by=LOCAL
+        )
+        conn.execute("UPDATE milestones SET status = 'review' WHERE id = ?", (f5,))
+        job = metrics.start_job(
+            conn,
+            run_id,
+            ticket_id=None,
+            milestone_id=f5,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=4)), outcome="passed")
+        thread = metrics.planner_thread(conn, project, "f5", _at(timedelta(hours=8)))["id"]
+        metrics.add_planner_message(conn, thread, "lead", _at(timedelta(hours=6)), "Old reply.")
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/f5"]
+    assert item.since is None
+    assert item.words.startswith("reviewed")
+    assert item.words.endswith(" · waits for your sign-off")
+
+
+def test_row_whose_message_waits_for_lead_stays_on_its_way(planning, db_path, db):
+    """A row whose message waits for the lead stays on its way, \"being revised\", with
+    no ``since``."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run_id = metrics.upsert_run(conn, project, "20261002-113500", command="milestone f61")
+        f61 = metrics.upsert_milestone(
+            conn,
+            project,
+            "f61-test-waiting",
+            title="Test waiting",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "f61-01-only", milestone_id=f61, state="done", merged_by=LOCAL
+        )
+        conn.execute("UPDATE milestones SET status = 'review' WHERE id = ?", (f61,))
+        job = metrics.start_job(
+            conn,
+            run_id,
+            ticket_id=None,
+            milestone_id=f61,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=5)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=4)), outcome="passed")
+        thread = metrics.planner_thread(conn, project, "f61", _at(timedelta(hours=3)))["id"]
+        metrics.add_planner_message(conn, thread, "lead", _at(timedelta(hours=2)), "Replied.")
+        metrics.add_planner_message(conn, thread, "owner", _at(timedelta(minutes=5)), "Why?")
+        metrics.queue_job(
+            conn, planning, "planner", "f61#1", "your message", _at(timedelta(minutes=4))
+        )
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/f61"]
+    assert item.on_its_way
+    assert item.since is None
+    assert item.words.startswith("being revised")
+
+
+def test_ripe_card_with_no_review_time_keeps_lead_replied_words(planning, db_path, db):
+    """A ripe card with no review time keeps \"the lead replied N ago · reviewed, waits
+    for your sign-off\"."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        f7 = metrics.upsert_milestone(
+            conn,
+            project,
+            "f7-test-no-review",
+            title="Test no review",
+            started=_at(timedelta(days=2)),
+            signoff={"changed": "Test."},
+        )
+        metrics.upsert_ticket(
+            conn, project, "f7-01-only", milestone_id=f7, state="done", merged_by=LOCAL
+        )
+        thread = metrics.planner_thread(conn, project, "f7", _at(timedelta(hours=5)))["id"]
+        metrics.add_planner_message(conn, thread, "lead", _at(timedelta(hours=2)), "Replied.")
+    finally:
+        conn.close()
+    [item] = [i for i in _group(db, "ripe") if i.link == "/planning/f7"]
+    assert item.since is None
+    assert item.words.startswith("the lead replied")
+    assert item.words.endswith(" · reviewed, waits for your sign-off")
 
 
 def test_a_sign_off_on_its_way_on_a_row_being_revised_says_signing_off(planning, db_path, db):

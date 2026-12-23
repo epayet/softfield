@@ -93,6 +93,8 @@ class DeskItem:
     starred: bool | None = field(default=None, kw_only=True)
     # F333: the newest open star request's value ("on"/"off"), or None
     asked_star: str | None = field(default=None, kw_only=True)
+    # F406: the since-the-review line on the desk row, or None
+    since: str | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)

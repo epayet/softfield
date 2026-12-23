@@ -362,6 +362,7 @@ class SinceReview:
     reviewed: datetime
     lines: list[SinceLine]
     stands: str
+    brief: str = ""
 
 
 def _worked(row: sqlite3.Row | Mapping[str, Any]) -> bool:
@@ -745,6 +746,7 @@ def since_review(
             reviewed=_when(reviewed),
             lines=[],
             stands="Nothing since the review: it waits for your sign-off.",
+            brief="",
         )
     # Trim to the last four lines
     lines = lines[-4:]
@@ -756,8 +758,37 @@ def since_review(
                 if p not in new_proposals:
                     new_proposals.append(p)
     # Build the stands text (D3)
-    stands = _since_stands(lines, new_proposals)
-    return SinceReview(reviewed=_when(reviewed), lines=lines, stands=stands)
+    stands, brief = _since_stands(lines, new_proposals)
+    return SinceReview(reviewed=_when(reviewed), lines=lines, stands=stands, brief=brief)
+
+
+def card_since_review(
+    conn: sqlite3.Connection,
+    project: str,
+    project_id: int,
+    card: str,
+    key: str,
+    known: set[str] | None = None,
+) -> SinceReview | None:
+    """A card's since-the-review from what is stored (D2): ``reviewed_at``, the thread's
+    messages, their proposals and reply proposals, then ``since_review``."""
+    reviewed = reviewed_at(conn, project, key)
+    if reviewed is None:
+        return None
+    thread = short_key(key)
+    rows = conn.execute(
+        "SELECT m.id, m.author, m.at, m.text, m.points, m.proposals FROM planner_messages m "
+        "JOIN planner_threads t ON t.id = m.thread_id "
+        "WHERE t.project_id = ? AND t.card = ? "
+        "ORDER BY m.at ASC",
+        (project_id, thread),
+    ).fetchall()
+    if not rows:
+        return None
+    messages = _messages(rows)
+    proposals = _proposals(conn, project_id, thread, rows, known)
+    reply_proposals = _reply_proposals(conn, project_id, thread, rows, proposals, known)
+    return since_review(reviewed, messages, reply_proposals)
 
 
 def _lead_proposals_since(
@@ -769,29 +800,44 @@ def _lead_proposals_since(
     return [p for p in proposals if p.message_id == message_id]
 
 
-def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> str:
-    """The sign-off line text (D3): first match wins."""
+def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> tuple[str, str]:
+    """The sign-off line text (D3): first match wins, returning (plate sentence, brief)."""
     # Rule 1: no lines → "Nothing since the review: it waits for your sign-off."
     if not lines:
-        return "Nothing since the review: it waits for your sign-off."
+        return ("Nothing since the review: it waits for your sign-off.", "")
     # Rule 2: your message waits for the lead
     for line in lines:
         if line.who == "owner" and line.waiting:
-            return "Your message waits for the lead: the sign-off can wait for the answer."
+            return (
+                "Your message waits for the lead: the sign-off can wait for the answer.",
+                "your message waits for the lead",
+            )
     # Rule 3: a plan or replan since the review is approved ("plan" for a plan, D3)
     for p in all_proposals:
         if p.kind in ("plan", "replan") and p.state == APPROVED:
-            return f"The {p.kind} was approved: its tickets are built before you can sign off."
+            return (
+                f"The {p.kind} was approved: its tickets are built before you can sign off.",
+                "its replan was approved: new tickets come first",
+            )
     # Rule 4: one is open (plan or replan)
     for p in all_proposals:
         if p.kind in ("plan", "replan") and p.state == OPEN:
             return (
-                f"Still open, but the {p.kind} adds tickets: "
-                "approve it and they are built before you sign off."
+                (
+                    f"Still open, but the {p.kind} adds tickets: "
+                    "approve it and they are built before you sign off."
+                ),
+                "its replan waits for your approval",
             )
     # Rule 5: other drafts open (mock-up, ADR)
     for p in all_proposals:
         if p.state == OPEN:
-            return "The review stands; the new drafts wait for your approval."
+            return (
+                "The review stands; the new drafts wait for your approval.",
+                "new drafts wait; the review stands",
+            )
     # Rule 6: else
-    return "The review stands: an answer only, nothing new to approve."
+    return (
+        "The review stands: an answer only, nothing new to approve.",
+        "an answer only; the review stands",
+    )

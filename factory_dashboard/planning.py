@@ -817,6 +817,39 @@ def _ripe_takes_its_thread(
     return rows, [a for a in answers if a.link not in taken]
 
 
+def _since_the_review(
+    conn: sqlite3.Connection,
+    project: str,
+    project_id: int,
+    ripe: list[DeskItem],
+    now: datetime,
+    known: set[str] | None,
+) -> list[DeskItem]:
+    """A solid ripe row whose card has a review time says when it was reviewed, and in
+    ``since`` when the lead replied after that and whether the sign-off stands (F406 D3)."""
+    # thread.py imports planning — import here to avoid circular import
+    from factory_dashboard.thread import card_since_review
+
+    rows = conn.execute("SELECT key FROM milestones WHERE project_id = ?", (project_id,))
+    keys = {short_key(r["key"]): r["key"] for r in rows}
+    result: list[DeskItem] = []
+    for item in ripe:
+        card = item.link.removeprefix("/planning/")
+        key = keys.get(card)
+        if item.on_its_way or key is None:
+            result.append(item)
+            continue
+        review = card_since_review(conn, project, project_id, card, key, known)
+        if review is None:  # no review time, or no thread: today's words
+            result.append(item)
+            continue
+        replied = [line.at for line in review.lines if line.who == "lead"]
+        since = f"{ago(now - _when(replied[-1]))} ago · {review.brief}" if replied else None
+        words = f"reviewed {ago(now - review.reviewed)} ago · waits for your sign-off"
+        result.append(replace(item, words=words, since=since))
+    return result
+
+
 # --- F333: starred threads on the desk ---------------------------------------------------
 
 
@@ -903,6 +936,9 @@ def desk(
         }
         listed = _listed(conn, project_id, known)
         ripe, answers = _with_proposals(ripe, answers, listed, repo, now, revising)
+        # thread.py imports planning — import here to avoid circular import
+
+        ripe = _since_the_review(conn, project, project_id, ripe, now, known)
         ripe = _acted_on(conn, project_id, ripe)
         answers = _acted_on(conn, project_id, answers, closing)
         seeds = _acted_on(conn, project_id, _seeds(conn, project_id, waiting))
