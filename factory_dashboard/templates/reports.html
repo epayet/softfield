@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Reports · {{ title }}{% endblock %}
 {% block content %}
-{# F59 D4: the week in numbers, The lead's report, the two graphs, Who did what #}
+{# F59 D4: the week in numbers, The lead's report, Week by week, Who did what #}
 <div class="page report">
 {# F59 D14: this week's report is on the desk and now opened: tell the runner, once #}
 {% for owner_project in read_reports %}
@@ -35,7 +35,7 @@
   <h2>The week in numbers <span class="src">{{ scope_name }} · {{ days }}</span></h2>
   <div class="report-tiles">
     {% for t in tiles %}
-    <div class="report-tile" data-tile="{{ t.key }}"><span class="k">{{ t.label }}</span>
+    <a class="report-tile" data-tile="{{ t.key }}" href="#{{ tile_graphs[t.key] }}"><span class="k">{{ t.label }}</span>
       <b class="v">{{ t.value }}</b>
       <span class="d">{{ t.before }}</span>
       {% set line = lines[t.key] %}
@@ -44,7 +44,7 @@
         <line class="spark-zero" x1="0" x2="100%" y1="{{ line.zero }}" y2="{{ line.zero }}"/>
         <svg viewBox="0 0 100 30" preserveAspectRatio="none">{% for points in line.runs %}<polyline class="spark-line" points="{{ points }}"/>{% endfor %}</svg>
         <rect class="spark-here{% if line.hollow %} hollow{% endif %}" x="{{ line.x }}%" y="{{ line.y }}" width="5" height="5"/>
-      </svg></div>
+      </svg></a>
     {% endfor %}
   </div>
   <p class="spark-key"><i></i>this week · every week since {{ first_week }}, oldest on the left · a gap or an empty square: no number that week</p>
@@ -110,19 +110,30 @@
   {% endif %}
 </section>
 
+{# F59 D19: every number of the tiles over the weeks, in the tiles' order. `colours` names each
+   graph's marks: (its swatch's classes, words) #}
+{% macro graph(kind, title, src, colours, note=None) -%}
+<section class="panel" id="{{ kind }}">
+  <h2>{{ title }} <span class="src">{{ src }}</span></h2>
+  <div class="chart" data-chart="{{ kind }}"></div>
+  <script type="application/json">{{ charts[kind] | tojson }}</script>
+  <div class="key">{% for swatch, words in colours %}<span><i class="swatch {{ swatch }}"></i>{{ words }}</span>{% endfor %}{% if note %}<span class="unrecorded">{{ note }}</span>{% endif %}</div>
+</section>
+{%- endmacro %}
+{% set not_recorded = "You: " ~ unrecorded if unrecorded else None %}
+<section class="panel report-weeks">
+  <h2>Week by week <span class="src">{{ scope_name }}{% if graphs_since %} · every week since {{ graphs_since }}{% endif %}</span></h2>
+  <p>Move over a graph, or tap it, to read any week.{% if charts["report-finished"].shown is not none %} <span class="mark"><i class="swatch shown"></i>The dashed</span> yellow line marks the week shown.{% endif %}</p>
+</section>
 <div class="report-graphs">
-  <section class="panel">
-    <h2>Where Claude's dollars went <span class="src">this week, by kind of job</span></h2>
-    <div class="chart" data-chart="report-roles"></div>
-    <script type="application/json">{{ charts["report-roles"] | tojson }}</script>
-    <div class="key"><span><i class="swatch opus"></i>Claude's dollars (API-equivalent)</span></div>
-  </section>
-  <section class="panel">
-    <h2>Hours worked <span class="src">by week</span></h2>
-    <div class="chart" data-chart="report-hours"></div>
-    <script type="application/json">{{ charts["report-hours"] | tojson }}</script>
-    <div class="key"><span><i class="swatch qwen"></i>Local and other free agents</span><span><i class="swatch opus"></i>Claude</span><span><i class="swatch owner"></i>You, on the dashboard</span>{% if unrecorded %}<span class="unrecorded">You: {{ unrecorded }}</span>{% endif %}</div>
-  </section>
+  {{ graph("report-finished", "Tickets merged and milestones done", "by week", [("ink", "Tickets merged"), ("line fg", "Milestones done")]) }}
+  {{ graph("report-dollars", "Claude's dollars", "by week and kind of job, API-equivalent", [("opus", "Planning replies"), ("opus s2", "Lead tickets"), ("opus s3", "Reviews"), ("opus s4", "Everything else")]) }}
+  {{ graph("report-roles", "Where Claude's dollars went", "this week, by kind of job", [("opus", "Claude's dollars (API-equivalent)")]) }}
+  {{ graph("report-attempts", "Developer attempts", "by week", [("qwen", "Passed"), ("rule", "Not passed")]) }}
+  {{ graph("report-trouble", "Timeouts and escalations", "by week", [("ink", "Timeouts"), ("line opus", "Escalations")]) }}
+  {{ graph("report-savings", "Saved by delegating", "by week", [("ink", "Net dollars; below zero, delegating cost more than it saved")]) }}
+  {{ graph("report-hours", "Hours worked", "by week", [("qwen", "Local and other free agents"), ("opus", "Claude"), ("owner", "You, on the dashboard")], not_recorded) }}
+  {{ graph("report-owner", "Your time and what waited for you", "by week", [("owner", "Your hours"), ("line muted", "Hours an item waited for you (median)")], not_recorded) }}
 </div>
 
 {# F86 D6: the owner's time, after the graphs #}

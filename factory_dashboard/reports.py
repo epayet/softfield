@@ -953,26 +953,75 @@ def _role_rows(numbers: Week) -> list[tuple[str, float]]:
     return sorted(rows, key=lambda row: (-row[1], row[0]))
 
 
+# The graph of Week by week that draws each tile's number (F59 D19): where a tap on it goes.
+TILE_GRAPHS = {
+    "milestones": "report-finished",
+    "merged": "report-finished",
+    "dollars": "report-dollars",
+    "passed": "report-attempts",
+    "timeouts": "report-trouble",
+    "escalations": "report-trouble",
+    "savings": "report-savings",
+    "owner-hours": "report-owner",
+    "owner-waited": "report-owner",
+}
+
+DOLLAR_ROLES = ("planner", "lead-ticket", "review")  # report-dollars' own parts; the rest is one
+
+
 def charts(numbers: list[Week], shown: Week) -> dict[str, dict[str, Any]]:
-    """The two graphs' data over every week of ``numbers`` (``series``), for charts.js."""
-    labels = [_day(w.monday) for w in numbers]
+    """The graphs of Week by week (F59 D19), for charts.js, in the page's order. All but
+    ``report-roles`` run over every week of ``numbers`` (``series``), with ``shown`` the place of
+    the shown week in it (None when it is before the first one). A number a tile has comes from
+    ``TILE_NUMBERS``; None is a week that has none."""
+    over: dict[str, Any] = {
+        "labels": [_day(w.monday) for w in numbers],
+        "shown": next((n for n, w in enumerate(numbers) if w.monday == shown.monday), None),
+    }
+
+    def tile(key: str) -> list[float | None]:
+        return [TILE_NUMBERS[key](w) for w in numbers]
+
+    def role(name: str) -> list[float]:
+        return [w.dollars.get(name, 0.0) for w in numbers]
 
     def hours(w: Week, claude: bool) -> float:
         return round(sum(h for a, h in w.hours.items() if queries.is_claude(a) == claude), 1)
 
     return {
-        "report-roles": {
-            "labels": labels,
-            "weeks": [_role_rows(w) for w in numbers],
-            "rows": _role_rows(shown),
+        "report-finished": {**over, "merged": tile("merged"), "milestones": tile("milestones")},
+        "report-dollars": {
+            **over,
+            "planning": role("planner"),
+            "lead": role("lead-ticket"),
+            "review": role("review"),
+            "other": [
+                sum(d for r, d in w.dollars.items() if r not in DOLLAR_ROLES) for w in numbers
+            ],
+            "total": tile("dollars"),
         },
+        "report-roles": {"rows": _role_rows(shown)},
+        "report-attempts": {
+            **over,
+            "passed": [sum(w.passed.values()) for w in numbers],
+            "failed": [sum(w.attempts.values()) - sum(w.passed.values()) for w in numbers],
+            # whole percents, rounded here as the tile's
+            "rate": [None if r is None else round(r * 100) for r in tile("passed")],
+        },
+        "report-trouble": {
+            **over,
+            "timeouts": tile("timeouts"),
+            "escalations": tile("escalations"),
+        },
+        "report-savings": {**over, "savings": tile("savings")},
         "report-hours": {
-            "labels": labels,
+            **over,
             "local": [hours(w, False) for w in numbers],
             "claude": [hours(w, True) for w in numbers],
             # the owner's part (F86 D6); None for a week before their first press
-            "owner": [None if w.owner is None else round(w.owner.hours, 1) for w in numbers],
+            "owner": [None if h is None else round(h, 1) for h in tile("owner-hours")],
         },
+        "report-owner": {**over, "hours": tile("owner-hours"), "waited": tile("owner-waited")},
     }
 
 
@@ -1179,6 +1228,8 @@ def _page(
             "read": read,
             "missing": missing,
             "charts": charts(numbers, shown),
+            "tile_graphs": TILE_GRAPHS,
+            "graphs_since": _day(numbers[0].monday) if numbers else None,
             "who": _who(book.jobs.get(day, [])),
             "ideas": ideas,
             "idea_plate": idea_plate,

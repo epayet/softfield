@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard import queries
+from factory_dashboard.app import usd
 from factory_dashboard.reports import (
     PLANTING,
     STEERING,
@@ -24,6 +25,7 @@ from factory_dashboard.reports import (
     _by_project,
     _every_job,
     by_project,
+    charts,
     monday_of,
     owner_time,
     read_blocks,
@@ -36,7 +38,7 @@ from factory_dashboard.reports import (
 )
 from runner import metrics
 from tests.factory_dashboard.conftest import open_page
-from tests.layout import PHONE, layout_problems
+from tests.layout import DISPLAY, PHONE, layout_problems
 
 FACTORY = "softfield"
 TRAVEL = "travel-companion"
@@ -592,8 +594,8 @@ def _steps(html: str) -> list[tuple[str, str]]:
 def _tiles(html: str) -> dict[str, tuple[str, str]]:
     """The week in numbers: each tile's (number, the week before)."""
     found = re.findall(
-        r'<div class="report-tile" data-tile="([^"]+)">.*?<b class="v">([^<]*)</b>'
-        r'\s*<span class="d">([^<]*)</span>',
+        r'<a class="report-tile" data-tile="([^"]+)" href="#report-[a-z]+">.*?'
+        r'<b class="v">([^<]*)</b>\s*<span class="d">([^<]*)</span>',
         html,
         re.S,
     )
@@ -1007,7 +1009,7 @@ def _lines(html: str) -> dict[str, dict[str, Any]]:
     """Each tile's drawn line: its ``runs`` of points between gaps, the square's place ``at``,
     and whether that square is ``hollow`` (no number in the shown week)."""
     found: dict[str, dict[str, Any]] = {}
-    for tile in re.split(r'<div class="report-tile" ', html)[1:]:
+    for tile in re.split(r'<a class="report-tile" ', html)[1:]:
         key = re.match(r'data-tile="([^"]+)"', tile)
         svg = re.search(r'<svg class="spark".*?</svg>\s*<rect[^>]*>\s*</svg>', tile, re.S)
         assert key and svg, tile[:80]
@@ -1124,26 +1126,52 @@ def test_the_graphs_the_lines_repeat_are_gone():
     assert "report-pass" not in drawers and "report-spend" not in drawers
 
 
-def test_the_two_graphs_carry_every_week_and_name_their_colours(client):
+GRAPHS = [  # Week by week's, in the page's order (F59 D19)
+    "report-finished",
+    "report-dollars",
+    "report-roles",
+    "report-attempts",
+    "report-trouble",
+    "report-savings",
+    "report-hours",
+    "report-owner",
+]
+OVER_WEEKS = [kind for kind in GRAPHS if kind != "report-roles"]  # that one is the shown week's
+
+
+def test_the_graphs_carry_every_week_and_name_their_colours(client):
     html = client.get("/reports/2026-10-19").text
     assert "report-pass" not in html and "report-spend" not in html
     charts = _charts(html)
-    assert sorted(charts) == ["report-hours", "report-roles"]
+    assert list(charts) == GRAPHS
     labels = [_label(m) for m in _mondays_since(date(2026, 9, 28))[::-1]]
-    assert all(c["labels"] == labels for c in charts.values())
+    assert all(charts[kind]["labels"] == labels for kind in OVER_WEEKS)
     at = labels.index("19 Oct")
-    roles = charts["report-roles"]
-    assert len(roles["weeks"]) == len(labels)
-    assert roles["rows"] == roles["weeks"][at] == [["Escalations", 2.0], ["Lead tickets", 1.0]]
+    assert all(charts[kind]["shown"] == at for kind in OVER_WEEKS)
+    assert charts["report-roles"] == {"rows": [["Escalations", 2.0], ["Lead tickets", 1.0]]}
     assert charts["report-hours"]["local"][at] == pytest.approx(round(70 / 60, 1))
     assert charts["report-hours"]["claude"][at] == pytest.approx(1.0)
     # each graph's colours are named beside it, from the existing tokens only
     keys = re.findall(r'data-chart="(report-[a-z]+)".*?<div class="key">(.*?)</div>', html, re.S)
     named = {
-        kind: re.findall(r'<i class="swatch ([a-z0-9-]+)"></i>([^<]+)</span>', key)
+        kind: re.findall(r'<i class="swatch ([a-z0-9 -]+)"></i>([^<]+)</span>', unescape(key))
         for kind, key in keys
     }
     assert named == {
+        "report-finished": [("ink", "Tickets merged"), ("line fg", "Milestones done")],
+        "report-dollars": [
+            ("opus", "Planning replies"),
+            ("opus s2", "Lead tickets"),
+            ("opus s3", "Reviews"),
+            ("opus s4", "Everything else"),
+        ],
+        "report-attempts": [("qwen", "Passed"), ("rule", "Not passed")],
+        "report-trouble": [("ink", "Timeouts"), ("line opus", "Escalations")],
+        "report-savings": [("ink", "Net dollars; below zero, delegating cost more than it saved")],
+        "report-owner": [
+            ("owner", "Your hours"),
+            ("line muted", "Hours an item waited for you (median)"),
+        ],
         "report-roles": [("opus", "Claude's dollars (API-equivalent)")],
         "report-hours": [
             ("qwen", "Local and other free agents"),
@@ -1156,7 +1184,238 @@ def test_the_two_graphs_carry_every_week_and_name_their_colours(client):
 def test_a_scope_s_graphs_carry_its_own_weeks(client):
     charts = _charts(client.get(f"/reports/2026-10-19?scope={FACTORY}").text)
     labels = [_label(m) for m in _mondays_since(date(2026, 10, 12))[::-1]]
-    assert charts["report-hours"]["labels"] == labels
+    assert list(charts) == GRAPHS
+    assert all(charts[kind]["labels"] == labels for kind in OVER_WEEKS)
+    # a week before the project's first is on no graph, so nothing is marked or said to be
+    before = client.get(f"/reports/2026-10-05?scope={FACTORY}").text
+    assert all(_charts(before)[kind]["shown"] is None for kind in OVER_WEEKS)
+    assert "marks the week shown" not in before
+
+
+@pytest.mark.parametrize("scope", ["", f"?scope={FACTORY}"])
+def test_each_graphs_numbers_are_the_tiles_numbers_of_that_week(owner_client, scope):
+    """F59 D19: read each week's page and hold its tiles against the one week on the graphs."""
+    charts = _charts(owner_client.get(f"/reports/2026-10-19{scope}").text)
+    dollars, attempts = charts["report-dollars"], charts["report-attempts"]
+    owner = charts["report-owner"]
+    first = date(2026, 10, 12) if scope else date(2026, 9, 28)
+    for at, monday in enumerate(_mondays_since(first)[::-1][:5]):
+        page = _tiles(owner_client.get(f"/reports/{monday.isoformat()}{scope}").text)
+        said = {key: value for key, (value, _) in page.items()}
+        assert said["merged"] == str(charts["report-finished"]["merged"][at])
+        assert said["milestones"] == str(charts["report-finished"]["milestones"][at])
+        assert said["timeouts"] == str(charts["report-trouble"]["timeouts"][at])
+        assert said["escalations"] == str(charts["report-trouble"]["escalations"][at])
+        assert said["dollars"] == usd(dollars["total"][at])
+        kinds = sum(dollars[kind][at] for kind in ("planning", "lead", "review", "other"))
+        assert kinds == pytest.approx(dollars["total"][at])
+        assert said["savings"] == usd(charts["report-savings"]["savings"][at])
+        rate, passed, failed = (attempts[k][at] for k in ("rate", "passed", "failed"))
+        if rate is None:
+            assert said["passed"] == "no attempts"
+            assert passed == failed == 0
+        else:
+            assert said["passed"] == f"{rate}%"
+            assert f"{passed} of {passed + failed} attempts" in page["passed"][1]
+        hours, waited = owner["hours"][at], owner["waited"][at]
+        assert said["owner-hours"] == ("not recorded" if hours is None else f"{hours:.1f} h")
+        nothing = "not recorded" if hours is None else "nothing waited"
+        assert said["owner-waited"] == (nothing if waited is None else f"{waited:.1f} h")
+
+
+def test_claudes_dollars_split_by_kind_of_job():
+    dollars = {"planner": 4.0, "lead-ticket": 3.0, "review": 2.0, "checkpoint": 1.0, "report": 0.5}
+    shown = Week(date(2026, 10, 19), dollars=dollars)
+    found = charts([shown], shown)["report-dollars"]
+    kinds = [found[kind] for kind in ("planning", "lead", "review", "other", "total")]
+    assert kinds == [[4.0], [3.0], [2.0], [1.5], [10.5]]
+
+
+def test_week_by_week_says_how_to_read_a_graph(client):
+    html = client.get("/reports/2026-10-19").text
+    panel = re.search(r'<section class="panel report-weeks">(.*?)</section>', html, re.S)
+    assert panel
+    assert "Week by week Whole factory · every week since 28 Sep" in _words(panel[1])
+    assert "The dashed yellow line marks the week shown." in _words(panel[1])
+
+
+DRAWN = "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
+
+
+def _spot(page, kind: str, week: int) -> tuple[float, float]:
+    """The middle of ``week``'s column on a graph, on the screen, scrolled into view."""
+    found = page.evaluate(
+        """([kind, week]) => {
+          const el = document.querySelector(`[data-chart="${kind}"]`);
+          el.scrollIntoView({block: 'center', behavior: 'instant'});
+          const box = el.getBoundingClientRect();
+          return [box.left + el._chart.convertToPixel({xAxisIndex: 0}, week),
+            box.top + box.height / 2];
+        }""",
+        [kind, week],
+    )
+    return found[0], found[1]
+
+
+def _box(page, kind: str, week: str) -> list[str]:
+    """The lines of a graph's box once it reads ``week``, checked to lie inside the graph."""
+    page.wait_for_function(
+        """([kind, week]) => {
+          const tip = document.querySelector(`[data-chart="${kind}"]`).lastElementChild;
+          return tip.innerText.startsWith(`Week of ${week}`)
+            && getComputedStyle(tip).visibility === 'visible';
+        }""",
+        arg=[kind, week],
+    )
+    text: str = page.evaluate(
+        "(kind) => document.querySelector(`[data-chart='${kind}']`).lastElementChild.innerText",
+        kind,
+    )
+    return [line.strip() for line in text.splitlines()]
+
+
+def test_hovering_a_week_reads_its_date_and_numbers(page, owner_client):
+    page.set_viewport_size(DISPLAY)
+    open_page(page, owner_client, "/reports/2026-10-19")
+    page.wait_for_function(DRAWN)
+    page.evaluate("() => document.fonts.ready")
+
+    def read(kind: str, week: int, label: str) -> list[str]:
+        page.mouse.move(*_spot(page, kind, week))
+        lines = _box(page, kind, label)
+        assert lines[0] == f"Week of {label}"
+        return lines[1:]
+
+    assert read("report-finished", 3, "19 Oct") == ["Tickets merged: 3", "Milestones done: 1"]
+    assert read("report-dollars", 3, "19 Oct") == [
+        "Planning replies: $0.00",
+        "Lead tickets: $1.00",
+        "Reviews: $0.00",
+        "Everything else: $2.00",
+        "Total: $3.00",
+    ]
+    assert read("report-attempts", 3, "19 Oct") == [
+        "Passed: 2 attempts",
+        "Not passed: 1 attempt",
+        "Pass rate: 67%",
+    ]
+    assert read("report-attempts", 1, "5 Oct") == ["no attempts"]
+    assert read("report-trouble", 2, "12 Oct") == ["Timeouts: 1", "Escalations: 0"]
+    saved = _charts(owner_client.get("/reports/2026-10-19").text)["report-savings"]["savings"]
+    assert read("report-savings", 2, "12 Oct") == [f"Saved: {usd(saved[2])}"]
+    assert read("report-hours", 1, "5 Oct")[-1] == "You: not recorded"
+    assert read("report-hours", 3, "19 Oct")[-1] == "You: 1.5 h"
+    assert read("report-owner", 1, "5 Oct") == [
+        "Your hours: not recorded",
+        "Waited for you: not recorded",
+    ]
+    assert read("report-owner", 3, "19 Oct") == ["Your hours: 1.5 h", "Waited for you: 3.0 h"]
+    assert read("report-owner", 4, "26 Oct") == [
+        "Your hours: 0.0 h",
+        "Waited for you: nothing waited",
+    ]
+
+
+@pytest.fixture
+def phone(browser):
+    """A page on a touch screen of a phone's size."""
+    context = browser.new_context(viewport=PHONE, has_touch=True, is_mobile=True)
+    yield context.new_page()
+    context.close()
+
+
+def test_on_a_phone_a_tap_reads_a_week_and_nothing_scrolls_sideways(phone, owner_client):
+    open_page(phone, owner_client, "/reports/2026-10-19")
+    phone.wait_for_function(DRAWN)
+    phone.evaluate("() => document.fonts.ready")
+    for kind in OVER_WEEKS:
+        for at, label in ((0, "28 Sep"), (3, "19 Oct")):
+            phone.touchscreen.tap(*_spot(phone, kind, at))
+            assert _box(phone, kind, label)[0] == f"Week of {label}"
+            assert phone.evaluate(
+                """(kind) => {
+                  const el = document.querySelector(`[data-chart="${kind}"]`);
+                  const tip = el.lastElementChild.getBoundingClientRect();
+                  const box = el.getBoundingClientRect();
+                  return tip.left >= box.left - 1 && tip.right <= box.right + 1
+                    && document.documentElement.scrollWidth <= innerWidth;
+                }""",
+                kind,
+            ), kind
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_every_graph_over_the_weeks_marks_the_shown_week(page, owner_client, theme):
+    page.set_viewport_size(DISPLAY)
+    page.emulate_media(color_scheme="light" if theme == "dark" else "dark")
+    for monday, at in (("2026-10-19", 3), ("2026-10-05", 1)):  # an older week too
+        open_page(page, owner_client, f"/reports/{monday}")
+        page.wait_for_function(DRAWN)
+        # the other theme first, so the lines read here are the redrawn ones
+        page.evaluate(
+            """(theme) => {
+              document.documentElement.setAttribute('data-theme', theme);
+              document.dispatchEvent(new Event('themechange'));
+            }""",
+            theme,
+        )
+        marked = page.evaluate(
+            """(at) => {
+              const css = getComputedStyle(document.documentElement);
+              const hazard = css.getPropertyValue('--hazard').trim();
+              return [...document.querySelectorAll('[data-chart]')].map((el) => {
+                const lines = [...el.querySelectorAll(`path[stroke="${hazard}"]`)];
+                const off = lines.map((p) => {
+                  const box = p.getBoundingClientRect();
+                  return Math.abs((box.left + box.right) / 2 - el.getBoundingClientRect().left
+                    - el._chart.convertToPixel({xAxisIndex: 0}, at));
+                });
+                return [el.dataset.chart, lines.map((p) => p.hasAttribute('stroke-dasharray')),
+                  Math.max(0, ...off)];
+              });
+            }""",
+            at,
+        )
+        for kind, dashed, off in marked:
+            assert dashed == ([] if kind == "report-roles" else [True]), kind
+            assert off <= 1.5, kind
+
+
+@pytest.mark.parametrize("size", [PHONE, DISPLAY])
+def test_a_tile_brings_its_graph_into_view_under_the_top_bar(page, owner_client, size):
+    page.set_viewport_size(size)
+    open_page(page, owner_client, "/reports/2026-10-19")
+    page.wait_for_function(DRAWN)
+    page.evaluate("() => document.fonts.ready")
+    tiles = page.locator("a.report-tile")
+    goes = {
+        "milestones": "report-finished",
+        "merged": "report-finished",
+        "dollars": "report-dollars",
+        "passed": "report-attempts",
+        "timeouts": "report-trouble",
+        "escalations": "report-trouble",
+        "savings": "report-savings",
+        "owner-hours": "report-owner",
+        "owner-waited": "report-owner",
+    }
+    assert tiles.count() == len(goes)
+    for key, kind in goes.items():
+        page.click(f'[data-tile="{key}"]')
+        assert page.url.endswith(f"#{kind}")
+        seen = page.evaluate(
+            """(kind) => {
+              const box = document.getElementById(kind).getBoundingClientRect();
+              const chart = document.querySelector(`[data-chart="${kind}"]`);
+              return {top: box.top, bar: document.querySelector('header.bar').offsetHeight,
+                foot: chart.getBoundingClientRect().bottom, screen: innerHeight,
+                high: chart.clientHeight};
+            }""",
+            kind,
+        )
+        assert seen["top"] >= seen["bar"], (key, seen)
+        assert seen["foot"] <= seen["screen"], (key, seen)
+        assert seen["high"] == 250
 
 
 def test_who_did_what_is_a_table_of_the_week(client):
@@ -1184,7 +1443,7 @@ def test_on_a_phone_only_the_table_scroll_sideways(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, f"/reports/2026-10-19?scope={TRAVEL}")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     page.evaluate("() => document.fonts.ready")
     assert layout_problems(page) == []
@@ -1201,7 +1460,7 @@ def test_who_did_what_shows_dollars_most_first(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, "/reports/2026-10-19")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     page.evaluate("() => document.fonts.ready")
     agents = page.evaluate(
@@ -1218,7 +1477,7 @@ def test_tapping_a_heading_sorts_by_it(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, "/reports/2026-10-19")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     page.evaluate("() => document.fonts.ready")
     who_exists = page.evaluate("() => document.getElementById('who') !== null")
@@ -1250,7 +1509,7 @@ def test_tapping_again_flips_the_order(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, "/reports/2026-10-19")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     page.evaluate("() => document.fonts.ready")
     # Click once: sort by jobs, most first (▼)
@@ -1290,7 +1549,7 @@ def test_pressing_agent_sorts_a_to_z(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, "/reports/2026-10-19")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     page.evaluate("() => document.fonts.ready")
     # Click Agent column header (index 0)
@@ -1321,7 +1580,7 @@ def test_changing_the_week_select_navigates(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, "/reports/2026-10-19?project=travel-companion")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     page.evaluate("() => document.fonts.ready")
     options = page.evaluate(
@@ -1333,7 +1592,7 @@ def test_changing_the_week_select_navigates(page, client):
     with page.expect_navigation():
         page.select_option("[data-reports-week-select]", target)
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     assert target in page.url
     assert "project=travel-companion" in page.url
@@ -1520,7 +1779,7 @@ def test_on_a_phone_the_owners_parts_add_no_sideways_scroll(page, owner_client):
     page.set_viewport_size(PHONE)
     open_page(page, owner_client, "/reports/2026-10-19")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     page.evaluate("() => document.fonts.ready")
     assert layout_problems(page) == []
@@ -2431,7 +2690,7 @@ def test_changing_the_project_select_navigates(page, client):
     page.set_viewport_size(PHONE)
     open_page(page, client, "/reports/2026-10-19")
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     page.evaluate("() => document.fonts.ready")
     options = page.evaluate(
@@ -2445,7 +2704,7 @@ def test_changing_the_project_select_navigates(page, client):
     with page.expect_navigation():
         page.select_option("[data-reports-project-select]", target_project)
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     assert f"project={FACTORY}" in page.url
     # Now choose Whole factory
@@ -2453,7 +2712,7 @@ def test_changing_the_project_select_navigates(page, client):
     with page.expect_navigation():
         page.select_option("[data-reports-project-select]", whole_opt["value"])
     page.wait_for_function(
-        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
     # Whole factory shows all projects; the scope param should be absent
     assert "scope=" not in page.url or "scope=nobody" not in page.url

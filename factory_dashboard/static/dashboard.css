@@ -2309,7 +2309,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 pre .part { display: block; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hazard); margin: 2px 0; }
 pre .part.app { color: var(--muted); margin-top: 8px; }
 
-/* The Reports page (F59 D4): the week in numbers, the lead's read, two graphs,
+/* The Reports page (F59 D4): the week in numbers, the lead's read, the graphs over the weeks,
    Who did what (.softfield/cards/f59-mockup/reports.html). Only the table scrolls
    sideways on a phone. */
 .report { display: grid; gap: 12px; min-width: 0; }
@@ -2326,7 +2326,8 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
   border: 1px solid var(--hazard); font: 600 13px var(--display); letter-spacing: .04em; padding: 0 10px; }
 .report-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .report-tile { display: flex; flex-direction: column; gap: 2px; background: var(--plate); border: 1px solid var(--rule);
-  padding: 8px 10px; min-width: 0; }
+  padding: 8px 10px; min-width: 0; color: var(--fg); }
+.report-tile:hover { text-decoration: none; border-color: var(--ink-2); }
 .report-tile .k { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .report-tile .v { font: 700 24px/1.15 var(--display); letter-spacing: .02em; }
 .report-tile .d { font: 12px var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
@@ -2373,12 +2374,24 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .report-read .fold { border-top: 1px solid var(--grid); padding: 6px 0; }
 .report-read .fold summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 .report-read .fold ul { margin: 6px 0 4px; padding-left: 18px; }
-.report-graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; }
-.report-graphs .chart { height: 200px; }
+/* Week by week (F59 D19): two graphs a row at most, so a week is easy to hit; a tile's link lands
+   under the sticky top bar (about 133px, 105 on a phone) */
+.report-graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 12px; }
+.report-graphs .panel { scroll-margin-top: calc(145px + env(safe-area-inset-top, 0px)); }
+.report-graphs .chart { height: 250px; }
 .report .key .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.report .key .swatch.line { width: 14px; height: 2px; vertical-align: 3px; }
 .report .key .swatch.opus { background: var(--opus); }
+/* the four strengths of report-dollars, as STRENGTHS in charts.js */
+.report .key .swatch.s2 { opacity: .7; } .report .key .swatch.s3 { opacity: .45; } .report .key .swatch.s4 { opacity: .22; }
 .report .key .swatch.qwen { background: var(--qwen); }
 .report .key .swatch.owner { background: var(--owner); }
+.report .key .swatch.ink { background: var(--ink-2); }
+.report .key .swatch.fg { background: var(--fg); }
+.report .key .swatch.muted { background: var(--muted); }
+.report .key .swatch.rule { background: var(--rule); }
+.report-weeks .mark { white-space: nowrap; }  /* the swatch stays with its words */
+.report-weeks .swatch.shown { width: 0; height: 14px; border-left: 2px dashed var(--hazard); margin: 0 6px 0 4px; vertical-align: -3px; }
 .report .key .unrecorded { color: var(--muted); }
 /* The owner's time (F86 D6): their two tiles carry the hazard stripe along the top, ornament
    only; their bars are plain ink (--owner), never an agent's colour or a status */
