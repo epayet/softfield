@@ -32,3 +32,12 @@ Read `.softfield/cards/f406-the-desk-s-to-sign-off.md` (D1, D2, D3, D5). The pic
 - the card's plate on its thread shows the same sentences as before
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 2866
+gate_failures: ['stopped', 'stopped']
+tokens: 2870022
+```
