@@ -34,3 +34,10 @@ A starred thread's reply goes before the unstarred replies of every project, not
 - the docstrings of `project_round`, `work_queue` and `factory_plan`, and the head of `runner/dispatch.py`, say the new order
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
