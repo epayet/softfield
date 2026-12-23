@@ -30,3 +30,12 @@ The one list is `SUB_MENU`, (path, name) pairs in the menu's order (Queue, Histo
 - no assertion is removed or made weaker, and no other test changes
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 496
+gate_failures: []
+tokens: 285197
+```
