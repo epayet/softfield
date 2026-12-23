@@ -456,12 +456,6 @@ def unread_reports(conn: sqlite3.Connection) -> set[tuple[str, str]]:
 # --- the Reports page (f59-02, F59 D4, D5, D7) -------------------------------------------
 
 
-def _scope_is_archived(conn: sqlite3.Connection, name: str) -> bool:
-    """Whether ``name`` is archived, from the runner's metrics."""
-    row = conn.execute("SELECT paused FROM projects WHERE name = ?", (name,)).fetchone()
-    return row is not None and row["paused"] == metrics.ARCHIVED
-
-
 @dataclass(frozen=True)
 class ProjectWeek:
     """One project's week: merged tickets, dollars, hours, signed-off milestones, and share."""
@@ -1072,7 +1066,20 @@ def _page(
         for m in mondays
     ]
     project_options = (
-        [{"value": "", "text": "Whole factory", "selected": name is None}]
+        [{"value": "", "text": "Whole factory", "selected": name is None, "archived": False}]
+        + [
+            {
+                "value": p,
+                "text": p,
+                "selected": p == name,
+                "archived": False,
+            }
+            for p in every
+            if not conn.execute(
+                "SELECT 1 FROM projects WHERE name = ? AND coalesce(paused, '') = ?",
+                (p, metrics.ARCHIVED),
+            ).fetchone()
+        ]
         + [
             {
                 "value": p,
@@ -1081,14 +1088,30 @@ def _page(
                 "archived": True,
             }
             for p in every
-            if _scope_is_archived(conn, p)
-        ]
-        + [
-            {"value": p, "text": p, "selected": p == name, "archived": False}
-            for p in every
-            if not _scope_is_archived(conn, p)
+            if conn.execute(
+                "SELECT 1 FROM projects WHERE name = ? AND coalesce(paused, '') = ?",
+                (p, metrics.ARCHIVED),
+            ).fetchone()
         ]
     )
+    # Mark optgroup boundaries for the template
+    in_archived = False
+    for i, opt in enumerate(project_options):
+        if opt["archived"]:
+            if not in_archived:
+                opt["optgroup_open"] = True
+                in_archived = True
+            else:
+                opt["optgroup_open"] = False
+        else:
+            opt["optgroup_open"] = False
+        if opt["archived"]:
+            if i + 1 < len(project_options) and project_options[i + 1]["archived"]:
+                opt["optgroup_close"] = False
+            else:
+                opt["optgroup_close"] = True
+        else:
+            opt["optgroup_close"] = False
     from factory_dashboard.card import memory_plate
     from factory_dashboard.sheet import _factory_project, idea_plate
 

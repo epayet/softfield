@@ -15,9 +15,10 @@
   </div>
   <div class="project-pick">
     <select aria-label="Whose numbers" data-reports-project-select>
-      <option value=""{% if not scope_name or scope_name == "Whole factory" %} selected{% endif %}>Whole factory</option>
-      {% for p in projects %}{% if p.archived %}<optgroup label="Archived">{% endif %}
-      <option value="{{ p.value }}"{% if p.selected %} selected{% endif %}>{{ p.text }}</option>{% if p.archived %}</optgroup>{% endif %}
+      {% for p in projects %}
+      {% if p.optgroup_open %}<optgroup label="Archived">{% endif %}
+      <option value="{{ p.value }}"{% if p.selected %} selected{% endif %}>{{ p.text }}</option>
+      {% if p.optgroup_close %}</optgroup>{% endif %}
       {% endfor %}
     </select>
   </div>

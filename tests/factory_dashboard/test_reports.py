@@ -699,9 +699,9 @@ def test_a_scope_shows_only_its_project_and_an_unknown_one_the_whole_factory(cli
     assert sel
     opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', sel[1])
     values = [o[0] for o in opts]
-    assert "" in values  # Whole factory
-    assert FACTORY in values
-    assert TRAVEL in values
+    texts = [o[1] for o in opts]
+    assert values == ["", FACTORY, TRAVEL]
+    assert texts == ["Whole factory", FACTORY, TRAVEL]
     selected = re.search(
         r"<select[^>]*data-reports-project-select[^>]*>"
         r".*?<option[^>]*value=\"([^\"]*)\"[^>]* selected",
@@ -2342,3 +2342,149 @@ def test_two_projects_same_short_key_each_link_to_own_card(client, tmp_path):
     other_m1 = "/milestones/m1-card?project=other-project"
     assert factory_m1 in links
     assert other_m1 in links
+
+
+def test_archived_projects_appear_in_one_optgroup_after_active(client, tmp_path):
+    """F59 D17: archived projects under one Archived group after active ones."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        travel = metrics.upsert_project(conn, TRAVEL)
+        m1 = metrics.upsert_milestone(conn, factory, "m1", ended=_at(10, 15, 12).isoformat())
+        t1 = metrics.upsert_milestone(conn, travel, "t1", ended=_at(10, 21, 12).isoformat())
+        run = metrics.upsert_run(conn, factory, "20261019-090000")
+        trip = metrics.upsert_run(conn, travel, "20261020-090000")
+        f1 = metrics.upsert_ticket(
+            conn, factory, "f1-01", milestone_id=m1, merged_by=QWEN, lines_changed=100
+        )
+        _job(conn, run, f1, "developer", QWEN, _at(10, 19, 9), 30)
+        t2 = metrics.upsert_ticket(
+            conn, travel, "t-02", milestone_id=t1, kind="lead", merged_by=OPUS, lines_changed=10
+        )
+        _job(conn, trip, t2, "lead-ticket", OPUS, _at(10, 20, 11), 30, cost=1.0)
+        metrics.set_project_paused(conn, TRAVEL, metrics.ARCHIVED)
+    finally:
+        conn.close()
+    html = client.get("/reports/2026-10-19").text
+    sel = re.search(r"<select[^>]*data-reports-project-select[^>]*>(.*?)</select>", html, re.S)
+    assert sel
+    group = sel[1]
+    # "Whole factory" first, then active, then archived in one optgroup
+    opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', group)
+    values = [o[0] for o in opts]
+    texts = [o[1] for o in opts]
+    assert values == ["", FACTORY, TRAVEL]
+    assert texts == ["Whole factory", FACTORY, f"{TRAVEL} · archived"]
+    # The archived optgroup exists
+    assert '<optgroup label="Archived">' in group
+    assert group.count('<optgroup label="Archived">') == 1
+    assert group.count("</optgroup>") == 1
+
+
+def test_two_archived_projects_share_one_optgroup(client, tmp_path):
+    """F59 D17: two archived projects share the same Archived optgroup."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        travel = metrics.upsert_project(conn, TRAVEL)
+        m1 = metrics.upsert_milestone(conn, factory, "m1", ended=_at(10, 15, 12).isoformat())
+        t1 = metrics.upsert_milestone(conn, travel, "t1", ended=_at(10, 21, 12).isoformat())
+        run = metrics.upsert_run(conn, factory, "20261019-090000")
+        trip = metrics.upsert_run(conn, travel, "20261020-090000")
+        f1 = metrics.upsert_ticket(
+            conn, factory, "f1-01", milestone_id=m1, merged_by=QWEN, lines_changed=100
+        )
+        _job(conn, run, f1, "developer", QWEN, _at(10, 19, 9), 30)
+        t2 = metrics.upsert_ticket(
+            conn, travel, "t-02", milestone_id=t1, kind="lead", merged_by=OPUS, lines_changed=10
+        )
+        _job(conn, trip, t2, "lead-ticket", OPUS, _at(10, 20, 11), 30, cost=1.0)
+        metrics.set_project_paused(conn, FACTORY, metrics.ARCHIVED)
+        metrics.set_project_paused(conn, TRAVEL, metrics.ARCHIVED)
+    finally:
+        conn.close()
+    html = client.get("/reports/2026-10-19").text
+    sel = re.search(r"<select[^>]*data-reports-project-select[^>]*>(.*?)</select>", html, re.S)
+    assert sel
+    group = sel[1]
+    opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', group)
+    values = [o[0] for o in opts]
+    texts = [o[1] for o in opts]
+    assert values == ["", FACTORY, TRAVEL]
+    assert texts == ["Whole factory", f"{FACTORY} · archived", f"{TRAVEL} · archived"]
+    assert group.count('<optgroup label="Archived">') == 1
+    assert group.count("</optgroup>") == 1
+
+
+def test_no_archived_group_when_none_archived(client):
+    """No Archived optgroup when no project is archived."""
+    html = client.get("/reports/2026-10-19").text
+    sel = re.search(r"<select[^>]*data-reports-project-select[^>]*>(.*?)</select>", html, re.S)
+    assert sel
+    group = sel[1]
+    assert '<optgroup label="Archived">' not in group
+    assert "</optgroup>" not in group
+
+
+def test_changing_the_project_select_navigates(page, client):
+    """F59 D17: choosing a project navigates to that project's week; Whole factory covers all."""
+    page.set_viewport_size(PHONE)
+    open_page(page, client, "/reports/2026-10-19")
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
+    page.evaluate("() => document.fonts.ready")
+    options = page.evaluate(
+        """() => [...document.querySelectorAll('[data-reports-project-select] option')]
+          .map((o) => ({value: o.value, text: o.text}))"""
+    )
+    assert len(options) >= 2
+    # Choose the first project (softfield)
+    project_opt = next(o for o in options if o["value"] == FACTORY)
+    target_project = project_opt["value"]
+    with page.expect_navigation():
+        page.select_option("[data-reports-project-select]", target_project)
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
+    assert f"project={FACTORY}" in page.url
+    # Now choose Whole factory
+    whole_opt = next(o for o in options if o["value"] == "")
+    with page.expect_navigation():
+        page.select_option("[data-reports-project-select]", whole_opt["value"])
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-chart][data-drawn]').length === 2"
+    )
+    # Whole factory shows all projects; the scope param should be absent
+    assert "scope=" not in page.url or "scope=nobody" not in page.url
+
+
+def test_archived_first_in_owner_order_still_groups_correctly(client, tmp_path):
+    """F59 D17: when an archived project is first in owner's order, active ones still come first."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        travel = metrics.upsert_project(conn, TRAVEL)
+        metrics.upsert_project(conn, FACTORY)
+        # Set travel's priority higher (lower number = higher priority)
+        conn.execute("UPDATE projects SET priority = 1 WHERE name = ?", (TRAVEL,))
+        conn.execute("UPDATE projects SET priority = 2 WHERE name = ?", (FACTORY,))
+        t1 = metrics.upsert_milestone(conn, travel, "t1", ended=_at(10, 21, 12).isoformat())
+        run = metrics.upsert_run(conn, travel, "20261019-090000")
+        t2 = metrics.upsert_ticket(
+            conn, travel, "t-02", milestone_id=t1, kind="lead", merged_by=OPUS, lines_changed=10
+        )
+        _job(conn, run, t2, "lead-ticket", OPUS, _at(10, 20, 11), 30, cost=1.0)
+        metrics.set_project_paused(conn, TRAVEL, metrics.ARCHIVED)
+    finally:
+        conn.close()
+    html = client.get("/reports/2026-10-19").text
+    sel = re.search(r"<select[^>]*data-reports-project-select[^>]*>(.*?)</select>", html, re.S)
+    assert sel
+    group = sel[1]
+    opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', group)
+    values = [o[0] for o in opts]
+    texts = [o[1] for o in opts]
+    # Active projects first, then archived
+    assert values == ["", FACTORY, TRAVEL]
+    assert texts == ["Whole factory", FACTORY, f"{TRAVEL} · archived"]
+    assert group.count('<optgroup label="Archived">') == 1
