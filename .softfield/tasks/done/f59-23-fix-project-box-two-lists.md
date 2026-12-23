@@ -25,3 +25,12 @@ The Reports page's project box is built from the active options and the archived
 - no option carries an `archived` key, and no option's text is chosen by a test its list already made
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 668
+gate_failures: []
+tokens: 693036
+```
