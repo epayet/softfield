@@ -1,6 +1,6 @@
 # Milestone F381: Skip the job in hand: it stops, keeps its work, and the next job goes
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-12-10.
 
 ## Notes
