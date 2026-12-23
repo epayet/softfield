@@ -1117,29 +1117,24 @@ def _page(
     archived_names: set[str] = {
         p.name for p in metrics.projects_in_order(conn) if metrics.is_archived(p)
     }
-    project_options = (
-        [{"value": "", "text": "Whole factory", "selected": name is None, "archived": False}]
-        + [
-            {
-                "value": p,
-                "text": f"{p} · archived" if p in archived_names else p,
-                "selected": p == name,
-                "archived": p in archived_names,
-            }
-            for p in every
-            if p not in archived_names
-        ]
-        + [
-            {
-                "value": p,
-                "text": f"{p} · archived" if p in archived_names else p,
-                "selected": p == name,
-                "archived": p in archived_names,
-            }
-            for p in every
-            if p in archived_names
-        ]
-    )
+    active_options = [{"value": "", "text": "Whole factory", "selected": name is None}] + [
+        {
+            "value": p,
+            "text": f"{p} · archived" if p in archived_names else p,
+            "selected": p == name,
+        }
+        for p in every
+        if p not in archived_names
+    ]
+    archived_options = [
+        {
+            "value": p,
+            "text": f"{p} · archived" if p in archived_names else p,
+            "selected": p == name,
+        }
+        for p in every
+        if p in archived_names
+    ]
     from factory_dashboard.card import memory_plate
     from factory_dashboard.sheet import _factory_project, idea_plate
 
@@ -1192,8 +1187,8 @@ def _page(
             "monday": day.isoformat(),
             "days": _days(day),
             "scope_name": name or "Whole factory",
-            "projects": project_options,
-            "archived_names": archived_names,
+            "active_options": active_options,
+            "archived_options": archived_options,
             "weeks": weeks,
             "prev_week": prev_week,
             "next_week": next_week,

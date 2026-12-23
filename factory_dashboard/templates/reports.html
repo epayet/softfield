@@ -15,11 +15,16 @@
   </div>
   <div class="project-pick">
     <select aria-label="Whose numbers" data-reports-project-select>
-      {% for p in projects %}
-      {% if p.value in archived_names and (loop.index == 1 or projects[loop.index - 2].value not in archived_names) %}<optgroup label="Archived">{% endif %}
+      {% for p in active_options %}
       <option value="{{ p.value }}"{% if p.selected %} selected{% endif %}>{{ p.text }}</option>
-      {% if p.value in archived_names and (loop.index == loop.length or projects[loop.index].value not in archived_names) %}</optgroup>{% endif %}
       {% endfor %}
+      {% if archived_options %}
+      <optgroup label="Archived">
+      {% for p in archived_options %}
+      <option value="{{ p.value }}"{% if p.selected %} selected{% endif %}>{{ p.text }}</option>
+      {% endfor %}
+      </optgroup>
+      {% endif %}
     </select>
   </div>
   <div class="week-pick">
