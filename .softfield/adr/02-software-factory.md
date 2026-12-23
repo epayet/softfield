@@ -1222,6 +1222,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** another card's ticket had landed the fix, with its test, the day before, so the new test could not fail on main. A ticket whose premise another ready ticket may change should depend on it.
 - **Decisions affected:** none.
 
+### F416 (2026-12-23): Skip a milestone's review, and go on from the same round ([review](../reviews/f416-let-me-skip-a-milestone-s.md))
+
+- **Q1:** one lead ticket at difficulty 3 (f416-01, Sonnet, first attempt, 6 minutes, $1.17). No checkpoint. Review round 1: one should-fix, sent to a lead ticket (f416-02: Run this now still waits for a review, though the card said it wouldn't), and one nit for later (a skipped Claude job's cost isn't recorded). Score 8.
+- **Q3:** no local model on this card.
+- **Q5:** see the review's numbers.
+- **Anything else:** the owner skipped this very review: it stopped in 22 seconds and resumed the same round and session 64 minutes later. The missed part was promised in the card's last line, but was in neither its Done when nor its ticket.
+- **Decisions affected:** F381's "a review can't be skipped" is replaced by F416 D1; F415 D3's wait for a review goes with f416-02.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
