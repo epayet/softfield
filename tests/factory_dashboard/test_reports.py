@@ -2628,14 +2628,21 @@ def test_archived_projects_appear_in_one_optgroup_after_active(client, tmp_path)
     sel = re.search(r"<select[^>]*data-reports-project-select[^>]*>(.*?)</select>", html, re.S)
     assert sel
     group = sel[1]
-    # "Whole factory" first, then active, then archived in one optgroup
-    opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', group)
-    values = [o[0] for o in opts]
-    texts = [o[1] for o in opts]
-    assert values == ["", FACTORY, TRAVEL]
-    assert texts == ["Whole factory", FACTORY, f"{TRAVEL} · archived"]
-    # The archived optgroup exists
-    assert '<optgroup label="Archived">' in group
+    # Options outside the Archived optgroup: "Whole factory" + active projects
+    outside = group.split('<optgroup label="Archived">')[0]
+    outside_opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', outside)
+    outside_values = [o[0] for o in outside_opts]
+    outside_texts = [o[1] for o in outside_opts]
+    assert outside_values == ["", FACTORY]
+    assert outside_texts == ["Whole factory", FACTORY]
+    # Options inside the Archived optgroup
+    inside = group.split('<optgroup label="Archived">')[1].split("</optgroup>")[0]
+    inside_opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', inside)
+    inside_values = [o[0] for o in inside_opts]
+    inside_texts = [o[1] for o in inside_opts]
+    assert inside_values == [TRAVEL]
+    assert inside_texts == [f"{TRAVEL} · archived"]
+    # The archived optgroup exists exactly once
     assert group.count('<optgroup label="Archived">') == 1
     assert group.count("</optgroup>") == 1
 
@@ -2666,11 +2673,20 @@ def test_two_archived_projects_share_one_optgroup(client, tmp_path):
     sel = re.search(r"<select[^>]*data-reports-project-select[^>]*>(.*?)</select>", html, re.S)
     assert sel
     group = sel[1]
-    opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', group)
-    values = [o[0] for o in opts]
-    texts = [o[1] for o in opts]
-    assert values == ["", FACTORY, TRAVEL]
-    assert texts == ["Whole factory", f"{FACTORY} · archived", f"{TRAVEL} · archived"]
+    # Options outside the Archived optgroup: only "Whole factory"
+    outside = group.split('<optgroup label="Archived">')[0]
+    outside_opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', outside)
+    outside_values = [o[0] for o in outside_opts]
+    outside_texts = [o[1] for o in outside_opts]
+    assert outside_values == [""]
+    assert outside_texts == ["Whole factory"]
+    # Options inside the Archived optgroup
+    inside = group.split('<optgroup label="Archived">')[1].split("</optgroup>")[0]
+    inside_opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', inside)
+    inside_values = [o[0] for o in inside_opts]
+    inside_texts = [o[1] for o in inside_opts]
+    assert inside_values == [FACTORY, TRAVEL]
+    assert inside_texts == [f"{FACTORY} · archived", f"{TRAVEL} · archived"]
     assert group.count('<optgroup label="Archived">') == 1
     assert group.count("</optgroup>") == 1
 
@@ -2683,6 +2699,31 @@ def test_no_archived_group_when_none_archived(client):
     group = sel[1]
     assert '<optgroup label="Archived">' not in group
     assert "</optgroup>" not in group
+
+
+def test_one_option_selected_when_project_is_archived(client, tmp_path):
+    """Exactly one option is selected when the project shown is archived."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        travel = metrics.upsert_project(conn, TRAVEL)
+        metrics.upsert_project(conn, FACTORY)
+        t1 = metrics.upsert_milestone(conn, travel, "t1", ended=_at(10, 21, 12).isoformat())
+        run = metrics.upsert_run(conn, travel, "20261019-090000")
+        t2 = metrics.upsert_ticket(
+            conn, travel, "t-02", milestone_id=t1, kind="lead", merged_by=OPUS, lines_changed=10
+        )
+        _job(conn, run, t2, "lead-ticket", OPUS, _at(10, 20, 11), 30, cost=1.0)
+        metrics.set_project_paused(conn, TRAVEL, metrics.ARCHIVED)
+    finally:
+        conn.close()
+    html = client.get("/reports/2026-10-19?scope=" + TRAVEL).text
+    sel = re.search(r"<select[^>]*data-reports-project-select[^>]*>(.*?)</select>", html, re.S)
+    assert sel
+    group = sel[1]
+    assert "scope=" + TRAVEL in html
+    selected = re.findall(r'<option[^>]*value="([^"]*)"[^>]*selected[^>]*>', group)
+    assert len(selected) == 1
+    assert selected[0] == TRAVEL
 
 
 def test_changing_the_project_select_navigates(page, client):
@@ -2698,15 +2739,22 @@ def test_changing_the_project_select_navigates(page, client):
           .map((o) => ({value: o.value, text: o.text}))"""
     )
     assert len(options) >= 2
-    # Choose the first project (softfield)
-    project_opt = next(o for o in options if o["value"] == FACTORY)
-    target_project = project_opt["value"]
+    # Choose TRAVEL
+    travel_opt = next(o for o in options if o["value"] == TRAVEL)
     with page.expect_navigation():
-        page.select_option("[data-reports-project-select]", target_project)
+        page.select_option("[data-reports-project-select]", travel_opt["value"])
     page.wait_for_function(
         "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
-    assert f"project={FACTORY}" in page.url
+    parsed = page.url.split("?")
+    path = parsed[0]
+    assert path == "http://127.0.0.1:8765/reports/2026-10-19"
+    assert "scope=" + TRAVEL in page.url
+    selected = page.evaluate(
+        """() => document.querySelector('[data-reports-project-select] option[selected]')
+          .value"""
+    )
+    assert selected == TRAVEL
     # Now choose Whole factory
     whole_opt = next(o for o in options if o["value"] == "")
     with page.expect_navigation():
@@ -2714,8 +2762,15 @@ def test_changing_the_project_select_navigates(page, client):
     page.wait_for_function(
         "() => document.querySelectorAll('[data-chart][data-drawn]').length === 8"
     )
-    # Whole factory shows all projects; the scope param should be absent
-    assert "scope=" not in page.url or "scope=nobody" not in page.url
+    parsed = page.url.split("?")
+    path = parsed[0]
+    assert path == "http://127.0.0.1:8765/reports/2026-10-19"
+    assert "scope=" not in page.url
+    selected = page.evaluate(
+        """() => document.querySelector('[data-reports-project-select] option[selected]')
+          .value"""
+    )
+    assert selected == ""
 
 
 def test_archived_first_in_owner_order_still_groups_correctly(client, tmp_path):
