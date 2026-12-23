@@ -1809,14 +1809,14 @@ def test_by_project_two_projects_counts_merged_dollars_hours_and_share(tmp_path)
     assert found[0].dollars == pytest.approx(4.0)
     assert found[0].hours == pytest.approx(3.0)
     assert found[0].share == 75  # 3/4 * 100
-    assert found[0].signed_off == [("M1", "Milestone m1")]
+    assert found[0].signed_off == [("M1", "Milestone m1", "m1", FACTORY)]
 
     assert found[1].name == TRAVEL
     assert found[1].merged == 1
     assert found[1].dollars == pytest.approx(1.0)
     assert found[1].hours == pytest.approx(1.0)
     assert found[1].share == 25  # 1/4 * 100
-    assert found[1].signed_off == [("T1", "Milestone t1")]
+    assert found[1].signed_off == [("T1", "Milestone t1", "t1", TRAVEL)]
 
 
 def test_milestone_not_done_is_not_in_signed_off(tmp_path):
@@ -1863,9 +1863,9 @@ def test_milestone_not_done_is_not_in_signed_off(tmp_path):
         conn.close()
 
     assert len(found) == 1
-    assert found[0].signed_off == [("M1", "Done m1")]
-    assert ("M2", "Building m2") not in found[0].signed_off
-    assert ("M3", "Old m3") not in found[0].signed_off
+    assert found[0].signed_off == [("M1", "Done m1", "m1", FACTORY)]
+    assert ("M2", "Building m2", "m2", FACTORY) not in found[0].signed_off
+    assert ("M3", "Old m3", "m3", FACTORY) not in found[0].signed_off
 
 
 def test_project_with_no_work_is_not_in_list(tmp_path):
@@ -2029,7 +2029,7 @@ def test_by_project_local_monday_edges(paris, tmp_path):
 
         assert factory_19 is not None, "factory should appear in week of 19 Oct"
         assert factory_19.merged == 1
-        assert ("M19", "Milestone m19") in factory_19.signed_off
+        assert ("M19", "Milestone m19", "m19", FACTORY) in factory_19.signed_off
 
         assert travel_19 is None, "travel should not appear in week of 19 Oct"
 
@@ -2044,7 +2044,7 @@ def test_by_project_local_monday_edges(paris, tmp_path):
         assert factory_26 is None, "factory should not appear in week of 26 Oct"
         assert travel_26 is not None, "travel should appear in week of 26 Oct"
         assert travel_26.merged == 1
-        assert ("M26", "Milestone m26") in travel_26.signed_off
+        assert ("M26", "Milestone m26", "m26", TRAVEL) in travel_26.signed_off
 
         # --- merged equals sum of week() per project ---
         for monday in [date(2026, 10, 19), date(2026, 10, 26)]:
@@ -2127,8 +2127,10 @@ def _plates(html: str) -> list[dict[str, Any]]:
 
 
 def _signed_rows(html: str) -> list[tuple[str, str]]:
-    found = re.findall(r'<li><span class="k">([^<]*)</span>(.*?)</li>', html, re.S)
-    return [(key, _words(title)) for key, title in found]
+    found = re.findall(
+        r'<li><a[^>]*href="([^"]*)"[^>]*><span class="k">([^<]*)</span>(.*?)</a></li>', html, re.S
+    )
+    return [(key, _words(title)) for href, key, title in found]
 
 
 def test_each_project_has_its_share_facts_and_signed_off_list_most_merged_first(signed_client):
@@ -2263,3 +2265,80 @@ def test_opening_it_again_or_another_week_posts_none(client, tmp_path):
 
 def test_a_week_with_no_open_item_posts_nothing(client):
     assert _read_posts(client.get("/reports/2026-10-19").text) == []
+
+
+def test_signed_off_lines_link_to_their_card_page_in_own_project(signed_client):
+    """Each signed-off milestone links to its card's page in its own project (F59 D18)."""
+    html = signed_client.get("/reports/2026-10-19").text
+    links = re.findall(r'<a[^>]*href="(/milestones/[^"]+)"[^>]*>', html)
+    assert len(links) >= 6  # 5 from factory + 1 from travel
+    factory_links = [href for href in links if "project=softfield" in href]
+    travel_links = [href for href in links if "project=travel-companion" in href]
+    assert len(factory_links) == 5
+    assert len(travel_links) == 1
+    assert "/milestones/f1-card?project=softfield" in factory_links
+    assert "/milestones/f2-card?project=softfield" in factory_links
+    assert "/milestones/f3-card?project=softfield" in factory_links
+    assert "/milestones/f4-card?project=softfield" in factory_links
+    assert "/milestones/f5-card?project=softfield" in factory_links
+    assert "/milestones/t1?project=travel-companion" in travel_links
+
+
+def test_signed_off_links_on_a_projects_page_use_that_projects_milestones(client, tmp_path):
+    """On a project's own page, signed-off links point to that project's milestones."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        travel = metrics.upsert_project(conn, TRAVEL)
+        metrics.upsert_milestone(
+            conn, travel, "t1", title="Trip", state="done", ended=_at(10, 21, 12).isoformat()
+        )
+    finally:
+        conn.close()
+    html = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
+    links = re.findall(r'<a[^>]*href="(/milestones/[^"]+)"[^>]*>', html)
+    assert any("/milestones/t1?project=travel-companion" in href for href in links)
+
+
+def test_two_projects_same_short_key_each_link_to_own_card(client, tmp_path):
+    """Two projects with the same short key signed off in one week each link to their own card."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        other = metrics.upsert_project(conn, "other-project")
+        # Both have a milestone with short key "M1"
+        metrics.upsert_milestone(
+            conn,
+            factory,
+            "m1-card",
+            title="Factory M1",
+            state="done",
+            ended=_at(10, 20, 10).isoformat(),
+        )
+        metrics.upsert_milestone(
+            conn,
+            other,
+            "m1-card",
+            title="Other M1",
+            state="done",
+            ended=_at(10, 20, 11).isoformat(),
+        )
+        run = metrics.upsert_run(conn, factory, "20261019-090000")
+        f1 = metrics.upsert_ticket(
+            conn,
+            factory,
+            "f1-01",
+            milestone_id=1,
+            kind="lead",
+            merged_by=OPUS,
+            commit="a" * 40,
+            lines_changed=10,
+        )
+        _job(conn, run, f1, "lead-ticket", OPUS, _at(10, 19, 9), 30, cost=1.0)
+    finally:
+        conn.close()
+    html = client.get("/reports/2026-10-19").text
+    links = re.findall(r'<a[^>]*href="(/milestones/[^"]+)"[^>]*>', html)
+    factory_m1 = "/milestones/m1-card?project=softfield"
+    other_m1 = "/milestones/m1-card?project=other-project"
+    assert factory_m1 in links
+    assert other_m1 in links

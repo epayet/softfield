@@ -470,7 +470,9 @@ class ProjectWeek:
     merged: int = 0
     dollars: float = 0.0
     hours: float = 0.0
-    signed_off: list[tuple[str, str]] = field(default_factory=list)  # (key, title)
+    signed_off: list[tuple[str, str, str, str]] = field(
+        default_factory=list
+    )  # (short_key, title, full_key, project)
     share: int = 0
 
 
@@ -562,19 +564,18 @@ def _by_project(book: _Book, projects: list[str], monday: date) -> list[ProjectW
                 ended = queries._time(job["ended"])
                 hours += (ended - started).total_seconds() / 3600
 
-        # Signed-off milestones: (key, title), oldest first, key short and upper case
-        signed_off: list[tuple[str, str]] = []
+        # Signed-off milestones: (short_key, title, full_key, project), oldest first
+        signed_off: list[tuple[str, str, str, str]] = []
         for m in sorted(
             (m for m in proj_milestones if m["state"] == "done"),
             key=lambda x: queries._time(x["ended"]),
         ):
-            key = m["key"].upper()
-            # Extract short key: first alphabetic series + digits
+            short_key = m["key"].upper()
             matched = _CARD_KEY.match(m["key"])
             if matched:
-                key = matched.group(1).upper()
+                short_key = matched.group(1).upper()
             title = m["title"] or m["key"]
-            signed_off.append((key, title))
+            signed_off.append((short_key, title, m["key"], m["project"]))
 
         # Skip projects with no work and nothing signed off
         if not proj_jobs and not signed_off:

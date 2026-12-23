@@ -52,7 +52,7 @@
 {# F59 D13: each project's share of the week's merged tickets and what it signed off; a
    project's own page has only its list. A share is no status: its bar is plain ink #}
 {% macro signed_list(rows) -%}
-<ul class="signed">{% for key, title in rows %}<li><span class="k">{{ key }}</span>{{ title | md }}</li>{% endfor %}</ul>
+<ul class="signed">{% for short_key, title, full_key, project in rows %}<li><a href="/milestones/{{ full_key | urlencode }}?project={{ project | urlencode }}"><span class="k">{{ short_key }}</span>{{ title | md }}</a></li>{% endfor %}</ul>
 {%- endmacro %}
 <section class="panel report-projects">
   <h2>{{ "Signed off this week" if own_scope else "Each project this week" }} <span class="src">{{ scope_name }} · {{ days }}</span></h2>

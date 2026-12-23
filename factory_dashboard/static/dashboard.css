@@ -2357,7 +2357,9 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .report-projects summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 4px 0; }
 .report-projects .signed { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; overflow-wrap: anywhere; }
 .report-projects .signed li::marker { color: var(--muted); }
-.report-projects .signed .k { font: 11px var(--mono); color: var(--muted); margin-right: 6px; }
+.report-projects .signed .k { font: 11px var(--mono); color: var(--accent); margin-right: 6px; }
+.report-projects .signed a { color: var(--fg); text-decoration: none; }
+.report-projects .signed a:hover { text-decoration: underline; }
 .report-projects .report-none { color: var(--muted); margin: 0; }
 .report-read p, .report-read ul { margin: 0 0 8px; max-width: 72ch; }
 .report-read h3 { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
