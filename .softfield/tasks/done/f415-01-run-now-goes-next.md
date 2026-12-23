@@ -47,3 +47,10 @@ The owner's `run_now` request stops the job in hand as a skip does and makes the
 - The job it starts keeps "you pressed Run this now" as its reason in `jobs.picked_why`.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
