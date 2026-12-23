@@ -2067,6 +2067,7 @@ def test_a_merge_proposed_on_the_kept_cards_thread_with_its_plan_goes_in_one_com
     assert _archived(repo, "f10")
     line = _thread(repo, "f10")[-1]["text"]
     assert line == f"Approved by the owner on 2026-10-01: {_request(repo, asked)[1]}"
+    assert requests.SETTLED_NOTE.match(line)  # how the desk tells it from a reply (F406)
 
 
 def test_a_merge_proposed_on_the_general_thread_is_approved_there(repo):

@@ -1230,6 +1230,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the owner skipped this very review: it stopped in 22 seconds and resumed the same round and session 64 minutes later. The missed part was promised in the card's last line, but was in neither its Done when nor its ticket.
 - **Decisions affected:** F381's "a review can't be skipped" is replaced by F416 D1; F415 D3's wait for a review goes with f416-02.
 
+### F406 (2026-12-23): The desk's To sign off row says when the lead replied since the review ([review](../reviews/f406-the-desk-s-to-sign-off.md))
+
+- **Q1:** three developer tickets: f406-01 at difficulty 3 (the local model failed three times, Sonnet finished it in 8 minutes, $0.54), then f406-03 (the checkpoint's fix, difficulty 3) and f406-02 (difficulty 2), both by the local model at the first attempt. One checkpoint, shared with F298: five findings, all confirmed, two faults missed. Review round 1: five should-fix and one nit, all fixed by the review. Score 6.
+- **Q3:** the local model did the page and the fix; the fix parsed the row's text rather than moving one call, and lost words in a case no test had.
+- **Q5:** see the review's numbers.
+- **Anything else:** the rule was wrong on the first real row, on the other project's page: a plan approved and built outranked a newer open one. The tests held one reply per card; the real card had two plans and an approval note.
+- **Decisions affected:** F382 D3's order and its words for an approved plan, and F406 D1's short form of them.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

@@ -2753,12 +2753,12 @@ def test_an_approved_adr_stays_on_its_line_and_the_review_stands(planning, db_pa
 
 
 @pytest.mark.parametrize("kind", ["replan", "plan"])
-def test_an_approved_replan_since_the_review_says_its_tickets_come_first(
+def test_an_approved_replan_since_the_review_says_its_tickets_are_built(
     planning, db_path, serve, kind
 ):
     """F180's case: the lead replied with a mock-up and a replan, the owner approved them, and
     the runner's approval note followed. Both drafts stay on the reply's line as approved, and
-    the sign-off line says the new tickets are built first, "plan" for a plan (D3)."""
+    the sign-off line says the new tickets are built (the card is ripe), "plan" for a plan."""
     _since_m4(db_path, planning, ("owner", timedelta(hours=2), "Should Keep say Forget?"))
     _say_on_m4(
         db_path,
@@ -2790,7 +2790,13 @@ def test_an_approved_replan_since_the_review_says_its_tickets_come_first(
     reply = _plate_lines(plate)[1]
     assert "Mock-up · approved" in reply and f"{kind.capitalize()} · approved" in reply
     assert _stands(plate) == (
-        f"The {kind} was approved: its tickets are built before you can sign off."
+        f"The {kind} was approved and its tickets are built, after the review: "
+        "try them before you sign off."
+    )
+    # M17's case: a later reply's plan, still open, is the one to answer
+    _say_on_m4(db_path, planning, "lead", timedelta(minutes=20), "The colours, then.", "plan")
+    assert _stands(_plate(_thread(serve(), "m4"))) == (
+        "Still open, but the plan adds tickets: approve it and they are built before you sign off."
     )
 
 

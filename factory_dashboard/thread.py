@@ -73,7 +73,7 @@ from runner.planner import (
     proposal_requests,
     proposal_state,
 )
-from runner.requests import BUILT, CHANGE, PLANT, owners_words, refused
+from runner.requests import BUILT, CHANGE, PLANT, SETTLED_NOTE, owners_words, refused
 from runner.tasks import short_key
 
 router = APIRouter()
@@ -362,7 +362,8 @@ class SinceReview:
     reviewed: datetime
     lines: list[SinceLine]
     stands: str
-    brief: str = ""
+    brief: str  # ``stands`` in a few words, for the desk's row (F406 D1)
+    replied: str | None  # the lead's latest reply; the runner's approval note isn't one
 
 
 def _worked(row: sqlite3.Row | Mapping[str, Any]) -> bool:
@@ -705,11 +706,12 @@ def since_review(
     reviewed: str,
     messages: list[Message],
     proposals: list[Proposal],
-) -> SinceReview | None:
-    """What happened since the card's review ended (D2, D3); None when nothing happened."""
+) -> SinceReview:
+    """What happened since the card's review ended (D2, D3)."""
     reviewed_time = _when(reviewed)
     # Gather owner messages and lead replies after the review
     lines: list[SinceLine] = []
+    replied: str | None = None
     for msg in messages:
         msg_time = _when(msg.at)
         if msg_time <= reviewed_time:
@@ -729,6 +731,8 @@ def since_review(
             # A lead reply: get its proposals after the review
             lead_proposals = _lead_proposals_since(msg.id, proposals)
             text = msg.text if msg.text else ""
+            if not SETTLED_NOTE.match(text):
+                replied = msg.at
             first = re.search(r"[.!?](?:\s|$)", text)
             if first:
                 text = text[: first.start() + 1]
@@ -740,33 +744,15 @@ def since_review(
                     drafts=lead_proposals,
                 )
             )
-    if not lines:
-        # No messages since the review: still show the plate with the stands text
-        return SinceReview(
-            reviewed=_when(reviewed),
-            lines=[],
-            stands="Nothing since the review: it waits for your sign-off.",
-            brief="",
-        )
-    # Trim to the last four lines
-    lines = lines[-4:]
-    # Collect new proposals from all lead lines for the stands text
-    new_proposals: list[Proposal] = []
-    for line in lines:
-        if line.who == "lead":
-            for p in line.drafts:
-                if p not in new_proposals:
-                    new_proposals.append(p)
-    # Build the stands text (D3)
-    stands, brief = _since_stands(lines, new_proposals)
-    return SinceReview(reviewed=_when(reviewed), lines=lines, stands=stands, brief=brief)
+    # Every reply's drafts count, also those of a line the plate has no room for
+    stands, brief = _since_stands(lines, [p for line in lines for p in line.drafts])
+    return SinceReview(reviewed_time, lines[-4:], stands, brief, replied)
 
 
 def card_since_review(
     conn: sqlite3.Connection,
     project: str,
     project_id: int,
-    card: str,
     key: str,
     known: set[str] | None = None,
 ) -> SinceReview | None:
@@ -780,7 +766,7 @@ def card_since_review(
         "SELECT m.id, m.author, m.at, m.text, m.points, m.proposals FROM planner_messages m "
         "JOIN planner_threads t ON t.id = m.thread_id "
         "WHERE t.project_id = ? AND t.card = ? "
-        "ORDER BY m.at ASC",
+        "ORDER BY m.id",
         (project_id, thread),
     ).fetchall()
     if not rows:
@@ -801,7 +787,9 @@ def _lead_proposals_since(
 
 
 def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> tuple[str, str]:
-    """The sign-off line text (D3): first match wins, returning (plate sentence, brief)."""
+    """The sign-off line text (D3): first match wins, returning (plate sentence, brief). Only a
+    ripe card has one, every ticket done: a plan approved since the review is built by now, and
+    a newer one still open is what the owner has to answer."""
     # Rule 1: no lines → "Nothing since the review: it waits for your sign-off."
     if not lines:
         return ("Nothing since the review: it waits for your sign-off.", "")
@@ -812,14 +800,7 @@ def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> tupl
                 "Your message waits for the lead: the sign-off can wait for the answer.",
                 "your message waits for the lead",
             )
-    # Rule 3: a plan or replan since the review is approved ("plan" for a plan, D3)
-    for p in all_proposals:
-        if p.kind in ("plan", "replan") and p.state == APPROVED:
-            return (
-                f"The {p.kind} was approved: its tickets are built before you can sign off.",
-                f"its {p.kind} was approved: new tickets come first",
-            )
-    # Rule 4: one is open (plan or replan)
+    # Rule 3: a plan or replan is open ("plan" for a plan, D3)
     for p in all_proposals:
         if p.kind in ("plan", "replan") and p.state == OPEN:
             return (
@@ -828,6 +809,14 @@ def _since_stands(lines: list[SinceLine], all_proposals: list[Proposal]) -> tupl
                     "approve it and they are built before you sign off."
                 ),
                 f"its {p.kind} waits for your approval",
+            )
+    # Rule 4: one was approved since the review
+    for p in all_proposals:
+        if p.kind in ("plan", "replan") and p.state == APPROVED:
+            return (
+                f"The {p.kind} was approved and its tickets are built, after the review: "
+                "try them before you sign off.",
+                f"its {p.kind} is approved and built: try it first",
             )
     # Rule 5: other drafts open (mock-up, ADR)
     for p in all_proposals:

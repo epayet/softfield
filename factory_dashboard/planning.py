@@ -414,11 +414,13 @@ def _with_proposals(
         said = _proposal_words(parts, repo)
         if card in revising and "being revised" not in item.words:  # F100: the lead may change them
             said = f"{said}, being revised" if said else "being revised"
+        on_its_way = item.on_its_way or all(p.on_its_way for p in bundle.parts)
         return replace(
             item,
             words=" · ".join(filter(None, [item.words, said])),
             parts=bundle.parts,
-            on_its_way=item.on_its_way or all(p.on_its_way for p in bundle.parts),
+            on_its_way=on_its_way,
+            since=None if on_its_way else item.since,
         )
 
     ripe = [joined(item) for item in ripe]
@@ -483,6 +485,10 @@ def reviewed_at(conn: sqlite3.Connection, project: str, key: str) -> str | None:
     return row["ended"] if row is not None and row["ended"] else None
 
 
+def _reviewed_words(reviewed: datetime, now: datetime) -> str:
+    return f"reviewed {ago(now - reviewed)} ago · waits for your sign-off"
+
+
 def _ripe(
     conn: sqlite3.Connection, project: str, now: datetime, line: dict[str, Any] | None = None
 ) -> list[DeskItem]:
@@ -496,10 +502,9 @@ def _ripe(
             continue
         # F108 D4: when its review ended; milestone keys are unique per project only
         ended = reviewed_at(conn, project, m["key"])
-        if ended:
-            words = f"reviewed {ago(now - _when(ended))} ago · waits for your sign-off"
-        else:
-            words = "reviewed · waits for your sign-off"
+        words = (
+            _reviewed_words(_when(ended), now) if ended else "reviewed · waits for your sign-off"
+        )
         items.append(
             DeskItem(
                 "ripe",
@@ -826,7 +831,8 @@ def _since_the_review(
     known: set[str] | None,
 ) -> list[DeskItem]:
     """A solid ripe row whose card has a review time says when it was reviewed, and in
-    ``since`` when the lead replied after that and whether the sign-off stands (F406 D3)."""
+    ``since`` when the lead replied after that and whether the sign-off stands (F406 D3).
+    Before ``_with_proposals``, which adds the proposals' words to the row's."""
     # thread.py imports planning — import here to avoid circular import
     from factory_dashboard.thread import card_since_review
 
@@ -834,24 +840,18 @@ def _since_the_review(
     keys = {short_key(r["key"]): r["key"] for r in rows}
     result: list[DeskItem] = []
     for item in ripe:
-        card = item.link.removeprefix("/planning/")
-        key = keys.get(card)
+        key = keys.get(item.link.removeprefix("/planning/"))
         if item.on_its_way or key is None:
             result.append(item)
             continue
-        review = card_since_review(conn, project, project_id, card, key, known)
+        review = card_since_review(conn, project, project_id, key, known)
         if review is None:  # no review time, or no thread: today's words
             result.append(item)
             continue
-        replied = [line.at for line in review.lines if line.who == "lead"]
-        since = f"{ago(now - _when(replied[-1]))} ago · {review.brief}" if replied else None
-        words = f"reviewed {ago(now - review.reviewed)} ago · waits for your sign-off"
-        # Preserve the proposals' words added by _with_proposals (F406 D3)
-        if " · " in item.words:
-            last_segment = item.words.rsplit(" · ", 1)[1]
-            if last_segment.endswith("key points") or "accept the ADR first" in last_segment:
-                words = f"{words} · {last_segment}"
-        result.append(replace(item, words=words, since=since))
+        since = None
+        if review.replied:
+            since = f"{ago(now - _when(review.replied))} ago · {review.brief}"
+        result.append(replace(item, words=_reviewed_words(review.reviewed, now), since=since))
     return result
 
 
@@ -940,9 +940,8 @@ def desk(
             and _closing(conn, project_id, a.link.removeprefix("/planning/"), known)
         }
         listed = _listed(conn, project_id, known)
-        ripe, answers = _with_proposals(ripe, answers, listed, repo, now, revising)
-
         ripe = _since_the_review(conn, project, project_id, ripe, now, known)
+        ripe, answers = _with_proposals(ripe, answers, listed, repo, now, revising)
         ripe = _acted_on(conn, project_id, ripe)
         answers = _acted_on(conn, project_id, answers, closing)
         seeds = _acted_on(conn, project_id, _seeds(conn, project_id, waiting))

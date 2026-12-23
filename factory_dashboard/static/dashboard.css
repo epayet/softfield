@@ -1967,10 +1967,10 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .desk-title { font-size: 14px; }
 .desk-title.strikethrough { text-decoration: line-through; }
 .desk-words { font: 11.5px var(--mono); color: var(--muted); }
-.desk-since { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; font: 11.5px var(--mono); color: var(--muted); margin: 2px 0 0; }
-.desk-since-tag { display: inline-flex; align-items: center; gap: 4px; font: 600 10.5px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--fg); background: var(--stripe); padding: 1px 8px 1px 12px; opacity: .7; }
-.desk-since-lead { color: var(--opus); }
-.desk-since-time { color: var(--fg); }
+.desk-since { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 3px 0 2px; padding: 3px 8px 3px 16px; position: relative; background: var(--bay); border: 1px solid var(--rule); font: 12px/1.4 var(--mono); color: var(--ink-2); }
+.desk-since::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }
+.desk-since b { font: 700 10.5px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+.desk-since .who { color: var(--opus); font-weight: 600; }
 .desk-item.on-its-way-item { border: 1px dashed var(--hazard); }
 .on-its-way-item .desk-words { color: var(--hazard); }
 .waiting-plant.on-its-way-plant .desk-item { border: 1px dashed var(--hazard); border-left: 3px solid var(--hazard); }

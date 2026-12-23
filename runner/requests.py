@@ -71,6 +71,8 @@ BUILD = planner.BUILD
 # the same for a plan planted to build in the fast lane: approved as FIRST (ADR 62, F380 D4)
 BUILD_FIRST = planner.BUILD_FIRST
 BUILT = "Approved on its own: you planted it to build"  # the thread's runner line (F321 D4)
+# how `_close_if_settled`'s line on a thread opens: the runner's note, stored as the lead's
+SETTLED_NOTE = re.compile(r"(?:Approved|Settled|Rejected) (?:by the owner|on its own) on \d{4}-")
 IN_THE_LANE = "; in the fast lane"  # what follows BUILT for a BUILD_FIRST (F380 D4)
 _GOES_FIRST = " goes first on the board, in the fast lane"  # an approval FIRST's last words
 # a plant's result when it asked for the lane with neither ask nor build (ADR 62 item 4)
