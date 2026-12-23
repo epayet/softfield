@@ -37,3 +37,10 @@ The first time a Claude agent runs on a model it never ran on, the owner is told
 - a review's and a probe's new model are told the same way
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
