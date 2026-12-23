@@ -25,3 +25,12 @@ In the Reports page's project box, each list writes its option's text directly, 
 - `archived_names` is read only by the two lists' filters
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 437
+gate_failures: []
+tokens: 205717
+```
