@@ -27,3 +27,12 @@ The project box's tests fail when choosing a project stops changing the page's s
 - one test asserts exactly one option is selected when the project shown is archived
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 977
+gate_failures: []
+tokens: 718481
+```
