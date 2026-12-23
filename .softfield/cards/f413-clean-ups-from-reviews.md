@@ -1,4 +1,4 @@
-# Milestone F413: Clean-ups from reviews
+# Milestone F413: Three clean-ups: one spend query, one menu list, one finish for Claude jobs
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-22.
