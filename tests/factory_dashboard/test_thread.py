@@ -3297,6 +3297,13 @@ def test_newest_open_star_request_wins_on_the_thread(planning, db_path, serve, p
     assert 'class="star-btn asked"' in html
 
 
+def test_a_thread_of_a_project_the_factory_does_not_know_still_answers(planning, serve):
+    """The desk shows such a project empty; its thread page does too, with nothing starred."""
+    answer = serve().get("/planning/f6", params={"project": "nowhere"})
+    assert answer.status_code == 200
+    assert "★ Starred</button>" not in answer.text
+
+
 # --- a pressed button shows it is sending (F98 D1) ----------------------------------------------
 
 

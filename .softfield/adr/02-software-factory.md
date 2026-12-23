@@ -1214,6 +1214,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the pick was tested through `project_round` with two projects, F381's lesson, and the review found no fault in the runner. The page's rule for what can be stopped is its own copy of the runner's, and it missed one kind of job.
 - **Decisions affected:** none.
 
+### F405 (2026-12-23): The thread page reuses the desk's open-star lookup ([review](../reviews/f405-simpler-in-factory-dashboard-thread-py.md))
+
+- **Q1:** one developer ticket at difficulty 1 (f405-01): refused three times (the local model twice, Sonnet once), requeued by the lead as a refactor, then passed by the local model in 7 minutes. No checkpoint. Review round 1: one nit, older than the milestone and fixed by the review (a thread of an unknown project answered 500). Score 8.
+- **Q3:** the local model's code was right at the first attempt; the ticket was out of date.
+- **Q5:** see the review's numbers.
+- **Anything else:** another card's ticket had landed the fix, with its test, the day before, so the new test could not fail on main. A ticket whose premise another ready ticket may change should depend on it.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

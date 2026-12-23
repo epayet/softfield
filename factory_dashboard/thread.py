@@ -478,13 +478,16 @@ def thread_page(
     archived_at: str | None = None
     archiving: str | None = None  # "on" or "off": an archive request the runner hasn't done
     review: Review | None = None
+    starred = False
+    asked_star: str | None = None  # F333: "on" or "off", the newest open star request
     if project_id is not None:
         title, meta, seed = _header(conn, project_id, thread)
         review = _review(conn, project, project_id, thread, now)
         found = metrics.find_thread(conn, project_id, thread)
         archived_at = found["archived"] if found is not None else None
-        # F333: the newest open star request for this thread
         asked_star = _open_star_requests(conn, project_id).get(thread.lower())
+        stored = found is not None and found["starred"] is not None
+        starred = asked_star == "on" if asked_star else stored
         asked = conn.execute(
             "SELECT value FROM owner_requests WHERE project_id = ? AND kind = 'archive'"
             " AND subject = ? AND done IS NULL ORDER BY id DESC LIMIT 1",
@@ -641,10 +644,7 @@ def thread_page(
             "build_plate": _build_plate(conn, project_id, thread, messages),
             "since": since,
             "today": shown(now, "%Y-%m-%d"),  # the plate's "reviewed today": the local day
-            # F333: starred status on the thread head
-            "starred": (asked_star == "on")
-            if asked_star
-            else (found["starred"] is not None if found else False),
+            "starred": starred,
             "asked_star": asked_star,
         },
     )
