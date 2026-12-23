@@ -1246,6 +1246,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the review's one serial run of the runner and dashboard tests took 9 min 58 s, two seconds under the 10-minute cap on one command; bug-06 (ready) is the fix.
 - **Decisions affected:** none.
 
+### F411 (2026-12-23): Drop the repeated change-tag test from the queue page's tests ([review](../reviews/f411-simpler-in-tests-factory-dashboard-test-2.md))
+
+- **Q1:** one developer ticket at difficulty 1 (f411-01), passed by the local model at the first attempt in 6 minutes. No checkpoint. Review round 1: no findings. Score 10.
+- **Q3:** the local model did all of it: one repeated test removed, 27 lines, no other test edited.
+- **Q5:** see the review's numbers.
+- **Anything else:** the review's serial run of the runner and dashboard tests took 10 min, and went past the 10-minute cap on one command; it finished in the background. bug-06 is the fix.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
