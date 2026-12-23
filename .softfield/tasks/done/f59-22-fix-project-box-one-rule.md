@@ -26,3 +26,12 @@ The Reports page's project box asks `metrics.is_archived` which projects are arc
 - no option carries `optgroup_open` or `optgroup_close`
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 874
+gate_failures: []
+tokens: 1087976
+```
