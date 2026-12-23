@@ -40,3 +40,10 @@ The runner updates Claude Code once a day by itself, quietly, and asks the owner
 - with `update = false`, the command never runs
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
