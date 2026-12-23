@@ -8,6 +8,7 @@ from runner.dispatch import (
     GROUPS,
     LANE,
     SETUP,
+    YOU_ASKED,
     FactoryPlan,
     Pick,
     PlanLine,
@@ -15,8 +16,10 @@ from runner.dispatch import (
     Ticket,
     Windows,
     group,
+    held_by,
     is_skipped,
     is_starred,
+    line_key,
     pick,
     picked_why,
     plan,
@@ -656,3 +659,20 @@ def test_why_a_job_was_picked_is_its_own_line_and_the_nearest_that_waited_above_
         ],
     }
     assert picked_why(factory, "coucou", Pick("ticket", "f8-06", "")) is None  # another project's
+    asked = picked_why(factory, "softfield", Pick("ticket", "f8-06", YOU_ASKED))
+    assert asked is not None and asked["reason"] == "you pressed Run this now"  # F415 D8
+
+
+def test_only_what_holds_the_fast_lane_holds_a_row_the_owner_runs_now():
+    """F415 D5: Claude's pace doesn't; its real limit and a dependency do."""
+    [over] = plan([], [_lead("f8-02")], Windows(claude=(_week_at_33(0.65),)), NOW)
+    assert over.waits is not None and held_by(over.waits) is None
+    [full] = plan([], [_lead("f8-02")], Windows(claude=(_week_at_33(1.0),)), NOW)
+    assert full.waits is not None and held_by(full.waits) == full.waits
+    assert held_by("waiting on f8-06") == "waiting on f8-06"
+    assert held_by(None) is None
+
+
+def test_a_line_is_named_by_its_ticket_or_its_kind_and_subject():
+    assert line_key("ticket", "f8-02") == "f8-02"
+    assert line_key("planner", "f10#1602") == "planner · f10#1602"

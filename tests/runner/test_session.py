@@ -14,6 +14,7 @@ import pytest
 from runner import (
     backup,
     claude,
+    dispatch,
     metrics,
     notify,
     procs,
@@ -1251,6 +1252,145 @@ def test_a_skipped_claude_job_is_put_away_and_resumes_told_it_was_paused(
     assert "paused part-way by the owner, to let other work go first" in prompt
     assert "interrupted" not in prompt
     session._finish_run(s, "done")
+
+
+# --- the owner's Run this now (F415 D1-D3) ---------------------------------------------------
+
+ELSEWHERE = "elsewhere"  # the other project the runner works through
+
+
+def _line(project: str, kind: str, subject: str, waits: str | None = None) -> dispatch.PlanLine:
+    return dispatch.PlanLine(project, kind, subject, "", None, "go", waits, "why", None)
+
+
+@pytest.fixture
+def in_hand(repo, no_cut_left):
+    """A session with m1-01 in hand, serving a second project too, and the last pick's plan."""
+    s = session.open_session(_config(repo))
+    session._stop_heartbeat(s)  # each test beats by hand
+    assert s.db is not None and s.project_id is not None
+    other = metrics.upsert_project(s.db, ELSEWHERE)
+    s.run_now_from = frozenset({s.project_id, other})
+    lines = (
+        _line(repo.name, "ticket", "m1-01-thing"),
+        _line(repo.name, "ticket", "m1-02-next", "waiting on m1-01-thing"),
+        _line(repo.name, "ticket", "m1-03-lead", f"{dispatch.GAP} (Claude's week over its pace)"),
+        _line(ELSEWHERE, "planner", "f8#2"),
+    )
+    plan = dispatch.FactoryPlan(session.now(), 0, "Your board's order", (), lines)
+    metrics.store_queue_plan(s.db, plan)
+    session.settle_skip(s, skippable=True)
+    _in_flight(s)
+    yield s
+    session._finish_run(s, "done")
+
+
+def _asks(s: session.Session, project: str, subject: str | None, kind: str = "run_now") -> int:
+    assert s.db is not None
+    project_id = metrics.upsert_project(s.db, project)
+    return metrics.add_request(s.db, project_id, kind, subject, None, session.now().isoformat())
+
+
+def _beats(s: session.Session, request_id: int) -> object:
+    """One beat's look at the run_nows: the request's result, None while it is open."""
+    assert s.db is not None
+    session.take_run_now(s, s.db)
+    row = metrics.find_request(s.db, request_id)
+    assert row is not None and (row["done"] is None) == (row["result"] is None)
+    return row["result"]
+
+
+@pytest.mark.parametrize("subject", ["planner · f8#2", "m1-03-lead"])
+def test_a_run_now_of_any_project_stops_the_job_and_stays_open(repo, in_hand, subject):
+    """F415 D2, D4: a lead ticket over Claude's pace can go too. The job put away isn't also
+    passed over at the next pick, as a skipped one is."""
+    project = ELSEWHERE if subject.startswith("planner") else repo.name
+    assert _beats(in_hand, _asks(in_hand, project, subject)) is None
+    assert in_hand.skipping is not None
+    with pytest.raises(procs.Skipped):
+        procs.check_cut()
+    session.put_away_skipped(in_hand)
+    assert in_hand.state.skipped is None and in_hand.state.in_flight is None
+    assert in_hand.state.skipped_attempts == {"m1-01-thing": 1}
+    procs.check_cut()  # the next job's commands run
+    _in_flight(in_hand)
+    session.settle_skip(in_hand, skippable=True)
+    session.ask_skip(in_hand, "m1-01-thing")  # a skip after it is a skip again
+    session.put_away_skipped(in_hand)
+    assert in_hand.state.skipped == "m1-01-thing"
+
+
+@pytest.mark.parametrize(
+    ("project", "subject", "result"),
+    [
+        (None, "m1-02-next", "it can't go now: waiting on m1-01-thing"),
+        (None, "m1-09-gone", "it can't go now: it isn't in the line any more"),
+        (ELSEWHERE, "m1-03-lead", "it can't go now: it isn't in the line any more"),
+        (None, "m1-01-thing", "it runs already"),
+    ],
+)
+def test_a_run_now_that_cant_go_or_runs_already_is_answered_and_stops_nothing(
+    repo, in_hand, project, subject, result
+):
+    assert _beats(in_hand, _asks(in_hand, project or repo.name, subject)) == result
+    assert in_hand.skipping is None
+    procs.check_cut()
+
+
+def test_a_run_now_names_a_job_in_hand_by_its_queued_row_too(repo, in_hand):
+    """The ticket's last attempt is in hand: its row's key is ``last-attempt · m1-01-thing``."""
+    in_hand.running_row = dispatch.Queued("last-attempt", "m1-01-thing", "", "2026-12-23")
+    asked = _asks(in_hand, repo.name, "last-attempt · m1-01-thing")
+    assert _beats(in_hand, asked) == session.RUNS_ALREADY
+    assert in_hand.skipping is None
+
+
+def test_a_run_now_cuts_neither_a_review_nor_a_result_going_to_main(in_hand):
+    """F415 D3: it stays open, for the next pick."""
+    asked = _asks(in_hand, ELSEWHERE, "planner · f8#2")
+    session.settle_skip(in_hand)  # a job outside the queue's turn, as a review
+    assert _beats(in_hand, asked) is None and in_hand.skipping is None
+    session.settle_skip(in_hand, skippable=True)
+    session.to_main(in_hand, "m1-01-thing")
+    assert _beats(in_hand, asked) is None and in_hand.skipping is None
+    procs.check_cut()
+    in_hand.finished = None  # the same job, before its result went to main: it stops
+    assert _beats(in_hand, asked) is None and in_hand.skipping is not None
+
+
+def test_a_reviews_own_session_answers_only_a_run_now_of_that_review(repo, in_hand):
+    """A review runs in a session of its own, which serves no pick."""
+    in_hand.run_now_from = frozenset()
+    session.settle_skip(in_hand)
+    session._set_in_flight(
+        in_hand, kind="review", ticket=None, subject="round 1", milestone="m1", branch="main"
+    )
+    other = _asks(in_hand, ELSEWHERE, "planner · f8#2")
+    assert _beats(in_hand, other) is None
+    assert _beats(in_hand, _asks(in_hand, repo.name, "m1-03-lead")) is None
+    assert _beats(in_hand, _asks(in_hand, repo.name, "review · m1")) == session.RUNS_ALREADY
+    assert in_hand.skipping is None
+
+
+def test_the_newest_run_now_wins_across_projects(repo, in_hand):
+    older = _asks(in_hand, ELSEWHERE, "planner · f8#2")
+    newer = _asks(in_hand, repo.name, "m1-03-lead")
+    assert _beats(in_hand, newer) is None
+    assert _beats(in_hand, older) == "another row was asked for since"
+    assert in_hand.skipping is not None
+
+
+def test_a_run_now_stops_nothing_while_a_pause_is_asked_or_holds(in_hand):
+    """The pick would hold for the owner with the job stopped and nothing started."""
+    asked = _asks(in_hand, ELSEWHERE, "planner · f8#2")
+    pause = _asks(in_hand, ELSEWHERE, None, "pause")
+    assert _beats(in_hand, asked) is None and in_hand.skipping is None
+    metrics.finish_request(in_hand.db, pause, "2026-12-23", "paused")
+    metrics.add_usage_event(in_hand.db, session.RUNNER_AGENT, "2026-12-23", "pause")
+    assert _beats(in_hand, asked) is None and in_hand.skipping is None
+    _asks(in_hand, ELSEWHERE, None, "resume")
+    assert _beats(in_hand, asked) is None
+    assert in_hand.skipping is not None
 
 
 def test_a_skipped_local_attempt_keeps_its_number_and_counts_no_timeout(repo):

@@ -1255,6 +1255,16 @@ def open_requests(conn: sqlite3.Connection, project_id: int) -> list[sqlite3.Row
     ).fetchall()
 
 
+def open_requests_of(conn: sqlite3.Connection, kind: str) -> list[sqlite3.Row]:
+    """Every project's requests of ``kind`` not yet finished, oldest first, each with its
+    ``project``'s name (F415 D1)."""
+    return conn.execute(
+        "SELECT r.*, p.name AS project FROM owner_requests r JOIN projects p ON p.id = r.project_id"
+        " WHERE r.kind = ? AND r.done IS NULL ORDER BY r.id",
+        (kind,),
+    ).fetchall()
+
+
 def finish_request(conn: sqlite3.Connection, request_id: int, done: str, result: str) -> bool:
     """Finish a request with what came of it; False if it was finished already (once only)."""
     cursor = conn.execute(

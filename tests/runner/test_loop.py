@@ -32,6 +32,7 @@ from runner import (
     metrics,
     planner,
     planner_job,
+    procs,
     prompts,
     review_job,
     router,
@@ -8941,6 +8942,271 @@ def test_a_project_paused_by_you_still_runs_its_starred_reply_first(
     sessions, ran = _replies(monkeypatch, first, second)
     _rounds(sessions)
     assert ran == [(second.project_name, "f8#2"), (first.project_name, "f7#1")]
+
+
+# --- The owner's Run this now (F415 D1-D5, D8) ------------------------------------------------
+
+
+def _run_now(cfg: Config, key: str) -> int:
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        project = metrics.upsert_project(conn, cfg.project_name, repo=str(cfg.repo))
+        return metrics.add_request(conn, project, "run_now", key, None, session.now().isoformat())
+    finally:
+        conn.close()
+
+
+def _result(repo: Path, request_id: int) -> object:
+    [row] = [r for r in _rows(repo, "owner_requests") if r["id"] == request_id]
+    assert (row["done"] is None) == (row["result"] is None)
+    return row["result"]
+
+
+def _committed(cfg: Config) -> None:
+    git(cfg.repo, "add", "-A")
+    git(cfg.repo, "commit", "-q", "-m", "cards")
+
+
+def _jobs_run(monkeypatch, *cfgs: Config) -> tuple[list[session.Session], list[tuple[str, str]]]:
+    """`_replies`, its tickets merged and recorded too."""
+    sessions, ran = _replies(monkeypatch, *cfgs)
+
+    def run_task(s, task):
+        ran.append((s.cfg.project_name, task.id))
+        return _merge_any(s.repo, [])(s, task)
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    return sessions, ran
+
+
+@pytest.mark.parametrize("where", ["another project", "the same project"])
+def test_run_now_stops_the_job_in_hand_and_its_row_is_the_next_to_start(
+    repo, tmp_path_factory, monkeypatch, where
+):
+    """F415: through `run_projects`, with a fast lane that would go first: the attempt stops at
+    a beat, costing none, the row named starts, once, then the stopped ticket is at its own
+    place, and the board's order hasn't changed."""
+    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    second = _second_project(repo, tmp_path_factory)
+    _on_card(repo, "f9-01-lane", 1)
+    _on_card(repo, "f9-02-lane", 1)
+    _on_card(repo, "f9-03-later", 1, deps="[f9-09-not-yet]")  # no review is due
+    _fast_lane(repo, "f9", 1)
+    _on_card(repo, "f20-01-low", 20)
+    _on_card(repo, "f20-02-later", 20, deps="[f9-09-not-yet]")
+    _committed(first := _config(repo))
+    _on_card(second.repo, "f30-01-far", 1)
+    _on_card(second.repo, "f30-02-later", 1, deps="[f9-09-not-yet]")
+    _committed(second)
+    cfg, row = (second, "f30-01-far") if where == "another project" else (first, "f20-01-low")
+    listed = (repo / ".softfield" / "order.txt").read_text()
+    ran: list[tuple[str, object]] = []
+    asked: list[int] = []
+
+    def run_task(s, task):
+        ran.append((task.id, session.PICKED_WHY[s.repo]["reason"]))
+        if not asked:
+            session._set_in_flight(
+                s, kind="local", ticket=task.id, branch="main", agent="local-m",
+                job_id=None, attempt=2,
+            )  # fmt: skip
+            asked.append(_run_now(cfg, row))
+            procs.run_bounded(["sleep", "30"], s.repo, 60)
+            pytest.fail("the attempt wasn't stopped")
+        if len(ran) == 2:
+            state = _state(repo)
+            assert state.skipped is None  # not passed over as well
+            assert state.skipped_attempts == {"f9-01-lane": 2} and state.timed_out == {}
+            assert _result(repo, asked[0]) == session.RUN_NOW_STARTED
+        return _merge_any(s.repo, [])(s, task)
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    try:
+        assert loop.run_projects(lambda: [first, second], lambda cfg, key: False) is False
+    finally:
+        procs.clear_cut()
+    assert [task for task, _ in ran][:4] == ["f9-01-lane", row, "f9-01-lane", "f9-02-lane"]
+    assert ran[1][1] == "you pressed Run this now"
+    assert ran[2][1] == "fast lane, place 1, developer ticket"
+    assert (repo / ".softfield" / "order.txt").read_text() == listed
+
+
+@pytest.mark.parametrize(
+    ("kind", "subject"),
+    [("planner", "f8#2"), ("checkpoint", "m1"), ("last-attempt", "m1-01-thing")],
+)
+def test_run_now_takes_a_queued_job_of_another_project_before_a_lane_and_a_starred_reply(
+    repo, tmp_path_factory, fake_clock, monkeypatch, kind, subject
+):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _on_card(repo, "f9-01-lane", 9)
+    _on_card(repo, "f9-02-later", 9, deps="[f9-09-not-yet]")
+    _fast_lane(repo, "f9", 9)
+    _committed(first)
+    _queue_job(second, "planner", "f7#1", "your message on F7")  # before it in its own project
+    _star(second, "f7")
+    _add_task(second.repo, "m1-01-thing")
+    _queue_job(second, kind, subject, "why")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    asked = _run_now(second, f"{kind} · {subject}")
+    assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert ran == [(second.project_name, subject)]
+    assert _result(repo, asked) == session.RUN_NOW_STARTED
+    assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert ran[1:] == [(first.project_name, "f9-01-lane"), (second.project_name, "f7#1")]
+    for s in sessions:
+        session.close_session(s)
+
+
+def test_run_now_queues_a_due_review_that_has_no_row_yet(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    """`_queue_due_review` queues one due review at a time: F8's here, and F9's is asked for."""
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    for key in ("f8", "f9"):
+        path = write_task(second.repo / ".softfield" / "tasks" / "done", f"{key}-01-a")
+        path.write_text(path.read_text().replace("milestone: 1\n", f"milestone: {key}\n"))
+    _committed(second)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    asked = _run_now(second, "review · f9")
+
+    def turn(s: session.Session, **kw: Any) -> tuple[bool, bool]:
+        restart, did = _real_turn(s, **kw)
+        return restart, did or s.report.review is not None  # as `run_projects`' turn
+
+    assert loop.project_round(sessions, turn) == (False, True)
+    assert (sessions[1].report.review, ran) == ("f9", [])
+    assert _result(repo, asked) == session.RUN_NOW_STARTED
+    for s in sessions:
+        session.close_session(s)
+
+
+@pytest.mark.parametrize(("used", "goes"), [(0.65, True), (1.0, False)])
+def test_run_now_starts_a_lead_ticket_over_the_pace_but_not_at_claudes_limit(
+    repo, tmp_path_factory, fake_clock, monkeypatch, used, goes
+):
+    """F415 D5: held only by what holds the fast lane; else answered, and the line goes on."""
+    first, second = _two_projects_with(repo, tmp_path_factory, "developer", "lead", used)
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    asked = _run_now(second, "f2-01-b")
+    assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert ran == [(second.project_name, "f2-01-b") if goes else (first.project_name, "f1-01-a")]
+    result = str(_result(repo, asked))
+    assert result == session.RUN_NOW_STARTED if goes else "week 100% used" in result
+    for s in sessions:
+        session.close_session(s)
+
+
+def test_run_now_past_the_five_hour_mark_starts_the_lead_ticket(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _two_projects_with(repo, tmp_path_factory, "developer", "lead", 0.2)
+    _week_read(repo, 0.2, LINE_33, five_hour=0.8, age=1)
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    _run_now(second, "f2-01-b")
+    assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert ran == [(second.project_name, "f2-01-b")]
+    for s in sessions:
+        session.close_session(s)
+
+
+@pytest.mark.parametrize(
+    ("key", "why"),
+    [
+        ("m1-02-next", "waiting on m1-01-thing"),
+        ("m1-07-gone", "it isn't in the line any more"),
+        ("planner · f8#2", "it isn't in the line any more"),
+    ],
+)
+def test_a_run_now_that_cant_go_by_the_pick_says_why_and_the_line_goes_on(
+    repo, tmp_path_factory, fake_clock, monkeypatch, key, why
+):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _add_task(second.repo, "m1-01-thing")
+    _add_task(second.repo, "m1-02-next", "[m1-01-thing]")
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    asked = _run_now(second, key)
+    assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert ran == [(first.project_name, "f7#1")]
+    assert _result(repo, asked) == f"it can't go now: {why}"
+    for s in sessions:
+        session.close_session(s)
+
+
+def test_of_two_run_nows_the_newest_wins_whichever_project_it_is_in(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    older, newer = _run_now(first, "planner · f7#1"), _run_now(second, "planner · f8#2")
+    _rounds(sessions)
+    assert ran == [(second.project_name, "f8#2"), (first.project_name, "f7#1")]
+    assert _result(repo, older) == "another row was asked for since"
+    assert _result(repo, newer) == session.RUN_NOW_STARTED
+
+
+def test_a_run_now_waits_open_for_the_resume(repo, tmp_path_factory, fake_clock, monkeypatch):
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    _queue_job(second, "planner", "f8#2", "your message on F8")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    _ask_from_the_dashboard(repo, "pause")
+    asked = _run_now(second, "planner · f8#2")
+    for _ in range(3):  # the pause is taken in the first round, by its project's turn
+        assert loop.project_round(sessions, _real_turn) == (False, False)
+        for s in sessions:
+            loop.sync_pause(s)
+    assert ran == [] and _result(repo, asked) is None
+    _ask_from_the_dashboard(repo, "resume")
+    loop.project_round(sessions, _real_turn)
+    _rounds(sessions)
+    assert ran == [(second.project_name, "f8#2"), (first.project_name, "f7#1")]
+
+
+def test_a_run_now_asked_while_a_job_ends_goes_before_that_turns_own_follow_up(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    """F415 D3: a result going to main isn't cut; the ticket's own last attempt, which its turn
+    would run next, waits for the row."""
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-later", "[m1-09-not-yet]")
+    _queue_job(second, "mystery", "x", "an unknown kind never goes")
+    _add_task(second.repo, "m2-01-far")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+
+    def run_task(s, task):
+        ran.append((s.cfg.project_name, task.id))
+        rec = _merge_any(s.repo, [])(s, task)
+        if task.id == "m1-01-thing":
+            session.enqueue(s, dispatch.LAST_ATTEMPT, task.id, "failed twice")
+            _run_now(second, "m2-01-far")
+        return rec
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    for _ in range(3):
+        assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert [subject for _, subject in ran] == ["m1-01-thing", "m2-01-far", "m1-01-thing"]
+    for s in sessions:
+        session.close_session(s)
+
+
+def test_one_projects_standing_run_takes_its_run_now_too(repo, monkeypatch):
+    """`runner run` has no round: its queue takes the row itself, and the order goes on."""
+    for n in (1, 2, 3):
+        _add_task(repo, f"m1-0{n}-thing")
+    _add_task(repo, "m1-04-later", "[m1-09-not-yet]")
+    ran: list[str] = []
+    monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
+    asked = _run_now(_config(repo), "m1-03-thing")
+    _run(repo)
+    assert ran == ["m1-03-thing", "m1-01-thing", "m1-02-thing"]
+    assert _result(repo, asked) == session.RUN_NOW_STARTED
 
 
 def test_the_factorys_plan_lists_starred_replies_before_every_projects_other_jobs(

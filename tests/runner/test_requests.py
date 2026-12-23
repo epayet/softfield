@@ -2652,6 +2652,23 @@ def test_the_dashboard_may_send_a_skip():
     assert requests.SKIP == "skip" and requests.SKIP in dashboard.KINDS
 
 
+def test_a_run_now_stays_open_until_the_pick_that_starts_its_row(repo):
+    """F415 D1: the open request is what the runner remembers; applying the others leaves it."""
+    asked = _ask(repo, requests.RUN_NOW, "m1-01-thing")
+    skip = _ask(repo, requests.SKIP, "m1-02-other")
+    state = State()
+    assert _apply(repo, state) == ["skip m1-02-other: it had ended"]
+    assert _request(repo, asked) == (None, None)
+    assert _request(repo, skip)[1] == "it had ended"
+    assert state == State()
+
+
+def test_the_dashboard_may_send_a_run_now():
+    from factory_dashboard import requests as dashboard
+
+    assert requests.RUN_NOW == "run_now" and requests.RUN_NOW in dashboard.KINDS
+
+
 # --- one project paused alone (F124 D2, D3) ---------------------------------------------------
 
 

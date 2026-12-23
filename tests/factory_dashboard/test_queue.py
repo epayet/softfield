@@ -29,6 +29,7 @@ from runner.requests import (
     QUEUE,
     REJECT,
     RESERVE,
+    RUN_NOW,
     SEND_BACK,
     SET_ASIDE,
     SIGNOFF,
@@ -1023,6 +1024,15 @@ def test_a_ticket_request_names_its_ticket_and_links_to_it_with_its_project(db_p
     assert try_again.what == "Try again · f355-04-fix-working-now-plate-tests-tests"
     assert try_again.link == f"/tickets/f355-04-fix-working-now-plate-tests-tests?project={PROJECT}"
     assert (aside.what, aside.joins) == ("Set aside · bug-12-x", False)
+
+
+def test_a_run_now_names_its_row_and_joins_the_line(db_path: Path) -> None:
+    """F415: a job's row is named as the page names it, a ticket's by its id."""
+    _asked(db_path, (RUN_NOW, "planner · f10#1602", None), (RUN_NOW, "f355-04-fix-x", None))
+    assert [(p.what, p.becomes, p.joins) for p in _pending(db_path)] == [
+        ("Run now · planner · f10#1602", "it goes next, once", True),
+        ("Run now · f355-04-fix-x", "it goes next, once", True),
+    ]
 
 
 def test_a_row_links_where_it_lives_in_its_own_project(db_path: Path) -> None:

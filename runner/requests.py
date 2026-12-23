@@ -105,6 +105,10 @@ REVIEW_AGAIN = "review_again"
 # subject: the in-flight job's key, no value (F381 D1). Taken while the job runs, by the run's
 # heartbeat (`session.take_skips`); one still open at a pick finds no job in hand
 SKIP = session.SKIP
+# subject: a queue row's key (`dispatch.line_key`), no value (F415 D1): that row goes next, once.
+# The run's heartbeat stops the job in hand for it and the pick that starts its row answers it
+# (`loop.project_round`), so `apply_requests` leaves it open
+RUN_NOW = session.RUN_NOW
 _STATE_ONLY = (RESERVE, PAUSE, RESUME)  # they change state.json alone: a wait takes them
 _APPROVALS = (ACCEPT_ADR, APPROVE_PLAN)  # they commit on main: the only way drafts reach it
 _COMMITS = (SIGNOFF, QUEUE, SET_ASIDE, PLANT, DROP_SEED, REORDER, REJECT, REMEMBER, *_APPROVALS)
@@ -2824,7 +2828,8 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
             result = _apply(repo, db, conn, project, state, now, row)
             if metrics.finish_request(conn, row["id"], now.isoformat(), result):
                 lines.append(f"{_what(row)}: {result}")
-        waiting = metrics.open_requests(conn, project)
+        # A run_now is the pick's own to answer, as it starts the row (F415 D1)
+        waiting = [r for r in metrics.open_requests(conn, project) if r["kind"] != RUN_NOW]
         # Only the latest order is the board's (F15 D4): an earlier one still open is replaced
         latest = max((row["id"] for row in waiting if row["kind"] == REORDER), default=None)
         for row in waiting:

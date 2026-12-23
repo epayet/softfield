@@ -31,6 +31,8 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 
 **The owner can skip the job in hand** (F381), with Skip on the Queue page's Working now. The run's heartbeat finds the request within a minute, stops the job's processes and puts its work away as after a Ctrl-C, inside the same run. It costs no attempt: a developer's next attempt keeps its number and is told it was paused, and a Claude job resumes its session. The next pick that starts a job passes the skipped one over, once; then it is back at its place, and with nothing else to run it goes on. A job whose result is going to main is never cut, and a milestone's review can't be skipped, since it runs outside the queue's turn.
 
+**The owner can run one row now** (F415), a `run_now` request naming a row of the queue in any project. The heartbeat stops the job in hand as a skip does, and that row is the next job to start, once: before every project's fast lane, replies and queued jobs. The board's order doesn't change, and the stopped job is back at its own place, not passed over as well. Only what holds the fast lane holds the row: something it waits for, Claude's real limit, the owner's pause (the request then waits for the resume); Claude's pace and marks don't. A row that can't go stops nothing, and the request is answered with what the row waits for. During a milestone's review, or while a result goes to main, nothing is cut: the row goes at the next pick. With two asked, the newest wins. The History gives "you pressed Run this now" as the job's reason.
+
 ## Per-task loop
 
 1. Pick the next `.softfield/tasks/ready/*.md` whose `depends_on` are all in `done/`.

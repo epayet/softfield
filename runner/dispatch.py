@@ -34,6 +34,8 @@ callers read the metrics database, ``.softfield/tasks/`` and ``state.json``.
   a lane card's checkpoint or review (F242 D1, F329 D4), then those tickets in the order
   given. They may use both of Claude's reserves (item 4), never a real limit, and the owner's
   pause holds them too (item 5).
+- The one row the owner pressed Run this now on goes before even the lane, once (F415 D4): the
+  caller takes it (`loop.project_round`), and `held_by` says what may still hold it.
 """
 
 import sqlite3
@@ -191,14 +193,31 @@ class FactoryPlan:
     next_up: str = "nothing"  # what goes next, in the dry run's words
 
 
+def line_key(kind: str, subject: str) -> str:
+    """The key the Queue page and the owner's requests name a line by: a ticket's id, or
+    ``kind · subject`` for a job."""
+    return subject if kind == TICKET else f"{kind} · {subject}"
+
+
+NOT_IN_LINE = "it isn't in the line any more"
+
+
+def held_by(waits: str | None) -> str | None:
+    """What keeps a line of the plan from the owner's Run this now (F415 D5), from what it
+    waits for: Claude's pace and marks don't (``GAP``), as they don't hold the fast lane."""
+    return None if waits is None or waits.startswith(GAP) else waits
+
+
 PASSED_MAX = 3  # how many waiting lines above its own a job keeps (F298 D4)
+YOU_ASKED = "you pressed Run this now"  # the reason of a job the owner's run_now starts (F415 D8)
 
 
 def picked_why(plan: FactoryPlan, project: str, job: Pick) -> dict[str, object] | None:
     """Why ``job`` of ``project`` goes now, kept on the job it starts (F298 D4): the plan's
     sentence, its own line's reason, and the nearest lines above it that waited, nearest first.
     Its line is found by the job, not by ``plan.picked``: the round may take another (one the
-    owner skipped is passed over). None when the plan doesn't list it."""
+    owner skipped is passed over). One the owner's run_now starts says so instead of its line's
+    reason (F415 D8). None when the plan doesn't list it."""
     at = next(
         (
             n
@@ -212,7 +231,7 @@ def picked_why(plan: FactoryPlan, project: str, job: Pick) -> dict[str, object] 
     waited = [line for line in reversed(plan.lines[:at]) if line.waits is not None]
     return {
         "sentence": plan.sentence,
-        "reason": plan.lines[at].reason,
+        "reason": YOU_ASKED if job.reason == YOU_ASKED else plan.lines[at].reason,
         "passed": [
             {
                 "project": line.project,
@@ -247,7 +266,7 @@ def is_skipped(job: Pick, skipped: str | None) -> bool:
         return False
     if job.kind in (TICKET, *GOES_WITH) and job.subject == skipped:
         return True
-    return f"{job.kind} · {job.subject}" == skipped
+    return line_key(job.kind, job.subject) == skipped
 
 
 def pick(

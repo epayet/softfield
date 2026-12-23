@@ -21,7 +21,7 @@ from factory_dashboard.coming import _card_titles, _thread_title
 from factory_dashboard.line import DEVELOPER_ROLES, _config
 from factory_dashboard.overview import Change, Running, attempt_words, open_changes, running_jobs
 from runner import metrics
-from runner.dispatch import REVIEW, is_starred
+from runner.dispatch import REVIEW, is_starred, line_key
 from runner.planner import GENERAL, PlannerError, asks, builds, thread_key
 from runner.requests import (
     ACCEPT_ADR,
@@ -47,6 +47,7 @@ from runner.requests import (
     RESUME,
     RESUME_PROJECT,
     REVIEW_AGAIN,
+    RUN_NOW,
     SEND_BACK,
     SET_ASIDE,
     SIGNOFF,
@@ -88,6 +89,7 @@ WAY: dict[str, Way] = {
     REVIEW_AGAIN: Way("Review {key} again", "its review runs again", True, _THREAD),
     QUEUE: Way("Try again · {subject}", "the ticket joins the line", True, _TICKET),
     NEW_PROJECT: Way("New project · {words}", "its setup runs first", True, "/projects"),
+    RUN_NOW: Way("Run now · {subject}", "it goes next, once", True, "/queue"),  # F415 D7
     REORDER: Way("The board's new order", "the line follows it", link="/board"),
     PROJECT_ORDER: Way("The projects' new order", "the line follows it", link="/projects"),
     PAUSE: Way("Pause", "the line holds"),
@@ -147,8 +149,8 @@ class Row:
 
     @property
     def key(self) -> str:
-        """The row as its id column names it."""
-        return self.subject if self.is_ticket else f"{self.kind} · {self.subject}"
+        """The row as its id column names it, and as a request about it does."""
+        return line_key(self.kind, self.subject)
 
     @property
     def job_key(self) -> str:

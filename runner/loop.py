@@ -764,9 +764,72 @@ def _queue_due_review(s: Session) -> None:
         key = free[0]
     else:
         return
+    _queue_review(s, key)
+
+
+def _queue_review(s: Session, key: str) -> dispatch.Queued:
     if s.project_id is not None:
         _record(s, metrics.upsert_milestone, s.project_id, key, status=metrics.REVIEW_DUE)
-    enqueue(s, REVIEW, key, review_reason(key))
+    return enqueue(s, REVIEW, key, review_reason(key))
+
+
+# --- the owner's Run this now (F415) ------------------------------------------------------
+
+
+NOT_THIS_RUN = "another job of its card goes first"
+SETUP_FIRST = "its project is being set up"
+
+
+def _asked_row(s: Session) -> sqlite3.Row | None:
+    """The run_now the next pick is for, among the projects this run serves
+    (`session.asked_run_now`); None with none, or while the owner's pause holds it."""
+    if getattr(s, "db", None) is None or s.state.owner_pause is not None:
+        return None
+    return _record(s, session.asked_run_now, s.run_now_from, session.now().isoformat())
+
+
+def _answer(s: Session, asked: sqlite3.Row, result: str) -> None:
+    _record(s, metrics.finish_request, asked["id"], session.now().isoformat(), result)
+    s.log(f"[{RUNNER_AGENT}] the owner's request: {asked['kind']} {asked['subject']}: {result}")
+
+
+def _named(
+    s: Session,
+    asked: sqlite3.Row,
+    ready: Sequence[Task],
+    rows: list[dispatch.Queued],
+    *,
+    being_set_up: bool,
+) -> tuple[dispatch.Pick, Task | None] | None:
+    """The job of the row the owner's run_now names, and its ticket, when it can go now (F415
+    D4, D5): its line in the project's plan, read anew, says so by `dispatch.held_by`, the same
+    rule that let the job in hand stop. A due review with no queued row is queued for it, and
+    added to ``rows``. Else the request is answered with what holds it, and None."""
+    key = str(asked["subject"] or "")
+    try:
+        lines = _project_plan(s.cfg, session.now()).lines
+    except Exception as exc:  # a request never stops the run
+        _answer(s, asked, session.cannot_go(f"{type(exc).__name__}: {exc}"))
+        return None
+    line = next((ln for ln in lines if dispatch.line_key(ln.kind, ln.subject) == key), None)
+    if line is None:
+        _answer(s, asked, session.cannot_go(dispatch.NOT_IN_LINE))
+        return None
+    why = dispatch.held_by(line.waits)
+    if why is None and being_set_up and line.kind != SETUP:
+        why = SETUP_FIRST
+    if why is None:
+        job = dispatch.Pick(line.kind, line.subject, dispatch.YOU_ASKED)
+        if line.kind == dispatch.TICKET:
+            return job, next(t for t in ready if t.id == line.subject)
+        if any((r.kind, r.subject) == (line.kind, line.subject) for r in rows):
+            return job, None
+        if line.kind == REVIEW and session.find_row(s, REVIEW, line.subject) is None:
+            rows.append(_queue_review(s, line.subject))
+            return job, None
+        why = NOT_THIS_RUN
+    _answer(s, asked, session.cannot_go(why))
+    return None
 
 
 def _queue_weekly_report(s: Session) -> None:
@@ -860,6 +923,7 @@ def work_queue(
     lane_only: bool = False,
     starred_only: bool = False,
     fill_gap: bool = True,
+    run_now: bool = False,
     before_job: Callable[[dispatch.Pick], None] | None = None,
 ) -> bool:
     """Work through .softfield/tasks/ready (one milestone's, if given) and the queued jobs their
@@ -894,6 +958,9 @@ def work_queue(
     other queued job;
     without ``fill_gap`` a lead ticket that would only fill the gap over the pace is left
     (F279 D5);
+    with ``run_now`` (F415 D4) only the row the owner's open run_now names, one job, whatever
+    the order: without it, a turn that finds one open starts nothing more and returns, so the
+    round can start that row. The standing `runner run`, with no round, takes it here itself;
     without ``wait`` it never holds or sleeps here (for Claude's reset, the owner's pause or
     nothing to run) but returns, so the next project can go; ``before_job`` gets each job once
     it is picked, before it starts (the factory's plan is stored then, F279 D1, and why the job
@@ -961,20 +1028,41 @@ def work_queue(
         # F124 D1: the project's own pause holds what the factory's does, for it alone
         own_pause = None if being_set_up else project_pause(s)
         archived = not being_set_up and project_archived(s)  # F262 D3: held the same way
-        job = dispatch.pick(
-            rows,
-            tickets,
-            dispatch.Windows(),
-            session.now(),
-            paused=paused_by_owner or own_pause is not None or archived,
-            first=lane,
-            hold=dispatch.ARCHIVED if archived and not paused_by_owner else dispatch.PAUSED,
-            planning=not paused_by_owner,  # the factory's pause holds planning too (ADR 54)
-            starred=starred,  # F333 D2: a starred thread's reply first among the replies
-            skipped=s.state.skipped,  # F381 D4: the job the owner skipped goes last, once
+        asked = _asked_row(s)
+        if asked is not None and not wait and not run_now:
+            return False  # the round starts the row the owner asked for (F415 D4)
+        if asked is not None and asked["project_id"] != s.project_id:
+            return False  # a newer one, in another project: the round's again
+        named = (
+            None
+            if asked is None
+            else _named(s, asked, ready, rows, being_set_up=bool(being_set_up))
         )
-        if once and ran is not None and not _about(job, ran):
+        if named is None:
+            asked = None  # answered, if there was one: the line goes on in its order
+        if run_now and named is None:
+            return False
+        job: dispatch.Pick | None
+        if named is not None:
+            job, task = named
+        else:
+            job = dispatch.pick(
+                rows,
+                tickets,
+                dispatch.Windows(),
+                session.now(),
+                paused=paused_by_owner or own_pause is not None or archived,
+                first=lane,
+                hold=dispatch.ARCHIVED if archived and not paused_by_owner else dispatch.PAUSED,
+                planning=not paused_by_owner,  # the factory's pause holds planning too (ADR 54)
+                starred=starred,  # F333 D2: a starred thread's reply first among the replies
+                skipped=s.state.skipped,  # F381 D4: the job the owner skipped goes last, once
+            )
+        if named is None and once and ran is not None and not _about(job, ran):
             return False  # the round goes on: the lane, then the queue in project order
+        if named is not None and s.state.skipped is not None:
+            s.state.skipped = None  # this pick passes it over, or is it
+            save_state(s.state, s.state_path)
         if s.state.skipped is not None and job is not None:  # below: a pick that starts its job
             if dispatch.is_skipped(job, s.state.skipped) and (lane_only or not take_tickets):
                 job = None  # a pass that sees part of the line: the round's next may hold more
@@ -1032,17 +1120,27 @@ def work_queue(
             before_job(job)
         if job.kind == REVIEW:
             if park_review(s, job.subject):  # the line goes on meanwhile (F53 D1)
+                if asked is not None:
+                    _answer(s, asked, session.cannot_go(dispatch.RESET))
+                if run_now:
+                    return False
                 continue
+            if asked is not None:
+                _answer(s, asked, session.RUN_NOW_STARTED)
             s.log(f"[runner] {review_reason(job.subject)}: its review is next.")
             s.report.review = job.subject
             return False
+        if asked is not None:  # before it starts: the heartbeat then finds nothing to stop for
+            _answer(s, asked, session.RUN_NOW_STARTED)
         if job.kind != dispatch.TICKET or task is None:  # a ticket: the one it was given
             row = next(r for r in rows if (r.kind, r.subject) == (job.kind, job.subject))
             skippable(s, partial(run_queued, s, row, escalate=escalate))
             s.picks += 1
             if _new_code(s, code):  # the job just merged into Softfield: its code, now
                 return True
-            if not take_tickets:  # one queued job a round: the fast lane goes next (F235 D1)
+            if not take_tickets or run_now:  # one job a round: the fast lane goes next (F235 D1)
+                return False
+            if not wait and _asked_row(s) is not None:  # F415: it goes next, at once
                 return False
             continue
         rec = skippable(s, partial(_run_ticket, s, task))
@@ -1051,6 +1149,8 @@ def work_queue(
         s.picks += 1
         if _new_code(s, code):
             return True
+        if run_now or (not wait and _asked_row(s) is not None):
+            return False
         ran = task
 
 
@@ -1103,6 +1203,8 @@ def run_session(cfg: Config, *, once: bool, dry_run: bool, escalate: bool) -> Se
         dry_run_plan(cfg)
         return None
     s = open_session(cfg)
+    if s.project_id is not None:  # the owner's Run this now, for this project's rows (F415)
+        s.run_now_from = frozenset({s.project_id})
     check_backup(s)  # the run's start; each pick checks again (F20 D1)
     check_push(s)
     try:
@@ -1124,19 +1226,47 @@ def run_session(cfg: Config, *, once: bool, dry_run: bool, escalate: bool) -> Se
 type Turn = Callable[..., tuple[bool, bool]]  # one project's turn: (restart, it ran a job)
 
 
+def _serve_run_now(sessions: Sequence[Session]) -> None:
+    """Each session of the round takes the owner's run_now of every project in it (F415 D2),
+    those that share its metrics database (their ids are its own)."""
+    for s in sessions:
+        if getattr(s, "db", None) is not None:
+            s.run_now_from = frozenset(
+                other.project_id
+                for other in sessions
+                if other.project_id is not None and other.cfg.metrics_db == s.cfg.metrics_db
+            )
+
+
+def _asked_of(sessions: Sequence[Session]) -> Session | None:
+    """The session of the project whose row the owner's run_now asks for, or None."""
+    for s in sessions:
+        if (asked := _asked_row(s)) is not None:
+            return next((o for o in sessions if o.project_id == asked["project_id"]), None)
+    return None
+
+
 def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
-    """One round of `run_projects`, the projects in the owner's order: first every project's
-    fast lane (ADR 35 item 2, F235 D1: its lane tickets, and the directions and escalations
-    about them), then a starred thread's reply, the first project's that has one that can go
-    (F414 D1), then one queued job, the first project's that has one (the owner's planning
-    replies, directions, checkpoints, escalations: they never wait behind another project's
-    ticket, and the lane is asked again before the next), then one ticket
-    from the first project that has one it can run, a lead ticket that only fills the gap over
-    the pace last (F279 D5), and with none anywhere Copilot's pre-review (`_pre_review_round`,
-    F315 D1). While the owner pauses, no lane, no ticket and no pre-review (ADR 35 item 5), and
+    """One round of `run_projects`, the projects in the owner's order: before all, the row the
+    owner pressed Run this now on, whichever project it is in, once (F415 D4), unless it can't
+    go; then every project's fast lane (ADR 35 item 2, F235 D1: its lane tickets, and the
+    directions and escalations about them), then a starred thread's reply, the first project's
+    that has one that can go (F414 D1), then one queued job, the first project's that has one
+    (the owner's planning replies, directions, checkpoints, escalations: they never wait behind
+    another project's ticket, and the lane is asked again before the next), then one ticket from
+    the first project that has one it can run, a lead ticket that only fills the gap over the
+    pace last (F279 D5), and with none anywhere Copilot's pre-review (`_pre_review_round`, F315
+    D1). While the owner pauses, no lane, no ticket and no pre-review (ADR 35 item 5), and
     no planning reply either (ADR 54): each turn takes only the resume. Returns (restart, a job
     ran)."""
     held = any(s.state.owner_pause is not None for s in sessions)
+    _serve_run_now(sessions)
+    for _ in [] if held else sessions:  # again if a newer one came for another project meanwhile
+        if (named := _asked_of(sessions)) is None:
+            break
+        restart, ran = turn(named, run_now=True, once=True)
+        if restart or ran:
+            return restart, ran
     for s in [] if held else sessions:
         restart, ran = turn(s, lane_only=True, once=True)
         if restart or ran:
@@ -1158,6 +1288,8 @@ def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
             restart, ran = turn(s, once=True, fill_gap=fill_gap)
             if restart or ran:
                 return restart, ran
+    if _asked_of(sessions) is not None:  # asked during this round: the next one starts it
+        return False, False
     # F315 D1: with nothing else anywhere, Copilot's pre-review, as the queue page's "Next:" says
     return False, _pre_review_round(sessions)
 

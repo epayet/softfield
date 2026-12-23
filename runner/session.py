@@ -6,7 +6,7 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -218,6 +218,10 @@ class Session:
     skipping: dict[str, Any] | None = None
     finished: str | None = None
     skippable: bool = False  # a job `put_away_skipped` can put away runs (`loop.skippable`)
+    # The owner's Run this now (F415): the projects (ids) whose rows this run's next pick can
+    # start, so only for one of them does the job in hand stop; none in a run that takes none.
+    run_now_from: frozenset[int] = frozenset()
+    gives_way: bool = False  # ``skipping`` was stopped for a run_now: it isn't passed over too
 
     @property
     def repo(self) -> Path:
@@ -399,6 +403,111 @@ def take_skips(s: Session, conn: sqlite3.Connection) -> None:
             ask_skip(s, row["subject"], partial(metrics.finish_request, conn, row["id"], at))
 
 
+# --- the owner's Run this now (F415 D1-D5) ----------------------------------------------------
+
+RUN_NOW = "run_now"  # an owner request: subject a row's key (`dispatch.line_key`), no value
+RUN_NOW_STARTED = "it went next"
+RUNS_ALREADY = "it runs already"
+ASKED_SINCE = "another row was asked for since"
+
+
+def cannot_go(why: str) -> str:
+    """The answer to a run_now whose row can't go."""
+    return f"it can't go now: {why}"
+
+
+def _pause_holds(conn: sqlite3.Connection, projects: Collection[int]) -> bool:
+    """Whether the owner's pause holds the factory, or will at the next pick: a pause or a
+    resume one of ``projects`` still has to take counts as taken."""
+    asked = [
+        r
+        for kind in (metrics.OWNER_PAUSE, "resume")
+        for r in metrics.open_requests_of(conn, kind)
+        if r["project_id"] in projects
+    ]
+    if asked:
+        return bool(max(asked, key=lambda r: int(r["id"]))["kind"] == metrics.OWNER_PAUSE)
+    return metrics.open_pause(conn) is not None
+
+
+def asked_run_now(
+    conn: sqlite3.Connection, projects: Collection[int], at: str
+) -> sqlite3.Row | None:
+    """The run_now to act on among ``projects``' open ones: the newest, any older one answered
+    (F415 D1). None while the owner's pause holds: each waits, open, for the resume."""
+    asked = [r for r in metrics.open_requests_of(conn, RUN_NOW) if r["project_id"] in projects]
+    if not asked or _pause_holds(conn, projects):
+        return None
+    for older in asked[:-1]:
+        metrics.finish_request(conn, older["id"], at, ASKED_SINCE)
+    return asked[-1]
+
+
+def _in_hand(s: Session, job: Mapping[str, Any], key: str) -> bool:
+    """Whether ``key`` names the job in hand: by its ticket, by its queued row, or, for a
+    review, which has no row while it runs, by its milestone."""
+    row = s.running_row
+    return key in (
+        in_flight_key(job),
+        None if row is None else dispatch.line_key(row.kind, row.subject),
+        None if job.get("ticket") else f"{job.get('kind')} · {job.get('milestone')}",
+    )
+
+
+def _stoppable(s: Session) -> bool:
+    """Whether the job in hand can stop for a run_now, asked under ``skip_lock``: not one going
+    to main, one stopping already, or one outside the queue's turn (a review; F415 D3)."""
+    job = s.state.in_flight
+    return (
+        job is not None and s.skippable and s.skipping is None and in_flight_key(job) != s.finished
+    )
+
+
+def take_run_now(s: Session, conn: sqlite3.Connection) -> None:
+    """At each beat, on the heartbeat thread's ``conn``, the owner's open run_now of any project
+    this run serves (F415 D2): the job in hand stops as a skip stops it, and the request stays
+    open for the pick that starts its row. Nothing stops for the job in hand itself or for a
+    row the stored plan says can't go: the request is answered. A job that can't be stopped is
+    waited for (D3)."""
+    job = s.state.in_flight
+    mine = frozenset() if s.project_id is None else frozenset({s.project_id})
+    if job is None:
+        return
+    at = now().isoformat()
+    asked = asked_run_now(conn, s.run_now_from or mine, at)
+    if asked is None:
+        return
+    key = str(asked["subject"] or "")
+    if asked["project_id"] == s.project_id and _in_hand(s, job, key):
+        metrics.finish_request(conn, asked["id"], at, RUNS_ALREADY)
+        return
+    with s.skip_lock:
+        if not s.run_now_from or not _stoppable(s):
+            return
+    # the repo is on the job's branch now: what can go is what the last pick's plan says
+    plan = metrics.latest_queue_plan(conn)
+    if plan is None:
+        return
+    line = next(
+        (
+            ln
+            for ln in plan["lines"]
+            if ln["project"] == asked["project"]
+            and dispatch.line_key(ln["kind"], ln["subject"]) == key
+        ),
+        None,
+    )
+    why = dispatch.NOT_IN_LINE if line is None else dispatch.held_by(line["waits"])
+    if why is not None:
+        metrics.finish_request(conn, asked["id"], at, cannot_go(why))
+        return
+    with s.skip_lock:
+        if s.state.in_flight is not job or not _stoppable(s):
+            return  # it ended meanwhile, or went on to its next step: the next beat looks again
+        s.skipping, s.gives_way = dict(job), True
+        procs.cut()
+
+
 def to_main(s: Session, key: str) -> None:
     """The job ``key``'s result goes to main from here (F381 D2): a skip asked before is taken
     now (``Skipped``), with nothing merged yet; one asked after is too late, and the merge is
@@ -423,7 +532,7 @@ def settle_skip(s: Session, *, skippable: bool = False) -> None:
     ended first) holds no command of the next job. ``skippable``: the job about to run is one a
     skip may stop (`put_away_skipped` puts it away)."""
     with s.skip_lock:
-        s.skipping = None
+        s.skipping, s.gives_way = None, False
         s.skippable = skippable
     procs.clear_cut()
 
@@ -431,15 +540,17 @@ def settle_skip(s: Session, *, skippable: bool = False) -> None:
 def put_away_skipped(s: Session) -> None:
     """The skipped job put away inside the run (F381 D2, D3): its work kept as after a Ctrl-C,
     but costing no attempt (`_recover`), its job's row noted "skipped by you", and the job
-    passed over at the next pick (``state.skipped``, D4). The run goes on: no report, no
-    restart, the heartbeat beating."""
-    job = s.state.in_flight or s.skipping
+    passed over at the next pick (``state.skipped``, D4), unless it gave way to a run_now: the
+    row asked for is that pick, and passing it over too would cost a second turn (F415 D4). The
+    run goes on: no report, no restart, the heartbeat beating."""
+    job, gives_way = s.state.in_flight or s.skipping, s.gives_way
     settle_skip(s)
     if job is None:  # it had put itself away (parked) before it unwound
         return
     s.state.in_flight = job
     line = _recover(s.git, s.state, s.state_path, s.cfg.agents, skipped=True)
-    s.state.skipped = in_flight_key(job)
+    if not gives_way:
+        s.state.skipped = in_flight_key(job)
     save_state(s.state, s.state_path)
     if job.get("job_id") is not None and s.run_id is not None:
         at, job_id = now().isoformat(), job["job_id"]
@@ -708,7 +819,8 @@ def _start_heartbeat(s: Session, run_id: int) -> None:
     (f1-49): a Claude job, the gates, check-all or a pause write nothing until they end. The
     thread has its own connection (sqlite3's can't cross threads) and is a daemon, so a crash
     or a Ctrl-C leaves the heartbeat stale, as D3 wants. Each beat also answers the owner's skips
-    (`take_skips`, F381 D1): the one moment a request is looked at while a job runs."""
+    (`take_skips`, F381 D1) and Run this now (`take_run_now`, F415 D2): the one moment a request
+    is looked at while a job runs."""
 
     def beat() -> None:
         try:
@@ -724,6 +836,7 @@ def _start_heartbeat(s: Session, run_id: int) -> None:
                     _metrics_failed(s, exc)
                 try:
                     take_skips(s, conn)
+                    take_run_now(s, conn)
                 except Exception as exc:
                     _metrics_failed(s, exc)
         finally:
