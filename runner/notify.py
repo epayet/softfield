@@ -83,6 +83,12 @@ def built_message(thread: str) -> tuple[str, str]:
     return BUILT, thread_page(thread)
 
 
+def new_model_message(agent: str, was: str, model: str) -> tuple[str, str]:
+    """What a Claude agent's first job on a new model says (F407 D4), in the report too: it
+    tells rather than asks, so it opens the Overview."""
+    return f"{agent} now runs on {model} (was {was})", OVERVIEW
+
+
 def items_message(items: list[tuple[str, str]], card: str) -> tuple[str, str] | None:
     """The one notification for the items a verdict about ``card`` opened (item 2)."""
     if not items:

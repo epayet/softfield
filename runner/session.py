@@ -618,6 +618,17 @@ def _notify(s: Session, words: str, path: str) -> None:
         s.report.notes.append(note)
 
 
+def tell_new_model(s: Session, job_id: int) -> None:
+    """After a job's model is written: the owner is told, once, of a Claude agent's new one
+    (F407 D4), in the run's report and on their phone. Best effort, like every write."""
+    at = now().isoformat()
+    if (found := _record(s, metrics.claim_new_model, job_id, f"{CLAUDE}-", at)) is None:
+        return
+    words, path = notify.new_model_message(*found)
+    s.report.notes.append(words)
+    _notify(s, words, path)
+
+
 def _rel(s: Session, path: Path) -> str:
     return path.relative_to(s.repo).as_posix()
 
@@ -1160,6 +1171,7 @@ def _finish_attempt(
         session_id=run.session_id,
         model=run.model or None,
     )
+    tell_new_model(s, job_id)
     _record(s, metrics.update_run_heartbeat, s.run_id, at)
 
 
@@ -1809,6 +1821,7 @@ def call_claude(
             log_path=_rel(s, log),
             model=result.model or None,
         )
+        tell_new_model(s, job_id)
     s.report.claude_runs.append(
         ClaudeRunRecord(
             kind=job.role,

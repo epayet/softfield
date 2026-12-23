@@ -938,6 +938,28 @@ def finish_job(
     _update(conn, "jobs", job_id, values)
 
 
+def claim_new_model(
+    conn: sqlite3.Connection, job_id: int, agent_prefix: str, at: str
+) -> tuple[str, str, str] | None:
+    """(agent, was, model) when the job ran on a model its agent, named ``agent_prefix…``, never
+    ran on before, and nobody has told it yet (F407 D4); ``was`` is the model of the agent's
+    latest earlier job. Earlier is by start, in any project: of two that finish together, the
+    first started finds none, and a job still on the old model is never news."""
+    row = conn.execute(
+        "SELECT me.agent, me.model, was.model FROM jobs me JOIN jobs was ON was.agent = me.agent"
+        " AND was.model IS NOT NULL AND (was.started, was.id) < (me.started, me.id)"
+        " WHERE me.id = ? AND me.model IS NOT NULL AND me.agent LIKE ?"
+        " AND NOT EXISTS (SELECT 1 FROM jobs o WHERE o.agent = me.agent AND o.model = me.model"
+        " AND (o.started, o.id) < (me.started, me.id))"
+        " ORDER BY was.started DESC, was.id DESC LIMIT 1",
+        (job_id, f"{agent_prefix}%"),
+    ).fetchone()
+    if row is None:
+        return None
+    agent, model, was = row
+    return (agent, was, model) if once(conn, f"new-model:{agent}:{model}", at) else None
+
+
 def regate_job(
     conn: sqlite3.Connection,
     job_id: int,

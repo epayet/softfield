@@ -15,10 +15,13 @@ from runner import (
     backup,
     claude,
     metrics,
+    notify,
     procs,
     requests,
+    review_job,
     session,
     setup,
+    waits,
 )
 from runner.agents import JobResult, JobSpec, Reading
 from runner.claude import Progress, TransientError, UsageLimited
@@ -29,6 +32,7 @@ from runner.state import State, save_state
 from tests.runner.conftest import git, write_task
 from tests.runner.test_loop import (
     OWNER_MD,
+    REAL_FRESH_READING,
     ROLE_SECTIONS,
     ROLES,
     _activity,
@@ -42,6 +46,150 @@ from tests.runner.test_loop import (
     _state,
     _switch_on,
 )
+
+# --- a Claude agent's new model, told once (F407 D4) ---------------------------------------
+
+OLD, NEW = "claude-sonnet-5-5", "claude-sonnet-5-6"
+
+
+def _told_words(agent: str = "claude-opus") -> str:
+    return f"{agent} now runs on {NEW} (was {OLD})"
+
+
+@pytest.fixture
+def phone(monkeypatch) -> list[tuple[str, str, str]]:
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
+    return sent
+
+
+def _ran_before(repo: Path, agent: str, model: str) -> None:
+    """A job ``agent`` finished on ``model`` earlier, in another project."""
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        project = metrics.upsert_project(conn, "elsewhere")
+        run = metrics.upsert_run(conn, project, f"{agent}-{model}")
+        job = metrics.start_job(
+            conn, run, ticket_id=None, milestone_id=None, role="review", agent=agent,
+            attempt=1, started="2026-12-01T10:00:00+00:00",
+        )  # fmt: skip
+        metrics.finish_job(conn, job, ended="2026-12-01T10:05:00+00:00", outcome="passed",
+                           model=model)  # fmt: skip
+    finally:
+        conn.close()
+
+
+def _answers(monkeypatch, *models: str) -> None:
+    """Headless Claude answering on each of ``models`` in turn."""
+    left = list(models)
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        return JobResult(ok=True, text="{}", duration_s=1.0, model=left.pop(0))
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+
+
+def _lead_job(s: session.Session) -> None:
+    session.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
+
+
+def _model_notes(s: session.Session) -> list[str]:
+    return [n for n in s.report.notes if "now runs on" in n]
+
+
+def test_a_lead_jobs_new_model_is_told_once(repo, monkeypatch, phone):
+    _ran_before(repo, "claude-opus", OLD)
+    _answers(monkeypatch, NEW, NEW)
+    s = session.open_session(_config(repo))
+    _lead_job(s)
+    _lead_job(s)
+    assert _model_notes(s) == [_told_words()]
+    assert phone == [(repo.name, _told_words(), "/")]
+    session._finish_run(s, "done")
+
+
+def test_a_first_job_and_an_unknown_model_say_nothing(repo, monkeypatch, phone):
+    _answers(monkeypatch, NEW, "")
+    s = session.open_session(_config(repo))
+    _lead_job(s)
+    _lead_job(s)
+    assert _model_notes(s) == [] and phone == []
+    session._finish_run(s, "done")
+
+
+def test_a_job_on_the_old_model_ending_after_the_new_one_was_told_says_nothing(repo, phone):
+    _ran_before(repo, "claude-opus", OLD)
+    s = session.open_session(_config(repo))
+    db = s.db
+    assert db is not None
+
+    def start(attempt: int) -> int:
+        job = session.record_start(s, None, "m1", "review", "claude-opus", attempt=attempt)
+        assert job is not None
+        return job
+
+    def finish(job: int, model: str) -> None:
+        metrics.finish_job(db, job, ended="2026-12-23", outcome="passed", model=model)
+        session.tell_new_model(s, job)
+
+    slow, quick = start(1), start(2)
+    finish(quick, NEW)
+    finish(slow, OLD)
+    finish(start(3), NEW)
+    assert _model_notes(s) == [_told_words()] and len(phone) == 1
+    session._finish_run(s, "done")
+
+
+def test_a_claude_attempts_new_model_is_told(repo, phone):
+    _ran_before(repo, "claude-opus", OLD)
+    s = session.open_session(_config(repo))
+    job = session.record_start(s, "m1-01-thing", "m1", "developer", "claude-opus")
+    session._finish_attempt(
+        s, job, JobResult(ok=True, text="", duration_s=1.0, model=NEW), "passed"
+    )
+    assert _model_notes(s) == [_told_words()] and len(phone) == 1
+    session._finish_run(s, "done")
+
+
+def test_a_reviews_new_model_is_told(repo, monkeypatch, phone):
+    _ran_before(repo, "claude-sonnet", OLD)
+    _answers(monkeypatch, NEW)
+    s = session.open_session(_config(repo))
+    agent = s.cfg.agents["claude-sonnet"]
+    base = s.run_dir / "shadow"
+    review_job._read_only_review(s, agent, _job(), "m1", base, "a shadow", "the shadow")
+    assert _model_notes(s) == [_told_words("claude-sonnet")] and len(phone) == 1
+    session._finish_run(s, "done")
+
+
+def test_a_probes_new_model_is_told(repo, monkeypatch, phone):
+    _ran_before(repo, "claude-haiku", OLD)
+    monkeypatch.setattr(waits, "fresh_reading", REAL_FRESH_READING)
+    monkeypatch.setattr(waits, "lead_work_ready", lambda s: True)
+    monkeypatch.setattr(
+        waits, "probe", lambda *a: JobResult(ok=True, text="ok", duration_s=1.0, model=NEW)
+    )
+    s = session.open_session(_config(repo))
+    assert s.db is not None
+    metrics.add_usage_event(
+        s.db, "claude-haiku", "2026-12-01T10:00:00+00:00", "reading", window="five_hour"
+    )
+    waits.fresh_reading(s)
+    assert _model_notes(s) == [_told_words("claude-haiku")] and len(phone) == 1
+    session._finish_run(s, "done")
+
+
+def test_a_failure_telling_a_new_model_never_fails_the_job(repo, monkeypatch, phone):
+    def locked(*args: object) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(metrics, "claim_new_model", locked)
+    _answers(monkeypatch, NEW)
+    s = session.open_session(_config(repo))
+    _lead_job(s)
+    assert s.state.in_flight is None and s.report.claude_runs[-1].ok and phone == []
+    assert any("database is locked" in n for n in s.report.notes)
+    session._finish_run(s, "done")
 
 
 def test_the_clock_is_utc_whatever_the_zone(paris):

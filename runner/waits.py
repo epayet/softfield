@@ -290,6 +290,7 @@ def fresh_reading(s: Session) -> None:
             session_id=result.session_id,
             model=result.model or None,
         )
+        session.tell_new_model(s, job_id)
     if why:
         s.log(
             f"[{PROBE_AGENT}] no fresh reading of Claude's windows ({why}):"

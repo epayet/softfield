@@ -66,6 +66,44 @@ def _job(db, ids, **overrides):
     return metrics.start_job(db, ids["run"], **(fields | overrides))
 
 
+def _on(db, ids, model, *, at, agent="claude-sonnet"):
+    """A job started at minute ``at`` and finished on ``model``."""
+    job = _job(db, ids, agent=agent, attempt=at, started=f"2026-12-23T10:{at:02}:00+00:00")
+    metrics.finish_job(db, job, ended=T1, outcome="passed", model=model)
+    return job
+
+
+def _claim(db, job):
+    return metrics.claim_new_model(db, job, "claude-", T1)
+
+
+def test_a_new_model_is_claimed_once_naming_the_latest_earlier_one(db, ids):
+    """F407 D4."""
+    _on(db, ids, "claude-sonnet-5-4", at=1)
+    _on(db, ids, "claude-sonnet-5-5", at=2)
+    _on(db, ids, None, at=3)
+    first = _on(db, ids, "claude-sonnet-5-6", at=4)
+    assert _claim(db, first) == ("claude-sonnet", "claude-sonnet-5-5", "claude-sonnet-5-6")
+    assert _claim(db, first) is None
+    assert _claim(db, _on(db, ids, "claude-sonnet-5-6", at=5)) is None
+    assert _claim(db, _on(db, ids, "claude-sonnet-5-5", at=6)) is None  # one it ran on
+
+
+def test_a_first_job_an_unknown_model_and_another_harness_claim_nothing(db, ids):
+    assert _claim(db, _on(db, ids, "claude-sonnet-5-6", at=1)) is None
+    assert _claim(db, _on(db, ids, None, at=2)) is None
+    _on(db, ids, "a", at=3, agent="local-m")
+    assert _claim(db, _on(db, ids, "b", at=4, agent="local-m")) is None
+
+
+def test_of_two_jobs_that_finish_on_a_new_model_together_one_claims_it(db, ids):
+    """Both rows are written before either looks."""
+    _on(db, ids, "old", at=1)
+    one, two = _on(db, ids, "new", at=2), _on(db, ids, "new", at=3)
+    found = [_claim(db, two), _claim(db, one)]
+    assert found == [None, ("claude-sonnet", "old", "new")]
+
+
 def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     path = tmp_path / "nested" / "folder" / "factory-metrics.sqlite"
     conn = metrics.open_db(path)

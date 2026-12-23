@@ -233,6 +233,16 @@ def test_the_post_has_a_5_second_limit(monkeypatch):
     assert seen == {"timeout": 5, "method": "POST", "url": "https://ntfy.sh/abc"}
 
 
+# --- a Claude agent's new model (F407 D4) ---------------------------------------------------
+
+
+def test_a_new_model_is_said_by_name_and_opens_the_overview():
+    assert notify.new_model_message("claude-sonnet", "claude-sonnet-5-5", "claude-sonnet-5-6") == (
+        "claude-sonnet now runs on claude-sonnet-5-6 (was claude-sonnet-5-5)",
+        "/",
+    )
+
+
 # --- a verdict's items (runner/owner.py) ---------------------------------------------------
 
 

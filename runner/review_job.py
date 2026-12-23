@@ -47,6 +47,7 @@ from runner.session import (
     record_ticket,
     row_key,
     runner_commit,
+    tell_new_model,
     with_progress,
 )
 from runner.state import State, save_state
@@ -498,6 +499,7 @@ def _read_only_review(
             session_id=result.session_id,
             model=result.model or None,
         )
+        tell_new_model(s, job_id)
     s.log(
         console.claude_end(
             agent.id, job.role, result.ok, session.clock() - started, result.cost_usd
