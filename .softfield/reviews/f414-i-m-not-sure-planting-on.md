@@ -1,6 +1,6 @@
 # Review: F414, A starred reply goes before every project's other replies
 
-- **Status:** reviewed in round 1, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-23.
 
 ## Sign-off sheet
 

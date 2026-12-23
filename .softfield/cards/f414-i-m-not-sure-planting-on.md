@@ -1,6 +1,7 @@
 # Milestone F414: A starred reply goes before every project's other replies
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f414-i-m-not-sure-planting-on-start`. Report: [`.softfield/reviews/f414-i-m-not-sure-planting-on.md`](../reviews/f414-i-m-not-sure-planting-on.md).
 > Planted by the owner on 2026-12-23.
 
 ## Notes
