@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, pct, render, usd
-from runner import memory
+from runner import memory, metrics
 
 if TYPE_CHECKING:  # sheet.py imports the runner, which imports this module
     from factory_dashboard.sheet import Idea
@@ -454,6 +454,12 @@ def unread_reports(conn: sqlite3.Connection) -> set[tuple[str, str]]:
 
 
 # --- the Reports page (f59-02, F59 D4, D5, D7) -------------------------------------------
+
+
+def _scope_is_archived(conn: sqlite3.Connection, name: str) -> bool:
+    """Whether ``name`` is archived, from the runner's metrics."""
+    row = conn.execute("SELECT paused FROM projects WHERE name = ?", (name,)).fetchone()
+    return row is not None and row["paused"] == metrics.ARCHIVED
 
 
 @dataclass(frozen=True)
@@ -1064,9 +1070,24 @@ def _page(
         }
         for m in mondays
     ]
-    scopes = [("Whole factory", href(day, None), name is None)] + [
-        (p, href(day, p), p == name) for p in every
-    ]
+    project_options = (
+        [{"value": "", "text": "Whole factory", "selected": name is None}]
+        + [
+            {
+                "value": p,
+                "text": f"{p} · archived",
+                "selected": p == name,
+                "archived": True,
+            }
+            for p in every
+            if _scope_is_archived(conn, p)
+        ]
+        + [
+            {"value": p, "text": p, "selected": p == name, "archived": False}
+            for p in every
+            if not _scope_is_archived(conn, p)
+        ]
+    )
     from factory_dashboard.card import memory_plate
     from factory_dashboard.sheet import _factory_project, idea_plate
 
@@ -1119,7 +1140,7 @@ def _page(
             "monday": day.isoformat(),
             "days": _days(day),
             "scope_name": name or "Whole factory",
-            "scopes": scopes,
+            "projects": project_options,
             "weeks": weeks,
             "prev_week": prev_week,
             "next_week": next_week,

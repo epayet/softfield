@@ -695,14 +695,21 @@ def test_a_scope_shows_only_its_project_and_an_unknown_one_the_whole_factory(cli
     assert tiles["dollars"][0] == "$1.00"
     assert "Travel companion's first <strong>milestone</strong>." in html
     assert "A quiet week" not in html
-    scope = re.search(r'<nav class="report-scope"[^>]*>(.*?)</nav>', html, re.S)
-    assert scope
-    links = re.findall(r'<a href="([^"]*)"( aria-current="page")?>([^<]*)</a>', scope[1])
-    assert [(unescape(href), name, bool(on)) for href, on, name in links] == [
-        ("/reports/2026-10-19?project=softfield", "Whole factory", False),
-        ("/reports/2026-10-19?project=softfield&scope=softfield", FACTORY, False),
-        ("/reports/2026-10-19?project=softfield&scope=travel-companion", TRAVEL, True),
-    ]
+    sel = re.search(r"<select[^>]*data-reports-project-select[^>]*>(.*?)</select>", html, re.S)
+    assert sel
+    opts = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)</option>', sel[1])
+    values = [o[0] for o in opts]
+    assert "" in values  # Whole factory
+    assert FACTORY in values
+    assert TRAVEL in values
+    selected = re.search(
+        r"<select[^>]*data-reports-project-select[^>]*>"
+        r".*?<option[^>]*value=\"([^\"]*)\"[^>]* selected",
+        html,
+        re.S,
+    )
+    assert selected
+    assert selected[1] == TRAVEL
     unknown = client.get("/reports/2026-10-19?scope=nobody").text
     assert _tiles(unknown)["merged"][0] == "3"
     assert "A quiet week" in unknown

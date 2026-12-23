@@ -2316,11 +2316,9 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .report .panel { position: relative; }
 .report-title { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
 .report-title h1 { font: 700 18px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0; }
-.report-scope { display: flex; flex-wrap: wrap; border: 1px solid var(--rule); max-width: 100%; }
-.report-scope a { font: 600 12px var(--display); letter-spacing: .05em; text-transform: uppercase; padding: 8px 10px;
-  color: var(--ink-2); background: var(--bay); min-width: 0; overflow-wrap: anywhere; }
-.report-scope a:hover { text-decoration: none; background: var(--plate); color: var(--ink); }
-.report-scope a[aria-current="page"] { background: var(--plate); color: var(--fg); box-shadow: inset 0 -2px 0 var(--hazard); }
+.project-pick { margin-top: 10px; }
+.project-pick select { height: 36px; min-width: 0; flex: 1 1 220px; max-width: 340px; background: var(--plate); color: var(--fg);
+  border: 1px solid var(--hazard); font: 600 13px var(--display); letter-spacing: .04em; padding: 0 10px; }
 .week-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; margin-top: 10px; }
 .week-pick .step { font: 600 12px var(--display); letter-spacing: .05em; text-transform: uppercase; border: 1px solid var(--rule);
   background: var(--plate); color: var(--ink-2); padding: 0 10px; display: flex; align-items: center; height: 36px; }

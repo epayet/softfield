@@ -11,6 +11,25 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
+  var projectSelect = document.querySelector("[data-reports-project-select]");
+  if (projectSelect) {
+    projectSelect.addEventListener("change", function () {
+      var currentWeek = document.querySelector("[data-reports-week-select]");
+      if (currentWeek) {
+        var weekHref = currentWeek.value;
+        if (weekHref) {
+          var url = new URL(weekHref, location.origin);
+          if (projectSelect.value) {
+            url.searchParams.set("scope", projectSelect.value);
+          } else {
+            url.searchParams.delete("scope");
+          }
+          location.href = url.toString();
+        }
+      }
+    });
+  }
+
   var whoTable = document.getElementById("who");
   if (!whoTable) return;
 

@@ -12,9 +12,14 @@
 <section class="panel report-head">
   <div class="report-title">
     <h1>{{ title }}</h1>
-    <nav class="report-scope" aria-label="Whose numbers">
-      {%- for label, href, on in scopes %}<a href="{{ href }}"{% if on %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor -%}
-    </nav>
+  </div>
+  <div class="project-pick">
+    <select aria-label="Whose numbers" data-reports-project-select>
+      <option value=""{% if not scope_name or scope_name == "Whole factory" %} selected{% endif %}>Whole factory</option>
+      {% for p in projects %}{% if p.archived %}<optgroup label="Archived">{% endif %}
+      <option value="{{ p.value }}"{% if p.selected %} selected{% endif %}>{{ p.text }}</option>{% if p.archived %}</optgroup>{% endif %}
+      {% endfor %}
+    </select>
   </div>
   <div class="week-pick">
     {% if prev_week %}<a class="step" href="{{ prev_week.href }}">‹ {{ prev_week.day }}</a>{% endif %}
