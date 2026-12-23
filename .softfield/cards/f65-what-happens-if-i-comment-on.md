@@ -34,13 +34,13 @@ Measured on 2026-12-23: at least 40 cards (the query's limit) had finished ticke
 Still open: F65 is about 49th on the board; the lead recommends moving it near the top, as f65-01 is the ticket that brings the new review.
 
 ## Expected outcome
-Commenting on a card that waits for sign-off starts a round: the lead answers and drafts the follow-up, you approve it, the line builds it, a short review checks it, and the card comes back to your desk opening on **"Round 2: what changed since your comment"**: your comment quoted, each change with how to test it, and the tickets linked. Earlier rounds fold below. Repeat until you press Sign off.
+Commenting on a card that waits for sign-off starts a round: the lead answers and drafts the follow-up, you approve it, the line builds it, a short review checks it, and the card comes back to your desk opening on **"Round 2: what changed since your comment"**: your comments quoted, each change with how to test it, and the tickets linked. The rest of the review, brought up to date, folds below. Repeat until you press Sign off.
 
 ## Done when
 - Pressing Approve on follow-up work for a card in To sign off takes it off To sign off at once, before the runner's pick; its page says "More work approved" where Sign off was. It is back in the rows, building, until the round is built and reviewed.
 - Drop this round on its page sets the round's tickets aside, and the card comes back to To sign off with its earlier review.
-- Once they're done, a review runs on the round's diff only, and writes a "This round" section answering the owner's comment.
-- The card's page shows that section first, headed "Round N: what changed since your comment", with the comment quoted; the first sheet's sections stay below, under "Earlier".
+- Once they're done, a review reads everything of the card's merged since its last review, however many plans were approved, writes a "This round" section answering the owner's messages, and brings the rest of the sheet up to date.
+- The card's page shows that section first, headed "Round N: what changed since your comment", with the messages quoted; the rest of the sheet is below, in a fold, "The whole card, as it is now".
 - A comment on a ripe card's thread reaches the lead marked as feedback on built work, with the current sheet.
 - Sign off works as it does today, at any round.
 - A comment on a card in To sign off dashes its row there at once, "being revised", and the card has one row on the desk, not a second in Your answers wanted. Once the lead has replied, that row is solid again and says so.
@@ -50,25 +50,33 @@ Commenting on a card that waits for sign-off starts a round: the lead answers an
 - `/planning/f65`
 
 ## Decisions
-- **D1 A round starts at approval.** `_approve_plan` on a card whose `milestones.signoff` is stored keeps the sheet (it is the earlier round, and what comes back if the round is dropped; changed 2026-10-29 from clearing it), resets the card's `review_counts` and `review_stop`, and tags `<key>-round-<n>-start` on main before the merge. No new state or column: the card is ready, then building, as any card.
-- **D2 The round's review.** `due_reviews` finds the card again once its tickets are done; `run_due_review` takes the latest round tag as its base, so the diff is the round's alone. The review prompt gets the owner's last message on the card's thread and writes a `## This round` section at the top of `.softfield/reviews/<key>.md` (what changed for the owner, how to test it, the tickets), moving the previous one under `## Earlier rounds`. The usual stop rules apply; a small diff usually stops after one round.
-- **D3 The sheet gains the round.** `SIGNOFF_SECTIONS` reads `This round` as `round`; the stored sheet also keeps `round_no` and `asked` (the owner's comment). The card's page shows it first, headed "Round N: what changed since your comment", with the comment quoted, then the sheet as today under "Earlier". Picture: [`f65-mockup/round.html`](f65-mockup/round.html).
+- **D1 A round is read from git (changed 2026-12-23; it was a tag and a reset at the approval).** A card not signed off whose review has stopped has a new round due when main holds, after its last review round's commit, an approval of its plan and then a merge of one of its tickets, and none of its tickets is building. Nothing is written at the approval, so the earlier sheet stays, several approvals make one round, a dropped or docs-only approval makes none, and cards already past their review when f65-01 lands are caught too.
+- **D2 The round's review.** `run_due_review` tags `<key>-round-<n>-start` on the last review round's commit, empties the card's rounds and stop, and reviews from that tag: everything of the card's merged since the last review, that review's last fixes included. The prompt gets every message of the owner's since that commit (changed 2026-12-23 from the last one), and writes `### This round` first in `.softfield/reviews/<key>.md` (what changed for each message, how to test it, the tickets). The usual stop rules apply; a small diff usually stops after one round.
+- **D3 The sheet is always current (changed 2026-12-23).** The round's review corrects every other section to the card as it stands now, against its doc and ADRs on main; the old report is in git, not on the page. `SIGNOFF_SECTIONS` reads `This round` as `round`; the stored sheet also keeps `round_no` and `asked` (the owner's messages, a list). The card's page shows the round first, headed "Round N: what changed since your comment", the messages quoted, then the rest in a fold, "The whole card, as it is now". Picture: [`f65-mockup/round.html`](f65-mockup/round.html).
 - **D4 The lead knows it's feedback.** On a card that needs sign-off, the planner prompt says so and includes the sheet's What changed. The lead answers questions on the thread, and drafts follow-up tickets only for changes. Small follow-ups follow "Who builds what" (owner, 2026-10-07).
 - **D5 (dropped 2026-10-29).** Follow-ups got priority 0; the board's order is now the only order (owner, 2026-10-22), so a round runs in its card's place. Drag the card up to have it sooner.
 - **D6 Drop a round.** A `set_aside` naming a card with the value `round` sets aside every ticket of the card not yet started, in one commit; the one in flight finishes. Sent before the runner took the Approve, it still works: requests run in order. The drafts stay in later/, so the owner can queue them again.
-- **D7 In a round, off the desk at once.** A card is in a round from the owner's Approve press (its request still waiting) until its round's review is written: tickets ready or running, or a review job open for it. It is not ripe then. Its page keeps the review and shows "More work approved" where Sign off was, with the round's tickets and Drop this round. Picture: [`f65-mockup/round-gap.html`](f65-mockup/round-gap.html), from F38 on 2026-10-29 (approved 00:24, Sign off pressed 00:50 and refused at the 00:52 pick).
+- **D7 In a round, off the desk at once.** A card is in a round from the owner's Approve press (its request still waiting) until its round's review is written: tickets ready or running, its review due (the status f65-01 sets on every such card), or a review job open for it. It is not ripe then. Its page keeps the review and shows "More work approved" where Sign off was, with the round's tickets and Drop this round. Picture: [`f65-mockup/round-gap.html`](f65-mockup/round-gap.html), from F38 on 2026-10-29 (approved 00:24, Sign off pressed 00:50 and refused at the 00:52 pick).
 - **D8 One row for a card waiting for sign-off.** From the owner's notes on F182 and F217. While the lead owes a reply on a card in To sign off (`_waiting_for_lead`), its row there is dashed with F100's "being revised" words, its place in line and Writing now; it isn't counted. Once the lead has replied, the row is solid and counted, saying when. Either way the card's row in Your answers wanted goes. Sign off stays on its page throughout: a comment may be only a question. Its proposals stay where they are; F210, One box per card on the desk, keeps To sign off apart, and whichever is built second keeps this rule. Picture: [`f65-mockup/comment-dashes.html`](f65-mockup/comment-dashes.html).
 
 ## Tickets
 | # | Ticket | Who | d | Depends on | What |
 |---|---|---|---|---|---|
-| 01 | review-rounds | L | 7 | – | D1, D2: approval starts a round; the round's review |
+| 01 | review-rounds | L | 6 | – | D1, D2: a new round is due, and what it reads |
 | 02 | feedback-prompt | L | 3 | – | D4: the planner prompt on a ripe card |
-| 03 | round-on-page | D | 4 | 01 | D3: "Round N" first on the card's page |
+| 03 | round-on-page | D | 4 | 07 | D3: "Round N" first on the card's page |
 | 04 | drop-a-round | L | 4 | 01 | D6: Set aside a card's round |
 | 05 | round-off-the-desk | D | 5 | 04 | D7: off To sign off at once; the plate and Drop this round |
-| 06 | comment-dashes-sign-off | D | 3 | – | D8: one row, dashed while the lead owes a reply |
+| 06 | comment-dashes-sign-off | D | 3 | – | D8: one row, dashed while the lead owes a reply (done) |
+| 07 | round-sheet | L | 4 | 01 | D2, D3: `### This round`, and the sheet brought up to date |
 
-01, 02 and 04 are in `runner/` (protected): the lead's. 03, 05 and 06 are in `factory_dashboard/` and follow `_review`, `_acted_on` and `_revising`: a developer's.
+01, 02, 04 and 07 are in `runner/` (protected): the lead's. 03, 05 and 06 are in `factory_dashboard/` and follow `_review`, `_acted_on` and `_revising`: a developer's.
+
+## Checked on 2026-12-23
+- **Why f65-01 was rewritten.** As planned, it (a) based the review on the latest approval's tag, so with two approvals before one review the first one's tickets were never read; (b) dropped the card's key from `state.review_counts`, which makes `_reviewed` take the report file for a finished review, so no review would have run; (c) asked for a `## This round` heading, which `signoff_sections` doesn't read (`###` only); (d) did nothing for cards approved before it lands.
+- **F59, A weekly report page, is one of those today:** last review `e488685a` (10 Dec 04:24), plan approved `6eb7210e` (15 Dec), then ten tickets merged on 22 Dec (f59-07 to f59-16), and f59-06; it waits in To sign off with the review of 10 Dec. F380, F283, F314, F85, F69 and F38 were reviewed too and have more work queued.
+- Approvals are commits `F59 plan approved` (`_approve_plan`; `… by the owner` in October), merges carry a `Task:` trailer, review rounds are `review F59 round N`.
+- **Cost:** a review job averaged $1.25 over the last month (189 jobs, the largest $4.83).
+- F382 (done) lists the messages since the review on a ripe card's page, and F406, Say on the desk's To sign off row when the lead replied since the review, adds a line to the desk row. Neither runs a new review; both reset when one ends, since they count from the last `review` job.
 
 F142's sign-off that fails on its existing tag is F186's (Why can't I sign off F142), answered on its own thread.

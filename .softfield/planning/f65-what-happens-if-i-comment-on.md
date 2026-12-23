@@ -130,3 +130,42 @@ The planning thread behind F65's plan, oldest first, as it was when the owner ap
 > Proposals:
 > - F65: a comment dashes the sign-off row, one row per card (replan)
 > - A comment dashes the sign-off row: your desk, Today and Proposed (mockup)
+
+## The lead, 2026-11-10 11:47
+
+> Approved by the owner on 2026-11-10: approved plan/f65: queued f65-06-comment-dashes-sign-off
+
+## The lead, 2026-12-23 01:41
+
+> Merged F410 here: Asked: when a review is done and the owner doesn't sign off but asks for more, ending in ADR changes and replans (which they do often), is the review up to date or still the first one?
+> Answered: still the first one. `_reviewed` in runner/milestone.py sees the stop stored in `state.review_stop`, and approving a plan or replan doesn't clear it, so no new review runs and the sign-off sheet is not rewritten. Later developer merges get a checkpoint; later lead merges don't.
+> Measured on 2026-12-23: at least 40 cards (the query's limit) had finished tickets with passed jobs after their last review, the review's own last-round fixes included; F59 had 11, F380 had 3.
+> Still open: F65 is about 49th on the board; the lead recommends moving it near the top, as f65-01 is the ticket that brings the new review.
+
+## The owner, 2026-12-23 01:41
+
+> From F410, merged here:
+> if a review is done adn i don't signoff, and instead i iterate and ask more things which end up on adr changes, replans etc., i do that often. is the review up to date or still from the first time it finished?
+
+## The lead, 2026-12-23 01:55
+
+> The sheet you see at sign-off is still the first review's. Checking F65 against your approve, replan, approve again pattern showed that its main ticket wouldn't have fixed that, so I've rewritten the ticket in this replan.
+>
+> 1. **No, the review is still from the first time it finished**: Once a card's review has finished, no later work starts another one. What changed, How to test and Done when keep describing the first build, whatever you approved since. F59, A weekly report page, shows it today: it was reviewed on 10 December, you approved a new plan on the 15th, and eleven tickets were built on the 22nd. It waits in To sign off with the review of the 10th, which mentions none of them.
+>    Action: Until this is built, on a card you iterated on, go by the thread and its newer tickets, not by The review. For F59 that means trying the Reports page itself before you sign off.
+> 2. **F65's plan would have failed for the way you work**: It had three faults. With two approvals before the next review, the review would have read only the second one's work. A slip in how it restarted the review meant that no new review would have run at all. And it did nothing for cards you had already iterated on, like F59. Now the runner works it out from the history: if you approved more work after the last review and any of it was built, a new review is due once none of the card's tickets is left to build. It reads everything of the card's merged since the last review, however many replans that took.
+>    Action: Ticket f65-01, rewritten (lead). It also catches F59 if you haven't signed it off by then, and F380, F283, F314, F85, F69 and F38, which were reviewed and have more work queued.
+> 3. **The new review brings the whole sheet up to date**: This changes what you approved in October, where a new round only added its own section and the first review stayed below as it was. After several replans, those old test steps can be wrong. Now the page opens on 'Round 2: what changed since your comment', which quotes every message you sent since the last review, not just the last one. Below it, a fold called 'The whole card, as it is now' holds the other sections, corrected against the current plan and ADRs. The old review's text leaves the page but stays in git.
+>    Action: New ticket f65-07 (lead) writes it, and f65-03 (developer) shows it. If you'd rather keep the old reviews on the page too, comment here.
+> 4. **An ADR change alone doesn't start a review**: Accepting an ADR or approving a plan with no tickets builds nothing, so there is nothing new to review. When tickets follow, the new review checks the work against the ADRs and the plan as they stand then.
+>    Action: Part of f65-01 and f65-07.
+> 5. **What it costs**: Each round of changes you approve and build adds at least one review. A review job averaged $1.25 over the last month, and the largest was $4.83. Several replans built together share one review, so sending your notes in one go is cheaper than one at a time.
+>    Action: Nothing.
+> 6. **Move F65 near the top of the board**: F65 is 51st in the list, and every card you iterate on until then comes back with an old review. I'd put it right after F412 and F59. The queued f65-01 is still the faulty version until this replan is approved, so don't move the card up before that.
+>    Action: Once this replan is approved, drag F65 up to third place.
+> 7. **The mock-up is changed to match**: It now quotes two messages and has the 'The whole card, as it is now' fold. It still uses F50 as its example, and the new texts are made up. I couldn't open it in a browser from here. It shows only the proposed page, with no Today side, as when you approved it.
+>    Action: Mock-up f65-mockup/round.html.
+>
+> Proposals:
+> - A card's page after a new review (mockup)
+> - The review at sign-off is always the current one (replan)
