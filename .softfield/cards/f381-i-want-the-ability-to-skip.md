@@ -1,6 +1,7 @@
 # Milestone F381: Skip the job in hand: it stops, keeps its work, and the next job goes
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f381-i-want-the-ability-to-skip-start`. Report: [`.softfield/reviews/f381-i-want-the-ability-to-skip.md`](../reviews/f381-i-want-the-ability-to-skip.md).
 > Planted by the owner on 2026-12-10.
 
 ## Notes

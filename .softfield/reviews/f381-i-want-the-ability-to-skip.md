@@ -1,6 +1,6 @@
 # Review: F381, Skip the job in hand: it stops, keeps its work, and the next job goes
 
-- **Status:** reviewed in round 1, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-23.
 
 ## Sign-off sheet
 
