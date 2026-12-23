@@ -1,4 +1,4 @@
-# Milestone F414: I'm not sure planting on the fast lane really goes before…
+# Milestone F414: A starred reply goes before every project's other replies
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-23.
