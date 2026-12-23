@@ -272,24 +272,12 @@ def _milestone_spend(conn: sqlite3.Connection, milestone_id: int) -> list[SpendR
         (milestone_id,),
     ).fetchall()
 
-    # Developer roles with jobs but no dollars
-    dev_rows = conn.execute(
-        "SELECT 1 FROM jobs WHERE milestone_id = ? AND role = 'developer' LIMIT 1",
-        (milestone_id,),
-    ).fetchone()
-
     # Build list of (role, usd)
     spend: list[tuple[str, float]] = []
-    seen_roles: set[str] = set()
     for r in rows:
         role = str(r["role"] or "")
         usd = float(r["total_cost"] or 0)
         spend.append((role, usd))
-        seen_roles.add(role)
-
-    # Add developer row if it has jobs but no dollars
-    if dev_rows and "developer" not in seen_roles:
-        spend.append(("developer", 0.0))
 
     # Sort by dollars descending
     spend.sort(key=lambda x: -x[1])
