@@ -36,3 +36,10 @@ The owner can skip a milestone's review from the Queue page's Working now, as an
 - `docs/workflow.md` ("The owner can skip the job in hand") no longer says a milestone's review can't be skipped; it says how one comes back
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
