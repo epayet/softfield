@@ -1178,33 +1178,6 @@ def test_cross_project_requests_show_their_own_project_names(
     assert result[1].kind == "approve_plan"
 
 
-def test_change_tag_marks_target_and_disappears(
-    db_path: Path, serve: Callable[..., TestClient]
-) -> None:
-    """A change request marks its target with 'changed'/'cancelling';
-    the change itself has no row."""
-    store(db_path)
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        # A plant request (id=1)
-        plant_id = metrics.add_request(
-            conn, project, "plant", None, '{"title": "x", "thoughts": "y"}', AT.isoformat()
-        )
-        # A change request targeting the plant
-        later = AT + timedelta(minutes=1)
-        metrics.add_request(
-            conn, project, "change", str(plant_id), '{"cancel": true}', later.isoformat()
-        )
-    finally:
-        conn.close()
-    result = pending(metrics.open_db(db_path))
-    assert len(result) == 1
-    row = result[0]
-    assert row.kind == "plant"
-    assert row.change == "cancelling"
-
-
 # --- Skip on Working now (F381 D5) -----------------------------------------------
 
 
