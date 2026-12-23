@@ -60,15 +60,15 @@ TABS = [
     "/planning",
     "/board",
     "/queue",
+    "/history",
     "/projects",
-    "/tickets",
+    "/memory",
+    "/reports",
     "/jobs",
     "/runs",
-    "/history",
-    "/reports",  # F59 D4: after History
     "/agents",
     "/bench",
-    "/memory",  # F180 D7: last
+    "/tickets",
 ]
 PAGES = [*TABS, "/milestones"]  # the list has no tab since the board (f5-17), and still answers
 
@@ -155,8 +155,8 @@ def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot,
 
 
 def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
-    """F194 D2: Queue, Projects, Tickets, Jobs, Runs, History, Reports (F59 D4), Agents, Bench
-    and Memory (F180 D7), in that order, each a plain link keeping ?project= with the mock-up's
+    """F194 D2: Queue, History, Projects, Memory, Reports, Jobs, Runs, Agents, Bench
+    and Tickets, in that order, each a plain link keeping ?project= with the mock-up's
     few words."""
     html = client.get(f"/?project={OTHER}").text
     panel = re.search(r'<div class="more-panel">(.*?)</details>', html, re.S)
@@ -166,25 +166,25 @@ def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
     )
     assert [(href, name) for href, name, _ in links] == [
         ("/queue?project=other", "Queue"),
+        ("/history?project=other", "History"),
         ("/projects?project=other", "Projects"),
-        ("/tickets?project=other", "Tickets"),
+        ("/memory?project=other", "Memory"),
+        ("/reports?project=other", "Reports"),
         ("/jobs?project=other", "Jobs"),
         ("/runs?project=other", "Runs"),
-        ("/history?project=other", "History"),
-        ("/reports?project=other", "Reports"),
         ("/agents?project=other", "Agents"),
         ("/bench?project=other", "Bench"),
-        ("/memory?project=other", "Memory"),
+        ("/tickets?project=other", "Tickets"),
     ]
     assert (
         unescape(links[0][2])
         == "every project's jobs and tickets, in the order the runner takes them"
     )
-    assert links[1][2] == "every project, and the order the runner works in"
-    assert links[5][2] == "what ran, in order, and why"
-    assert unescape(links[6][2]) == "one week at a time: its numbers, graphs and the lead's read"
+    assert links[1][2] == "what ran, in order, and why"
+    assert links[5][2] == "every job an agent ran, newest first"
+    assert unescape(links[6][2]) == "every runner command, newest first"
     assert links[8][2] == "finished tickets replayed by chosen agents"
-    assert unescape(links[9][2]) == "what every job is told: factory-wide and this project's"
+    assert unescape(links[9][2]) == "this project's tickets, latest work first"
     assert "Scroll the active tab" not in html  # the f3-30 script that moved the strip went (D1)
 
 
@@ -199,22 +199,22 @@ def test_the_row_draws_the_ten_from_the_sub_menu_s_list_with_their_words(client)
     row = re.findall(r'<a class="also" href="([^"]*)"([^>]*)>([^<]*)</a>', tabs[1])
     assert [(href, name) for href, _, name in row] == [
         ("/queue?project=other", "Queue"),
+        ("/history?project=other", "History"),
         ("/projects?project=other", "Projects"),
-        ("/tickets?project=other", "Tickets"),
+        ("/memory?project=other", "Memory"),
+        ("/reports?project=other", "Reports"),
         ("/jobs?project=other", "Jobs"),
         ("/runs?project=other", "Runs"),
-        ("/history?project=other", "History"),
-        ("/reports?project=other", "Reports"),
         ("/agents?project=other", "Agents"),
         ("/bench?project=other", "Bench"),
-        ("/memory?project=other", "Memory"),
+        ("/tickets?project=other", "Tickets"),
     ]
     titles = [
         unescape(t[0]) for t in [re.findall(r'title="([^"]*)"', attrs) for _, attrs, _ in row]
     ]
     assert titles[0] == "every project's jobs and tickets, in the order the runner takes them"
-    assert titles[1] == "every project, and the order the runner works in"
-    assert titles[3] == "every job an agent ran, newest first"
+    assert titles[1] == "what ran, in order, and why"
+    assert titles[5] == "every job an agent ran, newest first"
     assert titles[8] == "finished tickets replayed by chosen agents"
     assert [re.findall(r'data-i="(\d+)"', attrs) for _, attrs, _ in row] == [
         [str(i)] for i in range(1, 11)
@@ -3689,15 +3689,15 @@ _HAZARD = """() => { const d = document.createElement('div'); d.style.background
 _BG = "el => getComputedStyle(el).backgroundColor"
 SEVEN = [
     "Queue",
+    "History",
     "Projects",
-    "Tickets",
+    "Memory",
+    "Reports",
     "Jobs",
     "Runs",
-    "History",
-    "Reports",
     "Agents",
     "Bench",
-    "Memory",
+    "Tickets",
 ]
 FULL = {"width": 1350, "height": 800}  # all ten fit (F59 added Reports)
 
@@ -3716,11 +3716,11 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
         14,
         86,
         110,
-        100,
-        76,
-        76,
         110,
         100,
+        100,
+        76,
+        76,
         96,
         86,
         100,
@@ -3743,10 +3743,9 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
     ],
 )
 def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, row, plate):
-    """F281 D2: at 900 px the row ends Tickets, More, and More's plate lists Jobs, Runs,
-    History, Reports, Agents, Bench, Memory; at 645 px the row is the three and More, with all
-    ten in the plate; at 1200 px the row ends Reports, and the plate holds Agents, Bench and
-    Memory; at 1300 px it ends Agents."""
+    """F281 D2: at 900 px the row ends Projects, More, and More's plate holds the other seven;
+    at 645 px the row is the three and More, with all ten in the plate; at 1200 px the row ends
+    Runs, and the plate holds Agents, Bench and Tickets; at 1300 px it ends Agents."""
     page.set_viewport_size({"width": width, "height": 800})
     open_page(page, serve(), "/")
     page.evaluate("() => document.fonts.ready")
@@ -3756,7 +3755,7 @@ def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, r
     assert page.evaluate(_PLATE_PAGES) == plate
 
 
-@pytest.mark.parametrize("step", [650, 740, 840, 910, 990, 1100, 1200, 1300, 1350])
+@pytest.mark.parametrize("step", [650, 740, 850, 950, 1050, 1120, 1200, 1300, 1350])
 def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_window(
     page, serve, step
 ):
@@ -3781,14 +3780,14 @@ def test_at_each_step_and_just_below_it_nothing_in_the_bar_reaches_past_the_wind
     ("path", "width", "lit", "more"),
     [
         ("/history", 1350, "History", None),
-        ("/history", 900, "History ▾", "History ▾"),
+        ("/history", 900, "History", "More ▾"),
         ("/projects", 900, "Projects", "More ▾"),
         ("/queue", 700, "Queue", "More ▾"),
         ("/queue", 1350, "Queue", None),
         ("/reports", 1200, "Reports", "More ▾"),
         ("/agents", 1280, "Agents ▾", "Agents ▾"),
         ("/agents", 1300, "Agents", "More ▾"),
-        ("/memory", 1200, "Memory ▾", "Memory ▾"),
+        ("/memory", 1200, "Memory", "More ▾"),
         ("/memory", 1350, "Memory", None),
     ],
 )

@@ -1166,7 +1166,7 @@ def test_the_reports_tab_comes_after_history(client):
     tabs = re.search(r'<div class="more-panel">(.*?)</details>', html, re.S)
     assert tabs
     names = re.findall(r"<b>([^<]*)</b>", tabs[1])
-    assert names[names.index("History") + 1] == "Reports"
+    assert names.index("Reports") > names.index("History")
     assert re.search(r'<a data-i="\d+" href="/reports\?[^"]*" aria-current="page">', tabs[1])
     crumbs = re.search(r'<nav class="crumbs"[^>]*>(.*?)</nav>', html, re.S)
     assert crumbs

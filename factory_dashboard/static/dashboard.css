@@ -212,17 +212,18 @@ nav.tabs.slots > a[aria-current="page"]:hover, details.more > summary.here:hover
 details.more { min-width: 0; width: 130px; }
 details.more > summary { list-style: none; }
 details.more > summary .slot-more { display: none; }
-/* F281: from 640 px a seam after Board, then the seven at fixed widths (card D1), shown by the
-   steps below; under 640 px neither shows and More is the fourth slot (F194) */
+/* F281: from 640 px a seam after Board, then the ten at fixed widths (card D1), shown by the
+    steps below; under 640 px neither shows and More is the fourth slot (F194) */
 nav.tabs.slots > .seam, nav.tabs.slots > a.also { display: none; }
 nav.tabs.slots > .seam { width: 14px; border: solid var(--rule); border-width: 0 1px 1px 0; background: var(--stripe); opacity: .7; }
 nav.tabs.slots > a.also { font-size: 12.5px; }
-a.also[data-i="1"] { width: 86px; } a.also[data-i="2"] { width: 110px; } a.also[data-i="3"] { width: 100px; }
-a.also[data-i="4"] { width: 76px; } a.also[data-i="5"] { width: 76px; } a.also[data-i="6"] { width: 110px; }
-a.also[data-i="7"] { width: 100px; } a.also[data-i="8"] { width: 96px; } a.also[data-i="9"] { width: 86px; }
+a.also[data-i="1"] { width: 86px; } a.also[data-i="2"] { width: 110px; } a.also[data-i="3"] { width: 110px; }
+a.also[data-i="4"] { width: 100px; } a.also[data-i="5"] { width: 100px; } a.also[data-i="6"] { width: 76px; }
+a.also[data-i="7"] { width: 76px; } a.also[data-i="8"] { width: 96px; } a.also[data-i="9"] { width: 86px; }
 a.also[data-i="10"] { width: 100px; }
-/* each step (card D2, D4: 362 + 14 + the pages shown + 130 + 32 px) puts one more page in the row,
-    takes it out of the sub menu, and, when it is the page shown, More stops naming and lighting it */
+/* each step (card D2, D4) puts one more page in the row,
+    takes it out of the sub menu, and, when it is the page shown, More stops naming and lighting it;
+    steps are 650, 740, 850, 950, 1050, 1120, 1200, 1300 px for pages 1-8, then 1350 for 9-10 */
 @media (min-width: 640px) { nav.tabs.slots > .seam { display: block; } }
 @media (min-width: 650px) {
   nav.tabs.slots > a.also[data-i="1"] { display: flex; }
@@ -238,28 +239,28 @@ a.also[data-i="10"] { width: 100px; }
   details.more > summary.here[data-i="2"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="2"]:hover, details.more[open] > summary.here[data-i="2"] { background: var(--plate); color: var(--ink); }
 }
-@media (min-width: 840px) {
+@media (min-width: 850px) {
   nav.tabs.slots > a.also[data-i="3"] { display: flex; }
   .more-panel a[data-i="3"], details.more > summary[data-i="3"] .slot-name { display: none; }
   details.more > summary[data-i="3"] .slot-more { display: inline; }
   details.more > summary.here[data-i="3"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="3"]:hover, details.more[open] > summary.here[data-i="3"] { background: var(--plate); color: var(--ink); }
 }
-@media (min-width: 910px) {
+@media (min-width: 950px) {
   nav.tabs.slots > a.also[data-i="4"] { display: flex; }
   .more-panel a[data-i="4"], details.more > summary[data-i="4"] .slot-name { display: none; }
   details.more > summary[data-i="4"] .slot-more { display: inline; }
   details.more > summary.here[data-i="4"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="4"]:hover, details.more[open] > summary.here[data-i="4"] { background: var(--plate); color: var(--ink); }
 }
-@media (min-width: 990px) {
+@media (min-width: 1050px) {
   nav.tabs.slots > a.also[data-i="5"] { display: flex; }
   .more-panel a[data-i="5"], details.more > summary[data-i="5"] .slot-name { display: none; }
   details.more > summary[data-i="5"] .slot-more { display: inline; }
   details.more > summary.here[data-i="5"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="5"]:hover, details.more[open] > summary.here[data-i="5"] { background: var(--plate); color: var(--ink); }
 }
-@media (min-width: 1100px) {
+@media (min-width: 1120px) {
   nav.tabs.slots > a.also[data-i="6"] { display: flex; }
   .more-panel a[data-i="6"], details.more > summary[data-i="6"] .slot-name { display: none; }
   details.more > summary[data-i="6"] .slot-more { display: inline; }
