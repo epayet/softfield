@@ -1,6 +1,6 @@
 # Review: F405, The thread page reuses the desk's open-star lookup
 
-- **Status:** review stopped after round 1, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-23.
 
 ## Sign-off sheet
 
