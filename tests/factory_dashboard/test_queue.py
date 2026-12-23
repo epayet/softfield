@@ -1191,3 +1191,261 @@ def test_change_tag_marks_target_and_disappears(
     row = result[0]
     assert row.kind == "plant"
     assert row.change == "cancelling"
+
+
+# --- Skip on Working now (F381 D5) -----------------------------------------------
+
+
+def at_work_skip(
+    db_path: Path,
+    role: str,
+    *,
+    ticket: str | None = None,
+    card: str | None = None,
+    skip: bool = False,
+) -> None:
+    """A job of ``PROJECT`` running for 4 min at ``NOW``, optionally with a skip request."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run = metrics.upsert_run(
+            conn,
+            project,
+            "at-work",
+            command="run",
+            started=(NOW - timedelta(minutes=20)).isoformat(),
+            heartbeat=(NOW - timedelta(seconds=30)).isoformat(),
+        )
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=metrics.upsert_ticket(conn, project, ticket) if ticket else None,
+            milestone_id=metrics.upsert_milestone(conn, project, card) if card else None,
+            role=role,
+            agent="claude-opus",
+            attempt=1,
+            started=(NOW - timedelta(minutes=4)).isoformat(),
+        )
+        if skip:
+            subj = ticket if ticket else f"{role} · {card}"
+            metrics.add_request(conn, project, "skip", subj, None, NOW.isoformat())
+    finally:
+        conn.close()
+
+
+def skip_bar(html: str) -> str | None:
+    found = re.search(r'<div class="skip-bar"(?:\s+id="skip-bar")?>(.*?)</div>', html, re.S)
+    return found.group(1) if found else None
+
+
+def test_the_working_row_shows_a_skip_button_with_its_line(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """The running row on Working now has a Skip button and the line
+    "Stops it, keeps its work, and takes row N: <next line's id>"."""
+    # Use a custom plan with a row after the working one that can go
+    lines = (
+        PlanLine(
+            PROJECT,
+            "ticket",
+            "f132-02-overview-live",
+            "The Overview's live part.",
+            "lead",
+            "go",
+            None,
+            "place 1",
+            "f132",
+        ),
+        PlanLine(
+            PROJECT,
+            "ticket",
+            "f133-next-that-can-go",
+            "A next line.",
+            "developer",
+            "go",
+            None,
+            "place 2",
+            "f133",
+        ),
+    )
+    store(db_path, lines)
+    at_work(db_path, "developer", ticket="f132-02-overview-live")
+    html = serve(live=True).get("/queue").text
+    bar = skip_bar(html)
+    assert bar is not None
+    assert "Stops it, keeps its work" in bar
+    assert "and takes row" in bar
+    assert "f133-next-that-can-go" in bar
+    assert 'class="skip-btn"' in bar
+
+
+def go_line(subject: str, kind: str = "ticket", group: str = "go") -> PlanLine:
+    waits = "waits" if group == "waits" else None
+    return PlanLine(PROJECT, kind, subject, "A goal.", "developer", group, waits, "r", "f1")
+
+
+RUNNING = "f1-01-running"
+SKIP_LINES = (go_line(RUNNING), go_line("f1-02-held", group="waits"), go_line("f1-03-next"))
+
+
+def open_requests(db_path: Path) -> list[tuple[str, str, str | None]]:
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        rows = metrics.open_requests(conn, project)
+        return [(r["kind"], r["subject"], r["value"]) for r in rows]
+    finally:
+        conn.close()
+
+
+def test_the_line_names_the_next_row_that_can_go(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, SKIP_LINES)
+    at_work(db_path, "developer", ticket=RUNNING)
+    bar = skip_bar(serve(live=False).get("/queue").text)
+    assert bar is not None
+    assert "Stops it, keeps its work, and takes row 3: <b>f1-03-next</b>" in bar
+
+
+def test_with_nothing_else_to_go_the_line_says_it_goes_on(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, SKIP_LINES[:2])
+    at_work(db_path, "developer", ticket=RUNNING)
+    bar = skip_bar(serve(live=False).get("/queue").text)
+    assert bar is not None
+    assert "Stops it, keeps its work; nothing else can go, so it goes on" in bar
+
+
+def test_a_held_row_keeps_its_link_down_the_page(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, SKIP_LINES)
+    at_work(db_path, "developer", ticket=RUNNING, waiting_until="2026-10-02T14:00:00+00:00")
+    html = serve(live=False).get("/queue").text
+    assert 'class="to-row" href="#row-1"' in html
+
+
+@pytest.mark.parametrize(
+    ("kind", "key"),
+    [("ticket", RUNNING), ("escalation", RUNNING)],  # a ticket's own job goes by its id too
+)
+@pytest.mark.parametrize("width", [390, 1200])
+def test_pressing_skip_asks_for_the_job_and_shows_it_without_a_reload(
+    page, db_path: Path, serve: Callable[..., TestClient], width: int, kind: str, key: str
+) -> None:
+    store(db_path, (go_line(RUNNING, kind), go_line("f1-03-next")))
+    at_work(db_path, kind if kind != "ticket" else "developer", ticket=RUNNING)
+    page.set_viewport_size({"width": width, "height": 800})
+    open_queue(page, serve(live=False))
+    button = page.locator("#q-now .skip-btn")
+    assert button.bounding_box()["height"] >= 44
+    button.click()
+    page.wait_for_selector("#q-now .skip-btn", state="hidden")
+    running = page.locator("#q-now li")
+    assert "skipping…" in running.inner_text().lower()
+    assert "skip asked" in running.inner_text().lower()
+    assert running.evaluate("el => getComputedStyle(el).borderTopStyle") == "dashed"
+    page.wait_for_load_state("networkidle")
+    assert open_requests(db_path) == [("skip", key, None)]
+
+
+def test_a_skip_that_does_not_arrive_gives_the_button_back(
+    page, db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path, SKIP_LINES)
+    at_work(db_path, "developer", ticket=RUNNING)
+    open_queue(page, serve(live=False))
+    page.route("**/requests", lambda route: route.fulfill(status=500))
+    page.click("#q-now .skip-btn")
+    page.wait_for_selector("#q-now .send-fail", state="visible")
+    assert page.is_visible("#q-now .skip-btn")
+    assert "skipping" not in (page.get_attribute("#q-now li", "class") or "")
+
+
+def test_an_open_skip_shows_asked_after_reload(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """After a reload, an open ``skip`` for the job in flight shows the same."""
+    lines = (
+        PlanLine(
+            PROJECT,
+            "ticket",
+            "f132-02-overview-live",
+            "The Overview's live part.",
+            "lead",
+            "go",
+            None,
+            "place 1",
+            "f132",
+        ),
+    )
+    store(db_path, lines)
+    at_work_skip(db_path, "developer", ticket="f132-02-overview-live", skip=True)
+    html = serve(live=True).get("/queue").text
+    bar = skip_bar(html)
+    assert bar is not None
+    assert "asked" in bar.lower()
+    assert "Skip asked" in bar
+    assert 'class="skip-btn"' not in bar
+
+
+def test_no_skip_button_when_nothing_runs(db_path: Path, serve: Callable[..., TestClient]) -> None:
+    """No Skip button when nothing runs."""
+    store(db_path)
+    html = serve(live=True).get("/queue").text
+    assert skip_bar(html) is None
+
+
+def test_no_skip_button_while_job_held(db_path: Path, serve: Callable[..., TestClient]) -> None:
+    """No Skip button while the job waits for Claude (the held row)."""
+    lines = (
+        PlanLine(
+            PROJECT,
+            "ticket",
+            "f132-02-overview-live",
+            "The Overview's live part.",
+            "lead",
+            "go",
+            None,
+            "place 1",
+            "f132",
+        ),
+    )
+    store(db_path, lines)
+    at_work(
+        db_path,
+        "developer",
+        ticket="f132-02-overview-live",
+        waiting_until="2026-10-02T14:00:00+00:00",
+    )
+    html = serve(live=True).get("/queue").text
+    assert skip_bar(html) is None
+
+
+def test_an_open_skip_does_not_show_in_on_its_way(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """An open ``skip`` is not listed in On its way."""
+    lines = (
+        PlanLine(
+            PROJECT,
+            "ticket",
+            "f132-02-overview-live",
+            "The Overview's live part.",
+            "lead",
+            "go",
+            None,
+            "place 1",
+            "f132",
+        ),
+    )
+    store(db_path, lines)
+    at_work_skip(db_path, "developer", ticket="f132-02-overview-live", skip=True)
+    html = serve(live=True).get("/queue").text
+    bay = re.search(r'<section class="way-bay">(.*?)</section>', html, re.S)
+    if bay:
+        assert "skip" not in bay.group(1).lower()
+    else:
+        assert 'class="way-bay"' not in html

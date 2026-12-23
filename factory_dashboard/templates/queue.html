@@ -5,6 +5,20 @@
 {% macro way_row(p) %}
 <li class="way-row">{% if p.link %}<a class="line" href="{{ p.link }}">{% endif %}<span class="n">{% if p.joins %}+{% endif %}</span><span>{{ plate(p.project) }}<span class="t">{{ p.what }}{% if p.change %} <span class="way-tag">{{ p.change }}</span>{% endif %}</span><span class="becomes">{{ p.becomes }}</span></span>{% if p.link %}</a>{% endif %}</li>
 {% endmacro %}
+{# Skip on the running row (F381 D5). The asked words are drawn hidden beside the button, so a
+   press shows them at once; the next refresh draws what the server holds. #}
+{% macro skip_bar(r) %}
+<div class="skip-bar">
+  {% if not r.skipping %}
+  <span class="says before">Stops it, keeps its work{% if r.takes %}, and takes row {{ r.takes.n }}: <b>{{ r.takes.key }}</b>{% else %}; nothing else can go, so it goes on{% endif %}</span>
+  {% endif %}
+  <span class="says after"{% if not r.skipping %} hidden{% endif %}><span class="asked">Skip asked</span> · stops within a minute; then {% if r.takes %}row {{ r.takes.n }} goes{% else %}it goes on{% endif %}</span>
+  {% if not r.skipping %}
+  <span class="says send-fail" role="alert" hidden>Didn't reach the factory: press again.</span>
+  <button type="button" class="skip-btn" data-asked="Skipping…" hx-post="/requests" hx-swap="none" hx-vals='{{ {"kind": "skip", "subject": r.job_key, "project": r.project} | tojson }}'><svg viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M2 3l6 5-6 5z"/><path d="M8 3l6 5-6 5z"/></g></svg>Skip</button>
+  {% endif %}
+</div>
+{% endmacro %}
 {# `now`: the row's copy on the Working now plate, with ids of its own and a link down to the row #}
 {% macro row(r, now=False) %}
 <li class="{{ r.classes }}"{% if not now %} id="row-{{ r.n }}"{% endif %}><details id="{{ "now" if now else "q" }}-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"><summary><span class="n">{{ r.n }}</span>{% if r.starred %}<span class="q-star">★</span>{% endif %}<span>{% if r.at_work %}<span class="now-tag">{% if not r.at_work.waiting_clock %}<i class="lamp lit"></i>{% endif %}{{ r.now_words }}</span>{% endif %}{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
@@ -18,7 +32,7 @@
       {% if r.is_ticket %}<dt>Pre-flight</dt><dd>{% if r.preflight %}<ul>{% for p in r.preflight %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}no problem{% endif %}</dd>{% endif %}
     </dl>
     {% if r.is_ticket %}<a href="/tickets/{{ r.subject }}?project={{ r.project | urlencode }}">The ticket ›</a>{% endif %}{% if r.is_ticket and r.card %} · {% endif %}{% if r.card %}<a href="/planning/{{ r.card | lower }}?project={{ r.project | urlencode }}">{{ r.card | upper }}'s thread ›</a>{% endif %}
-  </div></details>{% if now %}<a class="to-row" href="#row-{{ r.n }}">Row {{ r.n }} in the queue ↓</a>{% endif %}</li>
+  </div></details>{% if now %}{% if r.skipping or not r.at_work.waiting_clock %}{{ skip_bar(r) }}{% endif %}<a class="to-row" href="#row-{{ r.n }}">Row {{ r.n }} in the queue ↓</a>{% endif %}</li>
 {% endmacro %}
 {% block content %}
 <div class="page queue-page">
@@ -150,5 +164,27 @@
     row.scrollIntoView({ block: "center" });
   }
   document.addEventListener("click", goToRow);
+  // Skip (F381 D5) shows as asked from the press; a press that doesn't arrive is undone.
+  function showSkip(button, asked) {
+    const row = button.closest("li");
+    const tag = row.querySelector("summary .lamp").parentElement.lastChild;  // the tag's words
+    if (asked) button.dataset.tag = tag.textContent;
+    tag.textContent = asked ? button.dataset.asked : button.dataset.tag;
+    row.classList.toggle("skipping", asked);
+    row.querySelector(".says.before").hidden = asked;
+    row.querySelector(".says.after").hidden = !asked;
+    row.querySelector(".says.send-fail").hidden = true;
+    button.hidden = asked;
+  }
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    if (event.detail.elt.matches(".skip-btn")) showSkip(event.detail.elt, true);
+  });
+  document.addEventListener("htmx:afterRequest", (event) => {
+    const button = event.detail.elt;
+    if (!button.matches(".skip-btn") || event.detail.successful) return;
+    showSkip(button, false);
+    button.closest("li").querySelector(".says.before").hidden = true;
+    button.closest("li").querySelector(".says.send-fail").hidden = false;
+  });
 </script>
 {% endblock %}

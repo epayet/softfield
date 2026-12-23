@@ -2200,6 +2200,21 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .q-now > h2::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
 .q-now .to-row { display: block; padding: 0 10px 6px 38px; font: 600 12px var(--mono); }
 
+/* The skip bar on the Working now row (F381 D5) */
+.skip-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px 8px 38px; border-top: 1px solid var(--rule); }
+.skip-bar .says { flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink-2); }
+.skip-bar .says b { font: 600 12px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+.skip-btn { flex: none; min-height: 44px; padding: 0 16px 0 14px; display: inline-flex; align-items: center; gap: 8px;
+  background: var(--plate); color: var(--fg); border: 1px solid var(--hazard); clip-path: var(--notch); cursor: pointer;
+  font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+.skip-btn svg { width: 16px; height: 16px; }
+.skip-btn:hover { background: var(--hazard); color: var(--hazard-ink); }
+.skip-bar .asked { font: 700 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--opus); }
+
+/* The row when a skip is asked: dashed edge, no glow */
+.queue-page .rows > li.at-work.skipping { border: 1px dashed var(--opus); border-left: 6px dashed var(--opus); box-shadow: none; background: var(--plate); }
+.skipping .now-tag { background: none; color: var(--opus); box-shadow: inset 0 0 0 1px var(--opus); }
+
 @media (min-width: 900px) {
   .queue-page .q-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
   .queue-page .q-top .readouts { margin-top: 10px; }

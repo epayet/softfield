@@ -5,7 +5,7 @@ Factory-wide (F132 D2): ``?project=`` changes the top bar only, each row links w
 """
 
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
@@ -138,10 +138,23 @@ class Row:
     attempt: str | None = None  # that job's attempt, as `overview.attempt_words` gives it
     # F333 D4: a reply of a starred thread (`dispatch.is_starred`); tickets never are
     starred: bool = False
+    skipping: bool = False  # an open skip names the job on this row (F381 D5)
+    takes: "Row | None" = None  # on a row at work: the line that goes if it is skipped
 
     @property
     def is_ticket(self) -> bool:
         return self.kind == TICKET
+
+    @property
+    def key(self) -> str:
+        """The row as its id column names it."""
+        return self.subject if self.is_ticket else f"{self.kind} · {self.subject}"
+
+    @property
+    def job_key(self) -> str:
+        """The job at work here as a skip names it (F381 D1, ``session.in_flight_key``): its
+        ticket's id, even on its escalation or last attempt, else the row's kind and subject."""
+        return self.at_work.ticket if self.at_work and self.at_work.ticket else self.key
 
     @property
     def css(self) -> str:
@@ -153,8 +166,9 @@ class Row:
         if self.at_work is None:
             return self.css
         held = " held" if self.at_work.waiting_clock else ""
+        skip = " skipping" if self.skipping else ""
         job = "" if self.is_ticket else "job "
-        return f"{job}at-work {self.at_work.who}{held}"
+        return f"{job}at-work {self.at_work.who}{held}{skip}"
 
     @property
     def who_css(self) -> str:
@@ -170,6 +184,8 @@ class Row:
         """The tag of a row at work (F343 D3), or None."""
         if self.at_work is None:
             return None
+        if self.skipping:
+            return "Skipping…"
         if self.at_work.waiting_clock:
             return f"Waits for Claude until {self.at_work.waiting_clock}"
         words = f"Working now · {machine.on_for_delta(self.at_work.elapsed)}"
@@ -289,14 +305,33 @@ def _at_work(
     return marked
 
 
+def _takes(rows: list[Row], at: Row) -> Row | None:
+    """The line that goes if the job on ``at`` is skipped (F381 D4): the first one after it, in
+    its project, that can go and isn't that same job's."""
+    return next(
+        (
+            r
+            for r in rows
+            if r.n > at.n
+            and r.project == at.project
+            and r.at_work is None
+            and r.subject != at.job_key
+            and (r.group == "go" or (r.group != "waits" and r.waits is None))
+        ),
+        None,
+    )
+
+
 def build(
     plan: dict[str, Any],
     live: Sequence[Running] = (),
     max_attempts: Mapping[str, int] | None = None,
     starred: Mapping[str, frozenset[str]] | None = None,
+    skipped: Collection[tuple[str, str]] = (),
 ) -> Queue:
     """The page's groups from a stored plan, its rows numbered in its order; ``live`` jobs mark
-    the rows they work on, ``max_attempts`` (by project) completes their attempt."""
+    the rows they work on, ``max_attempts`` (by project) completes their attempt; ``skipped``
+    holds the open skips, as (project, job key)."""
     rows = [
         Row(
             n=i,
@@ -318,6 +353,12 @@ def build(
         for i, line in enumerate(plan["lines"], start=1)
     ]
     rows = _at_work(rows, live, max_attempts or {})
+    rows = [
+        row
+        if row.at_work is None
+        else replace(row, skipping=(row.project, row.job_key) in skipped, takes=_takes(rows, row))
+        for row in rows
+    ]
     numbers = {(r.project, r.subject): r.n for r in rows if r.is_ticket}
     folds: dict[tuple[str, str], Fold] = {}
     for row in (r for r in rows if r.group == "waits"):
@@ -415,6 +456,17 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
     return found
 
 
+def open_skips(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """The skips the runner hasn't answered yet, as (project, job key)."""
+    rows = conn.execute(
+        "SELECT p.name AS project, r.subject FROM owner_requests r"
+        " JOIN projects p ON p.id = r.project_id"
+        " WHERE r.done IS NULL AND r.dismissed IS NULL AND r.kind = ?",
+        (SKIP,),
+    ).fetchall()
+    return {(r["project"], str(r["subject"])) for r in rows}
+
+
 def _card(subject: str) -> str:
     """The card a request's subject names, as its short key (``f7`` of ``f7/adr-23``); "" when it
     names none (a ticket, ``week``)."""
@@ -447,7 +499,7 @@ def lit_plan(conn: sqlite3.Connection, now: datetime) -> Queue | None:
         found = metrics.find_project(conn, p)
         if found is not None:
             per_project[p] = metrics.starred_threads(conn, found)
-    return build(plan, live, max_attempts, per_project)
+    return build(plan, live, max_attempts, per_project, open_skips(conn))
 
 
 @router.get("/queue", response_class=HTMLResponse)
