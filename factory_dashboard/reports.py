@@ -1114,53 +1114,32 @@ def _page(
         }
         for m in mondays
     ]
+    archived_names: set[str] = {
+        p.name for p in metrics.projects_in_order(conn) if metrics.is_archived(p)
+    }
     project_options = (
         [{"value": "", "text": "Whole factory", "selected": name is None, "archived": False}]
         + [
             {
                 "value": p,
-                "text": p,
+                "text": f"{p} · archived" if p in archived_names else p,
                 "selected": p == name,
-                "archived": False,
+                "archived": p in archived_names,
             }
             for p in every
-            if not conn.execute(
-                "SELECT 1 FROM projects WHERE name = ? AND coalesce(paused, '') = ?",
-                (p, metrics.ARCHIVED),
-            ).fetchone()
+            if p not in archived_names
         ]
         + [
             {
                 "value": p,
-                "text": f"{p} · archived",
+                "text": f"{p} · archived" if p in archived_names else p,
                 "selected": p == name,
-                "archived": True,
+                "archived": p in archived_names,
             }
             for p in every
-            if conn.execute(
-                "SELECT 1 FROM projects WHERE name = ? AND coalesce(paused, '') = ?",
-                (p, metrics.ARCHIVED),
-            ).fetchone()
+            if p in archived_names
         ]
     )
-    # Mark optgroup boundaries for the template
-    in_archived = False
-    for i, opt in enumerate(project_options):
-        if opt["archived"]:
-            if not in_archived:
-                opt["optgroup_open"] = True
-                in_archived = True
-            else:
-                opt["optgroup_open"] = False
-        else:
-            opt["optgroup_open"] = False
-        if opt["archived"]:
-            if i + 1 < len(project_options) and project_options[i + 1]["archived"]:
-                opt["optgroup_close"] = False
-            else:
-                opt["optgroup_close"] = True
-        else:
-            opt["optgroup_close"] = False
     from factory_dashboard.card import memory_plate
     from factory_dashboard.sheet import _factory_project, idea_plate
 
@@ -1214,6 +1193,7 @@ def _page(
             "days": _days(day),
             "scope_name": name or "Whole factory",
             "projects": project_options,
+            "archived_names": archived_names,
             "weeks": weeks,
             "prev_week": prev_week,
             "next_week": next_week,
