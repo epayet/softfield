@@ -1902,18 +1902,9 @@ def _due(entry: dict[str, Any], at: datetime) -> bool:
     return bool(entry.get(RETRY)) or _resets(entry) <= at
 
 
-def _login_items(conn: sqlite3.Connection) -> list[sqlite3.Row]:
-    """The open login items of every project: the login is the machine's, and so the item."""
-    rows: list[sqlite3.Row] = conn.execute(
-        "SELECT id FROM owner_items WHERE kind = ? AND resolved IS NULL", (LOGIN_KIND,)
-    ).fetchall()
-    return rows
-
-
 def _login_asked(s: Session) -> bool:
     """Whether the owner's desk, in any project, already asks them to log in."""
-    found = _record(s, _login_items)
-    return bool(found)
+    return bool(_record(s, metrics.machine_items, LOGIN_KIND))
 
 
 def _login_expired(s: Session) -> None:

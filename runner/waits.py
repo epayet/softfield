@@ -20,6 +20,7 @@ from runner.session import (
     FIVE_HOUR_HELD,
     LOGIN_CHECK,
     LOGIN_HELD,
+    LOGIN_KIND,
     LOGIN_REASON,
     QUEUED,
     RESERVE_KIND,
@@ -32,7 +33,6 @@ from runner.session import (
     _at,
     _due,
     _login_asked,
-    _login_items,
     _record,
     _record_readings,
     _rel,
@@ -301,12 +301,6 @@ def fresh_reading(s: Session) -> None:
     s.log(f"[{PROBE_AGENT}] fresh reading of Claude's windows: {read}")
 
 
-def _resolve_login_items(conn: sqlite3.Connection) -> None:
-    at = session.now().isoformat()
-    for row in _login_items(conn):
-        metrics.resolve_owner_item(conn, row["id"], at)
-
-
 def check_login(s: Session) -> None:
     """At each pick, with a job held for the login or the owner still asked, and at most every
     ``LOGIN_CHECK``: one probe. A failed one holds the jobs until the next check; a passing one
@@ -330,7 +324,7 @@ def check_login(s: Session) -> None:
         for row in rows:
             del s.state.queued[row_key(row)][LOGIN_HELD]
             _unpark_row(s, row)
-        _record(s, _resolve_login_items)
+        _record(s, metrics.resolve_machine_items, LOGIN_KIND, session.now().isoformat())
         s.log(f"[{RUNNER_AGENT}] Claude's login works again: {len(entries) + len(rows)} jobs go on")
     else:
         until = at + LOGIN_CHECK

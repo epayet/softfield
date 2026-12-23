@@ -197,6 +197,19 @@ def test_a_failure_within_three_days_of_one_that_worked_opens_nothing(repo, fake
     assert len(_items(repo)) == 1 and len(command.told) == 1
 
 
+def test_days_the_runner_was_off_are_no_failures(repo, fake_clock, command):
+    s = _session(repo)
+    claude_update.check_update(s)  # worked, then the runner is off for ten days
+    command.fails()
+    fake_clock[0] += timedelta(days=10)
+    _days(s, fake_clock, 2)
+    assert _items(repo) == [] and command.told == []
+
+    fake_clock[0] += timedelta(days=1)  # the third try that failed
+    claude_update.check_update(s)
+    assert len(_items(repo)) == 1 and len(command.told) == 1
+
+
 def test_one_that_works_clears_the_item_whichever_project_opened_it(repo, fake_clock, command):
     command.fails()
     first = _session(repo)
@@ -213,6 +226,15 @@ def test_turned_off_the_command_never_runs(repo, fake_clock, command):
     s = _session(repo, claude_update=False)
     _days(s, fake_clock, 3)
     assert command.calls == [] and _items(repo) == []
+
+
+def test_turned_off_the_open_item_goes(repo, fake_clock, command):
+    """No update will run again to clear it."""
+    command.fails()
+    _days(_session(repo), fake_clock, 3)
+    claude_update.check_update(_session(repo, claude_update=False))
+    [item] = _items(repo)
+    assert item["resolved"] is not None and len(command.calls) == 3
 
 
 def test_the_queue_asks_at_its_pick_and_goes_on_past_a_failure(

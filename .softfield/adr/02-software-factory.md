@@ -1198,6 +1198,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the ticket named each case to test through `project_round` with real turns, the lesson of F381, and the review found no fault in the behaviour.
 - **Decisions affected:** F333 D2's "Within one project only" is replaced by F414 D1.
 
+### F407 (2026-12-23): Claude Code updates itself daily, and a new model is told once ([review](../reviews/f407-there-s-a-new-model-for.md))
+
+- **Q1:** two lead tickets at difficulty 4 and 3 (f407-01 and f407-02, Sonnet, both at the first attempt, 4 and 5 minutes, $0.98 and $0.97). No checkpoint. Review round 1: three should-fix, all fixed by the review (one failed try after days with the runner off reached the desk; turning the update off left its item open; the lookup of a machine-wide item existed twice). Score 8.
+- **Q3:** no local model on this card.
+- **Q5:** see the review's numbers.
+- **Anything else:** a rule counted in days needs a test with the runner off for some of them: the ticket's words, "no worked update in the last three days", were built as written and counted days nothing was tried.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

@@ -1207,6 +1207,19 @@ def open_owner_items(conn: sqlite3.Connection, project_id: int) -> list[sqlite3.
     ).fetchall()
 
 
+def machine_items(conn: sqlite3.Connection, kind: str) -> list[sqlite3.Row]:
+    """The open items of ``kind`` in every project: what they say (Claude's login, its updates)
+    is true of the machine, so one stands for all."""
+    return conn.execute(
+        "SELECT * FROM owner_items WHERE kind = ? AND resolved IS NULL ORDER BY id", (kind,)
+    ).fetchall()
+
+
+def resolve_machine_items(conn: sqlite3.Connection, kind: str, at: str) -> None:
+    for row in machine_items(conn, kind):
+        resolve_owner_item(conn, row["id"], at)
+
+
 def add_request(
     conn: sqlite3.Connection,
     project_id: int,
