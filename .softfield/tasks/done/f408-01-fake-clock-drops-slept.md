@@ -24,3 +24,12 @@ The `fake_clock` fixture in `tests/runner/conftest.py` no longer keeps a `slept`
 - `tests/runner/conftest.py` no longer contains the word `slept`
 - every test in the listed `tests:` passes, unchanged
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 352
+gate_failures: []
+tokens: 121672
+```
