@@ -1,4 +1,4 @@
-# Milestone F420: Now that that we can safely skip jobs let's make the pause…
+# Milestone F420: Pause stops the job in hand within seconds, and Resume goes on with it
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-24.
