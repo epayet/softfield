@@ -495,7 +495,8 @@ def test_pressing_plant_turns_the_plate_on_its_way_at_once_and_posts_it(
     _sheet(db_path, "f28")
     open_page(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
-    plate.get_by_role("button", name="Plant", exact=True).click()
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Plant", exact=True).click()
     page.wait_for_selector("#idea-f28-1.on-its-way")
     assert plate.locator(".way").is_visible()
     assert plate.locator("button").count() == 0

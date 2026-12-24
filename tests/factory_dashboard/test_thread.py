@@ -622,7 +622,8 @@ def test_pressing_build_fast_lane_sends_lane_true(page, planning, db_path, serve
     open_page(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     plate.locator("[data-lane]").click()
-    plate.get_by_role("button", name="Build · fast lane", exact=True).click()
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Build · fast lane", exact=True).click()
     assert page.locator("#idea-f28-1.on-its-way").is_visible()
     plants = _plants(db_path)
     assert len(plants) == 1
@@ -636,7 +637,8 @@ def test_pressing_ask_fast_lane_sends_lane_true(page, planning, db_path, serve):
     open_page(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     plate.locator("[data-lane]").click()
-    plate.get_by_role("button", name="Ask · fast lane", exact=True).click()
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Ask · fast lane", exact=True).click()
     assert page.locator("#idea-f28-1.on-its-way").is_visible()
     plants = _plants(db_path)
     assert len(plants) == 1
@@ -652,7 +654,8 @@ def test_edit_first_with_lane_sends_edited_words(page, planning, db_path, serve)
     plate.locator("[data-lane]").click()
     page.click("#idea-f28-1 [data-edit]")
     page.locator("#idea-f28-1 textarea").fill("Changed words.\n\nMy own note.")
-    plate.get_by_role("button", name="Build · fast lane", exact=True).click()
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Build · fast lane", exact=True).click()
     assert page.locator("#idea-f28-1.on-its-way").is_visible()
     plants = _plants(db_path)
     assert len(plants) == 1
