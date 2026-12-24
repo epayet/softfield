@@ -1,6 +1,6 @@
 # Review: F408, Drop the unused slept list from the fake_clock test fixture
 
-- **Status:** round 1 done, no findings; waits for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-24.
 
 ## Sign-off sheet
 

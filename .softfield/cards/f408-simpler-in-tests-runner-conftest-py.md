@@ -1,6 +1,7 @@
 # Milestone F408: Drop the unused slept list from the fake_clock test fixture
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f408-simpler-in-tests-runner-conftest-py-start`. Report: [`.softfield/reviews/f408-simpler-in-tests-runner-conftest-py.md`](../reviews/f408-simpler-in-tests-runner-conftest-py.md).
 > Planted by the owner on 2026-12-22.
 
 ## Notes
