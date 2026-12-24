@@ -28,6 +28,15 @@ the 'Logs · live every 5 s' don't seem to update very well, it wasn't updating 
 
 From the code: the box under an app's row on `/projects` (`.tail pre` in `factory_dashboard/templates/_partials/app_row.html`) polls every 5 s only when `liveIdle()` says yes. After each new batch of lines, `projects.js` scrolls the box to the bottom, and `base.html`'s scroll listener counts that as the owner scrolling: the box holds itself for 10 s after every update, and the page's own scrolling holds it too. All lines (`app_logs.html`) polls on its own Pause button only, which is why it kept up.
 
+### From F430: if i'm on a planning page and a reply got there, i expect… (merged by the lead on 2026-12-24)
+if i'm on a planning page and a reply got there, i expect to see it without refreshing
+
+What was said on F430's thread:
+The owner asked again (2026-12-24) for a reply to show on an open planning page without refreshing, after f265-02 had landed.
+Likely cause, from the code and its history, not yet reproduced in a browser: a regression in `window.nothingToLose` (`factory_dashboard/templates/base.html`), which `liveIdle` uses. The selection hold was `String(getSelection())`, true only with text really selected. f265-09 (19349cda) replaced it, and f265-10 (1139730f, 2026-12-16) made it `getSelection()?.rangeCount`, which is also 1 for the empty caret a plain click leaves. One click can then hold every part that waits on `liveIdle` (desk, threads, proposals, Overview, line, board, queue) and the reload for a new version.
+The tests hid it: f265-10 added `getSelection().removeAllRanges()` after clicks in test_coming.py (two), test_planning.py, test_proposal.py and the thread test now in test_thread_proposals.py.
+Still open, to plan on F265: hold only for a selection that isn't empty; the same `rangeCount` check in the Logs box trigger (`_partials/app_row.html`, pinned by test_projects.py); remove those five `removeAllRanges()` calls; add a browser test that clicks plain text on an open thread, lets a reply land and sees it within a poll, while really selected text still holds. f265-11 (ready, tests only) touches test_projects.py too, so order the two.
+
 ## Expected outcome
 On `/planning`, the two tiles and the desk keep up by themselves: a job starting, a reply landing, an approval or an archive shows within about 5 seconds, without a reload, and without ever touching what the owner is typing. Coming back to the page, it shows the truth at once.
 
