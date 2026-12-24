@@ -8528,7 +8528,7 @@ def test_run_projects_skips_a_project_off_main_once_reviews_and_closes_every_ses
     monkeypatch.setattr(loop, "close_session", lambda s: closed.append(s))
     monkeypatch.setattr(loop, "_idle_wait", idle_wait)
 
-    def review(cfg, key):
+    def review(cfg, key, served):
         reviewed.append((cfg.project_name, key))
         return False
 
@@ -8578,7 +8578,7 @@ def test_after_a_review_hands_its_fix_over_the_owners_order_holds(monkeypatch):
             s.picks += 1
         return False
 
-    def review(cfg, key):
+    def review(cfg, key, served):
         ran.append(f"{cfg.project_name} review {key}: parked, its fix handed over")
         return False
 
@@ -8627,7 +8627,7 @@ def test_a_review_that_changes_the_runner_closes_every_session_before_the_restar
     monkeypatch.setattr(loop, "_pre_review_round", lambda sessions: False)  # F315 D1
     monkeypatch.setattr(session, "_main_head", lambda s: None)
     monkeypatch.setattr(loop, "close_session", lambda s: closed.append(s.cfg.project_name))
-    assert loop.run_projects(lambda: cfgs, lambda cfg, key: True) is True  # type: ignore[arg-type,return-value]
+    assert loop.run_projects(lambda: cfgs, lambda cfg, key, served: True) is True  # type: ignore[arg-type,return-value]
     assert sorted(closed) == ["coucou", "softfield"]
 
 
@@ -8669,7 +8669,7 @@ def test_a_ctrl_c_mid_job_leaves_that_project_as_one_projects_run_would(monkeypa
     monkeypatch.setattr(session, "_main_head", lambda s: None)
     monkeypatch.setattr(loop, "close_session", lambda s: closed.append(s.cfg.project_name))
     with pytest.raises(KeyboardInterrupt):
-        loop.run_projects(lambda: cfgs, lambda cfg, key: False)  # type: ignore[arg-type,return-value]
+        loop.run_projects(lambda: cfgs, lambda cfg, key, served: False)  # type: ignore[arg-type,return-value]
     assert closed == ["softfield"]
 
 
@@ -8704,7 +8704,7 @@ def test_a_card_committed_outside_the_run_reaches_the_board_at_the_next_round(mo
     monkeypatch.setattr(session, "_main_head", main_head)
     monkeypatch.setattr(loop, "sync_cards", lambda s: synced.append("cards"))
     monkeypatch.setattr(loop, "sync_tickets", lambda s: synced.append("tickets"))
-    loop.run_projects(lambda: [cfg], lambda cfg, key: False)  # type: ignore[list-item]
+    loop.run_projects(lambda: [cfg], lambda cfg, key, served: False)  # type: ignore[list-item]
     assert synced == ["tickets", "cards"]  # once, when main moved from a to b
 
 
@@ -9353,7 +9353,7 @@ def test_run_now_stops_the_job_in_hand_and_its_row_is_the_next_to_start(
 
     monkeypatch.setattr(loop, "run_task", run_task)
     try:
-        assert loop.run_projects(lambda: [first, second], lambda cfg, key: False) is False
+        assert loop.run_projects(lambda: [first, second], lambda cfg, key, served: False) is False
     finally:
         procs.clear_cut()
     assert [task for task, _ in ran][:4] == ["f9-01-lane", row, "f9-01-lane", "f9-02-lane"]
@@ -9598,7 +9598,7 @@ def test_a_run_stores_the_factorys_plan_before_its_job_starts(repo, monkeypatch)
         return merge(s, task)
 
     monkeypatch.setattr(loop, "run_task", run_task)
-    assert loop.run_projects(lambda: [cfg], lambda cfg, key: False) is False
+    assert loop.run_projects(lambda: [cfg], lambda cfg, key, served: False) is False
     [stored] = seen
     assert stored is not None
     assert isinstance(stored["picked"], int) and isinstance(stored["lines"], list)
@@ -9632,7 +9632,7 @@ def test_a_tickets_first_attempt_keeps_why_it_was_picked_and_its_second_doesnt(
     for n in range(waiting):  # a kind this runner doesn't know waits above the tickets
         _queue_job(cfg, "mystery", f"f{n}", "why")
     fake_model.extend([_stray, _undo_and_implement])
-    assert loop.run_projects(lambda: [cfg], lambda cfg, key: False, escalate=False) is False
+    assert loop.run_projects(lambda: [cfg], lambda cfg, key, served: False, escalate=False) is False
     [(_, first), (_, second)] = _picked_why(repo)
     assert first == {
         "sentence": BOARD_ORDER,
@@ -9664,7 +9664,7 @@ def test_a_planner_reply_and_a_checkpoint_keep_why_they_were_picked(repo, fake_m
 
     fake_model.extend([_implement, again])
     cfg = _config(repo)
-    assert loop.run_projects(lambda: [cfg], lambda cfg, key: False, escalate=False) is False
+    assert loop.run_projects(lambda: [cfg], lambda cfg, key, served: False, escalate=False) is False
     found = _picked_why(repo)
     assert [(role, why["reason"]) for role, why in found] == [
         ("planner", CONVERSATIONS),
@@ -9692,8 +9692,8 @@ def test_a_review_keeps_why_it_was_picked_in_a_session_of_its_own(repo, monkeypa
     monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
     cfg = _config(repo)
 
-    def review(cfg: Config, key: str) -> bool:
-        assert milestone.run_due_review(cfg, key) == "clean"
+    def review(cfg: Config, key: str, served: frozenset[int]) -> bool:
+        assert milestone.run_due_review(cfg, key, served) == "clean"
         return False
 
     assert loop.run_projects(lambda: [cfg], review) is False
@@ -9724,7 +9724,7 @@ def test_a_pick_that_starts_no_job_leaves_its_reason_to_no_other(repo, monkeypat
 
     monkeypatch.setattr(loop, "run_task", run_task)
     monkeypatch.setattr(loop, "store_plan", store_plan)
-    assert loop.run_projects(lambda: [cfg], lambda cfg, key: False) is False
+    assert loop.run_projects(lambda: [cfg], lambda cfg, key, served: False) is False
     assert held[0] is not None and held[1] is None
     assert repo not in session.PICKED_WHY
 
@@ -9756,7 +9756,7 @@ def test_a_round_that_runs_nothing_stores_the_plan_at_most_once_a_minute(monkeyp
     monkeypatch.setattr(session, "_main_head", lambda s: None)
     monkeypatch.setattr(loop, "close_session", lambda s: None)
     monkeypatch.setattr(loop, "_idle_wait", idle_wait)
-    loop.run_projects(lambda: cfgs, lambda cfg, key: False)  # type: ignore[arg-type,return-value]
+    loop.run_projects(lambda: cfgs, lambda cfg, key, served: False)  # type: ignore[arg-type,return-value]
     assert stored == [THURSDAY, THURSDAY + timedelta(seconds=60)]  # rounds at 0, 20, … 80 s
 
 

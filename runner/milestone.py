@@ -620,14 +620,14 @@ def _plan_commit(git: Git, repo: Path, milestone: str) -> str:
     return added[-1] if added else "HEAD"
 
 
-def run_due_review(cfg: Config, milestone: str) -> str:
+def run_due_review(cfg: Config, milestone: str, run_now_from: frozenset[int] = frozenset()) -> str:
     """A review `runner run` found due, as `run_milestone` runs it after its queue, from
     ``<key>-start``. No plan session tagged it (F3, F4): the plan's commit is tagged."""
     base = f"{milestone}-start"
     git = Git(cfg.repo)
     if not git.run("tag", "--list", base).strip():
         git.run("tag", base, _plan_commit(git, cfg.repo, milestone))
-    return review_milestone(cfg, milestone, base, park=True)
+    return review_milestone(cfg, milestone, base, park=True, run_now_from=run_now_from)
 
 
 def _bring_findings(s: Session, out: Path, since: float) -> None:
@@ -776,7 +776,14 @@ def _hand_over(s: Session, row: dispatch.Queued) -> None:
     close_session(s)
 
 
-def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = False) -> str:
+def review_milestone(
+    cfg: Config,
+    milestone: str,
+    base: str,
+    *,
+    park: bool = False,
+    run_now_from: frozenset[int] = frozenset(),
+) -> str:
     """Run review rounds until a stop rule fires. Returns the stop reason. The review is a
     queued job (ADR 22 item 1): `runner run` queued it, else it is queued here, and its row
     is done with its last round's job once the loop stops (a restart's carries on).
@@ -785,7 +792,9 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
     run`), a round Claude can't take now parks the review's row and returns PARKED: no stop
     is recorded, and it goes on from that round once the queue picks it again (F53 D1); so does
     a round a certain limit or an expired login stops half-way, its session resumed (F191 D4),
-    and a round the owner skips (F416): no stop, no round counted, its row open.
+    and a round the owner skips (F416): no stop, no round counted, its row open. So does a round
+    their Run this now stops, for a row of a project in ``run_now_from`` (those the run serves),
+    or of this one alone when none is given.
     Also with ``park``, a round runs no queue of its own (F191 D7): one that leaves its card
     tickets in ready/ and no stop returns PARKED, its row done, and the main queue runs the
     fixes first among tickets (`review_job.under_review`); a last round's fixes run there in the
@@ -793,6 +802,8 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
     waits for the reset, and runs each round's fixes itself; a round whose lead fix the week
     holds returns PARKED too, its row done (F219 D3)."""
     s = open_session(cfg, f"review {milestone}")
+    if park and s.project_id is not None:  # only with a queue to go back to (F416)
+        s.run_now_from = run_now_from or frozenset({s.project_id})
     s.running_row = row = enqueue(s, REVIEW, milestone, review_reason(milestone))
     rounds = s.state.review_counts.setdefault(milestone, [])
     seen = s.state.finding_seen

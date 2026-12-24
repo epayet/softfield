@@ -1444,7 +1444,7 @@ def _last_resort_turn(s: Session, *, escalate: bool) -> bool:
 
 def run_projects(
     configs: Callable[[], list[Config]],
-    review: Callable[[Config, str], bool],
+    review: Callable[[Config, str, frozenset[int]], bool],
     *,
     escalate: bool = True,
 ) -> bool:
@@ -1453,7 +1453,8 @@ def run_projects(
     (its run, its report, its state.json); a round is `project_round`'s; with nothing to run
     anywhere it waits one poll. A project that can't open a session (not on a clean main)
     is skipped and said once. A due review closes its project's session and runs, as after
-    a single project's `runner run`. Returns True when the runner's code changed: restart."""
+    a single project's `runner run`, told which projects that session served the owner's
+    Run this now for (F416). Returns True when the runner's code changed: restart."""
     sessions: dict[Path, Session] = {}
     refused: set[Path] = set()
     busy: list[Session] = []  # the session in a turn: a Ctrl-C there leaves it as it is
@@ -1502,7 +1503,9 @@ def run_projects(
                 close_session(sessions.pop(s.repo))
                 # its project opens a new session next round; a review that changed runner/
                 # restarts through the `finally` below, which closes the others' sessions
-                return review(s.cfg, key), True
+                # none for a test's stand-in session
+                served: frozenset[int] = getattr(s, "run_now_from", frozenset())
+                return review(s.cfg, key, served), True
             return restart, s.picks > before
         finally:  # a pick that started no job leaves its reason to no later one
             session.set_picked_why(s.repo, None)

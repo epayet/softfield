@@ -455,8 +455,8 @@ def _in_hand(s: Session, job: Mapping[str, Any], key: str) -> bool:
 
 def _stoppable(s: Session) -> bool:
     """Whether the job in hand can stop for a run_now, asked under ``skip_lock``: not one going
-    to main, one stopping already, or one a skip can't stop. A review's round can be skipped
-    (F416), but its session takes no run_now (``run_now_from`` is empty; F415 D3)."""
+    to main, one stopping already, or one a skip can't stop. A review's round can be skipped,
+    so it stops too (F416)."""
     job = s.state.in_flight
     return (
         job is not None and s.skippable and s.skipping is None and in_flight_key(job) != s.finished

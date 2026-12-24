@@ -2,6 +2,7 @@ import json
 import re
 import sqlite3
 import sys
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 from runner import (
     claude,
     cli,
+    dispatch,
     gates,
     loop,
     metrics,
@@ -38,7 +40,13 @@ from runner.session import close_session, open_session
 from runner.state import State, load_state, save_state
 from runner.tasks import append_footer
 from tests.runner.conftest import THURSDAY, git, write_task
-from tests.runner.test_loop import FIVE_RESETS, _claude_at, _config
+from tests.runner.test_loop import (
+    FIVE_RESETS,
+    _claude_at,
+    _config,
+    _result,
+    _second_project,
+)
 
 
 def test_footer_fields_reads_the_last_footer(tmp_path):
@@ -891,7 +899,7 @@ def test_a_due_review_diffs_from_the_plans_commit(repo, monkeypatch):
     git(repo, "commit", "-q", "-m", "f9-01-a merged")
     seen: list[tuple[str, str]] = []
 
-    def review(cfg, key, base, *, park):
+    def review(cfg, key, base, *, park, run_now_from):
         assert park  # `runner run` has a queue to go back to (F53 D1)
         seen.append((key, base))
         return "clean"
@@ -1495,11 +1503,11 @@ def test_a_resumed_review_is_told_its_runs_folder_and_its_findings_are_found_in_
 
 
 def _skipped_once(
-    repo, monkeypatch, key: str
+    repo, monkeypatch, key: str, stop: Callable[[session.Session], object] | None = None
 ) -> tuple[list[tuple[str, str | None, str]], list[str]]:
     """Reviews whose first Claude call edits a file, names its session in its log and is skipped
-    by the owner while it runs; later ones write a clean round. Returns each call's (round,
-    resumed session, prompt) and the skips' answers."""
+    by the owner while it runs (or has ``stop`` done to it); later ones write a clean round.
+    Returns each call's (round, resumed session, prompt) and the skips' answers."""
     calls: list[tuple[str, str | None, str]] = []
     answers: list[str] = []
     opened: list[session.Session] = []
@@ -1517,7 +1525,10 @@ def _skipped_once(
             init = {"type": "system", "subtype": "init", "session_id": "s-1"}
             log_path.write_text(json.dumps(init) + "\n")
             (repo_ / "reviewed.txt").write_text("half a round's edit\n")
-            answers.append(session.ask_skip(opened[-1], f"review · {key}"))
+            if stop is None:
+                answers.append(session.ask_skip(opened[-1], f"review · {key}"))
+            else:
+                stop(opened[-1])
         else:
             _resumed_review_writes(log_path)
         return JobResult(ok=True, text="", duration_s=1.0, session_id="s-1")
@@ -1580,8 +1591,8 @@ def test_a_skipped_review_lets_the_next_job_go_then_resumes_its_round(
 
     cfg = _config(repo)
 
-    def review(cfg_, key: str) -> bool:
-        milestone.run_due_review(cfg_, key)
+    def review(cfg_, key: str, served: frozenset[int]) -> bool:
+        milestone.run_due_review(cfg_, key, served)
         return False
 
     monkeypatch.setattr(loop, "run_task", run_task)
@@ -1681,3 +1692,111 @@ def test_a_later_round_with_only_its_own_merges_reads_the_diff_since_the_last_ro
     assert scope.startswith(f"Re-review only the fix diffs `git diff {since}..main`")
     git(repo, "commit", "-q", "--allow-empty", "-m", "f10-01-x: other\n\nTask: f10-01-x")
     assert "`git diff" not in milestone._fix_scope(s, "f9", since)
+
+
+# --- Run this now stops a review (F416) -------------------------------------------------------
+
+
+def _press_run_now(s: session.Session, project: str, key: str) -> int:
+    """The owner's Run this now on ``key`` in ``project``, and the beat that sees it."""
+    conn = metrics.open_db(s.cfg.metrics_db)
+    try:
+        project_id = metrics.upsert_project(conn, project)
+        at = session.now().isoformat()
+        asked = metrics.add_request(conn, project_id, "run_now", key, None, at)
+        session.take_run_now(s, conn)
+    finally:
+        conn.close()
+    return asked
+
+
+@pytest.mark.parametrize("where", ["another project", "the same project"])
+def test_a_run_now_stops_a_review_which_goes_on_from_its_round_after_the_row(
+    repo, tmp_path_factory, monkeypatch, clock, where
+):
+    """Through `softfield run`'s rounds: the row asked for is the next to start, then the review
+    again, same round and same Claude session, and it was neither stopped nor passed over."""
+    second = _second_project(repo, tmp_path_factory)
+    milestone_ticket(repo, "done", "f9-01-a", "f9")
+    there = second if where == "another project" else _config(repo)
+    for name in ("f10-01-first", "f10-02-asked"):
+        milestone_ticket(there.repo, "ready", name, "f10")
+    (repo / ".softfield" / "project.toml").write_text("")
+    for folder in {repo, there.repo}:
+        git(folder, "add", "-A")
+        git(folder, "commit", "-q", "-m", "tickets")
+    cfg = _config(repo)
+    asked: list[int] = []
+    events: list[str] = []
+
+    def press(s: session.Session) -> None:
+        events.append("review")
+        asked.append(_press_run_now(s, there.project_name, "f10-02-asked"))
+
+    calls, _ = _skipped_once(repo, monkeypatch, "f9", stop=press)
+
+    def run_task(s, task):
+        procs.check_cut()  # the stop was the review's: it cuts no later job
+        if events == ["review"]:
+            state = load_state(cfg.runs_dir / "state.json")
+            assert state.skipped is None and "f9" not in state.review_stop
+            assert state.review_counts["f9"] == []
+        events.append(task.id)
+        ready = f".softfield/tasks/ready/{task.path.name}"
+        git(s.repo, "mv", ready, f".softfield/tasks/done/{task.path.name}")
+        git(s.repo, "commit", "-q", "-m", f"{task.id}: done\n\nAgent: local-m\nTask: {task.id}")
+        return TaskRecord(id=task.id, milestone=task.milestone, result="done")
+
+    def review(cfg_, key: str, served: frozenset[int]) -> bool:
+        if events:
+            events.append(f"review again {key}")
+        milestone.run_due_review(cfg_, key, served)
+        return False
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    assert loop.run_projects(lambda: [cfg, second], review) is False
+    assert events[:3] == ["review", "f10-02-asked", "review again f9"]
+    assert _result(repo, asked[0]) == session.RUN_NOW_STARTED
+    (first, again) = calls[:2]
+    assert (first[0], first[1]) == ("f9 round 1", None)
+    assert (again[0], again[1]) == ("f9 round 1", "s-1")
+    assert load_state(cfg.runs_dir / "state.json").review_stop["f9"] == "clean"
+
+
+@pytest.mark.parametrize(
+    ("park", "own", "stops"),
+    [(True, True, True), (True, False, False), (False, True, False)],
+    ids=["its own project's row", "another project's row", "softfield milestone"],
+)
+def test_a_review_outside_the_rounds_stops_only_for_its_own_queues_rows(
+    repo, monkeypatch, clock, park, own, stops
+):
+    """A single project's `runner run` serves that project alone, whatever an older plan names;
+    `softfield milestone` has no queue to go back to."""
+    _milestone_repo(repo)
+    cfg = _config(repo)
+    there = cfg.project_name if own else "elsewhere"
+    asked: list[int] = []
+
+    def press(s: session.Session) -> None:
+        line = dispatch.PlanLine(there, "ticket", "m2-01-next", "", None, "go", None, "why", None)
+        plan = dispatch.FactoryPlan(session.now(), 0, "Your board's order", (), (line,))
+        conn = metrics.open_db(cfg.metrics_db)  # this is the job's thread
+        try:
+            metrics.store_queue_plan(conn, plan)
+        finally:
+            conn.close()
+        asked.append(_press_run_now(s, there, "m2-01-next"))
+
+    _skipped_once(repo, monkeypatch, "m1", stop=press)
+    pressed_claude = claude.run_claude
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        result = pressed_claude(job, repo_, timeout, log_path, now, resume=resume)
+        _resumed_review_writes(log_path)
+        return result
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    stop = milestone.review_milestone(cfg, "m1", "m1-start", park=park)
+    assert stop == (milestone.PARKED if stops else "clean")
+    assert _result(repo, asked[0]) is None  # the pick that starts its row answers it

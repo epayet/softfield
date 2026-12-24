@@ -1399,7 +1399,12 @@ def test_the_row_at_work_has_no_run_this_now(
             "developer",
             f"Stops {RUNNING} , keeps its work, and this goes next, once. The board's order stays.",
         ),
-        ("review", "Goes next, once, when review · f1-x ends: it can't be stopped."),
+        (
+            "review",
+            "Stops review · f1-x , keeps its work, and this goes next, once."
+            " The board's order stays.",
+        ),
+        ("review held", "Goes next, once, when review · f1-x ends: it can't be stopped."),
         ("pre-review", "Goes next, once, when pre-review · f1-x ends: it can't be stopped."),
         ("held", f"Goes next, once, when {RUNNING} ends: it can't be stopped."),
         (None, "Goes next, once. The board's order stays."),
@@ -1415,6 +1420,9 @@ def test_the_line_beside_the_button_says_what_the_press_does(
     elif job == "held":
         until = "2026-10-02T14:00:00+00:00"
         at_work(db_path, "developer", ticket=RUNNING, waiting_until=until)
+    elif job == "review held":
+        until = "2026-10-02T14:00:00+00:00"
+        at_work(db_path, "review", card="f1-x", waiting_until=until)
     elif job is not None:
         at_work(db_path, job, card="f1-x")
     html = serve(live=False).get("/queue").text
@@ -1441,7 +1449,7 @@ def test_an_open_run_now_shows_on_its_row_the_plate_and_on_its_way(
     assert "Run now · f1-03-next" in text(html)
 
 
-def test_an_open_run_now_waits_for_a_review_which_says_nothing_of_skipping(
+def test_an_open_run_now_shows_a_review_as_skipping(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
     store(db_path, (go_line("f1-x", "review", "jobs"), go_line("f1-03-next")))
@@ -1449,11 +1457,10 @@ def test_an_open_run_now_waits_for_a_review_which_says_nothing_of_skipping(
     ask_run(db_path, "f1-03-next")
     html = serve(live=False).get("/queue").text
     assert "run-next" in classes(html, 2)
-    assert "Skipping" not in text(plate(html) or "")
-    # its Skip is still offered (F416), and would let the asked row go
+    assert "Skipping…" in text(plate(html) or "")
     bar = skip_bar(html)
-    assert bar is not None and 'class="skip-btn"' in bar
-    assert "and takes row 2: <b>f1-03-next</b>" in bar
+    assert bar is not None and 'class="skip-btn"' not in bar
+    assert "then <b>f1-03-next</b> goes" in bar
 
 
 def test_a_review_waiting_for_claude_has_no_skip(

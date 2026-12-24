@@ -1359,7 +1359,7 @@ def test_a_run_now_cuts_neither_a_review_nor_a_result_going_to_main(in_hand):
 
 
 def test_a_reviews_own_session_answers_only_a_run_now_of_that_review(repo, in_hand):
-    """A review runs in a session of its own, which serves no pick."""
+    """`softfield milestone`'s review runs in a session that serves no pick."""
     in_hand.run_now_from = frozenset()
     session.settle_skip(in_hand)
     session._set_in_flight(
@@ -1370,6 +1370,15 @@ def test_a_reviews_own_session_answers_only_a_run_now_of_that_review(repo, in_ha
     assert _beats(in_hand, _asks(in_hand, repo.name, "m1-03-lead")) is None
     assert _beats(in_hand, _asks(in_hand, repo.name, "review · m1")) == session.RUNS_ALREADY
     assert in_hand.skipping is None
+
+
+def test_a_run_now_of_a_served_row_stops_a_review_which_isnt_passed_over(in_hand):
+    """F416: a review's round, in hand with its projects, gives way as any other job does."""
+    session._set_in_flight(
+        in_hand, kind="review", ticket=None, subject="round 1", milestone="m1", branch="main"
+    )
+    assert _beats(in_hand, _asks(in_hand, ELSEWHERE, "planner · f8#2")) is None
+    assert in_hand.skipping is not None and in_hand.gives_way
 
 
 def test_the_newest_run_now_wins_across_projects(repo, in_hand):

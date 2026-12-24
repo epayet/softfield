@@ -492,7 +492,7 @@ def _run_projects(args: argparse.Namespace, restarted: bool) -> int:
                 _switch_request(cfg, switch.replace("-", "_"), "on")
     for cfg in configs:
         _apply_requests(cfg, cfg.metrics_db)
-    review = lambda cfg, key: _review(cfg, cfg.repo, key)  # noqa: E731
+    review = lambda cfg, key, served: _review(cfg, cfg.repo, key, served)  # noqa: E731
     if loop.run_projects(
         _project_configs, review, escalate=not getattr(args, "no_escalate", False)
     ):
@@ -500,14 +500,14 @@ def _run_projects(args: argparse.Namespace, restarted: bool) -> int:
     return 0
 
 
-def _review(cfg: Config, repo: Path, key: str) -> bool:
+def _review(cfg: Config, repo: Path, key: str, served: frozenset[int] = frozenset()) -> bool:
     """A review `runner run` found due (f4-20), and its verdict, as `runner milestone` gives
     them; whether to restart: a review that changed runner/ (state.json keeps its rounds).
     The caller restarts, so `softfield run` first closes the other projects' sessions: an
     exec from inside the review left Coucou's run live, and the new process refused to
     start beside it (2026-10-15). One parked for Claude is no stop and has no verdict yet:
-    back to the queue (F53 D1)."""
-    stop = run_due_review(cfg, key)
+    back to the queue (F53 D1). ``served``: the projects whose Run this now stops it (F416)."""
+    stop = run_due_review(cfg, key, served)
     if stop == RESTART:
         return True
     if stop == PARKED:

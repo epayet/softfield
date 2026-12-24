@@ -231,7 +231,7 @@ def test_runner_run_reviews_a_finished_milestone_then_goes_on(in_repo, monkeypat
         events.append(task.id)
         return merge(s, task)
 
-    def review(cfg_, key):
+    def review(cfg_, key, served):
         events.append(f"review {key}")
         state = load_state(cfg_.runs_dir / "state.json")
         state.review_stop[key] = "clean"  # as review_milestone records its stop
@@ -270,7 +270,7 @@ def test_a_review_that_changes_the_runner_restarts_runner_run(in_repo, monkeypat
         return SessionReport(started=datetime.now(UTC), review=next(reviews))
 
     monkeypatch.setattr(cli, "run_session", run_session)
-    monkeypatch.setattr(cli, "run_due_review", lambda cfg, key: RESTART)
+    monkeypatch.setattr(cli, "run_due_review", lambda cfg, key, served: RESTART)
     monkeypatch.setattr(owner, "verdict", lambda *a, **kw: pytest.fail("a verdict mid-review"))
     monkeypatch.setattr(os, "execve", lambda *a: (_ for _ in ()).throw(Restarted()))
     monkeypatch.setattr(sys, "argv", ["runner", "run"])
@@ -283,7 +283,7 @@ def test_a_review_ending_after_the_sign_off_records_no_verdict(in_repo, monkeypa
     from tests.runner.test_loop import _config
 
     cfg = _config(in_repo)
-    monkeypatch.setattr(cli, "run_due_review", lambda cfg, key: "clean")
+    monkeypatch.setattr(cli, "run_due_review", lambda cfg, key, served: "clean")
     monkeypatch.setattr(cli, "signed_off", lambda repo, key: True)
     monkeypatch.setattr(owner, "verdict", lambda *a, **kw: pytest.fail("a verdict after sign-off"))
     monkeypatch.setattr(
