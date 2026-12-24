@@ -1,6 +1,6 @@
 # Review: F406, Say on the desk's To sign off row when the lead replied since the review
 
-- **Status:** round 1 done, every finding fixed by the review; waits for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-24.
 
 ## Sign-off sheet
 
