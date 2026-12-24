@@ -31,3 +31,10 @@ Read "Replan of 2026-12-24" in `.softfield/cards/f204-publish-softfield-to-pypi-
 - every assertion these tests make today is still there, and no fixed sleep is added
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
