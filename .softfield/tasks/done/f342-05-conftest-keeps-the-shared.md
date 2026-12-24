@@ -33,3 +33,10 @@ Read D4 and D5 in `.softfield/cards/f342-split-tests-factory-dashboard-test-mile
 - no file outside `tests/` changes
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
