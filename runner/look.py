@@ -21,6 +21,7 @@ import shutil
 import sqlite3
 import stat
 import tempfile
+import time
 import warnings
 from contextlib import suppress
 from html.parser import HTMLParser
@@ -483,8 +484,9 @@ def text(html: str) -> str:
 def page(db: Path, project: str, address: str) -> str:
     """The dashboard's page at ``address`` (``/``, ``/planning``, ``/milestones/f95``, with its
     query if any) over ``db``, showing ``project``: an HTML page as ``text``, a JSON answer as
-    is, at most ``MAX_PAGE`` characters. One GET on the dashboard's app in this process, its
-    own redirects followed; nothing listens and nothing leaves the machine."""
+    is, at most ``MAX_PAGE`` characters, then a line saying how long the answer took. One GET
+    on the dashboard's app in this process, its own redirects followed; nothing listens and
+    nothing leaves the machine."""
     with warnings.catch_warnings():  # the import's own warnings aren't the page's words
         warnings.simplefilter("ignore")
         from fastapi.testclient import TestClient  # FastAPI loads only for this command
@@ -501,11 +503,13 @@ def page(db: Path, project: str, address: str) -> str:
         follow_redirects=True,
     )
     # the floor's data address answers JSON when asked for it (`/line/live`)
+    started = time.perf_counter()  # the app's answer alone: not the command's start-up
     response = client.get(address, headers={"accept": "application/json, text/html"})
+    took = time.perf_counter() - started
     if response.status_code >= 400:
         raise LookError(f"no page at {address} (the dashboard answered {response.status_code})")
     kind = response.headers.get("content-type", "")
     shown = text(response.text) if "html" in kind else response.text
     if len(shown) > MAX_PAGE:
-        return f"{shown[:MAX_PAGE]}\n(cut: the first {MAX_PAGE} of {len(shown)} characters)"
-    return shown
+        shown = f"{shown[:MAX_PAGE]}\n(cut: the first {MAX_PAGE} of {len(shown)} characters)"
+    return f"{shown}\n(answered in {took:.2f} s)"

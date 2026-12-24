@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -404,6 +405,40 @@ def test_text_keeps_a_pages_words_and_drops_its_tags_scripts_and_styles():
     assert look.text(html) == "Desk\nYour desk\nOne bold word & more\na\nb"
 
 
+def _body(out: str) -> str:
+    """A look's page without its last line, which says how long the answer took."""
+    body, _, last = out.rpartition("\n")
+    assert re.fullmatch(r"\(answered in \d+\.\d\d s\)", last), last
+    return body
+
+
+@pytest.mark.parametrize("address", ["/planning", "/line/live"])
+def test_page_ends_with_how_long_the_answer_alone_took(db, monkeypatch, address):
+    """F324 D1: the clock stands still except inside the app's answer and, to show that isn't
+    counted, while the app is built."""
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard import app
+
+    now = [100.0]
+    get, create_app = TestClient.get, app.create_app
+
+    def slow_get(self, *args, **kwargs):
+        now[0] += 1.234
+        return get(self, *args, **kwargs)
+
+    def slow_create(*args, **kwargs):
+        now[0] += 50.0
+        return create_app(*args, **kwargs)
+
+    monkeypatch.setattr(time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(TestClient, "get", slow_get)
+    monkeypatch.setattr(app, "create_app", slow_create)
+    out = look.page(db, PROJECT, address)
+    assert out.splitlines()[-1] == "(answered in 1.23 s)"
+    assert out.count("(answered in") == 1
+
+
 def test_page_prints_the_desks_words_with_no_tag_or_script(db):
     out = look.page(db, PROJECT, "/planning")
     assert "Seeds, not asked about yet" in out and "Parallel developers" in out
@@ -413,19 +448,19 @@ def test_page_prints_the_desks_words_with_no_tag_or_script(db):
 
 
 def test_page_prints_the_floors_data_as_json(db):
-    floor = json.loads(look.page(db, PROJECT, "/line/live"))
+    floor = json.loads(_body(look.page(db, PROJECT, "/line/live")))
     assert isinstance(floor, dict) and floor
-    assert isinstance(json.loads(look.page(db, PROJECT, "/line/replay")), dict)
+    assert isinstance(json.loads(_body(look.page(db, PROJECT, "/line/replay"))), dict)
 
 
 def test_page_follows_a_pages_own_redirect(db):
-    assert look.page(db, PROJECT, "/line") == look.page(db, PROJECT, "/")
+    assert _body(look.page(db, PROJECT, "/line")) == _body(look.page(db, PROJECT, "/"))
 
 
 def test_page_cuts_a_long_page_and_says_so(db, monkeypatch):
-    whole = look.page(db, PROJECT, "/planning")
+    whole = _body(look.page(db, PROJECT, "/planning"))
     monkeypatch.setattr(look, "MAX_PAGE", 100)
-    out = look.page(db, PROJECT, "/planning")
+    out = _body(look.page(db, PROJECT, "/planning"))
     assert out == f"{whole[:100]}\n(cut: the first 100 of {len(whole)} characters)"
 
 

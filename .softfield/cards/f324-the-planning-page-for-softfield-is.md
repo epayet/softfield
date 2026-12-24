@@ -38,6 +38,23 @@ Still open: whether the owner moves it up. The owner wrote "the planning pages",
 | `/board?project=softfield` | 1.90 s | 0.9 s |
 | `/planning?project=coucou` | 1.22 s | 0.3 s |
 
+**Second table (f324-01): 2026-12-24, about 09:09 UTC, live database.** A job was running (f324-01 itself, a lead ticket). Merged by then: none of f324-02, f324-03 or f324-05 (`git log main`).
+
+These are **not** `look page`'s own `(answered in …)` line: during f324-01, `softfield` still ran the code from before it. Taken from the outside, as above but finer: a clock query (`look sql`) before and after each `look page`, the lowest of three runs, less the lowest of three for `/static/notify.js` (1.01 s). Unlike the new line, this also counts turning the page into text, so a long page reads slower than the dashboard answered.
+
+| Page | Lowest run, whole | The page itself, about |
+|---|---|---|
+| `/planning?project=softfield` | 2.55 s | 1.5 s |
+| `/planning?project=coucou` | 1.18 s | 0.2 s |
+| `/planning/f324?project=softfield` | 2.45 s | 1.4 s |
+| `/board?project=softfield` | 1.78 s | 0.8 s |
+| `/board?project=coucou` | 1.14 s | 0.1 s |
+| `/tickets?project=softfield` | 6.33 s | 5.3 s |
+| `/live?project=softfield` | 1.92 s | 0.9 s |
+| `/?project=softfield` | 2.02 s | 1.0 s |
+
+**`/tickets` isn't a light page** (found here): it gives about 130,000 characters of text, every ticket of the project, so its time says nothing about the top bar's cost. How much of the 5.3 s is the dashboard and how much the text conversion isn't known; the new line will tell.
+
 **What it means (worked out, not timed in the browser):** one Planning tab on screen asks for `/planning` twice and `/live` once every 5 s, about 5.2 s of work in each 5 s; a card's thread on screen asks for about 3.1 s. The dashboard is one process, so with one such tab open it hardly rests, and the next page waits on top of its own 2 s.
 
 ## Outcome
