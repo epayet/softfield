@@ -6,7 +6,7 @@ import contextlib
 import json
 import re
 import sqlite3
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -451,25 +451,71 @@ def _update_idea_states(conn: sqlite3.Connection, ideas: list[Idea]) -> list[Ide
     return [_update_idea_state(i, req) if (req := matching(i)) else i for i in ideas]
 
 
-_SHEET = (  # what the owner acts on (F50 D2); the rest stays on the milestone page
-    ("changed", "What changed"),
-    ("how_to_test", "How to test"),
-    ("decisions", "Decisions waiting for you"),
-    ("along_the_way", "Decisions made along the way"),  # F216 D13
-)
+def _plain(line: str) -> str:
+    """One line of the lead's Markdown as words: no list marker, link, emphasis or code marks."""
+    line = re.sub(r"^\s*(?:[-*] |\d+\. |#+ |> )", "", line)
+    line = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", line)
+    line = re.sub(r"(?<!\w)(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", line)
+    return line.replace("`", "").strip()
+
+
+def _in_short(sheet: dict[str, str]) -> str:
+    """The ``in_short`` section, or the first sentence of ``changed`` (F261 D3)."""
+    own = sheet.get("in_short", "")
+    if own.strip():
+        return " ".join(_plain(line) for line in own.splitlines() if line.strip())
+    first = next((line for line in sheet.get("changed", "").splitlines() if line.strip()), "")
+    return re.split(r"(?<=\.) ", _plain(first), maxsplit=1)[0]
+
+
+_DONE_LABELS = ("met", "your check", "not yet")
+_DONE_LINE = re.compile(rf"- \*\*({'|'.join(_DONE_LABELS)}):?\*\*:?\s*(.*)", re.I)
+
+
+def _done_check(text: str) -> tuple[list[tuple[int, str]], list[tuple[str, str]]]:
+    """``done_check``'s bullets counted by their first label, as (count, label), and its Your
+    check and Not yet lines as (label, words) (F261 D2)."""
+    lines: list[tuple[str, str]] = []
+    for line in text.splitlines():
+        if found := _DONE_LINE.match(line):
+            lines.append((found[1].lower(), found[2]))
+        elif lines and line.startswith(" "):  # a wrapped line of the bullet above
+            lines[-1] = (lines[-1][0], f"{lines[-1][1]} {line.strip()}")
+    counts = [(sum(1 for label, _ in lines if label == name), name) for name in _DONE_LABELS]
+    return (
+        [(n, name) for n, name in counts if n],
+        [(label.capitalize(), _plain(words)) for label, words in lines if label != "met"],
+    )
+
+
+def _review_gist(sheet: dict[str, str], cost: bool) -> str:
+    """What the card's page holds, for the link to the whole review (F261 D2, D4)."""
+    along = _items(sheet.get("along_the_way"))
+    parts = [
+        "What changed" if sheet.get("changed", "").strip() else "",
+        _plural(along, "decision", "decisions") + " made along the way" if along else "",
+        "what it cost" if cost else "",
+    ]
+    return " · ".join(part for part in parts if part)
 
 
 @dataclass(frozen=True)
 class Review:
-    """A card's written review on its page (F50 D2, D3): its sheet's sections, and whether
-    the owner can sign it off now or a sign-off is on its way."""
+    """A card's written review on its thread, as one short plate (F50 D2, D3, F261 D2), and
+    whether the owner can sign it off now or a sign-off is on its way."""
 
     key: str  # the card's full key: the milestone page's and the signoff request's
-    sections: list[tuple[str, str]]  # (heading, HTML from the lead's Markdown)
+    decisions: str  # HTML of what waits for the owner; "" when nothing does
+    in_short: str
+    tally: list[tuple[int, str]]  # Done when, as of now: (count, label)
+    checks: list[tuple[str, str]]  # its Your check and Not yet lines: (label, words)
+    how_to_test: str  # HTML; "" for a sheet without it
+    steps: int | None  # None when How to test isn't in steps
+    ideas: list[str]  # its ideas as plates' HTML (F164 D4)
+    gist: str  # what the card's page holds
     ripe: bool
     signing_off: bool
-    refused: str | None = None  # the runner's word on the last sign-off, the card still ripe
-    ideas: list[str] = field(default_factory=list)  # its ideas as plates' HTML (F164 D4)
+    refused: str | None  # the runner's word on the last sign-off, the card still ripe
 
 
 def _review(
@@ -482,7 +528,8 @@ def _review(
         (
             r
             for r in conn.execute(
-                "SELECT key, signoff FROM milestones WHERE project_id = ? AND signoff IS NOT NULL",
+                "SELECT id, key, signoff FROM milestones"
+                " WHERE project_id = ? AND signoff IS NOT NULL",
                 (project_id,),
             ).fetchall()
             if short_key(r["key"]) == thread
@@ -495,21 +542,11 @@ def _review(
     ideas = [idea_plate(i) for i in review_ideas(conn, project, row["key"])]
     memories = iter(sheet_memories(sheet, row["key"]))
     factory = _factory_project(conn, project)
-    sections = [
-        (
-            heading,
-            _to_html(
-                sheet[key],
-                memories=memories if key in _IDEA_SECTIONS else None,
-                conn=conn,
-                factory_project=factory,
-            ),
-        )
-        for key, heading in _SHEET
-        if isinstance(sheet.get(key), str)
-        and sheet[key].strip()
-        and not (key == "decisions" and asks_nothing(sheet[key]))  # F216 D4
-    ]
+    # in reading order, so memory lines keep their numbers: "changed" is drawn only for its own
+    html = {
+        key: _to_html(sheet.get(key), memories=memories, conn=conn, factory_project=factory)
+        for key in ("changed", "how_to_test", "decisions")
+    }
     ripe = any(m["key"] == row["key"] for m in live_line(conn, project, now)["field"]["ripe"])
     last = conn.execute(
         "SELECT done, result FROM owner_requests WHERE project_id = ? AND kind = 'signoff'"
@@ -520,4 +557,18 @@ def _review(
     # a done sign-off on a card still ripe was refused (a dirty main, tickets left): its word
     # stays under the button after a reload (F50 D3)
     refused = last["result"] if last is not None and last["done"] and ripe else None
-    return Review(row["key"], sections, ripe, signing_off, refused, ideas)
+    tally, checks = _done_check(sheet.get("done_check", ""))
+    return Review(
+        key=row["key"],
+        decisions="" if asks_nothing(sheet.get("decisions", "")) else html["decisions"],  # F216 D4
+        in_short=_in_short(sheet),
+        tally=tally,
+        checks=checks,
+        how_to_test=html["how_to_test"],
+        steps=_items(sheet.get("how_to_test")),
+        ideas=ideas,
+        gist=_review_gist(sheet, bool(_milestone_spend(conn, row["id"]))),
+        ripe=ripe,
+        signing_off=signing_off,
+        refused=refused,
+    )

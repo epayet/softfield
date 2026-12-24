@@ -94,18 +94,47 @@
 
     {% if review %}
     {# F50 D2, D3: the review's sheet (the lead's Markdown, through _to_html), and Sign off on a
-       ripe card: what was asked shows at once, on its way, and the button goes #}
+       ripe card: what was asked shows at once, on its way, and the button goes.
+       F261: a short plate with folds for the rest. #}
     <section id="review" class="panel">
       <h2>The review</h2>
-      {% for heading, html in review.sections %}
-      <h3>{{ heading }}</h3>
-      <div class="sheet">{{ html | safe }}</div>
-      {% endfor %}
-      {% if review.ideas %}
-      <div class="ideas-head">Ideas from this review · <span class="count">{{ review.ideas | length }}</span></div>
-      {% for plate in review.ideas %}{{ plate | safe }}{% endfor %}
+      {% if review.decisions %}
+      <details open><summary class="fold">Needs your answer</summary>
+        <div class="sheet">{{ review.decisions | safe }}</div>
+      </details>
       {% endif %}
-      <a href="/milestones/{{ review.key }}{{ q }}">The whole review</a>
+      {% if review.in_short %}
+      <div class="in-short">
+        <b>In short</b>
+        <p>{{ review.in_short }}</p>
+      </div>
+      {% endif %}
+      {% if review.tally %}
+      <div class="tally">
+      {% for n, label in review.tally %}
+        <span><b>{{ n }}</b> {{ label }}</span>
+      {% endfor %}
+      </div>
+      {% endif %}
+      {% if review.checks %}
+      <ul class="checks">
+      {% for label, words in review.checks %}
+        <li><b>{{ label }}</b> {{ words }}</li>
+      {% endfor %}
+      </ul>
+      {% endif %}
+      {% if review.how_to_test %}
+      <details class="part">
+        <summary class="fold">How to test{% if review.steps %} <span class="gist">{{ review.steps }} step{{ "s" if review.steps != 1 }}</span>{% endif %}</summary>
+        <div class="sheet">{{ review.how_to_test | safe }}</div>
+      </details>
+      {% endif %}
+      {% if review.ideas %}
+      <details class="part">
+        <summary class="fold">Ideas from this review <span class="gist">{{ review.ideas | length }}</span></summary>
+        {% for plate in review.ideas %}{{ plate | safe }}{% endfor %}
+      </details>
+      {% endif %}
       {% if review.signing_off %}
       <span class="pill asked" id="signing-off">Signing off at the runner's next pick</span>
       {% elif review.ripe %}
@@ -118,6 +147,7 @@
         <span id="signoff-status" class="aside">{% if review.refused %}The runner said: {{ review.refused }}{% else %}Marks it done and tags it, at the runner's next pick.{% endif %}</span>
       </div>
       {% endif %}
+      <a class="whole" href="/milestones/{{ review.key }}{{ q }}"><b>The whole review ›</b>{% if review.gist %}<span>{{ review.gist }}</span>{% endif %}</a>
     </section>
     {% endif %}
 

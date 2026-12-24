@@ -23,14 +23,20 @@ def _review_section(html: str) -> str:
     return found[0]
 
 
+def _open_ideas(page, client, path: str) -> None:
+    """The card's thread with its "Ideas from this review" fold open (F261 D2)."""
+    open_page(page, client, path)
+    page.click("#review summary:has-text('Ideas from this review')")
+
+
 def test_a_ripe_cards_page_shows_its_sheet_and_signs_off(planning, db_path, db, serve):
     """F50 D2, D3: m4's review is written and every ticket done: its page opens on What
     changed, links the whole review, and Sign off posts a signoff with its full key."""
     html = _thread(serve(), "m4")
     review = _review_section(html)
-    assert _text(review).startswith("The review What changed The web app.")
-    assert "Decisions waiting for you" not in review  # no decisions in its sheet
-    assert '<a href="/milestones/m4?project=' in review
+    assert "In short" in review
+    assert "The web app." in _text(review)
+    assert "/milestones/m4?project=" in review
     assert _posts(review, "signoff-button") == {
         "kind": "signoff",
         "project": PROJECT,
@@ -57,6 +63,7 @@ def test_a_card_with_tickets_left_shows_its_sheet_but_no_sign_off(planning, db_p
     """f1's sheet is stored but it has a ticket left: nothing to sign off yet."""
     review = _review_section(_thread(serve(), "f1"))
     assert "The factory measures itself." in _text(review)
+    assert "In short" in review
     assert 'id="signoff-button"' not in review
 
 
@@ -67,8 +74,9 @@ def test_a_card_with_no_review_has_no_review_section(planning, serve):
 def test_the_thread_s_review_shows_the_choices_made_along_the_way_and_no_none(
     planning, db_path, serve
 ):
-    """F216 D13: What changed, How to test, Decisions waiting for you, Decisions made along
-    the way; a ``decisions`` starting "None" (any case) is left out, as on the card's page."""
+    """F216 D13: Decisions waiting for you; a ``decisions`` starting "None" (any case) is left
+    out (no "Needs your answer"), and a non-none one shows open. The whole review link names
+    what is there (D4). How to test folds with its step count."""
 
     def write(conn):
         for key, decisions in (("f8-none", "None. ADR 31 was settled."), ("f9-asks", "ADR 39?")):
@@ -89,18 +97,327 @@ def test_the_thread_s_review_shows_the_choices_made_along_the_way_and_no_none(
 
     _write(db_path, write)
     client = serve()
-    review = _text(_review_section(_thread(client, "f8")))
-    assert "Decisions waiting for you" not in review and "None." not in review
-    assert re.search(
-        r"What changed It changed\. How to test Open it\. Decisions made along the way"
-        r" Kept the old name\. Fewer links break\. The review\.",
-        review,
-    ), review
-    assert "Not on the thread" not in review
-    asks = _text(_review_section(_thread(client, "f9")))
-    assert asks.index("Decisions waiting for you ADR 39?") < asks.index(
-        "Decisions made along the way"
+    f8_review = _text(_review_section(_thread(client, "f8")))
+    # f8: decisions starts "None", so no "Needs your answer"
+    assert "Needs your answer" not in f8_review
+    assert "None." not in f8_review
+    assert "In short" in f8_review
+    assert "It changed" in f8_review
+    assert "How to test" in f8_review
+    # The whole review link names what is there
+    assert "What changed" in f8_review
+    assert "1 decision made along the way" in f8_review
+    f9_review = _text(_review_section(_thread(client, "f9")))
+    # f9: decisions doesn't start "None", so "Needs your answer" shows open
+    assert "Needs your answer" in f9_review
+    assert "ADR 39?" in f9_review
+
+
+# --- F261: the review on the thread as a short plate ----------------------------------------
+
+
+def test_a_sheet_with_in_short_shows_it_in_the_in_short_plate(planning, db_path, serve):
+    """D2: a sheet with ``in_short`` shows it in the In short plate."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f262-short-plate",
+            title="F261 short",
+            status="done",
+            signoff={
+                "in_short": "It does X and Y.",
+                "changed": "- Long text.",
+                "how_to_test": "1. A.\n2. B.",
+            },
+        )
+
+    _write(db_path, write)
+    review = _review_section(_thread(serve(), "f262"))
+    assert "In short" in review
+    assert "It does X and Y." in review
+
+
+def test_a_sheet_without_in_short_shows_first_sentence_of_changed(planning, db_path, serve):
+    """D3: a sheet without ``in_short`` shows the first sentence of What changed."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f263-fallback",
+            title="F261 fallback",
+            status="done",
+            signoff={
+                "changed": "- First sentence here. And more after the dot.",
+                "how_to_test": "1. A.",
+            },
+        )
+
+    _write(db_path, write)
+    review = _review_section(_thread(serve(), "f263"))
+    assert "In short" in review
+    assert "<p>First sentence here.</p>" in review  # no list marker
+    assert "And more" not in _text(review)
+
+
+def test_what_changed_and_along_the_way_are_not_on_the_thread(planning, db_path, serve):
+    """The whole review only: What changed and Decisions made along the way are no longer on
+    the thread."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f264-no-sections",
+            title="F261 no sections",
+            status="done",
+            signoff={
+                "in_short": "Short.",
+                "changed": "- Changed.",
+                "how_to_test": "1. A.",
+                "along_the_way": "- **Kept the old name.**",
+            },
+        )
+
+    _write(db_path, write)
+    review = _review_section(_thread(serve(), "f264"))
+    # "What changed" as a heading is not shown (only in the gist)
+    assert "<h3>What changed</h3>" not in review
+    assert "Decisions made along the way" not in review
+    assert "Kept the old name" not in _text(review)
+
+
+def test_the_whole_review_link_has_a_gist(planning, db_path, serve):
+    """D4: \"The whole review ›\" links to the card's page and its gist names what is there."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f265-gist",
+            title="F261 gist",
+            status="done",
+            signoff={
+                "in_short": "Short.",
+                "changed": "- Changed.",
+                "how_to_test": "1. A.",
+                "along_the_way": "- **A.**\n- **B.**",
+            },
+        )
+
+    _write(db_path, write)
+    review = _review_section(_thread(serve(), "f265"))
+    assert "/milestones/f265-gist" in review
+    assert "What changed" in review
+    assert "2 decisions made along the way" in review
+
+
+def test_how_to_test_is_a_closed_fold_with_step_count(planning, db_path, serve):
+    """How to test is a closed fold whose summary says \"n steps\"."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f266-steps",
+            title="F261 steps",
+            status="done",
+            signoff={
+                "in_short": "Short.",
+                "how_to_test": "1. A.\n2. B.\n3. C.",
+            },
+        )
+
+    _write(db_path, write)
+    review = _review_section(_thread(serve(), "f266"))
+    assert '<details class="part">' in review  # closed
+    assert "How to test 3 steps" in _text(review)
+
+
+def test_how_to_test_not_in_steps_is_still_a_fold(planning, db_path, serve):
+    _write(
+        db_path,
+        lambda conn: metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f273-prose",
+            title="F261 prose",
+            status="done",
+            signoff={"in_short": "Short.", "how_to_test": "Open the page."},
+        ),
     )
+    review = _review_section(_thread(serve(), "f273"))
+    assert "How to test Open the page." in _text(review)
+    assert 'class="gist"' not in review
+
+
+def test_the_short_plate_has_no_horizontal_scroll_on_a_phone(page, planning, db_path, serve):
+    long = "a_very_long_name_" * 8
+    _write(
+        db_path,
+        lambda conn: metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f274-phone",
+            title="F261 phone",
+            status="done",
+            signoff={
+                "in_short": "Short.",
+                "done_check": f"- **Met:** a.\n- **Your check:** `{long}`",
+                "how_to_test": "1. A.",
+                "along_the_way": "- **B.**",
+            },
+        ),
+    )
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, serve(), "/planning/f274")
+    assert page.locator("#review .tally").is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_ideas_from_review_are_a_closed_fold_with_count(planning, db_path, serve):
+    """Ideas from the review are a closed fold with their count, only when there are some."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f267-ideas",
+            title="F261 ideas",
+            status="done",
+            signoff={
+                "in_short": "Short.",
+                "changed": "- Changed.",
+                "how_to_test": "1. A.",
+                "what_next": "- **Factory:**\n  > An idea.",
+            },
+        )
+
+    _write(db_path, write)
+    review = _review_section(_thread(serve(), "f267"))
+    assert '<details class="part">' in review
+    assert "Ideas from this review 1" in _text(review)
+
+
+def test_decisions_starting_none_shows_nothing(planning, db_path, serve):
+    """A ``decisions`` starting \"None\" shows nothing."""
+
+    def write(conn):
+        for key, val in (("f268", "None."), ("f269", "none."), ("f270", "NONE.")):
+            metrics.upsert_milestone(
+                conn,
+                _project_id(conn),
+                key,
+                title="F261 none",
+                status="done",
+                signoff={
+                    "in_short": "Short.",
+                    "decisions": val,
+                },
+            )
+
+    _write(db_path, write)
+    for key in ("f268", "f269", "f270"):
+        review = _text(_review_section(_thread(serve(), key)))
+        assert "Needs your answer" not in review
+
+
+def test_decisions_not_none_shows_needs_your_answer_open(planning, db_path, serve):
+    """Any other ``decisions`` shows \"Needs your answer\" open, above In short."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f269-asks",
+            title="F261 asks",
+            status="done",
+            signoff={
+                "in_short": "Short.",
+                "decisions": "ADR 39?",
+            },
+        )
+
+    _write(db_path, write)
+    review = _text(_review_section(_thread(serve(), "f269")))
+    assert "Needs your answer" in review
+    # Needs your answer comes before In short
+    assert review.index("Needs your answer") < review.index("In short")
+
+
+def test_a_sheet_with_done_check_shows_tally_and_your_check_not_yet(planning, db_path, serve):
+    """A sheet with ``done_check`` shows the tally and only its Your check and Not yet lines."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f272-done-check",
+            title="F261 done",
+            status="done",
+            signoff={
+                "in_short": "Short.",
+                "decisions": "None.",
+                "done_check": (
+                    "- **Met:** the finished part.\n"
+                    "- **Your check:** the tapped line on a phone.\n"
+                    "- **Not yet:** the stored times at 0 not in UTC."
+                ),
+            },
+        )
+
+    _write(db_path, write)
+    review = _review_section(_thread(serve(), "f272"))
+    text = _text(review)
+    assert "1 met 1 your check 1 not yet" in text
+    assert "Your check the tapped line on a phone." in text
+    assert "Not yet the stored times at 0 not in UTC." in text
+    assert "finished part" not in text  # a Met line is only counted
+
+
+def test_a_sheet_without_done_check_shows_no_tally(planning, db_path, serve):
+    """A sheet without ``done_check`` shows no tally."""
+
+    def write(conn):
+        metrics.upsert_milestone(
+            conn,
+            _project_id(conn),
+            "f271-no-done",
+            title="F261 no done",
+            status="done",
+            signoff={
+                "in_short": "Short.",
+                "changed": "- Changed.",
+            },
+        )
+
+    _write(db_path, write)
+    review = _review_section(_thread(serve(), "f271"))
+    assert "In short" in review
+    assert 'class="tally"' not in review
+
+
+def test_sign_off_behaves_as_before(planning, db_path, serve):
+    """Sign off, its on-its-way pill and a refused sign-off's words behave as before."""
+    # Normal: button shows on ripe card
+    html = _thread(serve(), "m4")
+    assert 'id="signoff-button"' in html
+    assert "Sign off" in _text(_review_section(html))
+    # Signing off: pill shows, button goes
+    _write(
+        db_path,
+        lambda conn: metrics.add_request(conn, planning, "signoff", "m4", None, NOW.isoformat()),
+    )
+    review = _review_section(_thread(serve(), "m4"))
+    assert "Signing off at the runner's next pick" in _text(review)
+    assert 'id="signoff-button"' not in review
+    # Refused: button back, words show
+    _finished(db_path, planning, "signoff", "m4", None, "main has uncommitted changes")
+    review = _review_section(_thread(serve(), "m4"))
+    assert 'id="signoff-button"' in review
+    assert "The runner said: main has uncommitted changes" in _text(review)
 
 
 def test_a_refused_sign_off_keeps_its_word_under_the_button(planning, db_path, serve):
@@ -193,7 +510,7 @@ def _idea_buttons(html: str) -> dict[str, dict[str, Any]]:
 def test_an_idea_with_no_plant_has_both_buttons_that_post_it(planning, db_path, serve):
     _sheet(db_path, "f28")
     review = _review_section(_thread(serve(), "f28"))
-    assert "Ideas from this review · 1" in _text(review)
+    assert "Ideas from this review 1" in _text(review)
     assert f"for {PROJECT}" in _text(review)
     buttons = _idea_buttons(review)
     plant, ask = buttons["Plant"], buttons["Plant and ask the lead"]
@@ -243,7 +560,7 @@ def test_a_planted_idea_links_to_its_card_with_no_buttons(planning, db_path, ser
         db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"}, "x", "planted f166-plans"
     )
     review = _review_section(_thread(serve(), "f28"))
-    assert "Ideas from this review · 1" in _text(review)
+    assert "Ideas from this review 1" in _text(review)
     assert 'href="/planning/f166?project=' in review
     assert "F166 Planted · open its thread" in _text(review)
     assert "<button" not in review.replace("signoff-button", "")
@@ -282,7 +599,7 @@ def test_pressing_edit_first_shows_the_box_with_the_leads_words(page, planning, 
     """D4: Edit first hides the quote, shows a textarea filled with the plant's text, the
     "your words" indicator, and the lead's words with "Put them back"."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     page.click("#idea-f28-1 [data-edit]")
     textarea = page.locator("#idea-f28-1 textarea")
     textarea.wait_for(state="visible")
@@ -317,7 +634,7 @@ def test_after_edit_first_a_plant_button_sends_the_edited_words(
     """F302 D3: after editing the box, each Plant button stores one plant whose text is the
     edited words, with the idea's ask, area and from."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     page.click("#idea-f28-1 [data-edit]")
     page.locator("#idea-f28-1 textarea").fill("Changed words.\n\nMy own note.")
     with page.expect_response("**/requests"):
@@ -333,7 +650,7 @@ def test_after_edit_first_a_plant_button_sends_the_edited_words(
 def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, serve):
     """An emptied box greys out both Plant buttons; "Put them back" restores the original text."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     page.click("#idea-f28-1 [data-edit]")
     textarea = page.locator("#idea-f28-1 textarea")
     buttons = page.locator("#idea-f28-1 [data-press]")
@@ -351,7 +668,7 @@ def test_a_lit_idea_plant_keeps_its_button_edges(page, planning, db_path, serve)
     """Before any edit, the idea plate's Plant has a solid border
     and Plant and build has the hazard colour."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plant = page.locator("#idea-f28-1").get_by_role("button", name="Plant", exact=True)
     plant_build = page.locator("#idea-f28-1").get_by_role(
         "button", name="Plant and build", exact=True
@@ -366,7 +683,7 @@ def test_a_lit_idea_plant_keeps_its_button_edges(page, planning, db_path, serve)
 def test_pressing_plant_without_edit_first_stores_the_leads_words(page, planning, db_path, serve):
     """Pressing Plant without Edit first still stores the lead's words, as today."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     with page.expect_response("**/requests"):
         page.locator("#idea-f28-1").get_by_role("button", name="Plant", exact=True).click()
     assert [p["text"] for p in _plants(db_path)] == [f"{_IDEA} From F28's review."]
@@ -377,7 +694,7 @@ def test_edit_first_on_one_plate_leaves_its_neighbour_as_it_was(page, planning, 
     neighbour's Plant still sends the lead's words."""
     other = "Reviews: every finding names its file."
     _sheet(db_path, "f28", f"{_WHAT_NEXT}    > {other}\n")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     page.click("#idea-f28-1 [data-edit]")
     page.locator("#idea-f28-1 textarea").fill("Changed words.")
     assert page.locator("#idea-f28-2 textarea").is_hidden()
@@ -475,7 +792,7 @@ def test_edit_first_on_a_refused_plate_starts_from_the_words_sent(page, planning
     Put them back gives the lead's plant."""
     _sheet(db_path, "f28")
     _plant(db_path, _MINE_PLANT, "x", "no room")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     assert plate.locator("[data-undo]").is_hidden()
     page.click("#idea-f28-1 [data-edit]")
@@ -493,7 +810,7 @@ def test_pressing_plant_turns_the_plate_on_its_way_at_once_and_posts_it(
     """D4: the press makes the plate dashed "On its way" and takes its buttons away before the
     answer comes, and the plant request is stored for the idea."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     with page.expect_response("**/requests"):
         plate.get_by_role("button", name="Plant", exact=True).click()
@@ -1631,7 +1948,7 @@ def test_add_to_cleanups_sends_a_plant_with_text_area_and_from(page, planning, d
     """F398 D6: "Add to clean-ups" sends a plant request with the idea's text, area and from,
     without ask or build."""
     _sheet(db_path, "f28", what_next=f"- **Factory:**\n  > {_SIMPLER}\n")
-    open_page(page, serve(), "/planning/f28?project=" + PROJECT)
+    _open_ideas(page, serve(), "/planning/f28?project=" + PROJECT)
     with page.expect_response("**/requests"):
         page.locator("#idea-f28-1").get_by_role(
             "button", name="Add to clean-ups", exact=True
@@ -1649,7 +1966,7 @@ def test_add_to_cleanups_sends_a_plant_with_text_area_and_from(page, planning, d
 def test_edit_first_sends_the_owners_words_with_add_to_cleanups(page, planning, db_path, serve):
     """F398 D6: the words typed after "Edit first" go with "Add to clean-ups"."""
     _sheet(db_path, "f28", what_next=f"- **Factory:**\n  > {_SIMPLER}\n")
-    open_page(page, serve(), "/planning/f28?project=" + PROJECT)
+    _open_ideas(page, serve(), "/planning/f28?project=" + PROJECT)
     plate = page.locator("#idea-f28-1")
     plate.get_by_role("button", name="Edit first", exact=True).click()
     plate.locator("textarea").fill("Simpler: my own words.")

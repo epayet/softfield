@@ -48,7 +48,14 @@ from tests.factory_dashboard.test_proposal import (
     _not_sent,
     _points_and_plan,
 )
-from tests.factory_dashboard.test_sheet import _IDEA, _plant, _plants, _review_section, _sheet
+from tests.factory_dashboard.test_sheet import (
+    _IDEA,
+    _open_ideas,
+    _plant,
+    _plants,
+    _review_section,
+    _sheet,
+)
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 # --- typed comments wait in the tab (F210 D5, f210-05) ------------------------------------------
@@ -574,7 +581,7 @@ def test_an_idea_plate_with_the_lane_on_shows_lane_labels(page, planning, db_pat
     """F380 D8: with the switch on, Plant and ask the lead reads Ask · fast lane,
     Plant and build reads Build · fast lane, both with btn.first; Plant is disabled."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     # Turn the lane switch on.
     plate.locator("[data-lane]").click()
@@ -596,7 +603,7 @@ def test_an_idea_plate_with_the_lane_on_shows_lane_labels(page, planning, db_pat
 def test_the_lane_switch_off_leaves_the_plate_as_today(page, planning, db_path, serve):
     """F380 D8: with the switch off, the plate looks and sends exactly as today."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     # The switch is off by default.
     assert plate.locator("[data-lane]").get_attribute("aria-pressed") == "false"
@@ -620,7 +627,7 @@ def test_the_lane_switch_off_leaves_the_plate_as_today(page, planning, db_path, 
 def test_pressing_build_fast_lane_sends_lane_true(page, planning, db_path, serve):
     """F380 D8: pressing Build · fast lane sends the value Plant and build sends plus lane: true."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     plate.locator("[data-lane]").click()
     with page.expect_response("**/requests"):
@@ -632,7 +639,7 @@ def test_pressing_build_fast_lane_sends_lane_true(page, planning, db_path, serve
 def test_pressing_ask_fast_lane_sends_lane_true(page, planning, db_path, serve):
     """F380 D8: pressing Ask · fast lane sends Plant and ask the lead's value plus lane: true."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     plate.locator("[data-lane]").click()
     with page.expect_response("**/requests"):
@@ -644,7 +651,7 @@ def test_pressing_ask_fast_lane_sends_lane_true(page, planning, db_path, serve):
 def test_edit_first_with_lane_sends_edited_words(page, planning, db_path, serve):
     """F380 D8: with Edit first open, the box's words are sent as today, plus lane: true."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     plate.locator("[data-lane]").click()
     page.click("#idea-f28-1 [data-edit]")
@@ -660,7 +667,7 @@ def test_a_lane_plate_shows_fast_lane_in_the_on_its_way_line(page, planning, db_
     """F380 D8: the plate's On its way line reads On its way · fast lane · planted at the
     runner's next pick after a lane press."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
     plate.locator("[data-lane]").click()
     plate.get_by_role("button", name="Build · fast lane", exact=True).click()
@@ -678,7 +685,7 @@ def test_on_a_phone_390px_the_plate_fits_and_the_switch_is_44px_tall(
     """F380 D8: on a 390 px wide page the plate fits without sideways scrolling,
     the switch at least 44 px tall."""
     _sheet(db_path, "f28")
-    open_page(page, serve(), "/planning/f28")
+    _open_ideas(page, serve(), "/planning/f28")
     page.set_viewport_size({"width": 390, "height": 800})
     plate = page.locator("#idea-f28-1")
     box = plate.bounding_box()

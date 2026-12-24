@@ -864,7 +864,20 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .thread-page .said.struck { text-decoration: line-through; }
 .thread-page #note .said { overflow-wrap: anywhere; }
 .thread-page #review h3 { margin: 4px 0 0; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.thread-page #review > a { display: inline-flex; align-items: center; min-height: 44px; }
+.thread-page #review .tally { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.thread-page #review .tally span { font: 600 12px var(--mono); padding: 3px 8px; border: 1px solid var(--rule); background: var(--plate); color: var(--ink-2); }
+.thread-page #review .tally b { color: var(--fg); }
+.thread-page #review .checks { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.thread-page #review .checks li { border-left: 3px solid var(--ink-2); padding: 2px 0 2px 10px; margin: 6px 0; font-size: 14px; }
+.thread-page #review .checks b { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); display: block; }
+.thread-page #review details.part { border-top: 1px solid var(--grid); }
+.thread-page #review details.part > summary { list-style: none; justify-content: space-between; gap: 10px; }
+.thread-page #review details.part > summary::-webkit-details-marker { display: none; }
+.thread-page #review details.part > .idea { margin-bottom: 8px; }
+.thread-page #review .gist { font: 12px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+.thread-page #review .whole { display: flex; flex-direction: column; justify-content: center; min-height: 52px; margin-top: 4px; padding: 6px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--ink-2); color: var(--fg); text-decoration: none; }
+.thread-page #review .whole b { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.thread-page #review .whole span { font: 12px var(--mono); color: var(--muted); }
 .thread-page .pill.asked { border: 1px dashed var(--hazard); padding: 4px 8px; font-size: 12.5px; align-self: flex-start; }
 .thread-page .message { background: var(--plate); border: 1px solid var(--rule); padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
 .thread-page .message[data-waiting] { border-style: dashed; border-color: var(--hazard); }
