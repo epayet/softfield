@@ -3,6 +3,7 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -626,6 +627,115 @@ def test_the_runs_config_has_the_factorys_context_and_a_projects_additions(tmp_p
     assert added["permission"]["bash"]["msgfmt *"] == "allow"
     assert added["permission"]["bash"]["softfield check-all*"] == "allow"
     assert "provider" in added
+
+
+def _another_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A project on a machine that isn't the author's: its own local models and address."""
+    machine = tmp_path / "factory.toml"
+    machine.write_text(
+        """
+[local_model]
+base_url = "http://192.168.1.20:8080"
+model = "mistralai/devstral-small"
+[claude]
+reserve = 0.3
+usage_limit_backoff_min = 900
+usage_limit_backoff_max = 18000
+[agents.local-devstral]
+harness = "opencode"
+model = "lmstudio/mistralai/devstral-small"
+rating = 5
+[agents.ollama-qwen]
+harness = "opencode"
+model = "ollama/qwen3:8b"
+rating = 4
+[agents.ollama-gemma4-31b]
+harness = "opencode"
+model = "ollama/gemma4:31b-cloud"
+rating = 5
+[agents.elsewhere]
+harness = "opencode"
+model = "openrouter/some/model"
+rating = 5
+[agents.claude-sonnet]
+harness = "claude"
+model = "sonnet"
+rating = 7
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(machine))
+    repo = tmp_path / "repo"
+    (repo / ".softfield").mkdir(parents=True)
+    (repo / ".softfield" / "project.toml").write_text(
+        """
+[caps]
+max_attempts = 3
+directions_per_task = 1
+escalations_per_task = 2
+checkpoint_every = 2
+review_rounds = 3
+default_max_diff = 1000
+[timeouts]
+warmup = 1
+opencode = 1
+claude = 1
+gate = 1
+""",
+        encoding="utf-8",
+    )
+    return repo
+
+
+def _base_providers() -> dict[str, Any]:
+    path = REPO / "runner" / "templates" / "opencode.json"
+    providers: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))["provider"]
+    return providers
+
+
+def test_every_opencode_agents_model_is_declared_under_its_provider(tmp_path, monkeypatch):
+    """F204 D6: a model the base settings don't list isn't known to OpenCode."""
+    repo = _another_machine(tmp_path, monkeypatch)
+    providers = json.loads(opencode_config(repo))["provider"]
+    base = _base_providers()
+    assert providers["lmstudio"]["models"]["mistralai/devstral-small"]["tool_call"] is True
+    assert providers["ollama"]["models"]["qwen3:8b"]["tool_call"] is True
+    assert providers["openrouter"]["models"]["some/model"]["tool_call"] is True
+    listed = "gemma4:31b-cloud"
+    assert providers["ollama"]["models"][listed] == base["ollama"]["models"][listed]
+    assert "sonnet" not in json.dumps(providers)  # not an `opencode` agent
+
+
+def test_lm_studios_address_is_the_machines(tmp_path, monkeypatch):
+    repo = _another_machine(tmp_path, monkeypatch)
+    providers = json.loads(opencode_config(repo))["provider"]
+    assert providers["lmstudio"]["options"]["baseURL"] == "http://192.168.1.20:8080/v1"
+    assert providers["ollama"]["options"] == _base_providers()["ollama"]["options"]
+
+
+def test_a_projects_own_opencode_json_wins_over_the_machines(tmp_path, monkeypatch):
+    repo = _another_machine(tmp_path, monkeypatch)
+    own = {
+        "options": {"baseURL": "http://project:1/v1"},
+        "models": {"mistralai/devstral-small": {"tool_call": False}},
+    }
+    (repo / ".softfield" / "opencode.json").write_text(json.dumps({"provider": {"lmstudio": own}}))
+    lmstudio = json.loads(opencode_config(repo))["provider"]["lmstudio"]
+    assert lmstudio["options"]["baseURL"] == "http://project:1/v1"
+    assert lmstudio["models"]["mistralai/devstral-small"]["tool_call"] is False
+
+
+def test_a_projects_toml_moves_the_address_as_it_does_for_the_warmup(tmp_path, monkeypatch):
+    repo = _another_machine(tmp_path, monkeypatch)
+    with (repo / ".softfield" / "project.toml").open("a", encoding="utf-8") as toml:
+        toml.write('[local_model]\nbase_url = "http://project:2"\n')
+    providers = json.loads(opencode_config(repo))["provider"]
+    assert providers["lmstudio"]["options"]["baseURL"] == "http://project:2/v1"
+    assert load_config(repo).lm_base_url == "http://project:2"
+
+
+def test_the_example_machine_leaves_the_providers_as_they_were(machine):
+    assert json.loads(opencode_config(REPO))["provider"] == _base_providers()
 
 
 def test_opencode_runs_with_that_config_in_its_environment(tmp_path, monkeypatch):

@@ -142,7 +142,7 @@ def machine_file() -> Path:
     return Path(os.environ.get(MACHINE_ENV) or DEFAULT_MACHINE).expanduser()
 
 
-def _read(repo: Path) -> dict[str, Any]:
+def read_tables(repo: Path) -> dict[str, Any]:
     """The machine's tables, then the project's over them: a table in both is merged, the
     project's keys winning."""
     machine = machine_file()
@@ -212,7 +212,7 @@ def project_name(repo: Path) -> str:
 
 
 def load_config(repo: Path) -> Config:
-    data = _read(repo)
+    data = read_tables(repo)
     caps, timeouts, lm = data["caps"], data["timeouts"], data["local_model"]
     report = data.get("report", {})
     agents = {agent_id: _agent(agent_id, t) for agent_id, t in data.get("agents", {}).items()}

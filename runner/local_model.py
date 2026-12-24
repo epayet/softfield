@@ -21,7 +21,7 @@ from typing import Any
 from runner import sandbox
 from runner.agents import Agent, JobResult, JobSpec, Refusal
 from runner.claude import usage_limit_reset
-from runner.config import HOME
+from runner.config import HOME, PROJECT_TOML, read_tables
 
 # Shared with Claude's adapter since f1-51; loop and the tests still find them here.
 from runner.procs import LIVE_EVERY as LIVE_EVERY
@@ -47,10 +47,28 @@ def _merged(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     return both
 
 
+def _add_machines_models(providers: dict[str, Any], repo: Path) -> None:
+    """The machine's settings in the providers (F204 D6): LM Studio's address, and each
+    `opencode` agent's model, one already listed keeping its entry. A folder with no
+    project.toml is no project: nothing."""
+    if not (repo / PROJECT_TOML).is_file():
+        return
+    tables = read_tables(repo)  # not load_config: only these two tables matter here
+    if address := tables.get("local_model", {}).get("base_url"):
+        providers[LOCAL_PROVIDER]["options"]["baseURL"] = f"{address}/v1"
+    for agent in tables.get("agents", {}).values():
+        provider, _, model = str(agent.get("model", "")).partition("/")
+        if agent.get("harness") == "opencode" and model:
+            models = providers.setdefault(provider, {}).setdefault("models", {})
+            models.setdefault(model, {"tool_call": True})
+
+
 def opencode_config(repo: Path) -> str:
     """The run's config, a project needing no opencode.json (ADR 41 item 2): providers and
-    permissions, a project's own additions in its dot folder, and the factory's context."""
+    permissions, the machine's models, a project's own additions in its dot folder, and the
+    factory's context."""
     settings = json.loads(_BASE_CONFIG.read_text(encoding="utf-8"))
+    _add_machines_models(settings["provider"], repo)
     own = repo / PROJECT_CONFIG
     if own.is_file():
         settings = _merged(settings, json.loads(own.read_text(encoding="utf-8")))
