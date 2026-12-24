@@ -6,6 +6,15 @@
 ## Notes
 the planning page for softfield is really slow to load, are we reaching the limits of using sqlite or is the problem different
 
+### From F418: The planning pages are slow to load again (merged by the lead on 2026-12-24)
+The planning pages are slow to load again
+
+What was said on F418's thread:
+On 2026-12-24 the owner wrote that the planning pages are slow to load again.
+Answered: F324's plan was approved on 2026-12-01 but none of its four tickets has run, so nothing was fixed yet. The double desk and the two 5-second polls are still in the code, and planning messages grew from about 1,470 to 2,145.
+The lead recommended moving F324 to the top of the board; its first ticket was at place 23 in the queue.
+Still open: whether the owner moves it up. The owner wrote "the planning pages", plural: f324-01 already measures a card's thread page as well as /planning, so check that figure too.
+
 ## What happens today (from the code and the live database, 2026-12-01)
 - **SQLite isn't the limit.** The metrics database is 15 MB. Softfield's planning data is 284 threads, 1,473 messages (about 0.4 MB of text and 0.7 MB of proposals) and 1,627 requests. SQLite reads that many rows in milliseconds; its real limits (one writer at a time, sizes in the terabytes) are far away.
 - **The page does the same work twice.** `planning()` in `factory_dashboard/planning.py` builds the desk for the page, then `render` builds it again for the top bar's count (`top_bar` in `factory_dashboard/app.py`), because the page doesn't hand its count over. Each desk builds the whole factory floor (`_ripe` → `live_line`, which replays every job's trips).
