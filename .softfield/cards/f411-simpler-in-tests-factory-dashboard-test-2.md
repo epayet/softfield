@@ -1,6 +1,7 @@
 # Milestone F411: Drop the repeated change-tag test from the queue page's tests
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f411-simpler-in-tests-factory-dashboard-test-2-start`. Report: [`.softfield/reviews/f411-simpler-in-tests-factory-dashboard-test-2.md`](../reviews/f411-simpler-in-tests-factory-dashboard-test-2.md).
 > Planted by the owner on 2026-12-22.
 
 ## Notes

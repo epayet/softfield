@@ -1,6 +1,6 @@
 # Review: F411, Drop the repeated change-tag test from the queue page's tests
 
-- **Status:** round 1 done, no findings; waits for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-24.
 
 ## Sign-off sheet
 
