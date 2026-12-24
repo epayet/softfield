@@ -1302,6 +1302,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan named one way Claude stops (a usage limit); an expired login and a lost connection took the same path and cost attempts too. This machine never shows it, because its local model takes over.
 - **Decisions affected:** ADR 14 item 10 and ADR 15 item 12 (a refusal costs no attempt) now hold with no other developer left, and for an expired login.
 
+### F228 (2026-12-24): The Overview and Milestones pages draw in about a second ([review](../reviews/f228-loading-the-overview-page-is-slow.md))
+
+- **Q1:** three developer tickets at difficulty 3 to 4, none passed at the first attempt: f228-01 and the checkpoint's fix f228-04 merged on their third attempt, after a direction; f228-02 escalated to Opus ($1.27). One lead ticket at difficulty 2, by Sonnet, at the first attempt ($0.60). Of the two checkpoint findings, the should-fix (by Copilot, standing in) was wrong and the nit right; two faults missed. Review round 1: two should-fix and two nits still open, all fixed by the review. Score 7.
+- **Q3:** the local model's query rewrite kept the numbers right at first; the checkpoint's wrong finding then made it change them.
+- **Q5:** see the review's numbers.
+- **Anything else:** a checkpoint's finding said a merge had changed the numbers. The removed lines in the same diff, and the ticket itself, said the opposite. Neither the direction nor the next checkpoint noticed, and the new tests fixed the wrong rule in place.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

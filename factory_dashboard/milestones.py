@@ -207,12 +207,7 @@ def milestone_rows(
     )
 
 
-def _rate_chart(
-    conn: sqlite3.Connection, project: str, trends: list[queries.Trend] | None = None
-) -> dict[str, Any]:
-    if trends is None:
-        trends = queries.trends(conn, project)
-    points = [p for p in trends if p.results.merged > 0]
+def _rate_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
         "labels": [p.results.key.upper() for p in points],
         "rate": [
@@ -222,39 +217,21 @@ def _rate_chart(
     }
 
 
-def _esc_chart(
-    conn: sqlite3.Connection, project: str, trends: list[queries.Trend] | None = None
-) -> dict[str, Any]:
-    if trends is None:
-        trends = queries.trends(conn, project)
-    points = [p for p in trends if p.results.merged > 0]
+def _esc_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
         "labels": [p.results.key.upper() for p in points],
         "count": [p.results.escalations for p in points],
     }
 
 
-def _dollars_chart(
-    conn: sqlite3.Connection, project: str, trends: list[queries.Trend] | None = None
-) -> dict[str, Any]:
-    if trends is None:
-        trends = queries.trends(conn, project)
-    points = [p for p in trends if p.results.merged > 0]
+def _dollars_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
         "labels": [p.results.key.upper() for p in points],
-        "dollars": [
-            round(p.results.claude.dollars / p.results.merged, 2) if p.results.merged else None
-            for p in points
-        ],
+        "dollars": [round(p.results.claude.dollars / p.results.merged, 2) for p in points],
     }
 
 
-def _savings_chart(
-    conn: sqlite3.Connection, project: str, trends: list[queries.Trend] | None = None
-) -> dict[str, Any]:
-    if trends is None:
-        trends = queries.trends(conn, project)
-    points = [p for p in trends if p.results.merged > 0]
+def _savings_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
         "labels": [p.results.key.upper() for p in points],
         "savings": [round(p.savings.net, 2) for p in points],
@@ -266,6 +243,7 @@ def milestones_list(request: Request, conn: Db, project: Project, now: Now) -> H
     trends = queries.trends(conn, project)
     built = built_cards(conn, project)
     rows = milestone_rows(conn, project, trends, built)
+    points = [t for t in trends if t.results.merged > 0]  # what the charts draw
     return render(
         request,
         conn,
@@ -275,9 +253,9 @@ def milestones_list(request: Request, conn: Db, project: Project, now: Now) -> H
             "active": "/board",  # where its link is, now it has no tab (f5-17)
             "picker_to": "/milestones",
             "milestones": rows,
-            "rate": _rate_chart(conn, project, trends),
-            "esc": _esc_chart(conn, project, trends),
-            "dollars": _dollars_chart(conn, project, trends),
-            "savings": _savings_chart(conn, project, trends),
+            "rate": _rate_chart(points),
+            "esc": _esc_chart(points),
+            "dollars": _dollars_chart(points),
+            "savings": _savings_chart(points),
         },
     )

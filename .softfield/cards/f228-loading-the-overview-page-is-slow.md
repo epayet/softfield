@@ -42,6 +42,8 @@ Measured 2026-12-24 on the live database the same way, one `softfield look page`
   - for each milestone `milestone_results` also reads and sorts **all** the project's milestones to find its own row (`_milestone` calls `_milestones`): 435 times 435. No index helps with that.
 - **Proposed fix:** after the merge, open Milestones with `softfield look page` again. If it still takes more than about 1 s in the app, one ticket: `trends` reads the milestones once and hands each row to `milestone_results`, timed before and after.
 
+**Measured again by the review, 2026-12-24, with the indexes live** (one read each, "in the app"): Milestones, softfield 0.91 s; Overview, softfield 0.45 s; `/live`, softfield 0.45 s; Board, softfield 0.27 s. Milestones meets the outcome. The review also made `trends` read the milestones once, so the page's time no longer grows with their number squared; that part isn't timed, as it goes live only after the review.
+
 ## Outcome
 Softfield's Overview draws about as fast as coucou's, however many cards it grows to, and nothing on the page changes.
 

@@ -252,8 +252,11 @@ def _by_ticket(jobs: Iterable[sqlite3.Row]) -> dict[int, list[sqlite3.Row]]:
 def milestone_results(conn: sqlite3.Connection, project: str, key: str) -> MilestoneResults | None:
     """A milestone's tickets, attempts, Claude jobs, findings and spend; None if unknown."""
     m = _milestone(conn, project, key)
-    if m is None:
-        return None
+    return None if m is None else _results_of(conn, m)
+
+
+def _results_of(conn: sqlite3.Connection, m: sqlite3.Row) -> MilestoneResults:
+    """``milestone_results`` of a milestone's row, already read."""
     jobs = _jobs(conn, m["id"])
     tickets = [t for t in _tickets(conn, m["id"]) if t["state"] != "removed"]
     attempts = _by_ticket(j for j in jobs if j["role"] in LOCAL_ROLES)
@@ -273,7 +276,7 @@ def milestone_results(conn: sqlite3.Connection, project: str, key: str) -> Miles
     for job in jobs:
         by_agent[job["agent"]].append(job)
     return MilestoneResults(
-        key=key,
+        key=m["key"],
         title=m["title"],
         tickets=len(tickets),
         merged=sum(1 for t in tickets if t["commit"]),
@@ -311,10 +314,10 @@ def _lead_rates(conn: sqlite3.Connection, project_id: int) -> dict[int, tuple[fl
     rows = conn.execute(
         'SELECT t.id AS ticket_id, t.kind, t."commit", t.difficulty, t.lines_changed,'
         " j.cost_usd, j.tokens_in, j.tokens_cached, j.tokens_out, j.role, j.agent FROM tickets t"
-        " LEFT JOIN jobs j ON j.ticket_id = t.id WHERE t.project_id = ? AND t.kind = 'lead'",
+        " JOIN jobs j ON j.ticket_id = t.id WHERE t.project_id = ? AND t.kind = 'lead'",
         (project_id,),
     ).fetchall()
-    # each row is a lead ticket with one of its jobs (none: the job's columns are NULL)
+    # each row is a lead ticket with one of its jobs
     grouped: dict[int, list[sqlite3.Row]] = defaultdict(list)
     for row in rows:
         grouped[row["ticket_id"]].append(row)
@@ -324,29 +327,25 @@ def _lead_rates(conn: sqlite3.Connection, project_id: int) -> dict[int, tuple[fl
 def _rates_of(
     tickets: Iterable[tuple[sqlite3.Row, Sequence[sqlite3.Row]]],
 ) -> dict[int, tuple[float, float]]:
-    """``_lead_rates`` over a project's tickets, each with its jobs."""
+    """``_lead_rates`` over a project's tickets, each with its jobs. A ticket with no lead job
+    recorded adds nothing, its lines included: its cost isn't known, and counting its lines as
+    free would make the lead look cheaper than it is."""
     totals: dict[int, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0])
     for ticket, jobs in tickets:
+        lead = [j for j in jobs if _is_lead(j)]
         if (
-            ticket["kind"] != "lead"
+            not lead
+            or ticket["kind"] != "lead"
             or ticket["commit"] is None
             or not (ticket["lines_changed"] or 0) > 0
             or ticket["difficulty"] is None
         ):
             continue
         total = totals[ticket["difficulty"]]
-        # Count each merged lead ticket once for the denominator, regardless of jobs.
+        total[0] += sum(dollars(j) for j in lead)
+        total[1] += sum(_equivalents(j) for j in lead)
         total[2] += ticket["lines_changed"]
-        # Only sum dollars and tokens from lead-role jobs; non-lead jobs contribute none.
-        for job in jobs:
-            if job["role"] in LEAD_ROLES:
-                total[0] += dollars(job)
-                total[1] += _equivalents(job)
-    return {
-        d: (dollars / lines, tokens / lines)
-        for d, (dollars, tokens, lines) in totals.items()
-        if lines > 0
-    }
+    return {d: (dollars / lines, tokens / lines) for d, (dollars, tokens, lines) in totals.items()}
 
 
 def _merged_itself(ticket: sqlite3.Row, jobs: Sequence[sqlite3.Row]) -> bool:
@@ -389,9 +388,7 @@ def _combine(per_agent: Sequence[Savings]) -> Savings:
 
 
 def _milestone_savings(
-    conn: sqlite3.Connection,
-    milestone_id: int,
-    rates: dict[int, tuple[float, float]] | None = None,
+    conn: sqlite3.Connection, milestone_id: int, rates: dict[int, tuple[float, float]]
 ) -> Savings:
     """Per delegated ticket: what the lead would have spent on the lines its developer merged,
     against the lead's jobs on it, the attempts of a developer that costs dollars (Sonnet),
@@ -402,7 +399,7 @@ def _milestone_savings(
 def _savings_of(
     jobs: Sequence[sqlite3.Row],
     tickets: Sequence[sqlite3.Row],
-    rates: dict[int, tuple[float, float]] | None,
+    rates: dict[int, tuple[float, float]],
 ) -> Savings:
     """``_milestone_savings`` over the milestone's ``jobs`` (by id) and ``tickets`` (by key)."""
     by_ticket = _by_ticket(jobs)
@@ -419,11 +416,7 @@ def _savings_of(
         own = by_ticket.get(ticket["id"], [])
         merged_itself = _merged_itself(ticket, own)
         lines = int(ticket["lines_changed"] or 0) if merged_itself else 0
-        per_line = (
-            rates.get(ticket["difficulty"], (SEED_DOLLARS_PER_LINE, SEED_TOKENS_PER_LINE))
-            if rates is not None
-            else (SEED_DOLLARS_PER_LINE, SEED_TOKENS_PER_LINE)
-        )
+        per_line = rates.get(ticket["difficulty"], (SEED_DOLLARS_PER_LINE, SEED_TOKENS_PER_LINE))
         paid = [
             j for j in own if _is_lead(j) or (j["role"] in LOCAL_ROLES and is_claude(j["agent"]))
         ]
@@ -441,18 +434,12 @@ def _savings_of(
     return _combine(parts)
 
 
-def savings(
-    conn: sqlite3.Connection,
-    project: str,
-    key: str | None = None,
-    rates: dict[int, tuple[float, float]] | None = None,
-) -> Savings:
+def savings(conn: sqlite3.Connection, project: str, key: str | None = None) -> Savings:
     """D7's savings for one milestone, or for all of them with no ``key``."""
     project_id = _project_id(conn, project)
     if project_id is None:
         return Savings()
-    if rates is None:
-        rates = _lead_rates(conn, project_id)
+    rates = _lead_rates(conn, project_id)
     parts = [
         _milestone_savings(conn, m["id"], rates)
         for m in _milestones(conn, project)
@@ -1193,12 +1180,10 @@ def trends(conn: sqlite3.Connection, project: str) -> list[Trend]:
     if project_id is None:
         return []
     rates = _lead_rates(conn, project_id)
-    found = []
-    for m in _milestones(conn, project):
-        results = milestone_results(conn, project, m["key"])
-        if results is not None:
-            found.append(Trend(results, _milestone_savings(conn, m["id"], rates)))
-    return found
+    return [
+        Trend(_results_of(conn, m), _milestone_savings(conn, m["id"], rates))
+        for m in _milestones(conn, project)
+    ]
 
 
 # --- away (f3-21) --------------------------------------------------------------------------------
