@@ -5722,6 +5722,141 @@ def test_a_card_job_that_drafts_nothing_leaves_no_plan_branch(repo, fake_model, 
     assert git(repo, "branch", "--show-current").strip() == "main"
 
 
+# --- a project whose main branch isn't called main (F121 D1) --------------------------------
+
+
+def _back_on_master(repo: Path) -> None:
+    assert git(repo, "branch", "--show-current").strip() == "master"
+    assert git(repo, "status", "--porcelain") == ""
+    assert git(repo, "branch", "--list", "main") == ""  # nothing made one
+
+
+def test_a_project_on_master_has_its_tickets_developed_on_it(on_master, fake_model):
+    """Branched from master, caught up with it, gated on its diff from it, merged into it."""
+    repo = on_master
+    _add_task(repo, "m1-01-thing")
+    bases: list[str] = []
+
+    def stray(repo_, prompt):
+        bases.append(git(repo_, "merge-base", "HEAD", "master"))
+        assert git(repo_, "branch", "--show-current").strip() == "task/m1-01-thing"
+        _stray(repo_, prompt)
+
+    def fix(repo_, prompt):
+        assert "coucou/secret.py" in prompt  # the gate read the diff from master
+        _undo_and_implement(repo_, prompt)
+
+    fake_model.extend([stray, fix])
+    before = git(repo, "rev-parse", "master")
+    report = _run(repo, once=True)
+    [task] = report.tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["protected-paths"])
+    assert bases == [before]
+    assert git(repo, "show", "master:coucou/thing.py").endswith("return 42\n")
+    assert git(repo, "merge-base", "--is-ancestor", task.commit, "master") == ""
+    _back_on_master(repo)
+
+
+def test_a_lead_ticket_and_an_escalation_land_on_master(
+    on_master, fake_model, fake_lead, monkeypatch
+):
+    repo = on_master
+    _escalate_on_protected(repo, fake_model)
+    fake_model.append(_after)
+    script, jobs = fake_lead
+
+    def finish(job, repo_):
+        assert "you are on master" in job.prompt and "on main" not in job.prompt
+        diff = (repo_ / _logs_of(job) / "last.diff").read_text()
+        assert "coucou/secret.py" in diff and "project.toml" not in diff
+        git(repo_, "checkout", "-q", "task/m1-01-thing")
+        assert (repo_ / ".softfield" / "tasks" / "escalated" / "m1-01-thing.md").is_file()
+        _undo_and_implement(repo_, "")
+        (repo_ / _logs_of(job) / "decision.json").write_text('{"outcome": "finish"}')
+
+    def lead(job, repo_):
+        (repo_ / "coucou" / "lead.py").write_text("LEAD = 1\n")
+
+    script.extend([finish, lead])
+    _passes(monkeypatch)
+    loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
+    _lead_task(repo, "m1-03-lead")
+    loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
+    assert [j.kind for j in jobs][:2] == ["escalation", "lead-ticket"]
+    done = sorted(p.stem for p in (repo / ".softfield" / "tasks" / "done").glob("*.md"))
+    assert done == ["m1-01-thing", "m1-02-after", "m1-03-lead"]
+    assert git(repo, "show", "master:coucou/lead.py") == "LEAD = 1\n"
+    _back_on_master(repo)
+
+
+def test_a_project_on_master_has_its_plans_drafted_from_it(on_master, fake_model, monkeypatch):
+    repo = on_master
+    _plan_message(repo, "f7", "Draft the room.")
+    _plan_message(repo, "f7", "Now again.")
+    _plan_message(repo, "f8", "Only a question.")
+    seen: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        on = git(repo_, "branch", "--show-current").strip()
+        seen.append(on)
+        assert git(repo_, "merge-base", "--is-ancestor", "master", "HEAD") == ""  # caught up
+        if on == "plan/f7":
+            adr = repo_ / ".softfield" / "adr" / f"2{len(seen)}-room.md"
+            adr.parent.mkdir(parents=True, exist_ok=True)
+            adr.write_text("# ADR: The room\n")
+        text = 'Here.\n```json\n{"points": []}\n```'
+        return JobResult(ok=True, text=text, duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _run(repo)
+    assert seen == ["plan/f7", "plan/f7", "plan/f8"]
+    drafts = [".softfield/adr/21-room.md", ".softfield/adr/22-room.md"]
+    assert git(repo, "diff", "--name-only", "master...plan/f7").split() == drafts
+    assert [c.path for c in planner.plan_changes(repo, "f7")] == drafts
+    assert planner.draft(repo, "f7", drafts[0]) == b"# ADR: The room\n"
+    assert git(repo, "branch", "--list", "plan/f8") == ""  # it drafted nothing
+    assert not (repo / drafts[0]).exists()
+    _back_on_master(repo)
+
+
+def test_a_job_interrupted_on_master_is_put_away_off_it(on_master, fake_model, monkeypatch):
+    repo = on_master
+    _lead_task(repo, "m1-01-lead")
+
+    def cut(job, repo_, timeout, log_path, now, resume=None):
+        _implement(repo_, "")
+        raise RuntimeError("Ctrl-C")
+
+    monkeypatch.setattr(claude, "run_claude", cut)
+    with pytest.raises(RuntimeError, match="Ctrl-C"):
+        _run(repo)
+    assert git(repo, "branch", "--show-current").strip() == "task/m1-01-lead"
+    session.close_session(session.open_session(_config(repo), None))
+    assert "return 42" in git(repo, "show", "task/m1-01-lead:coucou/thing.py")
+    assert "return 42" not in (repo / "coucou" / "thing.py").read_text()
+    _back_on_master(repo)
+
+
+def test_a_session_opens_only_on_the_projects_main_branch(on_master):
+    repo = on_master
+    git(repo, "checkout", "-q", "-b", "main")
+    with pytest.raises(session.RunnerError, match="clean master branch"):
+        session.open_session(_config(repo), None)
+    git(repo, "checkout", "-q", "master")
+    s = session.open_session(_config(repo), None)
+    assert loop.folder_not_ready(s) is None
+    git(repo, "checkout", "-q", "main")
+    assert loop.folder_not_ready(s) == (
+        "the folder is on main, not master: go back to master, then resume"
+    )
+
+
+def test_a_repo_on_master_whose_project_doesnt_say_so_is_refused(repo):
+    git(repo, "branch", "-m", "master")
+    with pytest.raises(session.RunnerError, match="clean main branch"):
+        session.open_session(_config(repo), None)
+
+
 def test_a_mockup_a_planner_job_drew_without_listing_it_reaches_the_reply(
     repo, fake_model, monkeypatch
 ):

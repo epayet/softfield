@@ -520,8 +520,12 @@ def _stale_branch(task: Task, repo: Path) -> bool:
     the developer reads for lines it no longer has (F17, f32-01)."""
     if not any(name.startswith("The branch so far") for name in task.sections):
         return False
+    from runner.config import project_main  # it imports the metrics, and they much more
+
     diff = subprocess.run(
-        ["git", "diff", "--quiet", f"main...task/{task.id}"], cwd=repo, capture_output=True
+        ["git", "diff", "--quiet", f"{project_main(repo)}...task/{task.id}"],
+        cwd=repo,
+        capture_output=True,
     )
     return diff.returncode != 1  # 0: no diff; 128: no such branch
 

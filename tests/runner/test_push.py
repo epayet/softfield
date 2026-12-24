@@ -104,6 +104,22 @@ def test_a_remote_that_moved_apart_stops_it_and_nothing_is_forced(
     assert _on_remote(remote, "refs/tags/f2-done") is None
 
 
+def test_a_project_on_master_pushes_master_and_never_a_main(work: Path, remote: Path):
+    """F121 D1: only the project's own main branch goes."""
+    git(work, "branch", "-m", "master")
+    (work / ".softfield").mkdir()
+    signed = _commit(work, ".softfield/project.toml", '[project]\nmain = "master"\n')
+    git(work, "tag", "f1-done")
+    assert push.push_signed_off(work, "origin") == push.Outcome(("f1-done",))
+    assert _on_remote(remote, "refs/heads/master") == signed
+    assert _on_remote(remote, "refs/heads/main") is None
+    git(work, "commit", "-q", "--amend", "-m", "history rewritten here")
+    git(work, "tag", "f2-done")
+    outcome = push.push_signed_off(work, "origin")
+    assert "origin's master has moved apart" in outcome.held
+    assert _on_remote(remote, "refs/heads/master") == signed
+
+
 def test_a_key_holds_the_push_and_is_never_named(work: Path, remote: Path):
     _commit(work, "config.py", f'KEY = "{FAKE_KEY}"\n')
     _commit(work, "fine.py", "x = 1\n")  # gone from the tip's change wouldn't matter: history goes

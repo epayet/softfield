@@ -11,10 +11,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from runner.config import project_main
 from runner.procs import run_bounded
 
 TIMEOUT = 300  # seconds, a push or a fetch
-MAIN = "main"
 REMOTE = "origin"
 STATE = Path(".softfield") / "var" / "push.json"
 KEEPS_FAILING = timedelta(hours=6)  # a passing network error says nothing until then
@@ -88,13 +88,14 @@ def push_signed_off(
 ) -> Outcome:
     """Every ``-done`` tag the remote lacks, oldest first; the first that can't go stops the
     round, and the next pick starts over from what the remote says."""
-    code, out, err = _git(run, repo, "ls-remote", remote, f"refs/heads/{MAIN}", "refs/tags/*-done")
+    main = project_main(repo)
+    code, out, err = _git(run, repo, "ls-remote", remote, f"refs/heads/{main}", "refs/tags/*-done")
     if code != 0:
         return Outcome(failed=err.strip() or "the remote didn't answer")
     theirs = {ref: sha for sha, ref in (line.split() for line in out.splitlines() if line.strip())}
-    tip = theirs.get(f"refs/heads/{MAIN}")
+    tip = theirs.get(f"refs/heads/{main}")
     if tip is not None and _git(run, repo, "cat-file", "-e", f"{tip}^{{commit}}")[0] != 0:
-        code, _, err = _git(run, repo, "fetch", "-q", remote, MAIN)
+        code, _, err = _git(run, repo, "fetch", "-q", remote, main)
         if code != 0:
             return Outcome(failed=err.strip() or "the fetch failed")
     pushed: list[str] = []
@@ -104,7 +105,7 @@ def push_signed_off(
         commit = f"{tag}^{{commit}}"
         behind = tip is not None and _is_ancestor(run, repo, commit, tip)
         if tip is not None and not behind and not _is_ancestor(run, repo, tip, commit):
-            held = f"{remote}'s main has moved apart from this one, so {tag} stays here."
+            held = f"{remote}'s {main} has moved apart from this one, so {tag} stays here."
             return Outcome(tuple(pushed), held=f"{held} Nothing was forced.")
         span = [commit] if tip is None else [f"{tip}..{commit}"]
         _, diff, _ = _git(run, repo, "log", "-p", "-U0", "--no-color", "--format=", *span)
@@ -112,7 +113,7 @@ def push_signed_off(
             listed = "; ".join(problems[:10])
             return Outcome(tuple(pushed), held=f"{tag} wasn't pushed: {listed}.")
         refs = (
-            [f"refs/tags/{tag}"] if behind else [f"{commit}:refs/heads/{MAIN}", f"refs/tags/{tag}"]
+            [f"refs/tags/{tag}"] if behind else [f"{commit}:refs/heads/{main}", f"refs/tags/{tag}"]
         )
         code, _, err = _git(run, repo, "push", "-q", remote, *refs)
         if code != 0:

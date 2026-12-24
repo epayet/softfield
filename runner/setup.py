@@ -183,6 +183,25 @@ def _what_goes(conn: sqlite3.Connection, name: str) -> str:
     )
 
 
+_MAIN_LINE = '# main = "main"'  # the template's, uncommented for a repo on another branch
+
+
+def _main_here(folder: Path, git: Git, named: str) -> str:
+    """The branch a repo with commits is on: the project's main (F121 D1). Refused: no branch, a
+    dirty tree, or a project.toml already there that has the project on another (``named``)."""
+    branch = git.current_branch()
+    if branch == "HEAD":
+        raise SetupError("this repo is on no branch: check its main branch out first")
+    if (folder / PROJECT_TOML).is_file() and branch != named:
+        raise SetupError(
+            f"{PROJECT_TOML} has this project on {named}, and the repo is on {branch}: check"
+            f' {named} out, or write `main = "{branch}"` under [project] there and commit it'
+        )
+    if not git.is_clean():
+        raise SetupError("commit or stash your changes first: init commits what it writes")
+    return branch
+
+
 def init(
     folder: Path,
     db: Path,
@@ -193,9 +212,9 @@ def init(
 ) -> tuple[str, list[str]]:
     """The factory's files in ``folder`` (``git init`` first if needed), committed. The project
     is not registered: `softfield create` does that once `doctor` passes. Returns ("new" or
-    "existing", the paths written). Refuses a folder that is a project already, or a repo off
-    its main or dirty. A project of the same name in the database means a choice first
-    (``previous``, or ``ask``)."""
+    "existing", the paths written). The branch an existing repo is on becomes the project's main
+    (F121 D1). Refuses a folder that is a project already, or a dirty repo. A project of the
+    same name in the database means a choice first (``previous``, or ``ask``)."""
     name, action, old = _decide(folder, db, previous, ask, yes, confirm)
     if action == "continue":  # nothing written or committed; `create` brings the old entry back
         origin = tomllib.loads((folder / PROJECT_TOML).read_text(encoding="utf-8"))["project"].get(
@@ -204,17 +223,13 @@ def init(
         return str(origin), []
     origin = "new" if is_new(folder) else "existing"
     git = Git(folder)
+    main = config.project_main(folder)  # a project.toml kept from before may name another
     if not (folder / ".git").exists():
-        git.run("init", "-q", "-b", "main")
+        git.run("init", "-q", "-b", main)
     elif not git.run("rev-parse", "--verify", "-q", "HEAD", check=False).strip():
-        git.run("symbolic-ref", "HEAD", "refs/heads/main")  # a fresh `git init`: no commit yet
-    elif (branch := git.run("rev-parse", "--abbrev-ref", "HEAD").strip()) != "main":
-        raise SetupError(
-            f"the factory works on a branch called main, and this repo is on {branch}: check"
-            f" main out, or rename it (`git branch -m {branch} main`, and on your remote too)"
-        )
-    elif not git.is_clean():
-        raise SetupError("commit or stash your changes first: init commits what it writes")
+        git.run("symbolic-ref", "HEAD", f"refs/heads/{main}")  # a fresh `git init`: no commit yet
+    else:
+        main = _main_here(folder, git, main)
     written = []
     for directory in FACTORY_DIRS:
         (folder / ".softfield" / directory).mkdir(parents=True, exist_ok=True)
@@ -227,6 +242,8 @@ def init(
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         text = (TEMPLATES / template).read_text(encoding="utf-8")
+        if path == folder / PROJECT_TOML and main != config.DEFAULT_MAIN:
+            text = text.replace(_MAIN_LINE, f"main = {json.dumps(main, ensure_ascii=False)} ")
         path.write_text(text.replace("{name}", name).replace("{origin}", origin), encoding="utf-8")
         written.append(rel)
     (folder / ".softfield/hooks/pre-commit").chmod(0o755)
@@ -721,12 +738,12 @@ def doctor(
     found.append(Finding(bool(cards), "a first card in .softfield/cards/"))
     git = Git(folder)
     try:
-        on_main = git.run("rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
+        on_main = git.current_branch() == git.main
         clean = git.is_clean()
         hooked = git.run("config", "core.hooksPath", check=False).strip() == ".softfield/hooks"
     except GitError:
         on_main = clean = hooked = False
-    found.append(Finding(on_main and clean, "everything committed, on main"))
+    found.append(Finding(on_main and clean, f"everything committed, on {git.main}"))
     found.append(Finding(hooked, "the commit hook (git config core.hooksPath .softfield/hooks)"))
     if run_checks and on_main:
         failed = [c.name for c in checks.check_all(folder, timeout) if not c.ok]

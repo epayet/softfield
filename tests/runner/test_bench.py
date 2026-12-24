@@ -187,6 +187,15 @@ def test_two_agents_get_their_own_bench_jobs_and_main_is_untouched(repo, copies,
     assert not list(copies.iterdir())
 
 
+def test_a_merge_is_found_on_the_projects_main_branch(on_master):
+    parent = _history(on_master)
+    assert git(on_master, "rev-parse", f"{bench.merge_commit(Git(on_master), TICKET)}^") == (
+        f"{parent}\n"
+    )
+    with pytest.raises(session.RunnerError, match="no merge of m9-09-none on master"):
+        bench.merge_commit(Git(on_master), "m9-09-none")
+
+
 def test_the_copy_starts_at_the_merges_parent_with_todays_workflow(repo, copies, fake_agents):
     parent = _history(repo)
     seen: dict[str, str] = {}

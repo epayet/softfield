@@ -786,7 +786,7 @@ def _put_back(
     branch was drafted (f170 D2): each of ``card``'s tickets the branch adds in ready/ or later/
     that its base lacks while main holds the name in ready/, by main's path, to the branch's path.
     The running ticket is not one: its clash is refused as any other."""
-    base = git.run("merge-base", session.MAIN, branch).strip()
+    base = git.run("merge-base", git.main, branch).strip()
     found = {}
     removed = {path for mode, path in changes if mode == "000000"}
     for mode, path in changes:
@@ -817,10 +817,10 @@ def _replace_put_back(git: Git, put_back: Mapping[str, str]) -> None:
             git.run("rm", "-q", "-f", "--", mine)
 
 
-def clash_words(branch: str) -> str:
-    """What a plan branch that clashes with main asks of the owner (F139-F1): its planner job
-    rebuilds it on main."""
-    return f"{branch} clashes with {session.MAIN}: press Refresh against main on its page"
+def clash_words(branch: str, main: str) -> str:
+    """What a plan branch that clashes with ``main``, the project's, asks of the owner
+    (F139-F1): its planner job rebuilds it there. The button says main for every project."""
+    return f"{branch} clashes with {main}: press Refresh against main on its page"
 
 
 def plan_clash(repo: Path, thread: str) -> str | None:
@@ -829,9 +829,10 @@ def plan_clash(repo: Path, thread: str) -> str | None:
         branch = planner.plan_branch(planner.thread_key(thread))
     except planner.PlannerError:
         return None
-    if branch is None or not _has_branch(Git(repo), branch):
+    git = Git(repo)
+    if branch is None or not _has_branch(git, branch):
         return None
-    return None if planner.merged_tree(repo, branch) is not None else clash_words(branch)
+    return None if planner.merged_tree(repo, branch) is not None else clash_words(branch, git.main)
 
 
 def _clash_settles(git: Git, branch: str, put_back: Mapping[str, str]) -> bool:
@@ -844,7 +845,7 @@ def _clash_settles(git: Git, branch: str, put_back: Mapping[str, str]) -> bool:
         "--write-tree",
         "--name-only",
         "--no-messages",
-        session.MAIN,
+        git.main,
         branch,
         check=False,
     )
@@ -968,14 +969,14 @@ def _approve_plan(
         if planner.merged_tree(repo, branch) is None and planner_job.catch_up_plan(
             git, branch, thread
         ):
-            git.checkout(session.MAIN)
+            git.checkout(git.main)
         changes = _drafts(git, branch)
         if replan:
             put_back = _put_back(git, branch, changes, thread, running)
         # a clash lists everything since the branch left main (F139-F1): its planner job
         # rebuilds it; one ``_settle_clash`` takes is approved (f170 D2)
         if not _clash_settles(git, branch, put_back):
-            return clash_words(branch)
+            return clash_words(branch, git.main)
         if (refused := _outside(branch, changes, thread, replan, running)) is not None:
             return refused
         if (refused := _owners_marks(git, branch, changes)) is not None:
@@ -1005,7 +1006,7 @@ def _approve_plan(
         except GitError:
             if not _settle_clash(git, put_back):
                 _undo(git)
-                return f"{branch} clashes with {session.MAIN}: not approved"
+                return f"{branch} clashes with {git.main}: not approved"
     made: Path | None = None
     moved: dict[tuple[str, str], _Moved] = {}
     entering = False  # F222 D2: the card enters the line, last
@@ -1187,7 +1188,7 @@ def _renumber_draft(repo: Path, draft: str, target: str, old: int, new: int) -> 
 
 def _renumber_mentions(git: Git, draft: str, target: str, old: int, new: int) -> None:
     """On the plan branch: what this branch alone drafted says the ADR's new number."""
-    changed = git.run("diff", "--name-only", f"{session.MAIN}...HEAD").splitlines()
+    changed = git.run("diff", "--name-only", f"{git.main}...HEAD").splitlines()
     for name in changed:
         path = Path(git.repo, name)
         if not name.startswith((".softfield/cards/", ".softfield/tasks/")) or not path.is_file():
@@ -1279,11 +1280,11 @@ def _accept_adr(
             if target != draft:
                 git.run("rm", "-q", draft)
                 _renumber_mentions(git, draft, target, number, new)
-            git.run("checkout", session.MAIN, "--", target)
-            message = f"runner: ADR {new} accepted on {session.MAIN}"
+            git.run("checkout", git.main, "--", target)
+            message = f"runner: ADR {new} accepted on {git.main}"
             git.commit_all(with_trailers(message, agent="runner"))
         finally:
-            git.checkout(session.MAIN)
+            git.checkout(git.main)
         result = f"accepted {target}"
         if target != draft:
             result += f" (number {number} was taken, so it is ADR {new})"
@@ -1457,8 +1458,8 @@ def plant_missed_steps(
     if not steps:
         return None
     git = Git(repo)
-    if git.current_branch() != session.MAIN or not git.is_clean():
-        raise session.RunnerError(f"the repo isn't on a clean {session.MAIN}")
+    if git.current_branch() != git.main or not git.is_clean():
+        raise session.RunnerError(f"the repo isn't on a clean {git.main}")
     title, notes = setup.missed_words(repo, steps)
     area = planner.project_area(repo)
     planted = _plant_card(repo, conn, project_id, title, notes, area, _MISSED_NOTE)
@@ -2112,7 +2113,7 @@ def move_to_list(repo: Path) -> list[str]:
     path = order.order_path(repo)
     listed = path.exists() or path.is_symlink()
     git = Git(repo)
-    if git.current_branch() != session.MAIN:
+    if git.current_branch() != git.main:
         return []  # the next apply on main moves it
     board = _board(repo, State())  # the running bug ticket keeps its place too
     files = {
@@ -2303,12 +2304,12 @@ def _waits(repo: Path, kind: str, subject: object = None) -> str | None:
     if not _commits(kind, subject):
         return None
     git = Git(repo)
-    if git.current_branch() != session.MAIN:
-        return f"waits for the repo to be on {session.MAIN}"
+    if git.current_branch() != git.main:
+        return f"waits for the repo to be on {git.main}"
     if kind == SIGNOFF and not git.is_clean():
-        return f"waits for a clean {session.MAIN}: a sign-off commits the whole tree"
+        return f"waits for a clean {git.main}: a sign-off commits the whole tree"
     if kind in _APPROVALS and not git.is_clean():
-        return f"waits for a clean {session.MAIN}: an approval commits on it"
+        return f"waits for a clean {git.main}: an approval commits on it"
     return None
 
 

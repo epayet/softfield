@@ -3,6 +3,7 @@
 import re
 import subprocess
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from runner.agents import Agent
@@ -85,6 +86,14 @@ def _legacy_attempts(body: str) -> str:
 class Git:
     def __init__(self, repo: Path) -> None:
         self.repo = repo
+
+    @cached_property
+    def main(self) -> str:
+        """The project's main branch (F121 D1), read once: a session keeps one ``Git``, so its
+        branch can't change under a job."""
+        from runner.config import project_main  # it imports the metrics, and they much more
+
+        return project_main(self.repo)
 
     def run(self, *args: str, check: bool = True) -> str:
         proc = subprocess.run(

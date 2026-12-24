@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from runner import look, memory, prompts
+from runner.config import project_main
 from runner.tasks import (
     AREAS,
     BUGS,
@@ -216,13 +217,18 @@ def draft(repo: Path, thread: str, path: str) -> bytes | None:
         return None
     if any(part in ("", ".") or "\0" in part for part in path.split("/")):
         return None
-    ref = f"refs/heads/{branch}" if branch else _MAIN
+    main = _main_ref(repo)
+    ref = f"refs/heads/{branch}" if branch else main
     if _git(repo, "rev-parse", "--verify", "-q", ref) is None:
-        ref = _MAIN
+        ref = main
     return _git(repo, "cat-file", "blob", f"{ref}:{path}")
 
 
-_MAIN = "refs/heads/main"  # session.MAIN as a ref: this module imports no runner job
+def _main_ref(repo: Path) -> str:
+    """The project's main branch as a ref (F121 D1)."""
+    return f"refs/heads/{project_main(repo)}"
+
+
 _LATER_DIR = ".softfield/tasks/later/"
 _WORDS = {"A": "added", "D": "removed"}  # any other status is "changed"
 
@@ -283,13 +289,13 @@ def plan_range(repo: Path, branch: str) -> tuple[str, ...]:
     """What ``git diff`` compares to tell what approving ``branch`` changes: main against the two
     merged, so what both changed alike isn't the plan's (F139's folder move, on main and on a branch
     that hadn't caught up: 1,228 files). A branch that clashes with main: since it left main."""
-    merged = merged_tree(repo, branch)
-    return (f"{_MAIN}...refs/heads/{branch}",) if merged is None else (_MAIN, merged)
+    merged, main = merged_tree(repo, branch), _main_ref(repo)
+    return (f"{main}...refs/heads/{branch}",) if merged is None else (main, merged)
 
 
 def merged_tree(repo: Path, branch: str) -> str | None:
     """The tree approving ``branch`` leaves: main and it merged. None when they clash."""
-    out = _git(repo, "merge-tree", "--write-tree", _MAIN, f"refs/heads/{branch}")
+    out = _git(repo, "merge-tree", "--write-tree", _main_ref(repo), f"refs/heads/{branch}")
     return None if out is None else out.decode().split()[0]
 
 

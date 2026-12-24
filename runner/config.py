@@ -226,6 +226,25 @@ def project_name(repo: Path) -> str:
     return str(data.get("project", {}).get("name") or repo.name)
 
 
+DEFAULT_MAIN = "main"
+# What git allows in a branch's name, near enough: no option, range, `<ref>:<path>` or space, as
+# the name goes into git's arguments
+_BRANCH_RE = re.compile(r"(?!-)(?!HEAD$)(?!.*(?:\.\.|@\{))[^\s\x00-\x1f\x7f~^:?*\[\\]+")
+
+
+def project_main(repo: Path) -> str:
+    """The project's main branch, `[project] main` in its ``.softfield/project.toml`` (F121 D1):
+    ``main`` when it is missing, unreadable or no branch's name. A session's ``Git`` reads it
+    once (``Git.main``)."""
+    try:
+        data = tomllib.loads((repo / PROJECT_TOML).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return DEFAULT_MAIN
+    project = data.get("project")
+    name = project.get("main") if isinstance(project, dict) else None
+    return name if isinstance(name, str) and _BRANCH_RE.fullmatch(name) else DEFAULT_MAIN
+
+
 def load_config(repo: Path) -> Config:
     data = read_tables(repo)
     caps, timeouts = data["caps"], data["timeouts"]

@@ -79,7 +79,6 @@ from runner.session import (
     LIVE,
     LOGIN_HELD,
     LOGIN_KIND,
-    MAIN,
     PARKED_REASON,
     PICKING,
     PLANNER,
@@ -564,8 +563,8 @@ def folder_not_ready(s: Session) -> str | None:
         return None
     try:
         branch = git.current_branch()
-        if branch != MAIN:
-            return f"the folder is on {branch}, not {MAIN}: go back to {MAIN}, then resume"
+        if branch != git.main:
+            return f"the folder is on {branch}, not {git.main}: go back to {git.main}, then resume"
         return None if git.is_clean() else FOLDER_CHANGED
     except GitError as exc:
         return f"the folder can't be read ({exc}): fix it, then resume"
@@ -690,7 +689,7 @@ def _idle_line(s: Session, ready: list[Task], paused: set[str], held: Mapping[st
     if held:
         causes.append(_tickets_wait(len(held), "for a sign-off"))
     if red := waits_for_main(s, ready):
-        causes.append(_tickets_wait(len(red), f"for {MAIN} to pass its checks"))
+        causes.append(_tickets_wait(len(red), f"for {s.git.main} to pass its checks"))
     items = [] if s.project_id is None else _record(s, metrics.open_owner_items, s.project_id)
     kinds = Counter(row["kind"] for row in items or [])
     asked = [
@@ -778,7 +777,7 @@ def update_live(repo: Path) -> bool:
         common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
         if here.run(*common).strip() != there.run(*common).strip():
             return False  # another project
-        main = there.run("rev-parse", MAIN).strip()
+        main = there.run("rev-parse", there.main).strip()
         if here.head() == main:
             return False
         changed = here.run("diff", "--name-only", "HEAD", main).split()
@@ -2003,7 +2002,8 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     queued += [dispatch.Queued(REVIEW, key, review_reason(key), at.isoformat()) for key in due]
     behind = {q.subject: waits_for(q.kind) for q in queued if q.kind in (LAST_ATTEMPT, ESCALATION)}
     red = _held_by_red_main(cfg.repo, state, ready)
-    behind |= {t: f"waits for {MAIN} to pass its checks" for t in red if t not in behind}
+    main = config.project_main(cfg.repo)
+    behind |= {t: f"waits for {main} to pass its checks" for t in red if t not in behind}
     claude = _claude_windows_from(cfg, readings, refusals, at)
     windows = _pick_windows(state, claude, queued, at)
     lane = lane_with_escalated(cfg.repo, ready, load_dir(tasks / "escalated", cfg.default_max_diff))

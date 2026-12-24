@@ -960,6 +960,17 @@ def test_round_one_reads_the_diff_when_only_its_own_commits_are_in_range(repo):
     )
 
 
+def test_a_review_on_master_reads_the_diff_to_master(on_master):
+    s = _scope_repo(on_master)
+    work = "f9-01-a: the work\n\nTask: f9-01-a"
+    git(on_master, "commit", "-q", "--allow-empty", "-m", work)
+    assert "`git diff f9-start..master`" in milestone._first_scope(s, "f9", "f9-start")
+    git(on_master, "commit", "-q", "--allow-empty", "-m", "review F9 round 1")
+    since = git(on_master, "rev-parse", "HEAD").strip()
+    assert milestone._last_round(s.git, "f9", 1, "f9-start") == f"{since}^"
+    assert f"`git diff {since}..master`" in milestone._fix_scope(s, "f9", since)
+
+
 def test_round_one_lists_its_commits_when_others_work_is_in_range(repo):
     s = _scope_repo(repo)
     git(repo, "commit", "-q", "--allow-empty", "-m", "f8-01-x: other\n\nTask: f8-01-x")

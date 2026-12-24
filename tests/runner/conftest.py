@@ -168,6 +168,17 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.fixture
+def on_master(repo: Path) -> Path:
+    """The same repo with ``master`` as its project's main branch (F121 D1). It has no ``main``:
+    a git command that still names it fails."""
+    git(repo, "branch", "-m", "master")
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text(f'[project]\nmain = "master"\n\n{CHECKS}')
+    git(repo, "commit", "-qam", "the project's main is master")
+    return repo
+
+
 THURSDAY = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
 
 

@@ -74,7 +74,6 @@ from runner.tasks import (
 )
 from runner.usage import claude_tokens, transcripts_dir
 
-MAIN = "main"
 RUNNER_AGENT = "runner"
 CLAUDE_HEADLESS_AGENT = "claude-headless"
 
@@ -276,8 +275,8 @@ def open_session(cfg: Config, command: str | None = "run") -> Session:
     if asked or retried or reopened:
         save_state(state, state_path)
     # Without an in-flight job, a dirty tree isn't the runner's: leave it to the owner.
-    if git.current_branch() != MAIN or not git.is_clean():
-        raise RunnerError("start the runner on a clean main branch")
+    if git.current_branch() != git.main or not git.is_clean():
+        raise RunnerError(f"start the runner on a clean {git.main} branch")
     started = now()
     run_dir = cfg.runs_dir / f"{started.astimezone():%Y%m%d-%H%M%S}"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -617,7 +616,7 @@ def _recover(
     by = agents.get(agent)
     name = ticket or job.get("subject") or kind
     target: str | None = branch
-    if branch == MAIN:
+    if branch == git.main:
         target = None
         if not git.is_clean():
             target = _free_branch(git, f"interrupted/{kind}-{ticket or job.get('milestone')}")
@@ -666,7 +665,7 @@ def _recover(
         session = str(job.get("session_id") or "")
         # off main, its branch holds the work even with nothing left to commit (a lead ticket
         # stopped during its check-all: the runner had committed it)
-        where = target if target and (kept or branch != MAIN) else ""
+        where = target if target and (kept or branch != git.main) else ""
         kept = kept or bool(where)  # what the line below says
         state.interrupted[job_key(kind, str(name))] = {
             "session_id": session,
@@ -679,8 +678,8 @@ def _recover(
             if session
             else "it starts again on its next run"
         )
-    if target is not None or git.current_branch() != MAIN:
-        git.checkout(MAIN)
+    if target is not None or git.current_branch() != git.main:
+        git.checkout(git.main)
     state.in_flight = None
     save_state(state, state_path)
     changes = f"its changes are on {target}" if kept else "it had changed nothing"
@@ -1412,14 +1411,14 @@ def _park(
     flag = {LOGIN_HELD: True} if login else {}
     resets = resets_at or at + timedelta(seconds=s.cfg.backoff_min)
     branch = s.git.current_branch()
-    kept = "" if branch == MAIN else branch
+    kept = "" if branch == s.git.main else branch
     if not kept and not s.git.is_clean():  # a support job edits main: keep its work aside
         kept = _free_branch(s.git, f"parked/{job.role}-{name}")
         s.git.run("checkout", "-q", "-b", kept)
     if kept:
         claude_commit(s, f"wip {name} (parked)", agent)
     if kept and kept != branch:
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
     entry = {"session_id": session or "", "branch": kept}
     cause = LOGIN_HELD if login else "limit"
     s.state.interrupted[job_key(job.role, name)] = {**entry, "agent": agent, "cause": cause}
@@ -1754,7 +1753,7 @@ def call_claude(
             if not kept
             else ON_THIS_BRANCH
             if kept == s.git.current_branch()
-            else ON_ANOTHER_BRANCH.format(branch=kept, main=MAIN)
+            else ON_ANOTHER_BRANCH.format(branch=kept, main=s.git.main)
         )
         if earlier.get("cause") == "limit":
             resume_prompt, partial_note = PARKED_PROMPT + where, PARKED_NOTE + where
@@ -2090,14 +2089,15 @@ def _catch_up(s: Session, branch: str) -> bool:
     """Check out ``branch`` with main merged in, so it holds the latest tickets and code (a
     direction's repair, a requeue, other merges). False, back on main, if they clash."""
     s.git.checkout(branch)
-    message = with_trailers(f"runner: merge {MAIN} into {branch}", agent=RUNNER_AGENT)
+    main = s.git.main
+    message = with_trailers(f"runner: merge {main} into {branch}", agent=RUNNER_AGENT)
     try:
         s.git.run(
-            *s.git.identity(), *("merge", "-q", "--no-verify", "--no-edit", "-m", message, MAIN)
+            *s.git.identity(), *("merge", "-q", "--no-verify", "--no-edit", "-m", message, main)
         )
     except GitError:
         s.git.run("merge", "--abort", check=False)
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
         return False
     return True
 
@@ -2123,6 +2123,6 @@ def _record_refusal(
 
 def _main_head(s: Session) -> str | None:
     try:
-        return s.git.run("rev-parse", MAIN).strip()
+        return s.git.run("rev-parse", s.git.main).strip()
     except (GitError, OSError):
         return None

@@ -32,7 +32,6 @@ from runner.session import (
     CHECK_TICKETS,
     CLAUDE,
     CLAUDE_HEADLESS_AGENT,
-    MAIN,
     PLANNER,
     REPORT,
     REVIEW,
@@ -76,10 +75,10 @@ def catch_up_plan(git: Git, branch: str, card: str) -> bool:
     git.checkout(branch)
     doc = milestone_file(git.repo, "cards", full_key(git.repo, card))
     who = git.identity()
-    message = with_trailers(f"runner: merge {MAIN} into {branch}", agent=RUNNER_AGENT)
+    message = with_trailers(f"runner: merge {git.main} into {branch}", agent=RUNNER_AGENT)
     try:
         git.run(*who, "-c", "merge.conflictStyle=diff3", "merge", "-q", "--no-verify",
-                "--no-edit", "-m", message, MAIN)  # fmt: skip
+                "--no-edit", "-m", message, git.main)  # fmt: skip
         return True
     except GitError:
         pass
@@ -90,7 +89,7 @@ def catch_up_plan(git: Git, branch: str, card: str) -> bool:
     both = both_added(text, theirs_first=True) if text else None
     if both is None:
         git.run("merge", "--abort", check=False)
-        git.checkout(MAIN)
+        git.checkout(git.main)
         return False
     doc.write_text(both, encoding="utf-8")
     git.run("add", "--", rel)
@@ -129,17 +128,17 @@ def _plan_branch(s: Session, branch: str) -> bool:
     """Check out a card's plan branch for its planner job (f6 D4): caught up with main, or
     new from main. Returns whether it is new. One that clashes with main is used as it is."""
     if not _has_branch(s.git, branch):
-        s.git.run("checkout", "-q", "-b", branch, MAIN)
+        s.git.run("checkout", "-q", "-b", branch, s.git.main)
         return True
     if not catch_up_plan(s.git, branch, branch.removeprefix("plan/")):
         if kept := _rebuild(s.git, branch):
             s.report.notes.append(
-                f"{branch} clashed with {MAIN}: rebuilt on it from its own commits,"
+                f"{branch} clashed with {s.git.main}: rebuilt on it from its own commits,"
                 f" its old tip kept as {kept}."
             )
         else:
             s.report.notes.append(
-                f"{branch} clashes with {MAIN}: the planner drafted on it as it is."
+                f"{branch} clashes with {s.git.main}: the planner drafted on it as it is."
             )
             s.git.checkout(branch)
     return False
@@ -156,14 +155,14 @@ def _rebuild(git: Git, branch: str) -> str:
     folder, and where a draft and main both changed a line, the draft's wins. The branch moves
     only when every commit replays, checked out, its old tip kept as ``superseded/plan-<card>``,
     which is returned; otherwise "", on main, with the branch and main as they were."""
-    log = git.run("log", "--reverse", "--no-merges", "--format=%H%x1f%s", f"{MAIN}..{branch}")
+    log = git.run("log", "--reverse", "--no-merges", "--format=%H%x1f%s", f"{git.main}..{branch}")
     commits = [
         sha
         for sha, _, subject in (line.partition("\x1f") for line in log.splitlines())
         if subject != F139_MOVE
     ]
     who = git.identity()
-    git.run("checkout", "-q", "--detach", MAIN)
+    git.run("checkout", "-q", "--detach", git.main)
     for sha in commits:
         try:
             git.run(
@@ -174,7 +173,7 @@ def _rebuild(git: Git, branch: str) -> str:
         except GitError:
             git.run("cherry-pick", "--abort", check=False)
             git.run("reset", "-q", "--hard", check=False)
-            git.checkout(MAIN)
+            git.checkout(git.main)
             return ""
     kept = f"superseded/{branch.replace('/', '-')}"
     git.run("branch", "-f", kept, branch)
@@ -188,7 +187,7 @@ def _commit_drafts(s: Session, thread: str, branch: str, subject: str, new: bool
     dropped; a new branch with no drafts goes. Returns the mock-up pages the commit added or
     changed, path to text (F152)."""
     if s.git.current_branch() != branch:  # never commit drafts anywhere else
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
         return {}
     status = s.git.run("status", "--porcelain", "--untracked-files=all").splitlines()
     stray = [(line[:2], line[3:]) for line in status if not planner.is_draft(line[3:], thread)]
@@ -209,8 +208,8 @@ def _commit_drafts(s: Session, thread: str, branch: str, subject: str, new: bool
         for path in changed.split("\0"):
             if planner.is_mockup_file(path):
                 pages[path] = (s.repo / path).read_text(encoding="utf-8", errors="replace")
-    s.git.checkout(MAIN)
-    if new and not s.git.run("rev-list", f"{MAIN}..{branch}").strip():
+    s.git.checkout(s.git.main)
+    if new and not s.git.run("rev-list", f"{s.git.main}..{branch}").strip():
         s.git.run("branch", "-q", "-D", branch)
     return pages
 
@@ -221,7 +220,7 @@ def _auto_merge(s: Session, reply: planner.Reply, thread: str) -> planner.Reply:
     waits for the owner's Approve, and the reply says why."""
     from runner.requests import auto_merge  # runner.requests imports this module
 
-    if s.db is None or s.project_id is None or s.git.current_branch() != MAIN:
+    if s.db is None or s.project_id is None or s.git.current_branch() != s.git.main:
         return reply
     proposals, why = [], []
     for proposal in reply.proposals:
@@ -370,7 +369,7 @@ def _name_card(s: Session, thread: str, title: str) -> None:
     changes."""
     from runner.milestone import card, milestone_after, milestone_doc  # it imports this module
 
-    if thread == planner.GENERAL or s.git.current_branch() != MAIN:
+    if thread == planner.GENERAL or s.git.current_branch() != s.git.main:
         return
     path = milestone_file(s.repo, "cards", full_key(s.repo, thread))
     if not path.is_file():
@@ -826,8 +825,10 @@ def run_report(s: Session, row: dispatch.Queued) -> None:
     path = report_path(monday)
     if (s.repo / path).is_file():
         return
-    if s.git.current_branch() != MAIN:  # its file is committed on main only
-        s.report.notes.append(f"The report of {row.subject} can't run: the repo isn't on {MAIN}.")
+    if s.git.current_branch() != s.git.main:  # its file is committed on main only
+        s.report.notes.append(
+            f"The report of {row.subject} can't run: the repo isn't on {s.git.main}."
+        )
         return
     if (hold := claude_hold(s, session.now())) is not None:
         _park_support(s, REPORT, row.subject, hold)
@@ -858,8 +859,8 @@ def _commit_report(s: Session, monday: date, path: str, *, ok: bool) -> None:
     """After a report job, on main: its file committed alone and the owner told, what it left
     anywhere else dropped. With no file, or a job that failed, nothing is committed and the
     job is failed."""
-    if s.git.current_branch() != MAIN:
-        s.report.notes.append(f"The report of {monday} left {MAIN}: nothing committed.")
+    if s.git.current_branch() != s.git.main:
+        s.report.notes.append(f"The report of {monday} left {s.git.main}: nothing committed.")
         return
     status = s.git.run("status", "--porcelain", "--untracked-files=all").splitlines()
     stray = [(line[:2], line[3:]) for line in status if line[3:] != path or not ok]
@@ -908,9 +909,9 @@ def _left_on_main(s: Session, subject: str) -> None:
     """After a setup job: back on main, and what it left uncommitted committed as its own, so
     the folder stays a clean main the next pick and the owner's approval can work on."""
     try:
-        if s.git.current_branch() != MAIN:
-            s.report.notes.append(f"The setup's {subject} left main: back on it.")
-            s.git.checkout(MAIN)
+        if s.git.current_branch() != s.git.main:
+            s.report.notes.append(f"The setup's {subject} left {s.git.main}: back on it.")
+            s.git.checkout(s.git.main)
         if not s.git.is_clean():
             claude_commit(s, "setup: what the lead left uncommitted")
             s.report.notes.append(f"The setup's {subject} left work uncommitted: committed.")

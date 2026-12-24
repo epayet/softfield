@@ -88,24 +88,86 @@ def test_init_after_a_fresh_git_init_on_master_works_on_main(tmp_path):
     assert git(folder, "branch", "--show-current").strip() == "main"
 
 
-@pytest.mark.parametrize("why", ["a project already", "is on feature", "commit or stash"])
-def test_init_refuses_what_it_would_get_wrong(tmp_path, why):
+def _existing(tmp_path: Path, branch: str) -> Path:
+    """A repo of someone's own on ``branch``, with one commit."""
     folder = tmp_path / "busy"
     folder.mkdir()
-    git(folder, "init", "-q", "-b", "main")
+    git(folder, "init", "-q", "-b", branch)
     git(folder, "config", "user.email", "t@example.com")
     git(folder, "config", "user.name", "Test")
     (folder / "a.py").write_text("A = 1\n")
     git(folder, "add", "-A")
     git(folder, "commit", "-q", "-m", "init")
+    return folder
+
+
+@pytest.mark.parametrize("branch", ["main", "master"])
+@pytest.mark.parametrize("why", ["a project already", "no branch", "commit or stash"])
+def test_init_refuses_what_it_would_get_wrong(tmp_path, why, branch):
+    folder = _existing(tmp_path, branch)
     if why == "a project already":
         setup.init(folder, tmp_path / "m.sqlite")
-    elif why == "is on feature":
-        git(folder, "checkout", "-q", "-b", "feature")
+    elif why == "no branch":
+        git(folder, "checkout", "-q", "--detach")
     else:
         (folder / "a.py").write_text("A = 2\n")
+    before = git(folder, "rev-parse", "HEAD")
     with pytest.raises(setup.SetupError, match=why):
         setup.init(folder, tmp_path / "m.sqlite")
+    assert git(folder, "rev-parse", "HEAD") == before
+    assert (folder / ".softfield").exists() == (why == "a project already")
+
+
+def test_init_on_another_branch_makes_it_the_projects_main(tmp_path, machine):
+    """F121 D1: the repo keeps its branch, and project.toml names it."""
+    folder = _existing(tmp_path, "master")
+    assert setup.init(folder, tmp_path / "m.sqlite")[0] == "existing"
+    text = (folder / ".softfield/project.toml").read_text()
+    assert tomllib.loads(text)["project"]["main"] == "master"
+    assert text.count("main = ") == 1  # in the commented line's place
+    assert config.project_main(folder) == "master"
+    assert load_config(folder).project_name == "busy"
+    assert git(folder, "branch", "--format=%(refname:short)").split() == ["master"]
+    assert git(folder, "status", "--porcelain") == ""
+
+
+def test_init_on_main_leaves_the_key_commented(tmp_path):
+    folder = _existing(tmp_path, "main")
+    setup.init(folder, tmp_path / "m.sqlite")
+    text = (folder / ".softfield/project.toml").read_text()
+    assert '# main = "main"' in text and "main" not in tomllib.loads(text)["project"]
+
+
+def test_init_refuses_a_project_toml_kept_from_before_that_names_another_main(tmp_path):
+    """A forgotten project's file stays as it is, so it must name the branch the repo is on."""
+    db = tmp_path / "m.sqlite"
+    folder = _existing(tmp_path, "main")
+    setup.init(folder, db)
+    setup.register(folder, db, "busy", paused=metrics.FORGOTTEN)
+    git(folder, "branch", "-m", "master")
+    with pytest.raises(setup.SetupError, match='main = "master"'):
+        setup.init(folder, db, previous="keep")
+    toml = folder / ".softfield/project.toml"
+    toml.write_text(toml.read_text().replace('# main = "main"', 'main = "master"'))
+    git(folder, "commit", "-qam", "our main", "--no-verify")
+    assert setup.init(folder, db, previous="keep") == ("existing", [])
+
+
+def test_doctor_names_the_projects_main_branch(tmp_path, machine):
+    db = tmp_path / "m.sqlite"
+    folder = _existing(tmp_path, "master")
+    setup.init(folder, db)
+
+    def committed() -> setup.Finding:
+        found = setup.doctor(folder, db, run_checks=False)
+        return next(f for f in found if f.what.startswith("everything committed"))
+
+    assert committed() == setup.Finding(True, "everything committed, on master")
+    (folder / "stray.py").write_text("X = 1\n")
+    assert not committed().ok
+    (folder / "stray.py").unlink()
+    git(folder, "checkout", "-q", "-b", "main")  # not this project's main
+    assert committed() == setup.Finding(False, "everything committed, on master")
 
 
 def _missing(folder: Path, db: Path) -> list[str]:

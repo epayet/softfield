@@ -70,7 +70,6 @@ from runner.report import SessionReport
 from runner.review import Finding, ReviewFileError, parse_checkpoint
 from runner.review_job import _answer_json, _merge_files
 from runner.session import (
-    MAIN,
     RUNNER_AGENT,
     RunnerError,
     Session,
@@ -126,13 +125,13 @@ def merge_commit(git: Git, ticket: str, recorded: str | None = None) -> str:
     """The ticket's merge on main: the latest commit with its ``Task:`` trailer, else the
     commit its metrics row ``recorded`` (an escalation that implemented it has no trailer,
     f4-24)."""
-    found = git.run("log", "-1", "--format=%H", f"--grep=^Task: {ticket}$", MAIN).strip()
+    found = git.run("log", "-1", "--format=%H", f"--grep=^Task: {ticket}$", git.main).strip()
     if not found and recorded:
         found = git.run(
             "rev-parse", "--verify", "--quiet", f"{recorded}^{{commit}}", check=False
         ).strip()
     if not found:
-        raise RunnerError(f"no merge of {ticket} on {MAIN} (a commit with `Task: {ticket}`)")
+        raise RunnerError(f"no merge of {ticket} on {git.main} (a commit with `Task: {ticket}`)")
     return found
 
 

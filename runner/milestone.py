@@ -33,7 +33,6 @@ from runner.review import (
 from runner.review_job import record_findings, review_reason
 from runner.session import (
     CHECK_TICKETS,
-    MAIN,
     REVIEW,
     RUNNER_AGENT,
     Parked,
@@ -656,7 +655,7 @@ def _last_round(git: Git, milestone: str, rounds: int, base: str) -> str:
     # A key's letters, digits and hyphens are literal in a POSIX regex; only brackets are escaped
     new = _round_subject(milestone, rounds)
     old = f"review {milestone} round {rounds} \\(by Claude\\)"
-    found = git.run("log", "-1", "-E", f"--grep=^({new}|{old})$", "--format=%H", MAIN).strip()
+    found = git.run("log", "-1", "-E", f"--grep=^({new}|{old})$", "--format=%H", git.main).strip()
     return f"{found}^" if found else base
 
 
@@ -664,7 +663,7 @@ def _fix_scope(s: Session, milestone: str, since: str) -> str:
     """What a later round re-reads: the fix diffs since the last round. When another
     milestone's ticket merged meanwhile (a review parked between rounds, F53 D1), its own
     milestone's merges by name instead, so it doesn't read the others' as its fixes."""
-    log = s.git.run("log", "--reverse", "--format=%H%x1f%B%x1e", f"{since}..{MAIN}")
+    log = s.git.run("log", "--reverse", "--format=%H%x1f%B%x1e", f"{since}..{s.git.main}")
     merges = []
     for entry in log.split("\x1e"):
         sha, _, body = entry.strip().partition("\x1f")
@@ -674,7 +673,7 @@ def _fix_scope(s: Session, milestone: str, since: str) -> str:
     own = [(ticket, sha) for ticket, sha in merges if ticket in mine]
     if len(own) == len(merges):
         return (
-            f"Re-review only the fix diffs `git diff {since}..{MAIN}` and whether each"
+            f"Re-review only the fix diffs `git diff {since}..{s.git.main}` and whether each"
             " earlier finding is resolved. New should-fix points about untouched code take the"
             " route `later` or `report`."
         )
@@ -716,7 +715,7 @@ def _first_scope(s: Session, milestone: str, base: str) -> str:
     mine = _done_tickets(s.repo, milestone)
     own = []
     others = False
-    for sha, subject, body in _commits(s.git, f"{base}..{MAIN}"):
+    for sha, subject, body in _commits(s.git, f"{base}..{s.git.main}"):
         if _is_runner_commit(subject):
             continue
         task = parse_trailers(body).get("Task")
@@ -728,7 +727,7 @@ def _first_scope(s: Session, milestone: str, base: str) -> str:
         mixed = any(t not in {_short_id(m) for m in mine} for t in _TICKET_ID.findall(subject))
         own.append((sha, tickets, mixed))
     if not others:
-        return f"Review the whole milestone diff: `git diff {base}..{MAIN}`."
+        return f"Review the whole milestone diff: `git diff {base}..{s.git.main}`."
     lines = []
     for sha, tickets, mixed in own:
         line = f"- {', '.join(tickets)}: `git show {sha[:9]}`"
@@ -919,6 +918,6 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
     _record_review(s, milestone, len(rounds))
     close_session(s)
     runner_commit(s, f"runner: {milestone} review metrics")
-    if s.git.current_branch() != MAIN:
-        raise RunnerError("review loop ended off main")
+    if s.git.current_branch() != s.git.main:
+        raise RunnerError(f"review loop ended off {s.git.main}")
     return stop

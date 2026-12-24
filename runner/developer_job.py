@@ -66,7 +66,6 @@ from runner.report import TaskRecord
 from runner.session import (
     FIVE_HOUR_KIND,
     LAST_ATTEMPT,
-    MAIN,
     PLANNER,
     RUNNER_AGENT,
     Parked,
@@ -268,7 +267,7 @@ def _start_attempt(s: Session, branch: str, reset: str) -> str:
         if _catch_up(s, branch):
             return ""
         reset = "conflict"
-    s.git.fresh_branch(branch, MAIN)
+    s.git.fresh_branch(branch, s.git.main)
     return reset
 
 
@@ -321,7 +320,7 @@ def _wait_for_direction(s: Session, task: Task, rec: TaskRecord) -> None:
     """The ticket waits, behind its queued last attempt (ADR 22 item 1, ADR 58) or for Claude's
     reset (`_park_attempt`): back on main, this attempt not counted, its record kept for when it
     goes on."""
-    s.git.checkout(MAIN)
+    s.git.checkout(s.git.main)
     rec.attempts -= 1  # this attempt hasn't run
     rec.result = "parked"
     s.waiting[task.id] = rec
@@ -437,7 +436,7 @@ def _copilot_direction(s: Session, task: Task, logs: Path, timeouts: Sequence[bo
         s.report.notes.append(f"No direction for {task.id}'s last attempt: no stand-in may run.")
         return None
     agent = routed.agent
-    (logs / "last.diff").write_text(s.git.diff(MAIN), encoding="utf-8")
+    (logs / "last.diff").write_text(s.git.diff(s.git.main), encoding="utf-8")
     thinking = sorted(_rel(s, p) for p in logs.glob("thinking-*.md"))
     job = JobSpec(
         DIRECTION_ROLE,
@@ -484,8 +483,8 @@ def _finish_escalation(
 ) -> None:
     branch = f"task/{task.id}"
     if s.git.current_branch() == branch:
-        (logs / "last.diff").write_text(s.git.diff(MAIN), encoding="utf-8")
-        s.git.checkout(MAIN)
+        (logs / "last.diff").write_text(s.git.diff(s.git.main), encoding="utf-8")
+        s.git.checkout(s.git.main)
     target = s.tasks_dir("escalated") / task.path.name
     s.git.move(task.path, target)
     append_footer(
@@ -670,10 +669,10 @@ def _regate(
     None when they all pass. The attempt's job, ended as interrupted, gets its real outcome."""
     attempt = entry["attempt"]
     started = time.monotonic()
-    if changed := s.git.changed_files(MAIN):
+    if changed := s.git.changed_files(s.git.main):
         if autoformat(s.repo, changed, s.cfg.gate_timeout):
             local_wip_commit(s, f"wip {task.id} attempt {attempt} (formatted)", entry["agent"])
-        context = GateContext(s.repo, s.git, task, MAIN, protected, s.cfg.gate_timeout)
+        context = GateContext(s.repo, s.git, task, s.git.main, protected, s.cfg.gate_timeout)
         with doing(s, f"gates · {task.id}"):
             results = run_gates(context)
     else:
@@ -798,7 +797,8 @@ def run_task(
             _merge(s, task, rec, str(regate["agent"]))
             return rec
         rec.gate_failures.append(last.name)
-    earlier = s.git.changed_files(MAIN) if resumed and s.git.current_branch() == branch else []
+    on_branch = resumed and s.git.current_branch() == branch
+    earlier = s.git.changed_files(s.git.main) if on_branch else []
     last_try = False  # the queued last attempt, in the direction's place (ADR 58)
     direction = ""  # Copilot's, at the last resort (F294 D4)
     pending = str(before.get("reset") or "") if before is not None else ""
@@ -842,8 +842,8 @@ def run_task(
             direction=direction if last_try else "",
             reset=reset,
             earlier=earlier,
-            kept=s.git.changed_files(MAIN) if timed_out and not reset else (),
-            paused=s.git.changed_files(MAIN) if pausing and not reset else None,
+            kept=s.git.changed_files(s.git.main) if timed_out and not reset else (),
+            paused=s.git.changed_files(s.git.main) if pausing and not reset else None,
         )
         pausing = False
         try:
@@ -863,7 +863,7 @@ def run_task(
             )
         except Parked as parked:  # Claude's limit, and no other developer (F204 D5)
             _read_blocked(s.repo)  # what the refused run said goes with it
-            if s.git.changed_files(MAIN):
+            if s.git.changed_files(s.git.main):
                 reset = ""  # the branch holds work to build on: not reset again
             if last_try:
                 s.state.directions[task.id] -= 1  # counted again when it runs
@@ -897,11 +897,11 @@ def run_task(
         stopped = stop_reason(run)
         if stopped:
             results = [GateResult(STOPPED_GATE, False, stopped_output(stopped, log, s.repo))]
-        elif changed := s.git.changed_files(MAIN):
+        elif changed := s.git.changed_files(s.git.main):
             # Formatting alone never costs an attempt (ADR 17 item 2).
             if autoformat(s.repo, changed, s.cfg.gate_timeout):
                 local_wip_commit(s, f"wip {task.id} attempt {attempt} (formatted)", agent)
-            context = GateContext(s.repo, s.git, task, MAIN, protected, s.cfg.gate_timeout)
+            context = GateContext(s.repo, s.git, task, s.git.main, protected, s.cfg.gate_timeout)
             with doing(s, f"gates · {task.id}"):
                 results = run_gates(context)
         else:
@@ -970,15 +970,15 @@ def _merge(s: Session, task: Task, rec: TaskRecord, agent: str) -> None:
     late (F381 D2)."""
     session.to_main(s, task.id)
     branch = f"task/{task.id}"
-    changed = s.git.changed_files(MAIN)
+    changed = s.git.changed_files(s.git.main)
     rec.outside_files = outside_allowed(changed, (*task.files, *task.tests))
-    rec.changed_tests = [f for f in changed if is_test_file(f) and s.git.exists_at(MAIN, f)]
+    rec.changed_tests = [f for f in changed if is_test_file(f) and s.git.exists_at(s.git.main, f)]
     developer = s.cfg.agents[agent]
     local = is_local(developer)
     model = s.cfg.lm_model if local else developer.model
     rec.commit = s.git.squash_merge(
         branch,
-        MAIN,
+        s.git.main,
         with_trailers(
             messages.merge_message(task, rec),
             by=developer,
@@ -1149,7 +1149,7 @@ def _waits_for_red_main(
     ones, ADR 63); whether main fails it too. Then it waits on its branch as a lead ticket does
     (F106 D5), costing no attempt and no game: once main passes, only its gates run again, and
     its job gets their outcome."""
-    s.git.checkout(MAIN)
+    s.git.checkout(s.git.main)
     if not _main_is_red(s, task, [check], logs):
         s.git.checkout(f"task/{task.id}")
         return False

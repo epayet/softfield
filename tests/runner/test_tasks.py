@@ -733,6 +733,21 @@ def test_preflight_refuses_a_branch_so_far_with_no_branch_work(repo):
     assert preflight(task, repo) == []
 
 
+def test_a_branch_so_far_is_read_against_the_projects_main_branch(on_master):
+    """F121 D1: against a `main` that isn't there, every such ticket would look stale."""
+    ready = on_master / ".softfield" / "tasks" / "ready"
+    task = _in(ready, "f1-02-requeued", "f1")
+    said = "### The branch so far (2026-10-10)\nOne thing left.\n\n### Done when"
+    task.path.write_text(task.path.read_text().replace("### Done when", said))
+    task = parse_task(task.path, 150)
+    git(on_master, "checkout", "-q", "-b", "task/f1-02-requeued")
+    assert preflight(task, on_master) == [STALE_BRANCH]
+    (on_master / "coucou" / "thing.py").write_text("def thing() -> int:\n    return 1\n")
+    git(on_master, "commit", "-qam", "work")
+    git(on_master, "checkout", "-q", "master")
+    assert preflight(task, on_master) == []
+
+
 def test_equal_priorities_keep_milestone_then_id_order(tmp_path):
     ready = [_in(tmp_path, "f2-01-a", "f2"), _in(tmp_path, "f1-02-c", "f1")]
     ready.append(_in(tmp_path, "f1-01-b", "f1"))

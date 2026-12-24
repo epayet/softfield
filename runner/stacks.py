@@ -31,7 +31,6 @@ from runner.config import ConfigError
 from runner.gitops import Git, GitError
 
 SHARE = Path("~/.local/share/softfield").expanduser()  # D3: run/ and data/ live here
-MAIN = "main"
 LOCK_WAIT = 60.0  # seconds a command waits for another on the same project (D3)
 # A press's own process waits only this long: past the moment the runner holds the lock to look
 # whether main moved, not for a build under way (F284 D5)
@@ -251,7 +250,8 @@ def _note(stack: Stack, doing: str) -> None:
     `state` reads it from other processes."""
     commit = ""
     with suppress(GitError, OSError):
-        commit = Git(stack.repo).run("rev-parse", "--short", MAIN).strip()
+        git = Git(stack.repo)
+        commit = git.run("rev-parse", "--short", git.main).strip()
     record = {"doing": doing, "since": _stamp(), "pid": os.getpid(), "commit": commit}
     part = stack.doing_file.with_name(f"{stack.doing_file.name}.part")
     part.write_text(json.dumps(record), encoding="utf-8")
@@ -334,7 +334,8 @@ def start(stack: Stack, wait: float | None = None) -> None:
         _note(stack, "start")
         if not stack.checkout.is_dir():
             try:
-                Git(stack.repo).run("worktree", "add", "--detach", str(stack.checkout), MAIN)
+                git = Git(stack.repo)
+                git.run("worktree", "add", "--detach", str(stack.checkout), git.main)
             except GitError as exc:
                 raise StackError(f"the checkout of {stack.project}'s main failed: {exc}") from exc
         stack.data.mkdir(parents=True, exist_ok=True)
@@ -469,7 +470,8 @@ def follow_main(stack: Stack) -> bool:
         with _locked(stack):
             if not stack.checkout.is_dir():
                 return False  # not started yet: `start` makes it at main
-            main = Git(stack.repo).run("rev-parse", MAIN).strip()
+            git = Git(stack.repo)
+            main = git.run("rev-parse", git.main).strip()
             if Git(stack.checkout).head() == main:
                 return False
             running = _is_running(stack)

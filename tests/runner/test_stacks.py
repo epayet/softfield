@@ -324,6 +324,21 @@ def test_start_makes_the_checkout_at_main_then_brings_the_stack_up(stack, docker
     assert env["APP_DATA"] == str(stack.data)
 
 
+def test_an_app_on_master_starts_from_it_and_follows_it(stack, docker):
+    """F121 D1: the checkout is the project's main branch's."""
+    git(stack.repo, "branch", "-m", "master")
+    _project(stack.repo, '[project]\nname = "coaster-ranker"\nmain = "master"\n\n' + RUN)
+    git(stack.repo, "commit", "-qam", "on master")
+    stacks.start(stack)
+    first = git(stack.repo, "rev-parse", "master").strip()
+    assert git(stack.checkout, "rev-parse", "HEAD").strip() == first
+    docker.answers = {"ps": _ps(_container())}
+    git(stack.repo, "commit", "-q", "--allow-empty", "-m", "two")
+    assert stacks.follow_main(stack) is True
+    moved = git(stack.repo, "rev-parse", "master").strip()
+    assert git(stack.checkout, "rev-parse", "HEAD").strip() == moved != first
+
+
 def test_start_keeps_an_existing_checkout(stack, docker):
     _checkout(stack)
     git(stack.repo, "commit", "-q", "--allow-empty", "-m", "two")

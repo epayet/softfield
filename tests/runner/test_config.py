@@ -71,6 +71,28 @@ def test_the_e2e_command_is_the_projects_or_the_line_run_before_it(tmp_path):
     )
 
 
+def test_the_main_branch_is_the_projects_or_main(tmp_path):
+    """F121 D1: `main` under `[project]`; a project that says nothing is on `main`."""
+    assert config.project_main(tmp_path) == "main"  # no project.toml
+    repo = _repo(tmp_path, '[project]\nmain = "release/v2"\n')
+    assert config.project_main(repo) == "release/v2"
+    toml = repo / ".softfield" / "project.toml"
+    for text in ('[project]\nname = "x"\n', "project = 3\n", "[project\n", ""):
+        toml.write_text(text, encoding="utf-8")
+        assert config.project_main(repo) == "main"
+    toml.write_bytes(b'[project]\nmain = "\xff"\n')  # not UTF-8
+    assert config.project_main(repo) == "main"
+
+
+@pytest.mark.parametrize(
+    "value",
+    ['""', "3", '["master"]', '"--upload-pack=x"', '"a b"', '"a..b"', '"a:b"', '"a\\nb"', '"HEAD"'],
+)
+def test_a_main_that_is_no_branch_name_is_never_given_to_git(tmp_path, value):
+    """It goes into git's arguments: an option or a range there would be another command."""
+    assert config.project_main(_repo(tmp_path, f"[project]\nmain = {value}\n")) == "main"
+
+
 @pytest.mark.parametrize("value", ['"uv run pytest"', '["uv", 1]', "[]", "{ a = 1 }", "3"])
 def test_an_e2e_command_that_is_not_a_list_of_words_is_refused(tmp_path, value):
     """A string is never split or given to a shell; an empty list would run the test folder."""

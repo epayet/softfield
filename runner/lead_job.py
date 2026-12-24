@@ -30,7 +30,6 @@ from runner.session import (
     CHECK_TICKETS,
     CLAUDE_HEADLESS_AGENT,
     LOGIN_HELD,
-    MAIN,
     NOTE_FILE,
     RUNNER_AGENT,
     Parked,
@@ -102,15 +101,16 @@ def run_lead_task(s: Session, task: Task, rec: TaskRecord) -> None:
         # its work was done when main went red (F106 D5): main joins it, its checks run again
         if not _catch_up(s, waited):
             rec.result = "stopped"
-            block(s, task.path, f"its work on {waited} clashes with {MAIN}")
+            block(s, task.path, f"its work on {waited} clashes with {s.git.main}")
             return
-        s.log(f"[{RUNNER_AGENT}] {task.id}'s work waited on {waited} for {MAIN}: checks again")
+        said = f"{task.id}'s work waited on {waited} for {s.git.main}: checks again"
+        s.log(f"[{RUNNER_AGENT}] {said}")
         _settle_or_step_up(s, task, rec, logs, job, lead, None)
         return
     if parked and parked["branch"] == branch:
         s.git.checkout(branch)  # an interrupted run's work, which its session resumes
     else:
-        s.git.fresh_branch(branch, MAIN)
+        s.git.fresh_branch(branch, s.git.main)
     if (result := _call_lead(s, task, rec, job, routed)) is not None:
         _settle_or_step_up(s, task, rec, logs, job, lead, result.session_id)
 
@@ -124,7 +124,7 @@ def _call_lead(
             s, job, task.milestone, task.id, ticket=task.id, park=True, routed=routed
         )
     except Parked:
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
         rec.result = "parked"
         return None
     return result
@@ -152,7 +152,7 @@ def _settle_or_step_up(
     rec.attempts = 2
     s.git.checkout(branch)
     note = LEAD_STEP_UP_NOTE.format(
-        agent=lead, branch=branch, main=MAIN, checks=_rel(s, logs / "check-all.txt")
+        agent=lead, branch=branch, main=s.git.main, checks=_rel(s, logs / "check-all.txt")
     )
     routed = router.Route(
         s.cfg.agents[up], f"{up} steps up from {lead}, whose check-all failed (ADR 32 item 3)"
@@ -205,14 +205,14 @@ def _settle_lead_task(
     failed check-all leaves it for the next agent's: False, and nothing settled."""
     branch = f"task/{task.id}"
     claude_commit(s, f"wip {task.id} (lead)", lead)
-    if not s.git.changed_files(MAIN):  # an interrupted run's commit counts too
-        s.git.checkout(MAIN)
+    if not s.git.changed_files(s.git.main):  # an interrupted run's commit counts too
+        s.git.checkout(s.git.main)
         rec.result = "stopped"
         block(s, task.path, "the lead ticket changed nothing")
         return True
     failed = [r.name for r in _check_results(s, task.id, logs, "check-all.txt") if not r.ok]
     if failed:
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
         if not _is_mender(s, task) and _main_is_red(s, task, failed, logs):  # F202 D3
             rec.result = "waits for main"
             return True
@@ -224,7 +224,7 @@ def _settle_lead_task(
     session.to_main(s, task.id)  # a skip is too late from here (F381 D2)
     rec.commit = s.git.squash_merge(
         branch,
-        MAIN,
+        s.git.main,
         with_trailers(
             messages.lead_message(task), by=s.agent(lead), agent=CLAUDE_HEADLESS_AGENT, task=task.id
         ),
@@ -343,12 +343,13 @@ def handle_escalation(s: Session, task: Task, logs: Path, reason: str) -> None:
     branch = f"task/{task.id}"
     # The branch gets main (the escalated ticket, newer code), for a lead that finishes it.
     if _has_branch(s.git, branch) and _catch_up(s, branch):
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
     rec_sessions = [p for p in sorted(logs.glob("thinking-*.md"))]
     job = JobSpec(
         role="escalation",
         prompt=prompts.ESCALATION.format(
             id=task.id,
+            main=s.git.main,
             reason=reason,
             logs=logs.relative_to(s.repo).as_posix(),
             tests=" ".join(project_checks(s.repo).test_dirs),  # the project's own (ADR 30)
@@ -405,14 +406,14 @@ def _settle_escalation(
         s.log(f"  ↳ [{agent}] cut off at its time limit, {said}")
         s.report.notes.append(f"Escalation {task.id} was cut off at its time limit, {said}.")
     on = s.git.current_branch()
-    if not outcome and on == MAIN and not _only_docs_and_tasks(s):
+    if not outcome and on == s.git.main and not _only_docs_and_tasks(s):
         kept = f"escalation/{task.id}"
         s.git.run("checkout", "-q", "-B", kept)
         claude_commit(s, f"escalation {task.id}: no decision")
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
         block(s, escalated, f"the escalation ended with no decision; its work is on {kept}")
         return
-    if outcome == "finish" or on != MAIN:
+    if outcome == "finish" or on != s.git.main:
         _finish_branch(s, task, logs, job, outcome, on)
         return
     # Its work reaches main only if every check passes (ADR 12 item 11).
@@ -420,7 +421,7 @@ def _settle_escalation(
         branch = f"escalation/{task.id}"
         s.git.run("checkout", "-q", "-B", branch)
         claude_commit(s, f"escalation {task.id}: failed check-all")
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
         block(s, escalated, f"the escalation's work failed check-all; it is on {branch}")
         return
     problems: list[str] = []
@@ -471,25 +472,25 @@ def _finish_branch(
     merged it) and the developer (a trailer). Anything else off main is kept and blocked."""
     branch = f"task/{task.id}"
     escalated = s.tasks_dir("escalated") / task.path.name
-    if on == MAIN:  # "finish" without checking the branch out: its edits stay off main
+    if on == s.git.main:  # "finish" without checking the branch out: its edits stay off main
         on = f"escalation/{task.id}"
         s.git.run("checkout", "-q", "-B", on)
     claude_commit(s, f"escalation {task.id}: {outcome or 'no decision'}")
     why = ""
     if outcome != "finish" or on != branch:
         why = f"the escalation answered {outcome or 'nothing'} on {on}, not finish on {branch}"
-    elif not s.git.changed_files(MAIN):
+    elif not s.git.changed_files(s.git.main):
         why = f"the finished {branch} changes nothing"
     elif not _check_all(s, task.id, logs, "check-all.txt"):
         why = "the finished work failed check-all"
     if why:
-        s.git.checkout(MAIN)
+        s.git.checkout(s.git.main)
         block(s, escalated, f"{why}; its work is on {on}")
         return
     session.to_main(s, task.id)  # a skip is too late from here (F381 D2)
     commit = s.git.squash_merge(
         branch,
-        MAIN,
+        s.git.main,
         with_trailers(
             messages.finish_message(task),
             by=s.last_agent,

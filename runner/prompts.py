@@ -252,7 +252,7 @@ You are the lead, handling an escalated task in this repo. Follow
 - Task: .softfield/tasks/escalated/{id}.md
 - Why it was escalated: {reason}
 - Run logs: {logs}/ (OpenCode output, gate output, last.diff). The local model's work is on
-  branch task/{id}, with main merged in; you are on main.
+  branch task/{id}, with {main} merged in; you are on {main}.
 - The local model's thinking: {thinking}. Read it: it shows why, where the gate logs don't.
 
 Do exactly one of:
@@ -262,15 +262,15 @@ Do exactly one of:
 2. requeue: repair or split the ticket and write the task file(s) to .softfield/tasks/ready/
    (runner/instructions/task-format.md), then run `softfield check-tickets <its files>` until it
    passes. Add facts, not a solution. Its next run builds on the branch; if the work there is
-   unusable, add "reset": true to decision.json and it starts from main.
+   unusable, add "reset": true to decision.json and it starts from {main}.
 3. requeue: answer the model's question by adding the facts to the task's Context, and write
    the task to .softfield/tasks/ready/{id}.md (as in 2, about the branch).
-4. implemented: if the task is hard or protected, implement it yourself on main and make
+4. implemented: if the task is hard or protected, implement it yourself on {main} and make
    `uv run pytest -q {tests}` pass.
 5. owner: only for what the owner is asked for (their preferences, above): draft an ADR in
    .softfield/adr/ (status Proposed). The task and its dependants wait for the owner's decision.
 
-Code you change must pass `softfield check-all`; if it doesn't, none of it reaches main.
+Code you change must pass `softfield check-all`; if it doesn't, none of it reaches {main}.
 Then write {logs}/decision.json as
 {{"outcome": "finish" | "requeue" | "implemented" | "owner"}}, for a requeue maybe with
 "reset": true, and for "owner" also {{"adr": ".softfield/adr/NN-slug.md", "question": "<one line

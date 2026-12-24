@@ -875,6 +875,54 @@ def test_approving_a_plan_merges_its_drafts_queues_its_tickets_and_readies_the_c
     assert _apply(repo) == []  # finished once
 
 
+def test_a_project_on_master_has_its_adr_accepted_and_its_plan_approved_there(on_master):
+    """F121 D1: the drafts reach the project's main branch, whatever its name."""
+    repo = on_master
+    _card(repo)
+    git(repo, "checkout", "-q", "-b", "plan/f7")
+    for rel, text in {
+        ".softfield/adr/23-parallel-planners.md": ADR,
+        ".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a"),
+    }.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "drafts")
+    accepted = _ask(repo, "accept_adr", "f7", "23")
+    _apply(repo)  # the repo is on the plan branch: it waits
+    assert _request(repo, accepted)[0] is None
+    assert requests._waits(repo, "accept_adr") == "waits for the repo to be on master"
+    git(repo, "checkout", "-q", "master")
+    _apply(repo)
+    assert str(_request(repo, accepted)[1]).startswith("accepted .softfield/adr/23-")
+    assert "ADR 23 accepted on master" in git(repo, "log", "-1", "--format=%s", "plan/f7")
+    approved = _ask(repo, "approve_plan", "f7")
+    _apply(repo)
+    assert str(_request(repo, approved)[1]).startswith("approved plan/f7: queued f7-01-a")
+    assert "Accepted" in git(repo, "show", "master:.softfield/adr/23-parallel-planners.md")
+    assert git(repo, "ls-tree", "--name-only", "master", ".softfield/tasks/ready/f7-01-a.md")
+    assert git(repo, "branch", "--format=%(refname:short)").split() == ["master"]
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_a_plan_that_clashes_with_master_says_so(on_master):
+    repo = on_master
+    _card(repo)
+    card = repo / ".softfield" / "cards" / "f7-one-queue.md"
+    git(repo, "checkout", "-q", "-b", "plan/f7")
+    card.write_text(CARD.replace("one queue", "the plan's"))
+    git(repo, "commit", "-qam", "drafts")
+    git(repo, "checkout", "-q", "master")
+    card.write_text(CARD.replace("one queue", "master's"))
+    git(repo, "commit", "-qam", "renamed")
+    said = "plan/f7 clashes with master: press Refresh against main on its page"
+    assert requests.plan_clash(repo, "f7") == said
+    asked = _ask(repo, "approve_plan", "f7")
+    _apply(repo)
+    assert _request(repo, asked)[1] == said
+    assert git(repo, "branch", "--show-current").strip() == "master"
+
+
 def _bug(repo: Path, folder: str, bug_id: str) -> None:
     text = _ticket(bug_id).replace("milestone: f7", "milestone: bugs\narea: factory")
     path = repo / ".softfield" / "tasks" / folder / f"{bug_id}.md"
