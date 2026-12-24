@@ -1833,6 +1833,12 @@ body:has(.map-page) .to-top { display: none; }
 .about .later { color: var(--muted); font-size: 13.5px; margin: 8px 0 0; }
 /* Needs your answer: straight under the head, the hazard edge of something waiting (D4) */
 .card-plate.asks { border-left: 3px solid var(--hazard); }
+/* Not yet lines at the top of What changed (D2) */
+div.not-yet { border-left: 3px solid var(--hazard); background: var(--plate); padding: 6px 10px;
+  margin: 0 0 10px; font-size: 14px; }
+div.not-yet b { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em;
+  color: var(--ink-2); display: block; }
+div.not-yet ul { margin-top: 4px; }
 /* Sign off, after the reading part (D8) */
 .signoff { background: var(--plate); border: 1px solid var(--hazard); padding: 12px 14px; display: flex; flex-wrap: wrap;
   gap: 10px; align-items: center; }

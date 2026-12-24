@@ -144,6 +144,7 @@ class Gists:
     grew: str
     tickets: str
     runs: str
+    meant: str
 
 
 def stored_sheet(signoff: str | None) -> dict[str, str] | None:
@@ -175,6 +176,7 @@ def gists(detail: "MilestoneDetail", grew: "list[Grown]") -> Gists:
             cost += f", of which the review ${review.usd:,.2f}"
     now = next((g for g in grew if g.current), None)
     done = sum(1 for t in detail.tickets if t.mark == "done")
+    tally, _ = done_when_tally(sheet.get("done_check", ""))
     return Gists(
         later=_plural(later, "point", "points") if later else "",
         caught=caught,
@@ -186,6 +188,7 @@ def gists(detail: "MilestoneDetail", grew: "list[Grown]") -> Gists:
         grew=" · ".join(x for x in (now.name, now.when) if x) if now else "",
         tickets=f"{done} of {len(detail.tickets)} done" if detail.tickets else "",
         runs=str(len(detail.runs)) if detail.runs else "",
+        meant=f"Done when: {tally}" if tally else "",  # F301 D3
     )
 
 
@@ -488,6 +491,16 @@ def _done_check(text: str) -> tuple[list[tuple[int, str]], list[tuple[str, str]]
     return (
         [(n, name) for n, name in counts if n],
         [(label.capitalize(), _plain(words)) for label, words in lines if label != "met"],
+    )
+
+
+def done_when_tally(text: str) -> tuple[str, list[str]]:
+    """``done_check`` as the card's page says it: its tally, "4 met · 2 your check", and its
+    Not yet lines as plain words (F301 D2, D3)."""
+    counts, checks = _done_check(text)
+    return (
+        " · ".join(f"{n} {name}" for n, name in counts),
+        [words for label, words in checks if label == "Not yet"],
     )
 
 

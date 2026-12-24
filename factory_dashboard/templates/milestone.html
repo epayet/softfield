@@ -52,29 +52,25 @@
 </section>
 {% endif %}
 
-{# with a sheet, the note folds away under Behind it (D8), unless it's all there is to say #}
-{% set done_check = signoff_html.get("done_check") %}
-{% set show_note = about.note and not (sheet and (about.outcome_html or about.done_when_html or done_check)) %}
+{# with a sheet, this is Behind it's first fold, and the note folds under "how it grew" (F301) #}
+{% if not sheet %}
 <section class="card-plate about" id="about">
   <header><h2>What it's about</h2><span class="stripe" aria-hidden="true"></span></header>
   <div class="body">
     {# outcome_html and done_when_html are escaped by _to_html; the note is plain text #}
-    {% if about.outcome_html or about.done_when_html or done_check or show_note %}
+    {% if about.outcome_html or about.done_when_html or about.note %}
     {% if about.outcome_html %}
     <p class="label">What it will do</p>
     {{ about.outcome_html | safe }}
     {% endif %}
-    {% if done_check %}
-    <p class="label">Done when, as of now</p>
-    {{ done_check | safe }}
-    {% elif about.done_when_html %}
+    {% if about.done_when_html %}
     <p class="label">Done when</p>
     {{ about.done_when_html | safe }}
     {% endif %}
-    {% if show_note and about.outcome_html %}
+    {% if about.note and about.outcome_html %}
     <details><summary>Your note ›</summary>
       <p class="note">{{ about.note | md }}</p></details>
-    {% elif show_note %}
+    {% elif about.note %}
     <p class="label">Your note</p>
     <p class="note">{{ about.note | md }}</p>
     <p class="later">The lead writes what it will do when it plans the card.</p>
@@ -85,6 +81,7 @@
     {% endif %}
   </div>
 </section>
+{% endif %}
 
 {% if not sheet %}
 <section id="grew" class="panel">
@@ -184,10 +181,16 @@
 
 {% else %}
 
-{% if "changed" in signoff_html %}
+{% if "changed" in signoff_html or not_yet %}
 <section class="card-plate" id="what-changed">
   <header><h2>What changed</h2><span class="stripe" aria-hidden="true"></span></header>
-  <div class="body">{{ signoff_html["changed"] | safe }}</div>
+  <div class="body">
+    {% if not_yet %}
+    <div class="not-yet"><b>Not yet · from Done when</b>
+      <ul>{% for words in not_yet %}<li>{{ words }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    {{ signoff_html.get("changed", "") | safe }}
+  </div>
 </section>
 {% endif %}
 
@@ -295,9 +298,24 @@
 
 {% set show_savings = milestone.savings and milestone.savings.lines > 0 %}
 {% set results = milestone.results %}
+{% set done_check = signoff_html.get("done_check") %}
 <section class="card-plate folds" id="behind">
   <header><h2>Behind it</h2><span class="stripe" aria-hidden="true"></span></header>
   {% macro summary(name, gist) %}<summary><b>{{ name }}</b>{% if gist %}<span>{{ gist }}</span>{% endif %}</summary>{% endmacro %}
+  <details id="meant">{{ summary("What it was meant to do", gists.meant) }}
+    <div class="inside">
+      {% if about.outcome_html %}
+      <p class="label">What it will do</p>
+      {{ about.outcome_html | safe }}
+      {% endif %}
+      {% if done_check %}
+      <p class="label">Done when, as of now</p>
+      {{ done_check | safe }}
+      {% elif about.done_when_html %}
+      <p class="label">Done when</p>
+      {{ about.done_when_html | safe }}
+      {% endif %}
+    </div></details>
   {% if "later" in signoff_html %}
   <details id="later">{{ summary("Left for later", gists.later) }}
     <div class="inside">{{ signoff_html["later"] | safe }}</div></details>
@@ -346,7 +364,7 @@
   {% endif %}
   <details id="grew">{{ summary("Your note and how it grew", gists.grew) }}
     <div class="inside">
-      {% if about.note and not show_note %}<p class="note">{{ about.note | md }}</p>{% endif %}
+      {% if about.note %}<p class="note">{{ about.note | md }}</p>{% endif %}
       <ol class="grew">
         {% for g in grew %}
         <li class="at-{{ g.stage }}{% if g.current %} now{% elif g.later %} not-yet{% endif %}"{% if g.current %} aria-current="step"{% endif %}><b>{{ g.name }}</b><span>{{ g.when }}</span></li>

@@ -33,6 +33,7 @@ from factory_dashboard.sheet import (
     _milestone_spend,
     _review,
     asks_nothing,
+    done_when_tally,
     gists,
     review_ideas,
     sheet_memories,
@@ -609,5 +610,6 @@ def milestone_detail(
             "gists": gists(detail, grew),
             "review": review,
             "shots": shots,
+            "not_yet": done_when_tally((detail.signoff or {}).get("done_check", ""))[1],
         },
     )

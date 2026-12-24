@@ -107,13 +107,14 @@ def test_milestone_detail_sections_in_d8_order(milestone_detail_client):
     html = milestone_detail_client.get("/milestones/f1").text
     ids = re.findall(r'<(?:section|details)[^>]*\bid="([a-z-]+)"', html)
     # F216 D8: Needs your answer under the head, the reading part, What next, then the folds
+    # With a sheet, #about is gone; #meant is the first fold in #behind
     expected = [
         "decisions",
-        "about",
         "what-changed",
         "how-to-test",
         "what-next",
         "behind",
+        "meant",
         "later",
         "findings",
         "lessons",
@@ -146,9 +147,10 @@ def test_milestone_detail_shows_savings_with_parts_and_net(milestone_detail_clie
 
 def test_milestone_detail_shows_outcome_and_done_when(milestone_detail_client):
     html = milestone_detail_client.get("/milestones/f1").text
-    about = section(html, "about")
-    assert "The factory now measures itself end-to-end." in about
-    assert "All tickets in" in about
+    # With a sheet, #about is gone; the content moved to #meant
+    meant = section(html, "meant")
+    assert "The factory now measures itself end-to-end." in meant
+    assert "All tickets in" in meant
 
 
 def test_milestone_detail_shows_signoff_parts_by_text(milestone_detail_client):
@@ -231,9 +233,9 @@ def test_milestone_scores_detail(milestone_detail_with_scores_client):
     assert "7.0/10" in results
     assert "Owner score" in results
     assert "8.5/10" in results
-    # Done when items are rendered as <li> inside the section
-    done_when = section(html, "about")
-    assert "All tickets in" in done_when
+    # With a sheet, Done when items are in #meant, not #about
+    meant = section(html, "meant")
+    assert "All tickets in" in meant
     assert "<li>" in html
     # F10 has no scores, so the dash is shown
     resp10 = milestone_detail_with_scores_client.get("/milestones/f10")
@@ -801,6 +803,14 @@ def card_doc_client(db_path, tmp_path):
     return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
+def _unreviewed(conn, pid: int) -> None:
+    """f1 without the review sheet the fixture gives it: a card not reviewed yet."""
+    with conn:
+        conn.execute(
+            "UPDATE milestones SET signoff = NULL WHERE project_id = ? AND key = 'f1'", (pid,)
+        )
+
+
 @pytest.fixture
 def card_note_only_client(db_path, tmp_path):
     """A project whose repo points to a temp dir with a card doc
@@ -838,6 +848,7 @@ def card_note_only_client(db_path, tmp_path):
         assert pid is not None
         metrics.upsert_project(conn, PROJECT, repo=str(tmp_path))
         metrics.upsert_milestone(conn, pid, "f1", status="in progress")
+        _unreviewed(conn, pid)
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
@@ -874,6 +885,7 @@ def card_nothing_client(db_path, tmp_path):
         assert pid is not None
         metrics.upsert_project(conn, PROJECT, repo=str(tmp_path))
         metrics.upsert_milestone(conn, pid, "f1", status="in progress")
+        _unreviewed(conn, pid)
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
@@ -899,8 +911,8 @@ def no_repo_client(db_path):
             status="done",
             outcome="The factory now measures itself end-to-end.",
             done_when="- All tickets in `.softfield/tasks/done/`, `check-all` passes on `main`.",
-            signoff={"changed": "A metrics database."},
         )
+        _unreviewed(conn, pid)
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
@@ -933,21 +945,22 @@ def no_signoff_client(db_path):
 
 
 def test_a_card_with_outcome_shows_it_in_about_and_folds_the_note(card_doc_client):
-    """A card whose doc has Outcome shows it in #about, before #grew, and its note folded:
-    with its review's sheet stored, in Behind it's "Your note and how it grew" (F216 D8)."""
+    """A card whose doc has Outcome shows it in #meant (with a sheet), before #grew,
+    and its note in Behind it's "Your note and how it grew" (F216 D8)."""
     html = card_doc_client.get("/milestones/f1").text
-    about = section(html, "about")
-    assert "What it will do" in about
-    assert "The page shows this outcome" in about
-    assert "And the folded note" in about
-    assert "This is the owner" not in about
+    # With a sheet, #about is gone; the content moved to #meant
+    meant = section(html, "meant")
+    assert "What it will do" in meant
+    assert "The page shows this outcome" in meant
+    assert "And the folded note" in meant
+    assert "This is the owner" not in meant
     grew = section(html, "grew")
     assert grew.startswith("Your note and how it grew")
     assert "This is the owner" in grew
     assert "It has two lines" in grew
-    assert "Done when" in about
-    assert "The outcome shows" in about
-    assert "The note is folded" in about
+    assert "Done when" in meant
+    assert "The outcome shows" in meant
+    assert "The note is folded" in meant
     # the Outcome is a real list, not its tags as text (section() unescapes, so check the HTML)
     assert "<li>The page shows this outcome</li>" in html
     assert "&lt;li&gt;" not in html
@@ -988,6 +1001,7 @@ def test_a_card_note_renders_backticks_as_code_and_preserves_line_breaks(db_path
         assert pid is not None
         metrics.upsert_project(conn, PROJECT, repo=str(tmp_path))
         metrics.upsert_milestone(conn, pid, "f1", status="in progress")
+        _unreviewed(conn, pid)
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
@@ -1061,6 +1075,7 @@ def card_stored_outcome_client(db_path, tmp_path):
             outcome="The factory now measures itself end-to-end.",
             done_when="- All tickets in `.softfield/tasks/done/`, `check-all` passes on `main`.",
         )
+        _unreviewed(conn, pid)
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
@@ -1101,6 +1116,7 @@ def card_done_when_only_client(db_path, tmp_path):
         assert pid is not None
         metrics.upsert_project(conn, PROJECT, repo=str(tmp_path))
         metrics.upsert_milestone(conn, pid, "f1", status="in progress")
+        _unreviewed(conn, pid)
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
@@ -1138,6 +1154,7 @@ def card_done_when_with_markdown_client(db_path, tmp_path):
         assert pid is not None
         metrics.upsert_project(conn, PROJECT, repo=str(tmp_path))
         metrics.upsert_milestone(conn, pid, "f1", status="in progress")
+        _unreviewed(conn, pid)
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
@@ -1492,13 +1509,13 @@ def test_a_sheet_page_comes_in_d8_order_with_sign_off_before_what_next(db_path, 
     order = [
         'id="card-head"',
         'id="decisions"',
-        'id="about"',
         'id="what-changed"',
         'id="how-to-test"',
         'id="along-the-way"',
         'id="review"',
         'id="what-next"',
         'id="behind"',
+        'id="meant"',
         *(f'id="{f}"' for f in _FOLDS),
     ]
     places = [page.index(mark) for mark in order]
@@ -1507,20 +1524,23 @@ def test_a_sheet_page_comes_in_d8_order_with_sign_off_before_what_next(db_path, 
     assert "Needs your answer" in _words(_part(page, "decisions"))
     assert "ADR 39: bound the run logs." in _words(_part(page, "decisions"))
     # every part is the one plate, and nothing is styled in place
-    for part in ("decisions", "about", "what-changed", "how-to-test", "along-the-way", "what-next"):
-        # "about" keeps its own class beside the plate's, for its fold of the note
+    for part in ("decisions", "what-changed", "how-to-test", "along-the-way", "what-next"):
         assert re.search(rf'<section class="card-plate[^"]*" id="{part}"', page), part
+    # #about is gone with a sheet; #meant replaces it
+    assert 'id="about"' not in page
+    assert 'id="meant"' in page
     assert "style=" not in _part(page, "review")
 
 
-def test_the_eight_folds_are_closed_with_their_gists(db_path, serve):
+def test_the_nine_folds_are_closed_with_their_gists(db_path, serve):
     _ripe_card(db_path, "f187-utc", _F187_SHEET)
     page = serve().get("/milestones/f187-utc").text
     behind = re.search(r'<section[^>]*id="behind"[^>]*>(.*?)</section>', page, re.S)
     assert behind and "Behind it" in behind.group(1)
     folds = re.findall(r'<details([^>]*)\bid="([a-z-]+)"', behind.group(1))
-    assert [name for _, name in folds] == _FOLDS
+    assert [name for _, name in folds] == ["meant", *_FOLDS]
     assert all("open" not in attrs for attrs, _ in folds)
+    assert _gist(page, "meant") == "What it was meant to do Done when: 1 met · 1 not yet"
     assert _gist(page, "later") == "Left for later 2 points"
     assert _gist(page, "findings") == "What the review caught 3: 2 fixed, 1 left as it is"
     assert _gist(page, "lessons") == "Lessons 3"
@@ -1553,13 +1573,47 @@ def test_a_fold_whose_text_is_not_in_bullets_shows_its_name_alone(db_path, serve
 def test_done_when_as_of_now_replaces_the_plan_s_and_falls_back_to_it(db_path, serve):
     _ripe_card(db_path, "f187-utc", _F187_SHEET)
     _ripe_card(db_path, "f190-old", {k: v for k, v in _F187_SHEET.items() if k != "done_check"})
-    about = _words(_part(serve().get("/milestones/f187-utc").text, "about"))
-    assert "Done when, as of now" in about
-    assert "Not yet: the stored times at 0 not in UTC." in about
-    assert "the plan's own Done when line" not in about
-    old = _words(_part(serve().get("/milestones/f190-old").text, "about"))
+    # With a sheet, #about is gone; the content moved to #meant
+    meant = _words(_part(serve().get("/milestones/f187-utc").text, "meant"))
+    assert "Done when, as of now" in meant
+    assert "Not yet: the stored times at 0 not in UTC." in meant
+    assert "the plan's own Done when line" not in meant
+    # a sheet without done_check: the plan's Done when, and no gist
+    page = serve().get("/milestones/f190-old").text
+    old = _words(_part(page, "meant"))
     assert "as of now" not in old
     assert "the plan's own Done when line" in old
+    assert _gist(page, "meant") == "What it was meant to do"
+    assert "Not yet · from Done when" not in page
+
+
+def test_not_yet_lines_head_what_changed(db_path, serve):
+    check = (
+        "- **Not yet:** the `<b>` times\n  in UTC.\n"
+        "- **Your check:** the page.\n"
+        "- **Not yet:** the second."
+    )
+    _ripe_card(db_path, "f187-utc", {**_F187_SHEET, "done_check": check})
+    changed = _part(serve().get("/milestones/f187-utc").text, "what-changed")
+    words = _words(changed)
+    assert words.index("Not yet · from Done when") < words.index("Nothing should look different")
+    assert "the <b> times in UTC." in words
+    assert "the second." in words
+    assert "the page." not in words
+    assert "<b> times" not in changed  # escaped
+
+
+def test_not_yet_lines_show_without_changed_and_no_block_without_them(db_path, serve):
+    only = {k: v for k, v in _F187_SHEET.items() if k != "changed"}
+    _ripe_card(db_path, "f187-utc", only)
+    _ripe_card(db_path, "f190-met", {**_F187_SHEET, "done_check": "- **Met:** all of it."})
+    client = serve()
+    assert "the stored times at 0" in _words(
+        _part(client.get("/milestones/f187-utc").text, "what-changed")
+    )
+    met = client.get("/milestones/f190-met").text
+    assert "Not yet · from Done when" not in met
+    assert _gist(met, "meant") == "What it was meant to do Done when: 1 met"
 
 
 def test_a_decisions_starting_none_shows_no_plate(db_path, serve):
