@@ -348,7 +348,7 @@ def review_ideas(
 
     ideas: list[Idea] = []
     n = 0
-    factory: str | None = None  # looked up once, on the first factory idea
+    factory = _factory_project(conn, project)
 
     for section_key in _IDEA_SECTIONS:
         section_text = sheet.get(section_key, "")
@@ -365,26 +365,18 @@ def review_ideas(
                 text = stripped[1:].strip()
                 if memory.suggestions(stripped, ""):
                     continue  # a memory line: a plate of its own, never an idea
-                # Simpler: lines always plant on the review's own project (D1).
+                # A Simpler: line names the review's own project's code, whatever bullet it
+                # sits under (F377 D1); any other line goes by the nearest bullet above.
                 if planner.is_simpler(text):
-                    # Area is product unless the review's project is the factory's.
-                    if factory is None:
-                        factory = _factory_project(conn, project)
-                    area = "factory" if project == factory else "product"
-                    target_project = project
+                    product = project != factory
                 else:
-                    # Area: product when the nearest bullet above starts with **Product
-                    area = "product" if last_bullet.startswith("- **Product") else "factory"
-                    # Project: product → the review's own; factory → the factory's own
-                    if area == "factory" and factory is None:
-                        factory = _factory_project(conn, project)
-                    target_project = project if area == "product" else str(factory)
+                    product = last_bullet.startswith("- **Product")
                 ideas.append(
                     Idea(
                         id=f"{short_key(key)}/{n}",
                         text=text,
-                        area=area,
-                        project=target_project,
+                        area="product" if product else "factory",
+                        project=project if product else factory,
                         state="plant",
                         card=None,
                         said=None,
