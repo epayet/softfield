@@ -29,3 +29,10 @@ Read the Plan in `.softfield/cards/f121-projects-not-on-main-or-not.md` (its Don
 - the same branch with a lint command that fails is stopped by `lint`; with a test that passes on main's code, by `tests-fail-on-main`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
