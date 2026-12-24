@@ -1,4 +1,4 @@
-# Milestone F422: There is some layout shifting going on on the projects…
+# Milestone F422: Run and Stop on the Projects page no longer make the page jump
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-24.
