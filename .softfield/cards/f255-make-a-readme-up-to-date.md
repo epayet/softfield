@@ -1,6 +1,7 @@
 # Milestone F255: A README that welcomes people who want to use or work on Softfield
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f255-make-a-readme-up-to-date-start`. Report: [`.softfield/reviews/f255-make-a-readme-up-to-date.md`](../reviews/f255-make-a-readme-up-to-date.md).
 > Planted by the owner on 2026-11-16.
 
 ## Notes

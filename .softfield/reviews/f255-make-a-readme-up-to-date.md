@@ -1,5 +1,7 @@
 # Review: F255 A README that welcomes people who want to use or work on Softfield
 
+- **Status:** done, signed off by the owner on 2026-12-24.
+
 **Status:** round 1 done, ready for sign-off.
 
 ### 1. What changed
