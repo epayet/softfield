@@ -35,3 +35,10 @@ area: factory
 - The Overview's and the planning page's meters are unchanged.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
