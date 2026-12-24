@@ -1,4 +1,4 @@
-# Milestone F204: Publish Softfield as a versioned package, with CI
+# Milestone F204: A friend can install Softfield and use it on any project
 
 > **State:** idea · **Area:** factory
 > From the owner's terminal session of 2026-11-02.
