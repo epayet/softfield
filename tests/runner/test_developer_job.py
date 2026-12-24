@@ -318,6 +318,8 @@ def test_an_expired_login_hands_the_last_attempt_to_the_local_model(
     loop.work_queue(s, reviews=True, wait=False)
     assert [(t.result, t.attempts) for t in s.report.tasks] == [("done", 3)]
     assert [kind for kind, _, _ in calls] == ["last-attempt"]
+    # a refused attempt's rerun on another agent takes the next number, as ever
+    assert [job["attempt"] for job in _rows(repo, "jobs")] == [1, 2, 3, 4]
     session.close_session(s)
 
 
@@ -387,6 +389,9 @@ def test_a_skipped_attempt_lets_the_next_ticket_go_then_keeps_its_number(
     assert (skipped["outcome"], skipped["note"]) == ("failed", session.SKIPPED_BY_YOU)
     assert (other_job["outcome"], again["outcome"]) == ("passed", "passed")
     assert any(session.SKIPPED_BY_YOU in note for note in report.notes)
+    # it goes on under the number it had, beside the stopped job's row and log
+    assert (skipped["attempt"], other_job["attempt"], again["attempt"]) == (1, 1, 1)
+    assert skipped["log_path"] != again["log_path"]
     [run] = _rows(repo, "runs")  # one run all along: no restart
     assert run["verdict"] is not None
 
@@ -446,3 +451,25 @@ def test_a_skipped_last_attempt_goes_on_as_the_last_attempt(
     rows = [row for row in _rows(repo, "work_queue") if row["kind"] == "last-attempt"]
     assert [row["done"] is not None for row in rows] == [True, True]
     assert _state(repo).skipped_attempts == {}
+    # an ordinary second attempt is numbered 2; the stopped last one and its next go both 3
+    assert [job["attempt"] for job in _rows(repo, "jobs")] == [1, 2, 3, 3]
+
+
+def test_a_skipped_local_last_attempt_keeps_the_stopped_ones_log(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+):
+    """It goes on in the same logs folder, with the same number: the stopped log stays."""
+    _add_task(repo, "m1-01-thing")
+
+    def skipped(repo_: Path, prompt: str) -> None:
+        raise procs.Skipped
+
+    fake_model.extend([_stray, _stray, skipped, _undo_and_implement])
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts) == ("done", 3)
+    jobs = _rows(repo, "jobs")
+    assert [job["attempt"] for job in jobs] == [1, 2, 3, 3]
+    stopped, again = (repo / str(job["log_path"]) for job in jobs[2:])
+    assert stopped != again
+    assert "paused part-way" not in stopped.read_text() and "paused part-way" in again.read_text()

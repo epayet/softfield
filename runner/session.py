@@ -336,7 +336,7 @@ SKIPPED_NOTE = (
 # --- the owner's skip (F381 D1, D2) ---------------------------------------------------------
 
 SKIP = "skip"  # an owner request: subject the in-flight job's key (`in_flight_key`), no value
-SKIPPED_BY_YOU = "skipped by you"  # in the job's note and the run report (F381)
+SKIPPED_BY_YOU = metrics.SKIPPED_BY_YOU  # in the job's note and the run report (F381)
 SKIPPING = "skipping: it stops, keeps its work, and the next job goes first"
 SKIP_ENDED = "it had ended"
 SKIP_TOO_LATE = "too late: it had finished"
@@ -549,6 +549,11 @@ def put_away_skipped(s: Session) -> None:
         return
     s.state.in_flight = job
     line = _recover(s.git, s.state, s.state_path, s.cfg.agents, skipped=True)
+    ticket = str(job.get("ticket"))
+    numbered = (ticket, "local")
+    if ticket in s.state.skipped_attempts and numbered in s.job_numbers:
+        # the attempt that goes on takes the stopped job's number (ADR 64, `next_number`)
+        s.job_numbers[numbered] -= 1
     if not gives_way:
         s.state.skipped = in_flight_key(job)
     save_state(s.state, s.state_path)

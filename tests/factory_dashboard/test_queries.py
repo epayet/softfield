@@ -11,6 +11,7 @@ from factory_dashboard.queries import (
     SEED_DOLLARS_PER_LINE,
     Idle,
     as_task,
+    away,
     board_places,
     clog,
     connect,
@@ -353,6 +354,34 @@ def test_a_day_with_no_runs_gives_zeros(db):
     assert (found.limit, found.failed, found.owner, found.live) == (0, 0, 0, 0)
     assert found.idle == (Idle(LOCAL, 0, 0.0),)
     assert clog(db, "elsewhere", MIDNIGHT, NOON).idle == ()
+
+
+@pytest.mark.parametrize("note", ["skipped by you", "paused by you"])
+def test_a_job_the_owner_stopped_is_no_failed_attempt_anywhere(tmp_path: Path, note: str) -> None:
+    """ADR 64: not in the clog's or the away panel's counts, nor a ticket's first try or its
+    owner."""
+    conn = metrics.open_db(tmp_path / "stopped.sqlite")
+    project = metrics.upsert_project(conn, PROJECT)
+    f6 = metrics.upsert_milestone(conn, project, "f6")
+    run = metrics.upsert_run(conn, project, "r", started=_clock("09:00"), ended=_clock("10:00"))
+    dev = metrics.upsert_ticket(conn, project, "f6-01", milestone_id=f6, kind="developer")
+    lead = metrics.upsert_ticket(conn, project, "f6-02", milestone_id=f6, kind="lead", difficulty=3)
+    for ticket, role, agent, n, outcome, said, start, stop in (
+        (dev, "developer", LOCAL, 1, "failed", note, "09:00", "09:10"),
+        (lead, "lead-ticket", SONNET, 1, "failed", note, "09:10", "09:20"),
+        (lead, "lead-ticket", OPUS, 2, "passed", None, "09:20", "09:30"),
+    ):
+        job = metrics.start_job(
+            conn, run, ticket_id=ticket, milestone_id=f6, role=role, agent=agent, attempt=n,
+            started=_clock(start),
+        )  # fmt: skip
+        metrics.finish_job(conn, job, ended=_clock(stop), outcome=outcome, note=said)
+    found = clog(conn, PROJECT, MIDNIGHT, NOON)
+    assert (found.failed, found.failures) == (0, 0)
+    assert away(conn, PROJECT, MIDNIGHT, NOON).failed == 0
+    [row] = lead_split(conn, PROJECT)
+    assert (row.agent, row.first_time, row.step_ups) == (OPUS, 1, 0)
+    conn.close()
 
 
 def test_milestone_results_count_what_a_person_would(db):

@@ -117,6 +117,22 @@ def test_a_lead_ticket_parked_by_a_limit_goes_back_to_the_queue_and_comes_back(l
     ]
 
 
+@pytest.mark.parametrize("note", ["skipped by you", "paused by you", "transient"])
+def test_a_lead_job_that_stopped_short_goes_back_to_the_queue(tmp_path: Path, note: str) -> None:
+    path = tmp_path / "stopped.sqlite"
+    conn = metrics.open_db(path)
+    project = metrics.upsert_project(conn, PROJECT)
+    run = metrics.upsert_run(conn, project, "r")
+    ticket = metrics.upsert_ticket(conn, project, "f6-01")
+    job = metrics.start_job(
+        conn, run, ticket_id=ticket, milestone_id=None, role="lead-ticket", agent=OPUS,
+        attempt=1, started=at("10:00"),
+    )  # fmt: skip
+    metrics.finish_job(conn, job, ended=at("10:10"), outcome="failed", note=note)
+    conn.close()
+    assert journey(path, "f6-01")[-1] == (at("10:10"), [], "queue")
+
+
 def test_a_checkpoint_is_a_batch_crate_from_merged_to_the_reviewers(line_db):
     conn = connect(line_db)
     try:

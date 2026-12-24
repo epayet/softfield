@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import metrics, rating_store, ratings, session
+from runner import metrics, planner_job, rating_store, ratings, session
 from tests.runner.test_loop import (
     AGENTS,
     _config,
@@ -222,4 +222,64 @@ def test_benches_before_the_cut_off_void_only_opencodes_ticket_replays(tmp_path)
     current, _ = rating_store.standing(conn, VOID_START)
     assert current == pytest.approx(expected)
     assert current["local-m"] > VOID_START["local-m"]  # the leaked losses no longer count
+    conn.close()
+
+
+# --- a job that stopped short is no attempt (ADR 64) -----------------------------------------
+
+
+def _stopped_then_passed(tmp_path: Path, note: str) -> tuple[sqlite3.Connection, int]:
+    """One ticket in one run: attempt 1 noted ``note``, then attempt 1 again, which passes."""
+    conn = metrics.open_db(tmp_path / "metrics.sqlite")
+    project = metrics.upsert_project(conn, "coucou")
+    ticket = metrics.upsert_ticket(conn, project, "f3-01", difficulty=3, merged_by="local")
+    run = metrics.upsert_run(conn, project, "run-1")
+    for hour, outcome, said in ((10, "failed", note), (11, "passed", None)):
+        at = datetime(2026, 10, 1, hour, tzinfo=UTC).isoformat()
+        job = metrics.start_job(
+            conn,
+            run,
+            ticket_id=ticket,
+            milestone_id=None,
+            role="developer",
+            agent="local",
+            # the runner reuses the number after the owner's stop only
+            attempt=1 if said is None or said.endswith("by you") else 2,
+            started=at,
+        )
+        metrics.finish_job(conn, job, ended=at, outcome=outcome, note=said)
+    return conn, project
+
+
+def _rated(conn: sqlite3.Connection, project: int) -> list[str]:
+    at = datetime(2026, 10, 1, 12, tzinfo=UTC)
+    rating_store.rate_ticket(conn, project, "f3-01", {"local": 3.0}, at)
+    return [row[0] for row in conn.execute("SELECT result FROM rating_changes")]
+
+
+def _firsts(conn: sqlite3.Connection, project: int) -> list[tuple[int, bool]]:
+    now = datetime(2026, 10, 2, tzinfo=UTC)
+    return list(planner_job.scores_played(conn, project, "local", now).firsts)
+
+
+@pytest.mark.parametrize(
+    "note", ["parked", "interrupted", "refused", "transient", "skipped by you", "paused by you"]
+)
+def test_a_job_that_stopped_short_is_no_attempt(tmp_path, note):
+    conn, project = _stopped_then_passed(tmp_path, note)
+    assert conn.execute("SELECT count(*) FROM jobs").fetchone()[0] == 2  # the stopped one is kept
+    assert _rated(conn, project) == [ratings.MERGED_FIRST]
+    assert _firsts(conn, project) == [(3, True)]
+    conn.close()
+
+
+def test_an_attempt_whose_gates_ran_again_after_a_skip_still_counts(tmp_path):
+    conn, project = _stopped_then_passed(tmp_path, "skipped by you")
+    stopped = conn.execute("SELECT min(id) FROM jobs").fetchone()[0]
+    conn.execute("DELETE FROM jobs WHERE id != ?", (stopped,))
+    metrics.regate_job(
+        conn, stopped, outcome="passed", gates=[], note="skipped by you; its gates ran again"
+    )
+    assert _rated(conn, project) == [ratings.MERGED_FIRST]
+    assert _firsts(conn, project) == [(3, True)]
     conn.close()

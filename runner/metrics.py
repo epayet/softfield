@@ -358,6 +358,23 @@ _V23 = """
 CREATE INDEX IF NOT EXISTS planner_messages_thread ON planner_messages(thread_id);
 """
 
+SKIPPED_BY_YOU = "skipped by you"  # a job the owner stopped to let other work go (F381)
+PAUSED_BY_YOU = "paused by you"  # a job the owner's pause stopped (ADR 64)
+
+# The notes of jobs that stopped short of their end: none is an attempt (ADR 14 item 10, ADR 64).
+# Matched whole: "skipped by you; its gates ran again" is an attempt.
+STOPPED_SHORT = ("parked", "interrupted", "refused", "transient", SKIPPED_BY_YOU, PAUSED_BY_YOU)
+
+# ADR 64: the attempt that goes on after the owner's stop keeps its number, so the stopped job's
+# row leaves the jobs' key. Any other job started again still restarts its row. ``_IN_JOBS_KEY``
+# is the index's own condition, which an upsert must repeat: change both in a new step only.
+_IN_JOBS_KEY = "ifnull(note, '') NOT IN ('skipped by you', 'paused by you')"
+_V24 = f"""
+DROP INDEX jobs_key;
+CREATE UNIQUE INDEX jobs_key ON jobs (run_id, ifnull(ticket_id, 0), role, attempt)
+    WHERE {_IN_JOBS_KEY};
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -390,6 +407,7 @@ MIGRATIONS: list[str] = [
     _V21,
     _V22,
     _V23,
+    _V24,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
@@ -427,8 +445,10 @@ def _upsert(
     conflict: str,
     key: dict[str, Value],
     values: dict[str, Value],
+    among: str = "",
 ) -> int:
-    """Insert ``key`` + ``values``, or update ``values`` on the row ``conflict`` matches."""
+    """Insert ``key`` + ``values``, or update ``values`` on the row ``conflict`` matches.
+    ``among``: the condition of the index ``conflict`` names, when it is a partial one."""
     columns = [*key, *values]
     names = ", ".join(f'"{c}"' for c in columns)
     marks = ", ".join("?" for _ in columns)
@@ -436,7 +456,8 @@ def _upsert(
     sets = ", ".join(f'"{c}" = excluded."{c}"' for c in values or list(key)[:1])
     sql = (
         f"INSERT INTO {table} ({names}) VALUES ({marks}) "  # noqa: S608 - names are ours
-        f"ON CONFLICT ({conflict}) DO UPDATE SET {sets} RETURNING id"
+        f"ON CONFLICT ({conflict}) {f'WHERE {among} ' if among else ''}"
+        f"DO UPDATE SET {sets} RETURNING id"
     )
     row = conn.execute(sql, [_sql_value(v) for v in [*key.values(), *values.values()]]).fetchone()
     return int(row[0])
@@ -873,7 +894,7 @@ def start_job(
     picked_why: Mapping[str, object] | None = None,
 ) -> int:
     """Write a job as ``running`` (f1 D3), with why it was picked when a pick started it (F298
-    D4). Starting it again restarts the same row."""
+    D4). Starting it again restarts the same row, unless the owner stopped that one (ADR 64)."""
     key: dict[str, Value] = {
         "run_id": run_id,
         "ticket_id": ticket_id,
@@ -896,7 +917,7 @@ def start_job(
         picked_why=picked_why,
     )
     conflict = "run_id, ifnull(ticket_id, 0), role, attempt"
-    return _upsert(conn, "jobs", conflict, key, values)
+    return _upsert(conn, "jobs", conflict, key, values, among=_IN_JOBS_KEY)
 
 
 def finish_job(

@@ -168,8 +168,9 @@ def _on_belts(*belts: str) -> tuple[str, ...]:
 
 
 def _stopped_short(job: Job) -> bool:
-    """A job that stopped before its end: parked by a limit, refused or interrupted."""
-    return job.outcome in ("interrupted", "refused") or job.note in ("parked", "interrupted")
+    """A job that stopped before its end: parked by a limit, refused, interrupted or stopped by
+    the owner."""
+    return job.outcome in ("interrupted", "refused") or job.note in metrics.STOPPED_SHORT
 
 
 def _merge(machine: str) -> tuple[str, tuple[str, ...]]:

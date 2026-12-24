@@ -109,7 +109,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 23 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 24 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -192,6 +192,41 @@ def test_an_older_database_gains_the_index_on_a_threads_messages_and_keeps_its_r
     query = "SELECT max(id) FROM planner_messages WHERE thread_id = 1"
     [step] = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
     assert step.startswith("SEARCH planner_messages USING") and "(thread_id=?)" in step, step
+    conn.close()
+
+
+def test_an_older_database_lets_a_stopped_attempts_number_be_used_again(tmp_path):
+    """ADR 64: the job the owner stopped keeps its row, and the one that goes on has its number.
+    Every other job started again still restarts its own row."""
+    path = tmp_path / "factory-metrics.sqlite"
+    old = sqlite3.connect(path, isolation_level=None)
+    steps = "\n".join(metrics.MIGRATIONS[:23])
+    old.executescript(f"BEGIN;\n{steps}\nPRAGMA user_version = 23;\nCOMMIT;")
+    old.execute("INSERT INTO projects (name) VALUES ('coucou')")
+    old.execute("INSERT INTO runs (project_id, run_dir, started) VALUES (1, 'r', ?)", (T0,))
+    old.execute(
+        "INSERT INTO jobs (run_id, role, agent, attempt, outcome, note)"
+        " VALUES (1, 'developer', 'local', 1, 'failed', 'skipped by you')"
+    )
+    old.close()
+
+    conn = metrics.open_db(path)
+
+    def start() -> int:
+        return metrics.start_job(
+            conn, 1, ticket_id=None, milestone_id=None, role="developer", agent="local",
+            attempt=1, started=T0,
+        )  # fmt: skip
+
+    again = start()
+    assert again != 1 and start() == again
+    for note in ("paused by you", "skipped by you"):
+        metrics.finish_job(conn, again, ended=T0, outcome="failed", note=note)
+        fresh = start()
+        assert fresh != again
+        again = fresh
+    metrics.finish_job(conn, again, ended=T0, outcome="failed", note="refused")
+    assert start() == again
     conn.close()
 
 

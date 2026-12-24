@@ -13,11 +13,11 @@ from runner.agents import Agent
 from runner.config import Config
 from runner.session import Session, _at, _record
 
-# Jobs that attempt a ticket; a refused, skipped or parked one isn't an attempt (ADR 14 item 10).
+# Jobs that attempt a ticket; one that stopped short isn't an attempt (`metrics.STOPPED_SHORT`).
 _ATTEMPT_ROLES = ("developer", "last-attempt", "lead-ticket")
+_STOPPED = ", ".join(f"'{note}'" for note in metrics.STOPPED_SHORT)
 COUNTED = (  # a job's SQL test for an attempt, on its unqualified columns
-    "outcome NOT IN ('running', 'interrupted', 'refused')"
-    " AND ifnull(note, '') NOT IN ('refused', 'transient', 'parked')"
+    f"outcome NOT IN ('running', 'interrupted', 'refused') AND ifnull(note, '') NOT IN ({_STOPPED})"
 )
 BENCH = "bench"  # a bench replay's jobs (runner/bench.py): a game each (ADR 24 item 3)
 REPLAY = "replay ADR 24: "  # the recompute's rows (ADR 24 item 4): + the replayed change's label

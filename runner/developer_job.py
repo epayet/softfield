@@ -604,11 +604,12 @@ def _develop(
                 _check_context(s)
         context_limit = s.context_limit if local else None
         name = f"{agent.harness}-{attempt}" + (f"-{n}" if n > 1 else "")
-        log = logs / (f"{name}.jsonl" if agent.harness == "opencode" else f"{name}.log")
-        if agent.harness == router.CLAUDE:  # the same attempt, refused before: its log stays
-            again = itertools.count(n + 1)
-            while any(logs.glob(f"{log.name}*")):  # compressed, perhaps
-                log = logs / f"{agent.harness}-{attempt}-{next(again)}.log"
+        suffix = "jsonl" if agent.harness == "opencode" else "log"
+        log = logs / f"{name}.{suffix}"
+        # the same attempt, run before (refused, or stopped by the owner): its log stays
+        again = itertools.count(n + 1)
+        while any(logs.glob(f"{log.name}*")):  # compressed, perhaps
+            log = logs / f"{agent.harness}-{attempt}-{next(again)}.{suffix}"
         s.log(console.start(agent.id, what + (" (directed)" if directed else "")))
         job_id = record_start(
             s,

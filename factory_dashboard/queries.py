@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import overload
 
+from runner.metrics import STOPPED_SHORT
 from runner.tasks import (
     BUGS,
     Task,
@@ -530,7 +531,7 @@ def _opus_mean_by_diff(
 
 def _ticket_owner(conn: sqlite3.Connection, ticket_id: int) -> str | None:
     """The owner of a lead ticket: agent of its first lead-ticket job that is an attempt.
-    Jobs with note 'parked' or 'interrupted' are not attempts."""
+    A job that stopped short is not one (`STOPPED_SHORT`)."""
     roles = ("lead-ticket", "direction", "escalation", "checkpoint", "review", "narrative")
     marks = ", ".join("?" for _ in roles)
     all_jobs = conn.execute(
@@ -540,7 +541,7 @@ def _ticket_owner(conn: sqlite3.Connection, ticket_id: int) -> str | None:
         (ticket_id, *roles),
     ).fetchall()
     for j in all_jobs:
-        if j["note"] not in ("parked", "interrupted"):
+        if j["note"] not in STOPPED_SHORT:
             return str(j["agent"])
     return None
 
@@ -686,10 +687,10 @@ def lead_split(
                 (t["id"],),
             ).fetchall()
 
-            # Find first real attempt (not parked/interrupted)
+            # Find first real attempt (not one that stopped short)
             first_real_outcome = None
             for j in all_jobs:
-                if j["note"] not in ("parked", "interrupted"):
+                if j["note"] not in STOPPED_SHORT:
                     first_real_outcome = j["outcome"]
                     break
 
@@ -1000,7 +1001,6 @@ def run_order(
 # --- what clogged the line (f3 D11, f3-04) --------------------------------------------------
 
 LIVE = timedelta(minutes=2)  # an unfinished run or job lives until its last heartbeat, plus this
-NOT_ATTEMPTS = ("parked", "interrupted", "refused", "transient")  # notes of jobs that stopped short
 
 type Span = tuple[datetime, datetime]
 
@@ -1118,7 +1118,7 @@ def clog(
         if (
             j["role"] in LOCAL_ROLES
             and j["outcome"] == "failed"
-            and j["note"] not in NOT_ATTEMPTS
+            and j["note"] not in STOPPED_SHORT
             and until <= now  # it had failed by then
         ):
             failed.append(span)
@@ -1278,7 +1278,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
         failed=sum(  # as the clog counts them: not an attempt stopped short (f3-F4)
             j["role"] in LOCAL_ROLES
             and j["outcome"] == "failed"
-            and j["note"] not in NOT_ATTEMPTS
+            and j["note"] not in STOPPED_SHORT
             and within(j["ended"])
             for j in jobs
         ),
@@ -1352,7 +1352,7 @@ def _needed_more(jobs: Sequence[sqlite3.Row]) -> tuple[list[sqlite3.Row], list[s
         for j in jobs
         if j["role"] in (*LOCAL_ROLES, "lead-ticket")
         and j["outcome"] in ("failed", "timeout")
-        and j["note"] not in NOT_ATTEMPTS
+        and j["note"] not in STOPPED_SHORT
     ]
     return failed, [j for j in jobs if j["role"] == "escalation"]
 
