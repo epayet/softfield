@@ -29,3 +29,12 @@ Read `.softfield/cards/f324-the-planning-page-for-softfield-is.md` (D2, D8).
 - "N of M waiting for you", Previous, Next and the Planning tab's count are the same as before
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1389
+gate_failures: []
+tokens: 3395526
+```
