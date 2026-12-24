@@ -5638,10 +5638,11 @@ def test_a_ticketless_review_top_bar_says_running_with_card_name(client, db_path
     [
         ("review", "Pausing: stopping review F158"),
         ("planner", "Pausing: stopping the lead's reply"),  # a reply on a card's thread
+        ("pre-review", "Pausing after pre-review F158"),  # never cut (ADR 64 item 2)
     ],
 )
 def test_a_pause_asked_names_the_job_it_stops(client, db_path, role, pausing):
-    """f62-02, F420: when a pause is asked the top bar says which job it is stopping."""
+    """f62-02, F420: when a pause is asked the top bar says which job it stops, or waits for."""
     one_project(db_path)
     from runner import metrics
 

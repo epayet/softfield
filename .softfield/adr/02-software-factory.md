@@ -1334,6 +1334,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** both faults needed a second press on the same page. The tests drew each state on a fresh page, and one of them expected the faulty desk item.
 - **Decisions affected:** F180 D19's read-only Memory page is replaced by F401 (D7).
 
+### F420 (2026-12-24): Pause stops the job in hand, and Resume goes on with it ([review](../reviews/f420-now-that-that-we-can-safely.md))
+
+- **Q1:** four lead tickets, all at the first attempt: f420-01 and f420-03 (difficulty 3, Sonnet, 9 minutes each, $2.07 together), f420-02 (difficulty 6, Opus, 31 minutes, $8.29) and f420-04 (difficulty 5, Opus, 7 minutes, $3.19). No checkpoint. Review round 1: one should-fix sent to a lead ticket (f420-05), one nit fixed by the review. Score 8.
+- **Q3:** no local model ticket.
+- **Q5:** see the review's numbers.
+- **Anything else:** f420-01 named the four places that held a list of notes, and fixed those. Three pages count attempts with no such list, so they were missed: search for what is counted, not only for the old rule.
+- **Decisions affected:** ADR 54 item 3, ADR 22 item 5 and F124 D1 are amended by ADR 64.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

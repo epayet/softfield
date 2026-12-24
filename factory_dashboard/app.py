@@ -401,8 +401,11 @@ def factory_status(conn: sqlite3.Connection, project: str, now: datetime) -> Sta
             doing = f"{job.role}, job {job.job}"
     else:
         doing = activity
-    # ADR 64: a pause stops the job in hand, and lets the runner's own work end first
-    if job:
+    # ADR 64: a pause stops the job in hand, and lets the runner's own work and Copilot's
+    # pre-review end first
+    if job and job.role == "pre-review":
+        pausing = f"Pausing after {doing}"
+    elif job:
         stopping = doing
         if job.role == "planner":
             stopping = "the lead's reply"
