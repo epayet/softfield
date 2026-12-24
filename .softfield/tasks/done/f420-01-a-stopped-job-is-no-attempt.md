@@ -39,3 +39,10 @@ A job the owner stopped (Skip, Run this now) never counts as a failed attempt, a
 - a refused attempt that reruns on another agent, and an ordinary second attempt, are numbered as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
