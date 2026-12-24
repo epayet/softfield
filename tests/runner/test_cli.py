@@ -849,14 +849,17 @@ def _broken_links(text, folder):
     return [link for link in _relative_links(text) if not (folder / link).is_file()]
 
 
-def test_what_softfield_is_links_real_files_and_the_readme_links_it():
-    """F332 D4: a moved or renamed file breaks the suite, not the page."""
+def test_the_docs_link_real_files_and_the_readme_links_what_softfield_is():
+    """F332 D4: a moved or renamed file breaks the suite, not the page, nor the pages it
+    sends a newcomer to."""
     root = Path(__file__).resolve().parents[2]
-    page = root / "docs" / "what-softfield-is.md"
-    text = page.read_text(encoding="utf-8")
+    docs = root / "docs"
+    text = (docs / "what-softfield-is.md").read_text(encoding="utf-8")
     assert _relative_links(text)
-    assert _broken_links(text, page.parent) == []
-    assert _broken_links(text + "\n[gone](made-up.md#part)", page.parent) == ["made-up.md"]
+    assert _broken_links(text + "\n[gone](made-up.md#part)", docs) == ["made-up.md"]
+    pages = [*docs.glob("*.md"), *(root / "runner" / "instructions").glob("*.md")]
+    broken = {p.name: _broken_links(p.read_text(encoding="utf-8"), p.parent) for p in pages}
+    assert {name: links for name, links in broken.items() if links} == {}
     readme = (root / "README.md").read_text(encoding="utf-8")
     assert "docs/what-softfield-is.md" in _relative_links(readme)
     assert _broken_links(readme, root) == []

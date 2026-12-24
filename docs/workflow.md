@@ -2,14 +2,14 @@
 
 > Plain-language overview: [`how-it-works.md`](how-it-works.md).
 >
-> Reflects the brief §7, [ADR 00](../.softfield/adr/00-initial.md), [ADR 07](../.softfield/adr/07-spend-less-frontier.md) and [ADR 12](../.softfield/adr/12-junior-feedback-and-checkpoints.md) (Accepted). Changes to anything here need an Accepted ADR (see [`runner/instructions/lead.md`](agents/lead.md)).
+> Reflects the brief §7, ADR 00 (like ADR 06, kept with the first project, not here), [ADR 07](../.softfield/adr/07-spend-less-frontier.md) and [ADR 12](../.softfield/adr/12-junior-feedback-and-checkpoints.md) (Accepted). Changes to anything here need an Accepted ADR (see [`runner/instructions/lead.md`](../runner/instructions/lead.md)).
 
 ## Roles
 
 | Who | Does |
 |---|---|
 | **Owner** | Accepts ADRs and workflow changes, decides architecture and critical code questions, signs off milestones on real devices. |
-| **Lead** (a frontier model; today Claude Code, Pro login) | The tech lead: plans, decides the contracts between pieces, writes tickets, builds protected paths test-first, handles escalations, reviews. See [`runner/instructions/lead.md`](agents/lead.md). |
+| **Lead** (a frontier model; today Claude Code, Pro login) | The tech lead: plans, decides the contracts between pieces, writes tickets, builds protected paths test-first, handles escalations, reviews. See [`runner/instructions/lead.md`](../runner/instructions/lead.md). |
 | **Runner** (`softfield`) | A deterministic Python script with **no AI in it**. It picks tasks, runs the local model and the gates, merges, retries and escalates, and calls the lead headlessly for lead tickets, directions, checkpoints, escalations and reviews. |
 | **Developers** (local models: OpenCode + Qwen via LM Studio) | Implement one ticket at a time, tests included. See [`.softfield/developer.md`](../.softfield/developer.md). |
 
@@ -58,9 +58,9 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
    9. `lint`: the project's `[checks] lint` commands, `ruff check` and `ruff format --check` when it names none (Python files only; Markdown is excluded, [ADR 01](../.softfield/adr/01-calibration-fixes.md)). Before the gates, its `fix` commands run on the changed files with one of its `fix_suffixes`
    10. `mypy`
    11. `task-tests`: the task's `tests:`. A ticket with `tests: []` has none to run: it passes while the branch changed only the project's `content` paths (`[checks]` in its `.softfield/project.toml`) and `ALWAYS_ALLOWED` files, and fails, naming them, when it changed another ([ADR 61](../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md) item 7)
-   12. all unit, integration, runner and browser tests ([ADR 06](../.softfield/adr/06-sse-and-browser-tests.md): ES modules in headless Chromium), and the dashboard's: every test file on main, whatever the queue holds ([ADR 21](../.softfield/adr/21-gate-every-test-file.md))
+   12. all unit, integration, runner and browser tests (ADR 06: ES modules in headless Chromium), and the dashboard's: every test file on main, whatever the queue holds ([ADR 21](../.softfield/adr/21-gate-every-test-file.md))
    12b. `e2e` ([ADR 63](../.softfield/adr/63-check-all-runs-the-end-to-end-tests.md)), a gate here and the last check of `check-all`, only where the project names end-to-end folders (`[checks] e2e`): they run by its `e2e_command`, the same run the milestone review makes; with none named it passes and runs nothing. A failure fails the branch, so a ticket that breaks one is stopped on its own branch; when main fails them too, a developer's attempt and a lead ticket take the red-main path like `all-tests`.
-   13. `tests-fail-on-main`: the test files the task added or changed fail against main's code (with every other changed file outside `tests/` put back as it is on main), so they test the change ([ADR 07](../.softfield/adr/07-spend-less-frontier.md)). The project's `test` command runs them, and they fail when it exits with one of `[checks] fails_on_main` (pytest's 1 and 2 when it names none). A `refactor: true` ticket skips it too ([ADR 61](../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md)); a `tests_only` ticket skips it and may change only `tests/` and the project's test files ([`runner/instructions/task-format.md`](task-format.md))
+   13. `tests-fail-on-main`: the test files the task added or changed fail against main's code (with every other changed file outside `tests/` put back as it is on main), so they test the change ([ADR 07](../.softfield/adr/07-spend-less-frontier.md)). The project's `test` command runs them, and they fail when it exits with one of `[checks] fails_on_main` (pytest's 1 and 2 when it names none). A `refactor: true` ticket skips it too ([ADR 61](../.softfield/adr/61-a-refactor-ticket-keeps-main-s-behaviour.md)); a `tests_only` ticket skips it and may change only `tests/` and the project's test files ([`runner/instructions/task-format.md`](../runner/instructions/task-format.md))
 
    `files:` is a pointer, not a gate: the session report lists files changed outside `files:` and `tests:`, and every existing test the developer changed, for the review.
 6. **Pass:** squash-merge to `main` and `git mv` the task to `done/` with a result footer. The merge is authored by `<Project> local model` and carries `Agent: local-model` and `Task:` trailers (see §Who made each commit). **Checkpoint** (ADR 12 item 8): after every `checkpoint_every` (2) developer merges, a headless review of those diffs (by the `checkpoint` role's agent in `[roles]`, Sonnet) may queue a fix ticket the next ones wait for, tighten upcoming tickets, or add a `developer.md` note; its tools can't touch code. It also writes its findings to `checkpoint-<n>.json` (ADR 14 item 13), which become finding rows on its job, keyed `<milestone>-C<job>-<n>`; a malformed file is noted in the session report.
@@ -135,7 +135,7 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 
 ## Who made each commit
 
-[ADR 00 A4](../.softfield/adr/00-initial.md): every automated commit says who made it. F312 D3: the owner (the repo's git user) authors every commit; the agent that did the work is a `Co-Authored-By:` trailer, so GitHub shows Claude and Copilot with their profiles.
+ADR 00 A4: every automated commit says who made it. F312 D3: the owner (the repo's git user) authors every commit; the agent that did the work is a `Co-Authored-By:` trailer, so GitHub shows Claude and Copilot with their profiles.
 
 | Made by | Author | Co-author | Trailer |
 |---|---|---|---|

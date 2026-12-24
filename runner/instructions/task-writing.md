@@ -1,6 +1,6 @@
 # Writing tasks for the local model: what works
 
-Practical guidance for whoever writes tickets: the lead, whichever frontier model that is ([`runner/instructions/lead.md`](agents/lead.md)). The **rules** are in [`task-format.md`](task-format.md) and [ADR 01](../../.softfield/adr/01-calibration-fixes.md); this page is the craft behind them, learned from calibration and M1 (see `.softfield/sessions/` and `.softfield/reviews/m1.md`).
+Practical guidance for whoever writes tickets: the lead, whichever frontier model that is ([`runner/instructions/lead.md`](lead.md)). The **rules** are in [`task-format.md`](task-format.md) and [ADR 01](../../.softfield/adr/01-calibration-fixes.md); this page is the craft behind them, learned from calibration and M1 (see `.softfield/sessions/` and `.softfield/reviews/m1.md`).
 
 **Evidence so far:** 5 tasks. 3/3 passed on the first attempt once these practices were in place. The 2 failures before that were both spec errors, not model errors.
 

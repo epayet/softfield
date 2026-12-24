@@ -1,6 +1,6 @@
 # How the frontier + local workflow works
 
-A plain-language overview. The rules are in [`workflow.md`](workflow.md) and [`task-format.md`](task-format.md), and the craft of writing tasks is in [`task-writing.md`](task-writing.md).
+A plain-language overview. The rules are in [`workflow.md`](workflow.md) and [`task-format.md`](../runner/instructions/task-format.md), and the craft of writing tasks is in [`task-writing.md`](../runner/instructions/task-writing.md).
 
 ## The whole flow
 
@@ -59,11 +59,13 @@ The owner starts a whole milestone with `softfield milestone N` ([ADR 12](../.so
    - no new dependencies
    - diff under a 1000-line backstop
    - test layout
+   - no test pattern that passes without testing
    - translations
    - lint (ruff, unless the project names its own)
    - mypy
    - the task's own tests
-   - the whole suite, minus other queued tasks' tests
+   - the whole suite
+   - the project's end-to-end tests, when it has some
    - the tests the task added or changed fail against main's code, so they really test the change
 6. **Pass:** squash-merge into main and move the spec to `done/`. **Fail:**
    - attempt 2 continues on the same branch, with a one-line hint and the gate output at the end of the prompt;
@@ -80,9 +82,9 @@ Everything is plain git and files, so a bad run is easy to inspect (logs go in `
 
 ## What goes in a ticket
 
-A goal, the files to read, the worked example to follow, and acceptance criteria as bullets, including the edges. No pasted code and no working solution: the developer reads the code and writes the tests itself. Security work is the exception: the lead writes those tests first, on main. Details: [`task-format.md`](task-format.md).
+A goal, the files to read, the worked example to follow, and acceptance criteria as bullets, including the edges. No pasted code and no working solution: the developer reads the code and writes the tests itself. Security work is the exception: the lead writes those tests first, on main. Details: [`task-format.md`](../runner/instructions/task-format.md).
 
-What the developers learn stays in the repo, since they have no memory: a check where possible, else a worked example, else one line in [`.softfield/developer.md`](agents/developer.md) (15 lines at most).
+What the developers learn stays in the repo, since they have no memory: a check where possible, else a worked example, else one line in [`.softfield/developer.md`](../.softfield/developer.md) (15 lines at most).
 
 ## Results so far
 

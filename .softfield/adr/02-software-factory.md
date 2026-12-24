@@ -1270,6 +1270,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the one wrong step was in the contributor's part: `check-all` on a fresh clone stops until `softfield setup` has run, which no test on the owner's computer shows.
 - **Decisions affected:** none.
 
+### F332 (2026-12-24): A one-page "What Softfield is", and a README that opens with it ([review](../reviews/f332-write-a-one-page-what-softfield.md))
+
+- **Q1:** one lead ticket at difficulty 3, by Sonnet, at the first attempt: 3 minutes and $0.50. No checkpoint. Review round 1: one should-fix (dead links in the pages the new page leads to) and one nit, both fixed by the review. Score 9.
+- **Q3:** no local model on this card: the plan gave the ticket to the lead.
+- **Q5:** see the review's numbers.
+- **Anything else:** a test planned for one new page missed the same fault in the pages beside it; the link test now reads all of `docs/` and `runner/instructions/`.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
