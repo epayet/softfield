@@ -28,3 +28,10 @@ Read `.softfield/cards/f261-the-review-notes-on-the-planning.md` (D1). f216-01 h
 - `runner/instructions/lead.md` says the same as `REVIEW`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
