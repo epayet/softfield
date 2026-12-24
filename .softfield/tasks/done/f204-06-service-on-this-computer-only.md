@@ -24,3 +24,10 @@ Read D9 in `.softfield/cards/f204-publish-softfield-to-pypi-with-ci.md`, then `U
 - after writing, the command says in one line who can open the dashboard: this computer only, or anyone on the same network, with no password
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
