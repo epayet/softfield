@@ -545,6 +545,9 @@ def test_on_a_phone_archive_shows_under_send_at_the_end_of_the_page(page, planni
 
 # --- F380: the fast lane switch on idea plates (f380-03) ------------------------------------
 
+# what every plant of f28's idea sends, before the button's own keys
+_SENT = {"text": f"{_IDEA} From F28's review.", "area": "factory", "from": "f28/1"}
+
 
 def test_every_plantable_plate_shows_a_fast_lane_switch_off(planning, db_path, serve):
     """F380 D8: every plantable plate (state=plant or refused) shows a Fast lane switch,
@@ -608,12 +611,10 @@ def test_the_lane_switch_off_leaves_the_plate_as_today(page, planning, db_path, 
         plate.get_by_role("button", name="Plant", exact=True).click()
     assert page.locator("#idea-f28-1.on-its-way").is_visible()
     assert (
-        "On its way · planted at the runner's next pick"
-        in page.locator("#idea-f28-1 .way").inner_text()
+        page.locator("#idea-f28-1 .way").inner_text()
+        == "On its way · planted at the runner's next pick"
     )
-    plants = _plants(db_path)
-    assert len(plants) == 1
-    assert "lane" not in plants[0]
+    assert _plants(db_path) == [{**_SENT, "ask": False}]
 
 
 def test_pressing_build_fast_lane_sends_lane_true(page, planning, db_path, serve):
@@ -625,10 +626,7 @@ def test_pressing_build_fast_lane_sends_lane_true(page, planning, db_path, serve
     with page.expect_response("**/requests"):
         plate.get_by_role("button", name="Build · fast lane", exact=True).click()
     assert page.locator("#idea-f28-1.on-its-way").is_visible()
-    plants = _plants(db_path)
-    assert len(plants) == 1
-    assert plants[0]["lane"] is True
-    assert plants[0]["build"] is True
+    assert _plants(db_path) == [{**_SENT, "ask": True, "build": True, "lane": True}]
 
 
 def test_pressing_ask_fast_lane_sends_lane_true(page, planning, db_path, serve):
@@ -640,10 +638,7 @@ def test_pressing_ask_fast_lane_sends_lane_true(page, planning, db_path, serve):
     with page.expect_response("**/requests"):
         plate.get_by_role("button", name="Ask · fast lane", exact=True).click()
     assert page.locator("#idea-f28-1.on-its-way").is_visible()
-    plants = _plants(db_path)
-    assert len(plants) == 1
-    assert plants[0]["lane"] is True
-    assert plants[0]["ask"] is True
+    assert _plants(db_path) == [{**_SENT, "ask": True, "lane": True}]
 
 
 def test_edit_first_with_lane_sends_edited_words(page, planning, db_path, serve):
@@ -657,10 +652,8 @@ def test_edit_first_with_lane_sends_edited_words(page, planning, db_path, serve)
     with page.expect_response("**/requests"):
         plate.get_by_role("button", name="Build · fast lane", exact=True).click()
     assert page.locator("#idea-f28-1.on-its-way").is_visible()
-    plants = _plants(db_path)
-    assert len(plants) == 1
-    assert plants[0]["text"] == "Changed words.\n\nMy own note."
-    assert plants[0]["lane"] is True
+    words = "Changed words.\n\nMy own note."
+    assert _plants(db_path) == [{**_SENT, "text": words, "ask": True, "build": True, "lane": True}]
 
 
 def test_a_lane_plate_shows_fast_lane_in_the_on_its_way_line(page, planning, db_path, serve):
