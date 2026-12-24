@@ -27,3 +27,10 @@ Read `.softfield/cards/f324-the-planning-page-for-softfield-is.md` ("What happen
 - the card's `## Measured before` section has the second table, with the eight figures and the tickets merged by then
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
