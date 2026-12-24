@@ -1121,54 +1121,29 @@ def test_four_rows_show_whichever_group_and_the_fold_counts_the_rest(
 # --- pending: done and dismissed requests never show ----------------------------
 
 
-def test_done_and_dismissed_requests_never_show(
-    db_path: Path, serve: Callable[..., TestClient]
-) -> None:
+def test_done_and_dismissed_requests_never_show(db_path: Path) -> None:
     """Done or dismissed requests never show in pending."""
-    store(db_path)
+    (_, done_id, dismissed_id) = _asked(
+        db_path,
+        (PLANT, None, '{"title": "test", "thoughts": "x"}'),
+        (PLANT, None, '{"title": "done", "thoughts": "x"}'),
+        (PLANT, None, '{"title": "dismissed", "thoughts": "x"}'),
+    )
     conn = metrics.open_db(db_path)
     try:
-        project = metrics.upsert_project(conn, PROJECT)
-        now_str = AT.isoformat()
-        # Add an open request
-        metrics.add_request(
-            conn, project, "plant", None, '{"title": "test", "thoughts": "x"}', now_str
-        )
-        # Add a done request
-        done_id = metrics.add_request(
-            conn, project, "plant", None, '{"title": "done", "thoughts": "x"}', now_str
-        )
-        metrics.finish_request(conn, done_id, now_str, "planted")
-        # Add a dismissed request
-        dismissed_id = metrics.add_request(
-            conn, project, "plant", None, '{"title": "dismissed", "thoughts": "x"}', now_str
-        )
-        metrics.dismiss_request(conn, dismissed_id, now_str)
+        metrics.finish_request(conn, done_id, AT.isoformat(), "planted")
+        metrics.dismiss_request(conn, dismissed_id, AT.isoformat())
     finally:
         conn.close()
 
     assert [p.what for p in _pending(db_path)] == ["Plant · test"]
 
 
-def test_cross_project_requests_show_their_own_project_names(
-    db_path: Path, serve: Callable[..., TestClient]
-) -> None:
+def test_cross_project_requests_show_their_own_project_names(db_path: Path) -> None:
     """Requests from different projects show their own project name in the Pending row."""
-    store(db_path)
-    conn = metrics.open_db(db_path)
-    try:
-        project_a = metrics.upsert_project(conn, PROJECT)
-        project_b = metrics.upsert_project(conn, OTHER)
-        # First request (older) from PROJECT
-        metrics.add_request(
-            conn, project_a, "plant", None, '{"title": "a", "thoughts": "x"}', AT.isoformat()
-        )
-        # Second request (newer) from OTHER
-        later = AT + timedelta(minutes=1)
-        metrics.add_request(conn, project_b, "approve_plan", "f99", None, later.isoformat())
-    finally:
-        conn.close()
-    result = pending(metrics.open_db(db_path))
+    _asked(db_path, (PLANT, None, '{"title": "a", "thoughts": "x"}'))
+    _asked(db_path, (APPROVE_PLAN, "f99", None), project=OTHER)
+    result = _pending(db_path)
     assert len(result) == 2
     # Oldest first: PROJECT's plant comes first
     assert result[0].project == PROJECT
