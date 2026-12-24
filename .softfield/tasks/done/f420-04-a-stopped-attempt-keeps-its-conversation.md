@@ -40,3 +40,10 @@ A developer's attempt the owner stopped (Pause, Skip, Run this now) goes on in t
 - `docs/workflow.md`'s paragraph on Skip says a developer goes on in the same conversation
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
