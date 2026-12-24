@@ -45,3 +45,37 @@ The planning thread behind F324's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - The Planning and Board pages load in about a second on softfield (plan)
+
+## The lead, 2026-12-01 16:35
+
+> Approved by the owner on 2026-12-01: approved plan/f324: queued f324-01-look-page-says-how-long, f324-02-one-desk-one-poll, f324-03-requests-read-once, f324-04-light-bar-poll; F324 goes last on the board
+
+## The lead, 2026-12-24 08:58
+
+> Merged F418 here: On 2026-12-24 the owner wrote that the planning pages are slow to load again.
+> Answered: F324's plan was approved on 2026-12-01 but none of its four tickets has run, so nothing was fixed yet. The double desk and the two 5-second polls are still in the code, and planning messages grew from about 1,470 to 2,145.
+> The lead recommended moving F324 to the top of the board; its first ticket was at place 23 in the queue.
+> Still open: whether the owner moves it up. The owner wrote "the planning pages", plural: f324-01 already measures a card's thread page as well as /planning, so check that figure too.
+
+## The owner, 2026-12-24 08:58
+
+> From F418, merged here:
+> The planning pages are slow to load again
+
+## The lead, 2026-12-24 09:01
+
+> I timed the pages and checked the plan against today's code. It missed the card pages, so I've drafted a change to it.
+>
+> 1. **Still slow because nothing has been fixed yet**: You approved this plan on 1 December, but none of its tickets has run. Every cause it names is still in the code, and the pages slow down as your messages and requests grow (1,627 of your requests on 1 December, over 2,800 across all projects today).
+>    Action: Points 3 to 5 get the fix moving.
+> 2. **Measured: one open Planning tab keeps the dashboard fully busy**: Rough times without the command's start-up: softfield's Planning takes about 2.0 s, a card's thread 1.9 s, the refresh every page runs 1.2 s, and the Board 0.9 s. Coucou's Planning takes 0.3 s. A Planning tab on your screen asks for its page twice and the refresh once every 5 seconds. By my arithmetic that is about 5.2 s of work in every 5 s, so the next page you open waits on top of its own 2 s. Until this is fixed, hiding or closing Planning tabs you aren't using, on the phone too, should help.
+>    Action: The figures are in the card, under Measured before.
+> 3. **The plan missed the card pages**: You wrote "the planning pages", and you're right. A card's thread and a proposal's page each build your whole desk twice: once for Previous and Next, and once for the number on the Planning tab. The old plan only measured the thread page and didn't fix it. The desk also reads all your requests again for each blocked ticket and each card waiting for sign-off.
+>    Action: New developer ticket f324-05 for the card pages. Ticket 03 now covers the extra reads.
+> 4. **The developers can start without waiting for the lead**: Every fix waited for ticket 01, a lead ticket that only adds exact timing. Claude's week is over its pace, so lead tickets go only when nothing else can run. Today's figures are enough to compare against, so tickets 02 and 05 no longer wait for it. They remove the double desk and one of Planning's two refreshes, which should roughly halve what an open Planning tab costs. The rest needs the lead's tickets 03 and 04. The cost is a rougher "before" figure, good to about 0.2 s.
+>    Action: Tickets 02 and 05 go first. 01, 03 and 04 follow when the lead can run.
+> 5. **Will you move this card to the top of the board?**: It is #17 in Planted. I recommend the top, because you pay for this on every page you open. The cards above it would each wait for up to five more tickets, plus one small one from F228, The Overview and Milestones pages draw in about a second, softfield's too. If you move it before approving this change, the old ticket 01 may start first. That does no harm, because its work is still wanted.
+>    Action: Drag F324 to the top of Planted and send the new order, or tell me what should stay ahead of it.
+>
+> Proposals:
+> - The card pages join the fix, and the developers start first (replan)

@@ -1,6 +1,6 @@
 # Milestone F324: The Planning page loads in about a second on softfield, however much it grows
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-12-01.
 
 ## Notes
@@ -23,14 +23,29 @@ Still open: whether the owner moves it up. The owner wrote "the planning pages",
 - **No index on a thread's messages.** Each "latest message of each thread" query looks up `max(id) FROM planner_messages WHERE thread_id = …` with no index on `thread_id`.
 - **Board too (owner, 2026-12-01: "it's not just planning that is slow, i think board too").** `/board` builds the board, then the top bar builds the whole desk for its count, and that desk builds the floor, which builds the board a second time (`live_line` → `board`, `factory_dashboard/line.py`). Every page pays that desk on its first paint.
 - **Every page polls the whole Overview every 5 s.** `base.html`'s `#live-poll` fetches `/live` on every page (with no `liveIdle` check) to refresh three things: the Planning tab's count, the status and the hidden `#live-facts` with the phone notices. `/live` builds the Overview's whole live part (`_live_context`, `factory_dashboard/overview.py`): every project's board (12 projects), the factory's floor, a desk per project, Now and the queue, then throws most of it away. This is the load an open Board, Planning or any other tab keeps on the dashboard, and it grows with projects and history.
-- **Not measured yet:** `softfield look page` gives no time, and timing it from the outside includes the command's start-up. f324-01 adds the time and measures before anything changes.
+- **Checked again on 2026-12-24, all of it still in the code.** Softfield's part grew: the database has 487 threads, 2,150 messages and 2,832 requests over all projects. Since F384 a hidden tab no longer polls (`base.html`'s `#live-poll` stops on `document.hidden`; notifications look every 30 s instead), so the cost is the tabs on screen.
+- **A card's pages too (found 2026-12-24).** `/planning/<card>` (`thread.py`) and a proposal's page (`proposal.py`) each build the desk twice: `desk_trail` for Previous and Next, then the top bar's count. An open card thread also reads its whole page again every 5 s (`readThread` in `templates/thread.html`).
+- **More reads of the requests (found 2026-12-24).** The desk also reads them all once per blocked ticket (`get_blocked_info`) and at least once per reviewed ripe card (`_since`, through F406's `card_since_review`).
+
+## Measured before
+2026-12-24, about 09:00 UTC, live database, a planner job running. Taken from the outside: one `softfield look page` between two clock queries, less the 0.96 s the same command takes for a small static file (`/static/notify.js`). Rough, to about 0.2 s; one or two runs each.
+
+| Page | Whole command | The page itself, about |
+|---|---|---|
+| `/planning?project=softfield` | 2.94 s, 2.96 s | 2.0 s |
+| `/planning/f324?project=softfield` | 2.91 s, 2.86 s | 1.9 s |
+| `/live?project=softfield` | 2.13 s | 1.2 s |
+| `/board?project=softfield` | 1.90 s | 0.9 s |
+| `/planning?project=coucou` | 1.22 s | 0.3 s |
+
+**What it means (worked out, not timed in the browser):** one Planning tab on screen asks for `/planning` twice and `/live` once every 5 s, about 5.2 s of work in each 5 s; a card's thread on screen asks for about 3.1 s. The dashboard is one process, so with one such tab open it hardly rests, and the next page waits on top of its own 2 s.
 
 ## Outcome
-Softfield's Planning and Board pages appear in about a second, as coucou's do, however many threads, requests and projects the factory grows to, and an open tab of any page no longer keeps the dashboard busy. Nothing on any page changes, the phone notifications included.
+Softfield's Planning, card thread and Board pages appear in about a second, as coucou's do, however many threads, requests and projects the factory grows to, and an open tab of any page no longer keeps the dashboard busy. Nothing on any page changes, the phone notifications included.
 
 ## Done when
-- f324-01 to f324-04 merged.
-- To test: open Planning and Board on softfield, on the laptop and the phone at once. Each appears in about a second, with the same cards, desk, counts and lists as before; they keep updating every 5 s, and a phone notification still comes when something new waits for you.
+- f324-01 to f324-05 merged.
+- To test: open Planning, a card's thread and Board on softfield, on the laptop and the phone at once. Each appears in about a second, with the same cards, desk, counts and lists as before; they keep updating every 5 s, and a phone notification still comes when something new waits for you.
 - The card's "Measured after" section gives the same figures as "Measured before", on the live database.
 
 ## Decisions
@@ -41,14 +56,17 @@ Softfield's Planning and Board pages appear in about a second, as coucou's do, h
 - **D5: an index on `planner_messages (thread_id)`**, a new migration after F228's (f228-03 adds the one before it). It only speeds up reads.
 - **D6: the Board hands its board to the top bar.** `board_page` builds the floor from the board it already built (`live_line(..., cards=)`), then the desk from that floor (`desk(..., line=)`), and passes `planning_count` as D2 does. With a search or a kind narrowing the board, it builds the whole board once for this, not twice.
 - **D7: a light poll for the top bar** (replaces, owner 2026-12-01, this card's earlier "left to F228"; F228 has only its indexes left). A new `/live/bar` draws only what `base.html`'s poll keeps: the Planning tab's count, the status and `#live-facts` (notices, all done), built without boards, Now or the queue. `base.html`'s `#live-poll` asks for it; the Overview's own poll keeps `/live`. It builds on `_live_context`'s notices and `top_bar`; it makes `#live-facts` and the Planning tab removable from `_partials/live.html` once nothing else selects them there (the ticket checks and removes them, or says why they stay).
+- **D8: a card's pages build one desk** (2026-12-24). `desk_trail` takes the desk's waiting items instead of building them; the thread and proposal pages build them once and pass `planning_count` as D2 does. The thread's own 5-second read of its page stays: f324-04's figures say whether it needs a lighter one.
+- **D9: the developers' tickets don't wait for f324-01** (2026-12-24). Claude's week is over its pace, so lead tickets go only when nothing else can. "Measured before" already has a figure for each page they change, so 02 and 05 can go first; f324-01 only makes later figures exact.
 - **Tests count, they don't time** (as F228): they count desks, boards, floors and request reads per page; f324-01 and f324-04 measure the real times.
 
 ## Tickets
 | # | Ticket | Who | d | Depends on | What |
 |---|---|---|---|---|---|
-| 01 | look-page-says-how-long | L | 2 | – | D1, Measured before (`runner/` is protected) |
-| 02 | one-desk-one-poll | D | 3 | 01 | D2, D3, D6 |
-| 03 | requests-read-once | L | 3 | 02, f228-03 | D4, D5 (`runner/requests.py`, `runner/metrics.py`) |
-| 04 | light-bar-poll | L | 4 | 03 | D7, Measured after (notifications are the owner's; lead, test-first) |
+| 02 | one-desk-one-poll | D | 3 | – | D2, D3, D6 |
+| 05 | card-pages-one-desk | D | 2 | 02 | D8 |
+| 01 | look-page-says-how-long | L | 2 | – | D1, exact figures (`runner/` is protected) |
+| 03 | requests-read-once | L | 4 | 02, 05, f228-03 | D4, D5 (`runner/requests.py`, `runner/metrics.py`) |
+| 04 | light-bar-poll | L | 4 | 01, 03 | D7, Measured after (notifications are the owner's; lead, test-first) |
 
 No mock-up: nothing on screen changes.

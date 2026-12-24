@@ -3,7 +3,7 @@ id: f324-02-one-desk-one-poll
 milestone: f324-the-planning-page-for-softfield-is
 agent: developer
 difficulty: 3
-depends_on: [f324-01-look-page-says-how-long]
+depends_on: []
 files:
   - factory_dashboard/planning.py
   - factory_dashboard/board.py
