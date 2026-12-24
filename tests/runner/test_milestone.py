@@ -1479,22 +1479,21 @@ def test_a_review_stopped_mid_round_parks_its_row_and_goes_on_from_that_round(
     assert all(row["done"] is not None for row in _rows(repo, "work_queue"))
 
 
-def test_a_resumed_review_is_told_its_runs_folder_and_its_findings_are_found_in_the_old_one(
+def test_a_resumed_reviews_findings_are_found_in_the_earlier_runs_folder(
     repo, monkeypatch, clock, capsys
 ):
     """F97 (2026-11-24): parked by a limit, the review resumed in a new run and wrote its
     findings where its first prompt said, the earlier run's folder; the round stopped as
-    "output unusable". Now the resume names this run's folder, and a file left in the old one
-    is brought over."""
+    "output unusable". A file left in the old folder is brought over."""
     _milestone_repo(repo)
     cfg = _config(repo)
-    calls: list[tuple[str, Path]] = []
+    calls: list[Path] = []
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
-        calls.append((job.prompt, log_path.parent))
+        calls.append(log_path.parent)
         if len(calls) == 1:
             return NO_TIME
-        first_run = calls[0][1]
+        first_run = calls[0]
         (first_run / "review-m1-r1.json").write_text(json.dumps({"findings": [], "stop": None}))
         (repo / "reviewed.txt").write_text("the round's own edit\n")
         return JobResult(ok=True, text="", duration_s=1.0)
@@ -1504,10 +1503,8 @@ def test_a_resumed_review_is_told_its_runs_folder_and_its_findings_are_found_in_
     assert milestone.review_milestone(cfg, "m1", "m1-start", park=True) == milestone.PARKED
     clock[0] += timedelta(seconds=2)
     assert milestone.review_milestone(cfg, "m1", "m1-start", park=True) == "clean"
-    (_, first_run), (prompt, second_run) = calls
+    first_run, second_run = calls
     assert first_run != second_run
-    shown = second_run.relative_to(repo).as_posix()
-    assert prompt.endswith(session.RUN_FOLDER_NOTE.format(run=shown))
     assert (second_run / "review-m1-r1.json").is_file()
     assert not (first_run / "review-m1-r1.json").exists()
     assert "findings were in an earlier run's folder: moved" in capsys.readouterr().out

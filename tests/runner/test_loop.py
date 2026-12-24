@@ -5446,6 +5446,44 @@ def test_an_escalation_parked_after_its_decision_keeps_it_for_the_resume(
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
 
 
+def test_an_escalation_resumed_in_a_new_run_writes_its_decision_where_its_first_prompt_said(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """f199-02 (2026-11-26): told on its resume to move its files to the new run's folder, it
+    wrote decision.json there, and the runner found none in the ticket's logs."""
+    _escalate_on_protected(repo, fake_model)
+    calls: list[tuple[ClaudeJob, str | None, Path]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        if job.kind == "escalation":
+            calls.append((job, resume, log_path.parent))
+            if resume is None:
+                raise UsageLimited(THURSDAY + timedelta(hours=1), session_id="s1")
+            _decides("implemented")(calls[0][0], repo_)  # its first prompt's folder
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=2, session_id="s1")
+
+    class Stopped(Exception):
+        pass
+
+    def stop(seconds: float) -> None:
+        raise Stopped
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    fake_model.append(_after)
+    _passes(monkeypatch)
+    with monkeypatch.context() as first:
+        first.setattr("time.sleep", stop)  # the first run ends at its wait for the reset
+        with pytest.raises(Stopped):
+            loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
+    _earlier_run(repo)
+    fake_clock[0] += timedelta(hours=2)
+    loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
+    [(_, _, first_run), (resumed, session_id, second_run)] = calls
+    assert session_id == "s1" and first_run != second_run
+    assert "another run" not in resumed.prompt and second_run.name not in resumed.prompt
+    assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
+
+
 # --- the planning room: the owner's messages go first (ADR 20 items 1–3, f6-01) -------------
 
 POINTS = [{"n": 1, "title": "One queue", "answer": "Yes, visible.", "action": "A ticket"}]
