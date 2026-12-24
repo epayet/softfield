@@ -35,3 +35,9 @@ Read D1 and D10 and "What was found" in `.softfield/cards/f204-publish-softfield
 - `.github/**` and `scripts/clean-install.sh` are protected paths, with their reason
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: blocked
+reason: check-all failed; the work is on task/f204-07-clean-install-proof
+```
