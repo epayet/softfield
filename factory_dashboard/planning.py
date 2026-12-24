@@ -69,7 +69,7 @@ from runner.planner import (
     proposal_state,
     thread_name,
 )
-from runner.requests import BY_YOU, _latest
+from runner.requests import BY_YOU, Asked, _latest, read_asked
 from runner.tasks import (
     short_key,
 )
@@ -294,7 +294,10 @@ def _bundle(
 
 
 def _listed(
-    conn: sqlite3.Connection, project_id: int, known: set[str] | None = None
+    conn: sqlite3.Connection,
+    project_id: int,
+    known: set[str] | None = None,
+    requests: Asked | None = None,
 ) -> list[tuple[str, datetime, list[tuple[dict[str, object], str]]]]:
     """Each thread not archived whose latest lead message listing proposals still has some
     open or on their way: its card, when the lead wrote it, and those proposals with their
@@ -307,13 +310,12 @@ def _listed(
         " WHERE t.project_id = ? AND t.archived IS NULL ORDER BY m.id",
         (project_id,),
     ).fetchall()
-    requests = conn.execute(
-        "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id", (project_id,)
-    ).fetchall()
+    if requests is None:
+        requests = read_asked(conn, project_id)
     found = []
     for row in rows:
         since = _when(row["at"])
-        later = [r for r in requests if _when(r["created"]) > since]
+        later = [r for created, r in requests if created > since]
         parts: list[tuple[dict[str, object], str]] = []
         for proposal in json.loads(row["proposals"]):
             if not isinstance(proposal, dict) or not proposal.get("id"):
@@ -440,7 +442,13 @@ def _with_proposals(
     return ripe, answered + alone + dashed
 
 
-def _closing(conn: sqlite3.Connection, project_id: int, card: str, known: set[str] | None) -> bool:
+def _closing(
+    conn: sqlite3.Connection,
+    project_id: int,
+    card: str,
+    known: set[str] | None,
+    requests: Asked | None = None,
+) -> bool:
     """F75: the runner will archive this thread at its next pick. It follows
     ``_close_if_settled``: every proposal of the latest set is approved, rejected, a merge that
     has left main (``_gone_merge``) or on its way, and at least one is on its way (D1). A pending
@@ -449,7 +457,7 @@ def _closing(conn: sqlite3.Connection, project_id: int, card: str, known: set[st
     found = metrics.find_thread(conn, project_id, card)
     if found is None or found["archived"] is not None:
         return False
-    listed, asked = _latest(conn, project_id, found["id"])
+    listed, asked = _latest(conn, project_id, found["id"], requests)
     if not listed:
         return False
     kinds = {str(p["id"]): p.get("kind") for p in listed}
@@ -559,7 +567,9 @@ class BlockedFacts:
         return f"{text[:1].upper()}{text[1:]}."
 
 
-def get_blocked_info(conn: sqlite3.Connection, project_id: int, ticket: str) -> BlockedFacts | None:
+def get_blocked_info(
+    conn: sqlite3.Connection, project_id: int, ticket: str, requests: Asked | None = None
+) -> BlockedFacts | None:
     """The facts of ``ticket``'s open ``blocked`` item, or None when it has none.
 
     With the runner's look on the card's thread: whether the lead has replied since, the first
@@ -601,13 +611,9 @@ def get_blocked_info(conn: sqlite3.Connection, project_id: int, ticket: str) -> 
         return BlockedFacts(reason, card)
     points = json.loads(lead["points"]) if lead["points"] else []
     since = _when(lead["at"])
-    asked = [
-        r
-        for r in conn.execute(
-            "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id", (project_id,)
-        ).fetchall()
-        if _when(r["created"]) > since
-    ]
+    if requests is None:
+        requests = read_asked(conn, project_id)
+    asked = [r for created, r in requests if created > since]
     fix_replan: dict[str, object] | None = None
     for prop in json.loads(lead["proposals"]) if lead["proposals"] else []:
         if (
@@ -629,7 +635,7 @@ def get_blocked_info(conn: sqlite3.Connection, project_id: int, ticket: str) -> 
     )
 
 
-def _blocked(conn: sqlite3.Connection, project_id: int) -> list[DeskItem]:
+def _blocked(conn: sqlite3.Connection, project_id: int, requests: Asked) -> list[DeskItem]:
     """Open blocked tickets with their reason: one plain DeskItem per row, oldest first."""
     rows = conn.execute(
         "SELECT subject FROM owner_items"
@@ -640,7 +646,7 @@ def _blocked(conn: sqlite3.Connection, project_id: int) -> list[DeskItem]:
     items: list[DeskItem] = []
     for r in rows:
         ticket = r["subject"]
-        facts = get_blocked_info(conn, project_id, ticket)
+        facts = get_blocked_info(conn, project_id, ticket, requests)
         if facts is not None:  # each row is an open item, so it always finds it
             items.append(
                 DeskItem(
@@ -657,7 +663,9 @@ def _blocked(conn: sqlite3.Connection, project_id: int) -> list[DeskItem]:
     return items
 
 
-def _put_aside(conn: sqlite3.Connection, project_id: int) -> dict[str, str]:
+def _put_aside(
+    conn: sqlite3.Connection, project_id: int, requests: Asked | None = None
+) -> dict[str, str]:
     """F73 D1: the threads the owner archived themselves while their latest lead message that
     lists proposals still has one open, each with what waits in it: ``1 ADR, 1 plan``."""
     rows = conn.execute(
@@ -668,13 +676,12 @@ def _put_aside(conn: sqlite3.Connection, project_id: int) -> dict[str, str]:
         " WHERE t.project_id = ? AND t.archived IS NOT NULL AND t.archived_why = ?",
         (project_id, BY_YOU),
     ).fetchall()
-    requests = conn.execute(
-        "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id", (project_id,)
-    ).fetchall()
+    if requests is None:
+        requests = read_asked(conn, project_id)
     waiting = {}
     for row in rows:
         since = _when(row["at"])
-        later = [r for r in requests if _when(r["created"]) > since]
+        later = [r for created, r in requests if created > since]
         kinds: dict[str, int] = {}
         for proposal in json.loads(row["proposals"]):
             if not isinstance(proposal, dict) or not proposal.get("id") or proposal.get(APPLIED):
@@ -691,14 +698,18 @@ def _put_aside(conn: sqlite3.Connection, project_id: int) -> dict[str, str]:
 
 
 def _archived_threads(
-    conn: sqlite3.Connection, project: str, now: datetime, aside: bool
+    conn: sqlite3.Connection,
+    project: str,
+    now: datetime,
+    aside: bool,
+    requests: Asked | None = None,
 ) -> list[DeskItem]:
     """The archived threads set aside (``aside``) or not, the most recently archived first."""
     project_id = metrics.find_project(conn, project)
     if project_id is None:
         return []
     titles = _card_titles(conn, project_id)
-    waiting = _put_aside(conn, project_id)
+    waiting = _put_aside(conn, project_id, requests)
     rows = conn.execute(
         "SELECT card, archived, archived_why FROM planner_threads"
         " WHERE project_id = ? AND archived IS NOT NULL ORDER BY archived DESC, id DESC",
@@ -725,16 +736,20 @@ def _archived_threads(
     return items
 
 
-def archived(conn: sqlite3.Connection, project: str, now: datetime) -> list[DeskItem]:
+def archived(
+    conn: sqlite3.Connection, project: str, now: datetime, requests: Asked | None = None
+) -> list[DeskItem]:
     """The archived threads, the most recently archived first (the owner, 2026-10-07), but
     those set aside (F73). A message from the owner opens one again."""
-    return _archived_threads(conn, project, now, aside=False)
+    return _archived_threads(conn, project, now, aside=False, requests=requests)
 
 
-def set_aside(conn: sqlite3.Connection, project: str, now: datetime) -> list[DeskItem]:
+def set_aside(
+    conn: sqlite3.Connection, project: str, now: datetime, requests: Asked | None = None
+) -> list[DeskItem]:
     """F73 D1: the threads the owner archived with a proposal still open, to come back to,
     the most recently archived first."""
-    return _archived_threads(conn, project, now, aside=True)
+    return _archived_threads(conn, project, now, aside=True, requests=requests)
 
 
 def waiting_for_you(groups: list[DeskGroup]) -> list[DeskItem]:
@@ -828,6 +843,8 @@ def _since_the_review(
     ripe: list[DeskItem],
     now: datetime,
     known: set[str] | None,
+    requests: Asked,
+    waiting: Collection[str],
 ) -> list[DeskItem]:
     """A solid ripe row whose card has a review time says when it was reviewed, and in
     ``since`` when the lead replied after that and whether the sign-off stands (F406 D3).
@@ -843,7 +860,7 @@ def _since_the_review(
         if item.on_its_way or key is None:
             result.append(item)
             continue
-        review = card_since_review(conn, project, project_id, key, known)
+        review = card_since_review(conn, project, project_id, key, known, requests, waiting)
         if review is None:  # no review time, or no thread: today's words
             result.append(item)
             continue
@@ -922,6 +939,7 @@ def desk(
         seeds: list[DeskItem] = []
         blocked: list[DeskItem] = []
     else:
+        requests = read_asked(conn, project_id)  # F324 D4: once for the whole desk
         titles = _card_titles(conn, project_id)
         refusals = _refused(conn, project_id, titles)
         repo = _repo(conn, project)
@@ -936,15 +954,17 @@ def desk(
             a.link.removeprefix("/planning/")
             for a in answers
             if not a.on_its_way
-            and _closing(conn, project_id, a.link.removeprefix("/planning/"), known)
+            and _closing(conn, project_id, a.link.removeprefix("/planning/"), known, requests)
         }
-        listed = _listed(conn, project_id, known)
-        ripe = _since_the_review(conn, project, project_id, ripe, now, known)
+        listed = _listed(conn, project_id, known, requests)
+        ripe = _since_the_review(
+            conn, project, project_id, ripe, now, known, requests, set(waiting)
+        )
         ripe, answers = _with_proposals(ripe, answers, listed, repo, now, revising)
         ripe = _acted_on(conn, project_id, ripe)
         answers = _acted_on(conn, project_id, answers, closing)
         seeds = _acted_on(conn, project_id, _seeds(conn, project_id, waiting))
-        blocked = _acted_on(conn, project_id, _blocked(conn, project_id))
+        blocked = _acted_on(conn, project_id, _blocked(conn, project_id, requests))
     # F333: starred threads and open star request overrides
     starred = metrics.starred_threads(conn, project_id) if project_id else frozenset()
     asked = _open_star_requests(conn, project_id) if project_id else {}
@@ -1020,6 +1040,8 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
     pace = claude_pace(conn, project, now)
     groups = desk(conn, project, now)
     planning_count = len(waiting_for_you(groups))
+    project_id = metrics.find_project(conn, project)
+    requests = None if project_id is None else read_asked(conn, project_id)  # for both lists
     return render(
         request,
         conn,
@@ -1034,8 +1056,8 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
             "coming": c,
             "groups": groups,
             "planning_count": planning_count,
-            "archived": archived(conn, project, now),
-            "set_aside": set_aside(conn, project, now),
+            "archived": archived(conn, project, now, requests),
+            "set_aside": set_aside(conn, project, now, requests),
         },
     )
 

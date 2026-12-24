@@ -3,7 +3,7 @@ its review page, and the card head's build plate (F321 D5)."""
 
 import json
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,7 +26,7 @@ from runner.planner import (
     proposal_requests,
     proposal_state,
 )
-from runner.requests import BUILT
+from runner.requests import BUILT, Asked, read_asked
 from runner.tasks import short_key
 
 REVISING = "being revised"  # F100: an open proposal while the owner's message waits for the lead
@@ -89,18 +89,23 @@ def _proposals(
     thread: str,
     rows: list[sqlite3.Row],
     known: set[str] | None = None,
+    requests: Asked | None = None,
+    waiting: Collection[str] | None = None,
 ) -> list[Proposal]:
     """The proposals in the thread's latest lead message that lists some, in reading order
     (F210 D8), each with where it stands (F31 D3); a merge whose card has left main is
-    approved."""
+    approved. ``requests`` and ``waiting`` (the thread cards that wait for the lead) are
+    read here when None."""
     lead = [r for r in rows if r["author"] == "lead" and _has_proposals(r["proposals"])]
     if not lead:
         return []
-    requests = _since(conn, project_id, lead[-1]["at"])
-    revising = thread in _waiting_for_lead(conn, project_id)  # F100
+    later = _since(conn, project_id, lead[-1]["at"], requests)
+    if waiting is None:
+        waiting = _waiting_for_lead(conn, project_id)
+    revising = thread in waiting  # F100
 
     def state_of(p: dict[str, object]) -> str:
-        state = _state(p, thread, requests, known)
+        state = _state(p, thread, later, known)
         return REVISING if revising and state == OPEN else state
 
     return _listing(lead[-1], thread, state_of)
@@ -137,16 +142,15 @@ def _listing(
     return found
 
 
-def _since(conn: sqlite3.Connection, project_id: int, at: str) -> list[sqlite3.Row]:
-    """The owner's requests made after ``at`` (a lead message's), oldest first."""
+def _since(
+    conn: sqlite3.Connection, project_id: int, at: str, requests: Asked | None = None
+) -> list[sqlite3.Row]:
+    """The owner's requests made after ``at`` (a lead message's), oldest first, out of
+    ``requests`` (read here when None)."""
     since = _when(at)
-    return [
-        r
-        for r in conn.execute(
-            "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id", (project_id,)
-        ).fetchall()
-        if _when(r["created"]) > since
-    ]
+    if requests is None:
+        requests = read_asked(conn, project_id)
+    return [r for created, r in requests if created > since]
 
 
 REPLACED = "replaced by a newer reply"

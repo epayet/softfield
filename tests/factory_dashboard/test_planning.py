@@ -4,7 +4,7 @@ and "Plant an idea". The rows come from ``write_planning`` in the conftest."""
 import json
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import timedelta
 from html import unescape
 from pathlib import Path
@@ -12,8 +12,10 @@ from typing import Any
 from urllib.parse import parse_qs
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
+from factory_dashboard.app import get_db
 from factory_dashboard.planning import _open_proposals, desk, reviewed_at, waiting_for_you
 from runner import metrics
 from tests.factory_dashboard.conftest import (
@@ -4324,3 +4326,91 @@ def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):
     client = serve()
     client.get("/planning")
     assert len(calls) == 1
+
+
+# --- F324 D4: the owner's requests are read a fixed number of times -------------------------------
+
+
+def _busy(db_path: Path, project: int, n: int) -> None:
+    """One more of each thing that read the requests for itself: a conversation whose proposals
+    the lead's reply lists, a blocked ticket the lead has answered, and a ripe card reviewed
+    before two of the lead's replies with proposals."""
+    plan = {"id": "plan", "kind": "plan", "title": "A plan", "path": None}
+    conn = metrics.open_db(db_path)
+    try:
+        talk = metrics.planner_thread(conn, project, f"f{100 + n}", _at(timedelta(hours=5)))
+        metrics.add_planner_message(
+            conn, talk["id"], "lead", _at(timedelta(hours=1)), "Here.", proposals=[plan]
+        )
+
+        ticket = f"f{200 + n}-01"
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            ticket,
+            text=f"{ticket} blocked: it waits",
+            created=_at(timedelta(hours=4)),
+        )
+        looked = metrics.planner_thread(conn, project, f"f{200 + n}", _at(timedelta(hours=5)))
+        metrics.add_planner_message(
+            conn, looked["id"], "runner", _at(timedelta(hours=3)), f"{ticket} blocked: it waits"
+        )
+        metrics.add_planner_message(
+            conn, looked["id"], "lead", _at(timedelta(hours=2)), "I've looked."
+        )
+
+        card = metrics.upsert_milestone(
+            conn, project, f"m{10 + n}-ripe", title=f"Ripe {n}", signoff={"done_when": []}
+        )
+        metrics.upsert_ticket(conn, project, f"m{10 + n}-01", milestone_id=card, state="done")
+        run = metrics.upsert_run(conn, project, f"review-{n}", command="review")
+        job = metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=card,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(hours=7)),
+        )
+        metrics.finish_job(conn, job, ended=_at(timedelta(hours=6)), outcome="done")
+        thread = metrics.planner_thread(conn, project, f"m{10 + n}", _at(timedelta(hours=5)))
+        for hours in (3, 2):
+            metrics.add_planner_message(
+                conn, thread["id"], "lead", _at(timedelta(hours=hours)), "Done.", proposals=[plan]
+            )
+    finally:
+        conn.close()
+
+
+def _request_reads(client: TestClient, path: str) -> int:
+    """How many statements of one GET of ``path`` read ``owner_requests``."""
+    seen: list[str] = []
+
+    def traced(request: Request) -> Iterator[sqlite3.Connection]:
+        for conn in get_db(request):
+            conn.set_trace_callback(seen.append)
+            yield conn
+
+    client.app.dependency_overrides[get_db] = traced  # type: ignore[attr-defined]
+    assert client.get(path).status_code == 200
+    return sum(bool(re.search(r"(FROM|JOIN) owner_requests\b", statement)) for statement in seen)
+
+
+@pytest.mark.parametrize("path", ["/planning", "/live"])
+def test_the_requests_are_read_a_fixed_number_of_times(planning, db_path, db, serve, path):
+    """F324 D4: not once per thread, blocked ticket or ripe card."""
+    _busy(db_path, planning, 1)
+    client = serve()
+    once = _request_reads(client, path)
+    for n in (2, 3, 4):
+        _busy(db_path, planning, n)
+    assert len(_group(db, "blocked")) == 4
+    assert {f"/planning/m{10 + n}" for n in (1, 2, 3, 4)} <= {i.link for i in _group(db, "ripe")}
+    assert {f"/planning/f{100 + n}" for n in (1, 2, 3, 4)} <= {
+        i.link for i in _group(db, "answers")
+    }
+    assert once > 0
+    assert _request_reads(client, path) == once

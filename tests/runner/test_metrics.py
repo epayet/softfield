@@ -109,7 +109,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 22 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 23 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -166,6 +166,32 @@ def test_an_older_database_gains_the_per_milestone_indexes_and_keeps_its_rows(tm
     ):
         [step] = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
         assert step.startswith(f"SEARCH {table} USING INDEX") and f"({column}=?)" in step, step
+    conn.close()
+
+
+def test_an_older_database_gains_the_index_on_a_threads_messages_and_keeps_its_rows(tmp_path):
+    """F324 D5: a thread's latest message is found by index."""
+    path = tmp_path / "factory-metrics.sqlite"
+    old = sqlite3.connect(path, isolation_level=None)
+    steps = "\n".join(metrics.MIGRATIONS[:22])
+    old.executescript(f"BEGIN;\n{steps}\nPRAGMA user_version = 22;\nCOMMIT;")
+    old.execute("INSERT INTO projects (name) VALUES ('coucou')")
+    old.execute(
+        "INSERT INTO planner_threads (project_id, card, created) VALUES (1, 'f7', ?)", (T0,)
+    )
+    old.execute(
+        "INSERT INTO planner_messages (thread_id, author, at, text) VALUES (1, 'lead', ?, 'hi')",
+        (T0,),
+    )
+    reads = ("SELECT * FROM planner_threads", "SELECT * FROM planner_messages")
+    before = [old.execute(query).fetchall() for query in reads]
+    old.close()
+
+    conn = metrics.open_db(path)
+    assert [[tuple(row) for row in conn.execute(query)] for query in reads] == before
+    query = "SELECT max(id) FROM planner_messages WHERE thread_id = 1"
+    [step] = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
+    assert step.startswith("SEARCH planner_messages USING") and "(thread_id=?)" in step, step
     conn.close()
 
 

@@ -95,6 +95,30 @@ def _later(repo: Path, *ids: str) -> None:
     git(repo, "commit", "-q", "-m", "set aside")
 
 
+def test_requests_read_once_are_one_projects_and_answer_as_a_fresh_read(tmp_path):
+    """F324 D4: ``read_asked`` holds one project's requests, never another's, each with its time
+    parsed; ``_latest`` handed them answers as when it reads them itself."""
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    mine = metrics.upsert_project(conn, "coucou")
+    theirs = metrics.upsert_project(conn, "other")
+    early, later = NOW - timedelta(hours=2), NOW
+    metrics.add_request(conn, mine, "approve_plan", "f6", None, early.isoformat())
+    asked = metrics.add_request(conn, mine, "approve_plan", "f6", None, later.isoformat())
+    metrics.add_request(conn, theirs, "reject", "f6/plan", None, later.isoformat())
+    thread = metrics.planner_thread(conn, mine, "f6", early.isoformat())["id"]
+    at = (NOW - timedelta(hours=1)).isoformat()
+    plan = {"id": "plan", "kind": "plan"}
+    metrics.add_planner_message(conn, thread, "lead", at, "Here.", proposals=[plan])
+
+    read = requests.read_asked(conn, mine)
+    assert [(when, row["project_id"]) for when, row in read] == [(early, mine), (later, mine)]
+    listed, since = requests._latest(conn, mine, thread, read)
+    assert [row["id"] for row in since] == [asked]
+    fresh = requests._latest(conn, mine, thread)
+    assert (listed, [row["id"] for row in since]) == (fresh[0], [row["id"] for row in fresh[1]])
+    conn.close()
+
+
 def test_a_signoff_request_signs_off_as_the_command_does(repo):
     _milestone(repo)
     asked = _ask(repo, "signoff", "m1")

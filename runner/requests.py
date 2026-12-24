@@ -12,7 +12,7 @@ import json
 import re
 import sqlite3
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -2676,11 +2676,23 @@ def _close_if_settled(
     _resolve_items(conn, project_id, now, [thread])
 
 
+type Asked = Sequence[tuple[datetime, sqlite3.Row]]
+
+
+def read_asked(conn: sqlite3.Connection, project_id: int) -> list[tuple[datetime, sqlite3.Row]]:
+    """The project's requests, oldest first, each with when it was made, parsed once: a page
+    reads them once and hands them to whatever asks about them (F324 D4)."""
+    rows = conn.execute(
+        "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id", (project_id,)
+    ).fetchall()
+    return [(datetime.fromisoformat(r["created"]), r) for r in rows]
+
+
 def _latest(
-    conn: sqlite3.Connection, project_id: int, thread_id: int
+    conn: sqlite3.Connection, project_id: int, thread_id: int, requests: Asked | None = None
 ) -> tuple[list[dict[str, object]], list[sqlite3.Row]]:
     """The proposals of the thread's latest lead message that lists some, and the owner's
-    requests made since it."""
+    requests made since it, out of ``requests`` (``read_asked``; read here when None)."""
     lead = [
         m
         for m in metrics.planner_messages(conn, thread_id)
@@ -2690,14 +2702,9 @@ def _latest(
         return [], []
     since = datetime.fromisoformat(lead[-1]["at"])
     listed = [p for p in json.loads(lead[-1]["proposals"]) if isinstance(p, dict) and p.get("id")]
-    asked = [
-        r
-        for r in conn.execute(
-            "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id", (project_id,)
-        ).fetchall()
-        if datetime.fromisoformat(r["created"]) >= since
-    ]
-    return listed, asked
+    if requests is None:
+        requests = read_asked(conn, project_id)
+    return listed, [r for created, r in requests if created >= since]
 
 
 def _rejected(conn: sqlite3.Connection, project_id: int, thread: str) -> set[object]:

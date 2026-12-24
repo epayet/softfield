@@ -3,6 +3,7 @@ and whether the sign-off stands, for the thread's page and the desk's row."""
 
 import re
 import sqlite3
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
@@ -21,7 +22,7 @@ from factory_dashboard.thread_proposals import (
     _state,
 )
 from runner.planner import APPROVED, OPEN, REJECTED
-from runner.requests import SETTLED_NOTE
+from runner.requests import SETTLED_NOTE, Asked, read_asked
 from runner.tasks import short_key
 
 
@@ -43,14 +44,18 @@ def _reply_proposals(
     rows: list[sqlite3.Row],
     latest: list[Proposal],
     known: set[str] | None,
+    asked: Asked | None = None,
 ) -> list[Proposal]:
     """Every lead reply's proposals, for the since-the-review plate: the latest set is
     ``latest``; an earlier one is replaced, unless the owner settled it before the next."""
     lead = [r for r in rows if r["author"] == "lead" and _has_proposals(r["proposals"])]
     found: list[Proposal] = []
+    if asked is None and len(lead) > 1:
+        asked = read_asked(conn, project_id)
     for row, newer in pairwise(lead):
         until = _when(newer["at"])
-        requests = [r for r in _since(conn, project_id, row["at"]) if _when(r["created"]) <= until]
+        since = _since(conn, project_id, row["at"], asked)
+        requests = [r for r in since if _when(r["created"]) <= until]
         found += _listing(row, thread, partial(_replaced, thread, requests, known))
     return found + latest
 
@@ -145,9 +150,12 @@ def card_since_review(
     project_id: int,
     key: str,
     known: set[str] | None = None,
+    requests: Asked | None = None,
+    waiting: Collection[str] | None = None,
 ) -> SinceReview | None:
     """A card's since-the-review from what is stored (D2): ``reviewed_at``, the thread's
-    messages, their proposals and reply proposals, then ``since_review``."""
+    messages, their proposals and reply proposals, then ``since_review``. ``requests`` and
+    ``waiting`` as ``_proposals`` takes them."""
     reviewed = reviewed_at(conn, project, key)
     if reviewed is None:
         return None
@@ -162,8 +170,8 @@ def card_since_review(
     if not rows:
         return None
     messages = _messages(rows)
-    proposals = _proposals(conn, project_id, thread, rows, known)
-    reply_proposals = _reply_proposals(conn, project_id, thread, rows, proposals, known)
+    proposals = _proposals(conn, project_id, thread, rows, known, requests, waiting)
+    reply_proposals = _reply_proposals(conn, project_id, thread, rows, proposals, known, requests)
     return since_review(reviewed, messages, reply_proposals)
 
 

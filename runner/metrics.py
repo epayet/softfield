@@ -353,6 +353,11 @@ CREATE INDEX IF NOT EXISTS jobs_ticket ON jobs(ticket_id);
 CREATE INDEX IF NOT EXISTS jobs_milestone ON jobs(milestone_id);
 """
 
+# F324 D5: a thread's latest message is found without reading every message
+_V23 = """
+CREATE INDEX IF NOT EXISTS planner_messages_thread ON planner_messages(thread_id);
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -384,6 +389,7 @@ MIGRATIONS: list[str] = [
     _V20,
     _V21,
     _V22,
+    _V23,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
