@@ -193,6 +193,15 @@ did. Its changes so far are committed on this branch: check them and carry on fr
 it had changed: {files}
 """
 
+# F420 D7: the same, sent into the attempt's own conversation, which holds the ticket already.
+PAUSED_CONVERSATION = """\
+The owner paused this task part-way to let other work go first, not because of anything you did.
+Your changes so far are committed on this branch, with newer work from main merged in: read a file
+again before you edit it. Files changed on this branch: {files}
+Carry on with the task from where you stopped. Finish by running
+`softfield check-all --fix --task {id}` and fixing what it reports.
+"""
+
 # ADR 12 item 5: a retry after a timeout says so, before the gate output.
 TIMED_OUT = """
 Your previous attempt ran out of time. Keep what works and finish the smallest remaining piece

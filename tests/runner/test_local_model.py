@@ -1,6 +1,7 @@
 import itertools
 import json
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from runner.local_model import (
     STOP_REPEATING,
     StreamFacts,
     TokenTotals,
+    cannot_resume,
     empty_cause,
     is_local,
     opencode_config,
@@ -574,6 +576,91 @@ def test_a_cached_prompt_is_not_a_lost_one(tmp_path, monkeypatch):
     clock, _ = _ticking(monkeypatch, [(1, PROBE.read_text(encoding="utf-8").splitlines())])
     _thinking(monkeypatch, VARIED)
     assert _attempt(tmp_path, clock).stopped == ""
+
+
+# --- a stopped attempt's conversation carried on (F420 D7) ------------------------------------
+
+
+def _resumed(tmp_path: Path, clock):
+    log = tmp_path / "logs" / "opencode-1-2.jsonl"
+    return local_model.run_opencode(
+        tmp_path, "m", "t", "go on", 45 * 60, log, clock=clock, resume="ses_1"
+    )
+
+
+def test_a_jobs_session_is_carried_on_with_its_prompt(tmp_path, monkeypatch):
+    commands = _fake_stream(monkeypatch, [_tool("edit"), _step(100, 1)])
+    _thinking(monkeypatch, "")
+    spec = replace(_spec(), resume="ses_1")
+    result = local_model.ADAPTER.run(LOCAL, spec, tmp_path, tmp_path / "logs" / "oc.jsonl", NOW)
+    assert commands == [
+        ["opencode", "run", "--format", "json", "-m", "lmstudio/m", "--session", "ses_1", "Do it."]
+    ]
+    assert result.ok and result.session_id == "ses_1"
+
+
+def test_a_resumed_attempt_isnt_judged_by_what_it_thought_before_the_stop(tmp_path, monkeypatch):
+    """OpenCode's database gives the whole session's thinking: only the new part counts, for
+    the stop and for the file kept beside the log."""
+    said = [LOOPING]
+    monkeypatch.setattr(local_model, "session_reasoning", lambda db, session: said[0])
+    frames = [(m / 2, [_step(100_000, 1)]) for m in range(1, 9)]
+    clock, _ = _ticking(monkeypatch, frames)
+    assert _resumed(tmp_path, clock).stopped == ""
+
+    def thinks_on(db: Path, session: str) -> str:
+        said.append(LOOPING)
+        return LOOPING if len(said) == 2 else f"{LOOPING}\n\n{LOOPING}"  # the first: before it runs
+
+    said.clear()
+    said.append("")
+    monkeypatch.setattr(local_model, "session_reasoning", thinks_on)
+    clock, _ = _ticking(monkeypatch, frames)
+    assert _resumed(tmp_path, clock).stopped == STOP_REPEATING
+    assert (tmp_path / "logs" / "thinking-1-2.md").read_text().strip() == LOOPING.strip()
+
+
+def test_a_resumed_attempt_whose_prompt_shrinks_goes_on(tmp_path, monkeypatch):
+    """It starts with its room nearly full, and its edits before the stop aren't in this stream."""
+    _thinking(monkeypatch, VARIED)
+    clock, _ = _ticking(monkeypatch, _steps(120_000, 20_000, 40_000))
+    assert _resumed(tmp_path, clock).stopped == ""
+    clock, _ = _ticking(monkeypatch, _steps(120_000, 20_000, 40_000))
+    assert _attempt(tmp_path, clock).stopped == STOP_LOST
+
+
+def test_a_resumed_attempt_has_the_whole_no_edit_limit_again(tmp_path, monkeypatch):
+    """Re-reading its whole context is no stall before minute 20, as for a new attempt."""
+    _thinking(monkeypatch, VARIED)
+    clock, ticked = _ticking(monkeypatch, [(m / 2, []) for m in range(1, 61)])
+    assert _resumed(tmp_path, clock).stopped == STOP_NO_EDIT
+    assert ticked[-1] == 20
+
+
+@pytest.mark.parametrize(
+    ("lines", "stderr", "code", "lost"),
+    [
+        ([], "Error: Session not found", 1, True),  # OpenCode 1.18.32's own words, no stream
+        ([_step(100, 1)], "boom", 1, False),  # it had carried on: a failure like any other
+        ([], "", None, False),  # out of time
+        ([_step(100, 1)], "", 0, False),
+    ],
+    ids=["no-session", "after-a-step", "timeout", "fine"],
+)
+def test_a_session_that_ends_in_an_error_before_any_step_cannot_be_resumed(
+    tmp_path, monkeypatch, lines, stderr, code, lost
+):
+    _fake_stream(monkeypatch, lines, stderr=stderr, code=code)
+    assert cannot_resume(_run(LOCAL, tmp_path)) is lost
+
+
+def test_an_attempt_stopped_as_stuck_before_any_step_was_resumed(tmp_path, monkeypatch):
+    _ticking(monkeypatch, [(21, [])])
+    _thinking(monkeypatch, "")
+    monkeypatch.setattr(local_model, "NO_EDIT_AFTER", 0.0)
+    result = _run(LOCAL, tmp_path)
+    assert result.num_turns == 0 and stop_reason(result) == STOP_NO_EDIT
+    assert not cannot_resume(result)
 
 
 def _read(path: Path | str, total: int | None, status: str = "completed", **window: int) -> str:

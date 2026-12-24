@@ -9,13 +9,31 @@ from pathlib import Path
 
 import pytest
 
-from runner import checks, claude, developer_job, loop, procs, prompts, session, waits
+from runner import (
+    checks,
+    claude,
+    developer_job,
+    local_model,
+    loop,
+    procs,
+    prompts,
+    session,
+    waits,
+)
 from runner.agents import JobResult
 from runner.claude import LoginExpired, UsageLimited
 from runner.config import Checks
 from runner.gates import GateResult
-from runner.local_model import STOP_LOST, STOP_NO_EDIT, STOP_REPEATING
+from runner.local_model import (
+    STOP_LOST,
+    STOP_NO_EDIT,
+    STOP_REPEATING,
+    OpencodeRun,
+    StreamFacts,
+    TokenTotals,
+)
 from runner.report import SessionReport
+from runner.state import save_state
 from runner.tasks import parse_task
 from tests.runner.conftest import git, write_task
 from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
@@ -394,6 +412,158 @@ def test_a_skipped_attempt_lets_the_next_ticket_go_then_keeps_its_number(
     assert skipped["log_path"] != again["log_path"]
     [run] = _rows(repo, "runs")  # one run all along: no restart
     assert run["verdict"] is not None
+
+
+# --- a stopped attempt goes on in its conversation (F420 D7) --------------------------------
+
+STREAM = json.dumps({"type": "step_start", "sessionID": "ses_1"}) + "\n"
+WHOLE = "### Goal"  # only the whole ticket says it
+CARRIED = "Carry on with the task from where you stopped"
+
+
+def _conversations(monkeypatch, *steps) -> list[tuple[str | None, str]]:
+    """OpenCode scripted: each call's resumed session and prompt. A step works on the repo; one
+    that raises ``Skipped`` had streamed its session; one that returns a run ends as it says."""
+    calls: list[tuple[str | None, str]] = []
+    left = list(steps)
+
+    def run_opencode(repo_, model, title, prompt, timeout, log_path, resume=None, **live):
+        calls.append((resume, prompt))
+        log_path.write_text(STREAM)
+        run = left.pop(0)(repo_, prompt)
+        return run or OpencodeRun(0, 1.0, TokenTotals(1000, 50, 10, 2), StreamFacts("ses_1"))
+
+    monkeypatch.setattr(local_model, "run_opencode", run_opencode)
+    return calls
+
+
+def _edit_then_stopped(repo_: Path, prompt: str) -> None:
+    (repo_ / "coucou" / "helper.py").write_text("HELP = 1\n")
+    raise procs.Skipped
+
+
+def _no_session(repo_: Path, prompt: str) -> OpencodeRun:
+    return OpencodeRun(1, 0.5, TokenTotals(), stderr="Error: Session not found")
+
+
+def _stopped_ticket(repo: Path, monkeypatch, *steps) -> list[tuple[str | None, str]]:
+    """m1-01 stopped mid-attempt in a run of its own; ``steps`` are what the next one plays."""
+    _add_task(repo, "m1-01-thing")
+    calls = _conversations(monkeypatch, _edit_then_stopped, *steps)
+    s = session.open_session(_config(repo))
+    session.settle_skip(s, skippable=True)
+    task = parse_task(repo / ".softfield/tasks/ready/m1-01-thing.md", 150)
+    with pytest.raises(procs.Skipped):
+        developer_job.run_task(s, task)
+    session.put_away_skipped(s)
+    s.state.skipped = None
+    save_state(s.state, s.state_path)
+    session._finish_run(s, "done")
+    assert _state(repo).skipped_sessions["m1-01-thing"]["session_id"] == "ses_1"
+    return calls
+
+
+def test_a_stopped_attempt_goes_on_in_its_conversation_after_a_restart(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    monkeypatch,
+):
+    calls = _stopped_ticket(repo, monkeypatch, _implement)
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts, task.timeouts) == ("done", 1, 0)
+    (first, whole), (resumed, short) = calls
+    assert first is None and WHOLE in whole
+    assert resumed == "ses_1" and WHOLE not in short
+    assert CARRIED in short and "The owner paused this task" in short
+    assert "coucou/helper.py" in short and "--task m1-01-thing" in short
+    stopped, again = _rows(repo, "jobs")
+    assert (stopped["session_id"], again["session_id"]) == ("ses_1", "ses_1")
+    assert (stopped["attempt"], again["attempt"]) == (1, 1)
+    assert _state(repo).skipped_sessions == {}
+
+
+def test_an_attempt_stopped_twice_keeps_its_conversation(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    monkeypatch,
+):
+    calls = _stopped_ticket(repo, monkeypatch, _edit_then_stopped, _implement)
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts) == ("done", 1)
+    assert [resumed for resumed, _ in calls] == [None, "ses_1", "ses_1"]
+
+
+def _edit_ticket(repo: Path) -> None:
+    ticket = repo / ".softfield/tasks/ready/m1-01-thing.md"
+    ticket.write_text(ticket.read_text().replace("Make the thing work.", "Make it sing."))
+    git(repo, "commit", "-qam", "the ticket says more")
+
+
+def _clash(repo: Path) -> None:
+    (repo / "coucou" / "helper.py").write_text("HELP = 2\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "main has its own helper")
+
+
+def _drop_branch(repo: Path) -> None:
+    git(repo, "branch", "-D", "task/m1-01-thing")
+
+
+def _other_agent(repo: Path) -> None:
+    state = _state(repo)
+    state.skipped_sessions["m1-01-thing"]["agent"] = "ollama-gone"
+    save_state(state, _config(repo).runs_dir / "state.json")
+
+
+def _forget(repo: Path) -> None:
+    state = _state(repo)
+    state.skipped_sessions.clear()
+    save_state(state, _config(repo).runs_dir / "state.json")
+
+
+@pytest.mark.parametrize("change", [_edit_ticket, _clash, _drop_branch, _other_agent, _forget])
+def test_a_stopped_attempt_starts_a_new_conversation_when_the_old_one_no_longer_fits(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    monkeypatch,
+    change,
+):
+    calls = _stopped_ticket(repo, monkeypatch, _implement)
+    change(repo)
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts) == ("done", 1)
+    resumed, prompt = calls[1]
+    assert resumed is None and WHOLE in prompt and CARRIED not in prompt
+    assert "paused part-way to let other work go first" in prompt
+    assert _state(repo).skipped_sessions == {}
+
+
+def test_a_session_opencode_lost_falls_back_to_a_new_conversation_in_the_same_attempt(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    monkeypatch,
+):
+    calls = _stopped_ticket(repo, monkeypatch, _no_session, _implement)
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 1, [])
+    assert [resumed for resumed, _ in calls] == [None, "ses_1", None]
+    assert WHOLE in calls[2][1] and "paused part-way" in calls[2][1]
+    _, again = _rows(repo, "jobs")  # one row for the attempt, whose log is the new conversation's
+    assert again["outcome"] == "passed"
+    log = repo / str(again["log_path"])
+    assert log.is_file() and log.with_name(f"{log.stem}-resume.jsonl").is_file()
+
+
+def test_the_attempt_after_a_resumed_one_that_failed_starts_a_new_conversation(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    monkeypatch,
+):
+    calls = _stopped_ticket(repo, monkeypatch, _stray, _undo_and_implement)
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts) == ("done", 2)
+    assert [resumed for resumed, _ in calls] == [None, "ses_1", None]
+    assert WHOLE in calls[2][1] and "protected-paths" in calls[2][1]
 
 
 def test_in_softfield_runs_round_the_next_ticket_goes_after_a_skip(

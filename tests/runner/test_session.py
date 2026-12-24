@@ -1603,3 +1603,44 @@ def test_a_skipped_local_attempt_keeps_its_number_and_counts_no_timeout(repo):
     assert state.skipped_attempts == {"m1-01-thing": 2} and state.timed_out == {}
     assert state.in_flight is None and Git(repo).current_branch() == "main"
     assert session.SKIPPED_BY_YOU in line and "attempt 2" in line
+    assert state.skipped_sessions == {}  # no conversation was known
+
+
+CONVERSATION = {"session_id": "ses_1", "agent": "local-m", "ticket_hash": "h1"}
+
+
+def _local_in_flight(s: session.Session) -> None:
+    job_id = session.record_start(s, "m1-01-thing", "m1", "developer", "local-m")
+    session._set_in_flight(
+        s, kind="local", ticket="m1-01-thing", branch="main", agent="local-m", job_id=job_id,
+        attempt=1, session_id="ses_1", ticket_hash="h1",
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", ["pause", "skip"])
+def test_a_stopped_attempts_conversation_is_in_its_row_and_survives_a_restart(repo, in_hand, kind):
+    """F420 D7: a pause, a skip and a Run this now all put it away here."""
+    _local_in_flight(in_hand)
+    if kind == "pause":
+        _asks(in_hand, repo.name, None, "pause")
+        assert _looks(in_hand)
+    else:
+        session.ask_skip(in_hand, "m1-01-thing")
+    session.put_away_skipped(in_hand)
+    [job] = _rows(repo, "jobs")
+    assert job["session_id"] == "ses_1"
+    assert _state(repo).skipped_sessions == {"m1-01-thing": CONVERSATION}  # from the file
+    # stopped again before its session was known: the old conversation isn't this attempt's
+    _in_flight(in_hand)
+    session.settle_skip(in_hand, skippable=True)
+    session.ask_skip(in_hand, "m1-01-thing")
+    session.put_away_skipped(in_hand)
+    assert _state(repo).skipped_sessions == {}
+
+
+def test_a_crash_keeps_no_conversation(repo, in_hand):
+    """As today: the attempt counts as timed out, and the next starts anew."""
+    _local_in_flight(in_hand)
+    s = in_hand
+    session._recover(s.git, s.state, s.state_path, s.cfg.agents)
+    assert s.state.skipped_sessions == {} and s.state.timed_out == {"m1-01-thing": 1}

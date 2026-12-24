@@ -58,6 +58,9 @@ class State:
     # task id -> the attempt a skip stopped before it finished (F381 D3): the next keeps its
     # number, told it was paused, and nothing counts as timed out
     skipped_attempts: dict[str, int] = field(default_factory=dict)
+    # task id -> {"session_id", "agent", "ticket_hash"}: that attempt's OpenCode conversation, which
+    # its next go on the same agent carries on while the ticket's file is the same (F420 D7)
+    skipped_sessions: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def runs_used(self, milestone: str) -> int:
         return self.headless_runs.get(milestone, 0)

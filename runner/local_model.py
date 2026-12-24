@@ -278,10 +278,12 @@ def lost_reading(lines: Iterable[str]) -> bool:
     return len(prompts) > 1 and prompts[-1] < LOST_BELOW * max(prompts[:-1])
 
 
-def stuck(lines: list[str], reasoning: str, elapsed: float) -> str:
-    """Why an attempt so far should be stopped (one of ``STOP_REASONS``), or ''."""
+def stuck(lines: list[str], reasoning: str, elapsed: float, resumed: bool = False) -> str:
+    """Why an attempt so far should be stopped (one of ``STOP_REASONS``), or ''. A ``resumed``
+    conversation starts with its room nearly full, and its edits before the stop aren't in this
+    stream: a smaller prompt is no sign that it lost what it read (F420 D7)."""
     if not stream_facts(lines).edits:
-        if lost_reading(lines):
+        if not resumed and lost_reading(lines):
             return STOP_LOST
         if elapsed >= NO_EDIT_AFTER:
             return STOP_NO_EDIT
@@ -291,6 +293,13 @@ def stuck(lines: list[str], reasoning: str, elapsed: float) -> str:
 def stop_reason(result: JobResult) -> str | None:
     """Why an OpenCode attempt was stopped early, or None if it wasn't."""
     return result.text if not result.ok and result.text in STOP_REASONS else None
+
+
+def cannot_resume(result: JobResult) -> bool:
+    """Whether a resumed session ended with an error before any step: OpenCode couldn't carry it
+    on (one it no longer has exits with "Session not found" and no stream)."""
+    early = result.timed_out or stop_reason(result) is not None
+    return not result.ok and result.num_turns == 0 and not early
 
 
 def warmup(base_url: str, model: str, timeout: int) -> float:
@@ -329,11 +338,15 @@ def run_opencode(
     on_progress: Callable[[TokenTotals], None] | None = None,
     clock: Callable[[], float] = time.monotonic,
     writable: tuple[Path, ...] = (),
+    resume: str | None = None,
 ) -> OpencodeRun:
     """One attempt. Its stream goes into ``log_path`` line by line; every ``LIVE_EVERY``
     seconds ``on_progress`` gets the tokens so far (f1 D3), and an attempt found ``stuck``
-    is stopped (f2-05). Its reasoning isn't in the stream: OpenCode's database has it."""
-    cmd = ["opencode", "run", "--format", "json", "-m", model, "--title", title, prompt]
+    is stopped (f2-05). Its reasoning isn't in the stream: OpenCode's database has it.
+    ``resume``: a session to carry on with ``prompt``, judged on what it does from here only."""
+    named = ["--session", resume] if resume else ["--title", title]
+    cmd = ["opencode", "run", "--format", "json", "-m", model, *named, prompt]
+    thought = session_reasoning(OPENCODE_DB, resume) if resume else ""  # before this go
     if writable:  # a bench copy: writes anywhere else fail (2026-10-06)
         cmd = sandbox.wrap(cmd, writable)
     started = time.monotonic()
@@ -351,8 +364,9 @@ def run_opencode(
         if on_progress is not None:
             on_progress(parse_events(lines))
         elapsed = clock() - begun
-        last_reasoning = session_reasoning(OPENCODE_DB, stream_facts(lines).session_id)
-        stopped = stuck(lines, last_reasoning, elapsed)
+        reasoning = session_reasoning(OPENCODE_DB, stream_facts(lines).session_id)
+        last_reasoning = reasoning.removeprefix(thought).lstrip() if thought else reasoning
+        stopped = stuck(lines, last_reasoning, elapsed, resumed=resume is not None)
         return bool(stopped)
 
     env = {**os.environ, **SHELL_TIMEOUT_ENV, CONFIG_ENV: opencode_config(repo)}
@@ -440,6 +454,7 @@ class OpencodeAdapter:
             log_path,
             on_progress=on_progress,
             writable=spec.writable,
+            resume=spec.resume,
         )
         refusal, transient = classify(run, is_local(agent), now)
         tokens, facts = run.tokens, run.facts

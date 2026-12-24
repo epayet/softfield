@@ -48,4 +48,8 @@ The owner presses Pause and within seconds the job in hand stops, its work kept,
 - A job waiting out a passing error sleeps in `wait_for_claude` for up to 15 minutes; a stop only bites at its next command, so ticket 02 ends that wait too.
 - Waiting tickets that touch the same code: bug-67 (a resume starts a new round), bug-68 (the plan reads the pause from the database) and bug-49 (a flaky pause test that ticket 02 rewrites). None conflicts.
 - OpenCode's CLI page (https://opencode.ai/docs/cli/, read 2026-12-24) doesn't list the flags of `opencode run`, so ticket 04 starts from the installed command's own help.
+- **Ticket 04's trial** (OpenCode 1.18.32, the local Qwen, one run of each): `opencode run --session <id>` takes a new message, `--format json` and `-m`. A session stopped in its second step went on under the same id and still knew its first message and the files it had read.
+  - Seconds from the request to the first step: **103 resumed** (24,967 tokens, none reported as cached), **5 new** with the model loaded and the 12,500-token opening probably still in LM Studio's cache, **109 new** with the model to load first.
+  - At that pace (about 240 tokens a second) a 67k to 130k conversation would take about 5 to 9 minutes to re-read: an estimate, not measured. It fits in the 20 minutes without an edit, but takes a good part of them.
+  - A session OpenCode doesn't have ends at once: exit 1, "Session not found", no stream.
 - F416's review suggested keeping a stopped Claude job's cost; pauses will make more such rows. Not planted yet, not in this card.

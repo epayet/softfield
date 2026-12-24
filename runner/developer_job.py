@@ -1,10 +1,12 @@
 """A developer ticket's job (F290 D1): its attempts, gates, direction, merge, red main and
 block. `runner.loop` schedules it; the lead and review jobs import what they share with it."""
 
+import hashlib
 import itertools
 import sqlite3
 import time
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
 from http.client import HTTPException
@@ -19,6 +21,7 @@ from runner import (
     metrics,
     notify,
     planner,
+    procs,
     prompts,
     router,
     session,
@@ -27,6 +30,7 @@ from runner.agents import (
     ANY,
     GIT_READ_COMMANDS,
     LOGIN,
+    Agent,
     JobResult,
     JobSpec,
     Refusal,
@@ -55,11 +59,14 @@ from runner.local_model import ADAPTER as OPENCODE
 from runner.local_model import (
     OPENCODE_DB,
     STOP_LOST,
+    TokenTotals,
+    cannot_resume,
     empty_cause,
     is_local,
     loaded_context_length,
     session_reasoning,
     stop_reason,
+    stream_facts,
     warmup,
     whole_reads,
 )
@@ -558,6 +565,54 @@ def _reset_of(s: Session, refusal: Refusal) -> datetime:
     return max(resets, at + timedelta(minutes=1))
 
 
+def _ticket_hash(task: Task) -> str:
+    """What the ticket's file says now, to tell whether a stopped conversation was told the same."""
+    return hashlib.sha256(task.path.read_bytes()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Conversation:
+    """A stopped attempt's OpenCode session, to carry on with a short prompt (F420 D7)."""
+
+    session_id: str
+    agent: str
+    prompt: str
+
+
+def _run_opencode(
+    s: Session,
+    agent: Agent,
+    spec: JobSpec,
+    log: Path,
+    progress: Callable[[TokenTotals], None],
+    carried: Conversation | None,
+) -> JobResult:
+    """An OpenCode attempt: in the ``carried`` conversation, else, or when OpenCode can't carry it
+    on, in a new one with ``spec``'s own prompt (the failed go's log is kept as ``…-resume``).
+    Stopped by the owner, its session goes into the in-flight entry (F420 D7)."""
+
+    def go(spec: JobSpec) -> JobResult:
+        try:
+            return OPENCODE.run(agent, spec, s.repo, log, session.now(), on_progress=progress)
+        except procs.Skipped:
+            if log.is_file():
+                lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+                session._in_flight_session(s, stream_facts(lines).session_id)
+            raise
+
+    if carried is not None:
+        run = go(replace(spec, prompt=carried.prompt, resume=carried.session_id))
+        if not cannot_resume(run):
+            return run
+        if log.is_file():
+            log.rename(log.with_name(f"{log.stem}-resume{log.suffix}"))
+        if s.state.in_flight is not None:
+            s.state.in_flight["session_id"] = ""
+            save_state(s.state, s.state_path)
+        s.log(f"[{agent.id}] its conversation can't be carried on ({run.text}): a new one starts")
+    return go(spec)
+
+
 def _develop(
     s: Session,
     task: Task,
@@ -573,6 +628,7 @@ def _develop(
     project: Checks,
     failed: str | None = None,
     last_resort: bool = False,
+    conversation: Conversation | None = None,
 ) -> tuple[str, JobResult, int | None, int | None, Path]:
     """One developer attempt, on the agent the router picks (``failed``: the agent of the
     attempt before, for a step up). A refusal doesn't count (ADR 14 item 10, ADR 15 item 12):
@@ -581,6 +637,7 @@ def _develop(
     to mend. With no one left, a limit of Claude's or its login raises ``Parked`` until its reset,
     the work so far committed (F204 D5); otherwise the last result stands, as it does for the
     ``last_resort``, which never waits.
+    A stopped attempt's ``conversation`` is carried on by its own agent only.
     Only the local model is warmed up. Returns the agent, its result, its job row, its
     context limit and its log."""
     refused: set[str] = set()
@@ -622,6 +679,9 @@ def _develop(
             context_limit=context_limit,
             routing_reason=reason,
         )
+        opencode = agent.harness == "opencode"
+        same = opencode and conversation is not None and conversation.agent == agent.id
+        carried = conversation if same else None
         _set_in_flight(
             s,
             kind="local",
@@ -630,8 +690,9 @@ def _develop(
             agent=agent.id,
             job_id=job_id,
             attempt=attempt,
+            session_id=carried.session_id if carried else "",
+            ticket_hash=_ticket_hash(task),
         )
-        opencode = agent.harness == "opencode"
         # ``project`` is main's: the branch's own could widen what the next attempt may run
         commands = check_commands(project)
         spec = JobSpec(
@@ -646,7 +707,7 @@ def _develop(
         )
         if opencode:
             progress = partial(attempt_progress, s, agent.id, job_id, what, log, Ticker())
-            run = OPENCODE.run(agent, spec, s.repo, log, session.now(), on_progress=progress)
+            run = _run_opencode(s, agent, spec, log, progress, carried)
         else:
             run = with_progress(
                 partial(adapter_for(agent.harness).run, agent, spec, s.repo, log, session.now()),
@@ -816,7 +877,13 @@ def run_task(
     waited = s.state.waits_on_main.pop(task.id, None)
     if regate is not None or waited is not None:
         save_state(s.state, s.state_path)
+    had_branch = _has_branch(s.git, branch)
     reset_at_start = _start_attempt(s, branch, "")
+    # Its stopped attempt's conversation (F420 D7): over once the branch isn't the one it worked
+    # on or the ticket says something else. It leaves the state when an attempt starts, below.
+    talk = s.state.skipped_sessions.get(task.id)
+    if reset_at_start or not had_branch or (talk and talk["ticket_hash"] != _ticket_hash(task)):
+        talk = None
     if regate is not None and not reset_at_start and isinstance(regate.get("attempt"), int):
         rec.attempts, timeouts = regate["attempt"], [False] * regate["attempt"]
         last = _regate(s, task, rec, logs, protected, regate)
@@ -874,6 +941,14 @@ def run_task(
             project=project,
         )
         pausing = False
+        conversation = None
+        if talk is not None and not reset:
+            files = ", ".join(s.git.changed_files(s.git.main)) or "none"
+            told = prompts.PAUSED_CONVERSATION.format(files=files, id=task.id)
+            conversation = Conversation(talk["session_id"], talk["agent"], told)
+        talk = None
+        if s.state.skipped_sessions.pop(task.id, None) is not None:
+            save_state(s.state, s.state_path)
         try:
             agent, run, job_id, context_limit, log = _develop(
                 s,
@@ -889,6 +964,7 @@ def run_task(
                 project=project,
                 failed=failed_agent,
                 last_resort=last_resort and last_try,
+                conversation=conversation,
             )
         except Parked as parked:  # Claude's limit, and no other developer (F204 D5)
             _read_blocked(s.repo)  # what the refused run said goes with it

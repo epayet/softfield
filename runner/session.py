@@ -632,7 +632,10 @@ def put_away_skipped(s: Session) -> None:
     save_state(s.state, s.state_path)
     if job.get("job_id") is not None and s.run_id is not None:
         at, job_id = now().isoformat(), job["job_id"]
-        _record(s, metrics.finish_job, job_id, ended=at, outcome="failed", note=note)
+        said = job.get("session_id") or None
+        _record(
+            s, metrics.finish_job, job_id, ended=at, outcome="failed", note=note, session_id=said
+        )
     if paused_for == metrics.OWNER_PAUSE:
         _ask_again(s)
     s.log(line)
@@ -657,7 +660,7 @@ def _clear_in_flight(s: Session) -> None:
 
 
 def _in_flight_session(s: Session, session_id: str | None) -> None:
-    """The in-flight Claude job's session, once known: what its next run resumes."""
+    """The in-flight job's session, once known: what its next run resumes."""
     if s.state.in_flight is not None and session_id:
         s.state.in_flight["session_id"] = session_id
         save_state(s.state, s.state_path)
@@ -689,8 +692,9 @@ def _recover(
     line that says what was recovered.
 
     ``skipped``: the owner stopped it (F381 D3), and ``note`` says how. Nothing counts against
-    it: an unfinished local attempt keeps its number for the next (``state.skipped_attempts``),
-    and a Claude job's next run is told it was paused, not interrupted."""
+    it: an unfinished local attempt keeps its number for the next (``state.skipped_attempts``)
+    and its OpenCode conversation (``state.skipped_sessions``), and a Claude job's next run is
+    told it was paused, not interrupted."""
     job = state.in_flight or {}
     kind, ticket, branch = str(job["kind"]), job.get("ticket"), str(job["branch"])
     agent = str(job.get("agent") or RUNNER_AGENT)
@@ -741,6 +745,14 @@ def _recover(
         elif skipped and isinstance(attempt, int):
             state.skipped_attempts[str(ticket)] = attempt
             after = f"it goes on as attempt {attempt}, costing none"
+            state.skipped_sessions.pop(str(ticket), None)
+            if job.get("session_id"):  # an OpenCode attempt's conversation (F420 D7)
+                state.skipped_sessions[str(ticket)] = {
+                    "session_id": str(job["session_id"]),
+                    "agent": agent,
+                    "ticket_hash": str(job.get("ticket_hash") or ""),
+                }
+                after += ", in the same conversation"
         else:
             state.timed_out[str(ticket)] = state.timed_out.get(str(ticket), 0) + 1
             after = "it counts as timed out"
