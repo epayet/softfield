@@ -58,3 +58,32 @@ Split tests/factory_dashboard/test_milestones.py, test_thread.py and conftest.py
 - **Two gaps in its list, checked in `thread.py`:** `_proposals` needs `_since`, `_state`, `_listing` and `REVISING`, and `_build_plate` takes `Message`; left in `thread.py` they would make a circular import against D3. `proposal.py` also imports `_KIND_COLOR`, `_has_proposals`, `_proposals` and `_standing` from `thread.py`.
 - **The F321 section header covers more than F321:** remember points, the since-the-review plate and the stars were added under it with no header of their own. Tickets now name the first and last test of each range.
 - **Cost so far:** 01 $0.67, 02 $2.18, 03 $0.96, 04 $0.30.
+
+## Replan (f342-06, 2026-12-24)
+**Tickets:** none re-routed. The ready `agent: lead` tickets that name `milestones.py`, `thread.py` or their tests, in `files:` or `tests:`:
+- `f268-03-add-a-picture-in-both-boxes`: left; two pages' templates (`planning.html`, `thread.html`) and test files, difficulty 5.
+- `f380-06-fix-lane-on-idea-plates-tests`: left; a fix of a fix (f380-05 has `finding:` too), so pre-flight wants the lead. Its "line 1192" now names a test: that line held a sign-off test, outside the F380 section, when the ticket was written.
+- `f404-01-sending-rule-one-function`: left; `base.html`, shared by every page, with tests in the desk's and the thread's files.
+- `f368-06-fix-planted-to-build-on`: left; `board.py`, no module of D1 (`test_milestones.py` is only in its `tests:`), and a fix of a fix.
+
+**Routing lines:** `known-range.md` (F14's entry) now lists D1's new modules. `task-writing.md` names none, so it is unchanged.
+
+**Moved fixtures (f342-05):** no ready or later ticket and no example in `developer.md` named one. `developer.md` did still place `_since_m4` (moved by f342-08) in `test_thread.py`: fixed.
+
+**Sizes, in lines** (targets: module 600, test file 1,700):
+
+| Module | Lines | Test file | Lines |
+|---|---|---|---|
+| `milestones.py` | 283 | `test_milestones.py` | 674 |
+| `card.py` | 616, over | `test_card.py` | 1,980, over |
+| `sheet.py` | 531 | `test_sheet.py` | 1,748, over |
+| `markup.py` | 133 | `test_markup.py` | 414 |
+| `thread.py` | 284 | `test_thread.py` | 1,173 |
+| `thread_messages.py` | 77 | `test_thread_messages.py` | 1,099 |
+| `thread_proposals.py` | 297 | `test_thread_proposals.py` | 625 |
+| `thread_since.py` | 222 | `test_thread_since.py` | 528 |
+
+- **What would cut `card.py` and `test_card.py`:** moving the memory plate (`memory_vals`, `ask_thread`, `memory_plate` and their helpers, about 100 lines) and its tests (about 320 lines, at the end of the file) to a module and test file of their own: about 515 and 1,660.
+- **What would cut `test_sheet.py`:** moving the ideas (`Idea`, `idea_plate`, `review_ideas` and their request states) with their plate and `review_ideas` tests, about 1,200 lines, to `ideas.py` and `test_ideas.py`.
+
+**`tests/factory_dashboard/conftest.py`:** 2,437 lines before f342-05, 1,157 after.
