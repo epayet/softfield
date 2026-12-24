@@ -60,7 +60,7 @@ from runner.agents import (
     JobSpec,
     adapter_for,
 )
-from runner.config import Config, read_protected
+from runner.config import Config, project_checks, read_protected
 from runner.developer_job import _log_running, _prompt, _read_blocked
 from runner.gates import NO_CHANGES, GateContext, GateResult, parse_blocked, run_gates
 from runner.gitops import Git, with_trailers
@@ -339,10 +339,11 @@ def _attempts(
         work / ".softfield" / "tasks" / "ready" / f"{ticket}.md", s.cfg.default_max_diff
     )
     protected = tuple(read_protected(work))
+    project = project_checks(work)  # before any attempt can change it
     last: GateResult | None = None
     timed_out = False
     for attempt in range(1, s.cfg.max_attempts + 1):
-        prompt = _prompt(task, last, timed_out=timed_out)
+        prompt = _prompt(task, last, timed_out=timed_out, project=project)
         run, job_id = _attempt(s, agent, task, work, prompt, attempt, logs)
         what = f"bench {ticket} attempt {attempt}/{s.cfg.max_attempts}"
         if run.refusal is not None:

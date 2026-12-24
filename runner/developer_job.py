@@ -31,14 +31,14 @@ from runner.agents import (
     Refusal,
     adapter_for,
 )
-from runner.config import read_protected
+from runner.config import Checks, project_checks, read_protected
 from runner.gates import (
     BLOCKED_FILE,
-    HINTS,
     NO_CHANGES,
     GateContext,
     GateResult,
     autoformat,
+    hint_for,
     is_test_file,
     outside_allowed,
     parse_blocked,
@@ -219,12 +219,14 @@ def _prompt(
     earlier: Collection[str] = (),
     kept: Collection[str] = (),
     paused: Collection[str] | None = None,
+    project: Checks | None = None,
 ) -> str:
     """The developer's prompt. A retry builds on the branch unless ``reset`` says why it was
     reset (`prompts.RESET`); a requeued ticket's first attempt lists the ``earlier`` run's
     files left on its branch, and a retry after a timeout the files ``kept`` on it. An attempt
     the owner skipped goes on told it was ``paused``, with the files it had changed (F381 D3),
-    before the gate output a last attempt has to mend."""
+    before the gate output a last attempt has to mend. ``project``: its ``[checks]``, whose
+    commands the gate's hint names; the defaults without one."""
     note = ""
     if paused is not None:
         note = prompts.PAUSED.format(files=", ".join(paused) or "none")
@@ -237,7 +239,7 @@ def _prompt(
         template, hint = prompts.DIRECTED, ""
     else:
         template = prompts.FRESH if reset else prompts.RETRY
-        hint = HINTS.get(last.name, "")
+        hint = hint_for(last.name, project or Checks())
     extra = template.format(
         gate=last.name, hint=hint, output=last.output, direction=direction, branch=branch
     )
@@ -272,7 +274,7 @@ def _start_attempt(s: Session, branch: str, reset: str) -> str:
 
 
 # Failures the gate output explains by itself; anything else earns the lead's direction.
-MECHANICAL = ("ruff", "translations", NO_CHANGES)
+MECHANICAL = ("lint", "translations", NO_CHANGES)
 
 
 def needs_direction(failures: list[str], timeouts: list[bool]) -> bool:
@@ -753,6 +755,7 @@ def run_task(
         return rec
 
     protected = tuple(read_protected(s.repo))
+    project = project_checks(s.repo)  # main's: the branch's own may be broken, or not to trust
     # Lead-only work never routes to a developer (ADR 14 item 11): a developer ticket whose
     # files are protected is the lead's.
     if router.lead_only(task.agent, task.files, protected):
@@ -844,6 +847,7 @@ def run_task(
             earlier=earlier,
             kept=s.git.changed_files(s.git.main) if timed_out and not reset else (),
             paused=s.git.changed_files(s.git.main) if pausing and not reset else None,
+            project=project,
         )
         pausing = False
         try:

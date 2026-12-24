@@ -12,6 +12,7 @@ import pytest
 from runner import checks, claude, developer_job, loop, procs, prompts, session, waits
 from runner.agents import JobResult
 from runner.claude import UsageLimited
+from runner.config import Checks
 from runner.gates import GateResult
 from runner.local_model import STOP_LOST, STOP_NO_EDIT, STOP_REPEATING
 from runner.report import SessionReport
@@ -50,12 +51,15 @@ def test_retry_prompt_ends_with_the_gate_output(repo: Path):
     first = developer_job._prompt(task, None)
     assert "softfield check-all --fix --task m1-01-thing" in first
     retry = developer_job._prompt(
-        task, GateResult("ruff", False, ".softfield/tasks/ready/m1-01-thing.md")
+        task, GateResult("lint", False, ".softfield/tasks/ready/m1-01-thing.md")
     )
     assert retry.index("### Goal") < retry.index("IMPORTANT")
     assert "uv run ruff check --fix" in retry  # the gate's hint
     assert retry.rstrip().endswith(".softfield/tasks/ready/m1-01-thing.md\n```")
     assert "CATEGORY: needs-file" in retry
+    own = Checks(fix=(("npx", "prettier", "--write"),))  # F121 D3: the project's, not ruff
+    retry = developer_job._prompt(task, GateResult("lint", False, "bad"), project=own)
+    assert "npx prettier --write" in retry and "ruff" not in retry
 
 
 def _whole_read(path: Path, total: int) -> str:
@@ -105,12 +109,12 @@ def test_the_other_stops_keep_their_words(tmp_path, why):
 
 
 def test_mechanical_failures_get_no_direction():
-    assert not developer_job.needs_direction(["ruff", "translations"], [False, False])
-    assert developer_job.needs_direction(["ruff", "ruff"], [False, False])  # the same gate twice
-    assert developer_job.needs_direction(["ruff", "task-tests"], [False, False])
-    assert developer_job.needs_direction(["ruff", "mypy"], [True, False])  # a timeout
+    assert not developer_job.needs_direction(["lint", "translations"], [False, False])
+    assert developer_job.needs_direction(["lint", "lint"], [False, False])  # the same gate twice
+    assert developer_job.needs_direction(["lint", "task-tests"], [False, False])
+    assert developer_job.needs_direction(["lint", "mypy"], [True, False])  # a timeout
     assert developer_job.needs_direction(["no-changes", "no-changes"], [False, False])
-    assert not developer_job.needs_direction(["no-changes", "ruff"], [False, False])
+    assert not developer_job.needs_direction(["no-changes", "lint"], [False, False])
 
 
 def test_a_directions_reset_line_is_split_off():

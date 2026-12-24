@@ -61,7 +61,7 @@ The owner starts a whole milestone with `softfield milestone N` ([ADR 12](../.so
    - diff under a 1000-line backstop
    - test layout
    - translations
-   - ruff
+   - lint (ruff, unless the project names its own)
    - mypy
    - the task's own tests
    - the whole suite, minus other queued tasks' tests

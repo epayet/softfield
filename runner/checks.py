@@ -5,7 +5,7 @@ pass it before the runner commits their work. It runs everything and reports eve
 then exits non-zero, so nothing hides behind a pipe (M4: `mypy | tail`).
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,6 +77,13 @@ def _command(repo: Path, name: str, args: list[str], timeout: int) -> Check:
     return Check(name, code == 0, output)
 
 
+def _lint(repo: Path, commands: Iterable[tuple[str, ...]], timeout: int) -> Check:
+    """Every lint command of the project, with the output of each that fails (F121 D3)."""
+    ran = [_command(repo, "lint", list(command), timeout) for command in commands]
+    failed = [check.output for check in ran if not check.ok]
+    return Check("lint", not failed, "\n".join(failed))
+
+
 def _e2e(repo: Path, timeout: int) -> Check:
     """The review's own run (ADR 63): passes, running nothing, where no folders are named."""
     result = run_e2e(repo, timeout)
@@ -95,27 +102,19 @@ def check_all(
     fix: bool = False,
     only: Collection[str] | None = None,
 ) -> list[Check]:
-    """Run every check, every test file on main included (ADR 21). ``fix`` formats first;
+    """Run every check, every test file on main included (ADR 21). The commands are the
+    project's (``[checks]``, F121 D2). ``fix`` runs its fixes first, whatever they exit with;
     ``task_id`` names the task, whose checks are the same as any other's. ``only`` runs just
     the checks it names (the runner's look at main, F106 D5). The results also carry what the
     machine wrote to its disks meanwhile (F305 D2)."""
     before = look.written()
-    if fix:
-        _exec(repo, ["uv", "run", "ruff", "format", "."], timeout)
-        _exec(repo, ["uv", "run", "ruff", "check", "--fix", "."], timeout)
     project = project_checks(repo)
-    tests = ["uv", "run", "pytest", "-q", "-p", "no:cacheprovider", *suite_args(project)]
+    if fix:
+        for command in project.fix:
+            _exec(repo, [*command, "."], timeout)
+    tests = [*project.test, *suite_args(project)]
     runs: list[tuple[str, Callable[[], Check]]] = [
-        (
-            "ruff check",
-            lambda: _command(repo, "ruff check", ["uv", "run", "ruff", "check", "."], timeout),
-        ),
-        (
-            "ruff format",
-            lambda: _command(
-                repo, "ruff format", ["uv", "run", "ruff", "format", "--check", "."], timeout
-            ),
-        ),
+        ("lint", lambda: _lint(repo, project.lint, timeout)),
         (
             "mypy",
             lambda: (

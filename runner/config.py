@@ -301,6 +301,21 @@ class Checks:
     # pytest-xdist's workers for the full suite; 0 runs it in one process (F71: Softfield's
     # took 19.5 min alone, 5 on 16 workers). The project's dev dependencies must have it.
     test_workers: int = 0
+    # The project's commands, argv lists never given to a shell (F121 D2). Each of ``lint`` must
+    # exit 0; the runner ends each of ``fix`` with the files to fix, or ``.``, and ``test`` with
+    # a ticket's tests or the suite.
+    lint: tuple[tuple[str, ...], ...] = (
+        ("uv", "run", "ruff", "check", "."),
+        ("uv", "run", "ruff", "format", "--check", "."),
+    )
+    # The fixes go before the formatter, as a removed import leaves lines only it tidies.
+    # ``--force-exclude`` keeps ruff's own excludes (migrations) untouched.
+    fix: tuple[tuple[str, ...], ...] = (
+        ("uv", "run", "ruff", "check", "--fix", "--force-exclude"),
+        ("uv", "run", "ruff", "format", "--force-exclude"),
+    )
+    test: tuple[str, ...] = ("uv", "run", "pytest", "-q", "-p", "no:cacheprovider")
+    fix_suffixes: tuple[str, ...] = (".py",)  # the changed files ``fix`` runs on before the gates
     mypy: tuple[str, ...] = ()  # mypy's targets; none skips it
     translations: bool = False  # the gettext check of ``runner/i18n.py`` (ADR 00 A2)
     dependency_files: tuple[str, ...] = ("pyproject.toml", "uv.lock")
@@ -326,6 +341,25 @@ def _e2e_command(value: Any) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _words(key: str, value: Any) -> tuple[str, ...]:
+    """A list of strings, none of them empty; a string alone is never read letter by letter."""
+    if not isinstance(value, list | tuple) or not value:
+        raise ValueError(f"{key} must be a list of strings")
+    if not all(isinstance(word, str) and word for word in value):
+        raise ValueError(f"{key} must be a list of strings, none empty")
+    return tuple(value)
+
+
+def _commands(key: str, value: Any) -> tuple[tuple[str, ...], ...]:
+    """A list of commands, each a list of strings; an empty one runs nothing."""
+    if not isinstance(value, list | tuple):
+        raise ValueError(f"{key} must be a list of commands, each a list of strings")
+    try:
+        return tuple(_words(key, command) for command in value)
+    except ValueError as exc:
+        raise ValueError(f"{key} must be a list of commands, each a list of strings") from exc
+
+
 def project_checks(repo: Path) -> Checks:
     """The project's ``[checks]``; the defaults when its project.toml has none."""
     try:
@@ -337,6 +371,10 @@ def project_checks(repo: Path) -> Checks:
         return Checks(
             test_dirs=tuple(table.get("test_dirs", default.test_dirs)),
             test_workers=int(table.get("test_workers", default.test_workers)),
+            lint=_commands("lint", table.get("lint", default.lint)),
+            fix=_commands("fix", table.get("fix", default.fix)),
+            test=_words("test", table.get("test", default.test)),
+            fix_suffixes=_words("fix_suffixes", table.get("fix_suffixes", default.fix_suffixes)),
             mypy=tuple(table.get("mypy", default.mypy)),
             translations=bool(table.get("translations", default.translations)),
             dependency_files=tuple(table.get("dependency_files", default.dependency_files)),

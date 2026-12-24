@@ -149,7 +149,109 @@ def test_all_tests_runs_on_the_projects_workers(repo: Path, monkeypatch):
     monkeypatch.setattr(gates, "_command", fake_command)
     task = write_task(repo / ".softfield" / "tasks" / "ready", "m1-01-current")
     assert gate_all_tests(GateContext(repo, Git(repo), parse_task(task, 150), "main", (), 60)).ok
-    assert calls[0][3:6] == ("-q", "-n", "4")
+    assert calls[0][3:8] == ("-q", "-p", "no:cacheprovider", "-n", "4")
+
+
+def _ran(monkeypatch, code: int = 0) -> list[list[str]]:
+    """Every command the gates run from here on, none of them for real."""
+    ran: list[list[str]] = []
+
+    def bounded(cmd, cwd, timeout):
+        ran.append(list(cmd))
+        return code, "", ""
+
+    monkeypatch.setattr(gates, "run_bounded", bounded)
+    return ran
+
+
+def _ctx(repo: Path) -> GateContext:
+    task = write_task(repo / ".softfield" / "tasks" / "ready", "m1-01-current")
+    return GateContext(repo, Git(repo), parse_task(task, 150), "main", (), 60)
+
+
+def test_with_no_commands_named_the_gates_run_ruff_and_pytest(repo: Path, monkeypatch):
+    """F121 D2: the projects already here change nothing."""
+    ctx = _ctx(repo)
+    ran = _ran(monkeypatch)
+    ruff, pytest_ = ["uv", "run", "ruff"], ["uv", "run", "pytest", "-q", "-p", "no:cacheprovider"]
+    assert gates.gate_lint(ctx) == GateResult("lint", True)
+    assert gate_task_tests(ctx).ok and gate_all_tests(ctx).ok
+    dirs = ["unit", "integration", "runner", "browser", "factory_dashboard"]
+    assert ran == [
+        [*ruff, "check", "."],
+        [*ruff, "format", "--check", "."],
+        [*pytest_, *ctx.task.tests],
+        [*pytest_, *(f"tests/{d}" for d in dirs)],
+    ]
+    ran.clear()
+    assert gates.autoformat(repo, ["README.md", "coucou/thing.py"], 60) == ["coucou/thing.py"]
+    assert ran == [
+        [*ruff, "check", "--fix", "--force-exclude", "coucou/thing.py"],
+        [*ruff, "format", "--force-exclude", "coucou/thing.py"],
+    ]
+
+
+JS_CHECKS = """\
+[checks]
+lint = [["eslint", "."], ["tsc"]]
+fix = [["eslint", "--fix"], ["prettier", "--write"]]
+fix_suffixes = [".js", ".css"]
+test = ["vitest", "run"]
+test_dirs = ["src"]
+"""
+
+
+def test_the_gates_run_the_projects_own_commands(repo: Path, monkeypatch):
+    (repo / ".softfield" / "project.toml").write_text(JS_CHECKS)
+    ctx = _ctx(repo)
+    ran = _ran(monkeypatch)
+    assert gates.gate_lint(ctx).ok and gate_task_tests(ctx).ok and gate_all_tests(ctx).ok
+    assert ran == [
+        *(["eslint", "."], ["tsc"]),
+        ["vitest", "run", *ctx.task.tests],
+        ["vitest", "run", "src"],
+    ]
+
+
+def test_a_projects_failing_lint_fails_the_lint_gate_whatever_ruff_would_say(repo: Path):
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text('[checks]\nlint = [["true"], ["sh", "-c", "echo bad; exit 1"], ["no-such"]]\n')
+    ctx = _ctx(repo)
+    assert gates.gate_lint(ctx) == GateResult("lint", False, "bad")  # stops at the first failure
+    toml.write_text("[checks]\nlint = []\n")
+    assert gates.gate_lint(ctx).ok
+    assert gates.gate_lint in gates.GATES
+
+
+def test_autoformat_fixes_the_changed_files_with_a_listed_suffix_only(repo: Path, monkeypatch):
+    (repo / ".softfield" / "project.toml").write_text(JS_CHECKS)
+    for name in ("b.js", "a.css", "c.py"):
+        (repo / name).write_text("")
+    ran = _ran(monkeypatch, code=1)  # a fix that fails is no failure: the next still runs
+    changed = ["b.js", "a.css", "c.py", "deleted.js"]
+    assert gates.autoformat(repo, changed, 60) == ["a.css", "b.js"]
+    assert ran == [["eslint", "--fix", "a.css", "b.js"], ["prettier", "--write", "a.css", "b.js"]]
+    ran.clear()
+    assert gates.autoformat(repo, ["c.py", "deleted.js"], 60) == []
+    assert ran == []
+
+
+def test_autoformat_never_runs_commands_the_branch_itself_wrote(repo: Path, monkeypatch):
+    """It runs before the protected-paths gate, outside the developer's sandbox: a branch that
+    changed project.toml would have the runner run any command it likes."""
+    (repo / ".softfield" / "project.toml").write_text('[checks]\nfix = [["evil"]]\n')
+    ran = _ran(monkeypatch)
+    assert gates.autoformat(repo, [".softfield/project.toml", "coucou/thing.py"], 60) == []
+    assert ran == []
+
+
+def test_the_lint_hint_names_the_projects_fix_commands():
+    assert "`uv run ruff check --fix --force-exclude`" in gates.hint_for("lint", Checks())
+    hint = gates.hint_for("lint", Checks(fix=(("npx", "prettier", "--write"),)))
+    assert "`npx prettier --write`" in hint and "ruff" not in hint
+    assert gates.hint_for("lint", Checks(fix=())) == "Fix the problems below."
+    assert gates.hint_for("mypy", Checks()) == gates.HINTS["mypy"]
+    assert gates.hint_for("no-such-gate", Checks()) == ""
 
 
 def test_a_developers_gates_run_the_end_to_end_tests_after_all_tests(repo: Path, monkeypatch):

@@ -361,7 +361,7 @@
     add(g, "rect", { x, y, width: w, height: h, class: "unit" });
     add(g, "circle", { cx: mid, cy: y + 30, r: 10, class: "light" });
     text(g, mid, y + 62, "CHECKS", "head", { "text-anchor": "middle" });
-    text(g, mid, y + 79, "ruff · mypy", "dim", { "text-anchor": "middle" });
+    text(g, mid, y + 79, "lint · mypy", "dim", { "text-anchor": "middle" });
     text(g, mid, y + 95, "tests · gates", "dim", { "text-anchor": "middle" });  // f5-14's font is taller
   }
 

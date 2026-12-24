@@ -11,6 +11,16 @@ origin = "{origin}"                     # "new" or "existing": set up by `softfi
 [checks]
 test_dirs = ["tests"]
 test_workers = 0                        # pytest-xdist workers for the full suite; 0: one process
+# The project's commands, as lists of words, never a shell line. Unset, they are Python's with uv:
+# lint = [["uv", "run", "ruff", "check", "."], ["uv", "run", "ruff", "format", "--check", "."]]
+# fix = [["uv", "run", "ruff", "check", "--fix", "--force-exclude"], ["uv", "run", "ruff", "format", "--force-exclude"]]
+# test = ["uv", "run", "pytest", "-q", "-p", "no:cacheprovider"]
+# fix_suffixes = [".py"]
+# In JavaScript, for example (a type check goes in `lint` too):
+# lint = [["npm", "run", "lint"]]       # each must exit 0
+# fix = [["npx", "prettier", "--write"]]  # run on the changed files before the gates
+# test = ["npx", "vitest", "run"]       # a ticket's tests, or test_dirs, are added at the end
+# fix_suffixes = [".js", ".css"]        # the changed files `fix` runs on
 mypy = []                               # mypy's targets; none skips it
 dependency_files = []                   # manifests and lockfiles a developer may not change
 dependency_dirs = []                    # vendored code

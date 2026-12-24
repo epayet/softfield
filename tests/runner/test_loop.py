@@ -254,6 +254,24 @@ def test_retry_gets_gate_output_and_a_hint_and_can_recover(repo, fake_model):
     assert not (repo / "coucou" / "secret.py").exists()
 
 
+def test_a_branch_that_broke_project_toml_is_told_so_and_never_stops_the_runner(repo, fake_model):
+    """F121: a retry's hint names main's fix commands, never what the branch wrote there."""
+    protected = repo / ".softfield" / "protected-paths.txt"
+    protected.write_text(protected.read_text() + ".softfield/project.toml\n")
+    _add_task(repo, "m1-01-thing")
+    toml = repo / ".softfield" / "project.toml"
+    good = toml.read_text()
+
+    def undo(repo, prompt):
+        assert "Undo your changes to the protected files" in prompt
+        toml.write_text(good)
+        _implement(repo, prompt)
+
+    fake_model.extend([lambda repo, prompt: toml.write_text("[checks\n"), undo])
+    [task] = _run(repo, once=True).tasks
+    assert (task.result, task.gate_failures) == ("done", ["protected-paths"])
+
+
 def test_skipped_tests_are_rejected_then_escalated(repo, fake_model):
     _add_task(repo, "m1-01-thing")
     _add_task(repo, "m1-02-next", "[m1-01-thing]")
@@ -973,13 +991,13 @@ UNFORMATTED = (
 
 
 @pytest.fixture
-def ruff_gate(repo, fake_model, monkeypatch):
-    """The real ruff gate after the file gates, with ruff configured as the repo's is."""
+def lint_gate(repo, fake_model, monkeypatch):
+    """The real lint gate after the file gates, with ruff configured as the repo's is."""
     (repo / "ruff.toml").write_text(RUFF_TOML)
-    monkeypatch.setattr(gates, "GATES", (*gates.GATES, gates.gate_ruff))
+    monkeypatch.setattr(gates, "GATES", (*gates.GATES, gates.gate_lint))
 
 
-def test_an_attempt_whose_only_problem_is_formatting_passes_the_gates(repo, fake_model, ruff_gate):
+def test_an_attempt_whose_only_problem_is_formatting_passes_the_gates(repo, fake_model, lint_gate):
     """ADR 17 item 2: the runner formats the changed files before the gates."""
     _add_task(repo, "m1-01-thing")
     fake_model.append(lambda repo, prompt: (repo / "coucou" / "thing.py").write_text(UNFORMATTED))
@@ -991,13 +1009,13 @@ def test_an_attempt_whose_only_problem_is_formatting_passes_the_gates(repo, fake
     assert all(len(line) <= 100 for line in merged.splitlines())
 
 
-def test_an_attempt_with_an_undefined_name_still_fails_ruff(repo, fake_model, ruff_gate):
+def test_an_attempt_with_an_undefined_name_still_fails_lint(repo, fake_model, lint_gate):
     _add_task(repo, "m1-01-thing")
     broken = UNFORMATTED.replace("- 42", "- undefined_name")
     fake_model.extend([lambda repo, prompt: (repo / "coucou" / "thing.py").write_text(broken)] * 3)
     report = _run(repo, once=True)
     task = report.tasks[0]
-    assert (task.result, task.gate_failures) == ("escalated", ["ruff"] * 3)
+    assert (task.result, task.gate_failures) == ("escalated", ["lint"] * 3)
     assert "F821" in next(repo.glob(".softfield/var/runs/*/m1-01-thing/gates-3.txt")).read_text()
     # The formatting went into each attempt, as its developer's work.
     log = git(repo, "log", "--format=%an|%s%n%b", "task/m1-01-thing")
@@ -1485,7 +1503,7 @@ def _red_main(monkeypatch, fails: dict[str | None, list[str]]) -> list[tuple[str
     def check_all(repo_, timeout, *, task_id=None, fix=False, only=None):
         calls.append((task_id, None if only is None else tuple(only)))
         failing = fails.get(None, []) if only is not None else fails.get(task_id, [])
-        names = list(only) if only is not None else ["ruff check", "layout", "tests"]
+        names = list(only) if only is not None else ["lint", "layout", "tests"]
         return [
             checks.Check(
                 name, name not in failing, f"{STRAY}: stray\n2\n3\n4\n5" * (name in failing)

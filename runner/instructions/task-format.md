@@ -107,5 +107,5 @@ Only when a ticket really needs them: a pattern with no entry in `.softfield/dev
 result: done | escalated
 attempts: 2
 duration_s: 412
-gate_failures: [ruff, tests]
+gate_failures: [lint, tests]
 ```

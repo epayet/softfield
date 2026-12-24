@@ -21,25 +21,64 @@ def test_every_check_runs_and_failures_are_all_reported(repo: Path, monkeypatch)
     monkeypatch.setattr(checks, "_i18n_problems", lambda repo, timeout: [])
     results = checks.check_all(repo, 60)
     assert [r.name for r in results] == [
-        "ruff check",
-        "ruff format",
+        "lint",
         "mypy",
         "translations",
         "layout",
         "tests",
         "e2e",
     ]
-    assert [r.name for r in results if not r.ok] == ["ruff check", "mypy"]
+    assert [r.name for r in results if not r.ok] == ["lint", "mypy"]
     assert calls[-1][:3] == ["uv", "run", "pytest"]
 
 
-def test_fix_formats_before_checking(repo: Path, monkeypatch):
+def test_with_no_commands_named_check_all_runs_ruff_and_pytest(repo: Path, monkeypatch):
+    """F121 D2: the projects already here change nothing. The fixes go first, in their order,
+    and one that fails is no failure."""
     calls: list[list[str]] = []
-    monkeypatch.setattr(checks, "_exec", _fake_exec({}, calls))
-    monkeypatch.setattr(checks, "_i18n_problems", lambda repo, timeout: [])
-    checks.check_all(repo, 60, fix=True)
-    assert calls[0] == ["uv", "run", "ruff", "format", "."]
-    assert calls[1] == ["uv", "run", "ruff", "check", "--fix", "."]
+    failing_fixes = {"ruff check": 1, "ruff format": 1}
+    monkeypatch.setattr(checks, "_exec", _fake_exec(failing_fixes, calls))
+    checks.check_all(repo, 60, fix=True, only=["tests"])
+    ruff = ["uv", "run", "ruff"]
+    assert calls[:2] == [
+        [*ruff, "check", "--fix", "--force-exclude", "."],
+        [*ruff, "format", "--force-exclude", "."],
+    ]
+    assert calls[2][:6] == ["uv", "run", "pytest", "-q", "-p", "no:cacheprovider"]
+    assert calls[2][6:8] == ["tests/unit", "tests/integration"] and len(calls) == 3
+    calls.clear()
+    checks.check_all(repo, 60, only=["lint"])
+    assert calls == [[*ruff, "check", "."], [*ruff, "format", "--check", "."]]
+
+
+def test_check_all_runs_the_projects_own_commands(repo: Path, monkeypatch):
+    (repo / ".softfield" / "project.toml").write_text(
+        '[checks]\nlint = [["lint-a"], ["lint-b"], ["lint-c"]]\n'
+        'fix = [["fix-a", "-w"], ["fix-b"]]\ntest = ["vitest", "run"]\ntest_dirs = ["src"]\n'
+    )
+    calls: list[list[str]] = []
+
+    def run(repo: Path, args: list[str], timeout: int) -> tuple[int | None, str]:
+        calls.append(args)
+        return int(args[0] in {"lint-a", "lint-c"}), f"{args[0]} said"
+
+    monkeypatch.setattr(checks, "_exec", run)
+    [lint, tests] = checks.check_all(repo, 60, fix=True, only=["lint", "tests"])
+    assert calls == [
+        *(["fix-a", "-w", "."], ["fix-b", "."]),
+        *(["lint-a"], ["lint-b"], ["lint-c"]),
+        ["vitest", "run", "src"],
+    ]
+    # Every failure is reported, and only the failures
+    assert (lint.ok, lint.output, tests.ok) == (False, "lint-a said\nlint-c said", True)
+
+
+def test_a_projects_failing_lint_fails_the_lint_check_whatever_ruff_would_say(repo: Path):
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text('[checks]\nlint = [["sh", "-c", "exit 1"]]\n')
+    assert [(r.name, r.ok) for r in checks.check_all(repo, 60, only=["lint"])] == [("lint", False)]
+    toml.write_text('[checks]\nlint = [["sh", "-c", "exit 0"]]\n')
+    assert [(r.name, r.ok) for r in checks.check_all(repo, 60, only=["lint"])] == [("lint", True)]
 
 
 def test_other_queued_tasks_tests_run_too(repo: Path, monkeypatch):
@@ -84,9 +123,9 @@ def test_only_runs_the_checks_it_names(repo: Path, monkeypatch):
 
     monkeypatch.setattr(checks, "_i18n_problems", translations)
     monkeypatch.setattr(checks, "layout_problems", lambda repo: ["tests/stray_tmp.py"])
-    results = checks.check_all(repo, 60, only=["layout", "ruff check"])
-    assert [(r.name, r.ok) for r in results] == [("ruff check", False), ("layout", False)]
-    assert calls == [["uv", "run", "ruff", "check", "."]]
+    results = checks.check_all(repo, 60, only=["layout", "lint"])
+    assert [(r.name, r.ok) for r in results] == [("lint", False), ("layout", False)]
+    assert [call[2] for call in calls] == ["ruff", "ruff"]
 
 
 def test_e2e_runs_the_reviews_function_and_passes_when_no_folders_are_named(
@@ -123,7 +162,7 @@ def test_a_failing_e2e_run_fails_the_check_with_its_output(repo: Path, monkeypat
 
 
 def test_report_ends_with_a_verdict():
-    results = [checks.Check("ruff check", True), checks.Check("mypy", False, "bad type")]
+    results = [checks.Check("lint", True), checks.Check("mypy", False, "bad type")]
     text = checks.render(results)
     assert "mypy: FAIL" in text and "bad type" in text
     assert text.rstrip().endswith("check-all: 1 failed (mypy)")

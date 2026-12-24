@@ -101,6 +101,55 @@ def test_an_e2e_command_that_is_not_a_list_of_words_is_refused(tmp_path, value):
         config.project_checks(repo)
 
 
+def test_the_check_commands_are_the_projects_or_todays_ruff_and_pytest(tmp_path):
+    """F121 D2: argv lists; a project that names none runs what every project ran before."""
+    checks = config.project_checks(_repo(tmp_path, "\n[checks]\n"))
+    assert checks == config.Checks()
+    ruff = ("uv", "run", "ruff")
+    assert checks.lint == ((*ruff, "check", "."), (*ruff, "format", "--check", "."))
+    assert checks.fix == (
+        (*ruff, "check", "--fix", "--force-exclude"),
+        (*ruff, "format", "--force-exclude"),
+    )
+    assert checks.test == ("uv", "run", "pytest", "-q", "-p", "no:cacheprovider")
+    assert checks.fix_suffixes == (".py",)
+    other = tmp_path / "other"
+    other.mkdir()
+    checks = config.project_checks(
+        _repo(
+            other,
+            '\n[checks]\nlint = [["npm", "run", "lint"], ["npx", "tsc"]]\n'
+            'fix = [["npx", "prettier", "--write"]]\ntest = ["npx", "vitest", "run"]\n'
+            'fix_suffixes = [".js", ".css"]\n',
+        )
+    )
+    assert checks.lint == (("npm", "run", "lint"), ("npx", "tsc"))
+    assert checks.fix == (("npx", "prettier", "--write"),)
+    assert checks.test == ("npx", "vitest", "run")
+    assert checks.fix_suffixes == (".js", ".css")
+
+
+def test_a_project_may_have_no_lint_and_no_fix(tmp_path):
+    checks = config.project_checks(_repo(tmp_path, "\n[checks]\nlint = []\nfix = []\n"))
+    assert (checks.lint, checks.fix) == ((), ())
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        *((key, v) for key in ("lint", "fix") for v in ('"ruff"', '["ruff", "check"]', "[[]]")),
+        *((key, v) for key in ("lint", "fix") for v in ('[["ruff", 1]]', "3", "{ a = 1 }")),
+        *(("test", v) for v in ('"uv run pytest"', '["uv", 1]', "[]", '[["pytest"]]', "3")),
+        *(("fix_suffixes", v) for v in ('".py"', "[1]", '[""]', "3")),
+    ],
+)
+def test_a_check_command_of_the_wrong_shape_is_refused(tmp_path, key, value):
+    """A string is never split or given to a shell, and never read letter by letter."""
+    repo = _repo(tmp_path, f"\n[checks]\n{key} = {value}\n")
+    with pytest.raises(ConfigError, match=rf"\[checks\].*{key} must"):
+        config.project_checks(repo)
+
+
 def test_the_bench_dir_is_read_from_the_toml_or_defaults_outside_the_repo(tmp_path):
     repo = _repo(tmp_path, '[bench]\ndir = "~/elsewhere/bench"\n')
     assert load_config(repo).bench_copies == Path.home() / "elsewhere" / "bench"

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 
 from runner import i18n
-from runner.config import Checks, project_checks, suite_args, worker_args
+from runner.config import PROJECT_TOML, Checks, project_checks, suite_args, worker_args
 from runner.gitops import Git
 from runner.procs import run_bounded
 from runner.tasks import Task
@@ -39,8 +39,7 @@ HINTS = {
     "layout": "Keep one test file per module, named test_<module>.py, directly in its folder.",
     "translations": "Add the missing translations to the project's .po catalogues"
     " and compile them with msgfmt.",
-    "ruff": "Run `uv run ruff format` and `uv run ruff check --fix` on your files, then fix"
-    " what's left.",
+    "lint": "Fix the problems below.",  # after the project's fix commands: `hint_for`
     "mypy": "Fix the type errors below.",
     "task-tests": "Make these tests pass. Change a test only if it's wrong about the goal.",
     "all-tests": "Your change broke other tests. Fix the code; change a test only if the goal"
@@ -53,6 +52,14 @@ HINTS = {
     ' locator.wait_for() or wait_for_function("() => ..."). Never skip a step with `if`,'
     " never set values or fire events from JavaScript, never sleep. Delete empty modules.",
 }
+
+
+def hint_for(gate: str, checks: Checks) -> str:
+    """The gate's hint; lint's names the project's own fix commands (F121 D3)."""
+    if gate == "lint" and checks.fix:
+        commands = " and ".join(f"`{shlex.join(command)}`" for command in checks.fix)
+        return f"Run {commands} on your files, then fix what's left."
+    return HINTS.get(gate, "")
 
 
 @dataclass(frozen=True)
@@ -328,24 +335,33 @@ def gate_translations(ctx: GateContext) -> GateResult:
 
 
 def autoformat(repo: Path, changed: Iterable[str], timeout: int) -> list[str]:
-    """Format and autofix the changed Python files before the gates (ADR 17 item 2).
+    """Run the project's ``fix`` commands on the changed files with one of its ``fix_suffixes``,
+    before the gates (ADR 17 item 2, F121 D2).
 
-    Returns the files it ran on. A non-zero exit isn't a failure: the ruff gate judges
-    what's left. The fixes go first, as a removed import leaves lines only the formatter
-    tidies. ``--force-exclude`` keeps ruff's own excludes (migrations) untouched.
+    Returns the files it ran on. A non-zero exit isn't a failure: the lint gate judges
+    what's left. A branch that changed ``project.toml`` gets none: these commands run before
+    the protected-paths gate has looked, so they must be main's, never the branch's own.
     """
-    files = sorted(f for f in changed if f.endswith(".py") and (repo / f).is_file())
-    if files:
-        for command in (("check", "--fix"), ("format",)):
-            run_bounded(["uv", "run", "ruff", *command, "--force-exclude", *files], repo, timeout)
+    changed = list(changed)
+    if PROJECT_TOML.as_posix() in changed:
+        return []
+    checks = project_checks(repo)
+    files = sorted(f for f in changed if f.endswith(checks.fix_suffixes) and (repo / f).is_file())
+    if not files or not checks.fix:
+        return []
+    for command in checks.fix:
+        run_bounded([*command, *files], repo, timeout)
     return files
 
 
-def gate_ruff(ctx: GateContext) -> GateResult:
-    check = _command("ruff", ctx, "uv", "run", "ruff", "check", ".")
-    if not check.ok:
-        return check
-    return _command("ruff", ctx, "uv", "run", "ruff", "format", "--check", ".")
+def gate_lint(ctx: GateContext) -> GateResult:
+    """The project's ``lint`` commands, up to the first that fails."""
+    result = _result("lint", [])
+    for command in project_checks(ctx.repo).lint:
+        result = _command("lint", ctx, *command)
+        if not result.ok:
+            break
+    return result
 
 
 def gate_mypy(ctx: GateContext) -> GateResult:
@@ -366,14 +382,14 @@ def gate_task_tests(ctx: GateContext) -> GateResult:
             undo = "a ticket with no tests changes only content paths: undo your changes to "
             return GateResult("task-tests", False, undo + ", ".join(others))
         return GateResult("task-tests", True, "a content ticket: no tests to run")
-    workers = worker_args(project_checks(ctx.repo))
-    return _command("task-tests", ctx, "uv", "run", "pytest", "-q", *workers, *ctx.task.tests)
+    checks = project_checks(ctx.repo)
+    return _command("task-tests", ctx, *checks.test, *worker_args(checks), *ctx.task.tests)
 
 
 def gate_all_tests(ctx: GateContext) -> GateResult:
     """Every test file on main, whatever the queue holds (ADR 21)."""
-    suite = suite_args(project_checks(ctx.repo))
-    return _command("all-tests", ctx, "uv", "run", "pytest", "-q", *suite)
+    checks = project_checks(ctx.repo)
+    return _command("all-tests", ctx, *checks.test, *suite_args(checks))
 
 
 def gate_e2e(ctx: GateContext) -> GateResult:
@@ -432,7 +448,7 @@ GATES: tuple[Callable[[GateContext], GateResult], ...] = (
     gate_layout,
     gate_test_patterns,
     gate_translations,
-    gate_ruff,
+    gate_lint,
     gate_mypy,
     gate_task_tests,
     gate_all_tests,
