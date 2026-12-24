@@ -38,3 +38,10 @@ Read D1 in `.softfield/cards/f121-projects-not-on-main-or-not.md`, then `project
 - `doctor` passes on a clean `master` checkout of such a project, and says "on master"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
