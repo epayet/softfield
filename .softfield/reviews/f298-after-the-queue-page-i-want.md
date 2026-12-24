@@ -1,5 +1,7 @@
 # F298 review: History: what ran, card by card, with the meter and the reason at each pick
 
+- **Status:** done, signed off by the owner on 2026-12-24.
+
 **Status:** round 2 done, ready for your sign-off. Score 5/10. Every blocking and should-fix finding is fixed; one wording nit is left as a suggestion.
 
 ### 1. What changed

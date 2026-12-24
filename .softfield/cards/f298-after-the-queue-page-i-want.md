@@ -1,6 +1,7 @@
 # Milestone F298: History: what ran, card by card, with the meter and the reason at each pick
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f298-after-the-queue-page-i-want-start`. Report: [`.softfield/reviews/f298-after-the-queue-page-i-want.md`](../reviews/f298-after-the-queue-page-i-want.md).
 > Planted by the owner on 2026-11-25.
 
 ## Notes
