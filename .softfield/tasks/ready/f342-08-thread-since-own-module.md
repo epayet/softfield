@@ -21,7 +21,7 @@ The since-the-review plate on a thread lives in its own module, `factory_dashboa
 ### Context
 Read the Decisions in `.softfield/cards/f342-split-tests-factory-dashboard-test-milestones.md` (D1–D5, D7), and f342-04's commit (`git log -3 --stat`), which moved the thread's proposals out the same way.
 - Move from `factory_dashboard/thread.py`: `class SinceLine`, `def _cut_words`, `class SinceReview`, `def since_review`, `def _lead_proposals_since`, `def _since_stands`, `def _reply_proposals`, `def _replaced`. They use `Message` from f342-07's module (`factory_dashboard.thread_messages`), and `Proposal`, `REPLACED`, `_has_proposals`, `_listing`, `_since` and `_state` from f342-04's (`factory_dashboard.thread_proposals`).
-- Move from `tests/factory_dashboard/test_thread.py`: `def _say_on_m4` to `test_the_since_plate_fits_a_phone`, inclusive and in the file's order, with their helpers (`_plate_lines`, `_since_m4`, `_plate`, `_stands`). The star tests after them stay.
+- Move from `tests/factory_dashboard/test_thread.py`: `def _say_on_m4` to `test_the_since_plate_fits_a_phone`, inclusive and in the file's order (now in `tests/factory_dashboard/test_thread_since.py`), with their helpers (`_plate_lines`, `_since_m4`, `_plate`, `_stands`). The star tests after them stay.
 - A helper that a test left in `test_thread.py` also uses stays there, and the new test file imports it; `test_thread.py` imports nothing from the new one.
 - For a long move, `cp` the file and delete line ranges with `sed -i 'A,Bd' <file>`; check with `git diff --stat`.
 - Then D5: Grep `.softfield/tasks/ready/`, `.softfield/tasks/later/` and `.softfield/developer.md` for each moved name and point them at the new files.

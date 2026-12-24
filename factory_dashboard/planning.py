@@ -833,8 +833,8 @@ def _since_the_review(
     """A solid ripe row whose card has a review time says when it was reviewed, and in
     ``since`` when the lead replied after that and whether the sign-off stands (F406 D3).
     Before ``_with_proposals``, which adds the proposals' words to the row's."""
-    # thread.py imports planning — import here to avoid circular import
-    from factory_dashboard.thread import card_since_review
+    # thread_since.py imports planning — import here to avoid circular import
+    from factory_dashboard.thread_since import card_since_review
 
     rows = conn.execute("SELECT key FROM milestones WHERE project_id = ?", (project_id,))
     keys = {short_key(r["key"]): r["key"] for r in rows}
