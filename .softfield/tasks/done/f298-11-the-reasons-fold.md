@@ -33,3 +33,10 @@ On the History page a ticket shows its name, its goal and its job lines; "When i
 - The fold's line can be tapped comfortably on a phone (at least 36 px high), and the page fits 390 and 1280 px with every fold open.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
