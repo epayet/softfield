@@ -32,3 +32,10 @@ This ticket was a clean install script run by GitHub. The owner dropped both (20
 result: blocked
 reason: check-all failed; the work is on task/f204-07-clean-install-proof
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
