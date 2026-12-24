@@ -38,8 +38,10 @@ from factory_dashboard.planning import (
     _open_proposals,
     _open_star_requests,
     _repo,
+    desk,
     desk_trail,
     reviewed_at,
+    waiting_for_you,
 )
 from factory_dashboard.sheet import Review, _factory_project, _review
 from factory_dashboard.thread_messages import Message, _messages, _names, _point_links
@@ -243,6 +245,8 @@ def thread_page(
                 messages,
                 _reply_proposals(conn, project_id, thread, rows, proposals, known),
             )
+    groups = desk(conn, project, now)
+    planning_count = len(waiting_for_you(groups))
     return render(
         request,
         conn,
@@ -262,7 +266,8 @@ def thread_page(
             "archived_at": archived_at,
             "archiving": archiving,
             "review": review,
-            "trail": desk_trail(conn, project, now, request.url.path),
+            "trail": desk_trail(waiting_for_you(groups), request.url.path),
+            "planning_count": planning_count,
             "messages": latest,
             "earlier": earlier,
             # F210 D5: comments typed in the tab wait for this message only (deck.js)

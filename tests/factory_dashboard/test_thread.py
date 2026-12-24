@@ -1171,3 +1171,20 @@ def test_a_saved_edit_says_saving_and_an_archive_stays_as_it_was(page, planning,
     press_and_hold(page, "#archive-button", held)
     assert page.locator("#archive-button").count() == 0
     assert page.locator(".sending").count() == 1  # Save's alone
+
+
+def test_one_get_builds_one_desk(planning, serve, monkeypatch):
+    """F324 D8: one GET of /planning/<card> builds one desk: the page passes its
+    planning_count to render, so top_bar builds no second desk."""
+    from factory_dashboard.planning import desk as desk_func
+
+    desk_calls: list[int] = []
+
+    def counting_desk(*args: Any, **kwargs: Any) -> Any:
+        desk_calls.append(1)
+        return desk_func(*args, **kwargs)
+
+    monkeypatch.setattr("factory_dashboard.thread.desk", counting_desk)
+
+    serve().get("/planning/f1")
+    assert len(desk_calls) == 1

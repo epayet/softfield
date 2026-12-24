@@ -19,7 +19,9 @@ from factory_dashboard.planning import (
     _adr_waits,
     _repo,
     _resolve_mockup_path,
+    desk,
     desk_trail,
+    waiting_for_you,
 )
 from factory_dashboard.thread_proposals import _KIND_COLOR, _has_proposals, _proposals, _standing
 from runner import metrics
@@ -157,6 +159,8 @@ def proposal_review(
         (project_id, thread),
     ).fetchone()
     drafted = (now - datetime.fromisoformat(lead[-1]["at"])).days if lead else 0
+    groups = desk(conn, project, now)
+    planning_count = len(waiting_for_you(groups))
     return render(
         request,
         conn,
@@ -186,7 +190,8 @@ def proposal_review(
             "clash": _plan_clash(repo, thread, kind),
             "word_color": _WORD_COLOR,
             "standing": _standing(conn, project_id, thread, proposal, lead, _known_cards(repo)),
-            "trail": desk_trail(conn, project, now, request.url.path),
+            "trail": desk_trail(waiting_for_you(groups), request.url.path),
+            "planning_count": planning_count,
             "archived": bool(archived and archived["archived"]),
             "setting_aside": setting_aside is not None,
             "drafted_days": drafted,

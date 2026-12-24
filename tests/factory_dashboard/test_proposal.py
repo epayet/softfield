@@ -1667,3 +1667,21 @@ def test_nothing_shows_with_no_send_back_or_once_the_lead_has_written_since(
     replaced = _review_page(client, "/planning/f9/proposals/merge-f9")
     assert 'class="said' not in replaced and 'id="sent"' not in replaced
     assert "Replaced by a newer reply" in _text(replaced)
+
+
+def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):
+    """F324 D8: one GET of /planning/<card>/proposals/<id> builds one desk: the page passes its
+    planning_count to render, so top_bar builds no second desk."""
+    from factory_dashboard.planning import desk as desk_func
+
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
+    desk_calls: list[int] = []
+
+    def counting_desk(*args: Any, **kwargs: Any) -> Any:
+        desk_calls.append(1)
+        return desk_func(*args, **kwargs)
+
+    monkeypatch.setattr("factory_dashboard.proposal.desk", counting_desk)
+
+    serve().get("/planning/f6/proposals/adr-20")
+    assert len(desk_calls) == 1

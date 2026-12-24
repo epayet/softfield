@@ -750,17 +750,16 @@ def waiting_for_you(groups: list[DeskGroup]) -> list[DeskItem]:
     ]
 
 
-def desk_trail(
-    conn: sqlite3.Connection, project: str, now: datetime, path: str
-) -> dict[str, object]:
+def desk_trail(waiting: list[DeskItem], path: str) -> dict[str, object]:
     """F35, the owner's Previous and Next between what waits for them: the pages of the desk's
     items still waiting, in desk order (what didn't go through stays on /planning), each box's
     own page then its proposals not on their way (F210 D2). "N of M" counts boxes. A step inside
     a box names where it goes; one to another box says Previous or Next. On a page already
-    done with, Next is the first one left."""
+    done with, Next is the first one left. ``waiting`` is what ``waiting_for_you(desk())``
+    returns: the caller builds it once and passes it in."""
     steps: dict[str, tuple[int, str]] = {}  # each page: its box's number and its name
     boxes = 0
-    for item in waiting_for_you(desk(conn, project, now)):
+    for item in waiting:
         if not item.link.startswith("/planning/") or item.link in steps:
             continue
         boxes += 1
