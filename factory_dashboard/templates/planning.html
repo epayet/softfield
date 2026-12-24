@@ -137,7 +137,7 @@
   </div>
   </div>
 
-  <div id="live-desk" hx-get="/planning{{ q }}" hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document" hx-select="#desk" hx-swap="innerHTML" hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#desk-coming:innerHTML" hx-disinherit="hx-select hx-select-oob">
+  <div id="live-desk" hx-get="/planning{{ q }}" hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document" hx-select="#desk" hx-swap="innerHTML" hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#live-desk-coming:innerHTML" hx-disinherit="hx-select hx-select-oob">
   <section id="desk" class="panel desk" aria-label="Your desk">
     <h2>Your desk{% if planning_count %} · {{ planning_count }}{% endif %}</h2>
     {% for group in groups if group.items %}

@@ -1136,7 +1136,7 @@ def test_desk_has_a_poll_wrapper_with_correct_attributes(planning, serve):
     assert f'hx-trigger="{trigger}"' in html
     assert 'hx-select="#desk"' in html
     assert (
-        'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#desk-coming:innerHTML"'
+        'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#live-desk-coming:innerHTML"'
         in html
     )
     assert 'hx-disinherit="hx-select hx-select-oob"' in html
@@ -1156,10 +1156,11 @@ def test_desk_coming_poll_wrapper_when_items_exist(planning, db_path, serve):
     html = _page(serve())
     assert "desk-coming" in html
     assert (
-        'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#desk-coming:innerHTML"'
+        'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#live-desk-coming:innerHTML"'
         in html
     )
     assert "#live-desk-coming" in html
+    assert "hx-get" not in html.split('id="live-desk-coming"')[1].split(">")[0]
 
 
 def test_desk_coming_poll_wrapper_absent_when_no_items(planning, serve):
@@ -1167,6 +1168,31 @@ def test_desk_coming_poll_wrapper_absent_when_no_items(planning, serve):
     (only the poll wrapper exists)."""
     html = _page(serve())
     assert '<section id="desk-coming"' not in html
+
+
+def test_a_new_waiting_plant_makes_coming_appear_within_one_poll(page, planning, db_path, serve):
+    """With the page open and nothing in Coming, a new waiting plant shows in Coming
+    within one poll (5 s), without a reload."""
+    page.clock.install()
+    open_page(page, serve(), "/planning")
+    assert page.locator("#desk-coming").count() == 0
+    _finished(db_path, planning, "plant", None, NOTE, None)
+    page.wait_for_selector("#desk-coming", timeout=6000)
+
+
+def test_coming_goes_away_within_one_poll_when_last_item_is_done(page, planning, db_path, serve):
+    """With the page open and one waiting plant in Coming, finishing that request
+    makes Coming disappear within one poll, without a reload."""
+    page.clock.install()
+    request_id = _finished(db_path, planning, "plant", None, NOTE, None)
+    open_page(page, serve(), "/planning")
+    assert page.locator("#desk-coming").count() == 1
+
+    def finish(conn: sqlite3.Connection) -> None:
+        metrics.finish_request(conn, request_id, _at(timedelta(minutes=10)), "done")
+
+    _write(db_path, finish)
+    page.wait_for_selector("#desk-coming", state="detached", timeout=6000)
 
 
 def test_plant_before_coming_before_desk_before_archived(planning, db_path, serve):
