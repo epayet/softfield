@@ -29,3 +29,10 @@ Write `docs/what-softfield-is.md`, a one-page "What Softfield is", and open `REA
 - a test in `tests/runner/test_cli.py` reads `docs/what-softfield-is.md`, finds every relative Markdown link, and checks each points at an existing file; a made-up link fails it. It also checks `README.md` links `docs/what-softfield-is.md` (D4)
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
