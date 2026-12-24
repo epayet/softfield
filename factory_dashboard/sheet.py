@@ -8,6 +8,7 @@ import re
 import sqlite3
 from dataclasses import dataclass, replace
 from datetime import datetime
+from itertools import takewhile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -103,9 +104,9 @@ def sheet_memories(sheet: dict[str, Any], key: str) -> list[memory.Suggestion]:
 
 
 def asks_nothing(decisions: str) -> bool:
-    """Whether a sheet's "Decisions waiting for you" starts "none", in any case (F216 D4): it
-    shows no plate, on the card's page or its thread."""
-    return re.match(r"none\b", decisions.strip(), re.I) is not None
+    """Whether a sheet's "Decisions waiting for you" starts "none", in any case, a bullet or
+    not (F216 D4): it shows no plate, on the card's page or its thread."""
+    return re.match(r"(?:- )?none\b", decisions.strip(), re.I) is not None
 
 
 _ITEM = re.compile(r"(- |\d+\. )")
@@ -460,12 +461,14 @@ def _plain(line: str) -> str:
 
 
 def _in_short(sheet: dict[str, str]) -> str:
-    """The ``in_short`` section, or the first sentence of ``changed`` (F261 D3)."""
+    """The ``in_short`` section, or the first sentence of ``changed`` (F261 D3), which may run
+    over wrapped lines."""
     own = sheet.get("in_short", "")
     if own.strip():
         return " ".join(_plain(line) for line in own.splitlines() if line.strip())
-    first = next((line for line in sheet.get("changed", "").splitlines() if line.strip()), "")
-    return re.split(r"(?<=\.) ", _plain(first), maxsplit=1)[0]
+    first, *rest = [line.strip() for line in sheet.get("changed", "").strip().splitlines()] or [""]
+    wrapped = takewhile(lambda line: line and not _ITEM.match(line), rest)
+    return re.split(r"(?<=\.) ", _plain(" ".join([first, *wrapped])), maxsplit=1)[0]
 
 
 _DONE_LABELS = ("met", "your check", "not yet")
@@ -536,9 +539,8 @@ def _review(
         ),
         None,
     )
-    if row is None:
+    if row is None or (sheet := stored_sheet(row["signoff"])) is None:
         return None
-    sheet = json.loads(row["signoff"])
     ideas = [idea_plate(i) for i in review_ideas(conn, project, row["key"])]
     memories = iter(sheet_memories(sheet, row["key"]))
     factory = _factory_project(conn, project)

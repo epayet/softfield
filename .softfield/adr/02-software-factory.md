@@ -1310,6 +1310,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a checkpoint's finding said a merge had changed the numbers. The removed lines in the same diff, and the ticket itself, said the opposite. Neither the direction nor the next checkpoint noticed, and the new tests fixed the wrong rule in place.
 - **Decisions affected:** none.
 
+### F261 (2026-12-24): A short review on the card's thread ([review](../reviews/f261-the-review-notes-on-the-planning.md))
+
+- **Q1:** one lead ticket at difficulty 2 (f261-01, Sonnet, 2 minutes, $0.28, after a skip by the owner), and one developer ticket at difficulty 3 (f261-02), finished by Sonnet in 10 minutes for $0.78 after two local failures. No checkpoint. Review round 1: three should-fix and one nit fixed by the review, one nit reported. Score 7.
+- **Q3:** the local model failed `task-tests` twice in 94 minutes, mostly on older browser tests that press buttons now inside a closed fold.
+- **Q5:** see the review's numbers.
+- **Anything else:** both faults on the page came from real sheets the tests didn't copy: wrapped lines, and "None." as a bullet.
+- **Decisions affected:** F216 D13 is replaced by F261 D2; F261 D3's "or line end" now means the end of the item.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

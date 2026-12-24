@@ -30,8 +30,8 @@ def _open_ideas(page, client, path: str) -> None:
 
 
 def test_a_ripe_cards_page_shows_its_sheet_and_signs_off(planning, db_path, db, serve):
-    """F50 D2, D3: m4's review is written and every ticket done: its page opens on What
-    changed, links the whole review, and Sign off posts a signoff with its full key."""
+    """F50 D2, D3: m4's review is written and every ticket done: its page opens on In
+    short, links the whole review, and Sign off posts a signoff with its full key."""
     html = _thread(serve(), "m4")
     review = _review_section(html)
     assert "In short" in review
@@ -116,47 +116,47 @@ def test_the_thread_s_review_shows_the_choices_made_along_the_way_and_no_none(
 # --- F261: the review on the thread as a short plate ----------------------------------------
 
 
+def _drawn(db_path, serve, key: str, **sheet: str) -> str:
+    """The thread's review section for a card with this stored sheet."""
+    _write(
+        db_path,
+        lambda conn: metrics.upsert_milestone(
+            conn, _project_id(conn), key, title=f"Card {key}", status="done", signoff=sheet
+        ),
+    )
+    return _review_section(_thread(serve(), key.split("-")[0]))
+
+
 def test_a_sheet_with_in_short_shows_it_in_the_in_short_plate(planning, db_path, serve):
     """D2: a sheet with ``in_short`` shows it in the In short plate."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f262-short-plate",
-            title="F261 short",
-            status="done",
-            signoff={
-                "in_short": "It does X and Y.",
-                "changed": "- Long text.",
-                "how_to_test": "1. A.\n2. B.",
-            },
-        )
-
-    _write(db_path, write)
-    review = _review_section(_thread(serve(), "f262"))
+    review = _drawn(
+        db_path, serve, "f262-short-plate", in_short="It does X and Y.", changed="- Long text."
+    )
     assert "In short" in review
     assert "It does X and Y." in review
 
 
+@pytest.mark.parametrize(
+    ("changed", "short"),
+    [
+        ("- Prices show: best in green,\n  the others plain. More.\n- B.", "in green, the others"),
+        ("It says what the\nmachine needs. More.\n\nB.", "It says what the machine needs."),
+        ("The tile shows the pace:\n- the bar gets a post. More.", "The tile shows the pace:"),
+        ("- **It has a front page.** `README.md` says so.", "It has a front page."),
+        ("", ""),
+    ],
+)
+def test_the_first_sentence_runs_over_wrapped_lines_and_stops_at_the_next_item(changed, short):
+    """F261 D3: as M65's, F2's, F259's and M14's real sheets are written."""
+    said = sheet._in_short({"changed": changed})
+    assert short in said
+    assert "More" not in said and "B." not in said and "README" not in said
+
+
 def test_a_sheet_without_in_short_shows_first_sentence_of_changed(planning, db_path, serve):
     """D3: a sheet without ``in_short`` shows the first sentence of What changed."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f263-fallback",
-            title="F261 fallback",
-            status="done",
-            signoff={
-                "changed": "- First sentence here. And more after the dot.",
-                "how_to_test": "1. A.",
-            },
-        )
-
-    _write(db_path, write)
-    review = _review_section(_thread(serve(), "f263"))
+    changed = "- First sentence here. And more after the dot."
+    review = _drawn(db_path, serve, "f263-fallback", changed=changed)
     assert "In short" in review
     assert "<p>First sentence here.</p>" in review  # no list marker
     assert "And more" not in _text(review)
@@ -165,50 +165,24 @@ def test_a_sheet_without_in_short_shows_first_sentence_of_changed(planning, db_p
 def test_what_changed_and_along_the_way_are_not_on_the_thread(planning, db_path, serve):
     """The whole review only: What changed and Decisions made along the way are no longer on
     the thread."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f264-no-sections",
-            title="F261 no sections",
-            status="done",
-            signoff={
-                "in_short": "Short.",
-                "changed": "- Changed.",
-                "how_to_test": "1. A.",
-                "along_the_way": "- **Kept the old name.**",
-            },
-        )
-
-    _write(db_path, write)
-    review = _review_section(_thread(serve(), "f264"))
-    # "What changed" as a heading is not shown (only in the gist)
-    assert "<h3>What changed</h3>" not in review
+    review = _drawn(
+        db_path,
+        serve,
+        "f264-no-sections",
+        in_short="Short.",
+        changed="- Changed.",
+        along_the_way="- **Kept the old name.**",
+    )
+    assert "Changed." not in _text(review)  # the link's gist only names the section
     assert "Decisions made along the way" not in review
     assert "Kept the old name" not in _text(review)
 
 
 def test_the_whole_review_link_has_a_gist(planning, db_path, serve):
     """D4: \"The whole review ›\" links to the card's page and its gist names what is there."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f265-gist",
-            title="F261 gist",
-            status="done",
-            signoff={
-                "in_short": "Short.",
-                "changed": "- Changed.",
-                "how_to_test": "1. A.",
-                "along_the_way": "- **A.**\n- **B.**",
-            },
-        )
-
-    _write(db_path, write)
-    review = _review_section(_thread(serve(), "f265"))
+    review = _drawn(
+        db_path, serve, "f265-gist", changed="- Changed.", along_the_way="- **A.**\n- **B.**"
+    )
     assert "/milestones/f265-gist" in review
     assert "What changed" in review
     assert "2 decisions made along the way" in review
@@ -216,39 +190,13 @@ def test_the_whole_review_link_has_a_gist(planning, db_path, serve):
 
 def test_how_to_test_is_a_closed_fold_with_step_count(planning, db_path, serve):
     """How to test is a closed fold whose summary says \"n steps\"."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f266-steps",
-            title="F261 steps",
-            status="done",
-            signoff={
-                "in_short": "Short.",
-                "how_to_test": "1. A.\n2. B.\n3. C.",
-            },
-        )
-
-    _write(db_path, write)
-    review = _review_section(_thread(serve(), "f266"))
+    review = _drawn(db_path, serve, "f266-steps", how_to_test="1. A.\n2. B.\n3. C.")
     assert '<details class="part">' in review  # closed
     assert "How to test 3 steps" in _text(review)
 
 
 def test_how_to_test_not_in_steps_is_still_a_fold(planning, db_path, serve):
-    _write(
-        db_path,
-        lambda conn: metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f273-prose",
-            title="F261 prose",
-            status="done",
-            signoff={"in_short": "Short.", "how_to_test": "Open the page."},
-        ),
-    )
-    review = _review_section(_thread(serve(), "f273"))
+    review = _drawn(db_path, serve, "f273-prose", how_to_test="Open the page.")
     assert "How to test Open the page." in _text(review)
     assert 'class="gist"' not in review
 
@@ -279,98 +227,38 @@ def test_the_short_plate_has_no_horizontal_scroll_on_a_phone(page, planning, db_
 
 def test_ideas_from_review_are_a_closed_fold_with_count(planning, db_path, serve):
     """Ideas from the review are a closed fold with their count, only when there are some."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f267-ideas",
-            title="F261 ideas",
-            status="done",
-            signoff={
-                "in_short": "Short.",
-                "changed": "- Changed.",
-                "how_to_test": "1. A.",
-                "what_next": "- **Factory:**\n  > An idea.",
-            },
-        )
-
-    _write(db_path, write)
-    review = _review_section(_thread(serve(), "f267"))
+    what_next = "- **Factory:**\n  > An idea."
+    review = _drawn(db_path, serve, "f267-ideas", in_short="Short.", what_next=what_next)
     assert '<details class="part">' in review
     assert "Ideas from this review 1" in _text(review)
+    none = _drawn(db_path, serve, "f275-no-ideas", in_short="Short.")
+    assert "Ideas from this review" not in none
 
 
 def test_decisions_starting_none_shows_nothing(planning, db_path, serve):
-    """A ``decisions`` starting \"None\" shows nothing."""
-
-    def write(conn):
-        for key, val in (("f268", "None."), ("f269", "none."), ("f270", "NONE.")):
-            metrics.upsert_milestone(
-                conn,
-                _project_id(conn),
-                key,
-                title="F261 none",
-                status="done",
-                signoff={
-                    "in_short": "Short.",
-                    "decisions": val,
-                },
-            )
-
-    _write(db_path, write)
-    for key in ("f268", "f269", "f270"):
-        review = _text(_review_section(_thread(serve(), key)))
+    """A ``decisions`` starting \"None\" shows nothing, a bullet too, as F210's stored one."""
+    for key, said in (("f268", "- None."), ("f269", "none."), ("f270", "NONE.")):
+        review = _drawn(db_path, serve, key, in_short="Short.", decisions=said)
         assert "Needs your answer" not in review
 
 
 def test_decisions_not_none_shows_needs_your_answer_open(planning, db_path, serve):
     """Any other ``decisions`` shows \"Needs your answer\" open, above In short."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f269-asks",
-            title="F261 asks",
-            status="done",
-            signoff={
-                "in_short": "Short.",
-                "decisions": "ADR 39?",
-            },
-        )
-
-    _write(db_path, write)
-    review = _text(_review_section(_thread(serve(), "f269")))
-    assert "Needs your answer" in review
+    review = _drawn(db_path, serve, "f269-asks", in_short="Short.", decisions="ADR 39?")
+    assert '<details open><summary class="fold">Needs your answer' in review
     # Needs your answer comes before In short
     assert review.index("Needs your answer") < review.index("In short")
 
 
 def test_a_sheet_with_done_check_shows_tally_and_your_check_not_yet(planning, db_path, serve):
-    """A sheet with ``done_check`` shows the tally and only its Your check and Not yet lines."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f272-done-check",
-            title="F261 done",
-            status="done",
-            signoff={
-                "in_short": "Short.",
-                "decisions": "None.",
-                "done_check": (
-                    "- **Met:** the finished part.\n"
-                    "- **Your check:** the tapped line on a phone.\n"
-                    "- **Not yet:** the stored times at 0 not in UTC."
-                ),
-            },
-        )
-
-    _write(db_path, write)
-    review = _review_section(_thread(serve(), "f272"))
-    text = _text(review)
+    """A sheet with ``done_check`` shows the tally and only its Your check and Not yet lines,
+    a wrapped line whole (as M65's sheet is written)."""
+    done_check = (
+        "- **Met:** the finished part.\n"
+        "- **Your check:** the tapped line\n  on a phone.\n"
+        "- **Not yet:** the stored times at 0 not in UTC."
+    )
+    text = _text(_drawn(db_path, serve, "f272-done-check", done_check=done_check))
     assert "1 met 1 your check 1 not yet" in text
     assert "Your check the tapped line on a phone." in text
     assert "Not yet the stored times at 0 not in UTC." in text
@@ -379,45 +267,9 @@ def test_a_sheet_with_done_check_shows_tally_and_your_check_not_yet(planning, db
 
 def test_a_sheet_without_done_check_shows_no_tally(planning, db_path, serve):
     """A sheet without ``done_check`` shows no tally."""
-
-    def write(conn):
-        metrics.upsert_milestone(
-            conn,
-            _project_id(conn),
-            "f271-no-done",
-            title="F261 no done",
-            status="done",
-            signoff={
-                "in_short": "Short.",
-                "changed": "- Changed.",
-            },
-        )
-
-    _write(db_path, write)
-    review = _review_section(_thread(serve(), "f271"))
+    review = _drawn(db_path, serve, "f271-no-done", in_short="Short.")
     assert "In short" in review
     assert 'class="tally"' not in review
-
-
-def test_sign_off_behaves_as_before(planning, db_path, serve):
-    """Sign off, its on-its-way pill and a refused sign-off's words behave as before."""
-    # Normal: button shows on ripe card
-    html = _thread(serve(), "m4")
-    assert 'id="signoff-button"' in html
-    assert "Sign off" in _text(_review_section(html))
-    # Signing off: pill shows, button goes
-    _write(
-        db_path,
-        lambda conn: metrics.add_request(conn, planning, "signoff", "m4", None, NOW.isoformat()),
-    )
-    review = _review_section(_thread(serve(), "m4"))
-    assert "Signing off at the runner's next pick" in _text(review)
-    assert 'id="signoff-button"' not in review
-    # Refused: button back, words show
-    _finished(db_path, planning, "signoff", "m4", None, "main has uncommitted changes")
-    review = _review_section(_thread(serve(), "m4"))
-    assert 'id="signoff-button"' in review
-    assert "The runner said: main has uncommitted changes" in _text(review)
 
 
 def test_a_refused_sign_off_keeps_its_word_under_the_button(planning, db_path, serve):
