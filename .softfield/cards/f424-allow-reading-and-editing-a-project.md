@@ -1,4 +1,4 @@
-# Milestone F424: allow reading and editing a project readme from the memory…
+# Milestone F424: Read and edit a project's README from the Memory page
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-24.
