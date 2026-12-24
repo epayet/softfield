@@ -250,8 +250,14 @@ DEFAULT_STACKS = ("python",)
 _STACK_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 
-def _guide(home: Path, name: str) -> Path:
-    return home / "runner" / "instructions" / "stacks" / f"{name}.md"
+PROJECT_STACKS = Path(".softfield") / "stacks"  # a project's own guides (F204 D7)
+
+
+def _guide(instructions: Path, repo: Path, name: str) -> Path | None:
+    """The guide of that name: the project's own, else the one in ``instructions``, a
+    Softfield's; None without."""
+    places = (repo / PROJECT_STACKS, instructions / "stacks")
+    return next((path for place in places if (path := place / f"{name}.md").is_file()), None)
 
 
 def project_stacks(repo: Path) -> tuple[str, ...]:
@@ -274,21 +280,24 @@ def project_stacks(repo: Path) -> tuple[str, ...]:
 
 
 def stack_guides(home: Path, repo: Path) -> list[Path]:
-    """The project's language guides under ``home``, those there. It never fails, so a terminal
-    session can still start to mend a broken setting: ``load_config`` is what refuses it."""
+    """The project's language guides, its own or ``home``'s (`_guide`), those there. It never
+    fails, so a terminal session can still start to mend a broken setting: ``load_config`` is what
+    refuses it."""
     try:
         names = project_stacks(repo)
     except ConfigError:
         return []
-    return [path for name in names if (path := _guide(home, name)).is_file()]
+    packaged = home / "runner" / "instructions"
+    return [path for name in names if (path := _guide(packaged, repo, name))]
 
 
 def _check_stacks(repo: Path) -> None:
     for name in project_stacks(repo):
-        if not (INSTRUCTIONS / "stacks" / f"{name}.md").is_file():
+        if _guide(INSTRUCTIONS, repo, name) is None:
             raise ConfigError(
                 f"[project] stacks in {PROJECT_TOML} names {name}, which has no guide:"
-                f" runner/instructions/stacks/{name}.md is missing from Softfield"
+                f" neither {PROJECT_STACKS.as_posix()}/{name}.md in the project nor"
+                f" runner/instructions/stacks/{name}.md in Softfield is there"
             )
 
 

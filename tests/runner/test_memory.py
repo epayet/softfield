@@ -296,6 +296,15 @@ def test_a_project_without_a_repo_or_a_file_lists_only_what_is_there(home, repo)
     assert [f for f in memory.files(home, None) if f.part == memory.PROJECT] == []
 
 
+def test_a_projects_own_guide_is_listed_as_the_projects_file(home, repo):
+    """F204 D7: named by where it is, never as one Softfield ships."""
+    (repo / ".softfield/project.toml").write_text('[project]\nstacks = ["ruby"]\n')
+    _write(repo / ".softfield/stacks/ruby.md", "# Ruby\n")
+    [guide] = [f for f in memory.files(home, repo) if f.path.name == "ruby.md"]
+    assert (guide.part, guide.name) == (memory.PROJECT, ".softfield/stacks/ruby.md")
+    assert guide.what == "How to write and test ruby code here"
+
+
 def test_the_files_a_suggestion_writes_come_with_their_scope(home, repo, tmp_path):
     """f180-08: your two files, then each registered project's project.md; not a forgotten
     project's, nor one without the file, and no file no scope writes."""

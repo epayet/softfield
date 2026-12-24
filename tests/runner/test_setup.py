@@ -1579,3 +1579,11 @@ def test_doctor_names_a_missing_guide(tmp_path, machine):
     toml.write_text(text.replace("[project]\n", '[project]\nstacks = ["javascript"]\n'))
     [found] = setup.doctor(folder, db)
     assert not found.ok and "runner/instructions/stacks/javascript.md" in found.what
+    assert ".softfield/stacks/javascript.md" in found.what
+    # the project's own guide is enough (F204 D7), and `softfield lead` reads it
+    guide = folder / ".softfield/stacks/javascript.md"
+    guide.parent.mkdir()
+    guide.write_text("# JavaScript here\n")
+    assert setup.doctor(folder, db, run_checks=False)[0].ok
+    command = setup.lead_command(folder, [])
+    assert "# JavaScript here" in command[command.index("--append-system-prompt") + 1]

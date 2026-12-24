@@ -471,6 +471,32 @@ def test_a_stack_with_no_guide_is_a_config_error_naming_it(tmp_path):
     assert config.stack_guides(REPO, repo) == [GUIDES / "python.md"]
 
 
+def _project_guide(repo: Path, name: str, text: str = "# A guide\n") -> Path:
+    path = repo / ".softfield" / "stacks" / f"{name}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_projects_own_guide_is_looked_up_before_the_packaged_one(tmp_path):
+    """F204 D7: a package install can't be written to, so the guide lives in the project."""
+    repo = _repo(tmp_path, '[project]\nstacks = ["python", "javascript"]\n')
+    javascript = _project_guide(repo, "javascript")
+    load_config(repo)
+    assert config.stack_guides(REPO, repo) == [GUIDES / "python.md", javascript]
+    python = _project_guide(repo, "python")  # the project's wins over the package's
+    assert config.stack_guides(REPO, repo) == [python, javascript]
+
+
+def test_a_name_with_no_guide_anywhere_names_both_places(tmp_path):
+    repo = _repo(tmp_path, '[project]\nstacks = ["javascript"]\n')
+    with pytest.raises(ConfigError) as raised:
+        load_config(repo)
+    said = str(raised.value)
+    assert ".softfield/stacks/javascript.md" in said
+    assert "runner/instructions/stacks/javascript.md" in said
+
+
 @pytest.mark.parametrize("value", ['"python"', "[1]", '["../lead"]', '[""]', "3"])
 def test_stacks_is_a_list_of_guide_names_never_a_path(tmp_path, value):
     """The name makes a path whose file goes into a prompt."""

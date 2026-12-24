@@ -6,7 +6,7 @@ name = "{name}"
 description = ""                        # one line: what it is, for the Projects page
 origin = "{origin}"                     # "new" or "existing": set up by `softfield init`
 # main = "main"                         # the branch the factory works on, when it isn't main
-# stacks = ["python"]                   # the language guides its jobs read: Softfield's runner/instructions/stacks/
+# stacks = ["python"]                   # the language guides its jobs read: .softfield/stacks/ here, else Softfield's
 
 # What check-all and the gates run (ADR 30 item 3). The setup fills these in for the stack.
 [checks]

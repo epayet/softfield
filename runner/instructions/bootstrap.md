@@ -39,10 +39,10 @@ steers from the dashboard. Your job here is the minimum the dashboard needs to t
 1. **The idea.** Ask the owner for it, as long as they like. Save it **word for word** in
    `.softfield/seed.md` under a `# Seed` heading and the date; never edit their words.
 2. **What it's built with.** Ask the technologies and the constraints they care about (where it
-   runs, who uses it, languages, hosting, privacy). Recommend a stack when they have none, with
-   one line of why. Python with uv is what the factory has run most (ruff, mypy, pytest are its
-   defaults): recommend it when the idea doesn't call for another. Another stack works too, its
-   commands written in `[checks]` (step 1 of "Both"), its language guide named as that step says.
+   runs, who uses it, languages, hosting, privacy). Recommend the stack that suits the idea when
+   they have none, with one line of why. Any language works: the checks run the commands written
+   in `[checks]` (step 1 of "Both"), and its language guide is named as that step says. Python
+   with uv needs the least setting up, as ruff, mypy and pytest are the defaults.
 3. **ADR 00, "Initial decisions",** in `.softfield/adr/00-initial.md`: the stack, the layout, how it
    is tested, how it runs, and what stays out. Status: Proposed. Follow Softfield's
    `runner/instructions/lead.md` ("ADRs") for the form.
@@ -59,15 +59,14 @@ steers from the dashboard. Your job here is the minimum the dashboard needs to t
 3. Ask the owner only what the repo can't tell you.
 
 ## Both
-Before step 1, **the language guides.** `[project] stacks` in `.softfield/project.toml` names them:
-Softfield's `runner/instructions/stacks/<name>.md`, which every developer and lead job of the
-project reads; `["python"]` without the key. A Python project copies the `[checks]` lines at the
-end of `python.md`. For a language with no guide, leave that name out (`stacks = []` when no
-language has one; a name with no file stops the project), and write the guide in this session,
-under its own heading in `.softfield/project.md`: how to write and test code in that language,
-one page, a worked example, the traps. Make the first ticket in that language the lead's
-(`agent: lead`), and tell the owner to plant a card in Softfield to move the guide into
-`runner/instructions/stacks/`: a project's session can't write there.
+Before step 1, **the language guides.** `[project] stacks` in `.softfield/project.toml` names them;
+every developer and lead job of the project reads them; `["python"]` without the key. Each name is
+the project's own `.softfield/stacks/<name>.md`, else Softfield's
+`runner/instructions/stacks/<name>.md`; a name with no file in either stops the project. A Python
+project copies the `[checks]` lines at the end of `python.md`. For a language with no guide, write
+one in this session, in `.softfield/stacks/<name>.md`, and name it in `stacks`: one page, how to
+write and test code in that language, a worked example, the traps, and the `[checks]` lines it
+uses. Make the first ticket in that language the lead's (`agent: lead`).
 
 1. **The checks**, in `.softfield/project.toml` `[checks]`: the test folders, mypy's targets (if
    typed Python), the dependency files and vendored folders, and the one-test-file-per-module

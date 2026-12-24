@@ -1005,6 +1005,30 @@ def test_engineering_taste_comes_after_the_packages_developer_files_and_before_t
     assert str(home / prompts.ENGINEERING_DOC) not in prompts.developer_instructions(home, repo)
 
 
+def test_a_projects_own_guide_reaches_developers_and_lead_jobs(tmp_path: Path, monkeypatch):
+    """F204 D7: as a packaged one does, before the project's own rules."""
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(tmp_path / "machine" / "factory.toml"))
+    home, repo = tmp_path / "home", tmp_path / "repo"
+    guide, rules = repo / ".softfield/stacks/ruby.md", repo / ".softfield/project.md"
+    guide.parent.mkdir(parents=True)
+    guide.write_text("# Ruby\n\nRun rspec.\n")
+    rules.write_text("# Rules\n")
+    (repo / ".softfield/project.toml").write_text('[project]\nstacks = ["ruby"]\n')
+    assert prompts.developer_instructions(home, repo) == [str(guide), str(rules)]
+    # what a headless lead job and a Claude developer get in their system prompt
+    assert prompts.guides(home, repo) == "# Ruby\n\nRun rspec.\n\n" + prompts.BRIEF_END
+
+
+def test_bootstrap_recommends_any_stack_and_writes_a_missing_guide_in_the_project():
+    """F204 D7: the checks run any language's commands since F121."""
+    guide = " ".join((ROOT / prompts.BOOTSTRAP_DOC).read_text(encoding="utf-8").split())
+    assert "Recommend the stack that suits the idea" in guide
+    assert "Python with uv is what the factory has run most" not in guide
+    assert "`.softfield/stacks/<name>.md`" in guide and "the `[checks]` lines it uses" in guide
+    assert "under its own heading in `.softfield/project.md`" not in guide
+    assert "a project's session can't write there" not in guide
+
+
 def test_known_range_is_read_from_the_authors_file(tmp_path: Path):
     _lead_doc(tmp_path, ("Authority",))
     known = tmp_path / prompts.KNOWN_RANGE_DOC
