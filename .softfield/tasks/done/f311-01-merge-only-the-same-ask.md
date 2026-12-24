@@ -25,3 +25,10 @@ The planner merges a card only when it asks for the same thing as another, and n
 - A test in `tests/runner/test_prompts.py` checks the rendered prompt carries the related-card rule and the title rule.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
