@@ -7,7 +7,7 @@ agent: lead
 files:
   - factory_dashboard/merges.py
 tests:
-  - tests/factory_dashboard/test_thread.py
+  - tests/factory_dashboard/test_thread_messages.py
 ---
 
 ### Goal
