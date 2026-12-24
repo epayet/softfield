@@ -48,3 +48,10 @@ Read the Decisions in `.softfield/cards/f342-split-tests-factory-dashboard-test-
 result: blocked
 reason: the lead ticket changed nothing
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
