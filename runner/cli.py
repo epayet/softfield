@@ -431,11 +431,20 @@ def _machine_command(args: argparse.Namespace) -> int:
         return 0
     if args.command == "service":
         units = Path.home() / ".config" / "systemd" / "user"
-        for path in setup.install_units(units, Path.home()):
+        for path in setup.install_units(units, Path.home(), local=args.local):
             print(f"Wrote {path}")
+        if args.local:
+            print("Only this computer can open the dashboard.")
+        else:
+            print(
+                "Anyone on the same network can open the dashboard, with no password"
+                " (`--local` keeps it on this computer)."
+            )
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
         print("Start them, and at every boot:")
         print("  systemctl --user enable --now softfield-runner softfield-dashboard")
+        print("A dashboard already running changes only once restarted:")
+        print("  systemctl --user restart softfield-dashboard")
         print("Their logs: journalctl --user -u softfield-runner -f")
         print("To keep them up while you're logged out: loginctl enable-linger $USER")
         return 0
@@ -728,6 +737,11 @@ def main(argv: list[str] | None = None) -> int:
     forget.add_argument("--yes", action="store_true", help="don't ask to confirm")
     service = sub.add_parser("service", help="the runner and the dashboard as systemd services")
     service.add_argument("action", choices=("install",))
+    service.add_argument(
+        "--local",
+        action="store_true",
+        help="the dashboard, which has no password, opens on this computer only",
+    )
     notify_cmd = sub.add_parser(
         "notify", help="notifications to your phone through ntfy (ADR 31): set up, or test"
     )

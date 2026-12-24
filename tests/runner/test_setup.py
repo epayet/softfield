@@ -785,6 +785,51 @@ def test_the_units_name_no_ssh_agent_when_the_installer_has_none(tmp_path, monke
     assert "SSH_AUTH_SOCK" not in (tmp_path / "softfield-runner.service").read_text()
 
 
+def test_a_local_service_keeps_the_dashboard_on_this_computer(tmp_path):
+    """F204 D9, isolation: the dashboard has no login. Without `--lan` it listens on 127.0.0.1
+    only, also when written over units that had it on the network. The runner's is the same."""
+
+    def units(name: str, **how: bool) -> dict[str, str]:
+        written = setup.install_units(
+            tmp_path / name, Path("/home/me"), path="/usr/bin", ssh_agent="", **how
+        )
+        return {p.name: p.read_text() for p in written}
+
+    before = units("units")
+    local = units("units", local=True)
+    dashboard = local["softfield-dashboard.service"]
+    assert re.search(r"^ExecStart=\S+ dashboard$", dashboard, re.MULTILINE)
+    assert "--lan" not in dashboard and "--host" not in dashboard
+    assert local["softfield-runner.service"] == before["softfield-runner.service"]
+    assert units("units") == before  # and `service install` alone is as it was
+
+
+@pytest.mark.parametrize(
+    ("flags", "who", "lan"),
+    [
+        ([], "anyone on the same network can open the dashboard, with no password", True),
+        (["--local"], "only this computer can open the dashboard", False),
+    ],
+)
+def test_service_install_says_who_can_open_the_dashboard(
+    tmp_path, monkeypatch, machine, capsys, flags, who, lan
+):
+    """F204 D9: one line, after the files are written."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    ran: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: ran.append(cmd))
+    assert cli.main(["service", "install", *flags]) == 0
+    assert ran == [["systemctl", "--user", "daemon-reload"]]
+    out = capsys.readouterr().out
+    [line] = [line for line in out.splitlines() if "can open the dashboard" in line]
+    assert who in line.lower()
+    assert out.index("Wrote ") < out.index(line)
+    unit = (tmp_path / ".config/systemd/user/softfield-dashboard.service").read_text()
+    assert ("dashboard --lan" in unit) is lan
+    # one already running keeps its old address until restarted
+    assert "systemctl --user restart softfield-dashboard" in out
+
+
 def _init_env(tmp_path, monkeypatch):
     db = tmp_path / "m.sqlite"
     machine = tmp_path / "factory.toml"

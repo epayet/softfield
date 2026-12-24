@@ -1056,13 +1056,20 @@ def unit(description: str, args: str, workdir: Path, path: str, ssh_agent: str =
 
 
 def install_units(
-    folder: Path, workdir: Path, path: str | None = None, ssh_agent: str | None = None
+    folder: Path,
+    workdir: Path,
+    path: str | None = None,
+    ssh_agent: str | None = None,
+    local: bool = False,
 ) -> list[Path]:
-    """The units in ``folder`` (``~/.config/systemd/user``); returns the files written."""
+    """The units in ``folder`` (``~/.config/systemd/user``); returns the files written. ``local``:
+    the dashboard, which has no login, listens on this computer only (F204 D9)."""
     folder.mkdir(parents=True, exist_ok=True)
     written = []
     for name, (description, args) in UNITS.items():
         target = folder / f"{name}.service"
+        if local:
+            args = args.removesuffix(" --lan")  # without it, `dashboard` listens on 127.0.0.1
         target.write_text(
             unit(
                 description,
