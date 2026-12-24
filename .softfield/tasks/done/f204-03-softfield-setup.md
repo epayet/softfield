@@ -40,3 +40,10 @@ Read D2, D3 and D4 in `.softfield/cards/f204-publish-softfield-to-pypi-with-ci.m
 - a bare `softfield` lists `setup` first in its guide
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
