@@ -25,3 +25,10 @@ A project's review writes its `Simpler:` lines under "6. What next"'s Product bu
 - `REVIEW` tells the reviewer to put `Simpler:` lines under the Product bullet of "6. What next"
 - `REVIEW_FACTORY` tells it to put them under the Factory bullet, and contains no "Product bullet" wording for them
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
