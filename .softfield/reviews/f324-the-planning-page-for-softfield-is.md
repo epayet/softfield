@@ -1,5 +1,7 @@
 # Review: F324 The Planning page loads in about a second on softfield, however much it grows
 
+- **Status:** done, signed off by the owner on 2026-12-24.
+
 **Status:** round 1 done, ready for sign-off.
 
 ### 1. What changed

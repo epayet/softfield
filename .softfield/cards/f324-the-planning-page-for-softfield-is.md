@@ -1,6 +1,7 @@
 # Milestone F324: The Planning page loads in about a second on softfield, however much it grows
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f324-the-planning-page-for-softfield-is-start`. Report: [`.softfield/reviews/f324-the-planning-page-for-softfield-is.md`](../reviews/f324-the-planning-page-for-softfield-is.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes
