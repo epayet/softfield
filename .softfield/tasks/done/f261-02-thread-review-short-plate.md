@@ -31,3 +31,12 @@ Read `.softfield/cards/f261-the-review-notes-on-the-planning.md` (D2, D3, D4) an
 - no horizontal scroll at 390 px
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 6270
+gate_failures: ['task-tests', 'task-tests']
+tokens: 14760662
+```
