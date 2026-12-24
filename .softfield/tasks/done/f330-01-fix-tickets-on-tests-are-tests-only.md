@@ -28,3 +28,10 @@ A checkpoint fix ticket whose `files:` are all under `tests/` says `tests_only: 
 - a `code`-kind finding on a file outside `tests/` gives the same ticket as today
 - a `test`-kind finding gives the same ticket as today
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
