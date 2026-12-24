@@ -36,3 +36,10 @@ Read `.softfield/cards/f324-the-planning-page-for-softfield-is.md` ("What happen
 - a database at the previous version migrates, has the index, and its rows are unchanged
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
