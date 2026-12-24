@@ -1,4 +1,4 @@
-# Milestone F425: Let a project started from the Projects page be in another…
+# Milestone F425: A project started from the Projects page can be in JavaScript
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-24.
