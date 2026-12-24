@@ -39,3 +39,10 @@ Run this now stops a running milestone review, as it stops any other job, and th
 - `Row.stoppable` is gone, and the docstrings and `docs/workflow.md` ("The owner can run one row now") no longer say a review is waited for
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
