@@ -33,3 +33,12 @@ Read `.softfield/cards/f324-the-planning-page-for-softfield-is.md` (D2, D3, D6).
 - the page has a single poller of `/planning`, and Coming still appears, updates and disappears with it
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1662
+gate_failures: []
+tokens: 3566919
+```
