@@ -17,6 +17,10 @@ NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 TODAY = "2026-10-02T00:00:00+00:00"
 QWEN, OPUS, HAIKU = "local-qwen3.6-35b-a3b", "claude-opus", "claude-haiku"
 ORDER = "Your board's order, the lead and developers alike"
+PACE_KEY = "pace that day: past it on Claude's week, lead tickets go after the developers'"
+KEPT_5H = "kept back from here: the 5-hour's last 25% for you"
+KEPT_WEEK = "kept back from here: the week's last 30% for planning and reviews"
+KEPT_KEY = f"{KEPT_5H}, the week's last 30% for planning and reviews"
 
 
 class Factory:
@@ -305,7 +309,11 @@ def test_every_ticket_has_one_closed_fold_with_its_pick_and_every_reason(night):
     html = get(client)
     assert 'class="route' not in html
     assert not re.search(r'<details class="fold"[^>]*\bopen\b', html)
-    meters = "Claude 5-hour 42% · resets 05:20 Claude week 73% Copilot month 40%"
+    # the week resets at 05:05, so these picks are in its last 10%; the month began that day
+    meters = (
+        "Claude 5-hour 42% · resets 05:20 Claude week 73% · last 10% Copilot month 40% · pace 15%"
+        f" {PACE_KEY} {KEPT_KEY}"
+    )
     assert plates(html) == {
         "f123-02-drag": f"When it was picked · 03:00 {meters} Why then: place 2, developer ticket"
         f" The order then: {ORDER}"
@@ -317,7 +325,8 @@ def test_every_ticket_has_one_closed_fold_with_its_pick_and_every_reason(night):
         "f123-03-taken": f"When it was picked · 04:45 {meters} Why then: place 3, developer ticket",
         # the week had reset at 05:05 with no reading since
         "f9-01-trip": "When it was picked · 05:10 Claude 5-hour 96% · resets 05:20"
-        f" Copilot month 40% Why then: place 4, lead ticket The order then: {ORDER}"
+        f" Copilot month 40% · pace 15% {PACE_KEY} {KEPT_5H}"
+        f" Why then: place 4, lead ticket The order then: {ORDER}"
         " Passed over: f8-02-thing (waits for f8-01-other),"
         f" {PROJECT} f8-02-thing (waits for f8-01-other)",
     }
@@ -353,7 +362,8 @@ def test_the_plate_moves_to_the_first_job_the_stretch_shows(night):
     assert list(found) == ["f123-03-taken", "f9-01-trip"]
     # its 5-hour window resets at 05:20, as the job starts
     assert found["f123-03-taken"] == (
-        "When it was picked · 05:20 Copilot month 40% Why then: not recorded then"
+        f"When it was picked · 05:20 Copilot month 40% · pace 15% {PACE_KEY}"
+        " Why then: not recorded then"
     )
 
 
@@ -366,6 +376,92 @@ def test_the_plates_meters_take_the_overviews_colours(night):
     assert re.findall(bars, first) == [
         ("under-mark", "42"), ("past-mark", "73"), ("under-mark", "40"),
     ]  # fmt: skip
+
+
+def picks(
+    tmp_path: Path,
+    readings: list[tuple[str, str, float, str | None]],
+    starts: list[str],
+    since: str = TODAY,
+    now: datetime = NOW,
+) -> str:
+    """The History of one card with a ticket picked at each of ``starts`` (ISO times), after
+    ``readings``: agent, window, value, reset."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        project, run = Factory(conn).project(PROJECT)
+        card = metrics.upsert_milestone(conn, project, "f5-first", title="The first")
+        for agent, window, value, resets in readings:
+            metrics.add_usage_event(
+                conn, agent, since, "reading", window=window, value=value, resets_at=resets
+            )
+        for n, start in enumerate(starts):
+            ticket = metrics.upsert_ticket(conn, project, f"f5-0{n}", milestone_id=card, title="T.")
+            metrics.start_job(
+                conn, run, ticket_id=ticket, milestone_id=card, role="developer", agent=QWEN,
+                attempt=1, started=start,
+            )  # fmt: skip
+        conn.commit()
+    finally:
+        conn.close()
+    app = create_app(path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: now
+    return get(TestClient(app, base_url="http://127.0.0.1:8765"), since)
+
+
+def test_each_pick_has_the_pace_of_its_own_time(tmp_path):
+    html = picks(
+        tmp_path,
+        [("claude-opus", "seven_day", 0.20, "2026-10-08T00:00:00+00:00")],
+        ["2026-10-02T02:00:00+00:00", "2026-10-02T11:00:00+00:00"],
+    )
+    found = plates(html)
+    assert "Claude week 20% · pace 21% " in found["f5-00"]
+    assert "Claude week 20% · pace 25% " in found["f5-01"]
+    assert 'class="pace" style="left:21%"' in html and 'class="pace" style="left:25%"' in html
+    assert "over-pace" not in html and "Claude over pace" not in html
+
+
+def test_a_pick_past_the_weeks_pace_is_striped_and_says_so_on_its_closed_fold(tmp_path):
+    """The real pick of 3 December: week 74% used, pace 35%."""
+    html = picks(
+        tmp_path,
+        [
+            ("claude-opus", "five_hour", 0.48, "2026-12-03T05:20:00+00:00"),
+            ("claude-opus", "seven_day", 0.74, "2026-12-07T16:00:00+00:00"),
+        ],
+        ["2026-12-03T03:49:00+00:00"],
+        since="2026-12-03T00:00:00+00:00",
+        now=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+    )
+    assert plates(html)["f5-00"] == (
+        "When it was picked · 03:49 · Claude over pace Claude 5-hour 48% · resets 05:20"
+        f" Claude week 74% · pace 35% {PACE_KEY} {KEPT_KEY} Why then: not recorded then"
+    )
+    assert 'class="pace" style="left:35%"' in html
+    assert 'class="over-pace" style="left:calc(35% + 1px);width:39%"' in html
+    assert html.count('class="pace"') == 1  # the 5-hour has no pace
+    assert 'class="k-pace"' in html and 'class="k-mark"' in html
+
+
+@pytest.mark.parametrize(
+    ("window", "resets", "words", "label"),
+    [
+        ("seven_day", None, "Claude week 74%", "Claude week"),
+        ("month", None, "Copilot month 74%", "Copilot month"),
+        ("month", "2026-10-03T00:00:00+00:00", "Copilot month 74% · last 10%", "Copilot month"),
+    ],
+    ids=["week-no-reset", "month-no-reset", "month-last-10"],
+)
+def test_no_reset_or_the_last_10_percent_has_no_post(tmp_path, window, resets, words, label):
+    agent = "claude-opus" if window == "seven_day" else "copilot-auto"
+    html = picks(tmp_path, [(agent, window, 0.74, resets)], ["2026-10-02T02:00:00+00:00"])
+    kept = f" {KEPT_WEEK}" if label == "Claude week" else ""
+    assert plates(html)["f5-00"] == (
+        f"When it was picked · 02:00 {words}{kept} Why then: not recorded then"
+    )
+    assert 'class="pace"' not in html and "over-pace" not in html
 
 
 def test_a_plate_with_no_reading_yet_still_says_why(tmp_path):

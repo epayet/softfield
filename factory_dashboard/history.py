@@ -23,8 +23,16 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.line import chosen_stretch
-from factory_dashboard.overview import FIVE_HOUR_MARK, MARK_LABEL, WEEK_MARK, every_project
+from factory_dashboard.overview import (
+    FIVE_HOUR_MARK,
+    MARK_LABEL,
+    WEEK_MARK,
+    WeekPace,
+    every_project,
+    window_pace,
+)
 from factory_dashboard.queries import display_name, dollars, is_claude, local
+from runner import allowance
 from runner.tasks import BUGS, short_key
 
 router = APIRouter()
@@ -45,6 +53,8 @@ WINDOWS = (
     ("seven_day", "Claude week", WEEK_MARK, MARK_LABEL),
     ("month", "Copilot month", None, None),
 )
+# what each Claude window keeps back past its mark, said in words under the meters
+KEPT = {"five_hour": ("5-hour", "for you"), "seven_day": ("week", "for planning and reviews")}
 # by window, oldest first: when it was read, its value, when it resets
 Readings = dict[str, list[tuple[datetime, float, datetime | None]]]
 
@@ -85,11 +95,13 @@ class Job:
 class _Meter:
     """One meter row in a start plate, as ``allowance_bar`` reads it."""
 
+    window: str
     label: str
     value: float
     mark: float | None
     mark_label: str | None
     reset_label: str | None
+    pace: WeekPace | None  # at the pick; None for a rolling window or with no reset
     ahead: None = None  # the past has no projection
 
 
@@ -102,6 +114,29 @@ class StartPlate:
     why: str | None  # None when it wasn't recorded
     sentence: str | None  # what drove the factory's order then, when stored
     passed: list[dict[str, str]]  # the lines that waited, as `dispatch.picked_why` stores them
+
+    @property
+    def paced(self) -> bool:
+        """Does a meter show a pace post?"""
+        return any(m.pace and m.pace.post is not None for m in self.meters)
+
+    @property
+    def claude_over(self) -> bool:
+        """Was Claude's week past its pace? Copilot's month doesn't count."""
+        return any(
+            m.window == "seven_day" and m.pace is not None and m.pace.state == "over"
+            for m in self.meters
+        )
+
+    @property
+    def kept(self) -> str:
+        """What the white bars of the Claude meters shown keep back, "" with none."""
+        said = []
+        for m in self.meters:
+            if m.window in KEPT and m.mark is not None:
+                name, whom = KEPT[m.window]
+                said.append(f"the {name}'s last {1 - m.mark:.0%} {whom}")
+        return ", ".join(said)
 
 
 @dataclass
@@ -276,6 +311,16 @@ def _readings(conn: sqlite3.Connection, since: datetime) -> Readings:
     return readings
 
 
+def _pace(
+    name: str, used: float, mark: float | None, resets: datetime | None, at: datetime
+) -> WeekPace | None:
+    """A reading's pace at ``at``: what is past its mark is kept back, nothing with no mark."""
+    kind, length = allowance.NAMED[name]
+    reserve = 1 - mark if mark is not None else 0.0
+    window = allowance.Window(name, kind, length, resets, 1.0, used, reserve, measured=True)
+    return window_pace(window, at)
+
+
 def _plate(job: Job, readings: Readings) -> StartPlate:
     """The meters as last read when ``job`` started, less those that had reset, and why then."""
     meters = []
@@ -287,7 +332,8 @@ def _plate(job: Job, readings: Readings) -> StartPlate:
         if resets and resets <= job.started:
             continue
         reset = f"resets {resets:%H:%M}" if resets and window == "five_hour" else None
-        meters.append(_Meter(label, value, mark, mark_label, reset))
+        pace = _pace(window, value, mark, resets, job.started)
+        meters.append(_Meter(window, label, value, mark, mark_label, reset, pace))
     picked = json.loads(job.picked_why) if job.picked_why else {}
     return StartPlate(
         job.started,

@@ -857,6 +857,23 @@ def _day_time(at: datetime) -> str:
     return f"{at:%a} {at.day} {at:%b %H:%M}"
 
 
+def window_pace(window: allowance.Window, at: datetime, cost: float = 0.0) -> WeekPace | None:
+    """The pace of one fixed window at ``at``, for a job of expected cost ``cost``: the state,
+    the post, what is used and the pace's words. No post in its last 10%; None for a rolling
+    window or one with no reset. The caller says when it lifts (``until``). The Overview reads it
+    for now, the History for each pick."""
+    used = window.used / (window.capacity or 1.0)
+    full = used >= 1.0 - allowance.EPS
+    if allowance.in_sweep(window, at):
+        return WeekPace("last", None, used, "", None, full=full)
+    line = allowance.pace_line(window, at)
+    if line is None:
+        return None
+    share = line / (window.capacity or 1.0)
+    held = allowance.lead_hold(window.name, [window], cost, at) is not None
+    return WeekPace("over" if held else "on", min(share, 1.0), used, f"{share:.0%}", None)
+
+
 def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> ClaudePace:
     """Claude's week pace as the runner decides it: the windows from the latest readings and
     refusals with their reserves (the config's, else the marks above), the owner's levers from
@@ -881,31 +898,14 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> Claude
     week = next((w for w in windows if w.name == "seven_day"), None)
     pace: WeekPace | None = None
     if week is not None and week.name not in reserves and not allowance.resting(week, now):
-        line = allowance.pace_line(week, now)
-        capacity = week.capacity or 1.0
-        used = week.used / capacity
         at_limit = week.used >= week.capacity - allowance.EPS if week.capacity else False
-        if allowance.in_sweep(week, now):
+        pace = window_pace(week, now, cost)
+        if pace is not None and pace.state == "last":
             ends = week.resets_at
-            pace = WeekPace(
-                "last",
-                None,
-                used,
-                "",
-                _day_time(ends) if ends else None,
-                full=week.used >= capacity - allowance.EPS,
-            )
-        elif line is not None:
-            held = allowance.lead_hold(session.CLAUDE, [week], cost, now) is not None
-            goes = allowance.lead_goes_at(week, cost, now) if held else None
-            pace = WeekPace(
-                "over" if held else "on",
-                min(line / capacity, 1.0),
-                used,
-                f"{line / capacity:.0%}",
-                _day_time(goes) if goes else None,
-                limit=at_limit,
-            )
+            pace = replace(pace, until=_day_time(ends) if ends else None)
+        elif pace is not None:
+            goes = allowance.lead_goes_at(week, cost, now) if pace.state == "over" else None
+            pace = replace(pace, until=_day_time(goes) if goes else None, limit=at_limit)
     # The pick's own two questions (ADR 50 items 2, 3 and 7): the real limit holds, the pace
     # line and the marks only order.
     row = None
@@ -935,25 +935,16 @@ def copilot_pace(conn: sqlite3.Connection, now: datetime) -> WeekPace | None:
     month = next((w for w in windows if w.name == "month"), None)
     if month is None or allowance.resting(month, now):
         return None
-    capacity = month.capacity or 1.0
-    used = month.used / capacity
-    if allowance.in_sweep(month, now):
-        ends = month.resets_at
-        last = _day_time(ends) if ends else None
-        return WeekPace("last", None, used, "", last, full=used >= 1.0 - allowance.EPS)
-    line = allowance.pace_line(month, now)
-    if line is None:
+    # A job of no cost against the pace line, no reserve: the question a pre-review asks
+    # (`router.stand_in(paced=True)`)
+    pace = window_pace(month, now)
+    if pace is None:
         return None
-    # The question a pre-review asks (`router.stand_in(paced=True)`): the pace line, no reserve
-    held = not allowance.answer("copilot", [month], 0.0, now).ok
-    goes = allowance.lead_goes_at(month, 0.0, now) if held else None
-    return WeekPace(
-        "over" if held else "on",
-        min(line / capacity, 1.0),
-        used,
-        f"{line / capacity:.0%}",
-        _day_time(goes) if goes else None,
-    )
+    if pace.state == "last":
+        ends = month.resets_at
+        return replace(pace, until=_day_time(ends) if ends else None)
+    goes = allowance.lead_goes_at(month, 0.0, now) if pace.state == "over" else None
+    return replace(pace, until=_day_time(goes) if goes else None)
 
 
 def dispatch_windows(windows: list[allowance.Window], reserves: Collection[str]) -> Any:

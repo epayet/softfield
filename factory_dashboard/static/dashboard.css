@@ -2299,6 +2299,13 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .history-page .reasons b { font: 600 11.5px var(--mono); color: var(--fg); }
 .history-page .start .meters { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; font: 12px var(--mono); }
 .history-page .start .meter { height: 8px; margin-bottom: 0; }
+/* F298 D12: the pace post and the white bar, named in words under the meters */
+.history-page .fold > summary b { color: var(--warn-ink); font-weight: 600; }
+.history-page .start .meters { row-gap: 10px; }
+.history-page .start .key { display: block; margin: 0; }
+.history-page .start .key i { display: inline-block; height: 13px; vertical-align: -2px; margin: 0 6px 0 2px; }
+.history-page .start .key .k-mark { width: 2px; background: var(--ink); }
+.history-page .start .key .k-pace { width: 0; border-left: 2px dashed var(--hazard); }
 .history-page .start .why { font-size: 13.5px; }
 .history-page .start .why b { font-weight: 600; }
 .history-page .start .passed { font-size: 12.5px; color: var(--ink-2); }

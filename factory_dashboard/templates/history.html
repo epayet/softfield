@@ -62,16 +62,18 @@
       {% set reasons = block.reasons | reverse | list %}
       {% if block.plate or reasons %}
       <details class="fold">
-        <summary>{% if block.plate %}When it was picked · {{ block.plate.at.strftime("%H:%M") }}{% else %}Why this agent{% endif %}</summary>
+        <summary>{% if block.plate %}When it was picked · {{ block.plate.at.strftime("%H:%M") }}{% if block.plate.claude_over %} <b>· Claude over pace</b>{% endif %}{% else %}Why this agent{% endif %}</summary>
         <div class="start">
           {% if block.plate %}
           {% if block.plate.meters %}
           <div class="meters">
           {% for m in block.plate.meters %}
-          <span>{{ m.label }}</span>{{ ab.allowance_bar(m) }}<span>{{ '%.0f' | format(m.value * 100) }}%{% if m.reset_label %} · {{ m.reset_label }}{% endif %}</span>
+          <span>{{ m.label }}</span>{{ ab.allowance_bar(m, m.pace) }}<span>{{ '%.0f' | format(m.value * 100) }}%{% if m.reset_label %} · {{ m.reset_label }}{% endif %}{% if m.pace %} · {{ "last 10%" if m.pace.state == "last" else "pace " ~ m.pace.pace }}{% endif %}</span>
           {% endfor %}
           </div>
           {% endif %}
+          {% if block.plate.paced %}<div class="key"><i class="k-pace"></i>pace that day: past it on Claude's week, lead tickets go after the developers'</div>{% endif %}
+          {% if block.plate.kept %}<div class="key"><i class="k-mark"></i>kept back from here: {{ block.plate.kept }}</div>{% endif %}
           <div class="why"><b>Why then:</b> {{ block.plate.why or "not recorded then" }}</div>
           {% if block.plate.sentence %}<div class="why"><b>The order then:</b> {{ block.plate.sentence }}</div>{% endif %}
           {% if block.plate.passed %}<div class="passed">Passed over: {% for p in block.plate.passed %}{% if p.project != ch.project %}{{ p.project }} {% endif %}{{ p.subject }} ({{ p.waits }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}

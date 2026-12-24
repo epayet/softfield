@@ -1606,6 +1606,27 @@ def test_copilot_pace_refusal_while_resting_returns_none(db_path):
         conn.close()
 
 
+def test_window_pace_is_the_pace_of_one_fixed_window_at_a_given_time():
+    """f298-12: what the Overview and the History both read."""
+    from factory_dashboard.overview import window_pace
+    from runner import allowance
+
+    def week(used: float, resets: datetime | None) -> allowance.Window:
+        return allowance.Window("seven_day", "fixed", allowance.WEEK, resets, 1.0, used, 0.3)
+
+    resets = datetime(2026, 12, 7, 16, 0, tzinfo=UTC)
+    at = datetime(2026, 12, 3, 3, 49, tzinfo=UTC)
+    over = window_pace(week(0.74, resets), at)
+    assert over is not None and (over.state, over.pace, over.used) == ("over", "35%", 0.74)
+    later = window_pace(week(0.20, resets), at + timedelta(days=1))
+    assert later is not None and (later.state, later.pace) == ("on", "45%")
+    last = window_pace(week(0.74, resets), resets - timedelta(hours=1))
+    assert last is not None and (last.state, last.post) == ("last", None)
+    assert window_pace(week(0.74, None), at) is None
+    rolling = allowance.Window("five_hour", "rolling", 5 * allowance.HOUR, resets, 1.0, 0.9)
+    assert window_pace(rolling, at) is None
+
+
 def _copilot_row(html: str) -> str:
     """Copilot's month row alone, up to the next row or the panel's end."""
     found = re.search(
