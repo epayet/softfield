@@ -28,3 +28,10 @@ Read D6 in `.softfield/cards/f204-publish-softfield-to-pypi-with-ci.md`, then `o
 - a project's own `.softfield/opencode.json` still wins over both
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
