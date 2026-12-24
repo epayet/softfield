@@ -22,3 +22,9 @@ Read `.softfield/cards/f301-the-what-it-s-about-section.md` (D5). In `runner/ins
 - a test in `tests/runner/test_prompts.py` checks the lead's system prompt (which carries owner.md) says a reviewed milestone shows what changed first
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: blocked
+reason: the lead ticket changed nothing
+```
