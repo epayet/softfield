@@ -28,3 +28,10 @@ Read `.softfield/cards/f331-a-claude-job-that-resumes-after.md` ("What happens t
 - a resumed review's findings left in the earlier run's folder are still moved and read
 - the listed `tests:` pass, and the new escalation test fails without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
