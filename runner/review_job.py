@@ -844,8 +844,8 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
             else "the tests it names do what that ticket's Done when asks"
         )
         done = (
-            f"- each finding above no longer holds: {holds}\n- the listed `tests:` pass, with no"
-            " change outside `tests/`\n- all gates pass\n"
+            f"- each finding above no longer holds: {holds}\n- the listed `tests:` pass, with only"
+            " tests changed\n- all gates pass\n"
         )
     else:
         kind = ""

@@ -186,6 +186,13 @@ def test_a_wrong_idea_of_a_test_is_refused(tmp_path, key, value):
         config.project_checks(repo)
 
 
+def test_a_project_with_a_broken_check_setting_doesnt_load(tmp_path):
+    """The runner skips a project that doesn't load; one that loaded and broke at its first
+    ticket's pre-flight stopped the run of every project."""
+    with pytest.raises(ConfigError, match=r"\[checks\].*test must"):
+        load_config(_repo(tmp_path, '\n[checks]\ntest = "npm test"\n'))
+
+
 def test_the_bench_dir_is_read_from_the_toml_or_defaults_outside_the_repo(tmp_path):
     repo = _repo(tmp_path, '[bench]\ndir = "~/elsewhere/bench"\n')
     assert load_config(repo).bench_copies == Path.home() / "elsewhere" / "bench"

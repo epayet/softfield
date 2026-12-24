@@ -2,6 +2,7 @@
 
 import inspect
 import re
+import shlex
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -21,6 +22,8 @@ def test_a_prompts_test_line_is_the_projects_command_then_the_tests():
     assert prompts.check_line(vitest, ("src/a.test.js",)) == "npx vitest run src/a.test.js"
     assert prompts.check_line(vitest) == "npx vitest run src"  # no ticket's tests: the suite
     assert prompts.check_line(Checks()) == "uv run pytest -q -p no:cacheprovider tests"
+    script = Checks(test=("sh", "-c", 'for t; do sh "$t"; done', "sh"), test_dirs=("src",))
+    assert shlex.split(prompts.check_line(script)) == [*script.test, "src"]  # pasted, it runs
 
 
 @pytest.mark.parametrize("name", ["ESCALATION", "REVIEW", "REVIEW_FACTORY"])

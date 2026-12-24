@@ -304,6 +304,7 @@ def _check_stacks(repo: Path) -> None:
 def load_config(repo: Path) -> Config:
     data = read_tables(repo)
     _check_stacks(repo)
+    project_checks(repo)  # a mistake there skips this project, never stops the others' run
     caps, timeouts = data["caps"], data["timeouts"]
     report = data.get("report", {})
     agents = {agent_id: _agent(agent_id, t) for agent_id, t in data.get("agents", {}).items()}

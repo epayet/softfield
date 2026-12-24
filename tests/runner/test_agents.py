@@ -89,7 +89,11 @@ def test_a_project_in_another_stack_gets_its_own_commands():
         (("make", "lint"), "make lint"),
         # a flag before the tool may take a value: nothing shorter than the command is safe
         (("uv", "run", "--with", "x", "pytest"), "uv run --with x pytest"),
-        (("bash", "-c", "make test"), "bash -c make test"),
+        (("bash", "-c", "make test"), "bash -c 'make test'"),  # as a job types it
+        # a wrapper alone would allow any command, git's too
+        (("env", "CI=1", "npx", "vitest"), "env CI=1 npx vitest"),
+        (("timeout", "60", "pytest"), "timeout 60 pytest"),
+        (("php", "artisan", "test"), "php artisan"),
     ],
 )
 def test_a_prefix_never_stops_at_the_launcher(command, prefix):

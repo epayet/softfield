@@ -1254,6 +1254,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the review's serial run of the runner and dashboard tests took 10 min, and went past the 10-minute cap on one command; it finished in the background. bug-06 is the fix.
 - **Decisions affected:** none.
 
+### F121 (2026-12-24): Projects on any main branch, in any language ([review](../reviews/f121-projects-not-on-main-or-not.md))
+
+- **Q1:** six lead tickets at difficulty 3 to 6 (three by Opus, three by Sonnet), all at the first attempt, about 40 minutes and $11.49. No checkpoint. Review round 1: three should-fix and one nit fixed by the review, two for later, one nit reported. Score 8.
+- **Q3:** no local model on this card: `runner/` is protected.
+- **Q5:** see the review's numbers.
+- **Anything else:** a mistake in one project's `[checks]` stopped the runner for every project; the tests held one project each. The proof ticket (f121-05) found three gaps in the four before it.
+- **Decisions affected:** ADR 30 items 1 and 3 are now built in full; F204 D7 added a project's own guides to F121 D7.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

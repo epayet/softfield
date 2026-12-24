@@ -8,6 +8,7 @@ The loop owns waiting, parking and retrying.
 """
 
 import importlib
+import shlex
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -54,8 +55,18 @@ _LAUNCHERS = frozenset(
         "make",
         "cargo",
         "go",
+        "php",
+        "ruby",
+        "perl",
+        "uvx",
+        "pipx",
+        "pdm",
+        "hatch",
     ]
 )
+# Words that run whatever follows them, after arguments of their own: only the whole command is
+# safe.
+_WRAPPERS = frozenset(["env", "timeout", "time", "nice", "nohup", "xargs", "sudo"])
 GIT_READ_COMMANDS = ("git diff", "git log", "git show")  # the runner commits, never a job
 
 # ADR 15 item 12's error classes
@@ -74,13 +85,13 @@ def refused_command(command: str) -> bool:
 def command_prefix(command: tuple[str, ...]) -> str:
     """The Bash prefix for one of the project's commands: up to the tool it names (``uv run
     ruff``, ``npx vitest``). A flag before the tool may take a value, so then it's the whole
-    command."""
+    command, as after a wrapper (``env``). Quoted as a shell needs it, as a job types it."""
     for i, word in enumerate(command):
-        if word.startswith("-") and word != "-m":
+        if word in _WRAPPERS or (word.startswith("-") and word != "-m"):
             break
         if word not in _LAUNCHERS:
-            return " ".join(command[: i + 1])
-    return " ".join(command)
+            return shlex.join(command[: i + 1])
+    return shlex.join(command)
 
 
 def check_commands(checks: "Checks") -> tuple[str, ...]:

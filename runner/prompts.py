@@ -1,6 +1,7 @@
 """Prompts for the local model and headless Claude. Kept in one place so they're reviewable."""
 
 import re
+import shlex
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
@@ -941,8 +942,9 @@ prompts, gates). Edit only that section.
 
 
 def check_line(checks: config.Checks, tests: Sequence[str] = ()) -> str:
-    """The project's ``test`` command on ``tests``, or on its test folders (F121 D6)."""
-    return " ".join((*checks.test, *(tests or checks.test_dirs)))
+    """The project's ``test`` command on ``tests``, or on its test folders (F121 D6), quoted for
+    the shell a job types it in."""
+    return shlex.join((*checks.test, *(tests or checks.test_dirs)))
 
 
 def file_map(task: Task) -> str:

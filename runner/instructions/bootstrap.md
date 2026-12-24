@@ -104,7 +104,7 @@ uses. Make the first ticket in that language the lead's (`agent: lead`).
 
    > **State:** idea · **Area:** product
    ```
-9. **Commit** everything on `main`.
+9. **Commit** everything on the project's main branch (`[project] main`, `main` without the key).
 10. **ADR 00, made easy to review.** Don't send the owner to the file. In the chat, give it as
    `runner/instructions/author/owner.md` says ("Reviewing an ADR with the owner"), short and plain:
    - the key points, numbered, one line each: what the project is, what it's built with, how it
