@@ -1326,6 +1326,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan named a pattern that missed the general thread, and the ticket fixed that one; a copy of it a few lines from the new code kept the fault. `softfield look page` shows no link addresses and cuts a long page, so a milestone about links rested on its tests.
 - **Decisions affected:** F402 D1's general thread is the file's own project's in a project.md, the factory's elsewhere.
 
+### F401 (2026-12-24): Edit your own memory files and a project's rules on the Memory page ([review](../reviews/f401-the-memory-page-could-let-me.md))
+
+- **Q1:** one lead ticket at difficulty 5 (f401-01, Opus, 7 minutes, $2.55), at the first attempt, and one developer ticket at difficulty 4 (f401-02), finished by Sonnet in under 9 minutes for $0.91 after two local failures. No checkpoint. Review round 1: two should-fix and one nit fixed by the review; one should-fix and one nit left as suggestions. Score 8.
+- **Q3:** the local model made no edit in 20 minutes, then timed out at 75 minutes on 5.3M tokens, with a change to a protected runner file.
+- **Q5:** see the review's numbers.
+- **Anything else:** both faults needed a second press on the same page. The tests drew each state on a fresh page, and one of them expected the faulty desk item.
+- **Decisions affected:** F180 D19's read-only Memory page is replaced by F401 (D7).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

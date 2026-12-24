@@ -19,7 +19,7 @@
     {% for f in part.files %}
     {% set edit = editing(f) %}
     {% set file_name = f.name.rsplit("/", 1)[-1] %}
-    <div class="mem-file{% if edit and edit.saving is not none %} saving{% endif %}">
+    <div class="mem-file{% if edit and edit.saving is not none %} saving{% endif %}"{% if edit %} data-key="{{ edit.key }}"{% endif %}>
       <div class="name">{{ f.name }}</div>
       <div class="what">{{ f.what }}</div>
       <div class="facts"><span class="who">read by {{ f.who }}</span><span class="changed">{{ changed_words(f) }}</span><span class="words{% if f.over %} over{% endif %}">{{ words(f) }}</span>{% if whose(f) %}<span class="whose">{{ whose(f) }}</span>{% endif %}</div>
@@ -34,7 +34,7 @@
         {% endif %}
       </div>
       {% if edit %}
-      {% if edit.held %}<p class="held">Held: {{ edit.held[0] | lower }}{{ edit.held[1:] }}. Edit after the runner's next pick.</p>{% endif %}
+      <p class="held"{% if not edit.held %} hidden{% endif %}>{% if edit.held %}Held: {{ edit.held[0] | lower }}{{ edit.held[1:] }}. Edit after the runner's next pick.{% endif %}</p>
       {% if edit.refused is not none %}<p class="refused">Not saved: {{ edit.why }}</p>{% endif %}
       <div class="editor"{% if edit.refused is none %} hidden{% endif %}{% if edit.refused is not none %} data-refused{% endif %}{% if edit.held %} data-held{% endif %}>
         <div class="plate-head"><b>{% if edit.refused is not none %}Your text, not saved{% else %}Editing {{ file_name }} · raw{% endif %}</b><span class="stripe"></span></div>
@@ -80,7 +80,7 @@ document.addEventListener("click", (e) => {
 // Edit a file in place (F401 D6): the box holds the raw text, Save posts it whole
 function memoryFit(box) {
   box.style.height = "auto";
-  box.style.height = Math.min(box.scrollHeight + 2, window.innerHeight * 0.75) + "px";
+  box.style.height = box.scrollHeight + 2 + "px"; // every textarea's max-height stops it
 }
 
 function memoryOpen(button) {
@@ -103,7 +103,28 @@ function memoryClose(button) {
   edit.disabled = "held" in editor.dataset;
   edit.textContent = "Edit";
   memoryTyped(box);
+  memoryHold(file);
 }
+
+// A line kept above holds its file at the press, as the page drawn again would (D4). A box
+// already open stays open, so no words are lost: the runner refuses its save and keeps them.
+function memoryHold(file) {
+  if (!file.dataset.heldBy || !file.querySelector(".editor").hidden) return;
+  const line = file.querySelector(".held");
+  line.textContent = `Held: a ${file.dataset.heldBy} for this file is on its way. Edit after the runner's next pick.`;
+  line.hidden = false;
+  file.querySelector("[data-edit]").disabled = true;
+}
+
+document.addEventListener("htmx:before-request", (event) => {
+  const asked = event.detail.requestConfig?.parameters;
+  if (asked?.kind !== "remember") return;
+  const { keep, verb, scope } = JSON.parse(asked.value);
+  const file = keep && document.querySelector(`.mem-file[data-key="${scope}"]`);
+  if (!file) return;
+  file.dataset.heldBy = verb[0].toUpperCase() + verb.slice(1);
+  memoryHold(file);
+});
 
 // Save is off while held, when the box is blank, and, but for a refused text, until it changes
 function memoryTyped(box) {
@@ -121,7 +142,9 @@ function memorySend(button, event) {
 function memorySent(button, event) {
   if (!event.detail.successful) return;
   const file = button.closest(".mem-file");
-  file.querySelector(".pending").textContent = file.querySelector(".editor textarea").value;
+  const box = file.querySelector(".editor textarea");
+  box.defaultValue = box.value; // sent: nothing here to lose, so a new version may load
+  file.querySelector(".pending").textContent = box.value;
   file.classList.add("saving");
 }
 

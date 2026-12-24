@@ -110,7 +110,7 @@ def _parts(html: str) -> dict[str, str]:
 def _files(part: str) -> list[dict[str, str]]:
     """A part's files: name, who, changed, words (and its classes), whose, open, formatted, raw."""
     found = []
-    for block in re.findall(r'<div class="mem-file">(.*?)</details>', part, re.S):
+    for block in re.findall(r'<div class="mem-file"[^>]*>(.*?)</details>', part, re.S):
         whose = re.search(r'<span class="whose">([^<]*)</span>', block)
         found.append(
             {
@@ -473,7 +473,7 @@ def test_formatted_keeps_the_remembered_section_in_the_memory_colour_with_its_li
 
 def _mine(part: str) -> list[str]:
     """The names of a part's files that carry the "This file is yours" line, with its path."""
-    blocks = re.split(r'<div class="mem-file">', part)[1:]
+    blocks = re.split(r'<div class="mem-file"[^>]*>', part)[1:]
     return [
         _one(r'<div class="name">([^<]*)</div>', block)
         for block in blocks
@@ -1020,6 +1020,43 @@ def test_a_held_file_has_edit_off_with_the_reason(page, memory_client, machine, 
     assert engineering.locator(".held").inner_text() == (
         "Held: a Remember for this file is on its way. Edit after the runner's next pick."
     )
+
+
+HELD = "Held: a Remember for this file is on its way. Edit after the runner's next pick."
+
+
+def test_a_line_kept_above_holds_its_file_at_the_press(page, memory_client, machine):
+    """The owner's rule (F401 D4) without a reload: Remember, then that file's Edit is off."""
+    open_page(page, memory_client, "/memory?project=softfield")
+    owner = page.locator('.mem-file[data-key="you"]')
+    engineering = page.locator('.mem-file[data-key="engineering"]')
+    page.locator('.idea.memory[data-scope="engineering"] .btn.go[data-press]').click()
+    engineering.locator(".held").wait_for()
+    assert engineering.locator(".held").inner_text() == HELD
+    assert engineering.locator("[data-edit]").is_disabled()
+    assert owner.locator("[data-edit]").is_enabled() and not owner.locator(".held").is_visible()
+
+
+def test_a_line_kept_while_the_box_is_open_loses_no_words(page, memory_client, machine):
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator('.mem-file[data-key="engineering"]')
+    file.locator("[data-edit]").click()
+    file.locator("textarea").fill("my words")
+    with page.expect_response("**/requests"):
+        page.locator('.idea.memory[data-scope="engineering"] .btn.go[data-press]').click()
+    assert file.locator("textarea").input_value() == "my words"
+    assert file.locator("[data-save]").is_enabled()
+    file.get_by_role("button", name="Cancel").click()
+    assert file.locator(".held").inner_text() == HELD
+    assert file.locator("[data-edit]").is_disabled()
+
+
+def test_a_dropped_line_holds_nothing(page, memory_client, machine):
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator('.idea.memory[data-scope="engineering"]')
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Drop").click()
+    assert page.locator('.mem-file[data-key="engineering"] [data-edit]').is_enabled()
 
 
 def test_a_refused_save_keeps_the_text_and_saves_against_the_file_now(

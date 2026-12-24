@@ -53,10 +53,11 @@ def _repo(conn: sqlite3.Connection, name: str) -> Path | None:
 
 @dataclass(frozen=True)
 class Editing:
-    """What Edit needs on a file the owner may change (F401 D1, D4, D5): the ``save_memory``
-    request's ``vals``, the fingerprint of the text drawn, why a save must wait, the text of a
-    save on its way, and a refused save's reason and text."""
+    """What Edit needs on a file the owner may change (F401 D1, D4, D5): the file's key, the
+    ``save_memory`` request's ``vals``, the fingerprint of the text drawn, why a save must wait,
+    the text of a save on its way, and a refused save's reason and text."""
 
+    key: str
     vals: str
     base: str
     held: str | None
@@ -81,6 +82,7 @@ def editing(conn: sqlite3.Connection, file: memory.MemoryFile, project: str) -> 
     else:
         return None
     found = Editing(
+        key=key,
         vals=json.dumps({"kind": memory.SAVE_MEMORY, "subject": key, "project": to}),
         base=memory.fingerprint(file.text),
         held=memory.held(conn, key),

@@ -262,6 +262,16 @@ def _refused(conn: sqlite3.Connection, project_id: int, titles: dict[str, str]) 
         ).fetchall()
     }
     retried = _retried(conn, project_id)
+    # A file's later save stands for its earlier ones, on its way or done (F401 review)
+    retried |= {
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM owner_requests r WHERE project_id = ? AND kind = ? AND EXISTS"
+            " (SELECT 1 FROM owner_requests l WHERE l.project_id = r.project_id"
+            " AND l.kind = r.kind AND l.subject = r.subject AND l.id > r.id)",
+            (project_id, SAVE_MEMORY),
+        ).fetchall()
+    }
     items: list[DeskItem] = []
     for r in rows:
         words = owners_words(r)

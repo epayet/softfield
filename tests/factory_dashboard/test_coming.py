@@ -641,12 +641,15 @@ def test_a_refused_save_of_a_memory_file_keeps_its_text_on_the_desk(planning, db
     value = json.dumps({"text": "# Mine\n\n- Phone <first>\n", "base": "0a1b"})
     why = "not saved: owner.md changed after you opened it"
     asked = _finished(db_path, planning, "save_memory", "you", value, why)
-    _finished(db_path, planning, "save_memory", "you", value, "saved in ~/.config/x/owner.md")
+    _finished(db_path, planning, "save_memory", "engineering", value, "saved in ~/.config/x/e.md")
     items = _refused_items(_page(serve()))
     assert list(items) == [str(asked)]
     for words in ("Your edit of owner.md", "Phone <first>", why, "Dismiss"):
         assert words in items[str(asked)]
     assert "Try again" not in items[str(asked)]
+    # saved again from the Memory page: the refused one leaves the desk
+    _finished(db_path, planning, "save_memory", "you", value, "saved in ~/.config/x/owner.md")
+    assert not _refused_items(_page(serve()))
 
 
 def test_a_refused_message_shows_and_try_again_opens_its_thread_with_it(planning, db_path, serve):
