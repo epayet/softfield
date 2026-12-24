@@ -3115,7 +3115,11 @@ def test_another_projects_refused_request_isnt_dismissed(repo):
         ("plan_message", "f7", _message("Go.", p2="Shorter."), ("", "Go.\n\nOn point 2: Shorter.")),
         ("send_back", "f7/adr-23", _message("", p1="No."), ("", "On point 1: No.")),
         ("plan_message", "f7", "not json", ("", "not json")),
+        ("save_memory", "you", '{"text": "  # Mine\\n", "base": "0a"}', ("", "  # Mine\n")),
+        ("save_memory", "you", "not json", ("", "not json")),
+        ("save_memory", "you", '{"text": "a \\ud83d"}', ("", "a ?")),  # a page can show it
         # no words
+        ("save_memory", "you", '{"text": " \\n", "base": "0a"}', None),
         ("plant", "general/seed-1", None, None),
         ("plant", None, '{"title": " ", "thoughts": ""}', None),
         ("plan_message", "f7", None, None),
@@ -4857,6 +4861,186 @@ def test_a_line_of_yours_is_committed_alone_when_the_machine_folder_is_a_git_rep
     assert git(folder, "log", "-1", "--format=%s") == "Memory: forget f290/r1\n"
     assert git(folder, "show", "--name-only", "--format=", "HEAD") == "owner.md\n"
     assert git(folder, "status", "--porcelain") == " M factory.toml\n"
+
+
+# --- save_memory: a memory file saved whole from its page (F401 D2, D3, D5) ---------------------
+
+
+def _save(text: object, opened: str) -> str:
+    return json.dumps({"text": text, "base": memory.fingerprint(opened)})
+
+
+def test_a_save_writes_the_projects_file_and_commits_it_alone(repo):
+    _project_md(repo, "# Coucou\n\n- Blue buttons\n")
+    (repo / "coucou" / "thing.py").write_text("# the owner's own edit\n")
+    value = _save("# Coucou\n\n- Vert é\n\n\n", "# Coucou\n\n- Blue buttons\n")
+    asked = _ask(repo, "save_memory", repo.name, value)
+    _apply(repo)
+    path = repo / ".softfield" / "project.md"
+    assert _request(repo, asked)[1] == f"saved in {path}"
+    assert path.read_text(encoding="utf-8") == "# Coucou\n\n- Vert é\n"  # one newline at the end
+    assert git(repo, "log", "-1", "--format=%s") == "Memory: save project.md\n"
+    assert git(repo, "show", "--name-only", "--format=", "HEAD") == ".softfield/project.md\n"
+    assert git(repo, "status", "--porcelain") == " M coucou/thing.py\n"
+    assert not requests.refused(_row(repo, asked))
+
+
+@pytest.mark.parametrize(
+    ("key", "name"),
+    [("you", "owner.md"), ("engineering", "engineering.md"), ("known-range", "known-range.md")],
+)
+def test_saving_the_authors_default_makes_the_file_yours(
+    repo, tmp_path_factory, monkeypatch, key, name
+):
+    folder = _machine(tmp_path_factory, monkeypatch)
+    default = config.HOME / "runner" / "instructions" / "author" / name
+    default.write_text("# The author's\n")
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "save_memory", key, _save("# Mine", "# The author's\n"))
+    _apply(repo)
+    assert _request(repo, asked)[1] == f"saved in {folder / name}"
+    assert (folder / name).read_text() == "# Mine\n"
+    assert default.read_text() == "# The author's\n"
+    assert git(repo, "rev-parse", "HEAD") == head and not (folder / ".git").exists()
+
+
+def test_a_save_of_yours_is_committed_alone_when_the_machine_folder_is_a_git_repo(
+    repo, tmp_path_factory, monkeypatch
+):
+    folder = _machine(tmp_path_factory, monkeypatch)
+    git(folder, "init", "-q", "-b", "main")
+    (folder / "factory.toml").write_text("")
+    _ask(repo, "save_memory", "you", _save("# Mine", "# The author's owner.md\n\n- Phone first\n"))
+    _apply(repo)
+    assert git(folder, "log", "--format=%s") == "Memory: save owner.md\n"
+    assert git(folder, "show", "--name-only", "--format=", "HEAD") == "owner.md\n"
+    assert git(folder, "status", "--porcelain") == "?? factory.toml\n"
+
+
+def test_a_save_of_a_file_changed_since_it_was_opened_is_refused_with_its_words_kept(
+    repo, tmp_path_factory, monkeypatch
+):
+    """The clash of D4: a line kept, or an edit by hand, after the page was opened stays."""
+    folder = _machine(tmp_path_factory, monkeypatch)
+    (folder / "owner.md").write_text("# Mine\n")
+    _project_md(repo, "- Blue\n")
+    kept = _ask(repo, "remember", "f290/r1", _keep("remember", "you", "Green"))
+    mine = _ask(repo, "save_memory", "you", _save("# Tidied\n", "# Mine\n"))
+    theirs = _ask(repo, "save_memory", repo.name, _save("- Red\n", "- Older\n"))
+    head = git(repo, "rev-parse", "HEAD")
+    _apply(repo)
+    assert str(_request(repo, kept)[1]).startswith(memory.KEPT)
+    assert _request(repo, mine)[1] == "not saved: owner.md changed after you opened it"
+    assert _request(repo, theirs)[1] == "not saved: project.md changed after you opened it"
+    assert "Green" in (folder / "owner.md").read_text()
+    assert (repo / ".softfield" / "project.md").read_text() == "- Blue\n"
+    assert git(repo, "rev-parse", "HEAD") == head
+    row = _row(repo, mine)
+    assert requests.refused(row)
+    assert requests.owners_words(row) == requests.Words("", "# Tidied\n")
+    dismiss = _ask(repo, "dismiss", str(mine))
+    _apply(repo)
+    assert _request(repo, dismiss)[1] == f"dismissed request {mine}"
+
+
+@pytest.mark.parametrize(
+    ("value", "said"),
+    [
+        (None, "a save_memory request is JSON"),
+        ("# Mine", "a save_memory request is JSON"),
+        ('["# Mine"]', "a save_memory request is JSON"),
+        ('{"text": "# Mine"}', "a save_memory request is JSON"),
+        (_save(3, "- Blue\n"), "a save_memory request is JSON"),
+        (_save("half a character \ud83d", "- Blue\n"), "a save_memory request is JSON"),
+        (_save(" \n\n", "- Blue\n"), "an empty file isn't saved"),
+    ],
+)
+def test_a_save_that_cant_be_read_or_is_empty_changes_nothing(repo, value, said):
+    _project_md(repo, "- Blue\n")
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "save_memory", repo.name, value)
+    _apply(repo)
+    assert said in str(_request(repo, asked)[1])
+    assert (repo / ".softfield" / "project.md").read_text() == "- Blue\n"
+    assert git(repo, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("key", [None, "nowhere", "lead.md", "../elsewhere", "elsewhere"])
+def test_a_save_reaches_no_file_but_yours_and_this_projects(repo, tmp_path_factory, key):
+    """Isolation: another project's file is written from its own requests only, and a key that
+    names no memory file names no path."""
+    other = tmp_path_factory.mktemp("other")
+    (other / ".softfield").mkdir()
+    (other / ".softfield" / "project.md").write_text("- Theirs\n")
+    conn = metrics.open_db(_db(repo))
+    try:
+        metrics.upsert_project(conn, "elsewhere", repo=str(other))
+    finally:
+        conn.close()
+    asked = _ask(repo, "save_memory", key, _save("- Mine\n", "- Theirs\n"))
+    lines = _apply(repo)
+    said = str(_request(repo, asked)[1])
+    assert "elsewhere's own requests" in said if key == "elsewhere" else "no project named" in said
+    assert (other / ".softfield" / "project.md").read_text() == "- Theirs\n"
+    assert not any("- Mine" in line for line in lines)  # the console never prints the file
+
+
+def test_a_save_never_writes_through_a_link(repo, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside") / "secret.md"
+    outside.write_text("- Blue\n")
+    (repo / ".softfield" / "project.md").unlink(missing_ok=True)
+    (repo / ".softfield" / "project.md").symlink_to(outside)
+    asked = _ask(repo, "save_memory", repo.name, _save("- Red\n", "- Blue\n"))
+    _apply(repo)
+    assert "is a link: not written" in str(_request(repo, asked)[1])
+    assert outside.read_text() == "- Blue\n"
+
+
+def test_a_save_whose_commit_fails_leaves_the_projects_file_as_it_was(repo, monkeypatch):
+    _project_md(repo, "- Blue\n")
+
+    def fails(*_: object) -> None:
+        raise GitError("no commit today")
+
+    monkeypatch.setattr(requests, "_commit_alone", fails)
+    asked = _ask(repo, "save_memory", repo.name, _save("- Red\n", "- Blue\n"))
+    _apply(repo)
+    assert "no commit today" in str(_request(repo, asked)[1])
+    assert (repo / ".softfield" / "project.md").read_text() == "- Blue\n"
+    assert git(repo, "status", "--porcelain") == ""
+    assert requests.refused(_row(repo, asked))
+
+
+def test_a_save_that_changes_nothing_is_saved_without_a_commit(repo):
+    _project_md(repo, "- Blue\n")
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "save_memory", repo.name, _save("- Blue", "- Blue\n"))
+    _apply(repo)
+    assert str(_request(repo, asked)[1]).startswith("saved in ")
+    assert git(repo, "rev-parse", "HEAD") == head
+
+
+def test_a_save_waits_for_main(repo):
+    _project_md(repo, "- Blue\n")
+    git(repo, "checkout", "-q", "-b", "elsewhere")
+    asked = _ask(repo, "save_memory", repo.name, _save("- Red\n", "- Blue\n"))
+    _apply(repo)
+    assert _request(repo, asked)[0] is None
+    assert (repo / ".softfield" / "project.md").read_text() == "- Blue\n"
+
+
+def test_the_dashboard_takes_a_save_and_the_queue_shows_it_on_its_way(repo):
+    from factory_dashboard.queue import pending
+    from factory_dashboard.requests import KINDS
+
+    assert requests.SAVE_MEMORY == "save_memory" and requests.SAVE_MEMORY in KINDS
+    _ask(repo, "save_memory", "known-range", _save("a", "b"))
+    conn = metrics.open_db(_db(repo))
+    try:
+        [row] = pending(conn)
+    finally:
+        conn.close()
+    assert (row.what, row.joins) == ("Memory file · known-range", False)
 
 
 # --- Simpler: lines gather on one clean-up card (F398 D1 to D4) --------------------------------

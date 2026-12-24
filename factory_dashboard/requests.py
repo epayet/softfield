@@ -47,6 +47,7 @@ from runner.requests import (
     RESUME_PROJECT,
     REVIEW_AGAIN,
     RUN_NOW,
+    SAVE_MEMORY,
     SEND_BACK,
     SET_ASIDE,
     SIGNOFF,
@@ -67,8 +68,8 @@ SAME_PRESS = timedelta(seconds=60)  # how long an identical press is the same on
 # resumed alone (F124 D3), a blocked ticket set aside (F106 D3), and a stopped review started
 # again (F97), a review's memory plate kept or dropped (F180 D3), and a thread starred or
 # unstarred (F333 D3), and the job in hand skipped (F381 D1), a row of the queue run next
-# (F415 D1), and a weekly report opened (F59 D14); the runner checks each value, as for the
-# first three
+# (F415 D1), and a weekly report opened (F59 D14), and a memory file saved whole (F401 D2); the
+# runner checks each value, as for the first three
 KINDS = (
     SIGNOFF,
     RESERVE,
@@ -96,6 +97,7 @@ KINDS = (
     NEW_PROJECT,
     REVIEW_AGAIN,
     REMEMBER,
+    SAVE_MEMORY,
     STAR,
     SKIP,
     RUN_NOW,

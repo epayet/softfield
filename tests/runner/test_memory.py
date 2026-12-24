@@ -1,6 +1,8 @@
 """The factory's memory (F180 D1 to D4, ADR 59 items 2 and 3): the suggestion lines, the file a
 scope writes, a kept line applied to a file's text, and a suggestion's state."""
 
+import hashlib
+import json
 import os
 import subprocess
 from datetime import date, datetime
@@ -181,6 +183,83 @@ def test_a_suggestions_state_comes_from_its_latest_request(tmp_path):
         assert memory.state(conn, rule) == memory.KEPT
         _remember(conn, project, rule.id, "2026-12-10", memory.DROPPED)
         assert memory.state(conn, rule) == memory.DROPPED
+    finally:
+        conn.close()
+
+
+# --- a file saved whole from the Memory page (F401 D2 to D4) ------------------------------------
+
+
+def test_a_fingerprint_is_the_texts_sha256():
+    assert memory.fingerprint("é\n") == hashlib.sha256("é\n".encode()).hexdigest()
+    assert memory.fingerprint("a") != memory.fingerprint("a\n")
+
+
+def test_the_files_the_owner_may_edit_and_the_default_each_starts_from(tmp_path, monkeypatch):
+    monkeypatch.setenv(config.MACHINE_ENV, str(tmp_path / "machine" / "factory.toml"))
+    author = config.HOME / "runner" / "instructions" / "author"
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        metrics.upsert_project(conn, "bird-log", repo=str(tmp_path / "bird-log"))
+        metrics.upsert_project(conn, "gone", repo=str(tmp_path / "gone"))
+        metrics.set_project_paused(conn, "gone", metrics.FORGOTTEN)
+        for key in ("you", "engineering", "known-range"):
+            name = "owner.md" if key == "you" else f"{key}.md"
+            assert memory.editable(key, conn) == (tmp_path / "machine" / name, author / name)
+        assert memory.editable("bird-log", conn) == (
+            tmp_path / "bird-log" / ".softfield/project.md",
+            None,
+        )
+        for key in ("", "gone", "lead.md", "../bird-log", "owner.md"):
+            with pytest.raises(memory.Refused):
+                memory.editable(key, conn)
+    finally:
+        conn.close()
+
+
+def _line(verb: str, scope: str, keep: bool = True) -> str:
+    return json.dumps({"keep": keep, "verb": verb, "scope": scope, "text": "a", "old": "b"})
+
+
+@pytest.mark.parametrize(
+    ("kind", "subject", "value", "why"),
+    [
+        ("remember", "f1/r1", _line("remember", "you"), "A Remember for this file is on its way"),
+        ("remember", "f1/r1", _line("forget", "you"), "A Forget for this file is on its way"),
+        ("remember", "f1/r1", _line("change", "you"), "A Change for this file is on its way"),
+        ("save_memory", "you", "{}", "A save of this file is on its way"),
+        ("remember", "f1/r1", _line("remember", "you", keep=False), None),  # a Drop writes nothing
+        ("remember", "f1/r1", _line("remember", "engineering"), None),  # another file
+        ("remember", "f1/r1", "not json", None),
+        ("remember", "f1/r1", "[]", None),
+        ("save_memory", "engineering", "{}", None),
+        ("plan_message", "you", "{}", None),
+    ],
+)
+def test_a_save_is_held_while_something_for_its_file_is_on_its_way(
+    tmp_path, kind, subject, value, why
+):
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        assert memory.held(conn, "you") is None
+        project = metrics.upsert_project(conn, "softfield", repo=str(tmp_path))
+        asked = metrics.add_request(conn, project, kind, subject, value, "2026-12-24")
+        assert memory.held(conn, "you") == why
+        metrics.finish_request(conn, asked, "2026-12-24", "done")
+        assert memory.held(conn, "you") is None
+    finally:
+        conn.close()
+
+
+def test_a_forgotten_projects_request_holds_nothing(tmp_path):
+    """No pick applies it, so it would hold the owner's file for ever."""
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        project = metrics.upsert_project(conn, "gone", repo=str(tmp_path))
+        metrics.add_request(conn, project, "save_memory", "you", "{}", "2026-12-24")
+        assert memory.held(conn, "you") is not None
+        metrics.set_project_paused(conn, "gone", metrics.FORGOTTEN)
+        assert memory.held(conn, "you") is None
     finally:
         conn.close()
 

@@ -48,6 +48,7 @@ from runner.requests import (
     RESUME_PROJECT,
     REVIEW_AGAIN,
     RUN_NOW,
+    SAVE_MEMORY,
     SEND_BACK,
     SET_ASIDE,
     SIGNOFF,
@@ -104,6 +105,7 @@ WAY: dict[str, Way] = {
     STAR: Way("Star {key}", "its replies go first", link=_THREAD),  # F333 D3
     DROP_SEED: Way("Remove seed · {key}", "nothing runs", link="/board"),
     REMEMBER: Way("Memory line · {subject}", "kept or dropped; nothing runs"),
+    SAVE_MEMORY: Way("Memory file · {subject}", "saved; nothing runs", link="/memory"),
     PAUSE_PROJECT: Way("Pause {project}", "its tickets wait", link="/projects"),
     RESUME_PROJECT: Way("Resume {project}", "its tickets go on", link="/projects"),
     ARCHIVE_PROJECT: Way("Archive {project}", "it leaves the line", link="/projects"),

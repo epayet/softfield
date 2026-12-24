@@ -103,6 +103,7 @@ PLANNING = [  # the planning room's six requests (f6 D1); the runner checks thei
         "f180/r1",
         '{"keep": true, "verb": "remember", "scope": "you", "text": "Replan.", "old": null}',
     ),
+    ("save_memory", "you", '{"text": "# Mine\\n", "base": "0a1b"}'),  # F401 D2: a file, whole
 ]
 
 

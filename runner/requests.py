@@ -12,7 +12,7 @@ import json
 import re
 import sqlite3
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -80,6 +80,8 @@ LANE_LEFT_OUT = "the fast lane left out: it is for Ask the lead or Build"
 PLANT = "plant"  # value: {title, thoughts, area}; or subject: general/<seed id>, value: {area}
 # subject: a memory suggestion's id; value: {keep, verb, scope, text, old} (F180 D3)
 REMEMBER = memory.REMEMBER
+# subject: a memory file's key (`memory.editable`); value: {text, base}, the file whole (F401 D2)
+SAVE_MEMORY = memory.SAVE_MEMORY
 DROP_SEED = "drop_seed"  # subject: the idea card's short key; no value (f6-17)
 ARCHIVE = "archive"  # subject: the thread; value: on or off (the owner, 2026-10-07)
 STAR = "star"  # subject: the card's short key; value: on or off (F333 D3)
@@ -113,7 +115,18 @@ SKIP = session.SKIP
 RUN_NOW = session.RUN_NOW
 _STATE_ONLY = (RESERVE, PAUSE, RESUME)  # they change state.json alone: a wait takes them
 _APPROVALS = (ACCEPT_ADR, APPROVE_PLAN)  # they commit on main: the only way drafts reach it
-_COMMITS = (SIGNOFF, QUEUE, SET_ASIDE, PLANT, DROP_SEED, REORDER, REJECT, REMEMBER, *_APPROVALS)
+_COMMITS = (
+    SIGNOFF,
+    QUEUE,
+    SET_ASIDE,
+    PLANT,
+    DROP_SEED,
+    REORDER,
+    REJECT,
+    REMEMBER,
+    SAVE_MEMORY,
+    *_APPROVALS,
+)
 _PROPOSAL_ID_RE = re.compile(r"[\w.-]{1,64}")
 _SWITCHED = ("on", "off")
 QUEUED_FOR_THE_LEAD = "queued for the lead"
@@ -137,6 +150,7 @@ _WORKED = {
     SEND_BACK: QUEUED_FOR_THE_LEAD,
     CHANGE: CHANGED,
     NEW_PROJECT: "set up in ",  # its idea is the owner's words too (F122 review)
+    SAVE_MEMORY: memory.SAVED,  # the file's text is theirs (F401 D5)
 }
 # What a change may change (F14 D3): each one's word for taken, and the keys its words are under
 _CHANGEABLE = {PLANT: "planted", PLAN_MESSAGE: "sent"}
@@ -154,8 +168,8 @@ def _what(row: sqlite3.Row) -> str:
     # its value is the whole board, every project, or the owner's idea
     if row["kind"] in (REORDER, PROJECT_ORDER, NEW_PROJECT):
         return str(row["kind"])
-    if row["kind"] == CHANGE:  # its value is the owner's words too
-        return " ".join(filter(None, [CHANGE, row["subject"]]))
+    if row["kind"] in (CHANGE, SAVE_MEMORY):  # its value is the owner's words too
+        return " ".join(filter(None, [row["kind"], row["subject"]]))
     return " ".join(str(part) for part in (row["kind"], row["subject"] or row["value"]) if part)
 
 
@@ -1650,27 +1664,81 @@ def _remember(repo: Path, conn: sqlite3.Connection, now: datetime, row: sqlite3.
     suggestion = memory.from_request(str(row["subject"] or ""), *words)
     path = memory.target(suggestion.scope, conn)
     today = now.astimezone().date()
-    if memory.is_own(suggestion.scope):
-        result = memory.apply(path, suggestion, today, default=memory.default(suggestion.scope))
-        if not result.startswith(memory.KEPT) or not (path.parent / ".git").exists():
-            return result
-        try:
-            _commit_alone(Git(path.parent), path.name, memory.commit_message(suggestion))
-        except GitError as exc:
-            return f"{result}; not committed: {exc}"
-        return result
-    if path.parents[1].resolve() != repo.resolve():
+    own = memory.is_own(suggestion.scope)
+    if not own and path.parents[1].resolve() != repo.resolve():
         return f"a line for {suggestion.scope} is kept on {suggestion.scope}'s own requests"
-    if path.is_symlink():
+    default = memory.default(suggestion.scope) if own else None
+    return _write_memory(
+        repo,
+        path,
+        own,
+        lambda: memory.apply(path, suggestion, today, default=default),
+        memory.KEPT,
+        memory.commit_message(suggestion),
+    )
+
+
+_SAVE_VALUE = 'a save_memory request is JSON with "text", the whole file, and "base", as opened'
+_EMPTY_FILE = "an empty file isn't saved: to start over, delete it by hand"
+
+
+def _save_memory(repo: Path, conn: sqlite3.Connection, row: sqlite3.Row) -> str:
+    """A memory file the owner edited on the Memory page, written whole (F401 D2, D3): one of
+    their own, or this project's project.md, committed as a kept line is. Refused, the file
+    unchanged, when it changed after they opened it."""
+    try:
+        data = json.loads(row["value"] or "")
+    except ValueError:
+        data = None
+    text, base = (data.get("text"), data.get("base")) if isinstance(data, dict) else (None, None)
+    if not isinstance(text, str) or not isinstance(base, str):
+        return _SAVE_VALUE
+    try:
+        text.encode("utf-8")  # half a character would fail with the file already emptied
+    except UnicodeEncodeError:
+        return _SAVE_VALUE
+    if not text.strip():
+        return _EMPTY_FILE
+    key = str(row["subject"] or "")
+    path, default = memory.editable(key, conn)
+    own = default is not None
+    if not own and path.parents[1].resolve() != repo.resolve():
+        return f"{key}'s file is saved on {key}'s own requests"
+    return _write_memory(
+        repo,
+        path,
+        own,
+        lambda: memory.save(path, text, base, default),
+        memory.SAVED,
+        f"Memory: save {path.name}",
+    )
+
+
+def _write_memory(
+    repo: Path, path: Path, own: bool, write: Callable[[], str], worked: str, message: str
+) -> str:
+    """A memory file written by ``write``, whose result opens with ``worked`` when it did, then
+    committed alone: one of the owner's ``own`` only when the machine folder is a git repo, a
+    project's on its main, as it was if the commit fails and never through a link. A file whose
+    text stayed the same has nothing to commit."""
+    if not own and path.is_symlink():
         return f"{memory.PROJECT_FILE} is a link: not written"
     before = path.read_text(encoding="utf-8") if path.is_file() else None
-    result = memory.apply(path, suggestion, today)
-    if not result.startswith(memory.KEPT):
+    result = write()
+    if not result.startswith(worked) or path.read_text(encoding="utf-8") == before:
+        return result
+    if own:
+        if not (path.parent / ".git").exists():
+            return result
+        try:
+            _commit_alone(Git(path.parent), path.name, message)
+        except GitError as exc:
+            return f"{result}; not committed: {exc}"
         return result
     rel = path.relative_to(path.parents[1]).as_posix()
     git = Git(repo)
     try:
-        _commit_alone(git, rel, memory.commit_message(suggestion))
+        _commit_alone(git, rel, message)
     except GitError:
         git.run("reset", "-q", "--", rel, check=False)
         if before is None:
@@ -1720,6 +1788,14 @@ def _new_project_words(data: object) -> Words | None:
     return Words(name.strip(), idea.strip())
 
 
+def _saved_words(data: object) -> Words | None:
+    """A ``save_memory``'s text, whole as the owner wrote it; none for a blank one. Half a
+    character, which `_save_memory` refuses, shows as ``?``: no page can send it."""
+    if not (isinstance(data, dict) and isinstance(text := data.get("text"), str)):
+        return None
+    return Words("", text.encode("utf-8", "replace").decode("utf-8") if text.strip() else "")
+
+
 def _message_words(data: object) -> Words | None:
     if not isinstance(data, dict):
         return None
@@ -1746,10 +1822,10 @@ def _edit_words(data: object) -> Words | None:
 def owners_words(row: _Row) -> Words | None:
     """The owner's words a ``plant`` (not a seed's), ``plan_message`` or ``send_back`` carries,
     or a ``change`` that is an edit, read leniently: a value the runner couldn't read is still
-    theirs, so it is kept whole. A ``new_project``'s are its name and idea (F122 review). None
-    for another kind, or with no words."""
+    theirs, so it is kept whole. A ``new_project``'s are its name and idea (F122 review), a
+    ``save_memory``'s the file's text (F401 D5). None for another kind, or with no words."""
     kind, value = row["kind"], row["value"]
-    if kind not in (*WORDS, CHANGE, NEW_PROJECT) or not isinstance(value, str):
+    if kind not in _WORKED or not isinstance(value, str):
         return None
     if kind == PLANT and row["subject"]:
         return None
@@ -1761,6 +1837,8 @@ def owners_words(row: _Row) -> Words | None:
         words = _edit_words(data)
     elif kind == NEW_PROJECT:
         words = _new_project_words(data)
+    elif kind == SAVE_MEMORY:
+        words = _saved_words(data)
     else:
         words = _plant_words(data) if kind == PLANT else _message_words(data)
     if words is None:  # not as the dashboard writes it
@@ -2361,6 +2439,8 @@ def _apply(
             return _drop_seed(repo, conn, project_id, now, subject)
         if kind == REMEMBER:
             return _remember(repo, conn, now, row)
+        if kind == SAVE_MEMORY:
+            return _save_memory(repo, conn, row)
         if kind == ARCHIVE:
             return _archive(conn, project_id, now, subject, value)
         if kind == STAR:

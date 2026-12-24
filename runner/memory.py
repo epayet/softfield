@@ -6,6 +6,7 @@ The runner applies a kept line (``requests``); the dashboard reads the lines and
 Free of the dashboard, which imports it.
 """
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -19,8 +20,11 @@ from typing import Any
 from runner import config, metrics
 
 REMEMBER = "remember"  # the request's kind: subject the suggestion's id (D3)
+SAVE_MEMORY = "save_memory"  # a file saved whole: subject its key (``editable``, F401 D2)
+SAVED = "saved in "  # how a worked save's result opens
 VERBS = ("remember", "forget", "change")
 YOU, ENGINEERING = "you", "engineering"
+KNOWN, KNOWN_RANGE = "known-range", "known-range.md"  # the owner's own too, but no scope's
 # The owner's own files (ADR 59 item 1), on this machine; the package ships a default of each
 OWN_FILES = {YOU: "owner.md", ENGINEERING: "engineering.md"}
 AUTHOR_DIR = Path("runner") / "instructions" / "author"
@@ -137,6 +141,57 @@ def target(scope: str, conn: sqlite3.Connection) -> Path:
     return Path(found[0]) / PROJECT_FILE
 
 
+def _own_file(key: str) -> str | None:
+    """The owner's own file a key names: a scope's, or known-range.md, which no scope writes."""
+    return KNOWN_RANGE if key == KNOWN else OWN_FILES.get(key)
+
+
+def file_name(key: str) -> str:
+    """The name of the file a ``save_memory`` request's key names."""
+    return _own_file(key) or PROJECT_FILE.name
+
+
+def editable(key: str, conn: sqlite3.Connection) -> tuple[Path, Path | None]:
+    """The file the owner may change whole (F401 D1), and the package's default it starts from:
+    one of their own, or a registered project's project.md, which has none. Else ``Refused``."""
+    own = _own_file(key)
+    if own is not None:
+        return config.author_override(own), config.HOME / AUTHOR_DIR / own
+    return target(key, conn), None
+
+
+def fingerprint(text: str) -> str:
+    """What tells whether a file changed since the page drew it (F401 D2): its text's sha256."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def held(conn: sqlite3.Connection, key: str) -> str | None:
+    """Why a save of the key's file must wait (F401 D4): the oldest open request that writes it,
+    a Remember, Forget or Change being kept, or a save; None with none. A Drop writes nothing,
+    and no pick applies a forgotten project's requests."""
+    rows = conn.execute(
+        "SELECT r.kind, r.subject, r.value FROM owner_requests r"
+        " JOIN projects p ON p.id = r.project_id"
+        " WHERE r.done IS NULL AND r.kind IN (?, ?) AND p.paused IS NOT ? ORDER BY r.id",
+        (REMEMBER, SAVE_MEMORY, metrics.FORGOTTEN),
+    ).fetchall()
+    for kind, subject, value in rows:
+        if kind == SAVE_MEMORY:
+            if subject == key:
+                return "A save of this file is on its way"
+            continue
+        try:
+            data = json.loads(value or "")
+        except ValueError:
+            continue
+        if not isinstance(data, dict) or data.get("keep") is not True:
+            continue
+        verb, scope = (str(data.get(name) or "").strip() for name in ("verb", "scope"))
+        if scope == key and verb in VERBS:
+            return f"A {verb.capitalize()} for this file is on its way"
+    return None
+
+
 def _key(line: str) -> str:
     return line.strip().removeprefix("- ").strip()
 
@@ -193,17 +248,31 @@ def _where(path: Path) -> str:
         return str(path)
 
 
+def _text_now(path: Path, default: Path | None) -> str:
+    """The file's text, or the ``default``'s (the package's copy, only read) when it isn't there."""
+    if path.is_file():
+        return path.read_text(encoding="utf-8")
+    if default is not None and default.is_file():
+        return default.read_text(encoding="utf-8")
+    return ""
+
+
+def save(path: Path, text: str, base: str, default: Path | None = None) -> str:
+    """``path`` written whole as ``text``, ending in one newline (F401 D3); its result's words:
+    saved, or why not, with the file unchanged when its text now isn't the one ``base`` is the
+    fingerprint of."""
+    if fingerprint(_text_now(path, default)) != base:
+        return f"not saved: {path.name} changed after you opened it"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+    return f"{SAVED}{_where(path)}"
+
+
 def apply(path: Path, suggestion: Suggestion, today: date, default: Path | None = None) -> str:
     """Keep the suggestion in ``path``; its result's words (D3): kept, or why not, with the file
     unchanged. A file not there yet starts from ``default`` (the package's copy, only read)."""
-    if path.is_file():
-        text = path.read_text(encoding="utf-8")
-    elif default is not None and default.is_file():
-        text = default.read_text(encoding="utf-8")
-    else:
-        text = ""
     try:
-        changed = edit(text, suggestion, today)
+        changed = edit(_text_now(path, default), suggestion, today)
     except Refused as exc:
         return str(exc)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -316,7 +385,6 @@ def waiting(
 
 YOURS, SHIPPED, PROJECT = "yours", "shipped", "project"
 INSTRUCTIONS = Path("runner") / "instructions"
-KNOWN_RANGE = "known-range.md"
 # ADR 59 item 7: past its budget a file's word count shows in amber
 BUDGETS = {"owner.md": 4_000, "engineering.md": 1_000, "project.md": 2_000}
 # (file, what it is, who reads it), by part; runner/prompts.py's ``brief`` and
