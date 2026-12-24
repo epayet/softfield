@@ -1,6 +1,7 @@
 # Milestone F332: A one-page "What Softfield is", and a README that opens with it
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f332-write-a-one-page-what-softfield-start`. Report: [`.softfield/reviews/f332-write-a-one-page-what-softfield.md`](../reviews/f332-write-a-one-page-what-softfield.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes

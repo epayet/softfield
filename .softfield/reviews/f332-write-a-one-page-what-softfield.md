@@ -1,5 +1,7 @@
 # Review: F332 A one-page "What Softfield is", and a README that opens with it
 
+- **Status:** done, signed off by the owner on 2026-12-24.
+
 **Status:** round 1 done, ready for sign-off.
 
 ### 1. What changed
