@@ -57,6 +57,26 @@ These are **not** `look page`'s own `(answered in …)` line: during f324-01, `s
 
 **What it means (worked out, not timed in the browser):** one Planning tab on screen asks for `/planning` twice and `/live` once every 5 s, about 5.2 s of work in each 5 s; a card's thread on screen asks for about 3.1 s. The dashboard is one process, so with one such tab open it hardly rests, and the next page waits on top of its own 2 s.
 
+## Measured after
+2026-12-24, about 10:33 UTC, live database, f324-04's own lead job running. Merged by then: f324-01, 02, 03 and 05. Each figure is `look page`'s own `(answered in …)` line, one run each. It times the dashboard's answer only, so it isn't exactly like for like with "Measured before", which was taken from outside and also counted turning the page into text (most of `/tickets`' 5.3 s, as it turns out).
+
+| Page | The page itself | Before, about |
+|---|---|---|
+| `/planning?project=softfield` | 0.34 s | 1.5 s |
+| `/planning?project=coucou` | 0.12 s | 0.2 s |
+| `/planning/f324?project=softfield` | 0.32 s | 1.4 s |
+| `/board?project=softfield` | 0.27 s | 0.8 s |
+| `/board?project=coucou` | 0.10 s | 0.1 s |
+| `/tickets?project=softfield` | 0.28 s | 5.3 s |
+| `/live?project=softfield` | 0.39 s | 0.9 s |
+| `/?project=softfield` | 0.47 s | 1.0 s |
+| `/live/bar?project=softfield` | **not measured yet** | – |
+
+- **`/live/bar` has no figure:** `look page` runs the released code, which answered 404 for it while f324-04 was still on its branch. Once merged, `softfield look page "/live/bar?project=softfield"` gives it.
+- No page takes over 1 s, so no further fix is proposed, and the card thread's own 5-second read (D8) needs no lighter one.
+- **What `/live/bar` still builds** (D7): the running jobs and the queue, because the notices need them (`needs_you` words a stopped runner and an idle one, "N tickets waiting", from them); the desk, for the Planning count; and the floor its ripe cards come from, with no board. No Now.
+- **`#live-facts` and the Planning tab stay in `/live`'s answer:** the Overview's own poll takes both from there. `_partials/live.html` includes `_partials/live_bar.html`, so there is one copy of them.
+
 ## Outcome
 Softfield's Planning, card thread and Board pages appear in about a second, as coucou's do, however many threads, requests and projects the factory grows to, and an open tab of any page no longer keeps the dashboard busy. Nothing on any page changes, the phone notifications included.
 

@@ -6242,3 +6242,83 @@ def test_a_since_in_the_future_or_unreadable_is_the_last_look(client, page, sinc
     response = client.get(page, params={"since": since})
     assert response.status_code == 200
     assert f"since {looked:%H:%M}" in section(response.text, "away")
+
+
+# --- F324-04: the light poll for the top bar ----------------------------------------------------
+
+
+def _open_work(db_path: Path) -> None:
+    """An open item and two open proposals on coucou, a ripe card, and an item elsewhere."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        thread = metrics.planner_thread(conn, project, "f7", NOW.isoformat())
+        proposals = json.dumps([{"id": 1, "title": "One"}, {"id": 2, "title": "Two"}])
+        metrics.add_planner_message(
+            conn, thread["id"], "lead", NOW.isoformat(), "A reply.", proposals=proposals
+        )
+        metrics.upsert_owner_item(conn, project, "planning", "f7", text="The lead answered.")
+        metrics.upsert_owner_item(conn, project, "adr", "ADR 9", text="A decision.")
+        ripe = metrics.upsert_milestone(
+            conn, project, "f30", title="Ripe", status="review", signoff={"changed": "Ripe."}
+        )
+        metrics.upsert_ticket(
+            conn, project, "f30-01-ripe", milestone_id=ripe, kind="developer", state="done"
+        )
+        other = metrics.upsert_project(conn, OTHER)
+        metrics.upsert_owner_item(conn, other, "adr", "ADR 1", text="Another project's.")
+    finally:
+        conn.close()
+
+
+def _bar_and_live(client: Any, monkeypatch: pytest.MonkeyPatch, name: str) -> str:
+    """``/live/bar`` builds no board and says what ``/live`` says; the bar's HTML."""
+    from factory_dashboard import board
+
+    live = client.get(f"/live?project={name}").text
+    boards = _counted(monkeypatch, board, "board")
+    response = client.get(f"/live/bar?project={name}")
+    assert response.status_code == 200
+    bar: str = response.text
+    assert boards == []
+    assert _live_facts(bar) == _live_facts(live)
+    assert planning_tab(bar) == planning_tab(live)
+    assert _status(bar) == _status(live)
+    return bar
+
+
+@pytest.mark.parametrize("name", [PROJECT, OTHER])
+@pytest.mark.parametrize("age", [timedelta(seconds=30), timedelta(minutes=3)])
+def test_the_bar_poll_says_what_live_says_and_builds_no_board(
+    serve, db_path, monkeypatch, name, age
+):
+    """F324 D7: the same notices, all done, Planning count and status, with a running runner
+    and with one that stopped (its own notices and the queue's)."""
+    client = serve(heartbeat_age=age)
+    _open_work(db_path)
+    bar = _bar_and_live(client, monkeypatch, name)
+    assert _live_facts(bar)[1]
+    if name == PROJECT:
+        assert planning_tab(bar) != "Planning"
+    for drawn in ("needs-you", "now", "queue", "allowance"):
+        assert f'id="{drawn}"' not in bar
+
+
+def test_the_bar_poll_says_all_done_as_live_does(serve_between, monkeypatch):
+    client = serve_between(activity="check-all on main")
+    bar = _bar_and_live(client, monkeypatch, PROJECT)
+    assert _live_facts(bar)[2] == "true"
+
+
+def test_the_bar_poll_counts_an_archived_projects_desk_as_live_does(
+    serve_between, db_path, monkeypatch
+):
+    """F262 D4: an archived project has no floor, so ``/live`` counts no sign-off of it."""
+    client = serve_between(activity="check-all on main")
+    _open_work(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.set_project_paused(conn, PROJECT, metrics.ARCHIVED)
+    finally:
+        conn.close()
+    _bar_and_live(client, monkeypatch, PROJECT)

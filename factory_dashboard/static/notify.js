@@ -1,7 +1,7 @@
 // Browser notifications while a dashboard page is open (f5-12, ADR 18 item 4).
 // The dashboard asks once with its own bar (f12-01, ADR 26 item 2) and uses a
 // service worker to show notifications on Android too (f12-01, ADR 26 item 3).
-// base.html's #live-poll fetches /live's #live-facts every 5 s (f6-16): the open
+// base.html's #live-poll fetches /live/bar's #live-facts every 5 s (f6-16, F324): the open
 // Needs-you items (id -> text) and whether all the work is done. A hidden page
 // polls nothing, so this looks by itself every 30 s (F384). Once allowed,
 // after each look this compares them with what it saw last and notifies once per
@@ -15,7 +15,7 @@
   // ms: an older look (the dashboard was closed) is a first look again. Well past the hidden
   // look's 30 s, and Chrome's one timer a minute for a tab long hidden (F384 D5).
   const FRESH = 5 * 60_000;
-  const HIDDEN_LOOK = 30_000; // ms between a hidden page's looks at /live
+  const HIDDEN_LOOK = 30_000; // ms between a hidden page's looks at its poll's address
 
   window.notifyOn = () => supported && Notification.permission === "granted";
 
@@ -72,7 +72,7 @@
   }
 
   // A hidden page stops its live parts, so notifications take their own slow look (F384 D4):
-  // /live for the page's project, compared and swapped in nowhere.
+  // its poll's address for the page's project, compared and swapped in nowhere.
   async function lookWhileHidden() {
     if (!document.hidden || !window.notifyOn()) return;
     const poller = document.querySelector("#live-poll, #live-needs-you");

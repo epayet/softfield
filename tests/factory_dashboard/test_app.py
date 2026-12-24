@@ -1172,9 +1172,9 @@ def test_a_hidden_page_asks_only_for_the_version(page, serve, planning, path):
     assert set(seen) == {"/version"}
 
 
-@pytest.mark.parametrize("path", ["/", "/planning"])
+@pytest.mark.parametrize(("path", "polled"), [("/", "/live"), ("/planning", "/live/bar")])
 def test_a_hidden_page_looks_at_live_for_notifications_every_30_s(
-    page, serve_between, db_path, path
+    page, serve_between, db_path, path, polled
 ):
     client = serve_between(activity="check-all on main")
     page.add_init_script(FAKE_NOTIFICATION_GRANTED)
@@ -1195,11 +1195,16 @@ def test_a_hidden_page_looks_at_live_for_notifications_every_30_s(
     page.clock.run_for(30_100)
     page.wait_for_function("window.shown.length > 0", timeout=REFRESH)
     assert page.evaluate("window.shown[0].body") == "Asked in the back."
-    assert [p for p in seen if p != "/version"] == ["/live"]
+    assert [p for p in seen if p != "/version"] == [polled]
 
 
-@pytest.mark.parametrize("path", ["/tickets", "/"])  # the Overview's own poll (f384-02)
-def test_a_page_coming_back_polls_at_once_and_its_top_bar_is_current(page, serve, db_path, path):
+@pytest.mark.parametrize(
+    ("path", "polled"),
+    [("/tickets", "/live/bar"), ("/", "/live")],  # the Overview's own poll (f384-02)
+)
+def test_a_page_coming_back_polls_at_once_and_its_top_bar_is_current(
+    page, serve, db_path, path, polled
+):
     page.clock.install()
     open_page(page, serve(), path)
     page.evaluate(SET_HIDDEN, True)
@@ -1208,12 +1213,12 @@ def test_a_page_coming_back_polls_at_once_and_its_top_bar_is_current(page, serve
     page.clock.pause_at(page.evaluate("Date.now()") + 1000)
     _pause_held(db_path)
     seen = _paths_asked(page)
-    with page.expect_response(lambda r: r.url.removeprefix(ORIGIN).split("?")[0] == "/live"):
+    with page.expect_response(lambda r: r.url.removeprefix(ORIGIN).split("?")[0] == polled):
         page.evaluate(SET_HIDDEN, False)
     page.clock.run_for(100)  # htmx's settle, far short of the next poll
     words = page.locator("#factory-status [role=status]")
     words.filter(has_text="Paused by you since 11:40").wait_for()
-    assert seen.count("/live") == 1
+    assert seen.count(polled) == 1
 
 
 def test_an_asked_line_waits_while_hidden_and_asks_at_once_coming_back(page, client):
@@ -1352,7 +1357,7 @@ def test_every_page_has_the_notify_bar_and_polls_live_whether_or_not_allowed(cli
         if path != "/":
             poll = re.search(r'<div id="live-poll"[^>]*>', html)
             assert poll, path
-            assert 'hx-get="/live?project=coucou"' in poll[0] and "hidden" in poll[0]
+            assert 'hx-get="/live/bar?project=coucou"' in poll[0] and "hidden" in poll[0]
             assert 'hx-trigger="every 5s [!document.hidden], live-resume from:document"' in poll[0]
             assert 'hx-select="#live-facts"' in poll[0]
     assert re.search(r"/static/notify\.js\?v=[0-9a-f]", html)
@@ -2812,7 +2817,7 @@ def test_the_top_bar_refreshes_on_any_page_without_notifications(page, serve, db
 
 
 def _open_with_bars(page, client, bars: list[str]) -> list[str]:
-    """Open ``/tickets``, route ``/live`` with *bars*, record ``/requests``,
+    """Open ``/tickets``, route ``/live/bar`` with *bars*, record ``/requests``,
     return posted bodies."""
     posted: list[str] = []
     live_count = [0]
@@ -2822,7 +2827,7 @@ def _open_with_bars(page, client, bars: list[str]) -> list[str]:
         path = url.split("?", 1)[0]
         if path.startswith("/static/"):
             r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        elif path == "/live":
+        elif path == "/live/bar":
             if not bars:
                 r.abort()
             elif live_count[0] < len(bars):
@@ -3001,9 +3006,9 @@ def test_refused_post_shows_error_and_restores_button(page, serve, db_path):
             r.fulfill(path=str(STATIC / path.removeprefix("/static/")))
         elif path == "/requests":
             r.fulfill(status=500, body="Internal Server Error")
-        elif path == "/live":
+        elif path == "/live/bar":
             r.fulfill(
-                body=client.get("/live").text,
+                body=client.get("/live/bar").text,
                 content_type="text/html; charset=utf-8",
             )
             live_count[0] += 1

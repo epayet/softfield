@@ -970,10 +970,7 @@ def _live_context(
     project is picked. ``cards`` are the projects' boards by name and ``line`` the floor
     (every project's, F132 D9), when handed in; else each is built once here (F228)."""
     from factory_dashboard.board import board  # board.py imports from here
-    from factory_dashboard.coming import _card_titles  # coming.py imports from overview
     from factory_dashboard.line import _config, live_line  # line.py imports LIVE from here
-    from factory_dashboard.planning import _open_proposals  # planning.py imports from overview
-    from runner import metrics
 
     names = every_project(conn, project)
     # F262 D4: an archived project's needs and its running job still show; its lanes don't
@@ -1013,6 +1010,48 @@ def _live_context(
     line_stops = [n for p in every for n in p.needs if n.kind in stops]
     needs = [n for p in every for n in p.needs if n.kind not in stops]
 
+    from factory_dashboard.queue import NO_PLAN, lit_plan  # queue.py imports this module
+
+    return {
+        "needs": needs,
+        "line_stops": line_stops,
+        "desks": desks,
+        "planning_count": len(own.items),  # the Planning tab's count, refreshed by /live
+        **_phone_facts(
+            conn, project, now, names, own.open_needs, running=any(p.jobs for p in every)
+        ),
+        "no_plan": NO_PLAN,
+        "running": jobs,
+        "job_pills": job_pills,
+        "runs": runs,
+        # the owner's pause on Now (f5-18), as the top bar words it (f28-02)
+        "pause_words": pause_words(conn, leading, now),
+        # Claude's allowance and its reserve switches, below Now (f8-06)
+        # Copilot's month pace (f314-01)
+        "allowance": agent_allowances(conn, now),
+        "switches": reserve_switches(conn, project, now),
+        "reserve_cards": own.reserve_cards,  # named under them (F172 D6)
+        "pace": pace.week,  # the week meter's post and plate (f9-29)
+        "copilot_pace": copilot_pace(conn, now),
+        "plan": lit_plan(conn, now),
+    }
+
+
+def _phone_facts(
+    conn: sqlite3.Connection,
+    project: str,
+    now: datetime,
+    names: list[str],
+    open_needs: list[Need],
+    *,
+    running: bool,
+) -> dict[str, object]:
+    """What ``#live-facts`` carries for notify.js, for ``/live`` and ``/live/bar`` alike (F324
+    D7): the notices of ``project``'s ``open_needs`` and of every other project's open items,
+    and whether all the work is done (no job ``running`` in ``names``, none planned)."""
+    from factory_dashboard.coming import _card_titles  # coming.py imports from overview
+    from factory_dashboard.planning import _open_proposals  # planning.py imports from overview
+
     # D1: word each notice from the item's kind and its card
     project_id = metrics.find_project(conn, project)
     card_titles: dict[str, str] = {}
@@ -1020,7 +1059,7 @@ def _live_context(
     if project_id is not None:
         card_titles = _card_titles(conn, project_id)
         proposals = _open_proposals(conn, project_id, now)
-    notice_data = notices(own.open_needs, card_titles, project, proposals)
+    notice_data = notices(open_needs, card_titles, project, proposals)
     # Cross-project notices: every other project's open items, prefixed with project name
     for name in names:
         if name == project:
@@ -1057,30 +1096,21 @@ def _live_context(
             key = f"{name}/{oid}"
             notice["title"] = f"{name}: {notice['title']}"
             notice_data[key] = notice
-    from factory_dashboard.queue import NO_PLAN, lit_plan  # queue.py imports this module
+    return {"notices": notice_data, "all_done": not (running or has_work(conn, names))}
 
-    return {
-        "needs": needs,
-        "line_stops": line_stops,
-        "desks": desks,
-        "planning_count": len(own.items),  # the Planning tab's count, refreshed by /live
-        "notices": notice_data,
-        "all_done": not (any(p.jobs for p in every) or has_work(conn, names)),
-        "no_plan": NO_PLAN,
-        "running": jobs,
-        "job_pills": job_pills,
-        "runs": runs,
-        # the owner's pause on Now (f5-18), as the top bar words it (f28-02)
-        "pause_words": pause_words(conn, leading, now),
-        # Claude's allowance and its reserve switches, below Now (f8-06)
-        # Copilot's month pace (f314-01)
-        "allowance": agent_allowances(conn, now),
-        "switches": reserve_switches(conn, project, now),
-        "reserve_cards": own.reserve_cards,  # named under them (F172 D6)
-        "pace": pace.week,  # the week meter's post and plate (f9-29)
-        "copilot_pace": copilot_pace(conn, now),
-        "plan": lit_plan(conn, now),
-    }
+
+def _bar_count(conn: sqlite3.Connection, project: str, now: datetime) -> int:
+    """The Planning tab's count as ``/live`` has it, with no board built (F324 D7)."""
+    from factory_dashboard.line import live_line  # line.py imports LIVE from here
+    from factory_dashboard.planning import desk, waiting_for_you  # planning imports overview
+
+    local = now.astimezone()
+    # The desk reads only the floor's ripe cards. Asked ``at`` a time, ``live_line`` builds no
+    # board (only today's floor counts them). F262 D4: an archived project has no floor.
+    line: dict[str, Any] = {"field": {"ripe": []}}
+    if project in on_the_floor(conn, project, now):
+        line = live_line(conn, project, local, at=local)
+    return len(waiting_for_you(desk(conn, project, now, line=line)))
 
 
 @dataclass(frozen=True)
@@ -1203,6 +1233,29 @@ def live(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse
         project,
         "_partials/live.html",
         _live_context(conn, project, now),
+        is_factory_wide=True,
+    )
+
+
+@router.get("/live/bar", response_class=HTMLResponse)
+def live_bar(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
+    """Every page's 5 s poll but the Overview's (F324 D7): the phone notices, all done and,
+    through ``render``'s ``top_bar``, the Planning count and the factory's status. No board and
+    no Now are built. The notices do need the running jobs and the queue: ``needs_you`` words
+    a stopped runner and an idle one from them."""
+    names = every_project(conn, project)
+    jobs = running_jobs(conn, project, now)
+    open_needs = needs_you(conn, project, now, jobs, queue(conn, project, now))
+    running = bool(jobs) or any(running_jobs(conn, p, now) for p in names if p != project)
+    return render(
+        request,
+        conn,
+        project,
+        "_partials/live_bar.html",
+        {
+            "planning_count": _bar_count(conn, project, now),
+            **_phone_facts(conn, project, now, names, open_needs, running=running),
+        },
         is_factory_wide=True,
     )
 
