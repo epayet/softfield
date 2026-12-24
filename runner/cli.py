@@ -1,12 +1,15 @@
 """``softfield``: the deterministic build runner. No AI in here; see docs/workflow.md."""
 
 import argparse
+import contextlib
+import json
 import os
 import subprocess
 import sys
 import tomllib
 from dataclasses import replace
 from datetime import date, datetime
+from importlib import metadata
 from pathlib import Path
 
 from runner import (
@@ -178,15 +181,30 @@ def _paused_words(paused: str) -> str:
     return paused if since is None else loop.paused_by_you_since(since)  # "archived" as it is
 
 
+def _version() -> str:
+    """ "Softfield 0.1.0 on 0123abcde", to report a problem with (F204). The commit is the one
+    the package records it was installed from, else its checkout's; with neither, the version
+    alone. It never fails."""
+    words, commit = "Softfield", None
+    try:
+        package = metadata.distribution("softfield")
+        words += f" {package.version}"
+        direct = json.loads(package.read_text("direct_url.json") or "{}")  # PEP 610
+        commit = direct.get("vcs_info", {}).get("commit_id")
+    except (metadata.PackageNotFoundError, OSError, ValueError):
+        pass
+    # an installed tool's folder may sit inside someone's own repo: only a checkout's own
+    if not commit and (config.HOME / ".git").exists():
+        with contextlib.suppress(GitError, OSError):
+            commit = Git(config.HOME).head()
+    return f"{words} on {commit[:9]}" if commit else words
+
+
 def _guide() -> int:
     """A bare `softfield`: whether a runner runs, the projects in order, and the commands."""
     configs = _project_configs()
     running = [cfg.project_name for cfg in configs if loop.live_run(cfg) is not None]
-    try:
-        head = Git(config.HOME).head()[:9]
-    except GitError:
-        head = "a folder outside git"
-    print(f"Softfield on {head} ({config.HOME})")
+    print(f"{_version()} ({config.HOME})")
     print("Runner: " + (f"running ({', '.join(running)})" if running else "not running"))
     db = machine_metrics_db()
     rows = []
@@ -525,6 +543,7 @@ def _apply_requests(cfg: Config, db: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     procs.stop_on_sigterm()
     parser = argparse.ArgumentParser(prog="softfield", description=__doc__)
+    parser.add_argument("--version", action="store_true", help="the version and commit it runs")
     sub = parser.add_subparsers(dest="command")
     run = sub.add_parser(
         "run",
@@ -717,6 +736,9 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "lan", False) and args.host:
         dashboard.error("--lan finds this machine's address itself: give --lan or --host, not both")
     restarted = os.environ.pop(RESTARTED_ENV, None) == "1"
+    if args.version:
+        print(_version())
+        return 0
     if args.command is None:
         return _guide()
     if args.command == "setup":

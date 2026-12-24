@@ -1,9 +1,11 @@
 """The owner's commands exit 0 when ready, 2 when something needs them, 1 on an error."""
 
+import json
 import os
 import re
 import sys
 from datetime import UTC, datetime, timedelta
+from importlib import metadata
 from types import SimpleNamespace
 
 import pytest
@@ -716,6 +718,67 @@ def test_the_guide_lists_setup_first(tmp_path, monkeypatch, capsys):
     assert cli.main([]) == 0
     commands = re.findall(r"^  softfield (\w+)", capsys.readouterr().out, re.M)
     assert commands[0] == "setup" and "init" in commands
+
+
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+FROM_GITHUB = {"url": "https://example.invalid/s.git", "vcs_info": {"commit_id": COMMIT}}
+EDITABLE = {"url": "file:///s", "dir_info": {"editable": True}}
+
+
+def _installed(tmp_path, monkeypatch, home, direct_url):
+    """Softfield 0.1.0 as installed, with ``home`` as its folder and ``direct_url`` as the
+    package's record of where it came from (None: it has none)."""
+    machine = tmp_path / "factory.toml"
+    machine.write_text(f'[metrics]\ndb = "{tmp_path / "m.sqlite"}"\n')
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(machine))
+    monkeypatch.setattr("runner.config.HOME", home)
+    files = {} if direct_url is None else {"direct_url.json": json.dumps(direct_url)}
+    package = SimpleNamespace(version="0.1.0", read_text=files.get)
+    monkeypatch.setattr("importlib.metadata.distribution", lambda name: package)
+
+
+def _said(capsys, home, argv):
+    """What a bare `softfield` (its first line) or `softfield --version` says."""
+    assert cli.main(argv) == 0
+    out = capsys.readouterr().out
+    return out.splitlines()[0] if not argv else out.rstrip("\n")
+
+
+def test_an_install_from_github_names_its_commit(tmp_path, monkeypatch, capsys):
+    """F204: a problem is reported with the commit, and an installed tool is no checkout."""
+    home = tmp_path / "site-packages"
+    home.mkdir()
+    _installed(tmp_path, monkeypatch, home, FROM_GITHUB)
+    assert _said(capsys, home, []) == f"Softfield 0.1.0 on 012345678 ({home})"
+    assert _said(capsys, home, ["--version"]) == "Softfield 0.1.0 on 012345678"
+
+
+@pytest.mark.parametrize("direct_url", [EDITABLE, None], ids=["editable", "no record"])
+def test_a_checkout_names_its_own_commit(repo, tmp_path, monkeypatch, capsys, direct_url):
+    _installed(tmp_path, monkeypatch, repo, direct_url)
+    words = f"Softfield 0.1.0 on {git(repo, 'rev-parse', 'HEAD').strip()[:9]}"
+    assert _said(capsys, repo, []) == f"{words} ({repo})"
+    assert _said(capsys, repo, ["--version"]) == words
+
+
+def test_with_no_commit_to_name_it_says_the_version_alone(repo, tmp_path, monkeypatch, capsys):
+    """An install inside someone's own git repo (a home folder under git) isn't a checkout:
+    that repo's commit is not Softfield's."""
+    home = repo / "site-packages"
+    home.mkdir()
+    _installed(tmp_path, monkeypatch, home, None)
+    assert _said(capsys, home, []) == f"Softfield 0.1.0 ({home})"
+    assert _said(capsys, home, ["--version"]) == "Softfield 0.1.0"
+
+
+def test_a_package_with_no_record_at_all_still_answers(tmp_path, monkeypatch, capsys):
+    _installed(tmp_path, monkeypatch, tmp_path, None)
+
+    def missing(name):
+        raise metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr("importlib.metadata.distribution", missing)
+    assert _said(capsys, tmp_path, ["--version"]) == "Softfield"
 
 
 def test_softfield_alone_is_a_guide_not_a_run(tmp_path, monkeypatch, capsys):
