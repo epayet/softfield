@@ -1,13 +1,14 @@
 """The Memory page (F180 D5, D7; ADR 59 item 5): every memory suggestion waiting for the owner,
 then each file a job is told, in three parts named for whose they are. Your preferences and
 Shipped with Softfield are the factory's; This project follows the picker. Each file reads
-formatted or raw (D19); the owner edits their own by hand, and a suggestion's plate posts its
-verb or Drop as everywhere else."""
+formatted or raw (D19); the owner edits their own and the project's rules in place (F401) or by
+hand, and a suggestion's plate posts its verb or Drop as everywhere else."""
 
+import json
 import re
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -19,6 +20,7 @@ from factory_dashboard.card import memory_plate, source_link
 from factory_dashboard.markup import _to_html, inline_html
 from factory_dashboard.sheet import _factory_project, sheet_memories
 from runner import config, memory, metrics
+from runner.requests import owners_words, refused
 
 router = APIRouter()
 
@@ -47,6 +49,55 @@ def _repo(conn: sqlite3.Connection, name: str) -> Path | None:
         return None
     repo = Path(found[0])
     return repo if repo.is_dir() else None
+
+
+@dataclass(frozen=True)
+class Editing:
+    """What Edit needs on a file the owner may change (F401 D1, D4, D5): the ``save_memory``
+    request's ``vals``, the fingerprint of the text drawn, why a save must wait, the text of a
+    save on its way, and a refused save's reason and text."""
+
+    vals: str
+    base: str
+    held: str | None
+    saving: str | None = None
+    why: str = ""
+    refused: str | None = None
+
+
+# the owner's own files' names → their keys
+_OWN_KEYS = {memory.file_name(key): key for key in (memory.YOU, memory.ENGINEERING, memory.KNOWN)}
+
+
+def editing(conn: sqlite3.Connection, file: memory.MemoryFile, project: str) -> Editing | None:
+    """None for a file with no Edit: one shipped with Softfield, or a project's other than its
+    project.md. The file's latest ``save_memory`` request says whether it is on its way or
+    refused."""
+    if file.part == memory.YOURS:
+        key = _OWN_KEYS[file.path.name]
+        to = _factory_project(conn, "") or project
+    elif file.part == memory.PROJECT and file.name == memory.PROJECT_FILE.as_posix():
+        key = to = project
+    else:
+        return None
+    found = Editing(
+        vals=json.dumps({"kind": memory.SAVE_MEMORY, "subject": key, "project": to}),
+        base=memory.fingerprint(file.text),
+        held=memory.held(conn, key),
+    )
+    row = conn.execute(
+        "SELECT * FROM owner_requests WHERE kind = ? AND subject = ? ORDER BY id DESC LIMIT 1",
+        (memory.SAVE_MEMORY, key),
+    ).fetchone()
+    words = owners_words(row) if row is not None else None
+    if words is None:
+        return found
+    if row["done"] is None:
+        return replace(found, saving=words.text)
+    if refused(row):
+        why = str(row["result"] or "").removeprefix("not saved: ")
+        return replace(found, why=why, refused=words.text)
+    return found
 
 
 def parts(conn: sqlite3.Connection, project: str) -> list[Part]:
@@ -233,6 +284,7 @@ def memory_page(request: Request, conn: Db, project: Project) -> HTMLResponse:
             "changed_words": changed_words,
             "words": words,
             "whose": whose,
+            "editing": lambda f: editing(conn, f, project),
             "text_html": lambda f: text_html(conn, f.text, _own_project(f, project)),
             "formatted_html": lambda f: formatted_html(conn, f.text, _own_project(f, project)),
         },

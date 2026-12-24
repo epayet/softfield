@@ -414,9 +414,9 @@ def test_read_it_opens_on_formatted_and_raw_shows_the_text_as_typed(memory_clien
     assert tabs == [(' class="on"', "formatted", "Formatted"), ("", "raw", "Raw")]
     lede = _one(r'<p class="mem-lede">([^<]*)</p>', html)
     assert unescape(lede) == (
-        "What every job is told, as it is now: yours, Softfield's, and this project's. Your own"
-        " files you can edit by hand; for the rest, say so on any card's thread, or press a"
-        " suggestion's verb below."
+        "What every job is told, as it is now: yours, Softfield's, and this project's. You can"
+        " edit your own files and this project's rules here or by hand; for the rest, say so on"
+        " any card's thread, or press a suggestion's verb below."
     )
 
 
@@ -477,7 +477,7 @@ def _mine(part: str) -> list[str]:
     return [
         _one(r'<div class="name">([^<]*)</div>', block)
         for block in blocks
-        if re.search(r'<p class="mine">This file is yours: change it in any editor', block)
+        if re.search(r'<p class="mine">This file is yours: press Edit', block)
     ]
 
 
@@ -489,7 +489,7 @@ def test_only_your_own_files_say_they_are_yours_to_edit(memory_client, machine):
     mine = f"{machine}/engineering.md"
     assert _mine(parts["Your preferences"]) == [mine]
     assert (
-        f"This file is yours: change it in any editor (<code>{mine}</code>)."
+        f"This file is yours: press Edit, or change it in any editor (<code>{mine}</code>)."
         " The next job reads it as it is.</p>"
     ) in parts["Your preferences"]
     assert _mine(parts["Shipped with Softfield"]) == []
@@ -972,3 +972,162 @@ def test_a_plates_source_links_to_the_messages_project(memory_client, reply, db_
     ]
     assert _links(plates["backfill-r1"]) == []
     assert "from the backfill" in plates["backfill-r1"]
+
+
+def _editable(part: str) -> list[str]:
+    """The names, last step only, of a part's files that carry an Edit button."""
+    return [
+        _one(r'<div class="name">([^<]*)</div>', block).rsplit("/", 1)[-1]
+        for block in re.split(r'<div class="mem-file[ "]', part)[1:]
+        if "data-edit " in block
+    ]
+
+
+def test_only_the_files_the_owner_may_change_have_edit(memory_client):
+    parts = _parts(memory_client.get("/memory?project=softfield").text)
+    assert _editable(parts["Your preferences"]) == [
+        "owner.md",
+        "engineering.md",
+        "known-range.md",
+    ]
+    assert _editable(parts["Shipped with Softfield"]) == []
+    assert _editable(parts["This project"]) == ["project.md"]
+    assert "Saved on softfield's main" in unescape(parts["This project"])
+
+
+def _ask(db_path: Path, kind: str, subject: str, value: object, result: str | None = None) -> None:
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, "softfield")
+        assert project is not None
+        request = metrics.add_request(
+            conn, project, kind, subject, json.dumps(value), "2026-12-24T10:00:00+00:00"
+        )
+        if result is not None:
+            metrics.finish_request(conn, request, "2026-12-24T10:05:00+00:00", result)
+    finally:
+        conn.close()
+
+
+def test_a_held_file_has_edit_off_with_the_reason(page, memory_client, machine, db_path):
+    kept = {"keep": True, "verb": "remember", "scope": "engineering", "text": "x", "old": ""}
+    _ask(db_path, memory.REMEMBER, "backfill/r9", kept)
+    open_page(page, memory_client, "/memory?project=softfield")
+    owner = page.locator("#part-yours .mem-file").nth(0)
+    engineering = page.locator("#part-yours .mem-file").nth(1)
+    assert owner.locator("[data-edit]").is_enabled()
+    assert engineering.locator("[data-edit]").is_disabled()
+    assert engineering.locator(".held").inner_text() == (
+        "Held: a Remember for this file is on its way. Edit after the runner's next pick."
+    )
+
+
+def test_a_refused_save_keeps_the_text_and_saves_against_the_file_now(
+    page, memory_client, machine, db_path
+):
+    _write(machine / "owner.md", "the file now\n")
+    result = "not saved: owner.md changed after you opened it"
+    _ask(db_path, memory.SAVE_MEMORY, "you", {"text": "\nmy words\n", "base": "old"}, result)
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator("#part-yours .mem-file").first
+    assert file.locator(".refused").inner_text() == (
+        "Not saved: owner.md changed after you opened it"
+    )
+    assert file.locator("textarea").input_value() == "\nmy words\n"
+    with page.expect_response("**/requests"):
+        file.locator("[data-save]").click()
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute("SELECT value FROM owner_requests ORDER BY id DESC LIMIT 1").fetchone()
+    finally:
+        conn.close()
+    assert json.loads(row[0]) == {
+        "text": "\nmy words\n",
+        "base": memory.fingerprint("the file now\n"),
+    }
+
+
+def test_edit_opens_the_box_with_the_file_text_and_cancel_closes_it(page, memory_client, machine):
+    """Edit opens the raw text in a monospace box with Save and Cancel; Cancel closes it."""
+    _write(machine / "owner.md", OWNER)
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator("#part-yours .mem-file").first
+    edit_btn = file.get_by_role("button", name="Edit")
+    assert not file.locator("[data-editor-text]").is_visible()
+    assert not file.locator("[data-save]").is_visible()
+    edit_btn.click()
+    box = file.locator("[data-editor-text]")
+    save = file.locator("[data-save]")
+    assert box.is_visible()
+    assert box.input_value().startswith("# The owner: what they want")
+    assert save.is_visible() and save.text_content() == "Save"
+    assert save.is_disabled()
+    file.get_by_role("button", name="Cancel").click()
+    assert not box.is_visible()
+    assert not save.is_visible()
+    assert edit_btn.is_visible()
+
+
+def test_save_is_off_until_the_text_changes_and_when_empty(page, memory_client, machine):
+    """Save is off until the text changes and when it is empty."""
+    _write(machine / "owner.md", OWNER)
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator("#part-yours .mem-file").first
+    file.get_by_role("button", name="Edit").click()
+    box = file.locator("[data-editor-text]")
+    save = file.locator("[data-save]")
+    assert save.is_disabled()
+    box.fill("changed text")
+    assert save.is_enabled()
+    box.fill("")
+    assert save.is_disabled()
+    box.fill("   ")
+    assert save.is_disabled()
+    box.fill("a")
+    assert save.is_enabled()
+
+
+def test_save_posts_save_memory_with_text_and_fingerprint(page, memory_client, machine, db_path):
+    """Save posts save_memory with the text and the fingerprint of the text the page drew."""
+    _write(machine / "owner.md", OWNER)
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator("#part-yours .mem-file").first
+    file.get_by_role("button", name="Edit").click()
+    box = file.locator("[data-editor-text]")
+    box.fill(OWNER + "# new line\n")
+    with page.expect_response("**/requests") as resp_info:
+        file.locator("[data-save]").click()
+    resp = resp_info.value
+    assert resp.status == 200
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute(
+            "SELECT kind, subject, value FROM owner_requests "
+            "WHERE done IS NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert row[0] == "save_memory"
+        assert row[1] == "you"
+        value = json.loads(row[2])
+        assert value["text"] == OWNER + "# new line\n"
+        assert value["base"] == memory.fingerprint(OWNER)
+    finally:
+        conn.close()
+
+
+def test_after_save_the_file_shows_saving_at_once(page, memory_client, machine, db_path):
+    """After Save, the file shows the new text with the dashed edge and
+    'Saving at the runner's next pick', and no box."""
+    _write(machine / "owner.md", OWNER)
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator("#part-yours .mem-file").first
+    file.get_by_role("button", name="Edit").click()
+    box = file.locator("[data-editor-text]")
+    box.fill(OWNER + "# new line\n")
+    file.locator("[data-save]").click()
+    for _ in ("at once", "after a reload"):
+        file.locator(".saving-note").wait_for()
+        assert file.locator(".saving-note").inner_text() == "Saving at the runner's next pick"
+        assert file.locator(".text.pending").inner_text().rstrip().endswith("# new line")
+        assert not box.is_visible()
+        assert not file.locator("[data-edit]").is_visible()
+        page.reload()

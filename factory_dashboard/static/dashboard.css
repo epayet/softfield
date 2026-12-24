@@ -2455,3 +2455,28 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .report-who th[aria-sort] button::after { content: " ▼"; color: var(--hazard); }
 .report-who th[aria-sort="ascending"] button::after { content: " ▲"; color: var(--hazard); }
 .report-who .sorted-by { font: 11px var(--mono); color: var(--muted); margin: 0 0 6px; }
+
+/* Edit a file in place (F401 D6): Edit on the "Read it" line, then the box; a save on its way
+   wears the dashed --opus edge. The summary's set width is where Edit sits beside it. */
+.mem-file .file-bar { position: relative; }
+.mem-file .file-bar summary { width: 220px; }
+.mem-file .file-bar > .btn { position: absolute; top: 0; left: 228px; }
+.mem-file .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; padding: 0 16px; min-height: 44px; cursor: pointer; }
+.mem-file .btn.go { color: var(--hazard-ink); background: var(--hazard); }
+.mem-file .btn.plain { color: var(--hazard); background: transparent; border: 1px solid var(--hazard); }
+.mem-file .btn.quiet { color: var(--ink-2); background: transparent; border: 1px solid var(--rule); }
+.mem-file .btn:disabled { opacity: .45; cursor: not-allowed; }
+.mem-file .editor { position: relative; border: 1px solid var(--rule); background: var(--plate); padding: 12px; margin: 6px 0 0; }
+.mem-file .editor[hidden] { display: none; }
+.mem-file .editor::before { content: ""; position: absolute; top: -1px; left: -1px; width: 10px; height: 10px; border: 0 solid var(--tick); border-top-width: 2px; border-left-width: 2px; }
+.mem-file .plate-head { display: flex; align-items: center; gap: 10px; margin: -12px -12px 10px; padding: 6px 12px; border-bottom: 1px solid var(--rule); background: var(--bay); }
+.mem-file .plate-head b { font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.mem-file .plate-head .stripe { flex: 1; height: 6px; background: var(--stripe); opacity: .4; }
+.mem-file .editor textarea { display: block; width: 100%; box-sizing: border-box; min-height: 300px; font: 12.5px/1.5 var(--mono); color: var(--fg); background: var(--floor); border: 1px solid var(--hazard); padding: 8px 10px; resize: vertical; }
+.mem-file .editor .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.mem-file .editor .hint { font: 11.5px var(--mono); color: var(--muted); }
+.mem-file .held, .mem-file .refused { font: 600 12px/1.4 var(--mono); color: var(--opus-ink); margin: 4px 0 0; }
+.mem-file .refused { color: var(--fail); }
+.mem-file .saving-note { font: 600 12px var(--mono); color: var(--opus-ink); margin: 4px 0 0; }
+.mem-file .text.pending { border: 1px dashed var(--opus); }
+.mem-file:not(.saving) > :is(.pending, .saving-note), .mem-file.saving > :is(.file-bar, .editor, .held, .refused) { display: none; }

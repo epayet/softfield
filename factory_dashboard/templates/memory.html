@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page memory-page">
 <div class="mem-title"><h2>Memory</h2><span class="stripe"></span></div>
-<p class="mem-lede">What every job is told, as it is now: yours, Softfield's, and this project's. Your own files you can edit by hand; for the rest, say so on any card's thread, or press a suggestion's verb below.</p>
+<p class="mem-lede">What every job is told, as it is now: yours, Softfield's, and this project's. You can edit your own files and this project's rules here or by hand; for the rest, say so on any card's thread, or press a suggestion's verb below.</p>
 
 <section class="card-plate" id="waiting">
   <header><h2>Waiting for you</h2><span class="count">{{ waiting | length }}</span><span class="stripe"></span><span class="src">nothing is written until you keep it</span></header>
@@ -17,16 +17,45 @@
   <header><h2>{{ part.title }}</h2><span class="scope{% if part.here %} here{% endif %}">{{ part.scope }}</span><span class="stripe"></span><span class="src">{{ part.src }}</span></header>
   <div class="body">
     {% for f in part.files %}
-    <div class="mem-file">
+    {% set edit = editing(f) %}
+    {% set file_name = f.name.rsplit("/", 1)[-1] %}
+    <div class="mem-file{% if edit and edit.saving is not none %} saving{% endif %}">
       <div class="name">{{ f.name }}</div>
       <div class="what">{{ f.what }}</div>
       <div class="facts"><span class="who">read by {{ f.who }}</span><span class="changed">{{ changed_words(f) }}</span><span class="words{% if f.over %} over{% endif %}">{{ words(f) }}</span>{% if whose(f) %}<span class="whose">{{ whose(f) }}</span>{% endif %}</div>
-      <details{% if loop.first %} open{% endif %}><summary>Read it · as it is now</summary>
-        <div class="view-tabs"><button type="button" class="on" data-view="formatted" aria-pressed="true">Formatted</button><button type="button" data-view="raw" aria-pressed="false">Raw</button></div>
-        <div class="text formatted">{{ formatted_html(f) }}</div>
-        <div class="text raw">{{ text_html(f) }}</div>
-      </details>
-      {% if whose(f) == "yours" %}<p class="mine">This file is yours: change it in any editor (<code>{{ f.name }}</code>). The next job reads it as it is.</p>{% endif %}
+      <div class="file-bar">
+        <details{% if loop.first %} open{% endif %}><summary>Read it · as it is now</summary>
+          <div class="view-tabs"><button type="button" class="on" data-view="formatted" aria-pressed="true">Formatted</button><button type="button" data-view="raw" aria-pressed="false">Raw</button></div>
+          <div class="text formatted">{{ formatted_html(f) }}</div>
+          <div class="text raw">{{ text_html(f) }}</div>
+        </details>
+        {% if edit %}
+        <button class="btn plain" type="button" data-edit onclick="memoryOpen(this)"{% if edit.held or edit.refused is not none %} disabled{% endif %}>{% if edit.refused is not none %}Editing{% else %}Edit{% endif %}</button>
+        {% endif %}
+      </div>
+      {% if edit %}
+      {% if edit.held %}<p class="held">Held: {{ edit.held[0] | lower }}{{ edit.held[1:] }}. Edit after the runner's next pick.</p>{% endif %}
+      {% if edit.refused is not none %}<p class="refused">Not saved: {{ edit.why }}</p>{% endif %}
+      <div class="editor"{% if edit.refused is none %} hidden{% endif %}{% if edit.refused is not none %} data-refused{% endif %}{% if edit.held %} data-held{% endif %}>
+        <div class="plate-head"><b>{% if edit.refused is not none %}Your text, not saved{% else %}Editing {{ file_name }} · raw{% endif %}</b><span class="stripe"></span></div>
+        {# the parser drops one newline after the tag: this one, never the file's own #}
+        <textarea data-editor-text aria-label="{{ file_name }}" data-base="{{ edit.base }}" spellcheck="false" oninput="memoryTyped(this)">
+{{ edit.refused if edit.refused is not none else f.text }}</textarea>
+        <div class="actions">
+          <button class="btn go" type="button" data-save hx-post="/requests" hx-target="next .save-status" hx-swap="innerHTML"
+            hx-vals='{{ edit.vals }}'
+            hx-on::config-request="memorySend(this, event)"
+            hx-on::after-request="memorySent(this, event)"{% if edit.refused is none or edit.held %} disabled{% endif %}>{% if edit.refused is not none %}Save again{% else %}Save{% endif %}</button>
+          <button class="btn quiet" type="button" onclick="memoryClose(this)">Cancel</button>
+          <span class="hint">{% if edit.refused is not none %}Saves over the file as it is now: Read it first to see what changed.{% else %}Written at the runner's next pick, unless the file changes first.{% endif %}</span>
+          <span class="save-status"></span>
+        </div>
+      </div>
+      <div class="text pending">{{ edit.saving or "" }}</div>
+      <p class="saving-note">Saving at the runner's next pick</p>
+      {% if f.part == "project" %}<p class="mine">Saved on {{ project }}'s main, as a kept line is.</p>{% endif %}
+      {% endif %}
+      {% if whose(f) == "yours" %}<p class="mine">This file is yours: press Edit, or change it in any editor (<code>{{ f.name }}</code>). The next job reads it as it is.</p>{% endif %}
     </div>
     {% else %}
     <p class="sub">No file here: {{ part.scope }} has no folder this machine can read.</p>
@@ -47,5 +76,55 @@ document.addEventListener("click", (e) => {
     b.setAttribute("aria-pressed", String(b === tab));
   });
 });
+
+// Edit a file in place (F401 D6): the box holds the raw text, Save posts it whole
+function memoryFit(box) {
+  box.style.height = "auto";
+  box.style.height = Math.min(box.scrollHeight + 2, window.innerHeight * 0.75) + "px";
+}
+
+function memoryOpen(button) {
+  const file = button.closest(".mem-file");
+  const editor = file.querySelector(".editor");
+  file.querySelector("details").open = false;
+  editor.hidden = false;
+  button.disabled = true;
+  button.textContent = "Editing";
+  memoryFit(editor.querySelector("textarea"));
+}
+
+function memoryClose(button) {
+  const file = button.closest(".mem-file");
+  const editor = file.querySelector(".editor");
+  const box = editor.querySelector("textarea");
+  box.value = box.defaultValue;
+  editor.hidden = true;
+  const edit = file.querySelector("[data-edit]");
+  edit.disabled = "held" in editor.dataset;
+  edit.textContent = "Edit";
+  memoryTyped(box);
+}
+
+// Save is off while held, when the box is blank, and, but for a refused text, until it changes
+function memoryTyped(box) {
+  const editor = box.closest(".editor");
+  const same = box.value === box.defaultValue && !("refused" in editor.dataset);
+  editor.querySelector("[data-save]").disabled = "held" in editor.dataset || same || !box.value.trim();
+}
+
+function memorySend(button, event) {
+  const box = button.closest(".editor").querySelector("textarea");
+  event.detail.parameters.value = JSON.stringify({ text: box.value, base: box.dataset.base });
+}
+
+// The request is stored: the file shows the new text on its way (D5)
+function memorySent(button, event) {
+  if (!event.detail.successful) return;
+  const file = button.closest(".mem-file");
+  file.querySelector(".pending").textContent = file.querySelector(".editor textarea").value;
+  file.classList.add("saving");
+}
+
+document.querySelectorAll(".mem-file .editor:not([hidden]) textarea").forEach(memoryFit);
 </script>
 {% endblock %}
