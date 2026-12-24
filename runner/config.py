@@ -123,6 +123,21 @@ def _roles(data: dict[str, Any], agents: Mapping[str, Agent]) -> dict[str, tuple
     return roles
 
 
+def _local_model(data: dict[str, Any], agents: Mapping[str, Agent]) -> tuple[str, str]:
+    """`[local_model]`'s address and model; both empty on a machine with no local agent, which
+    needs no such table (F204 D4)."""
+    from runner.local_model import is_local  # it imports this module
+
+    table = data.get("local_model", {})
+    local = [agent_id for agent_id, agent in agents.items() if is_local(agent)]
+    missing = [key for key in ("base_url", "model") if not table.get(key)]
+    if local and missing:
+        raise ConfigError(
+            f"[local_model] needs {' and '.join(missing)}: {', '.join(local)} runs on it"
+        )
+    return str(table.get("base_url", "")), str(table.get("model", ""))
+
+
 def _lead_first_up_to(value: Any) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         raise ConfigError("[claude] lead_first_up_to must be a whole difficulty, 0 for none")
@@ -213,9 +228,10 @@ def project_name(repo: Path) -> str:
 
 def load_config(repo: Path) -> Config:
     data = read_tables(repo)
-    caps, timeouts, lm = data["caps"], data["timeouts"], data["local_model"]
+    caps, timeouts = data["caps"], data["timeouts"]
     report = data.get("report", {})
     agents = {agent_id: _agent(agent_id, t) for agent_id, t in data.get("agents", {}).items()}
+    lm_base_url, lm_model = _local_model(data, agents)
     return Config(
         repo=repo,
         max_attempts=caps["max_attempts"],
@@ -229,8 +245,8 @@ def load_config(repo: Path) -> Config:
         claude_timeout=timeouts["claude"],
         review_timeout=timeouts.get("review", timeouts["claude"]),
         gate_timeout=timeouts["gate"],
-        lm_base_url=lm["base_url"],
-        lm_model=lm["model"],
+        lm_base_url=lm_base_url,
+        lm_model=lm_model,
         backoff_min=data["claude"]["usage_limit_backoff_min"],
         backoff_max=data["claude"]["usage_limit_backoff_max"],
         narrative=report.get("narrative", False),

@@ -93,6 +93,24 @@ ROLES = {
 }
 
 
+def _claude_alone(repo: Path) -> Config:
+    """A machine with Claude and no local model (F204 D4): Sonnet is the only developer."""
+    cfg = _config(repo)
+    sonnet = ("claude-sonnet",)
+    return replace(
+        cfg,
+        lm_base_url="",
+        lm_model="",
+        agents={a.id: a for a in AGENTS if a.id != "local-m"},
+        roles={
+            **ROLES,
+            "developer": sonnet,
+            "last-attempt": sonnet,
+            "checkpoint": ("claude-opus",),
+        },
+    )
+
+
 REAL_FRESH_READING = waits.fresh_reading  # conftest's `_no_probe` stubs it for every test
 
 
@@ -7662,6 +7680,150 @@ def test_once_and_a_milestones_queue_end_with_nothing_to_run_as_before(
     assert loop.work_queue(s, reviews=True, once=True) is False
     assert loop.work_queue(s, milestone="m1") is False
     assert _state(repo).parked == {}
+
+
+# --- Claude alone: a developer ticket waits for it (F204 D4, D5) ------------------------------
+
+
+def _alone(repo: Path) -> SessionReport:
+    report = loop.run_session(_claude_alone(repo), once=False, dry_run=False, escalate=False)
+    assert report is not None
+    return report
+
+
+@pytest.mark.parametrize(
+    ("five_hour", "week", "why"),
+    [
+        (0.10, 0.72, f"waits for Claude, past your reserve (its week over 70%) until {RESET}"),
+        (
+            0.80,
+            0.10,
+            "waits for Claude, past your reserve (its 5-hour window over 75%) until Thu 14:00",
+        ),
+        (0.10, 1.0, f"waits for Claude until {RESET}"),
+    ],
+)
+def test_with_claude_alone_past_the_reserve_no_developer_ticket_starts_and_the_idle_line_says_so(
+    repo, fake_model, fake_clock, monkeypatch, capsys, five_hour, week, why
+):
+    _claude_at(repo, five_hour, week)
+    _add_task(repo, "m1-01-thing")
+    monkeypatch.setattr(claude, "run_claude", lambda *a, **k: pytest.fail("it started"))
+    seen: list[object] = []
+    _idles(monkeypatch, lambda: seen.append(_says(repo)))
+    assert _alone(repo).tasks == []
+    assert seen == [f"Idle: 1 developer ticket {why}"]
+    capsys.readouterr()
+    loop.dry_run_plan(_claude_alone(repo))  # the page's list says the same
+    out = capsys.readouterr().out
+    assert f"   m1-01-thing: {why}" in out and "next: nothing" in out
+
+
+def test_with_claude_alone_the_held_ticket_goes_at_the_reset(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _claude_at(repo, 0.80)
+    _add_task(repo, "m1-01-thing")
+    monkeypatch.setattr(claude, "run_claude", _claude_developer([]))
+
+    def the_window_resets() -> None:
+        fake_clock[0] = FIVE_RESETS + timedelta(minutes=1)
+
+    _idles(monkeypatch, the_window_resets)
+    assert [t.result for t in _alone(repo).tasks] == ["done"]
+
+
+def test_with_claude_alone_under_the_reserve_the_pace_line_holds_nothing(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """ADR 50: the pace orders the work, it never stops the line; 50% is past Thursday's line."""
+    _claude_at(repo, 0.60, week=0.50)
+    _add_task(repo, "m1-01-thing")
+    monkeypatch.setattr(claude, "run_claude", _claude_developer([]))
+    assert [t.result for t in _alone(repo).tasks] == ["done"]
+
+
+@pytest.mark.parametrize("lifted_by", ["switch", "fast lane"])
+def test_the_owners_switch_and_the_fast_lane_use_the_reserve_with_claude_alone(
+    repo, fake_model, fake_clock, monkeypatch, lifted_by
+):
+    _claude_at(repo, 0.10, week=0.72)
+    _on_card(repo, "f9-01-thing", 9)
+    if lifted_by == "switch":
+        _switch_on(repo, "week")
+    else:
+        _fast_lane(repo, "f9", 9)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "cards")
+    monkeypatch.setattr(claude, "run_claude", _claude_developer([]))
+    assert [t.result for t in _alone(repo).tasks] == ["done"]
+
+
+def test_run_this_now_may_use_the_reserve_but_not_pass_a_limit_with_claude_alone(repo, fake_clock):
+    """F415 D5: only what holds the fast lane holds the row the owner asked for."""
+    _add_task(repo, "m1-01-thing")
+    _claude_at(repo, 0.80)
+    [line] = loop.factory_plan([_claude_alone(repo)], THURSDAY).lines
+    assert line.group == dispatch.WAITS and dispatch.held_by(line.waits) is None
+    _claude_at(repo, 1.0, age=timedelta(minutes=1))
+    [line] = loop.factory_plan([_claude_alone(repo)], THURSDAY).lines
+    assert line.waits is not None and dispatch.held_by(line.waits) == line.waits
+
+
+def test_past_the_reserve_a_lead_ticket_goes_while_the_developers_waits_with_claude_alone(
+    repo, fake_model, fake_lead, fake_clock, monkeypatch
+):
+    _claude_at(repo, 0.10, week=0.72)
+    _add_task(repo, "m1-01-thing")
+    _lead_task(repo, "m1-02-lead")
+    script, jobs = fake_lead
+    script.append(lambda job, repo_: _lead_writes(repo_, "lead"))
+    _passes(monkeypatch)
+    report = _alone(repo)
+    assert [(t.id, t.result) for t in report.tasks] == [("m1-02-lead", "done")]
+    assert [job.kind for job in jobs] == ["lead-ticket"]
+
+
+def test_while_a_refused_ticket_waits_another_project_with_a_local_developer_works(
+    repo, fake_model, fake_clock, monkeypatch, tmp_path_factory
+):
+    """In `softfield run`'s round: the refused ticket's project says what it waits for, its
+    other ticket isn't tried, and the next project's runs."""
+    other = tmp_path_factory.mktemp("other") / "repo"
+    shutil.copytree(repo, other)
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-thing")
+    _add_task(other, "m1-01-thing")
+    resets = THURSDAY + timedelta(hours=3)
+    refused: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        refused.append(job.kind)
+        raise UsageLimited(resets, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    fake_model.append(_implement)
+    alone, local = session.open_session(_claude_alone(repo)), session.open_session(_config(other))
+    assert loop.project_round([alone, local], _real_turn) == (False, True)  # refused
+    assert loop.project_round([alone, local], _real_turn) == (False, True)
+    assert refused == ["developer"]
+    assert [(t.id, t.result) for t in local.report.tasks] == [("m1-01-thing", "done")]
+    ready = load_dir(repo / ".softfield" / "tasks" / "ready", 150)
+    assert loop._idle_line(alone, ready, set(), {}) == (
+        "Idle: 1 ticket waits for Claude until Thu 15:00"
+        " · 1 developer ticket waits for Claude until Thu 15:00"
+    )
+    session.close_session(alone)
+    session.close_session(local)
+
+
+def test_a_local_developer_never_waits_for_claude(repo, fake_model, fake_clock, capsys):
+    """F204: a machine with a local developer is as it was, whatever Claude's windows say."""
+    _claude_at(repo, 1.0, week=1.0)
+    _add_task(repo, "m1-01-thing")
+    assert "-> m1-01-thing: runnable" in _dry_run(repo, capsys)
+    fake_model.append(_implement)
+    assert [t.result for t in _with_sonnet(repo).tasks] == ["done"]
 
 
 def _one_merges_and_one_waits_for_the_reserve(repo: Path, fake_model) -> None:

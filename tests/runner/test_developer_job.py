@@ -4,19 +4,23 @@ earns a direction and how check-all runs. The tests that run a ticket end to end
 
 import json
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from runner import checks, claude, developer_job, loop, procs, prompts, session, waits
+from runner.agents import JobResult
+from runner.claude import UsageLimited
 from runner.gates import GateResult
 from runner.local_model import STOP_LOST, STOP_NO_EDIT, STOP_REPEATING
+from runner.report import SessionReport
 from runner.tasks import parse_task
-from tests.runner.conftest import write_task
+from tests.runner.conftest import git, write_task
 from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     _activity,
     _add_task,
+    _claude_alone,
     _config,
     _implement,
     _implement_other,
@@ -27,6 +31,7 @@ from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     _sonnet_finishes,
     _state,
     _stray,
+    _undo_and_implement,
     fake_model,
 )
 
@@ -146,6 +151,125 @@ def test_a_last_attempt_waits_for_claude_only_when_a_claude_agent_takes_it(
     monkeypatch.setattr(developer_job, "claude_hold", lambda s, at: None)
     assert developer_job._last_attempt_hold(s) is None
     session.close_session(s)
+
+
+def _run_alone(repo: Path) -> SessionReport:
+    report = loop.run_session(_claude_alone(repo), once=False, dry_run=False, escalate=False)
+    assert report is not None
+    return report
+
+
+def _sonnet(monkeypatch, *steps) -> list[tuple[str, str, datetime]]:
+    """Headless Claude's runs, scripted: each call's role, prompt and time. A step that is an
+    exception is raised; any other works on the repo, then may raise."""
+    calls: list[tuple[str, str, datetime]] = []
+    left = list(steps)
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        calls.append((job.kind, job.prompt, session.now()))
+        log_path.write_text("")  # as the real one does
+        step = left.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        step(repo_, job.prompt)
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=3, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    return calls
+
+
+def _refused_part_way(resets: datetime):
+    def step(repo_: Path, prompt: str) -> None:
+        (repo_ / "coucou" / "helper.py").write_text("HELP = 1\n")
+        raise UsageLimited(resets, session_id="s1")
+
+    return step
+
+
+def test_a_refused_attempt_with_no_other_developer_waits_for_the_reset_and_costs_none(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    fake_clock,
+    monkeypatch,
+):
+    """F204 D5: three refusals used up the ticket's three attempts. Refused more often than it
+    has attempts, it still merges at its first, its partial work kept."""
+    _add_task(repo, "m1-01-thing")
+    resets = [fake_clock[0] + timedelta(hours=5 * n) for n in range(1, 5)]
+    calls = _sonnet(
+        monkeypatch,
+        _refused_part_way(resets[0]),
+        *(UsageLimited(at) for at in resets[1:]),
+        _implement,
+    )
+    [task] = _run_alone(repo).tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 1, [])
+    assert [at > reset for (_, _, at), reset in zip(calls[1:], resets, strict=True)] == [True] * 4
+    assert "coucou/helper.py" in calls[-1][1]
+    assert (repo / "coucou" / "helper.py").is_file()
+    jobs = _rows(repo, "jobs")
+    assert [(j["outcome"], j["note"]) for j in jobs] == [
+        *[("failed", "refused")] * 4,
+        ("passed", None),
+    ]
+    assert len({j["log_path"] for j in jobs}) == 5  # each keeps its own log
+    state = _state(repo)
+    assert state.parked == {} and state.in_flight is None
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_a_second_attempt_refused_keeps_its_number_and_the_gate_output_across_a_restart(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    fake_clock,
+    monkeypatch,
+):
+    _add_task(repo, "m1-01-thing")
+    resets = fake_clock[0] + timedelta(hours=3)
+    monkeypatch.setattr(loop, "_wait_for_reset", lambda s, ready, rows: False)
+    _sonnet(monkeypatch, _stray, UsageLimited(resets))
+    assert _run_alone(repo).tasks == []
+    parked = _state(repo).parked["m1-01-thing"]
+    assert (parked["kind"], parked["resets_at"]) == ("developer", resets.isoformat())
+    fake_clock[0] = resets + timedelta(minutes=1)
+    calls = _sonnet(monkeypatch, _undo_and_implement)
+    [task] = _run_alone(repo).tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["protected-paths"])
+    assert "your previous attempt failed the `protected-paths` gate" in calls[0][1]
+
+
+def test_a_refused_last_attempt_waits_as_the_last_attempt_and_is_not_tried_before_the_reset(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    fake_clock,
+    monkeypatch,
+):
+    """ADR 58 item 4's last resort is the local model's: with none, the line waits instead of
+    asking Claude again."""
+    _add_task(repo, "m1-01-thing")
+    resets = fake_clock[0] + timedelta(hours=3)
+    calls = _sonnet(monkeypatch, _stray, _stray, UsageLimited(resets), _undo_and_implement)
+    [task] = _run_alone(repo).tasks
+    assert (task.result, task.attempts) == ("done", 3)
+    assert [kind for kind, _, _ in calls] == ["developer"] * 2 + ["last-attempt"] * 2
+    assert calls[3][2] > resets
+    assert "your previous attempt failed the `protected-paths` gate" in calls[3][1]
+    assert _state(repo).directions == {"m1-01-thing": 1}
+    rows = [row for row in _rows(repo, "work_queue") if row["kind"] == "last-attempt"]
+    assert rows and all(row["done"] is not None for row in rows)
+
+
+def test_an_error_that_only_looks_like_a_limit_is_judged_as_an_attempt(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    fake_clock,
+    monkeypatch,
+):
+    """As `call_claude` does, an unsure limit is not waited for forever."""
+    _add_task(repo, "m1-01-thing")
+    _sonnet(monkeypatch, UsageLimited(None, certain=False), _implement)
+    [task] = _run_alone(repo).tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["no-changes"])
 
 
 def test_the_run_names_check_all_while_it_runs(repo, monkeypatch, tmp_path):

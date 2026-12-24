@@ -5,6 +5,7 @@ import itertools
 import sqlite3
 import time
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from datetime import datetime, timedelta
 from functools import partial
 from http.client import HTTPException
 from pathlib import Path
@@ -27,6 +28,7 @@ from runner.agents import (
     GIT_READ_COMMANDS,
     JobResult,
     JobSpec,
+    Refusal,
     adapter_for,
 )
 from runner.config import read_protected
@@ -316,10 +318,11 @@ def _direction_needs(
 
 
 def _wait_for_direction(s: Session, task: Task, rec: TaskRecord) -> None:
-    """The ticket waits behind its queued last attempt (ADR 22 item 1, ADR 58): back on main,
-    its last attempt not run, its record kept for when it goes on."""
+    """The ticket waits, behind its queued last attempt (ADR 22 item 1, ADR 58) or for Claude's
+    reset (`_park_attempt`): back on main, this attempt not counted, its record kept for when it
+    goes on."""
     s.git.checkout(MAIN)
-    rec.attempts -= 1  # the last attempt hasn't run
+    rec.attempts -= 1  # this attempt hasn't run
     rec.result = "parked"
     s.waiting[task.id] = rec
 
@@ -376,6 +379,39 @@ def _park_direction(
         s.report.notes.append(f"Parked {task.id}: its last attempt waits for Claude's reset.")
     needs = _direction_needs(s, rec, logs, timeouts, last, reset)
     park_row(s, LAST_ATTEMPT, task.id, parked.resets_at, parked.five_hour, **needs)
+    _wait_for_direction(s, task, rec)
+
+
+DEVELOPER_PARK = "developer"  # the kind of a ticket's entry in ``State.parked`` (F204 D5)
+
+
+def _park_attempt(
+    s: Session,
+    task: Task,
+    rec: TaskRecord,
+    parked: Parked,
+    logs: Path,
+    timeouts: list[bool],
+    last: GateResult | None,
+    reset: str,
+    failed_agent: str | None,
+) -> None:
+    """Hold a developer ticket whose attempt Claude's limit refused, with no other developer to
+    take it (F204 D5): parked as a lead ticket is, so the queue goes on and it goes first after
+    the reset, with what its earlier attempts left. The refused one costs nothing."""
+    needs = _direction_needs(s, rec, logs, timeouts, last, reset)
+    s.state.parked[task.id] = {
+        "kind": DEVELOPER_PARK,
+        "branch": f"task/{task.id}",
+        "session_id": "",
+        "resets_at": parked.resets_at.isoformat(),
+        "failed_agent": failed_agent,
+        **needs,
+    }
+    save_state(s.state, s.state_path)
+    why = f"Claude usage limit, {task.id} parked"
+    s.log(console.paused(RUNNER_AGENT, why, parked.resets_at, session.now()))
+    s.report.notes.append(f"Parked {task.id} ({DEVELOPER_PARK}): Claude usage limit.")
     _wait_for_direction(s, task, rec)
 
 
@@ -501,6 +537,14 @@ def _log_running(s: Session, agent: str, what: str, elapsed: float) -> None:
     s.log(console.running(agent, what, elapsed))
 
 
+def _reset_of(s: Session, refusal: Refusal) -> datetime:
+    """When a refused attempt may go again: the limit's reset, or with none given
+    ``backoff_min`` from now, as `session._park`; never at once."""
+    at = session.now()
+    resets = refusal.resets_at or at + timedelta(seconds=s.cfg.backoff_min)
+    return max(resets, at + timedelta(minutes=1))
+
+
 def _develop(
     s: Session,
     task: Task,
@@ -519,10 +563,13 @@ def _develop(
     """One developer attempt, on the agent the router picks (``failed``: the agent of the
     attempt before, for a step up). A refusal doesn't count (ADR 14 item 10, ADR 15 item 12):
     it is recorded and the same attempt reruns on the next agent the router picks; a cloud
-    agent's passing error is skipped the same way. With no one left, the last result stands.
+    agent's passing error is skipped the same way. With no one left, a limit of Claude's raises
+    ``Parked`` until its reset, the work so far committed (F204 D5); otherwise the last result
+    stands, as it does for the ``last_resort``, which never waits.
     Only the local model is warmed up. Returns the agent, its result, its job row, its
     context limit and its log."""
     refused: set[str] = set()
+    limit: Parked | None = None  # Claude's certain limit, if it refused this attempt
     for n in itertools.count(1):
         agent, reason = route_developer(
             s, task, role, attempt, failed=failed, refused=refused, last_resort=last_resort
@@ -543,6 +590,10 @@ def _develop(
         context_limit = s.context_limit if local else None
         name = f"{agent.harness}-{attempt}" + (f"-{n}" if n > 1 else "")
         log = logs / (f"{name}.jsonl" if agent.harness == "opencode" else f"{name}.log")
+        if agent.harness == router.CLAUDE:  # the same attempt, refused before: its log stays
+            again = itertools.count(n + 1)
+            while any(logs.glob(f"{log.name}*")):  # compressed, perhaps
+                log = logs / f"{agent.harness}-{attempt}-{next(again)}.log"
         s.log(console.start(agent.id, what + (" (directed)" if directed else "")))
         job_id = record_start(
             s,
@@ -588,14 +639,22 @@ def _develop(
             return agent.id, run, job_id, context_limit, log
         _record_refusal(s, agent.id, run)
         refused.add(agent.id)
-        if not any(
+        if agent.harness == router.CLAUDE and run.refusal is not None and run.refusal.certain:
+            limit = Parked(_reset_of(s, run.refusal))
+        alone = not any(
             a.id not in refused and a.harness not in router.READ_ONLY_HARNESSES
             for a in candidates(s, role)
-        ):
+        )
+        if alone and (limit is None or last_resort):
             return agent.id, run, job_id, context_limit, log
         why = "refused" if run.refusal is not None else "transient"
-        _attempt_end(s, agent.id, what, run, f"{why}, rerun on the next agent")
+        then = "waits for Claude's reset" if alone else "rerun on the next agent"
+        if alone:  # before the job leaves the in-flight entry, so a stop here loses nothing
+            local_wip_commit(s, f"wip {task.id} attempt {attempt} (parked)", agent.id)
+        _attempt_end(s, agent.id, what, run, f"{why}, {then}")
         _finish_attempt(s, job_id, run, "failed", note=why, context_limit=context_limit)
+        if alone and limit is not None:
+            raise limit
     raise AssertionError("unreachable: itertools.count never ends")
 
 
@@ -657,22 +716,29 @@ def run_task(
     last_resort: bool = False,
 ) -> TaskRecord:
     """One ticket. Its result is "parked" when it waits for Claude (a limit, the 5-hour window, or
-    its turn behind the support work a yes to the 5-hour question freed) or behind its queued
-    last attempt. ``directing`` is that row's needs: the run that makes the last attempt, on
-    the agent `[roles] last-attempt` lists first that may start (ADR 58). As the
+    its turn behind the support work a yes to the 5-hour question freed; a developer's, when
+    Claude refused it and no other developer is left) or behind its queued last attempt.
+    ``directing`` is that row's needs: the run that makes the last attempt, on the agent
+    `[roles] last-attempt` lists first that may start (ADR 58). As the
     ``last_resort`` (ADR 58 item 4), it doesn't wait for Claude: Copilot's direction, if it
     may give one, then the local model."""
     from runner.lead_job import run_lead_task  # runner.lead_job imports this module
 
-    kept = s.waiting.pop(task.id, None) if directing is not None else None
-    rec = kept or TaskRecord(id=task.id, milestone=task.milestone)
     held = s.state.parked.pop(task.id, None)
     if held is not None:
         save_state(s.state, s.state_path)
         if held["kind"] == FIVE_HOUR_KIND:  # it waited out the reset: nothing left to answer
             _resolve_item(s, FIVE_HOUR_KIND, task.id)
-    # The direction goes on in the logs of the attempts it reads.
-    logs = rec.logs = s.repo / directing["logs"] if directing else _logs_dir(s.run_dir, task.id)
+    # What its attempts so far left, for one that waited: for its last attempt, or for Claude's
+    # reset after a refused one (`_park_attempt`)
+    before = directing
+    if before is None and held is not None and held["kind"] == DEVELOPER_PARK:
+        before = held
+    kept = s.waiting.pop(task.id, None) if before is not None else None
+    rec = kept or TaskRecord(id=task.id, milestone=task.milestone)
+    # It goes on in the logs of the attempts before.
+    logs = rec.logs = s.repo / before["logs"] if before else _logs_dir(s.run_dir, task.id)
+    logs.mkdir(parents=True, exist_ok=True)
     if kept is None:
         s.ticket_started = session.clock()
     s.log("")
@@ -706,13 +772,15 @@ def run_task(
     last = GateResult(INTERRUPTED_GATE, False, INTERRUPTED_OUTPUT) if cut_off else None
     timeouts = [True] * cut_off
     rec.attempts = rec.timeouts = cut_off
-    if paused_at is not None and directing is None:
+    if paused_at is not None and before is None:
         rec.attempts, timeouts = paused_at - 1, [False] * (paused_at - 1)
     pausing = paused_at is not None
-    if directing is not None:  # its attempts so far, then the direction it waited for
-        last = GateResult(str(directing["gate"]), False, str(directing["output"]))
-        timeouts = [bool(t) for t in directing["timeouts"]]
-        rec.gate_failures = [str(g) for g in directing["gate_failures"]]
+    if before is not None:  # its attempts so far, then what it waited for
+        last = GateResult(str(before["gate"]), False, str(before["output"]))
+        if directing is None and not before["gate"]:
+            last = None  # refused at its first attempt: no gate has judged it
+        timeouts = [bool(t) for t in before["timeouts"]]
+        rec.gate_failures = [str(g) for g in before["gate_failures"]]
         rec.attempts, rec.timeouts = len(timeouts), sum(timeouts)
         if kept is None:  # a new process: the next attempt's thinking keeps its number
             rec.sessions = [""] * rec.attempts
@@ -733,8 +801,9 @@ def run_task(
     earlier = s.git.changed_files(MAIN) if resumed and s.git.current_branch() == branch else []
     last_try = False  # the queued last attempt, in the direction's place (ADR 58)
     direction = ""  # Copilot's, at the last resort (F294 D4)
-    pending = str(directing.get("reset") or "") if directing is not None else ""
-    failed_agent: str | None = None  # who failed the attempt before, for a step up
+    pending = str(before.get("reset") or "") if before is not None else ""
+    # who failed the attempt before, for a step up
+    failed_agent: str | None = before.get("failed_agent") if before is not None else None
     for attempt in range(rec.attempts + 1, s.cfg.max_attempts + 1):
         rec.attempts = attempt
         reset, pending = pending, ""
@@ -777,20 +846,31 @@ def run_task(
             paused=s.git.changed_files(MAIN) if pausing and not reset else None,
         )
         pausing = False
-        agent, run, job_id, context_limit, log = _develop(
-            s,
-            task,
-            rec,
-            role,
-            attempt,
-            what,
-            prompt,
-            logs,
-            branch,
-            directed=bool(direction) and last_try,
-            failed=failed_agent,
-            last_resort=last_resort and last_try,
-        )
+        try:
+            agent, run, job_id, context_limit, log = _develop(
+                s,
+                task,
+                rec,
+                role,
+                attempt,
+                what,
+                prompt,
+                logs,
+                branch,
+                directed=bool(direction) and last_try,
+                failed=failed_agent,
+                last_resort=last_resort and last_try,
+            )
+        except Parked as parked:  # Claude's limit, and no other developer (F204 D5)
+            _read_blocked(s.repo)  # what the refused run said goes with it
+            if s.git.changed_files(MAIN):
+                reset = ""  # the branch holds work to build on: not reset again
+            if last_try:
+                s.state.directions[task.id] -= 1  # counted again when it runs
+                _park_direction(s, task, rec, parked, logs, timeouts, last, reset)
+            else:
+                _park_attempt(s, task, rec, parked, logs, timeouts, last, reset, failed_agent)
+            return rec
         timeouts.append(run.timed_out)
 
         end = partial(_attempt_end, s, agent, what, run)

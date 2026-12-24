@@ -203,6 +203,44 @@ def test_an_agents_windows_are_seeds(tmp_path):
     assert cfg.agents["claude-opus"].windows == ()
 
 
+LOCAL_TABLE = '[local_model]\nbase_url = "http://x"\nmodel = "m"\n'
+LOCAL_AGENT = """
+[agents.local-m]
+harness = "opencode"
+model = "lmstudio/m"
+rating = 5
+"""
+
+
+def _machine_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> Path:
+    """A repo whose settings all come from the machine's file, ``text``."""
+    machine = tmp_path / "factory.toml"
+    machine.write_text(text, encoding="utf-8")
+    monkeypatch.setenv(config.MACHINE_ENV, str(machine))
+    (tmp_path / ".softfield").mkdir()
+    (tmp_path / ".softfield" / "project.toml").write_text('[project]\nname = "x"\n')
+    return tmp_path
+
+
+def test_a_machine_with_no_local_agent_needs_no_local_model_table(tmp_path, monkeypatch):
+    """F204 D4: Claude alone."""
+    assert LOCAL_TABLE in MINIMAL_TOML
+    text = MINIMAL_TOML.replace(LOCAL_TABLE, "") + AGENTS_TOML
+    cfg = load_config(_machine_alone(tmp_path, monkeypatch, text))
+    assert (cfg.lm_base_url, cfg.lm_model) == ("", "")
+    assert cfg.agents["claude-opus"].model == "opus"
+
+
+@pytest.mark.parametrize("table", ["", '[local_model]\nbase_url = "http://x"\n'])
+def test_a_local_agent_without_its_local_model_table_is_a_config_error(
+    tmp_path, monkeypatch, table
+):
+    text = MINIMAL_TOML.replace(LOCAL_TABLE, table) + LOCAL_AGENT
+    repo = _machine_alone(tmp_path, monkeypatch, text)
+    with pytest.raises(ConfigError, match=r"\[local_model\].*local-m"):
+        load_config(repo)
+
+
 def test_a_role_naming_an_undeclared_agent_is_a_config_error(tmp_path):
     repo = _repo(tmp_path, AGENTS_TOML + '[roles]\nreview = ["claude-opus", "claude-haiku"]\n')
     with pytest.raises(ConfigError, match=r"review.*claude-haiku"):

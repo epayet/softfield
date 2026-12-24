@@ -45,6 +45,7 @@ from runner.gitops import (
     GitError,
 )
 from runner.lead_job import handle_escalation
+from runner.local_model import is_local
 from runner.planner_job import (
     report_due,
     run_planner,
@@ -419,10 +420,11 @@ def _next_task(
     at = session.now()
     windows = waits._windows_now(s, at)
     lane = reserve_cards(s.repo, ready)
+    held = held_developers(s.cfg, s.state, ready, windows, lane, at)
     return choose_ticket(
         ready,
         done,
-        paused,
+        paused | held.keys(),
         cards=_cards(s.repo, ready),
         regate=s.state.regate,
         parked=s.state.parked,
@@ -433,6 +435,74 @@ def _next_task(
         reviewing=under_review(s.state),
         fill_gap=fill_gap,
     )
+
+
+def only_claude_develops(cfg: Config) -> bool:
+    """Whether every developer `[roles]` lists is Claude's (F204 D4): no local model, nor any
+    other agent, takes a ticket while Claude can't."""
+    agents = [cfg.agents[agent_id] for agent_id in cfg.roles.get("developer", ())]
+    able = [a for a in agents if a.harness not in router.READ_ONLY_HARNESSES]
+    return bool(able) and all(a.harness == CLAUDE for a in able)
+
+
+def held_developers(
+    cfg: Config,
+    state: State,
+    ready: Iterable[Task],
+    windows: dispatch.Windows,
+    lane: Collection[str],
+    at: datetime,
+) -> dict[str, str]:
+    """The developer tickets that wait for Claude, each with why, on a machine where only Claude
+    develops (F204); none on any other. Claude's real limit holds them all; past the owner's
+    reserve, those out of the fast lane (``lane``, ADR 35 item 4), unless the window's switch is
+    on. The pace line holds none (ADR 50). A ticket parked by a refusal says its own reset, and
+    one waiting for its gates needs no Claude."""
+    if not only_claude_develops(cfg):
+        return {}
+    ends = _limit_ends(windows, at)
+    if ends is not None:
+        limit = "waits for Claude" + (f" until {_local(max(ends))}" if ends else "")
+        kept: str | None = limit
+    else:
+        limit, kept = None, _past_the_reserve(windows)
+    if kept is None:
+        return {}
+    protected = tuple(read_protected(cfg.repo))
+    held = {}
+    for task in ready:
+        why = limit if task.id in lane else kept
+        if (
+            why is not None
+            and task.id not in state.parked
+            and task.id not in state.regate
+            and not router.lead_only(task.agent, task.files, protected)
+        ):
+            held[task.id] = why
+    return held
+
+
+def _past_the_reserve(windows: dispatch.Windows) -> str | None:
+    """`dispatch.KEPT` with the window past the share the owner lets the factory use, and when it
+    resets: the last to, with both."""
+    past = [
+        w
+        for w in windows.claude
+        if w.capacity
+        and w.reserve
+        and w.name not in windows.reserves
+        and w.used > w.capacity * (1 - w.reserve) + allowance.EPS
+    ]
+    known = [(w.resets_at, w) for w in past if w.resets_at is not None]
+    if not known:
+        return None
+    end, window = max(known, key=lambda pair: pair[0])
+    label = allowance.LABELS.get(window.name, window.name)
+    return f"{dispatch.KEPT} (its {label} over {1 - window.reserve:.0%}) until {_local(end)}"
+
+
+def _local(at: datetime) -> str:
+    return f"{at.astimezone():%a %H:%M}"
 
 
 PAUSED_WORDS = "nothing runs until you resume; what you send waits for it"  # ADR 54 item 4
@@ -580,11 +650,27 @@ def _lead_tickets_passed_over(
     )
 
 
+def _developer_tickets_held(
+    s: Session, ready: list[Task], paused: set[str], held: Mapping[str, str], at: datetime
+) -> list[str]:
+    """The developer tickets only Claude holds (`held_developers`), one cause for each why."""
+    lane = reserve_cards(s.repo, ready)
+    waiting = held_developers(s.cfg, s.state, ready, waits._windows_now(s, at), lane, at)
+    skipped = {*paused, *held, *waits_for_main(s, ready), *waiting_rows(s, ready)}
+    done = task_ids(s.tasks_dir("done"))
+    whys = Counter(
+        waiting[t.id].removeprefix("waits ")
+        for t in ready
+        if t.id in waiting and t.id not in skipped and all(dep in done for dep in t.depends_on)
+    )
+    return [_tickets_wait(count, why, "developer ticket") for why, count in whys.items()]
+
+
 def _idle_line(s: Session, ready: list[Task], paused: set[str], held: Mapping[str, str]) -> str:
     """Why the run has nothing to run (F101 D2), each cause once, from what the pick knows:
     the tickets parked for Claude with the earliest reset, the lead tickets Claude's windows pass
-    over, those behind a blocked or escalated one or a sign-off, and the open owner items by
-    kind."""
+    over, the developers' where only Claude develops, those behind a blocked or escalated one or
+    a sign-off, and the open owner items by kind."""
     at = session.now()
     causes = []
     parked = [s.state.parked[t.id] for t in ready if t.id in s.state.parked]
@@ -598,6 +684,7 @@ def _idle_line(s: Session, ready: list[Task], paused: set[str], held: Mapping[st
         causes.append(_tickets_wait(len(parked), what))
     if passed_over := _lead_tickets_passed_over(s, ready, paused, held, at):
         causes.append(passed_over)
+    causes += _developer_tickets_held(s, ready, paused, held, at)
     if paused:
         causes.append(_tickets_wait(len(paused), "behind a blocked or escalated one"))
     if held:
@@ -1330,9 +1417,22 @@ def last_resort_pick(
     return min(parked, key=lambda row: row.created, default=None)
 
 
+def has_last_resort(cfg: Config) -> bool:
+    """Whether anyone but Claude can take a last attempt parked for it: the local model, or
+    another agent `[roles] last-attempt` lists. With Claude alone it waits (F204 D5)."""
+    last = [cfg.agents[agent_id] for agent_id in cfg.roles.get(LAST_ATTEMPT, ())]
+    developers = [cfg.agents[agent_id] for agent_id in cfg.roles.get("developer", ())]
+    others = (CLAUDE, *router.READ_ONLY_HARNESSES)
+    return any(is_local(a) for a in (*last, *developers)) or any(
+        a.harness not in others for a in last
+    )
+
+
 def _last_resort_turn(s: Session, *, escalate: bool) -> bool:
     """The parked last attempt `last_resort_pick` names, run without waiting for Claude:
     Copilot's direction, then the local model. Whether one ran."""
+    if not has_last_resort(s.cfg):
+        return False
     ready = {p.stem for p in s.tasks_dir("ready").glob("*.md")}
     rows = [r for r in open_rows(s) if s.state.queued.get(row_key(r), {}).get("logs")]
     row = last_resort_pick(rows, ready, session.now())
@@ -1904,12 +2004,17 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     behind = {q.subject: waits_for(q.kind) for q in queued if q.kind in (LAST_ATTEMPT, ESCALATION)}
     red = _held_by_red_main(cfg.repo, state, ready)
     behind |= {t: f"waits for {MAIN} to pass its checks" for t in red if t not in behind}
-    tickets = _dispatch_tickets(
-        cfg.repo, ready, done, paused, state.parked, at, behind, state.regate.keys()
-    )
     claude = _claude_windows_from(cfg, readings, refusals, at)
     windows = _pick_windows(state, claude, queued, at)
     lane = lane_with_escalated(cfg.repo, ready, load_dir(tasks / "escalated", cfg.default_max_diff))
+    # Where only Claude develops, its limit and the owner's reserve hold developers too (F204);
+    # a ticket waiting for another says that one
+    for task_id, why in held_developers(cfg, state, ready, windows, lane, at).items():
+        if all(dep in done for dep in next(t for t in ready if t.id == task_id).depends_on):
+            behind.setdefault(task_id, why)
+    tickets = _dispatch_tickets(
+        cfg.repo, ready, done, paused, state.parked, at, behind, state.regate.keys()
+    )
     lane |= set(lane_reviews(cfg.repo, state))  # a lane card's review (F242 D1)
     lane |= lane_checkpoints(cfg.repo, queued)  # and its checkpoint (F329 D4)
     # the factory's pause, or the project's own (F124 D4): its tickets are "paused by you"
@@ -1976,7 +2081,9 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
             conn.close()
         return pre_review_pick(cfg.repo, state, windows, at, passed)
 
-    last = None if by_the_owner else last_resort_pick(queued, {t.id for t in ready}, at)
+    last = None
+    if not by_the_owner and has_last_resort(cfg):
+        last = last_resort_pick(queued, {t.id for t in ready}, at)
     last_resort = None
     if last is not None:  # F294 D4: as `_last_resort_turn` runs it
         how = ": Copilot's direction, then" if cfg.roles.get(STAND_IN) else " on"

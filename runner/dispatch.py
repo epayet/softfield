@@ -163,6 +163,10 @@ GROUPS = (LANE, JOBS, GO, WAITS)
 RESET = "waits for Claude's reset"  # a queued job held at Claude's real limit (F279 D10)
 GAP = "goes when nothing else can"  # a lead ticket over the pace line or a mark (ADR 50 item 2)
 
+# a developer ticket on a machine where only Claude develops, past the week's or the 5-hour
+# window's mark (F204)
+KEPT = "waits for Claude, past your reserve"
+
 
 @dataclass(frozen=True)
 class PlanLine:
@@ -204,8 +208,9 @@ NOT_IN_LINE = "it isn't in the line any more"
 
 def held_by(waits: str | None) -> str | None:
     """What keeps a line of the plan from the owner's Run this now (F415 D5), from what it
-    waits for: Claude's pace and marks don't (``GAP``), as they don't hold the fast lane."""
-    return None if waits is None or waits.startswith(GAP) else waits
+    waits for: Claude's pace and marks don't (``GAP``, ``KEPT``), as they don't hold the fast
+    lane."""
+    return None if waits is None or waits.startswith((GAP, KEPT)) else waits
 
 
 PASSED_MAX = 3  # how many waiting lines above its own a job keeps (F298 D4)
