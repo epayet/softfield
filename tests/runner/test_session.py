@@ -1345,10 +1345,10 @@ def test_a_run_now_names_a_job_in_hand_by_its_queued_row_too(repo, in_hand):
     assert in_hand.skipping is None
 
 
-def test_a_run_now_cuts_neither_a_review_nor_a_result_going_to_main(in_hand):
+def test_a_run_now_cuts_neither_a_pre_review_nor_a_result_going_to_main(in_hand):
     """F415 D3: it stays open, for the next pick."""
     asked = _asks(in_hand, ELSEWHERE, "planner · f8#2")
-    session.settle_skip(in_hand)  # a job outside the queue's turn, as a review
+    session.settle_skip(in_hand)  # a job outside the queue's turn, as Copilot's pre-review
     assert _beats(in_hand, asked) is None and in_hand.skipping is None
     session.settle_skip(in_hand, skippable=True)
     session.to_main(in_hand, "m1-01-thing")
