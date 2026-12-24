@@ -31,3 +31,10 @@ Read "Plan" and D1 to D6 in `.softfield/cards/f255-make-a-readme-up-to-date.md`.
 - a test in `tests/runner/test_cli.py` reads `README.md`, finds every `softfield <word>` written in backticks or a code block, and checks each is a subcommand of the CLI (`main([word, "--help"])` exits 0). A made-up command in the README fails it (D5). The same test checks that the README names the everyday commands `init`, `doctor`, `run`, `dashboard`, `lead`, `pause`, `resume` and `notify`, so it fails on today's README, which leaves out `pause`, `resume` and `notify`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
