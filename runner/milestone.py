@@ -45,6 +45,7 @@ from runner.session import (
     close_session,
     enqueue,
     finish_row,
+    job_key,
     now,
     open_session,
     runner_commit,
@@ -634,8 +635,8 @@ def run_due_review(cfg: Config, milestone: str, run_now_from: frozenset[int] = f
 
 
 def _bring_findings(s: Session, out: Path, since: float) -> None:
-    """A round's findings file it wrote, this round, under an earlier run's folder, moved to
-    ``out``: a session resumed after a limit still reads its first prompt's paths (F97's
+    """A round's findings file it wrote, from ``since`` on, under an earlier run's folder, moved
+    to ``out``: a session resumed after a limit still reads its first prompt's paths (F97's
     review, 2026-11-24). Nothing when ``out`` is there or no such file is."""
     if out.is_file():
         return
@@ -861,8 +862,9 @@ def review_milestone(
         # under way: off the line's queue (f4-20); one signed off meanwhile stays done (F186 D1)
         if s.project_id is not None and not signed_off(s.repo, milestone):
             _record(s, metrics.upsert_milestone, s.project_id, milestone, status="review")
-        started = time.time()
         name = f"{milestone}-review-r{round_no}"
+        # a resumed round may have written its findings before it was stopped (F331)
+        started = 0.0 if job_key(REVIEW, name) in s.state.interrupted else time.time()
         run = partial(call_claude, s, job, milestone, name, park=park)
         try:  # a limit or a lost login inside the round parks it too (F191 D4)
             if not park:  # no queue to go back to: a skip is answered `SKIP_NOT_HERE`

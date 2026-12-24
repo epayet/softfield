@@ -344,6 +344,10 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
         session.now(),
         authors=_authors(s, merged),
     )
+    kept = {"milestone": milestone, "out": _rel(s, out)}
+    if (row := find_row(s, CHECKPOINT)) is not None:  # a Ctrl-C or a skip keeps it too (F331)
+        s.state.queued.setdefault(row_key(row), {}).update(kept)
+        save_state(s.state, s.state_path)
     try:
         result = session.call_claude(
             s,
@@ -353,7 +357,7 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
             notes=(out,),
             routed=routed,
             park=True,
-            parked={"milestone": milestone, "out": _rel(s, out)},
+            parked=kept,
             why=console.picked(routed.agent.id, routed.reason),
         )
     except Parked:

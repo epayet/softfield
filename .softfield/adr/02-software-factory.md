@@ -1358,6 +1358,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the ticket's `tests:` named only the formatter's file, so nothing checked that the reason reached the log; and its example reasons were tidier than the saved ones, which hid a repeated name.
 - **Decisions affected:** none; ADR 15 item 9 stays as it is (F345 D1).
 
+### F331 (2026-12-24): Resumed Claude jobs write their files where their first prompt said ([review](../reviews/f331-a-claude-job-that-resumes-after.md))
+
+- **Q1:** one lead ticket at difficulty 2 (f331-01, Sonnet, 4 minutes, $0.36), at the first attempt. No checkpoint. Review round 1: two should-fix, both fixed by the review. Score 7.
+- **Q3:** no local model ticket.
+- **Q5:** see the review's numbers.
+- **Anything else:** the card said the removed note helped no job. It did help two: a checkpoint stopped by a Ctrl-C or a skip, and a review that had written its findings before the limit. The ticket was built as written, so its tests didn't look there.
+- **Decisions affected:** F331 D1 holds (the note is gone), but its reason was incomplete: the runner now keeps or finds those two files itself.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

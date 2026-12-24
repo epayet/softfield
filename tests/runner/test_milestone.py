@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -1479,22 +1480,27 @@ def test_a_review_stopped_mid_round_parks_its_row_and_goes_on_from_that_round(
     assert all(row["done"] is not None for row in _rows(repo, "work_queue"))
 
 
+@pytest.mark.parametrize("written_on", [1, 2], ids=["before the limit", "after the resume"])
 def test_a_resumed_reviews_findings_are_found_in_the_earlier_runs_folder(
-    repo, monkeypatch, clock, capsys
+    repo, monkeypatch, clock, capsys, written_on
 ):
     """F97 (2026-11-24): parked by a limit, the review resumed in a new run and wrote its
     findings where its first prompt said, the earlier run's folder; the round stopped as
-    "output unusable". A file left in the old folder is brought over."""
+    "output unusable". A file left in the old folder is brought over, one written before the
+    limit too (F331's review)."""
     _milestone_repo(repo)
     cfg = _config(repo)
     calls: list[Path] = []
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
         calls.append(log_path.parent)
+        if len(calls) == written_on:
+            found = calls[0] / "review-m1-r1.json"
+            found.write_text(json.dumps({"findings": [], "stop": None}))
+            if written_on == 1:  # the limit was hours ago
+                os.utime(found, (time.time() - 7200,) * 2)
         if len(calls) == 1:
             return NO_TIME
-        first_run = calls[0]
-        (first_run / "review-m1-r1.json").write_text(json.dumps({"findings": [], "stop": None}))
         (repo / "reviewed.txt").write_text("the round's own edit\n")
         return JobResult(ok=True, text="", duration_s=1.0)
 

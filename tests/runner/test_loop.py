@@ -5484,6 +5484,35 @@ def test_an_escalation_resumed_in_a_new_run_writes_its_decision_where_its_first_
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
 
 
+def test_an_interrupted_checkpoints_findings_are_read_where_its_first_prompt_said(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """F331's review: only a parked checkpoint kept its file's path, so one stopped by a Ctrl-C
+    wrote its findings in its first run's folder and the runner looked in the new run's."""
+    _two_merges(repo, fake_model)
+    outcomes = [TransientError("Connection error.", session_id="s1"), RuntimeError("Ctrl-C")]
+    calls: list[tuple[ClaudeJob, str | None, Path]] = []
+    findings = json.dumps({"findings": [{"severity": "should-fix", "summary": "A leak"}]})
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        calls.append((job, resume, log_path.parent))
+        if outcomes:
+            raise outcomes.pop(0)
+        _checkpoint_writes(findings)(calls[0][0], repo_)  # its first prompt's folder
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=2, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    with pytest.raises(RuntimeError, match="Ctrl-C"):
+        _run(repo)
+    _earlier_run(repo)
+    fake_clock[0] += timedelta(hours=1)
+    report = _run(repo)
+    assert calls[-1][1] == "s1" and calls[-1][2] != calls[0][2]
+    assert [row["summary"] for row in _rows(repo, "findings")] == ["A leak"]
+    assert not any("unusable" in note for note in report.notes)
+    assert _state(repo).unchecked == [] and _state(repo).queued == {}
+
+
 # --- the planning room: the owner's messages go first (ADR 20 items 1–3, f6-01) -------------
 
 POINTS = [{"n": 1, "title": "One queue", "answer": "Yes, visible.", "action": "A ticket"}]
