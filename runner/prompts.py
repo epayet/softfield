@@ -466,8 +466,9 @@ code that repeats a helper that already exists, dead code, settings or branches 
 second way of doing what one way already does, a function or file grown past one job, a new rule
 where changing an old one would have done. The milestone's own complexity is a should-fix, routed
 like any other. Older complexity in the files the milestone touched is no finding and no ticket:
-write at most two quoted `> Simpler: …` lines under "6. What next", the ones that save the most,
-each one sentence naming the file, what to remove or merge into what, and about how many lines it
+write at most two quoted `> Simpler: …` lines under the Product bullet of "6. What next" (they
+name the project's own code, so the line plants on its board), the ones that save the most, each
+one sentence naming the file, what to remove or merge into what, and about how many lines it
 saves. Files the milestone didn't touch are left out.
 
 The checkpoints' findings so far, by key (ADR 14 item 13):
@@ -532,13 +533,21 @@ Read-only git (diff, log, show) is fine; don't commit: the runner does.
 
 # ADR 52 item 7: on Softfield's own project the factory is the product, so its review writes no
 # Product bullet; everything goes under Factory.
-REVIEW_FACTORY = REVIEW.replace(
-    "under its Product or Factory bullet",
-    "under its Factory bullet (Softfield is the product: write no Product bullet, and put every "
-    'suggestion, "Simpler:" line and feature idea under Factory)',
-).replace(
-    "under Product for a project's own code, or under\n  Factory for what Softfield should learn.",
-    "under Factory (Softfield is the product).",
+REVIEW_FACTORY = (
+    REVIEW.replace(
+        "under its Product or Factory bullet",
+        "under its Factory bullet (Softfield is the product: write no Product bullet, and put "
+        'every suggestion, "Simpler:" line and feature idea under Factory)',
+    )
+    .replace(
+        "under Product for a project's own code, or under\n"
+        "  Factory for what Softfield should learn.",
+        "under Factory (Softfield is the product).",
+    )
+    .replace(
+        'lines under the Product bullet of "6. What next"',
+        'lines under the Factory bullet of "6. What next"',
+    )
 )
 
 # ADR 20 items 3–7, f6 D2 and D4: the planner plans as the lead did with the owner on

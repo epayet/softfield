@@ -761,6 +761,16 @@ def test_the_review_looks_for_complexity_and_routes_it_by_the_boy_scout_rule():
     assert text.index("Grade each finding") < text.index("Simpler:")
 
 
+def test_the_simpler_lines_go_under_product_and_under_factory_on_softfield():
+    """F377 D2: they name the project's own code, which on Softfield is the factory."""
+    other = " ".join(prompts.REVIEW.format(**_REVIEW_FIELDS).split())
+    own = " ".join(prompts.REVIEW_FACTORY.format(**_REVIEW_FIELDS).split())
+    where = 'lines under the {} bullet of "6. What next"'
+    assert where.format("Product") in other
+    assert where.format("Factory") in own
+    assert where.format("Product") not in own
+
+
 def test_the_review_suggests_at_most_two_features_that_follow():
     text = " ".join(prompts.REVIEW.split())
     assert "at most two quoted feature ideas" in text
