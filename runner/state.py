@@ -43,8 +43,8 @@ class State:
     # The owner's reserve switches (ADR 22 item 4, f8 D4): "week" or "five_hour" -> when it
     # was turned on. Off is absent; on lasts 24 hours (`session.switch_on`).
     switches: dict[str, str] = field(default_factory=dict)
-    # The owner paused the factory (f5-18), and when it took: the run finishes the job it is
-    # on, then picks nothing until they resume. Not `paused_until`, which is a limit's.
+    # The owner paused the factory (f5-18), and when it took: the job in hand was stopped (ADR
+    # 64), and nothing is picked until they resume. Not `paused_until`, which is a limit's.
     owner_pause: str | None = None
     # Main fails checks a lead ticket failed too (F106 D5): {"checks", "head", "ticket"}. No
     # other lead ticket runs until main passes them again; "head" is main when last looked at.

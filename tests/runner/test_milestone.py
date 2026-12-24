@@ -2,6 +2,7 @@ import json
 import re
 import sqlite3
 import sys
+import time
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -1777,6 +1778,102 @@ def test_a_run_now_stops_a_review_which_goes_on_from_its_round_after_the_row(
     assert (first[0], first[1]) == ("f9 round 1", None)
     assert (again[0], again[1]) == ("f9 round 1", "s-1")
     assert load_state(cfg.runs_dir / "state.json").review_stop["f9"] == "clean"
+
+
+def _press_pause(s: session.Session, project: str, kind: str = "pause") -> None:
+    """The owner's Pause (or Resume) sent from ``project``'s page, and the look that sees it."""
+    conn = metrics.open_db(s.cfg.metrics_db)
+    try:
+        project_id = metrics.upsert_project(conn, project)
+        metrics.add_request(conn, project_id, kind, None, None, session.now().isoformat())
+        session.take_pause(s, conn)
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("kind", ["pause", "pause_project"])
+def test_a_pause_stops_a_reviews_round_which_goes_on_after_the_resume(
+    repo, tmp_path_factory, monkeypatch, clock, kind
+):
+    """ADR 64 items 1, 3 and 4, through `softfield run`'s rounds: no stop recorded, the round not
+    counted, its row open; after the resume, the same round in the same Claude session."""
+    second = _second_project(repo, tmp_path_factory)
+    milestone_ticket(repo, "done", "f9-01-a", "f9")
+    (repo / ".softfield" / "project.toml").write_text("")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "tickets")
+    cfg = _config(repo)
+    there = second if kind == "pause" else cfg  # the factory's pause: any project's row
+    opened: list[session.Session] = []
+
+    def press(s: session.Session) -> None:
+        opened.append(s)
+        _press_pause(s, there.project_name, kind)
+
+    calls, _ = _skipped_once(repo, monkeypatch, "f9", stop=press)
+    held: list[int] = []
+
+    def poll() -> None:
+        if held:
+            raise KeyboardInterrupt
+        held.append(len(calls))
+        state = load_state(cfg.runs_dir / "state.json")
+        assert "f9" not in state.review_stop and state.review_counts["f9"] == []
+        assert state.skipped is None and state.in_flight is None
+        [row] = [r for r in _rows(repo, "work_queue") if r["kind"] == "review"]
+        assert row["done"] is None
+        [job] = _rows(repo, "jobs")
+        assert job["note"] == metrics.PAUSED_BY_YOU
+        assert git(repo, "branch", "--show-current").strip() == "main"
+        assert git(repo, "status", "--porcelain") == ""
+        reports = (repo / ".softfield" / "sessions").glob("*.md")
+        assert any(metrics.PAUSED_BY_YOU in r.read_text() for r in reports)
+        _press_pause(opened[0], there.project_name, kind.replace("pause", "resume"))
+
+    def review(cfg_, key: str, served: frozenset[int]) -> bool:
+        milestone.run_due_review(cfg_, key, served)
+        return False
+
+    monkeypatch.setattr(loop, "_idle_wait", poll)
+    assert loop.run_projects(lambda: [cfg, second], review) is False
+    assert held == [1]
+    assert [(name, resume) for name, resume, _ in calls[:2]] == [
+        ("f9 round 1", None),
+        ("f9 round 1", "s-1"),
+    ]
+    assert load_state(cfg.runs_dir / "state.json").review_stop["f9"] == "clean"
+
+
+def test_a_pause_lets_a_softfield_milestone_review_end_its_round(repo, monkeypatch, clock):
+    """ADR 64 item 2: it has no queue to go back to, so the pause takes hold after the round."""
+    _milestone_repo(repo)
+    cfg = _config(repo)
+    held: list[object] = []
+    clock_sleep = time.sleep  # the fixture's
+
+    def poll(seconds: float) -> None:
+        if not held:
+            held.append(_rows(repo, "runs")[-1]["activity"])
+            conn = metrics.open_db(cfg.metrics_db)
+            project = metrics.upsert_project(conn, cfg.project_name)
+            at = session.now().isoformat()
+            metrics.add_request(conn, project, "resume", None, None, at)
+            conn.close()
+        clock_sleep(seconds)
+
+    monkeypatch.setattr("time.sleep", poll)
+    _skipped_once(repo, monkeypatch, "m1", stop=lambda s: _press_pause(s, cfg.project_name))
+    paused_claude = claude.run_claude
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        result = paused_claude(job, repo_, timeout, log_path, now, resume=resume)
+        _resumed_review_writes(log_path)
+        return result
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    assert milestone.review_milestone(cfg, "m1", "m1-start") == "clean"
+    [job] = _rows(repo, "jobs")
+    assert job["outcome"] == "passed" and held == [dispatch.PAUSED]
 
 
 @pytest.mark.parametrize(

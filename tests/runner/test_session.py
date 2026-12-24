@@ -25,7 +25,7 @@ from runner import (
     waits,
 )
 from runner.agents import JobResult, JobSpec, Reading
-from runner.claude import Progress, TransientError, UsageLimited
+from runner.claude import LoginExpired, Progress, TransientError, UsageLimited
 from runner.config import Backup, Config
 from runner.gitops import Git, GitError
 from runner.local_model import TokenTotals
@@ -1400,6 +1400,189 @@ def test_a_run_now_stops_nothing_while_a_pause_is_asked_or_holds(in_hand):
     _asks(in_hand, ELSEWHERE, None, "resume")
     assert _beats(in_hand, asked) is None
     assert in_hand.skipping is not None
+
+
+# --- the owner's pause stops the job in hand (ADR 64) -------------------------------------------
+
+
+def _looks(s: session.Session) -> bool:
+    """One look at the owner's pauses: whether the job in hand was stopped for one."""
+    assert s.db is not None
+    session.take_pause(s, s.db)
+    return s.skipping is not None
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["its own project", "another project"])
+def test_a_pause_of_any_served_project_stops_the_job_and_stays_open(repo, in_hand, own):
+    """ADR 64 items 1 and 3: put away as a skipped job is, it costs no attempt and isn't passed
+    over; its row and the run's report say who stopped it. The pick answers the request."""
+    job_id = session.record_start(in_hand, "m1-01-thing", "m1", "developer", "local-m")
+    session._set_in_flight(
+        in_hand, kind="local", ticket="m1-01-thing", branch="main", agent="local-m",
+        job_id=job_id, attempt=1,
+    )  # fmt: skip
+    asked = _asks(in_hand, repo.name if own else ELSEWHERE, None, "pause")
+    assert _looks(in_hand)
+    with pytest.raises(procs.Skipped):
+        procs.check_cut()
+    session.put_away_skipped(in_hand)
+    state = in_hand.state
+    assert state.skipped is None and state.in_flight is None
+    assert state.skipped_attempts == {"m1-01-thing": 1} and state.timed_out == {}
+    [job] = _rows(repo, "jobs")
+    assert (job["outcome"], job["note"]) == ("failed", metrics.PAUSED_BY_YOU)
+    [line] = [n for n in in_hand.report.notes if "m1-01-thing" in n]
+    assert metrics.PAUSED_BY_YOU in line and session.SKIPPED_BY_YOU not in line
+    assert _skip_result(repo, asked) is None
+    procs.check_cut()  # the next job's commands run
+    _in_flight(in_hand)
+    session.settle_skip(in_hand, skippable=True)
+    session.ask_skip(in_hand, "m1-01-thing")  # a skip after it is a skip again
+    session.put_away_skipped(in_hand)
+    assert state.skipped == "m1-01-thing"
+
+
+def test_a_pause_resumed_before_the_look_or_of_a_project_not_served_stops_nothing(repo, in_hand):
+    _asks(in_hand, "far-away", None, "pause")
+    assert not _looks(in_hand)
+    _asks(in_hand, repo.name, None, "pause")
+    _asks(in_hand, ELSEWHERE, None, "resume")
+    assert not _looks(in_hand)
+    procs.check_cut()
+    _asks(in_hand, ELSEWHERE, None, "pause")  # paused again: the newest counts
+    assert _looks(in_hand)
+
+
+@pytest.mark.parametrize("kind", ["pause", "pause_project"])
+def test_a_pause_cuts_neither_a_pre_review_nor_a_result_going_to_main(repo, in_hand, kind):
+    """ADR 64 item 2."""
+    _asks(in_hand, repo.name, None, kind)
+    session.settle_skip(in_hand)  # a job outside the queue's turn, as Copilot's pre-review
+    assert not _looks(in_hand)
+    session.settle_skip(in_hand, skippable=True)
+    session.to_main(in_hand, "m1-01-thing")
+    assert not _looks(in_hand)
+    procs.check_cut()
+    in_hand.finished = None  # the same job, before its result went to main: it stops
+    assert _looks(in_hand)
+
+
+@pytest.mark.parametrize(
+    ("own", "kind", "stops"),
+    [
+        (True, "local", True),
+        (True, "lead-ticket", True),
+        (True, "review", True),
+        (True, "planner", False),
+        (True, "setup", False),
+        (False, "local", False),
+    ],
+)
+def test_a_projects_own_pause_stops_that_projects_work_but_no_planning(
+    repo, in_hand, own, kind, stops
+):
+    """ADR 64 item 4."""
+    session._set_in_flight(
+        in_hand, kind=kind, ticket=None, subject="x", milestone="m1", branch="main", agent="local-m"
+    )
+    project = repo.name if own else ELSEWHERE
+    _asks(in_hand, project, None, "pause_project")
+    _asks(in_hand, project, None, "resume_project")
+    assert not _looks(in_hand)
+    _asks(in_hand, project, None, "pause_project")
+    assert _looks(in_hand) is stops
+
+
+def _open_run_nows(s: session.Session) -> list[tuple[str, str]]:
+    assert s.db is not None
+    return [(r["project"], r["subject"]) for r in metrics.open_requests_of(s.db, "run_now")]
+
+
+@pytest.mark.parametrize(
+    ("kind", "other", "left"),
+    [
+        ("pause", False, "m1-01-thing"),
+        ("pause", True, "planner · f8#2"),
+        ("pause_project", False, None),  # that pause holds the row: the pick would refuse it
+    ],
+)
+def test_a_job_run_now_had_started_is_asked_for_again_unless_another_row_was(
+    repo, in_hand, kind, other, left
+):
+    """ADR 64 item 3: it goes first after the resume; with a newer row asked for, that one does."""
+    session.set_asked_now(repo, "m1-01-thing")
+    _asks(in_hand, repo.name, None, kind)
+    if other:
+        _asks(in_hand, ELSEWHERE, "planner · f8#2")
+    assert _looks(in_hand)
+    session.put_away_skipped(in_hand)
+    assert [subject for _, subject in _open_run_nows(in_hand)] == ([left] if left else [])
+
+
+def test_a_job_the_order_started_is_not_asked_for(repo, in_hand):
+    _asks(in_hand, repo.name, None, "pause")
+    assert _looks(in_hand)
+    session.put_away_skipped(in_hand)
+    assert _open_run_nows(in_hand) == []
+
+
+@pytest.mark.parametrize("kind", ["pause", "skip", "run_now"])
+def test_the_owners_requests_are_looked_for_between_two_heartbeats(
+    repo, monkeypatch, no_cut_left, kind
+):
+    """ADR 64 item 5: every 5 seconds, the heartbeat still written every 30."""
+    assert (session.LOOK_EVERY, session.HEARTBEAT_EVERY) == (5.0, 30.0)
+    monkeypatch.setattr(session, "LOOK_EVERY", 0.05)
+    s = session.open_session(_config(repo))
+    assert s.db is not None and s.project_id is not None
+    s.run_now_from = frozenset({s.project_id})
+    lines = (_line(repo.name, "ticket", "m1-02-next"),)
+    metrics.store_queue_plan(
+        s.db, dispatch.FactoryPlan(session.now(), 0, "Your board's order", (), lines)
+    )
+    session.settle_skip(s, skippable=True)
+    _in_flight(s)
+    [before] = [r["heartbeat"] for r in _rows(repo, "runs")]
+    subject = {"pause": None, "skip": "m1-01-thing", "run_now": "m1-02-next"}[kind]
+    _asks(s, repo.name, subject, kind)
+    started = time.monotonic()
+    with pytest.raises(procs.Skipped):
+        procs.run_bounded(["sleep", "30"], repo, 60)
+    assert time.monotonic() - started < procs.GRACE + 5
+    assert [r["heartbeat"] for r in _rows(repo, "runs")] == [before]
+    session._finish_run(s, "done")
+
+
+@pytest.mark.parametrize("kind", ["pause", "skip"])
+@pytest.mark.parametrize(
+    "stopped_by",
+    [
+        TransientError("Connection error.", session_id="s1"),
+        LoginExpired("log in again", session_id="s1"),
+        UsageLimited(datetime(2099, 1, 1, tzinfo=UTC), session_id="s1"),
+    ],
+    ids=["a passing error", "an expired login", "a limit"],
+)
+def test_a_job_that_waits_stops_at_the_next_look(repo, in_hand, monkeypatch, kind, stopped_by):
+    """ADR 64: a job waiting out a passing error (up to 15 minutes), its login or a limit runs no
+    command, so the stop ends the wait itself, its session kept."""
+    calls = _limited_then(monkeypatch, stopped_by)
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        if len(slept) == 2:
+            _asks(in_hand, repo.name, None if kind == "pause" else "m1-01-lead", kind)
+            session.take_skips(in_hand, in_hand.db)
+            _looks(in_hand)
+
+    monkeypatch.setattr("time.sleep", sleep)
+    with pytest.raises(procs.Skipped):
+        _lead_job(in_hand)
+    assert slept == [5.0, 5.0] and len(calls) == 1
+    session.put_away_skipped(in_hand)
+    assert in_hand.state.interrupted["lead-ticket:m1-01-lead"]["session_id"] == "s1"
+    assert in_hand.state.paused_until is None
 
 
 def test_a_skipped_local_attempt_keeps_its_number_and_counts_no_timeout(repo):

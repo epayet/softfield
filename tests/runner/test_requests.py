@@ -2643,12 +2643,9 @@ def test_a_pause_stored_in_utc_answers_in_local_time(repo, paris):
 def test_a_pause_request_holds_the_runner_until_a_resume_request(repo):
     state = State()
     paused = _ask(repo, "pause")
-    assert _apply(repo, state) == ["pause: paused: the runner finishes its job, then holds"]
+    assert _apply(repo, state) == ["pause: paused: nothing runs until you resume"]
     assert state.owner_pause == NOW.isoformat() and state.paused_until is None
-    assert _request(repo, paused) == (
-        NOW.isoformat(),
-        "paused: the runner finishes its job, then holds",
-    )
+    assert _request(repo, paused) == (NOW.isoformat(), "paused: nothing runs until you resume")
     # Paused again: still since the first, which is when the line stopped.
     _ask(repo, "pause")
     later = NOW + timedelta(minutes=5)
@@ -2709,6 +2706,35 @@ def test_the_pause_and_resume_requests_are_taken_during_a_wait(repo):
         conn.close()
 
 
+def test_the_newest_pause_or_resume_of_the_projects_is_the_one_taken(repo):
+    """ADR 64: whichever project's row it is on; other requests, and other projects', wait."""
+    state = State()
+    conn = metrics.open_db(_db(repo))
+    try:
+        here, there, far = (
+            metrics.upsert_project(conn, name) for name in (repo.name, "elsewhere", "far")
+        )
+        at = NOW.isoformat()
+        for project, kind in (
+            (there, "pause"),
+            (here, "resume"),
+            (there, "pause"),
+            (far, "resume"),
+        ):
+            metrics.add_request(conn, project, kind, None, None, at)
+        metrics.add_request(conn, here, "queue", "m4-12", None, at)
+        assert requests.take_pauses(conn, {here, there}, state, NOW) == [
+            f"pause: {requests.SENT_SINCE}",
+            f"resume: {requests.SENT_SINCE}",
+            "pause: paused: nothing runs until you resume",
+        ]
+        assert state.owner_pause == at and metrics.open_pause(conn) == at
+        assert [r["kind"] for r in metrics.open_requests(conn, here)] == ["queue"]
+        assert [r["kind"] for r in metrics.open_requests(conn, far)] == ["resume"]
+    finally:
+        conn.close()
+
+
 def test_a_skip_still_open_at_a_pick_finds_its_job_had_ended(repo):
     """F381 D1: a skip is taken while the job runs; at a pick no job is in hand, so the one it
     named had ended, and nothing changes."""
@@ -2753,7 +2779,7 @@ def test_a_project_pauses_alone_and_resumes_by_request_without_a_clean_main(repo
     head = git(repo, "rev-parse", "HEAD")
     state = State()
     paused = _ask(repo, "pause_project")
-    said = "paused by you: its tickets wait after the job it is on"
+    said = "paused by you: its tickets wait until you resume it"
     assert _apply(repo, state) == [f"pause_project: {said}"]
     assert _request(repo, paused) == (NOW.isoformat(), said)
     assert _projects_pause(repo) == NOW.isoformat()

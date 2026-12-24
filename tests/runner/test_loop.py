@@ -4308,33 +4308,41 @@ def _holds_then_resumes(
     return slept
 
 
-def test_a_pause_lets_the_job_finish_then_holds_until_the_owner_resumes(
+def test_a_pause_stops_the_attempt_then_holds_until_the_owner_resumes(
     repo, fake_model, fake_clock, monkeypatch
 ):
-    """f5-18: the owner pauses from the phone mid-job, to talk about what they saw."""
+    """ADR 64, one project's standing run: the attempt stops, the run holds, and after the resume
+    the same attempt goes on before the next ticket."""
+    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
     _add_task(repo, "m1-01-thing")
     _add_task(repo, "m1-02-other")
 
-    def pause_meanwhile(repo_: Path, prompt: str) -> None:
-        _ask_from_the_dashboard(repo, "pause")  # the job runs on: it is never stopped
+    def paused_meanwhile(repo_: Path, prompt: str) -> None:
+        (repo_ / "coucou" / "helper.py").write_text("HELP = 1\n")
+        _ask_from_the_dashboard(repo, "pause")
+        procs.run_bounded(["sleep", "30"], repo_, 60)  # the developer, working
+
+    def carry_on(repo_: Path, prompt: str) -> None:
+        assert (repo_ / "coucou" / "helper.py").is_file()  # its work was kept
         _implement(repo_, prompt)
 
-    fake_model.extend([pause_meanwhile, _implement_other])
+    fake_model.extend([paused_meanwhile, carry_on, _implement_other])
     seen: list[tuple[object, ...]] = []
     slept = _holds_then_resumes(repo, monkeypatch, seen)
     cfg = replace(_config(repo), checkpoint_every=3)  # two merges: no checkpoint
     report = loop.run_session(cfg, once=False, dry_run=False, escalate=False)
     assert report is not None
-    assert [(t.id, t.result) for t in report.tasks] == [
-        ("m1-01-thing", "done"),
-        ("m1-02-other", "done"),
+    assert [(t.id, t.result, t.attempts, t.timeouts) for t in report.tasks] == [
+        ("m1-01-thing", "done", 1, 0),
+        ("m1-02-other", "done", 1, 0),
     ]
-    # It held between the two, polling, saying so; the second went only after the resume.
     assert slept == [5.0, 5.0]
     assert seen == [("paused by you", 1), ("paused by you", 1)]
-    first, second = _rows(repo, "jobs")
-    assert str(second["started"]) >= (THURSDAY + timedelta(seconds=10)).isoformat()
-    assert str(first["ended"]) <= THURSDAY.isoformat()
+    stopped, again, _other = _rows(repo, "jobs")
+    assert (stopped["outcome"], stopped["note"]) == ("failed", "paused by you")
+    assert (stopped["attempt"], again["attempt"], again["outcome"]) == (1, 1, "passed")
+    assert str(again["started"]) >= (THURSDAY + timedelta(seconds=10)).isoformat()
+    assert any("paused by you" in note for note in report.notes)
     assert _state(repo).owner_pause is None
     assert [r["done"] is not None for r in _rows(repo, "owner_requests")] == [True, True]
     # "What clogged the line": the pause is the owner's, not a limit's wait.
@@ -9538,6 +9546,312 @@ def test_one_projects_standing_run_takes_its_run_now_too(repo, monkeypatch):
     _run(repo)
     assert ran == ["m1-03-thing", "m1-01-thing", "m1-02-thing"]
     assert _result(repo, asked) == session.RUN_NOW_STARTED
+
+
+# --- The owner's pause stops the job in hand (ADR 64) -----------------------------------------
+
+
+def _owner_at_the_polls(monkeypatch, *moves: Callable[[], object]) -> None:
+    """At each idle poll of `run_projects` the owner makes the next of ``moves``; then they end
+    the run."""
+    left = list(moves)
+
+    def poll() -> None:
+        if not left:
+            raise KeyboardInterrupt
+        left.pop(0)()
+
+    monkeypatch.setattr(loop, "_idle_wait", poll)
+
+
+def _ask_of(cfg: Config, kind: str) -> int:
+    """The dashboard's request on ``cfg``'s project."""
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        project = metrics.upsert_project(conn, cfg.project_name, repo=str(cfg.repo))
+        return metrics.add_request(conn, project, kind, None, None, session.now().isoformat())
+    finally:
+        conn.close()
+
+
+def _on_a_clean_main(repo: Path) -> bool:
+    branch = git(repo, "branch", "--show-current").strip()
+    return branch == "main" and git(repo, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("where", ["another project", "the same project"])
+def test_a_pause_stops_the_attempt_and_nothing_starts_until_the_resume_goes_on_with_it(
+    repo, fake_model, tmp_path_factory, monkeypatch, where
+):
+    """ADR 64 items 1 and 3 through `run_projects`, the pause on either project's row: each
+    project has a job that could go, and none starts. After the resume the reply to what the
+    owner sent meanwhile goes first, then the same attempt."""
+    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    second = _second_project(repo, tmp_path_factory)
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-later", "[m1-09-not-yet]")  # no review is due
+    _add_task(second.repo, "m2-01-far")
+    _add_task(second.repo, "m2-02-later", "[m2-09-not-yet]")
+    there = second if where == "another project" else _config(repo)
+    ran: list[str] = []
+
+    def run_queued(s, row, escalate):
+        ran.append(row.subject)
+        metrics.finish_queued(s.db, row.id, session.now().isoformat())
+
+    monkeypatch.setattr(loop, "run_queued", run_queued)
+
+    def paused_meanwhile(repo_: Path, prompt: str) -> None:
+        ran.append("m1-01-thing")
+        (repo_ / "coucou" / "helper.py").write_text("HELP = 1\n")
+        _queue_job(second, "planner", "f8#2", "your message on F8")  # both could go at once
+        _ask_of(there, "pause")
+        procs.run_bounded(["sleep", "30"], repo_, 60)
+        pytest.fail("the attempt wasn't stopped")
+
+    def carry_on(repo_: Path, prompt: str) -> None:
+        ran.append("m1-01-thing")
+        assert (repo_ / "coucou" / "helper.py").is_file()
+        _implement(repo_, prompt)
+
+    def far(repo_: Path, prompt: str) -> None:
+        ran.append("m2-01-far")
+        _implement(repo_, prompt)
+
+    fake_model.extend([paused_meanwhile, carry_on, far])
+
+    def paused() -> None:
+        assert ran == ["m1-01-thing"]
+        assert _on_a_clean_main(repo) and _on_a_clean_main(second.repo)
+        assert _state(repo).owner_pause is not None and _state(repo).skipped is None
+        [asked] = [r for r in _rows(repo, "owner_requests") if r["kind"] == "pause"]
+        assert asked["done"] is not None
+        _plan_message(repo, "f7", "Shall we split it?")
+        _ask_of(there, "resume")
+
+    _owner_at_the_polls(monkeypatch, paused)
+    cfg = replace(_config(repo), checkpoint_every=9)
+    try:
+        loop.run_projects(lambda: [cfg, second], lambda cfg, key, served: False)
+    finally:
+        procs.clear_cut()
+    assert ran[0] == "m1-01-thing" and ran[3:] == ["m1-01-thing", "m2-01-far"]
+    assert ran[1].startswith("f7#") and ran[2] == "f8#2"
+    stopped, again = [j for j in _rows(repo, "jobs") if "m1-01" in str(j["log_path"])]
+    assert (stopped["note"], stopped["attempt"]) == ("paused by you", 1)
+    assert (again["outcome"], again["attempt"]) == ("passed", 1)
+
+
+@pytest.mark.parametrize("kind", ["lead-ticket", "planner"])
+def test_a_pause_stops_a_claude_job_which_resumes_its_session(
+    repo, tmp_path_factory, monkeypatch, kind
+):
+    """ADR 64 items 1 and 3: a lead ticket and a reply to the owner, paused from the other
+    project."""
+    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    second = _second_project(repo, tmp_path_factory)
+    if kind == "planner":
+        _plan_message(repo, "f7", "Shall we split it?")
+    else:
+        _lead_task(repo, "m1-01-lead")
+    calls: list[tuple[str, str | None]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        calls.append((job.kind, resume))
+        if len(calls) == 1:
+            init = {"type": "system", "subtype": "init", "session_id": "s-1"}
+            log_path.write_text(json.dumps(init) + "\n")
+            _ask_of(second, "pause")
+            procs.run_bounded(["sleep", "30"], repo_, 60)
+        raise RuntimeError("seen")  # the second go: the test ends there
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+
+    def paused() -> None:
+        assert calls == [(kind, None)] and _on_a_clean_main(repo)
+        [job] = _rows(repo, "jobs")
+        assert (job["role"], job["note"]) == (kind, "paused by you")
+        state = _state(repo)
+        assert state.skipped is None
+        [kept] = state.interrupted.values()
+        assert kept["session_id"] == "s-1"
+        _ask_of(second, "resume")
+
+    _owner_at_the_polls(monkeypatch, paused)
+    try:
+        with pytest.raises(RuntimeError, match="seen"):
+            loop.run_projects(lambda: [_config(repo), second], lambda cfg, key, served: False)
+    finally:
+        procs.clear_cut()
+    assert calls == [(kind, None), (kind, "s-1")]
+
+
+@pytest.mark.parametrize("newer", [False, True], ids=["nothing else asked", "another row since"])
+def test_a_job_run_now_started_is_first_again_after_the_resume(
+    repo, tmp_path_factory, monkeypatch, newer
+):
+    """ADR 64 item 3: before the fast lane, as when the owner pressed it, unless they asked for
+    another row during the pause."""
+    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    second = _second_project(repo, tmp_path_factory)
+    _on_card(repo, "f9-01-lane", 1)
+    _on_card(repo, "f9-02-later", 1, deps="[f9-09-not-yet]")
+    _fast_lane(repo, "f9", 1)
+    _committed(first := _config(repo))
+    for ticket in ("f30-01-far", "f30-02-other"):
+        _on_card(second.repo, ticket, 1)
+    _on_card(second.repo, "f30-03-later", 1, deps="[f9-09-not-yet]")
+    _committed(second)
+    ran: list[str] = []
+
+    def run_task(s, task):
+        ran.append(task.id)
+        if len(ran) == 1:
+            session._set_in_flight(
+                s, kind="local", ticket=task.id, branch="main", agent="local-m",
+                job_id=None, attempt=1,
+            )  # fmt: skip
+            _ask_of(first, "pause")
+            procs.run_bounded(["sleep", "30"], s.repo, 60)
+        return _merge_any(s.repo, [])(s, task)
+
+    def paused() -> None:
+        assert ran == ["f30-01-far"]
+        if newer:
+            _run_now(second, "f30-02-other")
+        _ask_of(first, "resume")
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    _run_now(second, "f30-01-far")
+    _owner_at_the_polls(monkeypatch, paused)
+    try:
+        loop.run_projects(lambda: [first, second], lambda cfg, key, served: False)
+    finally:
+        procs.clear_cut()
+    assert ran[1:3] == ["f30-02-other" if newer else "f30-01-far", "f9-01-lane"]
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["its project", "the other project"])
+def test_a_projects_pause_stops_its_own_ticket_and_the_other_project_goes_on(
+    repo, tmp_path_factory, monkeypatch, own
+):
+    """ADR 64 item 4."""
+    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    second = _second_project(repo, tmp_path_factory)
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-later", "[m1-09-not-yet]")
+    _add_task(second.repo, "m2-01-far")
+    _add_task(second.repo, "m2-02-later", "[m2-09-not-yet]")
+    first = _config(repo)
+    ran: list[str] = []
+
+    def run_task(s, task):
+        ran.append(task.id)
+        if len(ran) == 1:
+            session._set_in_flight(
+                s, kind="local", ticket=task.id, branch="main", agent="local-m",
+                job_id=None, attempt=1,
+            )  # fmt: skip
+            _ask_of(first if own else second, "pause_project")
+            procs.run_bounded(["sleep", "30" if own else "0.5"], s.repo, 60)
+            session._clear_in_flight(s)
+        return _merge_any(s.repo, [])(s, task)
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    try:
+        loop.run_projects(lambda: [first, second], lambda cfg, key, served: False)
+    finally:
+        procs.clear_cut()
+    assert ran == (["m1-01-thing", "m2-01-far"] if own else ["m1-01-thing"])
+    assert _state(repo).skipped_attempts == ({"m1-01-thing": 1} if own else {})
+
+
+def test_a_pause_on_a_later_project_is_taken_before_the_first_projects_turn(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    """ADR 64: the pause waited for its own project's turn, so an earlier project's job started."""
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _queue_job(first, "planner", "f7#1", "your message on F7")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    _ask_of(second, "pause")
+    _ask_of(first, "resume")  # the newest counts, whichever project's
+    _ask_of(second, "pause")
+    assert loop.project_round(sessions, _real_turn) == (False, False)
+    assert ran == [] and all(s.state.owner_pause is not None for s in sessions)
+    assert [r["done"] is not None for r in _rows(repo, "owner_requests")] == [True] * 3
+    _ask_of(first, "resume")
+    _rounds(sessions)
+    assert ran == [(first.project_name, "f7#1")]
+
+
+def test_a_pause_asked_during_a_turn_holds_that_turns_own_follow_up(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    """A result going to main isn't cut: the pause, on the other project, takes hold when it is
+    done, before the last attempt the ticket's turn would run next."""
+    first, second = _config(repo), _second_project(repo, tmp_path_factory)
+    _add_task(repo, "m1-01-thing")
+    _add_task(repo, "m1-02-later", "[m1-09-not-yet]")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+
+    def run_task(s, task):
+        ran.append((s.cfg.project_name, task.id))
+        rec = _merge_any(s.repo, [])(s, task)
+        session.enqueue(s, dispatch.LAST_ATTEMPT, task.id, "failed twice")
+        _ask_of(second, "pause")
+        return rec
+
+    monkeypatch.setattr(loop, "run_task", run_task)
+    assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert loop.project_round(sessions, _real_turn) == (False, False)
+    assert ran == [(first.project_name, "m1-01-thing")]
+    for s in sessions:
+        session.close_session(s)
+
+
+def test_no_pre_review_starts_once_a_pause_is_asked_in_any_project(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    pre = _pre_reviews(monkeypatch)
+    second = _second_project(repo, tmp_path_factory)
+    sessions = [session.open_session(cfg) for cfg in (_config(repo), second)]
+    loop._serve_run_now(sessions)
+    _ask_of(second, "pause")  # after the round's last turn
+    assert loop._pre_review_round(sessions) is False
+    assert pre == []
+    for s in sessions:
+        session.close_session(s)
+
+
+def test_the_resume_applies_what_the_owner_sent_before_the_same_pick_starts_a_job(
+    repo, fake_clock, monkeypatch
+):
+    """ADR 64 item 3: a stopped reply or checkpoint, first in the line, waits for it."""
+    _queue_job(cfg := _config(repo), "planner", "f8#2", "your message on F8")
+    sessions, ran = _jobs_run(monkeypatch, cfg)
+    [s] = sessions
+    _ask_from_the_dashboard(repo, "pause")
+    loop.apply_owner_requests(s)
+    assert s.state.owner_pause is not None
+    sent = _plan_message(repo, "f7", "Shall we split it?")
+    loop.apply_owner_requests(s)
+    assert _result(repo, sent) is None
+    _ask_from_the_dashboard(repo, "resume")
+    loop.apply_owner_requests(s)
+    assert s.state.owner_pause is None and _result(repo, sent) is not None
+    assert ran == []
+    session.close_session(s)
+
+
+def test_claudes_windows_are_not_probed_while_paused(repo, fake_clock, monkeypatch):
+    """ADR 64: the probe is a Claude job too."""
+    probed: list[object] = []
+    monkeypatch.setattr(waits, "fresh_reading", lambda s: probed.append(s.repo))
+    s = session.open_session(_config(repo))
+    _ask_from_the_dashboard(repo, "pause")
+    assert loop.project_round([s], _real_turn) == (False, False)
+    assert probed == []
+    session.close_session(s)
 
 
 def test_the_factorys_plan_lists_starred_replies_before_every_projects_other_jobs(

@@ -220,7 +220,9 @@ class Session:
     # The owner's Run this now (F415): the projects (ids) whose rows this run's next pick can
     # start, so only for one of them does the job in hand stop; none in a run that takes none.
     run_now_from: frozenset[int] = frozenset()
-    gives_way: bool = False  # ``skipping`` was stopped for a run_now: it isn't passed over too
+    # ``skipping`` was stopped for a run_now or a pause: it isn't passed over too
+    gives_way: bool = False
+    paused_for: str | None = None  # the pause that stopped ``skipping`` (ADR 64), by its kind
 
     @property
     def repo(self) -> Path:
@@ -415,17 +417,33 @@ def cannot_go(why: str) -> str:
     return f"it can't go now: {why}"
 
 
-def _pause_holds(conn: sqlite3.Connection, projects: Collection[int]) -> bool:
-    """Whether the owner's pause holds the factory, or will at the next pick: a pause or a
-    resume one of ``projects`` still has to take counts as taken."""
+def serves(s: Session) -> frozenset[int]:
+    """The projects (ids) whose pause, resume and run_now this session acts on: those its run
+    serves, else its own alone."""
+    mine = frozenset() if s.project_id is None else frozenset({s.project_id})
+    return s.run_now_from or mine
+
+
+def _newest(
+    conn: sqlite3.Connection, kinds: Collection[str], projects: Collection[int]
+) -> str | None:
+    """The kind of the newest open request of ``kinds`` among ``projects``: a pause followed by
+    a resume is a resume."""
     asked = [
-        r
-        for kind in (metrics.OWNER_PAUSE, "resume")
+        (int(r["id"]), kind)
+        for kind in kinds
         for r in metrics.open_requests_of(conn, kind)
         if r["project_id"] in projects
     ]
-    if asked:
-        return bool(max(asked, key=lambda r: int(r["id"]))["kind"] == metrics.OWNER_PAUSE)
+    return max(asked)[1] if asked else None
+
+
+def _pause_holds(conn: sqlite3.Connection, projects: Collection[int]) -> bool:
+    """Whether the owner's pause holds the factory, or will at the next pick: a pause or a
+    resume one of ``projects`` still has to take counts as taken."""
+    asked = _newest(conn, (metrics.OWNER_PAUSE, "resume"), projects)
+    if asked is not None:
+        return asked == metrics.OWNER_PAUSE
     return metrics.open_pause(conn) is not None
 
 
@@ -454,27 +472,36 @@ def _in_hand(s: Session, job: Mapping[str, Any], key: str) -> bool:
 
 
 def _stoppable(s: Session) -> bool:
-    """Whether the job in hand can stop for a run_now, asked under ``skip_lock``: not one going
-    to main, one stopping already, or one a skip can't stop. A review's round can be skipped,
-    so it stops too (F416)."""
+    """Whether the job in hand can stop for a run_now or a pause, asked under ``skip_lock``: not
+    one going to main, one stopping already, or one a skip can't stop. A review's round can be
+    skipped, so it stops too (F416)."""
     job = s.state.in_flight
     return (
         job is not None and s.skippable and s.skipping is None and in_flight_key(job) != s.finished
     )
 
 
+def _stop_in_hand(s: Session, job: Mapping[str, Any], paused_for: str | None = None) -> None:
+    """Stop ``job``, still the one in hand, as a skip does, but not to be passed over. One that
+    ended meanwhile, or went on to its next step, is left: the next look asks again."""
+    with s.skip_lock:
+        if s.state.in_flight is not job or not _stoppable(s):
+            return
+        s.skipping, s.gives_way, s.paused_for = dict(job), True, paused_for
+        procs.cut()
+
+
 def take_run_now(s: Session, conn: sqlite3.Connection) -> None:
-    """At each beat, on the heartbeat thread's ``conn``, the owner's open run_now of any project
+    """At each look, on the heartbeat thread's ``conn``, the owner's open run_now of any project
     this run serves (F415 D2): the job in hand stops as a skip stops it, and the request stays
     open for the pick that starts its row. Nothing stops for the job in hand itself or for a
     row the stored plan says can't go: the request is answered. A job that can't be stopped is
     waited for (D3)."""
     job = s.state.in_flight
-    mine = frozenset() if s.project_id is None else frozenset({s.project_id})
     if job is None:
         return
     at = now().isoformat()
-    asked = asked_run_now(conn, s.run_now_from or mine, at)
+    asked = asked_run_now(conn, serves(s), at)
     if asked is None:
         return
     key = str(asked["subject"] or "")
@@ -501,11 +528,53 @@ def take_run_now(s: Session, conn: sqlite3.Connection) -> None:
     if why is not None:
         metrics.finish_request(conn, asked["id"], at, cannot_go(why))
         return
-    with s.skip_lock:
-        if s.state.in_flight is not job or not _stoppable(s):
-            return  # it ended meanwhile, or went on to its next step: the next beat looks again
-        s.skipping, s.gives_way = dict(job), True
-        procs.cut()
+    _stop_in_hand(s, job)
+
+
+# The row key of the job Run this now started, by repo like `PICKED_WHY` below: a review the
+# owner asked for runs in a session of its own.
+ASKED_NOW: dict[Path, str] = {}
+
+
+def set_asked_now(repo: Path, key: str | None) -> None:
+    """Keep the row a run_now is starting; None as the next pick begins."""
+    ASKED_NOW.pop(repo, None)
+    if key is not None:
+        ASKED_NOW[repo] = key
+
+
+def _ask_again(s: Session) -> None:
+    """The job Run this now had started, stopped by the factory's pause, is asked for again, so it
+    goes first after the resume (ADR 64 item 3); not when another row was asked for since."""
+    key = ASKED_NOW.pop(s.repo, None)
+    if key is None or s.project_id is None:
+        return
+    asked = _record(s, metrics.open_requests_of, RUN_NOW) or []
+    if not any(r["project_id"] in serves(s) for r in asked):
+        at = now().isoformat()
+        _record(s, metrics.add_request, s.project_id, RUN_NOW, key, None, at)
+
+
+# --- the owner's pause (ADR 64) ---------------------------------------------------------------
+
+PAUSE_PROJECT, RESUME_PROJECT = "pause_project", "resume_project"  # owner requests (F124 D3)
+
+
+def take_pause(s: Session, conn: sqlite3.Connection) -> None:
+    """At each look, on the heartbeat thread's ``conn``, the owner's pause: the factory's, sent
+    from any project this run serves, stops the job in hand as a run_now does; a project's own
+    stops that project's, but no reply and no setup, since its planning goes on (ADR 64 item 4).
+    The request stays open for the pick, which holds: the bar says "pausing" until the job is put
+    away. A job that can't be stopped ends first."""
+    job = s.state.in_flight
+    if job is None or s.project_id is None:
+        return
+    if _pause_holds(conn, serves(s)):
+        _stop_in_hand(s, job, metrics.OWNER_PAUSE)
+    elif job["kind"] not in dispatch.PLANNING:
+        asked = _newest(conn, (PAUSE_PROJECT, RESUME_PROJECT), {s.project_id})
+        if asked == PAUSE_PROJECT:
+            _stop_in_hand(s, job, PAUSE_PROJECT)
 
 
 def to_main(s: Session, key: str) -> None:
@@ -532,7 +601,7 @@ def settle_skip(s: Session, *, skippable: bool = False) -> None:
     ended first) holds no command of the next job. ``skippable``: the job about to run is one a
     skip may stop (`put_away_skipped` puts it away)."""
     with s.skip_lock:
-        s.skipping, s.gives_way = None, False
+        s.skipping, s.gives_way, s.paused_for = None, False, None
         s.skippable = skippable
     procs.clear_cut()
 
@@ -541,14 +610,18 @@ def put_away_skipped(s: Session) -> None:
     """The skipped job put away inside the run (F381 D2, D3): its work kept as after a Ctrl-C,
     but costing no attempt (`_recover`), its job's row noted "skipped by you", and the job
     passed over at the next pick (``state.skipped``, D4), unless it gave way to a run_now: the
-    row asked for is that pick, and passing it over too would cost a second turn (F415 D4). The
-    run goes on: no report, no restart, the heartbeat beating."""
-    job, gives_way = s.state.in_flight or s.skipping, s.gives_way
+    row asked for is that pick, and passing it over too would cost a second turn (F415 D4). One
+    the owner's pause stopped is noted "paused by you" and goes on at its own place after the
+    resume (ADR 64 item 3), first if Run this now had started it (`_ask_again`). The run goes on:
+    no report, no restart, the heartbeat beating."""
+    job, gives_way, paused_for = s.state.in_flight or s.skipping, s.gives_way, s.paused_for
     settle_skip(s)
     if job is None:  # it had put itself away (parked) before it unwound
         return
     s.state.in_flight = job
-    line = _recover(s.git, s.state, s.state_path, s.cfg.agents, skipped=True)
+    s.state.paused_until = None  # a wait for a limit, if it was in one, is over
+    note = metrics.PAUSED_BY_YOU if paused_for else SKIPPED_BY_YOU
+    line = _recover(s.git, s.state, s.state_path, s.cfg.agents, skipped=True, note=note)
     ticket = str(job.get("ticket"))
     numbered = (ticket, "local")
     if ticket in s.state.skipped_attempts and numbered in s.job_numbers:
@@ -559,7 +632,9 @@ def put_away_skipped(s: Session) -> None:
     save_state(s.state, s.state_path)
     if job.get("job_id") is not None and s.run_id is not None:
         at, job_id = now().isoformat(), job["job_id"]
-        _record(s, metrics.finish_job, job_id, ended=at, outcome="failed", note=SKIPPED_BY_YOU)
+        _record(s, metrics.finish_job, job_id, ended=at, outcome="failed", note=note)
+    if paused_for == metrics.OWNER_PAUSE:
+        _ask_again(s)
     s.log(line)
     s.report.notes.append(line)
 
@@ -605,6 +680,7 @@ def _recover(
     agents: Mapping[str, Agent],
     *,
     skipped: bool = False,
+    note: str = SKIPPED_BY_YOU,
 ) -> str:
     """Put away what an interrupted job left: its changes committed to its branch (or to
     ``interrupted/…`` when it ran on main), main checked out clean, co-authored by the job's
@@ -612,21 +688,26 @@ def _recover(
     counts as timed out, unless it had finished: then its gates run again. Returns the console
     line that says what was recovered.
 
-    ``skipped``: the owner skipped it (F381 D3). Nothing counts against it: an unfinished local
-    attempt keeps its number for the next (``state.skipped_attempts``), and a Claude job's next
-    run is told it was paused, not interrupted."""
+    ``skipped``: the owner stopped it (F381 D3), and ``note`` says how. Nothing counts against
+    it: an unfinished local attempt keeps its number for the next (``state.skipped_attempts``),
+    and a Claude job's next run is told it was paused, not interrupted."""
     job = state.in_flight or {}
     kind, ticket, branch = str(job["kind"]), job.get("ticket"), str(job["branch"])
     agent = str(job.get("agent") or RUNNER_AGENT)
     by = agents.get(agent)
     name = ticket or job.get("subject") or kind
     target: str | None = branch
+    gone = not git.run("rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False).strip()
+    if gone and skipped and kind != "local":
+        # a reply stopped before its first draft: its job removed the empty `plan/…` as it
+        # unwound, so only its session is left to keep
+        branch, gone = git.main, False
     if branch == git.main:
         target = None
         if not git.is_clean():
             target = _free_branch(git, f"interrupted/{kind}-{ticket or job.get('milestone')}")
             git.run("checkout", "-q", "-b", target)
-    elif not git.run("rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False).strip():
+    elif gone:
         # its branch is gone (Softfield's repo was split from Coucou's, ADR 30; or deleted by
         # hand): nothing to put away, and the ticket starts again from main
         state.in_flight = None
@@ -654,7 +735,7 @@ def _recover(
                 "attempt": attempt,
                 "agent": agent,
                 "job_id": job.get("job_id"),
-                **({"note": f"{SKIPPED_BY_YOU}; its gates ran again"} if skipped else {}),
+                **({"note": f"{note}; its gates ran again"} if skipped else {}),
             }
             after = "it had finished, so only its gates run again"
         elif skipped and isinstance(attempt, int):
@@ -689,7 +770,7 @@ def _recover(
     save_state(state, state_path)
     changes = f"its changes are on {target}" if kept else "it had changed nothing"
     if skipped:
-        return f"↷ [{agent}] put away the {what}, {SKIPPED_BY_YOU}: {changes}; {after}"
+        return f"↷ [{agent}] put away the {what}, {note}: {changes}; {after}"
     return f"↺ [{agent}] recovered the interrupted {what}: {changes}; {after}"
 
 
@@ -697,6 +778,7 @@ def _recover(
 
 
 HEARTBEAT_EVERY = LIVE_EVERY  # seconds between the heartbeat thread's beats (f1-49)
+LOOK_EVERY = 5.0  # seconds between its looks at the owner's requests (ADR 64 item 5)
 _failed_lock = threading.Lock()  # the heartbeat thread and the run may fail at once
 
 
@@ -823,9 +905,10 @@ def _start_heartbeat(s: Session, run_id: int) -> None:
     """Beat the run's heartbeat every ``HEARTBEAT_EVERY`` seconds, whatever the run is doing
     (f1-49): a Claude job, the gates, check-all or a pause write nothing until they end. The
     thread has its own connection (sqlite3's can't cross threads) and is a daemon, so a crash
-    or a Ctrl-C leaves the heartbeat stale, as D3 wants. Each beat also answers the owner's skips
-    (`take_skips`, F381 D1) and Run this now (`take_run_now`, F415 D2): the one moment a request
-    is looked at while a job runs."""
+    or a Ctrl-C leaves the heartbeat stale, as D3 wants. Between beats, every ``LOOK_EVERY``
+    seconds, it takes the owner's skips (`take_skips`, F381 D1), pause (`take_pause`, ADR 64) and
+    Run this now (`take_run_now`, F415 D2): the one moment a request is looked at while a job
+    runs."""
 
     def beat() -> None:
         try:
@@ -834,13 +917,17 @@ def _start_heartbeat(s: Session, run_id: int) -> None:
             _metrics_failed(s, exc)
             return
         try:
-            while not s.heartbeat_stop.wait(HEARTBEAT_EVERY):
-                try:
-                    metrics.update_run_heartbeat(conn, run_id, now().isoformat())
-                except Exception as exc:
-                    _metrics_failed(s, exc)
+            beaten = time.monotonic()
+            while not s.heartbeat_stop.wait(min(LOOK_EVERY, HEARTBEAT_EVERY)):
+                if time.monotonic() - beaten >= HEARTBEAT_EVERY:
+                    beaten = time.monotonic()
+                    try:
+                        metrics.update_run_heartbeat(conn, run_id, now().isoformat())
+                    except Exception as exc:
+                        _metrics_failed(s, exc)
                 try:
                     take_skips(s, conn)
+                    take_pause(s, conn)
                     take_run_now(s, conn)
                 except Exception as exc:
                     _metrics_failed(s, exc)
@@ -1019,6 +1106,18 @@ BACKUP_POLL_S = 3600.0  # how often a long sleep stops to check the backup (F20 
 WAITING_FOR_CLAUDE = "waiting for Claude"
 
 
+def _sleep(s: Session, seconds: float) -> None:
+    """Sleep, a look at a time while a job the owner can stop is in hand: a wait runs no command
+    for `procs.cut` to stop, so it raises ``Skipped`` itself (ADR 64)."""
+    if not s.skippable:
+        time.sleep(seconds)
+        return
+    while seconds > 0:
+        time.sleep(min(LOOK_EVERY, seconds))
+        procs.check_cut()
+        seconds -= LOOK_EVERY
+
+
 def wait_for_claude(
     s: Session,
     seconds: float,
@@ -1041,13 +1140,13 @@ def wait_for_claude(
             step = BACKUP_POLL_S if s.backups is not None else seconds
             left = seconds
             while left > 0:
-                time.sleep(min(step, left))
+                _sleep(s, min(step, left))
                 left -= step
                 check_backup(s)
             return
         ends = now() + timedelta(seconds=seconds)
         while (left := (ends - now()).total_seconds()) > 0 and not until():
-            time.sleep(min(SWITCH_POLL_S, left))
+            _sleep(s, min(SWITCH_POLL_S, left))
             check_backup(s)
 
 

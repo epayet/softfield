@@ -577,7 +577,10 @@ def main(argv: list[str] | None = None) -> int:
     reserve.add_argument("value", choices=("on", "off"))
     lead = sub.add_parser("lead", help="a terminal lead session with the factory's context")
     lead.add_argument("claude_args", nargs="*", help="passed on to claude, after --")
-    sub.add_parser("pause", help="the owner: hold the factory after the job it is on (f5-18)")
+    sub.add_parser(
+        "pause",
+        help="the owner: stop the job in hand, its work kept, and hold the factory (ADR 64)",
+    )
     sub.add_parser("resume", help="the owner: let a paused factory go on")
     milestone = sub.add_parser(
         "milestone", help="run a whole milestone: tickets, review, then a verdict (ADR 12)"
@@ -836,7 +839,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"runner: a run is live: the run turns it {args.value} at its next pick.")
         elif args.command in (requests.PAUSE, requests.RESUME):
             if loop.live_run(cfg) is not None:  # `_apply_requests` left it to the run
-                then = "pauses after the job it is on" if args.command == "pause" else "resumes"
+                stops = "stops the job in hand, its work kept, and pauses"
+                then = stops if args.command == "pause" else "resumes"
                 print(f"runner: a run is live: it {then}.")
         elif args.command in ("accept", "reject"):
             decision = "Accepted" if args.command == "accept" else "Rejected"

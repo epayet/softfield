@@ -329,7 +329,7 @@ def test_runner_pause_and_resume_write_the_dashboards_requests(in_repo, monkeypa
     state_path = in_repo / ".softfield" / "var" / "runs" / "state.json"
     assert cli.main(["pause"]) == 0
     assert load_state(state_path).owner_pause == at.isoformat()
-    assert "pause: paused: the runner finishes its job, then holds" in capsys.readouterr().out
+    assert "pause: paused: nothing runs until you resume" in capsys.readouterr().out
     assert cli.main(["resume"]) == 0
     assert load_state(state_path).owner_pause is None
     conn = metrics.open_db(in_repo / "var" / "factory-metrics.sqlite")
@@ -353,7 +353,17 @@ def test_runner_pause_during_a_live_run_leaves_it_to_the_run(in_repo, monkeypatc
     conn.close()
     assert cli.main(["pause"]) == 0
     assert load_state(in_repo / ".softfield" / "var" / "runs" / "state.json").owner_pause is None
-    assert "a run is live: it pauses after the job it is on" in capsys.readouterr().out
+    said = "a run is live: it stops the job in hand, its work kept, and pauses."
+    assert said in capsys.readouterr().out
+
+
+def test_the_help_says_a_pause_stops_the_job_in_hand(capsys):
+    """ADR 64."""
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    said = " ".join(capsys.readouterr().out.split())
+    assert "stop the job in hand, its work kept, and hold the factory" in said
+    assert "after the job it is on" not in said
 
 
 @pytest.mark.parametrize(("argv", "score"), [(["--score", "7"], 7), ([], None)])

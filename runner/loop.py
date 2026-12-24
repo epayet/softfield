@@ -879,6 +879,12 @@ def _answer(s: Session, asked: sqlite3.Row, result: str) -> None:
     s.log(f"[{RUNNER_AGENT}] the owner's request: {asked['kind']} {asked['subject']}: {result}")
 
 
+def _start_asked(s: Session, asked: sqlite3.Row) -> None:
+    """The row the owner asked for starts: answered, and remembered in case a pause stops it."""
+    _answer(s, asked, session.RUN_NOW_STARTED)
+    session.set_asked_now(s.repo, str(asked["subject"]))
+
+
 def _named(
     s: Session,
     asked: sqlite3.Row,
@@ -948,6 +954,24 @@ def sync_pause(s: Session) -> bool:
     return s.state.owner_pause != was
 
 
+def take_pauses(s: Session) -> None:
+    """The owner's pauses and resumes sent from any project the run serves, taken now
+    (`requests.take_pauses`), and this project's hold brought up to date (`sync_pause`, which
+    alone ends it: on a clean main). Asked before anything can start: a pause used to wait for
+    its own project's turn, so an earlier project's job could start first (ADR 64)."""
+    from runner import requests  # it imports this module
+
+    if getattr(s, "db", None) is None:  # no metrics database (or a test's stand-in session)
+        return
+    was = s.state.owner_pause
+    lines = _record(s, requests.take_pauses, session.serves(s), s.state, session.now()) or []
+    s.state.owner_pause = was  # a resume taken: the folder says when it ends (ADR 54 item 6)
+    for line in lines:
+        s.log(f"[{RUNNER_AGENT}] the owner's request: {line}")
+    if sync_pause(s):
+        save_state(s.state, s.state_path)
+
+
 def apply_owner_requests(s: Session) -> None:
     """The owner's requests from the dashboard (f5 D2), at each pick: the run is git's one
     writer, so it applies them itself, as their console commands would, and turns off the
@@ -957,18 +981,19 @@ def apply_owner_requests(s: Session) -> None:
     While the owner pauses the factory (ADR 54 item 2), only the requests that change
     state.json alone are taken: the resume, the pause and the switches (`take_switches`).
     Plants, messages, approvals and the board's order commit on main, so they wait for the
-    resume, and are applied in the order they came at the first call after it. A resume ends
-    the pause through `sync_pause` alone: on a clean main (item 6)."""
+    resume, and are applied in the order they came by the call that ends the pause, so no job
+    the pause stopped starts before them (ADR 64 item 3). A resume ends the pause through
+    `sync_pause` alone: on a clean main (item 6)."""
     from runner.requests import apply_requests, move_to_list  # it imports this module
 
-    if sync_pause(s):
-        save_state(s.state, s.state_path)
+    take_pauses(s)
     if (was := s.state.owner_pause) is not None:
         waits._take_switches(s, session.now())
         s.state.owner_pause = was  # a resume taken: the folder says when it ends (item 6)
         sync_pause(s)
         save_state(s.state, s.state_path)
-        return
+        if s.state.owner_pause is not None:
+            return
     at = session.now()
     was_on = {switch: switch_on(s.state, switch, at) for switch in SWITCHES}
     try:  # a move that fails leaves the numbers ordering the work, and the requests applied
@@ -1065,13 +1090,15 @@ def work_queue(
             return True
         if idle is None:
             session.set_activity(s, PICKING)
+        session.set_asked_now(s.repo, None)
         apply_owner_requests(s)
         check_backup(s)
         check_update(s)
         check_push(s)
         set_aside_unreadable(s)
         check_login(s)
-        waits.fresh_reading(s)
+        if s.state.owner_pause is None:  # its probe is a Claude job (ADR 54 item 1)
+            waits.fresh_reading(s)
         # ADR 48: a project started from the Projects page gets only its setup until it passes
         being_set_up = setting_up(s)
         if reviews and not being_set_up:
@@ -1212,12 +1239,12 @@ def work_queue(
                     return False
                 continue
             if asked is not None:
-                _answer(s, asked, session.RUN_NOW_STARTED)
+                _start_asked(s, asked)
             s.log(f"[runner] {review_reason(job.subject)}: its review is next.")
             s.report.review = job.subject
             return False
         if asked is not None:  # before it starts: the heartbeat then finds nothing to stop for
-            _answer(s, asked, session.RUN_NOW_STARTED)
+            _start_asked(s, asked)
         if job.kind != dispatch.TICKET or task is None:  # a ticket: the one it was given
             row = next(r for r in rows if (r.kind, r.subject) == (job.kind, job.subject))
             skippable(s, partial(run_queued, s, row, escalate=escalate))
@@ -1343,10 +1370,13 @@ def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
     the first project that has one it can run, a lead ticket that only fills the gap over the
     pace last (F279 D5), and with none anywhere Copilot's pre-review (`_pre_review_round`, F315
     D1). While the owner pauses, no lane, no ticket and no pre-review (ADR 35 item 5), and
-    no planning reply either (ADR 54): each turn takes only the resume. Returns (restart, a job
-    ran)."""
-    held = any(s.state.owner_pause is not None for s in sessions)
+    no planning reply either (ADR 54): each turn takes only the resume. The pause is the
+    factory's as it stands now: one sent from any of the projects is taken here first, before
+    any turn (ADR 64). Returns (restart, a job ran)."""
     _serve_run_now(sessions)
+    for s in sessions:
+        take_pauses(s)
+    held = any(s.state.owner_pause is not None for s in sessions)
     for _ in [] if held else sessions:  # again if a newer one came for another project meanwhile
         if (named := _asked_of(sessions)) is None:
             break
@@ -1387,6 +1417,8 @@ def _pre_review_round(sessions: Sequence[Session], *, escalate: bool = True) -> 
     runs one. A project held by the owner's pause, its own pause or its archive, or still being
     set up, is skipped, as `factory_plan` skips it. Whether one ran. The one place both
     `project_round` and `work_queue` ask it (F315 D2)."""
+    for s in sessions:  # a pause may have come during the round's turns (ADR 64)
+        take_pauses(s)
     free = [
         s
         for s in sessions
@@ -1537,9 +1569,6 @@ def run_projects(
                     refused.discard(cfg.repo)
                     sessions[cfg.repo] = s
                 live.append(s)
-            for s in live:  # the round's hold is the factory's pause, as it stands now
-                if sync_pause(s):
-                    save_state(s.state, s.state_path)
             running[:] = [s.cfg for s in live]
             restart, ran = project_round(live, turn)
             if restart:

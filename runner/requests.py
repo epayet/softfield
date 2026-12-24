@@ -12,7 +12,7 @@ import json
 import re
 import sqlite3
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -96,8 +96,7 @@ CHANGE = "change"  # (F14 D1)
 REORDER = "reorder"  # order (F15 D3)
 PROJECT_ORDER = "project_order"  # value: a JSON list of project names, first first (ADR 30)
 # no subject, no value, on the project's own row: its tickets wait, its planning goes (F124 D3)
-PAUSE_PROJECT = "pause_project"
-RESUME_PROJECT = "resume_project"
+PAUSE_PROJECT, RESUME_PROJECT = session.PAUSE_PROJECT, session.RESUME_PROJECT
 # the same, held as a pause holds and off the picker (F262 D1)
 ARCHIVE_PROJECT = "archive_project"
 UNARCHIVE_PROJECT = "unarchive_project"
@@ -198,6 +197,9 @@ def _switch(
     return f"Claude's reserve: {session.set_switch(state, name, on, now)}"
 
 
+SENT_SINCE = "a newer pause or resume was sent since"
+
+
 def _pause(conn: sqlite3.Connection, state: State, now: datetime, kind: str) -> str:
     """The owner pauses the factory, or resumes it (ADR 22 item 5): the pick takes nothing
     while ``state`` holds the pause. The hold is a ``pause`` usage event from when it took to
@@ -211,7 +213,7 @@ def _pause(conn: sqlite3.Connection, state: State, now: datetime, kind: str) -> 
             return f"already paused, since {datetime.fromisoformat(since).astimezone():%H:%M}"
         state.owner_pause = now.isoformat()
         metrics.add_usage_event(conn, session.RUNNER_AGENT, state.owner_pause, PAUSE)
-        return "paused: the runner finishes its job, then holds"
+        return "paused: nothing runs until you resume"
     if since is None:
         return "not paused"
     state.owner_pause = None
@@ -2519,7 +2521,7 @@ def _pause_project(conn: sqlite3.Connection, project_id: int, now: datetime, kin
         if since is not None:
             return f"already paused, since {datetime.fromisoformat(since).astimezone():%H:%M}"
         metrics.set_project_paused(conn, name, now.isoformat())
-        return "paused by you: its tickets wait after the job it is on"
+        return "paused by you: its tickets wait until you resume it"
     if since is None:
         return "not paused"
     metrics.set_project_paused(conn, name, None)
@@ -2939,6 +2941,28 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
         return lines
     finally:
         conn.close()
+
+
+def take_pauses(
+    conn: sqlite3.Connection, projects: Collection[int], state: State, now: datetime
+) -> list[str]:
+    """The newest of the open pauses and resumes of ``projects`` applied to ``state``, all of them
+    finished: the pause is the factory's, whichever project's row it is on, so it is taken before
+    any project's job starts (ADR 64). An older one never took: two pauses taken at one ``now``
+    would share their event's time, and the first's resume would end the second."""
+    asked = [
+        row
+        for kind in (PAUSE, RESUME)
+        for row in metrics.open_requests_of(conn, kind)
+        if row["project_id"] in projects
+    ]
+    lines = []
+    newest = max((int(row["id"]) for row in asked), default=None)
+    for row in sorted(asked, key=lambda r: int(r["id"])):
+        result = _pause(conn, state, now, row["kind"]) if row["id"] == newest else SENT_SINCE
+        if metrics.finish_request(conn, row["id"], now.isoformat(), result):
+            lines.append(f"{_what(row)}: {result}")
+    return lines
 
 
 def take_switches(
