@@ -354,6 +354,7 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
             routed=routed,
             park=True,
             parked={"milestone": milestone, "out": _rel(s, out)},
+            why=console.picked(routed.agent.id, routed.reason),
         )
     except Parked:
         return
@@ -432,10 +433,12 @@ def shadow_checkpoint(s: Session, milestone: str, merged: list[str], out: Path) 
     )
     at = session.now()
     windows = agent_windows(s, agents, at)
+    authors = [a.id for a in _authors(s, merged)]
     for agent in agents:
         fit = allowance.answer(agent.id, windows.get(agent.id, ()), 0.0, at)
         if fit.ok:
-            _shadow(s, agent, job, milestone, out, f"{agent.id}, a shadow: {fit.reason}")
+            reason = f"{agent.id}, a shadow: {fit.reason}"
+            _shadow(s, agent, job, milestone, out, reason, authors)
         else:
             s.report.notes.append(f"The checkpoint's shadow on {agent.id} waits: {fit.reason}")
     if not s.git.is_clean():  # a shadow edits nothing: what it left never reaches the repo
@@ -444,23 +447,39 @@ def shadow_checkpoint(s: Session, milestone: str, merged: list[str], out: Path) 
         s.report.notes.append("The checkpoint's shadow left changes in the tree; dropped.")
 
 
-def _shadow(s: Session, agent: Agent, job: JobSpec, milestone: str, out: Path, reason: str) -> None:
+def _shadow(
+    s: Session,
+    agent: Agent,
+    job: JobSpec,
+    milestone: str,
+    out: Path,
+    reason: str,
+    authors: list[str],
+) -> None:
     base = out.with_name(f"{out.stem}-shadow-{agent.id}")
     what = "the checkpoint's shadow"
-    _, findings, job_id = _read_only_review(s, agent, job, milestone, base, reason, what)
+    why = console.picked(agent.id, reason, authors)
+    _, findings, job_id = _read_only_review(s, agent, job, milestone, base, reason, what, why)
     if job_id is not None:
         record_findings(s, milestone, findings, agent.id, f"{milestone}-S{job_id}-", by_ticket=True)
 
 
 def _read_only_review(
-    s: Session, agent: Agent, job: JobSpec, milestone: str, base: Path, reason: str, what: str
+    s: Session,
+    agent: Agent,
+    job: JobSpec,
+    milestone: str,
+    base: Path,
+    reason: str,
+    what: str,
+    why: str = "",
 ) -> tuple[JobResult, tuple[Finding, ...], int | None]:
     """One read-only agent's review (``what`` it is, for the notes): its job row, its readings,
     and the findings in its answer (kept as ``base``.json). A refusal is recorded for its
     allowance; the caller records the findings. Returns the result, findings and job row."""
     log = base.with_suffix(".log")
     started = session.clock()
-    s.log(console.start(agent.id, job.role))
+    s.log(console.start(agent.id, job.role, why))
     job_id = s.last_job_id = record_start(
         s,
         None,
@@ -548,8 +567,9 @@ def stand_in_checkpoint(s: Session, milestone: str, merged: list[str], hold: "Ho
     )
     base = s.run_dir / f"checkpoint-{len(s.report.claude_runs) + 1}-{agent.id}"
     what = "the stand-in checkpoint"
+    why = console.picked(agent.id, routed.reason, [a.id for a in _authors(s, merged)])
     result, findings, job_id = _read_only_review(
-        s, agent, job, milestone, base, routed.reason, what
+        s, agent, job, milestone, base, routed.reason, what, why
     )
     if not result.ok:
         return False

@@ -19,6 +19,26 @@ def test_a_job_starts_with_its_agent():
     assert console.start("claude-opus", "direction") == "▶ [claude-opus] direction"
 
 
+def test_a_checkpoints_start_line_says_why_its_agent_was_picked():
+    reason = "claude-sonnet, another model than the authors (local-qwen)"
+    why = console.picked("claude-sonnet", reason)
+    assert console.start("claude-sonnet", "checkpoint", why) == (
+        "▶ [claude-sonnet] checkpoint · another model than the authors (local-qwen)"
+    )
+
+
+def test_a_stand_in_and_a_shadow_also_name_the_merges_authors():
+    stand_in = "copilot-auto stands in for Claude (its limit): month 3% used"
+    assert console.picked("copilot-auto", stand_in, ["local-qwen", "claude-sonnet"]) == (
+        "stands in for Claude (its limit): month 3% used;"
+        " reviews merges by local-qwen, claude-sonnet"
+    )
+    shadow = "copilot-auto, a shadow: month 3% used"
+    assert console.picked("copilot-auto", shadow, ["local-qwen"]) == (
+        "a shadow: month 3% used; reviews merges by local-qwen"
+    )
+
+
 def test_a_local_end_line_has_outcome_minutes_tokens_and_steps():
     line = console.local_end("local-m", "attempt 2/3", "failed gate ruff", 14 * 60, 45_230, 31)
     assert line == "■ [local-m] attempt 2/3 failed gate ruff · 14 min · 45.2k tokens · 31 steps"

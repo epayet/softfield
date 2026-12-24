@@ -1828,6 +1828,7 @@ def call_claude(
     routed: router.Route | None = None,
     parked: Mapping[str, Any] | None = None,
     give_up: bool = False,
+    why: str = "",
 ) -> JobResult:
     """Run a lead job on the agent ``routed`` names, else the first its role lists, waiting
     out usage limits. Each trigger bounds its own runs (ADR 12 item 10); the count per
@@ -1892,7 +1893,7 @@ def call_claude(
     s.last_agent = runner  # its work's co-author (`claude_commit`)
     what = job.role if ticket or subject == job.role else f"{job.role} {subject}"
     started = clock()
-    s.log(console.start(agent, what))
+    s.log(console.start(agent, what, why))
     base = f"claude-{job.role}-{subject}" + (f"-{number}" if number > 1 else "")
     log = s.run_dir / f"{base}.log"
     job_id = s.last_job_id = record_start(

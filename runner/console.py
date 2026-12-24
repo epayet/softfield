@@ -3,6 +3,7 @@
 Every line names its agent in brackets (`[claude-opus]`, `[local-…]`, `[runner]`); a ticket
 that merges at the first attempt takes about six lines. `Session.log` adds the time."""
 
+from collections.abc import Sequence
 from datetime import datetime
 
 
@@ -26,8 +27,15 @@ def ticket_header(task_id: str, role: str, difficulty: int | None) -> str:
     return "── " + " · ".join(parts) + " ──"
 
 
-def start(agent: str, what: str) -> str:
-    return f"▶ [{agent}] {what}"
+def start(agent: str, what: str, why: str = "") -> str:
+    return f"▶ [{agent}] {what}" + (f" · {why}" if why else "")
+
+
+def picked(agent: str, reason: str, authors: Sequence[str] = ()) -> str:
+    """A checkpoint's routing reason as its start line says it: without the agent the line
+    already names, and with the merges' ``authors`` when the reason doesn't name them."""
+    why = reason.removeprefix(agent).lstrip(", ")
+    return why + (f"; reviews merges by {', '.join(authors)}" if authors else "")
 
 
 def local_end(
