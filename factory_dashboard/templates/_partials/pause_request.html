@@ -1,4 +1,6 @@
 {# A project's pause or resume on its way (F124 D5): drawn while its request is open; otherwise
    empty and hidden, and the Pause or Resume button fills it from `data-way` once pressed. #}
-{% set way = "On its way: the runner takes it at its next pick, after the job it is on" %}
+{# A pause stops the job in hand (ADR 64); a resume waits for the runner's pick. The line is the one of the request on its way, else of the button drawn. #}
+{% set resuming = card.paused_on_its_way == "resume_project" or (not card.paused_on_its_way and card.paused_by_you is not none) %}
+{% set way = "On its way: the runner takes it at its next pick, after the job it is on" if resuming else "On its way: if its job is running, it stops and its work is kept" %}
 <div id="pause-way-{{ card.name | lower }}" class="way" data-way="{{ way }}"{% if not card.paused_on_its_way %} hidden>{% else %}>{{ way }}{% endif %}</div>

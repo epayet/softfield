@@ -362,7 +362,7 @@ def test_a_pause_asked_shows_on_now_in_the_top_bars_words(serve, db_path):
         ("pause", None, None)
     ]
     lines, bar = _now_pause(client)
-    assert bar.startswith("Pausing after ")
+    assert bar.startswith("Pausing: stopping ")
     assert lines == [bar]
     assert _buttons(_now_section(client)) == {}
 

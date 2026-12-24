@@ -94,7 +94,7 @@ WAY: dict[str, Way] = {
     RUN_NOW: Way("Run now · {subject}", "it goes next, once", True, "/queue"),  # F415 D7
     REORDER: Way("The board's new order", "the line follows it", link="/board"),
     PROJECT_ORDER: Way("The projects' new order", "the line follows it", link="/projects"),
-    PAUSE: Way("Pause", "the line holds"),
+    PAUSE: Way("Pause", "the job in hand stops, then the line holds"),
     RESUME: Way("Resume", "the line goes on"),
     RESERVE: Way("Reserve · {subject} {value}", "the line follows it"),
     SET_ASIDE: Way("Set aside · {subject}", "it leaves the line", link=_TICKET),

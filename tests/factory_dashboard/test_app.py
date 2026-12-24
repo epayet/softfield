@@ -2257,7 +2257,8 @@ def test_direct_notification_click_navigates_to_link(page, client, db_path):
 ASK = {"Content-Type": "application/x-www-form-urlencoded", "HX-Request": "true", "Origin": ORIGIN}
 
 
-SIGNS = {"Pause after this job": "⏸", "Resume": "▶"}  # a sign's name for a screen reader
+PAUSE_SIGN = "Pause now: the job stops, its work is kept"
+SIGNS = {PAUSE_SIGN: "⏸", "Resume": "▶"}  # a sign's name for a screen reader
 
 
 def _status(html: str) -> tuple[str, str, dict[str, str]]:
@@ -2531,6 +2532,17 @@ def _planner_running(serve, serve_between, db_path):
     return client
 
 
+def _idle_beside_another(serve, serve_between, db_path):
+    """Not paused: nothing to do on either of two projects."""
+    client = serve_between(activity="picking the next ticket")
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.upsert_project(conn, "travel-companion")
+    finally:
+        conn.close()
+    return client
+
+
 def _runner_running(serve, serve_between, db_path):
     return serve_between(activity="check-all · f1-04-live")
 
@@ -2574,7 +2586,7 @@ def _lead_ticket(serve, serve_between, db_path):
     return client
 
 
-PAUSE, RESUME = {"Pause after this job": "pause"}, {"Resume": "resume"}
+PAUSE, RESUME = {PAUSE_SIGN: "pause"}, {"Resume": "resume"}
 
 
 @pytest.mark.parametrize(
@@ -2588,7 +2600,7 @@ PAUSE, RESUME = {"Pause after this job": "pause"}, {"Resume": "resume"}
         (_picking_with_a_plan_line, "Running: picking the next ticket", "runner", PAUSE),
         (_picking_with_another_projects_plan_line, "Idle: nothing to do", "idle", PAUSE),
         # the job goes on: its dot stays until it ends
-        (_pause_asked, "Pausing after f1-04-live · coucou", "developer", RESUME),
+        (_pause_asked, "Pausing: stopping f1-04-live · coucou", "developer", RESUME),
         (_pause_held_client, "Paused by you since 11:40", "idle", RESUME),
         (
             _pause_held_planner,
@@ -2661,14 +2673,25 @@ def test_the_top_bar_says_what_the_factory_does_with_pause_or_resume(
 @pytest.mark.parametrize(
     ("setup", "pausing"),
     [
-        (_running, "Pausing after f1-04-live · coucou"),  # more than one project
-        (_lead_ticket, "Pausing after f1-30-lead"),
+        (_running, "Pausing: stopping f1-04-live · coucou"),  # more than one project
+        (_lead_ticket, "Pausing: stopping f1-30-lead"),
         (_runner_running, "Pausing after check-all · f1-04-live"),  # F184
-        (_idle, "Pausing after this job"),
-        (_waiting, "Pausing after this job"),
-        (_setup_running, "Pausing after the setup of travel-companion"),  # F276: no " · name"
+        (_idle, "Pausing…"),
+        (_idle_beside_another, "Pausing…"),  # no job to name, so no project either
+        (_waiting, "Pausing…"),
+        (_setup_running, "Pausing: stopping the setup of travel-companion"),  # F276: no " · name"
+        (_planner_running, "Pausing: stopping the lead's reply"),  # F420
     ],
-    ids=["running", "lead-ticket", "runner-running", "idle", "waiting", "setup"],
+    ids=[
+        "running",
+        "lead-ticket",
+        "runner-running",
+        "idle",
+        "idle-two-projects",
+        "waiting",
+        "setup",
+        "planner",
+    ],
 )
 def test_the_pause_sign_shows_at_the_tap_what_the_server_then_says(
     serve, serve_between, db_path, setup, pausing
@@ -2683,11 +2706,11 @@ def test_the_pause_sign_shows_at_the_tap_what_the_server_then_says(
         r'<button type="button" class="sign"[^>]*"project": "([^"]+)"[^>]*data-asked="([^"]*)">⏸',
         bar,
     )
-    assert sign and sign[2] == pausing, bar
+    assert sign and unescape(sign[2]) == pausing, bar
     # posted as the sign posts it: to the bar's project, not the page's (F276)
     body = f"kind=pause&project={sign[1]}"
     assert client.post("/requests", content=body, headers=ASK).status_code == 200
-    assert _status(client.get("/").text)[0] == pausing
+    assert unescape(_status(client.get("/").text)[0]) == pausing
 
 
 @pytest.mark.parametrize(
@@ -2864,10 +2887,10 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
     posted = _open_with_bars(page, client, [])
     words = page.locator("#factory-status [role=status]")
     assert words.inner_text() == "Running: coucou · f1-04-live"  # the job's line is hidden
-    page.get_by_role("button", name="Pause after this job", exact=True).click()
+    page.get_by_role("button", name=PAUSE_SIGN, exact=True).click()
     page.wait_for_function(
         "document.querySelector('#factory-status [role=status]').firstChild.textContent"
-        " === 'Pausing after f1-04-live · coucou'"
+        " === 'Pausing: stopping f1-04-live · coucou'"
         " && document.getElementById('factory-status').classList.contains('asked')",
         timeout=1_000,
     )
@@ -2911,22 +2934,22 @@ def _count_bar_polls(page) -> None:
 
 
 def test_pause_survives_a_stale_live_poll(page, serve, db_path):
-    """A /live answer still showing Running and Pause leaves Pausing after this job
+    """A /live answer still showing Running and Pause leaves Pausing: stopping the job
     and a disabled sign; a later /live with Pausing and Resume is swapped in (f28-01 D1)."""
     client = serve()
     # A stale /live fragment showing Running and Pause (kind: pause).
     stale_fragment = _bar("Running: f1-04-live", "good", "pause", "developer")
     # Fresh /live fragment showing Pausing and Resume.
-    fresh_fragment = _bar("Pausing after this job", "warn asked", "resume", "developer")
+    fresh_fragment = _bar("Pausing…", "warn asked", "resume", "developer")
     page.clock.install()
     posted = _open_with_bars(page, client, [stale_fragment, fresh_fragment])
     words = page.locator("#factory-status [role=status]")
     assert words.inner_text() == "Running: coucou · f1-04-live"  # the job's line is hidden
     _count_bar_polls(page)
-    page.get_by_role("button", name="Pause after this job", exact=True).click()
+    page.get_by_role("button", name=PAUSE_SIGN, exact=True).click()
     page.wait_for_function(
         "document.querySelector('#factory-status [role=status]').firstChild.textContent"
-        " === 'Pausing after f1-04-live · coucou'",
+        " === 'Pausing: stopping f1-04-live · coucou'",
         timeout=1_000,
     )
     page.wait_for_function(
@@ -2941,13 +2964,15 @@ def test_pause_survives_a_stale_live_poll(page, serve, db_path):
     # the stale poll came back and was kept out: still the asked words, sign disabled
     poll(page)
     assert page.evaluate("window.barPolls") >= 1
-    assert words.evaluate("e => e.firstChild.textContent") == "Pausing after f1-04-live · coucou"
+    assert (
+        words.evaluate("e => e.firstChild.textContent") == "Pausing: stopping f1-04-live · coucou"
+    )
     assert page.locator("#factory-status .sign").count() > 0
     assert page.locator("#factory-status .sign").first.evaluate("e => e.disabled") is True
 
     # the fresh /live poll arrives with Pausing and Resume
     poll(page)
-    assert words.text_content() == "Pausing after this job"
+    assert words.text_content() == "Pausing…"
     assert page.get_by_role("button", name="Resume", exact=True).text_content() == "▶"
 
 
@@ -2991,7 +3016,7 @@ def test_resume_survives_a_stale_live_poll(page, serve, db_path):
     # the fresh /live poll arrives with Running and Pause
     poll(page)
     assert words.text_content() == "Running: f1-04-live"
-    pause = page.get_by_role("button", name="Pause after this job", exact=True)
+    pause = page.get_by_role("button", name=PAUSE_SIGN, exact=True)
     assert pause.text_content() == "⏸"
     assert pause.evaluate("e => e.disabled") is False
 
@@ -3023,7 +3048,7 @@ def test_refused_post_shows_error_and_restores_button(page, serve, db_path):
     page.goto(ORIGIN + "/tickets")
     words = page.locator("#factory-status [role=status]")
     assert words.inner_text() == "Running: coucou · f1-04-live"  # the job's line is hidden
-    page.get_by_role("button", name="Pause after this job", exact=True).click()
+    page.get_by_role("button", name=PAUSE_SIGN, exact=True).click()
     # The error words first, with no dashed edge, then the next poll brings the Pause sign back.
     page.wait_for_function(
         "document.querySelector('#factory-status [role=status]').textContent"
@@ -3033,7 +3058,7 @@ def test_refused_post_shows_error_and_restores_button(page, serve, db_path):
     )
     poll(page)
     assert page.locator("#factory-status .sign").count() > 0
-    pause = page.get_by_role("button", name="Pause after this job", exact=True)
+    pause = page.get_by_role("button", name=PAUSE_SIGN, exact=True)
     assert pause.text_content() == "⏸"
 
 
@@ -3480,7 +3505,7 @@ def test_on_a_phone_the_dot_and_sign_join_the_brands_row_and_a_tap_shows_the_wor
     parts = {
         "brand": page.locator(".brand"),
         "dot": page.locator("#factory-status .dot-btn"),
-        "sign": page.get_by_role("button", name="Pause after this job", exact=True),
+        "sign": page.get_by_role("button", name=PAUSE_SIGN, exact=True),
         "project": page.locator(".bar-top .filters select"),
     }
     boxes = {name: part.bounding_box() for name, part in parts.items()}
@@ -3514,10 +3539,10 @@ def test_a_tap_on_a_phone_preserves_the_jobline_and_the_on_line(booted, page, se
     words = page.locator("#factory-status [role=status]")
     page.locator("#factory-status .dot-btn").click()
     assert words.is_visible()
-    page.get_by_role("button", name="Pause after this job", exact=True).click()
+    page.get_by_role("button", name=PAUSE_SIGN, exact=True).click()
     page.wait_for_function(
         "document.querySelector('#factory-status [role=status]').firstChild.textContent"
-        " === 'Pausing after f1-04-live · coucou'"
+        " === 'Pausing: stopping f1-04-live · coucou'"
         " && document.getElementById('factory-status').classList.contains('asked')",
         timeout=1_000,
     )
@@ -3537,7 +3562,7 @@ def test_on_a_wide_screen_the_words_show_beside_the_dot(page, serve):
     words = page.locator("#factory-status [role=status]")
     assert words.is_visible()
     box = words.bounding_box()
-    sign = page.get_by_role("button", name="Pause after this job", exact=True).bounding_box()
+    sign = page.get_by_role("button", name=PAUSE_SIGN, exact=True).bounding_box()
     assert dot["x"] + dot["width"] <= box["x"] <= dot["x"] + dot["width"] + 12, (dot, box)
     assert sign["x"] >= box["x"] + box["width"], (box, sign)
     middle = lambda b: b["y"] + b["height"] / 2  # noqa: E731
@@ -3843,7 +3868,7 @@ def test_on_a_wide_screen_the_plate_follows_the_sign_and_the_line_is_hidden(boot
     plate = page.locator("#factory-status > .uptime")
     assert plate.is_visible()
     assert plate.inner_text().split() == ["ON", "6", "d", "4", "h"]  # the key is in capitals
-    sign = page.get_by_role("button", name="Pause after this job", exact=True).bounding_box()
+    sign = page.get_by_role("button", name=PAUSE_SIGN, exact=True).bounding_box()
     box = plate.bounding_box()
     assert box["x"] >= sign["x"] + sign["width"], (sign, box)
     assert abs(box["y"] + box["height"] / 2 - (sign["y"] + sign["height"] / 2)) <= 3
@@ -3992,7 +4017,7 @@ def test_pause_asked_with_dev_job_shows_the_job_plate(three_tries, serve, serve_
         html = client.get(path).text
         # Exact status words
         assert _status(html) == (
-            "Pausing after f1-04-live · coucou",
+            "Pausing: stopping f1-04-live · coucou",
             "developer",
             {"Resume": "resume"},
         ), path
@@ -4062,7 +4087,7 @@ def test_the_job_plate_shows_from_1200px_and_the_phone_taps_its_line(
     assert plate.is_visible()
     assert plate.inner_text().split() == ["JOB", "12", "min", "attempt", "2", "of", "3"]
     words = page.locator("#factory-status .words").bounding_box()
-    sign = page.get_by_role("button", name="Pause after this job", exact=True).bounding_box()
+    sign = page.get_by_role("button", name=PAUSE_SIGN, exact=True).bounding_box()
     box = plate.bounding_box()
     assert words["x"] + words["width"] <= box["x"] and box["x"] + box["width"] <= sign["x"]
     assert abs(box["y"] + box["height"] / 2 - (sign["y"] + sign["height"] / 2)) <= 3

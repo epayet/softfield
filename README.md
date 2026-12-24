@@ -114,7 +114,7 @@ Run the commands marked "in a project's folder" from inside one of your projects
 | Run one project only | `softfield run --here`, in its folder |
 | See what would run next | `softfield run --dry-run` |
 | Stop it | **Ctrl-C**. Idle, it writes each project's report; mid-job, it stops at once and the next start recovers the job |
-| Stop it gently | **Pause after this job** on the dashboard, or `softfield pause` in a project's folder |
+| Pause it | ⏸ on the dashboard, or `softfield pause` in a project's folder: the job in hand stops, its work kept |
 | Let it go on | **Resume** on the dashboard, or `softfield resume` in a project's folder |
 | Open the dashboard | `softfield dashboard --lan`, then the address it prints, on the phone too (it opens on `/projects`) |
 | Talk to the lead in a terminal | `softfield lead`: a Claude session that knows the factory. A plain `claude` stays plain |

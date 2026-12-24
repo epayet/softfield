@@ -274,7 +274,7 @@ class Status:
     button: str | None
     project: str | None = None  # whose run it is: the button's request goes there (ADR 30)
     dot: str = "idle"
-    pausing: str = "Pausing after this job"
+    pausing: str = "Pausing…"
     job_for: str | None = None  # how long the job has run: "14 min", "1 h 5 min"
     attempt: str | None = None  # the attempt line: "attempt 2 of 3", "attempt 2", etc.
 
@@ -286,6 +286,7 @@ class Status:
         return f"Job running {self.job_for}" + (f" · {self.attempt}" if self.attempt else "")
 
 
+PAUSING = Status.pausing  # a pause with no job to stop and no work of the runner's to end
 PICKING = "picking the next ticket"  # runner/session.py's PICKING: between jobs
 IDLE = "Idle: "  # runner writes its idle activity starting with this prefix (F101)
 
@@ -324,7 +325,8 @@ def factory_wide_status(conn: sqlite3.Connection, project: str, now: datetime) -
             # the paused project the lead works on, the owner's conversation first (F276 D1)
             if status.dot != "lead":
                 return 0, 2
-            return 0, 0 if status.words.endswith("the lead is answering you") else 1
+            answering = ("the lead is answering you", "the lead's reply")
+            return 0, 0 if status.words.endswith(answering) else 1
         if status.dot in ("lead", "developer"):
             return 1, 0
         if status.words.startswith("Waiting for Claude"):
@@ -345,9 +347,10 @@ def factory_wide_status(conn: sqlite3.Connection, project: str, now: datetime) -
     words = status.words
     if words.startswith("Running: "):
         words = f"Running: {name} · {words.removeprefix('Running: ')}"
-    else:
+    elif words != PAUSING:  # it names no job, so no project either
         words = f"{words} · {name}"
-    return replace(status, words=words, project=name, pausing=f"{status.pausing} · {name}")
+    pausing = PAUSING if status.pausing == PAUSING else f"{status.pausing} · {name}"
+    return replace(status, words=words, project=name, pausing=pausing)
 
 
 def factory_status(conn: sqlite3.Connection, project: str, now: datetime) -> Status:
@@ -396,12 +399,20 @@ def factory_status(conn: sqlite3.Connection, project: str, now: datetime) -> Sta
             doing = "the lead is answering you"
         else:
             doing = f"{job.role}, job {job.job}"
-    elif waiting or activity == PICKING or activity.startswith(IDLE):
-        doing = "this job"
     else:
         doing = activity
-    setup = job is not None and not job.ticket and not job.job_card and job.role == "setup"
-    pausing = f"Pausing after the setup of {project}" if setup else f"Pausing after {doing}"
+    # ADR 64: a pause stops the job in hand, and lets the runner's own work end first
+    if job:
+        stopping = doing
+        if job.role == "planner":
+            stopping = "the lead's reply"
+        elif job.role == "setup" and not job.ticket and not job.job_card:
+            stopping = f"the setup of {project}"
+        pausing = f"Pausing: stopping {stopping}"
+    elif waiting or activity == PICKING or activity.startswith(IDLE):
+        pausing = PAUSING
+    else:
+        pausing = f"Pausing after {activity}"
     if job:  # the job's readout, running or with a pause asked (F400 D1)
         job_for = machine.on_for_delta(job.elapsed)
         config = _config(conn, project) if job.role in ("developer", "last-attempt") else None

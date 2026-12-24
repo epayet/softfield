@@ -961,6 +961,19 @@ def test_each_row_says_the_request_in_the_owners_words_and_what_it_becomes(db_pa
     ]
 
 
+def test_a_pause_on_its_way_says_it_stops_the_job(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    """F420 (ADR 64): neither a pause's row nor the bay's head says it waits for the job."""
+    store(db_path)
+    _asked(db_path, ("pause", None, None))
+    rows = [(p.what, p.becomes) for p in _pending(db_path)]
+    assert rows == [("Pause", "the job in hand stops, then the line holds")]
+    html = serve().get("/queue").text
+    assert "the job in hand stops, then the line holds" in html
+    assert "after the job it is on" not in html
+
+
 def test_a_star_says_star_or_unstar_and_links_to_its_thread(db_path: Path) -> None:
     """F333 D3: a star on its way, in plain words, not by the request's name."""
     _asked(db_path, ("star", "f358", "on"), ("star", "f358", "off"))

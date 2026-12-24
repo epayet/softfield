@@ -84,7 +84,7 @@
 
 {% if pending %}
 <section class="way-bay">
-<div class="bay-head">On its way <span class="count">{{ pending | length }}</span> <small>at the runner's next pick, after the job it is on</small></div>
+<div class="bay-head">On its way <span class="count">{{ pending | length }}</span> <small>{% if pending | selectattr("what", "equalto", "Pause") | list %}the pause now, the rest at the runner's next pick{% else %}at the runner's next pick, after the job it is on{% endif %}</small></div>
 {# D4: what starts work first, then the rest; four rows show, whichever group they are in, and the others fold #}
 {% set joins = pending | selectattr("joins") | list %}
 {% set changes = pending | rejectattr("joins") | list %}

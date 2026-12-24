@@ -7,7 +7,7 @@
   <span class="job" title="{{ job_line }}"><span class="key"><svg viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="6" cy="6" r="4.6"/><path d="M6 3.4V6l1.8 1.2"/></g></svg>Job</span><span class="val"><b>{{ bar_status.job_for }}</b>{% if bar_status.attempt %}<i class="sep"></i>{{ bar_status.attempt }}{% endif %}</span></span>
   {% endif %}
   {% if bar_status.button == "pause" %}
-  <button type="button" class="sign" aria-label="Pause after this job" title="Pause after this job" hx-post="/requests" hx-vals='{"kind": "pause", "project": {{ (bar_status.project or project) | tojson }}}' hx-swap="none" data-asked="{{ bar_status.pausing }}">⏸</button>
+  <button type="button" class="sign" aria-label="Pause now: the job stops, its work is kept" title="Pause now: the job stops, its work is kept" hx-post="/requests" hx-vals='{"kind": "pause", "project": {{ (bar_status.project or project) | tojson }}}' hx-swap="none" data-asked="{{ bar_status.pausing }}">⏸</button>
   {% elif bar_status.button == "resume" %}
   <button type="button" class="sign" aria-label="Resume" title="Resume" hx-post="/requests" hx-vals='{"kind": "resume", "project": {{ (bar_status.project or project) | tojson }}}' hx-swap="none" data-asked="Resuming…">▶</button>
   {% endif %}

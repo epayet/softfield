@@ -1628,16 +1628,18 @@ def test_a_running_card_of_another_project_links_to_that_projects_planning(db_pa
 
 
 WAY = "On its way: the runner takes it at its next pick, after the job it is on"
+PAUSE_WAY = "On its way: if its job is running, it stops and its work is kept"  # F420
 
 
-def _way_shown(row: str) -> bool:
-    """Whether the plate's on-its-way line is drawn (its ``div`` without ``hidden``)."""
+def _way_shown(row: str, way: str = PAUSE_WAY) -> bool:
+    """Whether the plate's on-its-way line is drawn (its ``div`` without ``hidden``), saying
+    *way*: a pause's words, or a resume's."""
     match = re.search(
-        rf'<div id="pause-way-[^"]*" class="way" data-way="{WAY}"( hidden)?>([^<]*)</div>', row
+        rf'<div id="pause-way-[^"]*" class="way" data-way="{way}"( hidden)?>([^<]*)</div>', row
     )
     assert match, "no on-its-way line on the plate"
     shown = match.group(1) is None
-    assert match.group(2) == (WAY if shown else "")
+    assert match.group(2) == (way if shown else "")
     return shown
 
 
@@ -1715,7 +1717,7 @@ def test_pressing_pause_turns_button_to_pausing_and_dashed(page, projects_client
     expect(way).to_be_hidden()
     button.click()
     expect(way).to_be_visible()
-    expect(way).to_have_text(WAY)
+    expect(way).to_have_text(PAUSE_WAY)
     expect(button).to_have_text("Pausing…")
     expect(button).to_be_disabled()
     expect(button).to_have_css("border-top-style", "dashed")
@@ -1751,7 +1753,7 @@ def test_a_resume_on_its_way_shows_the_way_line(projects_client, db_path):
     finally:
         conn.close()
     row = plate(projects_client.get("/projects").text, PROJECT)
-    assert _way_shown(row)
+    assert _way_shown(row, WAY)
     assert '<button type="button" class="hold asked" disabled>Resuming…</button>' in row
     assert ">Resume</button>" not in row
 
@@ -1776,6 +1778,7 @@ def test_pressing_resume_turns_button_to_resuming_and_dashed(page, projects_clie
     expect(way).to_be_hidden()
     button.click()
     expect(way).to_be_visible()
+    expect(way).to_have_text(WAY)
     expect(button).to_have_text("Resuming…")
     expect(button).to_be_disabled()
     row.locator("#pause-sent-coucou").get_by_text("Asked").wait_for()

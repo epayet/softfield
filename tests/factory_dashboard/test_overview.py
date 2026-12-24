@@ -5633,8 +5633,15 @@ def test_a_ticketless_review_top_bar_says_running_with_card_name(client, db_path
     assert "Running: review F158" in words
 
 
-def test_a_paused_review_top_bar_says_pausing_after(client, db_path):
-    """f62-02: when a pause is asked the top bar says "Pausing after review F158"."""
+@pytest.mark.parametrize(
+    ("role", "pausing"),
+    [
+        ("review", "Pausing: stopping review F158"),
+        ("planner", "Pausing: stopping the lead's reply"),  # a reply on a card's thread
+    ],
+)
+def test_a_pause_asked_names_the_job_it_stops(client, db_path, role, pausing):
+    """f62-02, F420: when a pause is asked the top bar says which job it is stopping."""
     one_project(db_path)
     from runner import metrics
 
@@ -5658,7 +5665,7 @@ def test_a_paused_review_top_bar_says_pausing_after(client, db_path):
             run,
             ticket_id=None,
             milestone_id=f158,
-            role="review",
+            role=role,
             agent=OPUS,
             attempt=1,
             started=NOW.isoformat(),
@@ -5669,7 +5676,7 @@ def test_a_paused_review_top_bar_says_pausing_after(client, db_path):
         conn.close()
     html = client.get("/").text
     words, _, _ = _status(html)
-    assert "Pausing after review F158" in words
+    assert unescape(words) == pausing
 
 
 def test_a_running_job_with_ticket_keeps_ticket_in_top_bar(client, db_path):
