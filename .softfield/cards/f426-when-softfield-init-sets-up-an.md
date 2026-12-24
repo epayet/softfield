@@ -1,4 +1,4 @@
-# Milestone F426: When `softfield init` sets up an existing repo, say which…
+# Milestone F426: softfield init asks before taking a branch that isn't main or master
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-24.
