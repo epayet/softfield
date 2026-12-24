@@ -23,7 +23,7 @@ commands: [ollama list, gh api]     # optional, lead tickets only: extra Bash pr
                                     # headless job (never git, the owner's commands or the loop)
 difficulty_corrected: 7             # optional: set by the lead at review when `difficulty` was off
 area: factory                       # factory or product (ADR 19 item 2b); required on a bug
-tests_only: true                    # optional: a weak test's fix; see "Test-only tickets"
+tests_only: true                    # optional: changes only tests; see "Test-only tickets"
 refactor: true                      # optional: a change to how code is written; see "Refactor tickets"
 ---
 ```
@@ -54,7 +54,7 @@ A bug lives outside the milestones ([ADR 19](../../.softfield/adr/19-feature-boa
 - A stand-in checkpoint's fix of a bug is a bug too, with its area.
 
 ### Test-only tickets
-`tests_only: true` marks a fix where the code is right and a test is weak (f8-09). Its `files:` are only tests, and it changes nothing outside `tests/` and the project's `[checks] test_files`.
+`tests_only: true` marks a ticket that changes only tests: a weak test's fix (f8-09), a refactor of tests, or any stand-in's finding whose files are all tests (F330). Its `files:` are only tests, and it changes nothing outside `tests/` and the project's `[checks] test_files`.
 - **Pre-flight lets it through** to a developer; without the field, a ticket whose `files:` are only tests goes to the lead, and with it, a code file in `files:` fails pre-flight.
 - **`tests-fail-on-main` is skipped:** its tests pass on main's code, as they should. The gate fails it instead if it changed a file outside `tests/` that isn't one of the project's `[checks] test_files`.
 - What checks the tests is review: a stand-in checkpoint files these tickets (one per merged ticket and kind of fix, `code` or `test`), and the next checkpoint or the milestone's review reads them (ADR 53).

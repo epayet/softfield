@@ -172,7 +172,7 @@ class Task:
     difficulty: int | None = None  # 1 to 10, set at plan time (ADR 14 item 5)
     difficulty_corrected: int | None = None  # set by the lead at review when it was off
     area: str | None = None  # factory or product (ADR 19 item 2b); required on a bug
-    tests_only: bool = False  # a weak test's fix: its tests pass on main (f8-09)
+    tests_only: bool = False  # it changes only tests, which pass on main (f8-09, F330)
     refactor: bool = False  # a change to how the code is written: its tests pass on main (ADR 61)
 
     @property

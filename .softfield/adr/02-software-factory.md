@@ -1366,6 +1366,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the card said the removed note helped no job. It did help two: a checkpoint stopped by a Ctrl-C or a skip, and a review that had written its findings before the limit. The ticket was built as written, so its tests didn't look there.
 - **Decisions affected:** F331 D1 holds (the note is gone), but its reason was incomplete: the runner now keeps or finds those two files itself.
 
+### F330 (2026-12-24): Fix tickets that only change tests are always marked tests-only ([review](../reviews/f330-when-a-pre-review-finding-only.md))
+
+- **Q1:** one lead ticket at difficulty 2 (f330-01, Sonnet, 3 minutes, $0.31), at the first attempt. No checkpoint. Review round 1: one should-fix (no test of a finding on tests and code together) and one nit (the task format's old definition), both fixed by the review. Score 8.
+- **Q3:** no local model ticket.
+- **Q5:** see the review's numbers.
+- **Anything else:** nothing yet shows it on a real finding: Copilot has filed none since the merge.
+- **Decisions affected:** none; F330 D1 to D3 are built as written.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

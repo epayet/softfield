@@ -782,20 +782,29 @@ def test_a_missing_path_on_a_ticket_of_only_tests_gives_a_tests_only_fix(repo):
     assert preflight(task, repo) == []
 
 
-def test_a_code_finding_outside_tests_stays_a_code_fix(repo):
+@pytest.mark.parametrize(
+    "files", [("coucou/thing.py",), ("tests/unit/test_thing.py", "coucou/thing.py")]
+)
+def test_a_code_fix_with_a_file_outside_tests_stays_a_code_fix(repo, files):
+    """One code file is enough: a developer on a `tests_only` ticket couldn't change it."""
     _source_ticket(repo)
-    finding = _kind_finding(1, "code", "coucou/thing.py", "Raises")
-    path = fix_ticket(repo, "m1", {"m1-C7-1": finding}, "copilot-auto")
+    (repo / "coucou" / "thing.py").write_text("")
+    findings = {
+        f"m1-C7-{n}": _kind_finding(n, "code", file, "Raises") for n, file in enumerate(files, 1)
+    }
+    path = fix_ticket(repo, "m1", findings, "copilot-auto")
     assert path is not None
     task = parse_task(path, 150)
-    assert (task.tests_only, task.files) == (False, ("coucou/thing.py",))
+    assert (task.tests_only, task.files) == (False, files)
     assert not task.id.endswith("-tests")
     assert "changes only tests" not in task.sections["Context"]
     assert "fail without the change" in task.sections["Done when"]
 
 
-def test_a_weak_tests_fix_lists_the_projects_own_test_file(repo):
-    """F121 D4: a test file outside `tests/` is a test-only ticket's to change."""
+@pytest.mark.parametrize("kind", ["test", "code"])
+def test_a_tests_only_fix_lists_the_projects_own_test_file(repo, kind):
+    """F121 D4: a test file outside `tests/` is a test-only ticket's to change, whatever the
+    finding's kind (F330 D1)."""
     from runner.tasks import preflight
 
     (repo / ".softfield" / "project.toml").write_text('[checks]\ntest_files = ["src/*.test.js"]\n')
@@ -804,7 +813,7 @@ def test_a_weak_tests_fix_lists_the_projects_own_test_file(repo):
         (repo / "src" / name).write_text("x\n")
     source = write_task(repo / ".softfield" / "tasks" / "done", "m1-01-thing")
     source.write_text(source.read_text().replace("tests/unit/test_thing.py", "src/a.test.js"))
-    finding = _kind_finding(1, "test", "src/b.test.js", "Weak")
+    finding = _kind_finding(1, kind, "src/b.test.js", "Weak")
     path = fix_ticket(repo, "m1", {"m1-C7-1": finding}, "copilot-auto")
     assert path is not None
     task = parse_task(path, 150)
