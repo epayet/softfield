@@ -8,7 +8,6 @@ import pytest
 from runner import claude
 from runner.agents import (
     ANY,
-    CHECK_COMMANDS,
     FAILURE,
     GIT_READ_COMMANDS,
     LIMIT,
@@ -19,6 +18,7 @@ from runner.agents import (
     JobSpec,
     Reading,
     Refusal,
+    check_commands,
 )
 from runner.claude import (
     ADAPTER,
@@ -36,6 +36,7 @@ from runner.claude import (
     shell_note,
     usage_limit_reset,
 )
+from runner.config import Checks
 
 NOW = datetime(2026, 9, 27, 14, 0, tzinfo=UTC)
 
@@ -105,6 +106,9 @@ def test_path_scoped_write_rules_use_edit():
     )
     assert "Edit(.softfield/var/runs/**)" in tools
     assert not [t for t in tools if t.startswith("Write")]
+
+
+CHECK_COMMANDS = check_commands(Checks())
 
 
 # Today's jobs' --allowedTools, as they were written out before the neutral spec (f1-20).

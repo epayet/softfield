@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 from runner import console, dispatch, look, metrics, prompts, router, shots, stacks
-from runner.agents import ANY, CHECK_COMMANDS, GIT_READ_COMMANDS, JobSpec
+from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec, check_commands
 from runner.config import Config, project_checks, read_protected
 from runner.gates import NO_E2E, GateResult, run_e2e
 from runner.gitops import Git, GitError, parse_trailers
@@ -822,6 +822,7 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
         scope = (
             _first_scope(s, milestone, base) if round_no == 1 else _fix_scope(s, milestone, since)
         )
+        project = project_checks(s.repo)
         job = JobSpec(
             role="review",
             prompt=(
@@ -832,7 +833,7 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
                 max_rounds=cfg.review_rounds,
                 scope=scope,
                 pictures=review_pictures(s.repo, milestone),
-                tests=" ".join(project_checks(s.repo).test_dirs),  # the project's own (ADR 30)
+                tests=prompts.check_line(project),
                 recurring=", ".join(recurring_for_claude(seen, milestone)) or "none",
                 checkpoints=_checkpoint_list(s, milestone),
                 out=out.relative_to(cfg.repo).as_posix(),
@@ -840,7 +841,7 @@ def review_milestone(cfg: Config, milestone: str, base: str, *, park: bool = Fal
             timeout=cfg.review_timeout,
             edit=(ANY,),
             # ADR 28: its times and counts from the database, read-only
-            commands=(*CHECK_COMMANDS, *GIT_READ_COMMANDS, look.COMMAND, CHECK_TICKETS),
+            commands=(*check_commands(project), *GIT_READ_COMMANDS, look.COMMAND, CHECK_TICKETS),
         )
         since = s.git.head()
         # under way: off the line's queue (f4-20); one signed off meanwhile stays done (F186 D1)

@@ -12,7 +12,9 @@ from runner.agents import (
     JobSpec,
     Refusal,
     adapter_for,
+    check_commands,
 )
+from runner.config import Checks
 
 RESETS = datetime(2026, 10, 5, 16, 0, tzinfo=UTC)
 
@@ -55,3 +57,56 @@ def test_an_adapter_runs_an_agent_and_a_spec(tmp_path, monkeypatch):
     )
     assert result.text == "done"
     assert seen == [("checkpoint", "sonnet", 7)]
+
+
+TODAY = ("uv run pytest", "uv run ruff", "uv run mypy", "softfield check-all")
+
+
+def test_with_no_new_keys_the_check_commands_are_todays_four():
+    assert check_commands(Checks()) == TODAY
+    assert check_commands(Checks(mypy=("app",))) == TODAY
+
+
+def test_a_project_in_another_stack_gets_its_own_commands():
+    checks = Checks(
+        lint=(("npx", "eslint", "."), ("npm", "run", "typecheck")),
+        fix=(("npx", "eslint", "--fix"),),
+        test=("npx", "vitest", "run"),
+    )
+    assert check_commands(checks) == (
+        "npx vitest",
+        "npx eslint",
+        "npm run typecheck",
+        "softfield check-all",
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "prefix"),
+    [
+        (("eslint", "."), "eslint"),
+        (("python", "-m", "pytest", "-q"), "python -m pytest"),
+        (("make", "lint"), "make lint"),
+        # a flag before the tool may take a value: nothing shorter than the command is safe
+        (("uv", "run", "--with", "x", "pytest"), "uv run --with x pytest"),
+        (("bash", "-c", "make test"), "bash -c make test"),
+    ],
+)
+def test_a_prefix_never_stops_at_the_launcher(command, prefix):
+    assert check_commands(Checks(lint=(), fix=(), test=command))[0] == prefix
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("uv", "run"),
+        ("uv", "run", "softfield", "check-all"),
+        ("softfield",),
+        ("softfield", "accept", "7"),
+        ("git", "diff", "--check"),
+    ],
+)
+def test_no_project_command_grants_git_or_the_owners_commands(command):
+    """A check command that would open them is not granted; check-all still is."""
+    granted = check_commands(Checks(lint=(command,), fix=(), test=command, mypy=()))
+    assert [c for c in granted if c != "uv run mypy"] == ["softfield check-all"]

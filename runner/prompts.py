@@ -266,7 +266,7 @@ Do exactly one of:
 3. requeue: answer the model's question by adding the facts to the task's Context, and write
    the task to .softfield/tasks/ready/{id}.md (as in 2, about the branch).
 4. implemented: if the task is hard or protected, implement it yourself on {main} and make
-   `uv run pytest -q {tests}` pass.
+   `{tests}` pass.
 5. owner: only for what the owner is asked for (their preferences, above): draft an ADR in
    .softfield/adr/ (status Proposed). The task and its dependants wait for the owner's decision.
 
@@ -439,7 +439,7 @@ Grade each finding blocking / should-fix / nit and route it:
   passes (`tests:` is never empty: a ticket with nothing to test, like deleting a file, you do
   yourself as a claude fix).
   Findings listed as recurring must NOT go to the local model.
-- claude: fix it yourself now, keeping `uv run pytest -q {tests}` green.
+- claude: fix it yourself now, keeping `{tests}` green.
 - adr: only for what the owner is asked for (their preferences, above). Draft an ADR (status
   Proposed) and set "stop": "adr-needed". Decide everything else yourself; never park a
   finding for the owner.
@@ -929,6 +929,11 @@ to learn how the frontier + local workflow performs: what went well, what didn't
 local-vs-Claude token split means here, and concrete improvement opportunities (task size, context,
 prompts, gates). Edit only that section.
 """
+
+
+def check_line(checks: config.Checks, tests: Sequence[str] = ()) -> str:
+    """The project's ``test`` command on ``tests``, or on its test folders (F121 D6)."""
+    return " ".join((*checks.test, *(tests or checks.test_dirs)))
 
 
 def file_map(task: Task) -> str:

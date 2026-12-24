@@ -9,6 +9,8 @@ from typing import Any
 
 import yaml
 
+from runner.agents import refused_command
+
 # A ticket is a goal, the context and acceptance criteria (ADR 07 item 2). "Pattern to
 # follow" and "Steps" are optional.
 SECTIONS = ("Goal", "Context", "Done when")
@@ -216,17 +218,6 @@ def _str_tuple(meta: dict[str, Any], key: str, required: bool) -> tuple[str, ...
     return tuple(value)
 
 
-# A lead ticket's `commands:` may never run git beyond the read-only tools it already has,
-# the owner's commands, or the loop itself; nor a prefix of any of them (`uv run`), as
-# `softfield` or as `uv run softfield`, its form inside Softfield's own repo (ADR 30).
-_REFUSED_COMMANDS = tuple(
-    ["git"]
-    + [
-        f"{name} {c}"
-        for name in ("softfield", "uv run softfield")
-        for c in ("signoff", "accept", "reject", "milestone", "run", "review")
-    ]
-)
 _DRY_RUN = "softfield run --dry-run"  # read-only: a replan checks its tickets with it
 _COMMAND_RE = re.compile(r"[\w@./:=+-]+( [\w@./:=+-]+)*")
 
@@ -236,10 +227,7 @@ def _commands(meta: dict[str, Any], agent: str) -> tuple[str, ...]:
     if commands and agent != "lead":
         raise TaskError("only a lead ticket may name 'commands'")
     for command in commands:
-        refused = command != _DRY_RUN and any(
-            command == r or command.startswith(r + " ") or r.startswith(command + " ")
-            for r in _REFUSED_COMMANDS
-        )
+        refused = command != _DRY_RUN and refused_command(command)
         if refused or not _COMMAND_RE.fullmatch(command):
             raise TaskError(f"'commands' may not include {command!r}")
     return commands

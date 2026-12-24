@@ -53,14 +53,14 @@ from pathlib import Path
 from factory_dashboard.queries import connect, review_note
 from runner import console, metrics, prompts, sandbox
 from runner.agents import (
-    CHECK_COMMANDS,
     GIT_READ_COMMANDS,
     Agent,
     JobResult,
     JobSpec,
     adapter_for,
+    check_commands,
 )
-from runner.config import Config, project_checks, read_protected
+from runner.config import Checks, Config, project_checks, read_protected
 from runner.developer_job import _log_running, _prompt, _read_blocked
 from runner.gates import NO_CHANGES, GateContext, GateResult, parse_blocked, run_gates
 from runner.gitops import Git, with_trailers
@@ -271,7 +271,14 @@ def _resets(at: datetime | None) -> str:
 
 
 def _attempt(
-    s: Session, agent: Agent, task: Task, work: Path, prompt: str, attempt: int, logs: Path
+    s: Session,
+    agent: Agent,
+    task: Task,
+    work: Path,
+    prompt: str,
+    attempt: int,
+    logs: Path,
+    project: Checks,
 ) -> tuple[JobResult, int | None]:
     what = f"bench {task.id} attempt {attempt}/{s.cfg.max_attempts}"
     if is_local(agent):
@@ -289,12 +296,13 @@ def _attempt(
         log_path=log.relative_to(s.repo).as_posix(),
         routing_reason=f"benched with --agents (attempt {attempt} of {s.cfg.max_attempts})",
     )
+    commands = check_commands(project)
     spec = JobSpec(
         ROLE,
         prompt,
         s.cfg.opencode_timeout if opencode else s.cfg.claude_timeout,
         edit=("**",),
-        commands=CHECK_COMMANDS if opencode else (*CHECK_COMMANDS, *GIT_READ_COMMANDS),
+        commands=commands if opencode else (*commands, *GIT_READ_COMMANDS),
         title=f"bench {task.id} attempt {attempt}",
         writable=(work,) if sandboxed(agent) else (),
     )
@@ -344,7 +352,7 @@ def _attempts(
     timed_out = False
     for attempt in range(1, s.cfg.max_attempts + 1):
         prompt = _prompt(task, last, timed_out=timed_out, project=project)
-        run, job_id = _attempt(s, agent, task, work, prompt, attempt, logs)
+        run, job_id = _attempt(s, agent, task, work, prompt, attempt, logs, project)
         what = f"bench {ticket} attempt {attempt}/{s.cfg.max_attempts}"
         if run.refusal is not None:
             _record_refusal(s, agent.id, run, f"a bench of {ticket}")

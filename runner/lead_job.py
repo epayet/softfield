@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 
 from runner import checks, console, messages, prompts, router, session
-from runner.agents import ANY, CHECK_COMMANDS, GIT_READ_COMMANDS, JobResult, JobSpec
+from runner.agents import ANY, GIT_READ_COMMANDS, JobResult, JobSpec, check_commands
 from runner.config import project_checks
 from runner.developer_job import (
     _check_all,
@@ -89,7 +89,8 @@ def run_lead_task(s: Session, task: Task, rec: TaskRecord) -> None:
         ),
         timeout=s.cfg.claude_timeout,
         edit=(ANY,),
-        commands=(*CHECK_COMMANDS, *GIT_READ_COMMANDS, *task.commands),
+        # read here, on main: the branch's project.toml may be its own work
+        commands=(*check_commands(project_checks(s.repo)), *GIT_READ_COMMANDS, *task.commands),
     )
     parked = s.state.interrupted.get(job_key(job.role, task.id))
     routed = _lead_route(s, task, parked)
@@ -345,6 +346,7 @@ def handle_escalation(s: Session, task: Task, logs: Path, reason: str) -> None:
     if _has_branch(s.git, branch) and _catch_up(s, branch):
         s.git.checkout(s.git.main)
     rec_sessions = [p for p in sorted(logs.glob("thinking-*.md"))]
+    project = project_checks(s.repo)  # main's
     job = JobSpec(
         role="escalation",
         prompt=prompts.ESCALATION.format(
@@ -352,14 +354,19 @@ def handle_escalation(s: Session, task: Task, logs: Path, reason: str) -> None:
             main=s.git.main,
             reason=reason,
             logs=logs.relative_to(s.repo).as_posix(),
-            tests=" ".join(project_checks(s.repo).test_dirs),  # the project's own (ADR 30)
+            tests=prompts.check_line(project, task.tests),
             thinking=", ".join(p.relative_to(s.repo).as_posix() for p in rec_sessions)
             or "not available",
         ),
         timeout=s.cfg.claude_timeout,
         edit=(ANY,),
         # `finish` checks out the ticket's branch itself: only that one (ADR 15 item 8)
-        commands=(*CHECK_COMMANDS, *GIT_READ_COMMANDS, CHECK_TICKETS, f"git checkout {branch}"),
+        commands=(
+            *check_commands(project),
+            *GIT_READ_COMMANDS,
+            CHECK_TICKETS,
+            f"git checkout {branch}",
+        ),
     )
     decision_path = logs / "decision.json"
     if earlier is None:  # only this escalation's decision counts (a parked one resumes too)

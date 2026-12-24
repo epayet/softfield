@@ -24,12 +24,12 @@ from runner import (
 )
 from runner.agents import (
     ANY,
-    CHECK_COMMANDS,
     GIT_READ_COMMANDS,
     JobResult,
     JobSpec,
     Refusal,
     adapter_for,
+    check_commands,
 )
 from runner.config import Checks, project_checks, read_protected
 from runner.gates import (
@@ -558,6 +558,7 @@ def _develop(
     branch: str,
     *,
     directed: bool,
+    project: Checks,
     failed: str | None = None,
     last_resort: bool = False,
 ) -> tuple[str, JobResult, int | None, int | None, Path]:
@@ -617,12 +618,14 @@ def _develop(
             attempt=attempt,
         )
         opencode = agent.harness == "opencode"
+        # ``project`` is main's: the branch's own could widen what the next attempt may run
+        commands = check_commands(project)
         spec = JobSpec(
             role,
             prompt,
             s.cfg.opencode_timeout if opencode else s.cfg.claude_timeout,
             edit=(ANY,),
-            commands=CHECK_COMMANDS if opencode else (*CHECK_COMMANDS, *GIT_READ_COMMANDS),
+            commands=commands if opencode else (*commands, *GIT_READ_COMMANDS),
             title=f"{task.id} attempt {attempt}",
         )
         if opencode:
@@ -862,6 +865,7 @@ def run_task(
                 logs,
                 branch,
                 directed=bool(direction) and last_try,
+                project=project,
                 failed=failed_agent,
                 last_resort=last_resort and last_try,
             )

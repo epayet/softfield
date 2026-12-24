@@ -1323,6 +1323,22 @@ def test_a_lead_tickets_commands_join_its_tools(repo, fake_model, fake_lead, mon
     assert "Bash(gh api:*)" in jobs[0].allowed_tools
 
 
+def test_a_lead_tickets_job_may_run_the_projects_own_checks(
+    repo, fake_model, fake_lead, monkeypatch
+):
+    _lead_task(repo, "m1-01-lead")
+    toml = repo / ".softfield" / "project.toml"
+    vitest = '[checks]\ntest = ["npx", "vitest", "run"]\n'
+    toml.write_text(toml.read_text().replace("[checks]\n", vitest))
+    git(repo, "commit", "-qam", "vitest")
+    script, jobs = fake_lead
+    script.append(_lead_implements)
+    _passes(monkeypatch)
+    _run(repo)
+    assert "Bash(npx vitest:*)" in jobs[0].allowed_tools
+    assert "Bash(uv run pytest:*)" not in jobs[0].allowed_tools
+
+
 def test_a_lead_ticket_that_fails_check_all_is_blocked_with_its_branch_kept(
     repo, fake_model, fake_lead, monkeypatch
 ):

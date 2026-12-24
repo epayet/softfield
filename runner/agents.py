@@ -11,16 +11,89 @@ import importlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
+
+if TYPE_CHECKING:
+    from runner.config import Checks  # it imports this module
 
 ANY = "**"  # an edit glob for the whole repo
-# Command prefixes a job may run; never the owner's commands (signoff, accept).
-CHECK_COMMANDS = ("uv run pytest", "uv run ruff", "uv run mypy", "softfield check-all")
+# No job may run git beyond the read-only tools, the owner's commands, or the loop itself; nor a
+# prefix of any of them (`uv run`), as `softfield` or as `uv run softfield`, its form inside
+# Softfield's own repo (ADR 30).
+_REFUSED_COMMANDS = (
+    "git",
+    *(
+        f"{name} {c}"
+        for name in ("softfield", "uv run softfield")
+        for c in ("signoff", "accept", "reject", "milestone", "run", "review")
+    ),
+)
+# Words that only start the tool named after them: alone, each would allow any tool.
+_LAUNCHERS = frozenset(
+    [
+        "uv",
+        "run",
+        "exec",
+        "npm",
+        "npx",
+        "pnpm",
+        "yarn",
+        "bun",
+        "bunx",
+        "deno",
+        "poetry",
+        "bundle",
+        "docker",
+        "compose",
+        "python",
+        "python3",
+        "-m",
+        "node",
+        "sh",
+        "bash",
+        "make",
+        "cargo",
+        "go",
+    ]
+)
 GIT_READ_COMMANDS = ("git diff", "git log", "git show")  # the runner commits, never a job
 
 # ADR 15 item 12's error classes
 LIMIT, TRANSIENT, FAILURE = "limit", "transient", "failure"
 LOGIN = "login"  # the harness's login has expired: only the owner can end it (bug-59)
+
+
+def refused_command(command: str) -> bool:
+    """Whether allowing the prefix ``command`` would allow git or one of the owner's commands."""
+    return any(
+        command == r or command.startswith(r + " ") or r.startswith(command + " ")
+        for r in _REFUSED_COMMANDS
+    )
+
+
+def command_prefix(command: tuple[str, ...]) -> str:
+    """The Bash prefix for one of the project's commands: up to the tool it names (``uv run
+    ruff``, ``npx vitest``). A flag before the tool may take a value, so then it's the whole
+    command."""
+    for i, word in enumerate(command):
+        if word.startswith("-") and word != "-m":
+            break
+        if word not in _LAUNCHERS:
+            return " ".join(command[: i + 1])
+    return " ".join(command)
+
+
+def check_commands(checks: "Checks") -> tuple[str, ...]:
+    """The command prefixes a job may run to check its work (F121 D6): the project's lint, fix,
+    test and mypy commands, and ``softfield check-all``. One that ``refused_command`` names is
+    left out."""
+    commands = (checks.test, *checks.lint, *checks.fix)
+    prefixes = [command_prefix(c) for c in commands]
+    # a uv project's job may run mypy with no targets of its own, as it always could
+    if checks.mypy or any(c[:2] == ("uv", "run") for c in commands):
+        prefixes.append("uv run mypy")
+    allowed = (p for p in prefixes if not refused_command(p))
+    return tuple(dict.fromkeys((*allowed, "softfield check-all")))
 
 
 @dataclass(frozen=True)

@@ -10,9 +10,23 @@ import pytest
 
 from factory_dashboard.reports import LastAttempts, Week
 from runner import memory, milestone, prompts
+from runner.config import Checks
 from runner.prompts import local_prompt
 from runner.tasks import parse_task
 from tests.runner.conftest import write_task
+
+
+def test_a_prompts_test_line_is_the_projects_command_then_the_tests():
+    vitest = Checks(test=("npx", "vitest", "run"), test_dirs=("src",))
+    assert prompts.check_line(vitest, ("src/a.test.js",)) == "npx vitest run src/a.test.js"
+    assert prompts.check_line(vitest) == "npx vitest run src"  # no ticket's tests: the suite
+    assert prompts.check_line(Checks()) == "uv run pytest -q -p no:cacheprovider tests"
+
+
+@pytest.mark.parametrize("name", ["ESCALATION", "REVIEW", "REVIEW_FACTORY"])
+def test_no_prompt_names_pytest_itself(name):
+    text = getattr(prompts, name)
+    assert "uv run pytest" not in text and "`{tests}`" in text
 
 
 def test_the_finish_line_is_one_check_all_command(tmp_path: Path):

@@ -13,7 +13,15 @@ from typing import Any
 import yaml
 
 from runner import allowance, console, dispatch, metrics, prompts, router, session, waits
-from runner.agents import GIT_READ_COMMANDS, Agent, JobResult, JobSpec, adapter_for
+from runner.agents import (
+    GIT_READ_COMMANDS,
+    Agent,
+    JobResult,
+    JobSpec,
+    adapter_for,
+    command_prefix,
+    refused_command,
+)
 from runner.config import project_checks, read_protected
 from runner.developer_job import _log_running, block
 from runner.gates import is_test_file
@@ -308,6 +316,8 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
         return
     out = out or s.run_dir / f"checkpoint-{len(s.report.claude_runs) + 1}.md"
     findings_out = out.with_suffix(".json")
+    test = command_prefix(project_checks(s.repo).test)  # main's (F121 D6)
+    test_commands = () if refused_command(test) else (test,)
     job = JobSpec(
         role="checkpoint",
         prompt=prompts.CHECKPOINT.format(
@@ -318,7 +328,7 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
         timeout=s.cfg.claude_timeout,
         edit=(".softfield/tasks/ready/**", ".softfield/developer.md", ".softfield/var/runs/**"),
         # pytest: the tickets' pre-flight test; its commit skips the hook
-        commands=(*GIT_READ_COMMANDS, "uv run pytest", CHECK_TICKETS),
+        commands=(*GIT_READ_COMMANDS, *test_commands, CHECK_TICKETS),
     )
     s.log("")
     s.log(console.ticket_header(f"{milestone} checkpoint", "lead", None))
