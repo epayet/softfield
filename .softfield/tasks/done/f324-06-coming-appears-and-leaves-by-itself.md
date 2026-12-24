@@ -29,3 +29,12 @@ Read `.softfield/cards/f324-the-planning-page-for-softfield-is.md` (D3).
 - the two new browser tests fail without the change
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1005
+gate_failures: []
+tokens: 1335944
+```
