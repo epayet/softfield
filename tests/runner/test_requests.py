@@ -4154,6 +4154,239 @@ def test_the_merges_a_card_holds_are_read_from_the_headings_merged_card_writes()
     )
 
 
+# --- `split`: a card merged away comes back as its own card (f311-02, D2) ----------------------
+
+CARD_10 = ".softfield/cards/f10-one-queue.md"
+CARD_12 = ".softfield/cards/f12-queue-once.md"
+EXPORT_12 = ".softfield/planning/f12-queue-once.md"
+SPLIT_12 = f"F12 is its own card again, split back out of F10: {CARD_12}"
+
+
+def _unread(repo: Path, card: str) -> list[str]:
+    conn = metrics.open_db(_db(repo))
+    try:
+        project = metrics.find_project(conn, repo.name)
+        assert project is not None
+        return metrics.unread_merges(
+            conn, metrics.planner_thread(conn, project, card, NOW.isoformat())["id"]
+        )
+    finally:
+        conn.close()
+
+
+def _open_rows(repo: Path) -> list[object]:
+    return [subject for _, subject, _, done in _queued(repo) if done is None]
+
+
+@pytest.mark.parametrize("kept", [KEPT, KEPT_PLANNED, KEPT + "\n## Outcome\n- One.\n"])
+def test_a_split_brings_a_merged_card_back_as_it_was_in_one_commit(repo, kept):
+    _duplicates(repo, kept)
+    _ask(repo, "approve_plan", "f12")
+    _apply(repo)
+    head = git(repo, "rev-parse", "HEAD")
+    assert (repo / EXPORT_12).is_file() and _unread(repo, "f10") == ["f12"]
+    rows = _queued(repo)
+    asked = _ask(repo, requests.SPLIT, "f12")
+    assert _apply(repo) == [f"split f12: {SPLIT_12}"]
+    assert _request(repo, asked) == (NOW.isoformat(), SPLIT_12)
+    assert (repo / CARD_12).read_bytes() == DUPLICATE.encode()
+    assert (repo / CARD_10).read_text() == kept
+    assert not (repo / EXPORT_12).exists()
+    assert git(repo, "rev-parse", "HEAD~1") == head
+    subject = git(repo, "log", "-1", "--format=%s").strip()
+    assert subject == "F12 split back out of F10 by the owner"
+    assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
+    # the board, both threads and what F10's next job reads
+    assert _card_state(repo, "f12-queue-once") == "idea"
+    assert not _archived(repo, "f12")
+    last = [
+        [m for m in _thread(repo, card) if m["author"] == "lead"][-1] for card in ("f12", "f10")
+    ]
+    assert [m["text"] for m in last] == [
+        "Split back out of F10: this is its own card again",
+        "F12 split back out: its notes are on its own card again",
+    ]
+    assert _unread(repo, "f10") == []
+    assert _queued(repo) == rows  # no drafts on plan/f10: no job
+    assert _apply(repo) == []  # finished once
+
+
+def test_a_split_undoes_the_leads_own_merge_with_its_summary(repo):
+    _merged_with_summary(repo)
+    asked = _ask(repo, requests.SPLIT, "f12-queue-once")
+    _apply(repo)
+    assert _request(repo, asked)[1] == SPLIT_12
+    assert (repo / CARD_10).read_text() == KEPT
+    assert (repo / CARD_12).read_text() == DUPLICATE
+
+
+def test_a_split_finds_a_merge_from_before_the_cards_moved_and_named_with_who_did_it(repo):
+    """The older commits say "by the lead", and removed the doc from the folder of the time."""
+    _with(repo, "docs/milestones/f12-queue-once.md", DUPLICATE)
+    notes, source = planner.card_notes(DUPLICATE), "From F12: x (merged by the lead on 2026-09-30)"
+    git(repo, "rm", "-q", "docs/milestones/f12-queue-once.md")
+    (repo / CARD_10).parent.mkdir(parents=True)
+    (repo / CARD_10).write_text(planner.merged_card(KEPT, notes, source))
+    git(repo, "add", "-A")
+    git(
+        repo, "commit", "-q", "-m", "F9 plan approved by the owner; F12 merged into F10 by the lead"
+    )
+    asked = _ask(repo, requests.SPLIT, "f12")
+    _apply(repo)
+    assert _request(repo, asked)[1] == SPLIT_12
+    assert (repo / CARD_12).read_text() == DUPLICATE
+    assert (repo / CARD_10).read_text() == KEPT
+    assert not (repo / "docs" / "milestones" / "f12-queue-once.md").exists()
+
+
+def test_a_message_after_a_split_stays_on_the_cards_own_thread(repo):
+    _merged_away(repo)
+    _ask(repo, requests.SPLIT, "f12")
+    asked = _say(repo, "f12", "Explore it more.")
+    _apply(repo)
+    assert _request(repo, asked)[1] == "queued for the lead"
+    assert _owner_said(repo, "f12") == ["Explore it more."]
+    [subject] = _open_rows(repo)
+    assert str(subject).startswith("f12#")
+
+
+def test_a_split_asks_the_lead_to_check_the_kept_cards_drafts(repo):
+    _merged_away(repo)
+    _plan(repo, {".softfield/tasks/later/f10-01-a.md": _ticket("f10-01-a")}, card="f10")
+    _ask(repo, requests.SPLIT, "f12")
+    _apply(repo)
+    [subject] = _open_rows(repo)
+    assert str(subject).startswith("f10#")
+    assert _owner_said(repo, "f10")[-1] == (
+        "F12 was split back out of this card: check this card's drafts still fit without its notes."
+    )
+
+
+def test_a_split_queues_nothing_for_a_plan_branch_with_no_drafts(repo):
+    _merged_away(repo)
+    git(repo, "branch", "plan/f10")
+    _ask(repo, requests.SPLIT, "f12")
+    _apply(repo)
+    assert _open_rows(repo) == []
+
+
+def test_a_split_whose_section_was_edited_away_still_brings_the_card_back(repo):
+    _merged_away(repo)
+    _with(repo, CARD_10, KEPT + "\nThe owner's own words now.\n")
+    asked = _ask(repo, requests.SPLIT, "f12")
+    _apply(repo)
+    said = f"{SPLIT_12}; its section wasn't found in F10's notes: nothing removed there"
+    assert _request(repo, asked)[1] == said
+    assert (repo / CARD_12).read_text() == DUPLICATE
+    assert (repo / CARD_10).read_text() == KEPT + "\nThe owner's own words now.\n"
+
+
+def test_a_split_whose_kept_card_is_gone_still_brings_the_card_back(repo):
+    _merged_away(repo)
+    _plan(repo, {".softfield/tasks/later/f10-01-a.md": _ticket("f10-01-a")}, card="f10")
+    _kept_gone(repo)
+    asked = _ask(repo, requests.SPLIT, "f12")
+    _apply(repo)
+    said = f"{SPLIT_12}; F10 has no card any more: nothing removed there"
+    assert _request(repo, asked)[1] == said
+    assert (repo / CARD_12).read_text() == DUPLICATE
+    assert _open_rows(repo) == []  # no card there to check
+
+
+@pytest.mark.parametrize(
+    ("subject", "error"),
+    [
+        ("f12", f"F12 has its card already ({CARD_12}): not split"),
+        ("f13", "no merge of F13 into another card was found: not split"),
+        ("f1", "no merge of F1 into another card was found: not split"),
+        ("general", "the general thread is not a card: not split"),
+        ("../x", "a thread is a card's key or general, not '../x'"),
+    ],
+)
+def test_a_split_the_runner_cant_apply_is_refused_and_nothing_changes(repo, subject, error):
+    _duplicates(repo)
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, requests.SPLIT, subject)
+    _apply(repo)
+    assert _request(repo, asked) == (NOW.isoformat(), error)
+    _main_unchanged(repo, head)
+    assert [m["text"] for m in _thread(repo, "f12")] == ["Same idea."]
+    assert _thread(repo, "f10") == [] and _queued(repo) == []
+
+
+def test_a_split_whose_commit_fails_leaves_main_and_the_threads_as_they_were(repo, monkeypatch):
+    _merged_away(repo)
+    head = git(repo, "rev-parse", "HEAD")
+    threads = [_thread(repo, card) for card in ("f10", "f12")]
+
+    def fails(*_: object, **__: object) -> None:
+        raise GitError("no commit")
+
+    monkeypatch.setattr(Git, "commit_all", fails)
+    asked = _ask(repo, requests.SPLIT, "f12")
+    _apply(repo)
+    assert _request(repo, asked)[1] == "GitError: no commit"
+    _main_unchanged(repo, head)
+    assert not (repo / CARD_12).exists() and (repo / EXPORT_12).is_file()
+    assert [_thread(repo, card) for card in ("f10", "f12")] == threads
+    assert _archived(repo, "f12")
+
+
+def test_a_split_waits_for_a_clean_main_and_keeps_the_owners_edit(repo):
+    _merged_away(repo)
+    asked = _ask(repo, requests.SPLIT, "f12")
+    (repo / "coucou" / "thing.py").write_text("# the owner's edit\n")
+    assert _apply(repo) == ["split f12: waits for a clean main: a split commits on it"]
+    assert (repo / "coucou" / "thing.py").read_text() == "# the owner's edit\n"
+    git(repo, "checkout", "-q", "--", "coucou/thing.py")
+    git(repo, "checkout", "-q", "-b", "elsewhere")
+    assert _apply(repo) == ["split f12: waits for the repo to be on main"]
+    assert _request(repo, asked) == (None, None)
+
+
+def test_a_split_leaves_another_projects_card_of_the_same_key_alone(repo):
+    _merged_away(repo)
+    at = NOW.isoformat()
+    conn = metrics.open_db(_db(repo))
+    try:
+        other = metrics.upsert_project(conn, "other", repo="/elsewhere")
+        metrics.upsert_milestone(conn, other, "f12-queue-once", title="x", state="removed")
+        ids = [metrics.planner_thread(conn, other, card, at)["id"] for card in ("f10", "f12")]
+        metrics.set_unread_merges(conn, ids[0], ["f12"])
+        metrics.set_thread_archived(conn, ids[1], at, planner.APPROVED)
+    finally:
+        conn.close()
+    _ask(repo, requests.SPLIT, "f12")
+    _apply(repo)
+    conn = metrics.open_db(_db(repo))
+    try:
+        assert metrics.unread_merges(conn, ids[0]) == ["f12"]
+        assert [list(metrics.planner_messages(conn, i)) for i in ids] == [[], []]
+        there = metrics.find_thread(conn, other, "f12")
+        assert there is not None and there["archived"] == at
+        state = conn.execute("SELECT state FROM milestones WHERE project_id = ?", (other,))
+        assert state.fetchone()["state"] == "removed"
+    finally:
+        conn.close()
+
+
+def test_taking_a_merge_out_of_a_card_leaves_the_other_merges_and_sections():
+    """The inverse of ``merged_card``, whatever the order, with a note whose own top heading
+    ``card_notes`` moved down to the level of a merge's."""
+    notes = planner.card_notes("# M\n\n## Notes\nOne.\n# A heading\nTwo.\n")
+    source = "From F12: queue once (merged by the lead on 2026-10-01)"
+    other = "From F64: again (merged by the owner on 2026-10-02)"
+    for doc in (KEPT, KEPT_PLANNED, KEPT + "\n## Outcome\n- One.\n"):
+        only = planner.merged_card(doc, "b", other)
+        first = planner.merged_card(planner.merged_card(doc, notes, source), "b", other)
+        last = planner.merged_card(only, notes, source, summary="Said.\n# Loud")
+        assert planner.without_merged(first, "f12", notes) == only
+        assert planner.without_merged(last, "f12", notes) == only
+        assert planner.without_merged(only, "f64", "b") == doc
+    assert planner.without_merged(KEPT, "f12", notes) is None
+    assert planner.without_merged(planner.merged_card(KEPT, "b", source), "f1", "b") is None
+
+
 # --- change: a waiting plant or message edited or cancelled before the pick (F14 D1 to D4) ----
 
 CANCEL = json.dumps({"cancel": True})

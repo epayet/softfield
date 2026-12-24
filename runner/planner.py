@@ -712,6 +712,29 @@ def merged_keys(doc: str) -> list[str]:
     return [found[1].lower() for found in _MERGED_RE.finditer(doc)]
 
 
+def without_merged(doc: str, key: str, notes: str) -> str | None:
+    """The kept card's doc without the section ``merged_card`` wrote for the card ``key`` (F311
+    D2), to the next ``###`` or ``##`` heading after its ``notes``, which may hold a ``###`` of
+    their own; None when it has no such section."""
+    heading = f"### From {key.upper()}:"
+    found = [match for match in _MERGED_RE.finditer(doc) if match[0].startswith(heading)]
+    if not found:
+        return None
+    end = found[-1].end()
+    if doc.startswith(notes, end + 1):
+        end += 1 + len(notes)
+    after = re.compile(r"^#{2,3} ", re.MULTILINE).search(doc, end)
+    rest = doc[after.start() :] if after else ""
+    before = doc[: found[-1].start()]
+    made = "## Notes\n"  # right above the heading: the merge made the section
+    if before.endswith(f"\n{made}"):
+        if rest.startswith("### "):
+            return before + rest
+        before = before.removesuffix(made)
+    before = before.rstrip("\n")
+    return f"{before}\n\n{rest}" if rest else f"{before}\n"
+
+
 def history(messages: Sequence[sqlite3.Row | Mapping[str, Any]], merged: str | None = None) -> str:
     """A thread's earlier messages in words, for a job with no session to resume: the lead's
     text and its points. Lead replies written outside a job (2026-10-07) have no session. With

@@ -53,6 +53,7 @@ from runner.requests import (
     SET_ASIDE,
     SIGNOFF,
     SKIP,
+    SPLIT,
     STAR,
     UNARCHIVE_PROJECT,
     owners_words,
@@ -104,6 +105,7 @@ WAY: dict[str, Way] = {
     ARCHIVE: Way("Archive {key}", "nothing runs", link=_THREAD),
     STAR: Way("Star {key}", "its replies go first", link=_THREAD),  # F333 D3
     DROP_SEED: Way("Remove seed · {key}", "nothing runs", link="/board"),
+    SPLIT: Way("Split {key} back", "it is its own card again", link=_THREAD),  # F311 D2
     REMEMBER: Way("Memory line · {subject}", "kept or dropped; nothing runs"),
     SAVE_MEMORY: Way("Memory file · {subject}", "saved; nothing runs", link="/memory"),
     PAUSE_PROJECT: Way("Pause {project}", "its tickets wait", link="/projects"),

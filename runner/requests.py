@@ -83,6 +83,7 @@ REMEMBER = memory.REMEMBER
 # subject: a memory file's key (`memory.editable`); value: {text, base}, the file whole (F401 D2)
 SAVE_MEMORY = memory.SAVE_MEMORY
 DROP_SEED = "drop_seed"  # subject: the idea card's short key; no value (f6-17)
+SPLIT = "split"  # subject: a merged-away card's short key; no value (F311 D2)
 ARCHIVE = "archive"  # subject: the thread; value: on or off (the owner, 2026-10-07)
 STAR = "star"  # subject: the card's short key; value: on or off (F333 D3)
 PAUSE = "pause"  # no subject, no value (f5-18); the runner's usage event while it holds too
@@ -120,6 +121,7 @@ _COMMITS = (
     SET_ASIDE,
     PLANT,
     DROP_SEED,
+    SPLIT,
     REORDER,
     REJECT,
     REMEMBER,
@@ -320,12 +322,19 @@ def _carry_on(
     duplicate's notes are the kept thread's next message from the owner, queued for the lead
     as any message is, so the answer and the plan come there and no "go" is asked for."""
     said = f"From {planner.thread_name(duplicate)}, merged here:\n{notes}"
+    _tell_the_lead(conn, project_id, now, kept, said)
+
+
+def _tell_the_lead(
+    conn: sqlite3.Connection, project_id: int, now: datetime, thread: str, said: str
+) -> None:
+    """``said`` as the thread's next message, queued for the lead as any message is."""
     value = json.dumps({"text": said, "comments": {}})
     at = now.isoformat()
-    request_id = metrics.add_request(conn, project_id, PLAN_MESSAGE, kept, value, at)
+    request_id = metrics.add_request(conn, project_id, PLAN_MESSAGE, thread, value, at)
     asked = metrics.find_request(conn, request_id)
     if asked is None:  # just written
-        raise planner.PlannerError(f"the message for {planner.thread_name(kept)} is gone")
+        raise planner.PlannerError(f"the message for {planner.thread_name(thread)} is gone")
     metrics.finish_request(conn, request_id, at, _plan_message(conn, project_id, now, asked))
 
 
@@ -1645,6 +1654,102 @@ def _drop_seed(
     return f"removed {rel}"
 
 
+def _merge_commit(git: Git, duplicate: str) -> tuple[str, str, str] | None:
+    """The latest commit on main that merged ``duplicate`` away: its sha, the card it joined and
+    the path of the doc it removed. Its subject names the merge, alone or after a plan's
+    approval, with who made it before F312."""
+    words = f"{planner.thread_name(duplicate)} merged into "
+    merge = re.compile(rf"(?:^|; ){words}([A-Z]+\d+)(?: by the (?:lead|owner))?(?=;|$)")
+    log = git.run("log", "--format=%H %s", "--fixed-strings", f"--grep={words}", git.main)
+    for line in log.splitlines():
+        sha, _, subject = line.partition(" ")
+        if (found := merge.search(subject)) is None:
+            continue
+        removed = git.run(
+            "show", "--format=", "--name-only", "--no-renames", "--diff-filter=D", sha
+        )
+        for path in removed.splitlines():
+            if re.fullmatch(rf"{duplicate}(?:-.*)?\.md", Path(path).name):
+                return sha, found[1].lower(), path
+    return None
+
+
+def _split(
+    repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, subject: object
+) -> str:
+    """A card merged away comes back as its own card (F311 D2), the inverse of ``_merge`` and
+    ``_merged``, with no Claude job: in one commit its doc as it was before the merge, its
+    section out of the kept card's notes and its thread's export removed; then the board and
+    both threads. The lead is asked to check the kept card's drafts, when it has some. Refused,
+    nothing changed, with no merge to undo or the card on main already."""
+    duplicate = planner.thread_key(subject)
+    name = planner.thread_name(duplicate)
+    if duplicate == planner.GENERAL:
+        return f"{name} is not a card: not split"
+    doc = milestone_file(repo, "cards", full_key(repo, duplicate))
+    if doc.is_file():
+        return f"{name} has its card already ({doc.relative_to(repo).as_posix()}): not split"
+    git = Git(repo)
+    if (merge := _merge_commit(git, duplicate)) is None:
+        return f"no merge of {name} into another card was found: not split"
+    sha, kept, was = merge
+    there = planner.thread_name(kept)
+    doc = repo / ".softfield" / "cards" / Path(was).name
+    kept_doc = milestone_file(repo, "cards", full_key(repo, kept))
+    branch = planner.plan_branch(kept)
+    drafted = (  # read before the commit, which may clash with them
+        kept_doc.is_file()
+        and branch is not None
+        and _has_branch(git, branch)
+        and bool(_drafts(git, branch))
+    )
+    left = ""
+    try:
+        git.run("checkout", "-q", f"{sha}^", "--", was)
+        if repo / was != doc:  # merged before the cards' folder moved
+            git.move(repo / was, doc)
+        text = doc.read_text(encoding="utf-8")
+        if not kept_doc.is_file():
+            left = f"; {there} has no card any more: nothing removed there"
+        else:
+            before = kept_doc.read_text(encoding="utf-8")
+            without = planner.without_merged(before, duplicate, planner.card_notes(text))
+            if without is None:
+                left = f"; its section wasn't found in {there}'s notes: nothing removed there"
+            else:
+                kept_doc.write_text(without, encoding="utf-8")
+        export = f".softfield/planning/{doc.name}"
+        git.run("rm", "-q", "--ignore-unmatch", "--", export)
+        message = f"{name} split back out of {there} by the owner"
+        git.commit_all(with_trailers(message, agent="runner"))
+    except Exception:
+        _undo(git)  # the doc is staged: the reset removes it
+        raise
+    at = now.isoformat()
+    found = milestone.card(doc.stem, text)
+    title = milestone.milestone_doc(text).get("title")
+    metrics.upsert_milestone(
+        conn, project_id, doc.stem, title=title, state=found.state, area=found.area
+    )
+    thread_id = metrics.planner_thread(conn, project_id, duplicate, at)["id"]
+    metrics.set_thread_archived(conn, thread_id, None)
+    line = f"Split back out of {there}: this is its own card again"
+    metrics.add_planner_message(conn, thread_id, "lead", at, line)
+    kept_id = metrics.planner_thread(conn, project_id, kept, at)["id"]
+    line = f"{name} split back out: its notes are on its own card again"
+    metrics.add_planner_message(conn, kept_id, "lead", at, line)
+    unread = [card for card in metrics.unread_merges(conn, kept_id) if card != duplicate]
+    metrics.set_unread_merges(conn, kept_id, unread)
+    if drafted:
+        said = (
+            f"{name} was split back out of this card: check this card's drafts still fit "
+            "without its notes."
+        )
+        _tell_the_lead(conn, project_id, now, kept, said)
+    rel = doc.relative_to(repo).as_posix()
+    return f"{name} is its own card again, split back out of {there}: {rel}{left}"
+
+
 _REMEMBER_VALUE = 'a remember request is JSON with "keep" true or false, and the suggestion'
 
 
@@ -2390,6 +2495,8 @@ def _waits(repo: Path, kind: str, subject: object = None) -> str | None:
         return f"waits for a clean {git.main}: a sign-off commits the whole tree"
     if kind in _APPROVALS and not git.is_clean():
         return f"waits for a clean {git.main}: an approval commits on it"
+    if kind == SPLIT and not git.is_clean():
+        return f"waits for a clean {git.main}: a split commits on it"
     return None
 
 
@@ -2439,6 +2546,8 @@ def _apply(
             return _plant(repo, conn, project_id, now, row)
         if kind == DROP_SEED:
             return _drop_seed(repo, conn, project_id, now, subject)
+        if kind == SPLIT:
+            return _split(repo, conn, project_id, now, subject)
         if kind == REMEMBER:
             return _remember(repo, conn, now, row)
         if kind == SAVE_MEMORY:
