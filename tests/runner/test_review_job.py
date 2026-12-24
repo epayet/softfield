@@ -738,9 +738,60 @@ def test_a_code_finding_on_a_tests_only_ticket_gives_a_tests_only_fix(repo):
     assert path is not None
     task = parse_task(path, 150)
     assert (task.tests_only, task.files) == (True, (test,))
-    assert "That ticket changed only tests" in task.sections["Context"]
+    assert "It changes only tests" in task.sections["Context"]
     assert "found the code right" not in task.sections["Context"]
     assert preflight(task, repo) == []
+
+
+@pytest.mark.parametrize("file", ["tests/unit/test_thing.py", "tests/conftest.py"])
+def test_a_code_finding_on_a_test_file_gives_a_tests_only_fix(repo, file):
+    """F330 D1-D3: the files decide, not the kind (f317-03)."""
+    from runner.tasks import preflight
+
+    _source_ticket(repo)
+    (repo / "tests" / "conftest.py").write_text("")
+    finding = _kind_finding(1, "code", file, "Copies remain")
+    path = fix_ticket(repo, "m1", {"m1-C7-1": finding}, "copilot-auto")
+    assert path is not None
+    task = parse_task(path, 150)
+    assert (task.tests_only, task.agent, task.files) == (True, "developer", (file,))
+    assert task.id.endswith("-tests")
+    assert task.sections["Goal"].startswith("Fix a checkpoint finding on m1-01-thing's tests:")
+    context, done = task.sections["Context"], task.sections["Done when"]
+    assert "It changes only tests: they pass on main's code, before and after." in context
+    assert "found the code right" not in context
+    assert "what each finding describes no longer holds" in done
+    assert "fail without the change" not in done
+    assert preflight(task, repo) == []
+
+
+def test_a_missing_path_on_a_ticket_of_only_tests_gives_a_tests_only_fix(repo):
+    """F330 D1: the fallback to the ticket at fault's files counts too."""
+    from runner.tasks import preflight
+
+    source = write_task(repo / ".softfield" / "tasks" / "done", "m1-01-thing")
+    source.write_text(
+        source.read_text().replace("  - coucou/thing.py\n", "  - tests/unit/test_thing.py\n")
+    )
+    finding = _kind_finding(1, "code", "tests/unit/test_gone.py", "Copies remain")
+    path = fix_ticket(repo, "m1", {"m1-C7-1": finding}, "copilot-auto")
+    assert path is not None
+    task = parse_task(path, 150)
+    assert (task.tests_only, task.files) == (True, ("tests/unit/test_thing.py",))
+    assert task.id.endswith("-tests")
+    assert preflight(task, repo) == []
+
+
+def test_a_code_finding_outside_tests_stays_a_code_fix(repo):
+    _source_ticket(repo)
+    finding = _kind_finding(1, "code", "coucou/thing.py", "Raises")
+    path = fix_ticket(repo, "m1", {"m1-C7-1": finding}, "copilot-auto")
+    assert path is not None
+    task = parse_task(path, 150)
+    assert (task.tests_only, task.files) == (False, ("coucou/thing.py",))
+    assert not task.id.endswith("-tests")
+    assert "changes only tests" not in task.sections["Context"]
+    assert "fail without the change" in task.sections["Done when"]
 
 
 def test_a_weak_tests_fix_lists_the_projects_own_test_file(repo):

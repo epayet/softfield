@@ -788,13 +788,14 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     key), on one ticket at fault and of one kind, from that ticket in .softfield/tasks/done/: its
     milestone (unless signed off: then ``milestone``, the running one), its tests, its difficulty,
     and the findings' files that exist (else its files). A `test` kind, or a `tests_only` ticket at
-    fault, is `tests_only`: tests in `files:`, which pass on main. The findings are untrusted
-    text: they go in the body, quoted, and only checked paths reach the frontmatter. None when
-    no done ticket is at fault."""
+    fault, keeps only tests in `files:`. A fix whose `files:` are all tests, however it got there,
+    is `tests_only`, and its tests pass on main (F330). The findings are untrusted text: they go in
+    the body, quoted, and only checked paths reach the frontmatter. None when no done ticket is at
+    fault."""
     from runner.milestone import signed_off  # runner.milestone imports this module
 
     first = next(iter(findings.values()))
-    tests_only = first.kind == "test"
+    test_kind = first.kind == "test"
     if not _TICKET_ID_RE.fullmatch(first.ticket):
         return None
     source_path = repo / ".softfield" / "tasks" / "done" / f"{first.ticket}.md"
@@ -802,17 +803,20 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
         source = parse_task(source_path, 1)
     except (OSError, ValueError, yaml.YAMLError):
         return None
-    test_kind = tests_only
-    tests_only = tests_only or source.tests_only  # its fix changes tests too (f317-03)
+    keep_tests = test_kind or source.tests_only  # its fix changes tests too (f317-03)
     if not signed_off(repo, source.milestone):
         milestone = source.milestone
     places = {key: _fix_path(repo, f.file) for key, f in findings.items()}
     checks = project_checks(repo)
-    named = [p for p in places.values() if p and (not tests_only or is_test_code(p, checks))]
+    named = [p for p in places.values() if p and (not keep_tests or is_test_code(p, checks))]
     files = list(dict.fromkeys(named))
     tests = list(source.tests)
-    if tests_only:
+    if keep_tests:
         files = files or [t for t in source.tests if is_test_code(t, checks)] or tests
+    files = files or list(source.files)
+    # The files decide, as in pre-flight, not the finding's kind (F330 D1)
+    tests_only = keep_tests or all(is_test_code(f, checks) for f in files)
+    if tests_only:
         tests = list(dict.fromkeys([*(f for f in files if is_test_file(f, checks)), *tests]))
     prefix = ticket_prefix(milestone)  # a bug's fix is a bug (never signed off)
     numbers = [
@@ -833,7 +837,7 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
         meta["difficulty"] = source.difficulty
     meta |= {
         "depends_on": [],
-        "files": files or list(source.files),
+        "files": files,
         "tests": tests,
         "finding": ", ".join(findings),
     }
@@ -854,22 +858,21 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
         )
     count = "a checkpoint finding" if len(findings) == 1 else f"{len(findings)} checkpoint findings"
     on = f"{first.ticket}'s tests" if tests_only else first.ticket
-    if tests_only:
+    if test_kind:
         kind = (
             " It found the code right and its tests weak: change only tests. They pass on"
             " main's code, as they should."
-            if test_kind
-            else " That ticket changed only tests: so does this one. They pass on main's code,"
-            " as they should."
-        )
-        holds = (
-            "the tests it names check content, and would fail if the code were wrong"
-            if test_kind
-            else "the tests it names do what that ticket's Done when asks"
         )
         done = (
-            f"- each finding above no longer holds: {holds}\n- the listed `tests:` pass, with only"
-            " tests changed\n- all gates pass\n"
+            "- each finding above no longer holds: the tests it names check content, and would"
+            " fail if the code were wrong\n- the listed `tests:` pass, with only tests changed\n"
+            "- all gates pass\n"
+        )
+    elif tests_only:  # D2
+        kind = " It changes only tests: they pass on main's code, before and after."
+        done = (
+            "- what each finding describes no longer holds\n"
+            "- the listed `tests:` pass, with only tests changed\n- all gates pass\n"
         )
     else:
         kind = ""
