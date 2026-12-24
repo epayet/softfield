@@ -36,3 +36,10 @@ Read D2 and D3 in `.softfield/cards/f121-projects-not-on-main-or-not.md`, then `
 - the auto-format runs the project's `fix` commands on changed files with a listed suffix only, and on none when no file has one
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
