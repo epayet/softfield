@@ -35,3 +35,57 @@ The planning thread behind F204's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - A friend can install Softfield and use it on any project (plan)
+
+## The lead, 2026-12-24 02:06
+
+> Approved by the owner on 2026-12-24: approved plan/f204: queued f204-01-any-local-model, f204-02-claude-alone-develops, f204-03-softfield-setup, f204-04-guide-in-the-project, f204-05-which-softfield, f204-06-service-on-this-computer-only, f204-07-clean-install-proof, f204-08-readme-for-a-friend; F204 goes first on the board, in the fast lane
+
+## The runner, 2026-12-24 04:04
+
+> f204-07-clean-install-proof blocked: check-all failed; the work is on task/f204-07-clean-install-proof.
+> Its work is on task/f204-07-clean-install-proof; its run's logs are in .softfield/var/runs/20261224-035604/f204-07-clean-install-proof.
+> What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.
+
+## The lead, 2026-12-24 04:17
+
+> I brought the blocked ticket back with its finished work kept, and added one small ticket for the test that blocked it. Pre-flight reports only that the blocked copy still exists, and the runner removes that copy when the plan is applied.
+>
+> 1. **What went wrong**: The install proof itself is finished, and its own tests passed. It was blocked by one dashboard test that has nothing to do with it: 5418 tests passed and that one failed. The same tests passed on main straight after, so the runner blamed the ticket.
+>    Action: Nothing to do: points 2 and 3 are the fix.
+> 2. **Fix the test first**: The test presses Ask · fast lane on an idea, sees the plate turn "on its way", and reads the database at once. The plate turns before the server has answered, so now and then nothing is stored yet. The page is right; the test is too quick. Three other tests are written the same way, so one small ticket makes all four wait for the answer.
+>    Action: Ticket f204-09, new, for the lead. It changes tests only.
+> 3. **Keep the finished work**: Try again would start from nothing and pay for the work a second time (it cost $2.00). The reworked ticket brings the finished work over from its branch, reads it once as a reviewer, and runs the install script again. It is now easy enough for Sonnet instead of Opus. It waits for the test fix, so the same failure can't block it again.
+>    Action: Ticket f204-07, reworked. The README ticket, f204-08, still follows it unchanged.
+> 4. **What the proof found**: On your computer, in an empty home folder, the script installed Softfield, configured it and took a small project that isn't in Python. uv downloads Python 3.13 by itself when it's missing, and `uv tool upgrade softfield` moves your friend to the newest version. The run on GitHub is still untested: the first push after this merges will prove it.
+>    Action: Nothing to do. The ticket writes this in the card, and the README ticket uses it.
+> 5. **One unlucky test can block good work**: This can happen again with any other test that fails now and then. When a lead ticket's tests fail but main's pass, the runner blocks it without trying them a second time. I suggest running only the failed tests once more: if they pass, the ticket merges and the test is reported for repair. The risk is that a real bug that shows only sometimes could slip through, which is why the report matters. It changes a gate, so it needs an ADR and its own card.
+>    Action: Plant this if you agree: > When a lead ticket's check-all fails and main passes, run only the failed tests once more on the ticket's branch. If they pass, merge it and file a bug ticket naming the test that fails now and then; if they fail again, block it as today. Needs an ADR, since it changes a gate. From F204, where a dashboard test blocked the finished install proof.
+>
+> Proposals:
+> - Bring the install proof back, after fixing the test that blocked it (replan)
+
+## The owner, 2026-12-24 08:55
+
+> I don't think a clean install script that we test on GitHub is worth it
+
+## The lead, 2026-12-24 08:57
+
+> I dropped the install script and its GitHub run from the plan. The only thing pre-flight reports is the old blocked copy of f204-07, which the runner removes when the plan is applied.
+>
+> 1. **The install script and its GitHub run are dropped**: I agree. It was about 340 lines to maintain, tests included, for one friend. It already ran once on your computer, in an empty home folder, and every step passed: install, setup, a small project that isn't in Python, and a dry run. Your friend's own install at sign-off is the real proof.
+>    Action: Ticket f204-07 no longer builds either. The finished script stays in git history only.
+> 2. **One small fix from that work stays**: The installed package lacks the workflow page that Softfield's instructions and every ticket point to, so on your friend's computer the agents couldn't open it. The fix is a couple of lines and a test. The ticket keeps its old name, clean-install-proof, because a blocked ticket has to come back under the same name.
+>    Action: Ticket f204-07, cut down to this fix.
+> 3. **The README ticket no longer relies on the script**: It was going to copy its commands from the script. It now uses the notes of what worked, which I moved into the card. It will still say that Softfield has never been installed on another computer, until your friend has done it.
+>    Action: Ticket f204-08, reworded.
+> 4. **The test fix stays**: Four dashboard tests sometimes read the database before the server has answered. One of them blocked this ticket, and they could block any other ticket the same way, so the fix is worth having without the script.
+>    Action: Ticket f204-09, unchanged since my last reply.
+> 5. **What you give up**: If a later change breaks installing, nothing warns you: you hear it from whoever installs or upgrades next. That is fine for one friend. It would be worth another look if Softfield goes on PyPI for more people.
+>    Action: Nothing to do.
+>
+> Proposals:
+> - F204 without the install script: a packaging fix, the test fix and the README (replan)
+
+## The owner, 2026-12-24 09:07
+
+> Ah and I don't believe we should say it's Linux only. The service install command might be but anyone should be able to run aoftfield run dashboard init etc. Drop the limitations from readme and just say that one command is Linux only. And in fact it's systemd only ?
