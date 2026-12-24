@@ -407,6 +407,17 @@ def test_the_package_ships_what_it_injects():
         assert "~/.config/softfield/" in (config.INSTRUCTIONS / "author" / name).read_text(), name
 
 
+def test_the_package_ships_the_workflow_page():
+    """Jobs are given `config.HOME / "docs"`, and the instructions and tickets cite
+    `docs/workflow.md`: the wheel carries that page, beside `runner`, and no other of `docs/`."""
+    root = Path(config.__file__).parents[1]
+    wheel = tomllib.loads((root / "pyproject.toml").read_text())
+    shipped = wheel["tool"]["hatch"]["build"]["targets"]["wheel"].get("force-include", {})
+    pages = {source: target for source, target in shipped.items() if source.startswith("docs")}
+    assert pages == {"docs/workflow.md": "docs/workflow.md"}
+    assert (root / "docs" / "workflow.md").is_file()
+
+
 def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A home of the test's own: ``~`` is never the real one."""
     home = tmp_path / "home"

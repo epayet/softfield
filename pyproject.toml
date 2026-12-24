@@ -34,6 +34,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["runner", "factory_dashboard"]
 
+# The page the instructions and tickets cite: jobs are given `docs/` beside `runner`.
+[tool.hatch.build.targets.wheel.force-include]
+"docs/workflow.md" = "docs/workflow.md"
+
 # --- ruff ---------------------------------------------------------------
 [tool.ruff]
 line-length = 100
