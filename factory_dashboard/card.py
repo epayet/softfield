@@ -23,6 +23,7 @@ from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, milestone_c
 from factory_dashboard.coming import GENERAL
 from factory_dashboard.line import _natural
 from factory_dashboard.markup import _to_html, inline_html
+from factory_dashboard.planning import _repo
 from factory_dashboard.sheet import (
     _IDEA_SECTIONS,
     CaughtRow,
@@ -526,8 +527,6 @@ def milestone_shot(key: str, file: str, conn: Db, project: Project) -> Response:
     """A picture of the card's panel, from its project's picture folder (D7). Only the names the
     runner gives them (``before|after-phone|wide-<n>.png``) of a card the project has: anything
     else is 404."""
-    from factory_dashboard.planning import _repo
-
     repo = _repo(conn, project)
     if (
         repo is None
@@ -574,8 +573,6 @@ def milestone_detail(
         if asks_nothing(detail.signoff.get("decisions", "")):
             signoff_html.pop("decisions", None)
         signoff_html = {k: v for k, v in signoff_html.items() if v}
-    from factory_dashboard.planning import _repo  # it imports this module
-
     # the thread page's Sign off, by the same rule (F50 D1)
     project_id = metrics.find_project(conn, project)
     review = None if project_id is None else _review(conn, project, project_id, short_key(key), now)

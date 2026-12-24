@@ -1278,6 +1278,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a test planned for one new page missed the same fault in the pages beside it; the link test now reads all of `docs/` and `runner/instructions/`.
 - **Decisions affected:** none.
 
+### F342 (2026-12-24): Split the card page, thread and conftest tests by page ([review](../reviews/f342-split-tests-factory-dashboard-test-milestones.md))
+
+- **Q1:** eight lead tickets at difficulty 3 to 4, by Sonnet: seven at the first attempt, one (f342-04) blocked once and passed after a replan; about 49 minutes and $8.15, plus $3.48 of planning. No checkpoint. Review round 1: three nits, two fixed by the review and one for later. Score 9.
+- **Q3:** no local model on this card: every ticket moved code across several large files.
+- **Q5:** see the review's numbers.
+- **Anything else:** a file size written as a Done when went out of date in 19 days and blocked the ticket; sizes are now a target measured at the end (the card's D7).
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

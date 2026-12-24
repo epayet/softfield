@@ -58,11 +58,6 @@ def inline_html(text: str) -> Markup:
     return Markup(escaped)  # noqa: S704
 
 
-def _inline_markup(text: str) -> str:
-    """Process inline markdown in *text* (called by ``_to_html`` per line)."""
-    return str(inline_html(text))
-
-
 def _to_html(
     text: str | None,
     ideas: "Iterator[Idea] | None" = None,
