@@ -31,3 +31,10 @@ Read D1, D8, D9 and "Tried once by hand" in `.softfield/cards/f204-publish-softf
 - the README's command test covers `setup`, and a test checks that its install address is this repo's own on GitHub, as D1 writes it
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
