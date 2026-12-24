@@ -33,3 +33,10 @@ The runner takes a `save_memory` request: the owner's whole new text for one of 
 - `save_memory` is listed in the dashboard's accepted kinds and on the Queue page's On its way as "Memory file · <key>".
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
