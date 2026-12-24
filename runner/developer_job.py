@@ -13,6 +13,7 @@ from typing import Any
 
 from runner import (
     checks,
+    config,
     console,
     messages,
     metrics,
@@ -627,6 +628,8 @@ def _develop(
             edit=(ANY,),
             commands=commands if opencode else (*commands, *GIT_READ_COMMANDS),
             title=f"{task.id} attempt {attempt}",
+            # OpenCode's config injects the guides itself (`developer_instructions`)
+            system="" if opencode else prompts.guides(config.HOME, s.repo),
         )
         if opencode:
             progress = partial(attempt_progress, s, agent.id, job_id, what, log, Ticker())

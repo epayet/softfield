@@ -525,7 +525,8 @@ tells you when you can leave (/exit)."""
 
 def lead_command(folder: Path, args: list[str]) -> list[str]:
     """A terminal lead session in ``folder``: a plain ``claude`` stays plain (ADR 41 item 3)."""
-    system = prompts.lead_session(config.HOME, folder / config.PROJECT_MD)
+    guides = config.stack_guides(config.HOME, folder)
+    system = prompts.lead_session(config.HOME, folder / config.PROJECT_MD, guides)
     add = ["--add-dir", str(config.INSTRUCTIONS)]
     return ["claude", *add, "--append-system-prompt", system, *args]
 

@@ -245,8 +245,56 @@ def project_main(repo: Path) -> str:
     return name if isinstance(name, str) and _BRANCH_RE.fullmatch(name) else DEFAULT_MAIN
 
 
+DEFAULT_STACKS = ("python",)
+# A guide's name, never a path: it names a file whose text goes into prompts
+_STACK_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+
+def _guide(home: Path, name: str) -> Path:
+    return home / "runner" / "instructions" / "stacks" / f"{name}.md"
+
+
+def project_stacks(repo: Path) -> tuple[str, ...]:
+    """`[project] stacks`, the names of the language guides the project's jobs read (F121 D7):
+    ``("python",)`` without the key, none for a folder with no project.toml. ``ConfigError`` when
+    it is no list of names."""
+    try:
+        data = tomllib.loads((repo / PROJECT_TOML).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return ()
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"{PROJECT_TOML}: {exc}") from exc
+    project = data.get("project")
+    stacks = project.get("stacks", DEFAULT_STACKS) if isinstance(project, dict) else DEFAULT_STACKS
+    if not isinstance(stacks, list | tuple) or not all(
+        isinstance(name, str) and _STACK_RE.fullmatch(name) for name in stacks
+    ):
+        raise ConfigError(f"[project] stacks in {PROJECT_TOML} must be a list of guide names")
+    return tuple(stacks)
+
+
+def stack_guides(home: Path, repo: Path) -> list[Path]:
+    """The project's language guides under ``home``, those there. It never fails, so a terminal
+    session can still start to mend a broken setting: ``load_config`` is what refuses it."""
+    try:
+        names = project_stacks(repo)
+    except ConfigError:
+        return []
+    return [path for name in names if (path := _guide(home, name)).is_file()]
+
+
+def _check_stacks(repo: Path) -> None:
+    for name in project_stacks(repo):
+        if not (INSTRUCTIONS / "stacks" / f"{name}.md").is_file():
+            raise ConfigError(
+                f"[project] stacks in {PROJECT_TOML} names {name}, which has no guide:"
+                f" runner/instructions/stacks/{name}.md is missing from Softfield"
+            )
+
+
 def load_config(repo: Path) -> Config:
     data = read_tables(repo)
+    _check_stacks(repo)
     caps, timeouts = data["caps"], data["timeouts"]
     report = data.get("report", {})
     agents = {agent_id: _agent(agent_id, t) for agent_id, t in data.get("agents", {}).items()}

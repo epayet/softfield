@@ -450,3 +450,42 @@ def test_with_no_project_and_no_root_it_is_projects_in_home(tmp_path, monkeypatc
     db = tmp_path / "m.sqlite"
     assert config.projects_root(db) == home / "projects"
     assert not db.exists()  # reading makes no database
+
+
+GUIDES = REPO / "runner" / "instructions" / "stacks"
+
+
+def test_a_project_with_no_stacks_key_reads_the_python_guide(tmp_path):
+    """F121 D7."""
+    repo = _repo(tmp_path, '[project]\nname = "x"\n')
+    load_config(repo)
+    assert config.project_stacks(repo) == ("python",)
+    assert config.stack_guides(REPO, repo) == [GUIDES / "python.md"]
+
+
+def test_a_stack_with_no_guide_is_a_config_error_naming_it(tmp_path):
+    repo = _repo(tmp_path, '[project]\nstacks = ["python", "javascript"]\n')
+    with pytest.raises(ConfigError, match=r"runner/instructions/stacks/javascript\.md"):
+        load_config(repo)
+    # what only reads the guides goes on with those there: a terminal lead can still fix it
+    assert config.stack_guides(REPO, repo) == [GUIDES / "python.md"]
+
+
+@pytest.mark.parametrize("value", ['"python"', "[1]", '["../lead"]', '[""]', "3"])
+def test_stacks_is_a_list_of_guide_names_never_a_path(tmp_path, value):
+    """The name makes a path whose file goes into a prompt."""
+    repo = _repo(tmp_path, f"[project]\nstacks = {value}\n")
+    with pytest.raises(ConfigError, match="stacks"):
+        load_config(repo)
+    assert config.stack_guides(REPO, repo) == []
+
+
+def test_the_python_guides_checks_are_the_defaults(tmp_path):
+    """D7: the lines a Python project starts from, copied by the setup session."""
+    guide = (GUIDES / "python.md").read_text(encoding="utf-8")
+    block = guide.split("```toml\n")[-1].split("```")[0]
+    assert set(tomllib.loads(block)["checks"]) == {
+        *("lint", "fix", "test", "fix_suffixes"),
+        *("test_files", "fails_on_main", "skip_patterns"),
+    }
+    assert config.project_checks(_repo(tmp_path, block)) == config.Checks()

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from runner import checks, cli, config, metrics, owner, setup
+from runner import checks, cli, config, metrics, owner, prompts, setup
 from runner.config import load_config
 from tests.runner.conftest import MACHINE, git, shell_project
 
@@ -1550,3 +1550,32 @@ def test_softfield_lead_starts_claude_with_the_factorys_context(tmp_path, monkey
     assert "Challenge the owner" in system and "# Project rule" in system
     assert "When the lead is Claude" in system
     assert command[command.index("--add-dir") + 1] == str(config.INSTRUCTIONS)
+
+
+def test_a_new_projects_developers_and_lead_read_the_python_guide(tmp_path, monkeypatch):
+    """F121 D7: injected, as the factory's other files are (ADR 41 item 2)."""
+    home = Path(setup.__file__).parents[1]
+    monkeypatch.setattr("runner.config.HOME", home)
+    folder = tmp_path / "ducks"
+    folder.mkdir()
+    setup.init(folder, tmp_path / "m.sqlite")
+    guide = home / "runner/instructions/stacks/python.md"
+    instructions = prompts.developer_instructions(home, folder)
+    # before the project's own rules, which win
+    project = str(folder / ".softfield/project.md")
+    assert instructions.index(str(guide)) < instructions.index(project)
+    command = setup.lead_command(folder, [])
+    system = command[command.index("--append-system-prompt") + 1]
+    assert guide.read_text(encoding="utf-8").strip() in system
+
+
+def test_doctor_names_a_missing_guide(tmp_path, machine):
+    db = tmp_path / "m.sqlite"
+    folder = tmp_path / "ducks"
+    folder.mkdir()
+    setup.init(folder, db)
+    toml = folder / ".softfield/project.toml"
+    text = toml.read_text()
+    toml.write_text(text.replace("[project]\n", '[project]\nstacks = ["javascript"]\n'))
+    [found] = setup.doctor(folder, db)
+    assert not found.ok and "runner/instructions/stacks/javascript.md" in found.what

@@ -9758,3 +9758,42 @@ def test_a_round_that_runs_nothing_stores_the_plan_at_most_once_a_minute(monkeyp
     monkeypatch.setattr(loop, "_idle_wait", idle_wait)
     loop.run_projects(lambda: cfgs, lambda cfg, key: False)  # type: ignore[arg-type,return-value]
     assert stored == [THURSDAY, THURSDAY + timedelta(seconds=60)]  # rounds at 0, 20, … 80 s
+
+
+# --- a guide per language (F121 D7) ------------------------------------------------------
+
+GUIDE = Path(prompts.__file__).parent / "instructions" / "stacks" / "python.md"
+
+
+def test_a_lead_job_reads_the_projects_language_guide_before_its_rules(
+    repo, fake_model, fake_lead, monkeypatch
+):
+    monkeypatch.setattr("runner.config.HOME", Path(prompts.__file__).parents[1])
+    (repo / ".softfield" / "project.md").write_text("# Only here\n")
+    _lead_task(repo, "m1-01-lead")
+    script, jobs = fake_lead
+    script.append(_lead_implements)
+    _passes(monkeypatch)
+    _run(repo)
+    system = jobs[0].system
+    assert system.index(GUIDE.read_text(encoding="utf-8").strip()) < system.index("# Only here")
+
+
+def test_claude_as_developer_reads_the_projects_language_guide(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """With Claude alone it is the only developer there is."""
+    monkeypatch.setattr("runner.config.HOME", Path(prompts.__file__).parents[1])
+    _claude_at(repo, 0.20)
+    _add_task(repo, "m1-01-thing")
+    seen: list[str] = []
+    developing = _claude_developer([])
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        if job.kind == "developer":
+            seen.append(job.system)
+        return developing(job, repo_, timeout, log_path, now, resume)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _alone(repo)
+    assert GUIDE.read_text(encoding="utf-8").strip() in seen[0]

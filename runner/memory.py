@@ -420,6 +420,11 @@ def files(home: Path, repo: Path | None) -> list[MemoryFile]:
         shown = INSTRUCTIONS / name
         found.append(_file(home / shown, SHIPPED, shown.as_posix(), what, who, None))
     if repo is not None:
+        for guide in config.stack_guides(home, repo):
+            shown = INSTRUCTIONS / "stacks" / guide.name
+            what = f"How to write and test {guide.stem} code, in every project that names it"
+            who = "every developer and lead job in this project"
+            found.append(_file(guide, SHIPPED, shown.as_posix(), what, who, None))
         for shown, what, who in _PROJECT:
             if (repo / shown).is_file():
                 found.append(_file(repo / shown, PROJECT, shown.as_posix(), what, who, None))

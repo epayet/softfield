@@ -82,11 +82,19 @@ def brief(home: Path, role: str) -> tuple[str, list[str]]:
     return "".join(parts) + BRIEF_END if parts else "", missing
 
 
-def lead_session(home: Path, project_rules: Path) -> str:
-    """The system prompt of a terminal lead session (``softfield lead``, ADR 41 item 3)."""
+def guides(home: Path, repo: Path) -> str:
+    """The project's language guides (F121 D7) as a system prompt's part, for a Claude or Copilot
+    job: before the project's own rules, which win. Empty when it names none."""
+    found = config.stack_guides(home, repo)
+    return "".join(p.read_text(encoding="utf-8").strip() + "\n\n" + BRIEF_END for p in found)
+
+
+def lead_session(home: Path, project_rules: Path, stacks: Sequence[Path] = ()) -> str:
+    """The system prompt of a terminal lead session (``softfield lead``, ADR 41 item 3).
+    ``stacks``: the project's language guides."""
     docs = [_authors(home, OWNER_DOC), _authors(home, ENGINEERING_DOC), home / LEAD_DOC]
     docs.append(_authors(home, KNOWN_RANGE_DOC))
-    docs += [home / CLAUDE_DOC, project_rules]
+    docs += [home / CLAUDE_DOC, *stacks, project_rules]
     return "\n\n".join(p.read_text(encoding="utf-8").strip() for p in docs if p.is_file()) + "\n"
 
 
@@ -97,6 +105,7 @@ def developer_instructions(home: Path, repo: Path) -> list[str]:
         home / "runner/instructions/rules.md",
         home / "runner/instructions/developer.md",
         _authors(home, ENGINEERING_DOC),
+        *config.stack_guides(home, repo),
         repo / ".softfield/project.md",
         repo / ".softfield/developer.md",
     ]

@@ -106,3 +106,14 @@ and its setup is the real proof at sign-off.
 | f121-04-jobs-run-the-projects-checks | D6 | 02 |
 | f121-05-a-project-on-master-not-python | the proof, the template, `doctor` | 01, 03, 04 |
 | f121-06-a-guide-per-language | D7: `python.md`, `[project] stacks` | 03, 04 |
+
+## Built
+- **D7, how a job gets its guide (f121-06).** Injected into the job's system prompt from
+  Softfield's own folder, as ADR 41 item 2 has it: no copy in the project and no `CLAUDE.md`
+  import, which the ticket offered and ADR 41 items 1 and 6 rule out. OpenCode already loads
+  `instructions` from outside the repo with `external_directory: deny` (ADR 41's probe).
+  Developers (OpenCode, Claude, Copilot), lead jobs and `softfield lead` get it, before the
+  project's own rules; the Memory page lists it.
+- **A language with no guide** is written in the setup session into the project's
+  `.softfield/project.md`, and moves to Softfield through a card (ADR 41 item 7): a project's
+  session can't write to Softfield, and a `stacks` name with no file stops the project.

@@ -1680,6 +1680,8 @@ def _brief(s: Session, role: str) -> str:
     there is a note in the session report, once, and the job goes with the rest."""
     home = config.HOME
     text, missing = prompts.brief(home, role)
+    if text:
+        text += prompts.guides(home, s.repo)
     rules = s.repo / config.PROJECT_MD
     if text and rules.is_file():
         text += "This project's own rules (.softfield/project.md):\n\n"
