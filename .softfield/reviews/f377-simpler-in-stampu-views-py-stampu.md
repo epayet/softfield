@@ -1,5 +1,7 @@
 # Review: F377, A review's Simpler: line plants on the board whose code it names
 
+- **Status:** done, signed off by the owner on 2026-12-24.
+
 **Status:** round 1 done, ready for your sign-off: the review fixed its three findings itself.
 
 ### 1. What changed
