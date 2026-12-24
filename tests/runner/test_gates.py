@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from runner import gates
-from runner.config import Checks
+from runner.config import Checks, read_protected
 from runner.gates import (
     GateContext,
     GateResult,
@@ -20,8 +20,8 @@ from runner.gates import (
     touching_protected,
 )
 from runner.gitops import Git
-from runner.tasks import parse_task
-from tests.runner.conftest import git, write_task
+from runner.tasks import parse_task, preflight
+from tests.runner.conftest import git, shell_project, write_task
 
 
 def test_outside_allowed_permits_discoveries():
@@ -592,6 +592,80 @@ def test_the_projects_skip_patterns_are_read_in_its_test_files(repo: Path):
     git(repo, "commit", "-q", "-m", "only")
     result = gates.gate_no_new_skips(ctx)
     assert (result.ok, result.output) == (False, f"skip added: {line.strip()}")
+
+
+SHELL_TICKET = """\
+---
+id: m1-01-thing
+milestone: 1
+files:
+  - {file}
+tests:
+  - src/x.test.sh
+{extra}---
+
+### Goal
+Make x.
+
+### Context
+A shell script.
+
+### Done when
+Tests pass.
+"""
+
+
+def _shell_branch(tmp_path: Path, files: dict[str, str], file: str = "src/x.sh", extra: str = ""):
+    """A task branch of the project with no Python (F121's proof), and its gates' context."""
+    repo = shell_project(tmp_path / "scripts", tmp_path / "m.sqlite")
+    ticket = repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md"
+    ticket.write_text(SHELL_TICKET.format(file=file, extra=extra))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--no-verify", "-m", "the ticket")
+    git(repo, "checkout", "-q", "-b", "task/x")
+    for rel, text in files.items():
+        (repo / rel).write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--no-verify", "-m", "wip")
+    protected = tuple(read_protected(repo))
+    return GateContext(repo, Git(repo), parse_task(ticket, 1000), "master", protected, 60)
+
+
+X = "echo 42\n"
+X_TEST = 'test "$(sh src/x.sh)" = 42\n'
+
+
+@pytest.mark.parametrize(
+    ("files", "stopped_by"),
+    [
+        ({"src/x.sh": X, "src/x.test.sh": X_TEST}, None),
+        ({"src/x.sh": X + "# FIXME\n", "src/x.test.sh": X_TEST}, "lint"),
+        ({"src/x.sh": X, "src/x.test.sh": "true\n"}, "tests-fail-on-main"),
+    ],
+)
+def test_a_project_on_master_with_no_python_passes_and_fails_its_gates(
+    tmp_path, machine, files, stopped_by
+):
+    """F121's proof, every gate run for real."""
+    ctx = _shell_branch(tmp_path, files)
+    assert preflight(ctx.task, ctx.repo) == []
+    results = gates.run_gates(ctx)
+    assert [r.name for r in results if not r.ok] == ([stopped_by] if stopped_by else []), [
+        r.output for r in results if not r.ok
+    ]
+    if stopped_by is None:
+        assert len(results) == len(gates.GATES)
+        assert "fail without the change" in results[-1].output
+    assert git(ctx.repo, "status", "--porcelain") == ""
+
+
+def test_a_tests_only_ticket_on_the_projects_test_files_is_a_developers(tmp_path, machine):
+    """D4: pre-flight's tests-only rule reads `test_files`, as the gate does."""
+    ctx = _shell_branch(
+        tmp_path, {"src/x.test.sh": "true\n"}, file="src/x.test.sh", extra="tests_only: true\n"
+    )
+    assert preflight(ctx.task, ctx.repo) == []
+    assert all(r.ok for r in gates.run_gates(ctx))
 
 
 def _content_ctx(repo: Path, files: dict[str, str | None]) -> GateContext:

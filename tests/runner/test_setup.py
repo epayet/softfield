@@ -10,7 +10,7 @@ import pytest
 
 from runner import checks, cli, config, metrics, owner, setup
 from runner.config import load_config
-from tests.runner.conftest import MACHINE, git
+from tests.runner.conftest import MACHINE, git, shell_project
 
 
 def _projects(db: Path) -> list[tuple[str, str | None, int]]:
@@ -169,6 +169,65 @@ def test_doctor_names_the_projects_main_branch(tmp_path, machine):
     (folder / "stray.py").unlink()
     git(folder, "checkout", "-q", "-b", "main")  # not this project's main
     assert committed() == setup.Finding(False, "everything committed, on master")
+
+
+def test_a_project_on_master_with_no_python_passes_doctor(tmp_path, machine):
+    """F121's proof: `init` names master, and `doctor`, `check-all` run for real among its
+    checks, passes with shell commands."""
+    db = tmp_path / "m.sqlite"
+    folder = shell_project(tmp_path / "scripts", db)
+    assert config.project_main(folder) == "master"
+    toml = folder / ".softfield/project.toml"
+    toml.write_text(toml.read_text().replace('description = ""', 'description = "Scripts."'))
+    (folder / ".softfield/adr/00-how-things-are.md").write_text(
+        "# ADR 00: How things are\n\n- **Status:** Proposed\n"
+    )
+    (folder / ".softfield/cards/m1-tidy.md").write_text("# Milestone M1: Tidy\n")
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "--no-verify", "-m", "set up")
+    owner.decide_adr(folder, 0, "Accepted", date(2026, 12, 24))
+    found = setup.doctor(folder, db)
+    assert setup.passes(found), [f.what for f in found if not f.ok]
+    assert setup.Finding(True, "softfield check-all passes") in found
+    assert setup.Finding(True, "everything committed, on master") in found
+    (folder / "src/app.sh").write_text("echo broken\n")  # its own tests are the ones run
+    git(folder, "commit", "-qam", "broken", "--no-verify")
+    assert _missing_after_checks(folder, db) == ["softfield check-all passes: tests failed"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    ['lint = "npm run lint"', 'test = "npm test"', "fails_on_main = [0]", "skip_patterns = ['(']"],
+)
+def test_doctor_says_which_check_setting_is_broken(tmp_path, machine, line):
+    """The setup writes `[checks]` by hand in any stack but Python: a mistake there is a finding,
+    never a traceback from the check-all that follows."""
+    db = tmp_path / "m.sqlite"
+    folder = tmp_path / "ducks"
+    folder.mkdir()
+    setup.init(folder, db)
+    toml = folder / ".softfield/project.toml"
+    toml.write_text(toml.read_text().replace("[checks]\n", f"[checks]\n{line}\n"))
+    [finding] = setup.doctor(folder, db)
+    assert not finding.ok and line.split()[0] in finding.what
+
+
+def test_the_templates_commented_lines_are_the_defaults_and_its_example_loads(tmp_path):
+    """D2 and D4: what `init` shows a project is what the runner does when a key is unset."""
+    text = (setup.TEMPLATES / "project.toml").read_text(encoding="utf-8")
+    python, javascript = text.split("# In JavaScript, for example")
+    keys = ("lint", "fix", "test", "fix_suffixes", "test_files", "fails_on_main", "skip_patterns")
+    for block in (python, javascript):
+        lines = [x[2:] for x in block.splitlines() if x.startswith(tuple(f"# {k} =" for k in keys))]
+        assert [x.split(" =")[0] for x in lines] == list(keys)
+        (tmp_path / ".softfield").mkdir(exist_ok=True)
+        (tmp_path / ".softfield/project.toml").write_text("[checks]\n" + "\n".join(lines))
+        loaded = config.project_checks(tmp_path)
+        assert (loaded == config.Checks()) is (block is python)
+
+
+def _missing_after_checks(folder: Path, db: Path) -> list[str]:
+    return [f.what for f in setup.doctor(folder, db) if f.needed and not f.ok]
 
 
 def _missing(folder: Path, db: Path) -> list[str]:

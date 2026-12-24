@@ -24,7 +24,7 @@ from runner.agents import (
 )
 from runner.config import project_checks, read_protected
 from runner.developer_job import _log_running, block
-from runner.gates import is_test_file
+from runner.gates import is_test_code, is_test_file
 from runner.gitops import Git
 from runner.lead_job import _repair_ticket, _written_tickets
 from runner.report import TaskRecord
@@ -783,12 +783,12 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     if not signed_off(repo, source.milestone):
         milestone = source.milestone
     places = {key: _fix_path(repo, f.file) for key, f in findings.items()}
-    named = [p for p in places.values() if p and (p.startswith("tests/") or not tests_only)]
+    checks = project_checks(repo)
+    named = [p for p in places.values() if p and (not tests_only or is_test_code(p, checks))]
     files = list(dict.fromkeys(named))
     tests = list(source.tests)
     if tests_only:
-        files = files or [t for t in source.tests if t.startswith("tests/")] or tests
-        checks = project_checks(repo)
+        files = files or [t for t in source.tests if is_test_code(t, checks)] or tests
         tests = list(dict.fromkeys([*(f for f in files if is_test_file(f, checks)), *tests]))
     prefix = ticket_prefix(milestone)  # a bug's fix is a bug (never signed off)
     numbers = [

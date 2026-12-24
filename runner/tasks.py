@@ -557,20 +557,19 @@ def preflight(task: Task, repo: Path) -> list[str]:
     """
     text = task.sections["Context"] + "\n" + task.sections.get("Pattern to follow", "")
     problems = []
-    only_tests = all(f.startswith("tests/") for f in task.files)
+    from runner.config import project_checks  # these import this module
+    from runner.gates import is_test_code, matches_any
+
+    checks = project_checks(repo)
+    only_tests = all(is_test_code(f, checks) for f in task.files)  # the gate's rule (F121 D4)
     if task.tests_only and not only_tests:
         problems.append(TESTS_ONLY_CODE)
     elif task.files and only_tests and not task.tests_only:
         problems.append(TESTS_ONLY)
     if task.refactor and not any((repo / t).is_file() for t in task.tests):
         problems.append(REFACTOR_TESTS)
-    if not task.tests:
-        from runner.config import project_checks  # these import this module
-        from runner.gates import matches_any
-
-        content = project_checks(repo).content
-        if not all(matches_any(f, content) for f in task.files):
-            problems.append(CONTENT_ONLY)
+    if not task.tests and not all(matches_any(f, checks.content) for f in task.files):
+        problems.append(CONTENT_ONLY)
     if task.milestone == BUGS and task.area is None:
         problems.append(AREA_MISSING)
     if _numbered(task, repo):

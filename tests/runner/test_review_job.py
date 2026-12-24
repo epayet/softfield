@@ -743,6 +743,25 @@ def test_a_code_finding_on_a_tests_only_ticket_gives_a_tests_only_fix(repo):
     assert preflight(task, repo) == []
 
 
+def test_a_weak_tests_fix_lists_the_projects_own_test_file(repo):
+    """F121 D4: a test file outside `tests/` is a test-only ticket's to change."""
+    from runner.tasks import preflight
+
+    (repo / ".softfield" / "project.toml").write_text('[checks]\ntest_files = ["src/*.test.js"]\n')
+    (repo / "src").mkdir()
+    for name in ("a.test.js", "b.test.js"):
+        (repo / "src" / name).write_text("x\n")
+    source = write_task(repo / ".softfield" / "tasks" / "done", "m1-01-thing")
+    source.write_text(source.read_text().replace("tests/unit/test_thing.py", "src/a.test.js"))
+    finding = _kind_finding(1, "test", "src/b.test.js", "Weak")
+    path = fix_ticket(repo, "m1", {"m1-C7-1": finding}, "copilot-auto")
+    assert path is not None
+    task = parse_task(path, 150)
+    assert (task.tests_only, task.files) == (True, ("src/b.test.js",))
+    assert task.tests == ("src/b.test.js", "src/a.test.js")
+    assert preflight(task, repo) == []
+
+
 def test_the_stand_in_prompt_asks_for_the_kind_of_fix_with_a_real_example_path():
     """f4-25 … 29 copied the example `coucou/x.py` as a prefix: it is a real path now."""
     from runner import prompts

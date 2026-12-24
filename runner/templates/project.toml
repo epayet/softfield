@@ -9,8 +9,8 @@ origin = "{origin}"                     # "new" or "existing": set up by `softfi
 
 # What check-all and the gates run (ADR 30 item 3). The setup fills these in for the stack.
 [checks]
-test_dirs = ["tests"]
-test_workers = 0                        # pytest-xdist workers for the full suite; 0: one process
+test_dirs = ["tests"]                   # the folders the whole suite runs on, after `test`
+test_workers = 0                       # pytest-xdist workers for the full suite; 0: one process
 # The project's commands, as lists of words, never a shell line. Unset, they are Python's with uv:
 # lint = [["uv", "run", "ruff", "check", "."], ["uv", "run", "ruff", "format", "--check", "."]]
 # fix = [["uv", "run", "ruff", "check", "--fix", "--force-exclude"], ["uv", "run", "ruff", "format", "--force-exclude"]]
@@ -19,7 +19,8 @@ test_workers = 0                        # pytest-xdist workers for the full suit
 # test_files = ["tests/**/test_*.py"]
 # fails_on_main = [1, 2]
 # skip_patterns = ['pytest\.mark\.(skip|skipif|xfail)\b|pytest\.(skip|xfail|importorskip)\(|\.(skip|fixme)\(']
-# In JavaScript, for example (a type check goes in `lint` too):
+# In JavaScript, for example (a type check goes in `lint` too; set `test_dirs` above to where
+# the tests are, such as ["src"], and `dependency_files` below to the manifest and lockfile):
 # lint = [["npm", "run", "lint"]]       # each must exit 0
 # fix = [["npx", "prettier", "--write"]]  # run on the changed files before the gates
 # test = ["npx", "vitest", "run"]       # a ticket's tests, or test_dirs, are added at the end

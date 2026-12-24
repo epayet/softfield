@@ -722,6 +722,7 @@ def doctor(
     found: list[Finding] = []
     try:
         load_config(folder)
+        config.project_checks(folder)  # its commands too: else `check-all` below crashes on them
         project = tomllib.loads((folder / PROJECT_TOML).read_text(encoding="utf-8"))["project"]
         found.append(Finding(True, f"{PROJECT_TOML} loads"))
     except (OSError, KeyError, ValueError, ConfigError) as exc:

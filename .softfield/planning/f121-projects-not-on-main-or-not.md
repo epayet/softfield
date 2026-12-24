@@ -1,6 +1,7 @@
 # F121: Projects on any main branch, in any language
 
 The planning thread behind F121's plan, oldest first, as it was when the owner approved it.
+What the build changed is under "Built", at the end.
 
 ## The owner, 2026-10-24 00:32
 
@@ -52,3 +53,19 @@ The planning thread behind F121's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - F121, Projects not on main or not in Python: the plan and six lead tickets (plan)
+
+## Built
+
+**f121-05, the proof (2026-12-24).** A shell-script project on `master` is set up with `softfield
+init`, passes `softfield doctor`, and its gates pass good work and stop bad work
+(`tests/runner/test_gates.py`, `tests/runner/test_setup.py`). Checked D1–D6 against f121-01 to
+04; what disagreed, now fixed:
+- D4: pre-flight's tests-only rule and the weak tests' fix ticket still knew only `tests/`; both
+  read `test_files`, as the gate does.
+- D2: `doctor` didn't read `[checks]`, so a mistake there crashed its `check-all`; it is now a
+  finding.
+- The setup guide still said the factory runs only Python.
+
+Left as it is: a project started from the Projects page may only run `uv`, git's and
+`softfield`'s commands while it is set up (ADR 48 item 4), so one not in Python is set up from a
+terminal with `softfield init`.

@@ -1,3 +1,4 @@
+import json
 import subprocess
 import time
 from datetime import UTC, datetime, timedelta
@@ -5,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import session, waits
+from runner import session, setup, waits
 
 
 @pytest.fixture(autouse=True)
@@ -177,6 +178,38 @@ def on_master(repo: Path) -> Path:
     toml.write_text(f'[project]\nmain = "master"\n\n{CHECKS}')
     git(repo, "commit", "-qam", "the project's main is master")
     return repo
+
+
+# A project with no Python (F121): shell commands for its checks. The lint refuses FIXME, the
+# tests are every `*.test.sh` under what the runner names, and one that fails exits 1.
+_RUN_TESTS = """for p; do for t in $(find $p -name '*.test.sh'); do sh $t || exit 1; done; done"""
+SHELL_CHECKS = f"""\
+test_dirs = ["src"]
+lint = [["sh", "-c", "! grep -rn FIXME src"]]
+fix = [["sh", "-c", "true", "sh"]]
+fix_suffixes = [".sh"]
+test = ["sh", "-c", {json.dumps(_RUN_TESTS)}, "sh"]
+test_files = ["src/**/*.test.sh"]
+fails_on_main = [1]\
+"""
+
+
+def shell_project(folder: Path, db: Path) -> Path:
+    """A repo of shell scripts on ``master``, set up by `softfield init`, with SHELL_CHECKS in
+    the project.toml it wrote."""
+    (folder / "src").mkdir(parents=True)
+    git(folder, "init", "-q", "-b", "master")
+    git(folder, "config", "user.email", "t@example.com")
+    git(folder, "config", "user.name", "Test")
+    (folder / "src" / "app.sh").write_text("echo app\n")
+    (folder / "src" / "app.test.sh").write_text('test "$(sh src/app.sh)" = app\n')
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "-m", "init")
+    setup.init(folder, db)
+    toml = folder / ".softfield" / "project.toml"
+    toml.write_text(toml.read_text().replace('test_dirs = ["tests"]', SHELL_CHECKS))
+    git(folder, "commit", "-qam", "the checks", "--no-verify")
+    return folder
 
 
 THURSDAY = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)

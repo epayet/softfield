@@ -40,9 +40,9 @@ steers from the dashboard. Your job here is the minimum the dashboard needs to t
    `.softfield/seed.md` under a `# Seed` heading and the date; never edit their words.
 2. **What it's built with.** Ask the technologies and the constraints they care about (where it
    runs, who uses it, languages, hosting, privacy). Recommend a stack when they have none, with
-   one line of why. **Today the factory's checks run only Python with uv** (ruff, mypy, pytest;
-   card F121 lifts that): recommend it unless the idea truly needs another, and if it does, say
-   the factory can't build it yet and let the owner choose.
+   one line of why. Python with uv is what the factory has run most (ruff, mypy, pytest are its
+   defaults): recommend it when the idea doesn't call for another. Another stack works too, its
+   commands written in `[checks]` (step 1 of "Both").
 3. **ADR 00, "Initial decisions",** in `.softfield/adr/00-initial.md`: the stack, the layout, how it
    is tested, how it runs, and what stays out. Status: Proposed. Follow Softfield's
    `runner/instructions/lead.md` ("ADRs") for the form.
@@ -62,9 +62,11 @@ steers from the dashboard. Your job here is the minimum the dashboard needs to t
 1. **The checks**, in `.softfield/project.toml` `[checks]`: the test folders, mypy's targets (if
    typed Python), the dependency files and vendored folders, and the one-test-file-per-module
    layout if the project has one, and `e2e` with its `e2e_command` (the command that runs those
-   folders). Then `softfield check-all` must pass on a clean `main`. When the
-   stack isn't Python, say which checks don't fit `[checks]` yet, and propose the change to
-   Softfield rather than faking them.
+   folders). When the stack isn't Python with uv, also set `lint`, `fix`, `test`, `fix_suffixes`,
+   `test_files`, `fails_on_main` and `skip_patterns` (the file's comments show them). Then
+   `softfield check-all` must pass on a clean main branch (`[project] main` when it isn't
+   `main`). If a check of the stack doesn't fit `[checks]`, say so, and propose the change to
+   Softfield rather than faking it.
 2. **The developers' allowed commands**: add the project's test and lint commands to
    `permission.bash` in `.softfield/opencode.json` (make it if it isn't there).
 3. **Protected paths** (`.softfield/protected-paths.txt`): add the sensitive code you found or
