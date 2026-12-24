@@ -21,7 +21,7 @@ from factory_dashboard.planning import (
     _resolve_mockup_path,
     desk_trail,
 )
-from factory_dashboard.thread import _KIND_COLOR, _has_proposals, _proposals, _standing
+from factory_dashboard.thread_proposals import _KIND_COLOR, _has_proposals, _proposals, _standing
 from runner import metrics
 from runner.planner import draft, plan_changes
 from runner.requests import plan_clash

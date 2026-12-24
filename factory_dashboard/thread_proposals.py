@@ -1,0 +1,297 @@
+"""A thread's proposals (F210 D3, F31 D3): the strip of steps, where each proposal stands on
+its review page, and the card head's build plate (F321 D5)."""
+
+import json
+import sqlite3
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from factory_dashboard.coming import _when
+from factory_dashboard.merges import _gone_merge
+from factory_dashboard.planning import _waiting_for_lead, reading_order
+from factory_dashboard.thread_messages import Message
+from runner import metrics
+from runner.planner import (
+    APPROVED,
+    HELD,
+    ON_ITS_WAY,
+    OPEN,
+    PLANNING,
+    RUNNER,
+    SENT_BACK,
+    WORKED,
+    PlannerError,
+    message,
+    proposal_requests,
+    proposal_state,
+)
+from runner.requests import BUILT
+from runner.tasks import short_key
+
+REVISING = "being revised"  # F100: an open proposal while the owner's message waits for the lead
+SENT_BACK_WORDS = "I sent back your proposal “"  # how ``planner.sent_back`` starts (F308 D1)
+
+# Each proposal kind's colour, a token from dashboard.css
+_KIND_COLOR = {
+    "adr": "--serious",
+    "mockup": "--qwen",
+    "plan": "--good",
+    "replan": "--a7",
+    "seed": "--ink-2",
+}
+
+
+@dataclass(frozen=True)
+class BuildPlate:
+    """What the thread's card head says of a plan planted to build (F321 D5): why it is
+    held for the owner, or when it was approved on its own."""
+
+    held: str = ""
+    approved_at: str = ""
+    queued: int = 0  # the card's tickets still ready
+
+
+@dataclass(frozen=True)
+class Proposal:
+    kind: str
+    title: str
+    color: str
+    state: str  # F31 D3: open, on its way, approved, rejected or sent back; F100: being revised
+    link: str
+    points: int = 0  # its key points (F210 D3)
+    message_id: int | None = None  # the lead message that introduced this proposal
+
+    @property
+    def step(self) -> str:
+        """Its name in the card's strip of steps (F210 D3)."""
+        return _STEP.get(self.kind, self.kind.capitalize() or "Proposal")
+
+
+_STEP = {
+    "adr": "ADR",
+    "mockup": "Mock-up",
+    "plan": "Plan",
+    "replan": "Replan",
+    "merge": "Merge",
+    "seed": "Seed",
+}
+
+
+def _has_proposals(proposals: str | None) -> bool:
+    """Whether a lead message's proposals column lists proposals (not ``'[]'``)."""
+    return proposals is not None and proposals != "[]"
+
+
+def _proposals(
+    conn: sqlite3.Connection,
+    project_id: int,
+    thread: str,
+    rows: list[sqlite3.Row],
+    known: set[str] | None = None,
+) -> list[Proposal]:
+    """The proposals in the thread's latest lead message that lists some, in reading order
+    (F210 D8), each with where it stands (F31 D3); a merge whose card has left main is
+    approved."""
+    lead = [r for r in rows if r["author"] == "lead" and _has_proposals(r["proposals"])]
+    if not lead:
+        return []
+    requests = _since(conn, project_id, lead[-1]["at"])
+    revising = thread in _waiting_for_lead(conn, project_id)  # F100
+
+    def state_of(p: dict[str, object]) -> str:
+        state = _state(p, thread, requests, known)
+        return REVISING if revising and state == OPEN else state
+
+    return _listing(lead[-1], thread, state_of)
+
+
+def _state(
+    proposal: dict[str, object], thread: str, requests: list[sqlite3.Row], known: set[str] | None
+) -> str:
+    """``proposal_state``, except that a merge whose card has left main is approved."""
+    if _gone_merge(proposal, known):
+        return APPROVED
+    return proposal_state(proposal, thread, requests)
+
+
+def _listing(
+    row: sqlite3.Row, thread: str, state_of: Callable[[dict[str, object]], str]
+) -> list[Proposal]:
+    """The proposals one lead message lists, in reading order, each where ``state_of`` says."""
+    listed = [p for p in json.loads(row["proposals"]) if isinstance(p, dict) and p.get("id")]
+    found = []
+    for p in reading_order(listed, lambda p: p):
+        points = p.get("key_points")
+        found.append(
+            Proposal(
+                str(p.get("kind") or ""),
+                str(p.get("title") or p["id"]),
+                _KIND_COLOR.get(str(p.get("kind")), "--ink-2"),
+                state_of(p),
+                f"/planning/{thread}/proposals/{p['id']}",
+                len(points) if isinstance(points, list) else 0,
+                row["id"],
+            )
+        )
+    return found
+
+
+def _since(conn: sqlite3.Connection, project_id: int, at: str) -> list[sqlite3.Row]:
+    """The owner's requests made after ``at`` (a lead message's), oldest first."""
+    since = _when(at)
+    return [
+        r
+        for r in conn.execute(
+            "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id", (project_id,)
+        ).fetchall()
+        if _when(r["created"]) > since
+    ]
+
+
+REPLACED = "replaced by a newer reply"
+
+
+@dataclass(frozen=True)
+class Note:
+    """A note the owner sent the lead (F308 D1): its words, when, and whether the runner has
+    taken it (solid) or it waits for its pick (dashed)."""
+
+    text: str
+    at: str
+    taken: bool
+
+
+@dataclass(frozen=True)
+class Sent:
+    """What a proposal's latest send-back sent (F308 D1): the comments by point number, and
+    the notes for the dock, the send-back's own words among them, oldest first."""
+
+    at: str
+    taken: bool
+    comments: dict[int, str]
+    notes: list[Note]
+    with_note: bool  # the send-back carried words of its own
+
+    @property
+    def counts(self) -> str:
+        """The heading's count, as sent: "2 comments and a note"."""
+        n = len(self.comments)
+        comments = f"{n} comment{'' if n == 1 else 's'}" if n else ""
+        note = "a note" if self.with_note else ""
+        return " and ".join(part for part in (comments, note) if part)
+
+
+@dataclass(frozen=True)
+class Standing:
+    """Where a proposal stands on its review page (F31 D3): its state; the request on its
+    way (its status polls); the runner's word on the latest request about it (a refusal's
+    reason while it is open again); what its send-back sent (F308 D1)."""
+
+    state: str
+    pending: sqlite3.Row | Mapping[str, Any] | None
+    said: str
+    revising: bool = False  # F100: open, but the owner's message waits for the lead
+    sent: Sent | None = None
+
+
+def _worked(row: sqlite3.Row | Mapping[str, Any]) -> bool:
+    """Whether a request is waiting or went through: not refused, not cancelled."""
+    return row["done"] is None or str(row["result"] or "").startswith(WORKED)
+
+
+def _lead_since(conn: sqlite3.Connection, project_id: int, thread: str, at: str) -> bool:
+    """Whether the lead wrote on the card's thread after ``at``, a reply of any kind."""
+    rows = conn.execute(
+        "SELECT m.at FROM planner_messages m JOIN planner_threads t ON t.id = m.thread_id"
+        " WHERE t.project_id = ? AND t.card = ? AND m.author = 'lead'",
+        (project_id, thread),
+    ).fetchall()
+    return any(_when(r["at"]) > _when(at) for r in rows)
+
+
+def _sent(
+    conn: sqlite3.Connection,
+    project_id: int,
+    thread: str,
+    about: list[sqlite3.Row | Mapping[str, Any]],
+    requests: list[sqlite3.Row],
+) -> Sent | None:
+    """The proposal's latest send-back that went through, unless the lead has written since
+    (F308 D1); its notes are its own words and the card's ``plan_message`` requests since the
+    lead's last message, oldest first, without the one the send-back itself became."""
+    back = [r for r in about if r["kind"] == "send_back" and _worked(r)]
+    if not back or _lead_since(conn, project_id, thread, back[-1]["created"]):
+        return None
+    row = back[-1]
+    try:
+        text, comments = message(row["value"])
+    except PlannerError:
+        return None
+    taken = row["done"] is not None
+    notes = [Note(text, row["created"], taken)] if text else []
+    later = []
+    for r in requests:
+        if r["kind"] != "plan_message" or r["subject"] != thread or not _worked(r):
+            continue
+        if _lead_since(conn, project_id, thread, r["created"]):
+            continue  # answered already
+        try:
+            words, _ = message(r["value"])
+        except PlannerError:
+            continue
+        if words.startswith(SENT_BACK_WORDS):
+            continue  # the send-back's own message, at the runner's pick
+        later.append(Note(words, r["created"], r["done"] is not None))
+    notes = sorted(notes + later, key=lambda note: _when(note.at))
+    return Sent(row["created"], taken, comments, notes, bool(text))
+
+
+def _standing(
+    conn: sqlite3.Connection,
+    project_id: int,
+    thread: str,
+    proposal: dict[str, object],
+    lead: list[sqlite3.Row],
+    known: set[str] | None,
+) -> Standing:
+    listed = [p for p in json.loads(lead[-1]["proposals"]) if isinstance(p, dict)] if lead else []
+    if proposal.get("id") not in {p.get("id") for p in listed}:
+        return Standing(REPLACED, None, "")
+    if _gone_merge(proposal, known):
+        return Standing(APPROVED, None, "")
+    requests = _since(conn, project_id, lead[-1]["at"])
+    state = proposal_state(proposal, thread, requests)
+    about = proposal_requests(proposal, thread, requests)
+    pending = next((r for r in reversed(about) if r["done"] is None), None)
+    done = [r for r in about if r["done"] is not None]
+    said = str(done[-1]["result"] or "") if done else ""
+    revising = state == OPEN and thread in _waiting_for_lead(conn, project_id)
+    sent = None
+    if state in (ON_ITS_WAY, SENT_BACK):
+        sent = _sent(conn, project_id, thread, about, requests)
+    return Standing(state, pending if state == ON_ITS_WAY else None, said, revising, sent)
+
+
+def _build_plate(
+    conn: sqlite3.Connection, project_id: int | None, thread: str, messages: list[Message]
+) -> BuildPlate | None:
+    """The card head's plate (F321 D5): an open item's hold, else the approval the
+    runner's last line tells of; None for neither. ``messages`` are oldest first."""
+    if project_id is None:
+        return None
+    for item in metrics.open_owner_items(conn, project_id):
+        if item["kind"] == PLANNING and item["subject"] == thread:
+            _, found, why = str(item["text"] or "").partition(HELD)
+            if found:
+                return BuildPlate(held=why)
+    said = [msg for msg in messages if msg.author == RUNNER]
+    if not said or not said[-1].text.startswith(BUILT):
+        return None
+    rows = conn.execute(
+        "SELECT m.key FROM tickets t JOIN milestones m ON m.id = t.milestone_id"
+        " WHERE t.project_id = ? AND t.state = 'ready'",
+        (project_id,),
+    ).fetchall()
+    queued = sum(short_key(r["key"]) == thread for r in rows)
+    return BuildPlate(approved_at=said[-1].at, queued=queued)

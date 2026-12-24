@@ -18,7 +18,7 @@ While a proposal's send-back is on its way or with the lead, its review page has
 - The picture to build: `.softfield/cards/f308-mockup/send-back.html` (Proposed, moments 2 and 3).
 - Read `.softfield/cards/f308-when-an-adr-is-being-sent.md`, D3 and D4.
 - The worked example: `#reply` in `factory_dashboard/templates/thread.html`, F267's plate ("Add a note") and its `plan_message` request (subject: the card's short key). The review page's box sends the same request, with `text` and empty `comments`.
-- f308-02 already lists the card's notes since the lead's last reply in the dock (`Standing` in `factory_dashboard/thread.py`).
+- f308-02 already lists the card's notes since the lead's last reply in the dock (`Standing` in `factory_dashboard/thread_proposals.py`).
 
 ## Done when
 - With the state on its way, the dock shows the plate "Add a note" ("the lead reads it with this"), a box labelled "Anything you forgot? It goes with this send-back, in the same reply." and an "Add note" button. With the state sent back, the plate reads "after this reply".
