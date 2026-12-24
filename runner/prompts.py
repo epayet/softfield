@@ -576,13 +576,18 @@ The owner's message:
 On a card's thread, read its doc in .softfield/cards/ first: the owner's notes are there, \
 and their message may only point at them. \
 Before answering, look for a repeat (f6-12): read the cards in .softfield/cards/ whose state \
-is idea, planning or ready, and think of the other threads. Other threads: {threads}. When \
+is idea, planning or ready, and think of the other threads. Other threads: {threads}. A merge \
+is for a card that asks for the same change or the same question as another, even in other \
+words. A card that leads into, builds on or relates to another isn't a repeat: name that card \
+in a point and propose no `merge`. When \
 this idea or message repeats another card or thread, even in other words, say so as a point \
 and propose a `merge`: `path` the duplicate card's doc, `into` the short key of the card it \
 joins (`f10`), key points saying what moves where, and a `summary`: a few plain lines on \
 what the duplicate's thread said (what was asked, what was answered, what is still open), \
 left out when it said nothing beyond the card's notes. Keep the more advanced card (ready over \
-planning over idea), else the older one. Don't edit or remove either card yourself: right \
+planning over idea), else the older one. A kept card's title still covers its own note after \
+a merge: never rename it to the duplicate's subject alone. \
+Don't edit or remove either card yourself: right \
 after your reply the runner applies the merge on its own: it moves the duplicate's notes into \
 the kept card as they are, your summary under them, exports the duplicate's thread to \
 .softfield/planning/, removes the duplicate and points its thread to the kept one, where the \

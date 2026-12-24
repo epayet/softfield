@@ -230,6 +230,19 @@ def test_both_planner_prompts_look_for_duplicates_and_propose_a_merge(text):
     assert text.index("Before answering") < text.index("```json")
 
 
+@pytest.mark.parametrize(
+    "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
+)
+def test_the_planner_merges_only_the_same_ask_and_names_a_related_card(text):
+    """f311-01 (D1): a merge is for the same change or question; a card that is only related
+    is named in a point, and a kept card's title still covers its own note."""
+    rendered = text.format(thread="F1", card="f1", comments="", text="x", threads="none")
+    assert "asks for the same change or the same question" in rendered
+    assert "leads into, builds on or relates to another isn't a repeat" in rendered
+    assert "name that card in a point and propose no `merge`" in rendered
+    assert "title still covers its own note" in rendered
+
+
 ROOT = Path(__file__).resolve().parents[2]
 LEAD_PROMPTS = {
     "planner": (prompts.PLANNER, prompts.PLANNER_GENERAL),
