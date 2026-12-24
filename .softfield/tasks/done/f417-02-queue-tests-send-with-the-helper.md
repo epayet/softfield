@@ -27,3 +27,12 @@ All in `tests/factory_dashboard/test_queue.py`. The file is long: go to these pl
 - both keep their names, and no other test or helper changes
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 529
+gate_failures: []
+tokens: 170990
+```
