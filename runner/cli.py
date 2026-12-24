@@ -150,6 +150,8 @@ def _project_configs() -> list[Config]:
 
 
 GUIDE = """
+This computer, once
+  softfield setup                check what it needs and write its settings
 Run
   softfield run                  every project, in the Projects page's order (Ctrl-C stops it)
   softfield run --here           only this folder's project
@@ -259,6 +261,52 @@ def _notify(action: str) -> int:
         return 1
     print(f"ntfy.sh took it: “softfield · {notify.TEST}” is on its way to your phone.")
     return 0
+
+
+def _ask_setup(question: str, default: str) -> str:
+    """One of `softfield setup`'s questions: Enter takes the default."""
+    print(f"\n{question}")
+    return input(f"[{default}] ").strip() or default
+
+
+def _setup(given: setup.Answers) -> int:
+    """`softfield setup` (F204 D2): what is installed, the three questions, the machine's
+    settings. A machine file already there is only checked."""
+    machine = config.machine_file()
+    there = os.path.lexists(machine)
+    print("Checking this computer")
+    findings, models = setup.machine_needs()
+    if there:
+        findings.append(setup.settings_finding())
+    for title, needed in (("Needed:", True), ("Optional:", False)):
+        print(title)
+        for finding in findings:
+            if finding.needed == needed:
+                print(f"  {'ok' if finding.ok else '--'}  {finding.what}")
+    if there:
+        print(f"{machine} was there already: nothing was changed.")
+    else:
+        try:
+            answers = setup.machine_answers(
+                given, models, _ask_setup if sys.stdin.isatty() else None
+            )
+            written = setup.write_machine(answers)
+        except (EOFError, KeyboardInterrupt):
+            print("\nsoftfield: stopped: nothing was written")
+            return 1
+        except (setup.SetupError, OSError, ValueError) as exc:
+            print(f"softfield: {exc}")
+            return 1
+        print()
+        for path in written:
+            print(f"Wrote {path}: change it whenever you like.")
+        print(f"Who writes the code: {answers.model or 'Claude alone'}.")
+        print(f"The database's copies go to {answers.backup}.")
+    ready = setup.passes(findings)
+    if not ready:
+        print("Before you go on, get what is marked -- under Needed.")
+    print(setup.SETUP_NEXT)
+    return 0 if ready else 1
 
 
 def _create(repo: Path, db: Path, quick: bool) -> int:
@@ -620,6 +668,23 @@ def main(argv: list[str] | None = None) -> int:
         "--lan", action="store_true", help="listen on this machine's home-network address"
     )
     dashboard.add_argument("--db", type=Path, help="the database (default: [metrics] db)")
+    setup_cmd = sub.add_parser(
+        "setup",
+        help="make this computer ready: check what is installed, ask three questions, write its"
+        " settings (F204)",
+    )
+    setup_cmd.add_argument(
+        "--developer", choices=("claude", "local"), help="who writes the code, without asking"
+    )
+    setup_cmd.add_argument("--model", help="with --developer local: the model's name in LM Studio")
+    setup_cmd.add_argument(
+        "--opinions",
+        choices=("mine", "author"),
+        help="whose opinions the lead starts from: a short page of your own, or the author's",
+    )
+    setup_cmd.add_argument(
+        "--backup", metavar="FOLDER", help="where the copies of the factory's database go"
+    )
     init = sub.add_parser(
         "init", help="set this folder up as a project, new or existing, then open Claude (ADR 30)"
     )
@@ -654,9 +719,16 @@ def main(argv: list[str] | None = None) -> int:
     restarted = os.environ.pop(RESTARTED_ENV, None) == "1"
     if args.command is None:
         return _guide()
+    if args.command == "setup":
+        return _setup(setup.Answers(args.developer, args.model, args.opinions, args.backup))
+    every_project = args.command == "run" and not (args.here or args.once)
+    no_settings = not config.machine_file().is_file()
+    if no_settings and (every_project or args.command in ("init", "doctor")):
+        print(f"softfield: {setup.SETTINGS_FIRST}")
+        return 1
     if args.command == "run":
         procs.sweep_tmp()  # what runners killed by a reboot or a SIGKILL left (f175 D3)
-    if args.command == "run" and not (getattr(args, "here", False) or getattr(args, "once", False)):
+    if every_project:
         return _run_projects(args, restarted)
     if args.command in ("init", "lead", "service", "forget", "notify") or (
         args.command == "dashboard" and (args.action == "update" or _here() is None)
@@ -664,7 +736,13 @@ def main(argv: list[str] | None = None) -> int:
         return _machine_command(args)
 
     repo = _repo()
-    cfg = load_config(repo)
+    try:
+        cfg = load_config(repo)
+    except KeyError:
+        if not no_settings:
+            raise
+        print(f"softfield: {setup.SETTINGS_FIRST}")  # the missing key is the machine's to give
+        return 1
     dry_run = getattr(args, "dry_run", False)
     use_reserve = getattr(args, "use_reserve", None)
     if args.command == "reserve":

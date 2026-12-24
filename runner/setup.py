@@ -1,5 +1,7 @@
-"""`softfield init`, `softfield doctor` and `softfield service install` (ADR 30 items 5, 7, 8).
+"""`softfield setup`, `softfield init`, `softfield doctor` and `softfield service install`
+(ADR 30 items 5, 7, 8; F204).
 
+``setup`` checks what is installed on a new computer and writes its settings, once.
 ``init`` writes the factory's files into the folder it runs in, new or existing, and hands over
 to an interactive Claude session that sets the rest up with the owner
 (``runner/instructions/bootstrap.md``). ``doctor`` says whether a project is ready for the web;
@@ -12,12 +14,16 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import tomllib
 import unicodedata
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from http.client import HTTPException
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from runner import checks, config, metrics, planner, prompts
 from runner.claude import MEMORY_OFF
@@ -745,6 +751,254 @@ def join(folder: Path, db: Path, name: str, at: str) -> list[Finding]:
     if (card := first_card(folder)) is not None:
         plan_first_card(name, card, db, at, begun=True)
     return []
+
+
+# --- the machine: `softfield setup` (F204 D2 to D4) -------------------------------------------
+
+LM_STUDIO = "http://127.0.0.1:1234"  # its default address, the template's `[local_model]`
+LOOK_TIMEOUT = 30  # seconds; a command's first start can be slow
+_EMBEDDING = "text-embedding-"  # LM Studio lists these too, and none can write code
+DROPBOX_COPIES = config.DEFAULT_BACKUP_DIR
+DISK_COPIES = "~/.local/share/software-factory/backups"
+SETTINGS_FIRST = "this computer isn't set up yet: run `softfield setup` first"
+SETUP_NEXT = """What next:
+  softfield init            in a project's folder, new or existing: sets it up
+  softfield notify setup    notifications on your phone, if you want them"""
+
+Ask = Callable[[str, str], str]  # a question and its default: the answer, the default on Enter
+
+
+def _outside(call: list[str] | str) -> str | None:
+    """The one way `softfield setup` looks outside this program, so the tests replace it: what
+    a command prints, or an address answers. None when it isn't there, fails or takes too long."""
+    try:
+        if isinstance(call, str):
+            with urllib.request.urlopen(call, timeout=LOOK_TIMEOUT) as page:  # noqa: S310 - localhost
+                return str(page.read().decode("utf-8"))
+        ran = subprocess.run(
+            call,
+            capture_output=True,
+            text=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            timeout=LOOK_TIMEOUT,
+        )
+    except (OSError, ValueError, HTTPException, subprocess.SubprocessError):
+        return None
+    return ran.stdout if ran.returncode == 0 else None
+
+
+def _served_models() -> list[str]:
+    """The models LM Studio lists that could write code; none when it doesn't answer."""
+    try:
+        listed = json.loads(_outside(f"{LM_STUDIO}/v1/models") or "{}")["data"]
+        names = [str(model["id"]) for model in listed]
+    except (KeyError, TypeError, ValueError):
+        return []
+    return [name for name in names if not name.startswith(_EMBEDDING)]
+
+
+def machine_needs() -> tuple[list[Finding], list[str]]:
+    """What is installed on this computer, each found or missing with how to get it, and the
+    local models that can develop here: LM Studio's, once OpenCode is there to run them."""
+
+    def has(*command: str) -> bool:
+        return _outside(list(command)) is not None
+
+    def finding(ok: bool, what: str, missing: str, needed: bool = True) -> Finding:
+        return Finding(ok, what if ok else f"{what}: {missing}", needed)
+
+    def in_git(key: str) -> bool:
+        return bool((_outside(["git", "config", "--global", f"user.{key}"]) or "").strip())
+
+    unset = [key for key in ("name", "email") if not in_git(key)]
+    commands = " and ".join(f'`git config --global user.{key} "your {key}"`' for key in unset)
+    claude = has("claude", "--version")
+    opencode = has("opencode", "--version")
+    served = _served_models()
+    model = "a local model in LM Studio" + (f" ({', '.join(served)})" if served else "")
+    found = [
+        finding(has("git", "--version"), "git", "install it from https://git-scm.com"),
+        finding(not unset, "your name and email in git, for the commits", f"run {commands}"),
+        finding(has("uv", "--version"), "uv", "install it from https://docs.astral.sh/uv/"),
+        finding(claude, "Claude Code", "install it from https://code.claude.com/docs"),
+        finding(
+            claude and has("claude", "auth", "status"),
+            "Claude Code's login",
+            "run `claude` and log in" if claude else "once Claude Code is installed",
+        ),
+        finding(
+            opencode,
+            "OpenCode, which lets a local model write code",
+            "install it from https://opencode.ai",
+            False,
+        ),
+        finding(
+            bool(served),
+            f"{model}, which saves Claude's allowance",
+            "install it from https://lmstudio.ai, download a model and start its server",
+            False,
+        ),
+        finding(
+            has("docker", "compose", "version"),
+            "Docker with Compose, which runs your projects from the dashboard",
+            "install it from https://docs.docker.com",
+            False,
+        ),
+    ]
+    return found, served if opencode else []
+
+
+def settings_finding() -> Finding:
+    """Whether the machine's file, there already, is one a project can run on."""
+    machine = config.machine_file()
+    again = "move it away, run `softfield setup` again, then copy your own lines back"
+    roles = tomllib.loads(machine_settings(None, DISK_COPIES))["roles"]
+    try:
+        with TemporaryDirectory() as folder:  # over a fresh project's settings
+            project = Path(folder) / PROJECT_TOML
+            project.parent.mkdir()
+            project.write_text((TEMPLATES / "project.toml").read_text(encoding="utf-8"))
+            cfg = load_config(Path(folder))
+    except KeyError as exc:
+        return Finding(False, f"{machine} has no {exc.args[0]}: {again}")
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        return Finding(False, f"{machine} doesn't load ({exc}): correct it, or {again}")
+    if missing := [role for role in roles if not cfg.roles.get(role)]:
+        return Finding(False, f"{machine} says nobody for {', '.join(missing)}: {again}")
+    return Finding(True, f"{machine} loads")
+
+
+@dataclass(frozen=True)
+class Answers:
+    """The three questions' (F204 D3). As the flags gave them, None is still to ask."""
+
+    developer: str | None = None  # "claude" or "local"
+    model: str | None = None  # the local model's name in LM Studio
+    opinions: str | None = None  # "mine" or "author"
+    backup: str | None = None  # the folder the database's copies go to
+
+
+def _choice(ask: Ask, question: str, options: list[str]) -> int:
+    """The place of the option chosen, the first by default; asked again until it is one."""
+    listed = "\n".join(f"  {n}. {option}" for n, option in enumerate(options, 1))
+    while True:
+        answer = ask(f"{question}\n{listed}", "1").strip()
+        if answer in {str(n) for n in range(1, len(options) + 1)}:
+            return int(answer) - 1
+        question = f"Answer with a number from 1 to {len(options)}."
+
+
+def _check_flags(given: Answers, models: list[str], own_page: bool) -> None:
+    if given.model is not None and given.developer != "local":
+        raise SetupError("--model goes with `--developer local`")
+    if given.developer == "local":
+        if not models:
+            raise SetupError(
+                "no local model can develop here yet: it takes OpenCode, and LM Studio's server"
+                " running with a model. Or use `--developer claude`"
+            )
+        if given.model is not None and given.model not in models:
+            raise SetupError(f"LM Studio has no {given.model}: it has {', '.join(models)}")
+    if given.opinions == "author" and own_page:
+        raise SetupError(
+            f"{config.author_override('owner.md')} is there and stands in for the author's"
+            " opinions: move it away first, or use `--opinions mine`"
+        )
+    if given.backup is not None and not given.backup.strip():
+        raise SetupError("--backup needs a folder")
+
+
+def machine_answers(given: Answers, models: list[str], ask: Ask | None) -> Answers:
+    """The three answers: the flags', then ``ask``'s for the rest. Without a terminal (``ask``
+    None), one missing is refused with the flag to give. ``models``: the local ones found."""
+    own_page = os.path.lexists(config.author_override("owner.md"))  # answered already: kept
+    _check_flags(given, models, own_page)
+    developer, model, opinions, backup = (
+        given.developer, given.model, given.opinions, given.backup,
+    )  # fmt: skip
+    if own_page:
+        opinions = "mine"
+    if ask is None:
+        flags = [
+            ("--developer claude|local", developer is None),
+            (f"--model <{'|'.join(models)}>", developer == "local" and model is None),
+            ("--opinions mine|author", opinions is None),
+            ("--backup <folder>", backup is None),
+        ]
+        if missing := [flag for flag, needed in flags if needed]:
+            raise SetupError(f"no terminal to ask in: add {' '.join(missing)}")
+    else:
+        if developer is None or (developer == "local" and model is None):
+            alone = "Claude alone" + (
+                "" if models else " (a local model can join once OpenCode and LM Studio are here)"
+            )
+            options = [] if developer == "local" else [alone]
+            options += [f"{name} on this computer, then Claude when it fails" for name in models]
+            chosen = [None, *models] if developer is None else [*models]
+            model = chosen[_choice(ask, "Who writes the code?", options)]
+            developer = "claude" if model is None else "local"
+        if opinions is None:
+            options = [
+                "your own: a short neutral page, yours to change",
+                "the Softfield author's: long and personal, as an example",
+            ]
+            question = "Whose opinions on how to work with you should the lead start from?"
+            opinions = ("mine", "author")[_choice(ask, question, options)]
+        if backup is None:
+            synced = Path("~/Dropbox").expanduser().is_dir()
+            question = "Which folder should the copies of the factory's database go to?"
+            if not synced:
+                question += (
+                    "\n  The default is on this same disk: if the disk is lost, so are they."
+                )
+            backup = ask(question, DROPBOX_COPIES if synced else DISK_COPIES).strip()
+    assert backup is not None  # noqa: S101 - asked or refused above
+    if not backup.startswith("~"):
+        backup = os.path.abspath(backup)  # the runner starts from any folder
+    return Answers(developer, model, opinions, backup)
+
+
+def machine_settings(model: str | None, backup: str) -> str:
+    """The machine's factory.toml in one of its two shapes (F204 D4): Claude alone, or with
+    ``model``, the local one first and Sonnet at the last attempt (ADR 58)."""
+
+    def toml(value: str | list[str]) -> str:  # JSON's strings and lists of them are TOML's too
+        return json.dumps(value, ensure_ascii=False)
+
+    sonnet, opus = "claude-sonnet", "claude-opus"
+    local = f"local-{_slug((model or '').rsplit('/', 1)[-1]) or 'model'}"
+    values = {
+        "model": toml(model or ""),
+        "opencode_model": toml(f"lmstudio/{model}"),
+        "local": local,
+        "developer": toml([local] if model else [sonnet]),
+        "last_attempt": toml([sonnet, local] if model else [sonnet]),
+        "checkpoint": toml([sonnet, opus] if model else [sonnet]),
+        "backup": toml(backup),
+    }
+    text = (TEMPLATES / "factory.toml").read_text(encoding="utf-8")
+    kept = r"\1" if model else ""
+    text = re.sub(r"^# <local>\n(.*?)^# </local>\n", kept, text, flags=re.MULTILINE | re.DOTALL)
+    return re.sub(r"\{(\w+)\}", lambda found: values[found[1]], text)
+
+
+def write_machine(answers: Answers) -> list[Path]:
+    """The machine's file, and the neutral owner.md for "mine"; returns those written. One that
+    exists is never written over, whatever made it since the checks. The settings go last: once
+    they are there, `softfield setup` changes nothing."""
+    machine, owner = config.machine_file(), config.author_override("owner.md")
+    settings = machine_settings(answers.model, answers.backup or DISK_COPIES)
+    tomllib.loads(settings)  # a file that didn't load would stay: no later setup touches it
+    machine.parent.mkdir(parents=True, exist_ok=True)
+    written = []
+    if answers.opinions == "mine" and not os.path.lexists(owner):
+        with owner.open("x", encoding="utf-8") as file:
+            file.write((TEMPLATES / "owner.md").read_text(encoding="utf-8"))
+        written.append(owner)
+    with machine.open("x", encoding="utf-8") as file:
+        file.write(settings)
+    return [*written, machine]
 
 
 # --- service ----------------------------------------------------------------------------------

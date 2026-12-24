@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from runner import cli, loop, metrics, owner, procs, rating_store, session, waits
+from runner import cli, loop, metrics, owner, procs, rating_store, session, setup, waits
 from runner.config import load_config
 from runner.milestone import PARKED, RESTART
 from runner.report import SessionReport
@@ -680,6 +680,42 @@ def test_the_runner_takes_a_project_being_set_up_or_paused_by_you(repo, tmp_path
         finally:
             conn.close()
         assert [c.repo for c in cli._project_configs()] == ([repo] if taken else []), paused
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["init"], ["doctor"], ["run"], ["run", "--dry-run"], ["run", "--here"], ["create"]],
+    ids=" ".join,
+)
+def test_a_computer_with_no_settings_is_sent_to_setup_first(tmp_path, monkeypatch, capsys, argv):
+    """F204: `softfield doctor` stopped on a missing key on a fresh computer. The project here
+    is as `softfield init` writes it: its settings alone don't load."""
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(tmp_path / "none" / "factory.toml"))
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("it started something"))
+    folder = tmp_path / "ducks"
+    (folder / ".softfield").mkdir(parents=True)
+    fresh = (setup.TEMPLATES / "project.toml").read_text()
+    (folder / ".softfield" / "project.toml").write_text(fresh)
+    monkeypatch.chdir(folder)
+    assert cli.main(argv) == 1
+    out = capsys.readouterr().out
+    assert out == "softfield: this computer isn't set up yet: run `softfield setup` first\n"
+    assert not (tmp_path / "none").exists()
+
+
+def test_doctor_outside_a_project_says_setup_first_too(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["doctor"]) == 1
+    assert "run `softfield setup` first" in capsys.readouterr().out
+
+
+def test_the_guide_lists_setup_first(tmp_path, monkeypatch, capsys):
+    machine = tmp_path / "factory.toml"
+    machine.write_text(f'[metrics]\ndb = "{tmp_path / "m.sqlite"}"\n')
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(machine))
+    assert cli.main([]) == 0
+    commands = re.findall(r"^  softfield (\w+)", capsys.readouterr().out, re.M)
+    assert commands[0] == "setup" and "init" in commands
 
 
 def test_softfield_alone_is_a_guide_not_a_run(tmp_path, monkeypatch, capsys):

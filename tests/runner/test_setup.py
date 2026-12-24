@@ -1,6 +1,7 @@
 import json
 import re
 import subprocess
+import tomllib
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -1073,6 +1074,325 @@ def test_an_empty_idea_is_refused_and_nothing_is_written(tmp_path):
         _start(tmp_path, idea=" \n ")
     assert not (tmp_path / "root").exists()
     assert not (tmp_path / "m.sqlite").exists() or _projects(tmp_path / "m.sqlite") == []
+
+
+# --- `softfield setup` (F204 D2 to D4) --------------------------------------------------------
+
+QWEN, GEMMA = "qwen/qwen3.6-35b-a3b", "google/gemma-4-31b"
+MODELS = "http://127.0.0.1:1234/v1/models"
+ALL_FLAGS = ["--developer", "claude", "--opinions", "mine", "--backup", "/mnt/copies"]
+
+
+class Computer:
+    """A computer that has never seen Softfield: its home, what is installed on it, and what
+    LM Studio serves. `softfield setup` sees it through `setup._outside` alone."""
+
+    def __init__(self, home: Path) -> None:
+        self.home = home
+        self.folder = home / ".config" / "softfield"
+        self.machine, self.owner = self.folder / "factory.toml", self.folder / "owner.md"
+        self.missing: set[str] = set()  # commands by their first words
+        self.models: list[str] | None = None  # None: LM Studio doesn't answer
+        self.asked: list[str] = []
+
+    def outside(self, call: list[str] | str) -> str | None:
+        if isinstance(call, str):
+            assert call == MODELS
+            if self.models is None:
+                return None
+            return json.dumps({"object": "list", "data": [{"id": m} for m in self.models]})
+        line = " ".join(call)
+        return None if any(line.startswith(gone) for gone in self.missing) else "something\n"
+
+    def answers(self, monkeypatch, *typed: str) -> None:
+        """The owner at a terminal, typing these."""
+        left = iter(typed)
+
+        def answer(prompt: str) -> str:
+            self.asked.append(prompt)
+            return next(left)
+
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", answer)
+
+    def config(self, monkeypatch) -> config.Config:
+        """Its settings over a fresh project's, as `softfield init` writes it."""
+        project = self.home / "ducks"
+        project.mkdir()
+        setup.init(project, self.home / "m.sqlite")
+        return load_config(project)
+
+
+@pytest.fixture
+def computer(tmp_path, monkeypatch) -> Computer:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("SOFTFIELD_CONFIG")  # the default: ~/.config/softfield, in this home
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    found = Computer(home)
+    monkeypatch.setattr(setup, "_outside", found.outside)
+    return found
+
+
+def _line(out: str, words: str) -> str:
+    return next(line for line in out.splitlines() if words in line)
+
+
+def test_setup_lists_each_need_with_how_to_get_what_is_missing(computer, capsys):
+    assert cli.main(["setup", *ALL_FLAGS]) == 0  # the optional ones hold nothing back
+    out = capsys.readouterr().out
+    needed, optional = out.split("Optional:")
+    for words in ("git", "your name and email in git", "uv", "Claude Code", "Claude Code's login"):
+        assert f"  ok  {words}" in needed
+    assert "  ok  OpenCode" in optional and "  ok  Docker" in optional
+    assert _line(optional, "local model in LM Studio").startswith("  --")
+
+    computer.machine.unlink()
+    computer.missing = {"git", "uv", "claude", "opencode", "docker"}
+    assert cli.main(["setup", *ALL_FLAGS]) == 1  # written all the same, and says what to get
+    out = capsys.readouterr().out
+    assert "  ok" not in out and computer.machine.is_file()
+    assert "what is marked -- under Needed" in out
+    for words, how in (
+        ("  git:", "https://git-scm.com"),
+        ("name and email", 'git config --global user.email "your email"'),
+        ("  uv:", "https://docs.astral.sh/uv/"),
+        ("  Claude Code:", "https://code.claude.com/docs"),
+        ("OpenCode, which lets a local model write code", "https://opencode.ai"),
+        ("local model in LM Studio, which saves", "https://lmstudio.ai"),
+        ("Docker with Compose, which runs your projects", "https://docs.docker.com"),
+    ):
+        assert how in _line(out, words)
+
+
+def test_setup_tells_a_missing_login_or_git_email_apart(computer, capsys):
+    computer.missing = {"claude auth status", "git config --global user.email"}
+    assert cli.main(["setup", *ALL_FLAGS]) == 1
+    out = capsys.readouterr().out
+    assert "  ok  Claude Code\n" in out
+    assert "run `claude` and log in" in _line(out, "Claude Code's login")
+    assert "user.name" not in out and "user.email" in _line(out, "name and email")
+
+
+def test_enter_at_each_question_is_claude_alone_with_a_page_of_your_own(
+    computer, monkeypatch, capsys
+):
+    computer.answers(monkeypatch, "", "", "")
+    assert cli.main(["setup"]) == 0
+    out = capsys.readouterr().out
+    assert len(computer.asked) == 3
+    assert "on this same disk" in out  # no ~/Dropbox here
+    cfg = computer.config(monkeypatch)
+    assert {role: cfg.roles[role] for role in ("developer", "last-attempt", "checkpoint")} == {
+        "developer": ("claude-sonnet",),
+        "last-attempt": ("claude-sonnet",),
+        "checkpoint": ("claude-sonnet",),
+    }
+    others = set(cfg.roles) - {"developer", "last-attempt", "checkpoint"}
+    assert others == {"escalation", "lead-ticket", "review", "narrative", "planner"}
+    assert {cfg.roles[role] for role in others} == {("claude-opus",)}
+    assert set(cfg.agents) == {"claude-sonnet", "claude-opus"} and cfg.lm_model == ""
+    assert "[local_model]" not in computer.machine.read_text()
+    assert cfg.backup is not None
+    assert cfg.backup.dir == computer.home / ".local/share/software-factory/backups"
+    assert computer.owner.read_text() == (setup.TEMPLATES / "owner.md").read_text()
+    # it ends with what to do next
+    assert out.index("softfield init") < out.index("softfield notify setup") > out.index("Wrote")
+
+
+def test_the_copies_go_to_dropbox_by_default_when_there_is_one(computer, monkeypatch, capsys):
+    (computer.home / "Dropbox").mkdir()
+    computer.answers(monkeypatch, "", "", "")
+    assert cli.main(["setup"]) == 0
+    assert "on this same disk" not in capsys.readouterr().out
+    cfg = computer.config(monkeypatch)
+    assert cfg.backup is not None
+    assert cfg.backup.dir == computer.home / "Dropbox/software-factory-backups"
+
+
+def test_a_local_model_develops_first_when_chosen(computer, monkeypatch, capsys):
+    computer.models = ["text-embedding-nomic-embed-text-v1.5", QWEN, GEMMA]
+    computer.answers(monkeypatch, "4", "3", "2", "~/copies")  # 4 isn't on the list: asked again
+    assert cli.main(["setup"]) == 0
+    out = capsys.readouterr().out
+    assert f"  2. {QWEN} on this computer, then Claude" in out
+    assert f"  3. {GEMMA} on this computer, then Claude" in out
+    assert "text-embedding" not in out  # it can't write code
+    cfg = computer.config(monkeypatch)
+    local = cfg.agent_for("developer")
+    assert (local.harness, local.model) == ("opencode", f"lmstudio/{GEMMA}")
+    assert (cfg.lm_base_url, cfg.lm_model) == ("http://127.0.0.1:1234", GEMMA)
+    assert cfg.roles["developer"] == (local.id,)
+    assert cfg.roles["last-attempt"] == ("claude-sonnet", local.id)  # ADR 58
+    assert cfg.roles["checkpoint"] == ("claude-sonnet", "claude-opus")
+    assert cfg.backup is not None and cfg.backup.dir == computer.home / "copies"
+    assert not computer.owner.exists()  # the author's opinions are the package's own
+
+
+@pytest.mark.parametrize(
+    ("missing", "models"),
+    [({"opencode"}, [QWEN]), (set(), None), (set(), []), (set(), ["text-embedding-x"])],
+)
+def test_a_local_model_is_offered_only_when_one_can_run(
+    computer, monkeypatch, capsys, missing, models
+):
+    computer.missing, computer.models = missing, models
+    computer.answers(monkeypatch, "", "", "")
+    assert cli.main(["setup"]) == 0
+    assert "on this computer, then Claude" not in capsys.readouterr().out
+    computer.machine.unlink()
+    assert cli.main(["setup", *ALL_FLAGS, "--developer", "local", "--model", QWEN]) == 1
+    assert "no local model can develop here yet" in capsys.readouterr().out
+    assert not computer.machine.exists()
+
+
+def test_with_every_answer_in_a_flag_nothing_is_asked(computer, monkeypatch, tmp_path):
+    computer.models = [QWEN]
+    computer.answers(monkeypatch)  # any question fails: nobody types
+    monkeypatch.chdir(tmp_path)
+    flags = ["--developer", "local", "--model", QWEN, "--opinions", "author", "--backup", "copies"]
+    assert cli.main(["setup", *flags]) == 0
+    assert computer.asked == [] and not computer.owner.exists()
+    cfg = computer.config(monkeypatch)
+    assert cfg.agent_for("developer").model == f"lmstudio/{QWEN}"
+    # a folder given from where you are is that one from anywhere
+    assert cfg.backup is not None and cfg.backup.dir == tmp_path / "copies"
+
+
+@pytest.mark.parametrize(
+    ("flags", "says"),
+    [
+        ([], ["--developer claude|local", "--opinions mine|author", "--backup <folder>"]),
+        (ALL_FLAGS[2:], ["--developer claude|local"]),
+        (ALL_FLAGS[:4], ["--backup <folder>"]),
+        ([*ALL_FLAGS, "--developer", "local"], [f"--model <{QWEN}>"]),
+        ([*ALL_FLAGS, "--developer", "local", "--model", "typo"], ["LM Studio has no typo"]),
+        ([*ALL_FLAGS, "--model", QWEN], ["--model goes with `--developer local`"]),
+        ([*ALL_FLAGS, "--backup", ""], ["--backup needs a folder"]),
+    ],
+)
+def test_without_a_terminal_a_missing_or_wrong_flag_writes_nothing(computer, capsys, flags, says):
+    computer.models = [QWEN]
+    assert cli.main(["setup", *flags]) == 1
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert all(words in last for words in says)
+    if "no terminal" in last:  # the missing ones, and no other
+        assert last.endswith(f"add {' '.join(says)}")
+    assert not computer.folder.exists()
+
+
+@pytest.mark.parametrize("stop", [EOFError, KeyboardInterrupt])
+def test_stopping_at_a_question_writes_nothing(computer, monkeypatch, capsys, stop):
+    computer.answers(monkeypatch)
+
+    def leave(prompt: str) -> str:
+        raise stop
+
+    monkeypatch.setattr("builtins.input", leave)
+    assert cli.main(["setup"]) == 1
+    assert "nothing was written" in capsys.readouterr().out
+    assert not computer.folder.exists()
+
+
+def test_a_machine_file_already_there_is_checked_and_never_changed(computer, capsys):
+    computer.folder.mkdir(parents=True)
+    computer.machine.write_text(MACHINE.read_text())
+    assert cli.main(["setup", *ALL_FLAGS]) == 0
+    out = capsys.readouterr().out
+    assert "  ok  git" in out and f"  ok  {computer.machine} loads" in out
+    assert "nothing was changed" in out and "softfield init" in out
+    assert computer.machine.read_text() == MACHINE.read_text()
+    assert not computer.owner.exists()
+
+
+@pytest.mark.parametrize(
+    ("text", "says"),
+    [
+        ('[notify]\nntfy = "https://ntfy.sh/x"\n', "has no claude"),  # `notify setup` came first
+        ("[claude\n", "doesn't load"),
+        (MACHINE.read_text().replace("\nreview = ", "\n# review = "), "says nobody for review"),
+    ],
+)
+def test_a_machine_file_no_project_runs_on_is_said_with_the_way_out(computer, capsys, text, says):
+    computer.folder.mkdir(parents=True)
+    computer.machine.write_text(text)
+    assert cli.main(["setup"]) == 1
+    line = _line(capsys.readouterr().out, f"--  {computer.machine}")
+    assert says in line and "run `softfield setup` again" in line
+    assert computer.machine.read_text() == text
+
+
+def test_an_owner_page_already_there_is_kept_and_not_asked_about(computer, monkeypatch, capsys):
+    computer.folder.mkdir(parents=True)
+    computer.owner.write_text("mine already\n")
+    assert cli.main(["setup", *ALL_FLAGS[:3], "author", *ALL_FLAGS[4:]]) == 1  # it would do nothing
+    assert "stands in for the author's opinions" in capsys.readouterr().out
+    computer.answers(monkeypatch, "", "")  # who develops, and the copies
+    assert cli.main(["setup"]) == 0
+    assert computer.owner.read_text() == "mine already\n" and computer.machine.is_file()
+
+
+@pytest.mark.parametrize("name", ["factory.toml", "owner.md"])
+def test_a_link_to_a_file_that_is_away_is_never_written_through(computer, capsys, name):
+    """Isolation: settings kept elsewhere and linked here (dotfiles, a disk not mounted)."""
+    computer.folder.mkdir(parents=True)
+    away = computer.home / "away" / name
+    away.parent.mkdir()
+    (computer.folder / name).symlink_to(away)
+    cli.main(["setup", *ALL_FLAGS])
+    assert not away.exists() and (computer.folder / name).is_symlink()
+
+
+def test_a_machine_file_made_during_the_questions_is_not_written_over(computer):
+    computer.folder.mkdir(parents=True)
+    computer.machine.write_text("theirs")
+    with pytest.raises(FileExistsError):
+        setup.write_machine(setup.Answers("claude", None, "author", "/mnt/copies"))
+    assert computer.machine.read_text() == "theirs"
+
+
+def test_a_name_with_quotes_stays_one_value_in_the_settings(computer):
+    """Isolation: what LM Studio or a flag says is a value, never more lines of settings."""
+    model = 'odd"\n[claude]\nx = "{backup}'
+    folder = '/mnt/a "b"\n{model}'
+    data = tomllib.loads(setup.machine_settings(model, folder))
+    assert data["local_model"]["model"] == model and data["backup"]["dir"] == folder
+    assert data["claude"]["reserve"] == 0.3
+    assert data["agents"][data["roles"]["developer"][0]]["model"] == f"lmstudio/{model}"
+
+
+@pytest.mark.parametrize("model", [None, QWEN])
+def test_the_settings_are_plain_and_say_what_each_line_is(model):
+    text = setup.machine_settings(model, "/mnt/copies")
+    assert not re.search(r"ADR|\bF\d|ollama|copilot|20\d\d-|<local>|[{}]", text, re.IGNORECASE)
+    for line in text.splitlines():
+        if " = " in line and not line.startswith("#"):
+            assert re.search(r"  # \w", line), line
+
+
+def test_the_neutral_owner_page_is_short_and_nobodys_history():
+    text = (setup.TEMPLATES / "owner.md").read_text(encoding="utf-8")
+    assert len(text.splitlines()) <= 25
+    for words in ("Ask me only for", "Plain words", "Push back", "Add your own"):
+        assert words in text
+    assert not re.search(r"20\d\d-|LM Studio|Dropbox|CPU", text)
+
+
+def test_the_one_look_outside_takes_failure_for_missing(monkeypatch):
+    """`_outside` itself: exit codes, a command that isn't there, an address nobody serves."""
+    assert setup._outside(["git", "--version"])
+    assert setup._outside(["git", "no-such-command"]) is None
+    assert setup._outside(["no-such-command-here"]) is None
+
+    def refused(*args, **kwargs):
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr("urllib.request.urlopen", refused)
+    assert setup._outside(MODELS) is None
+    for answer in ("not json", "[]", '{"data": [1]}', '{"error": "x"}'):
+        monkeypatch.setattr(setup, "_outside", lambda call, answer=answer: answer)
+        assert setup._served_models() == []
 
 
 def test_removing_the_dot_folder_leaves_the_repo_as_it_was(tmp_path):

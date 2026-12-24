@@ -1,0 +1,55 @@
+# This computer's settings, for every project, written by `softfield setup`. Change what you like:
+# the factory reads this file again at its next start. A project can set its own value for any
+# line, in its .softfield/project.toml.
+
+# <local>
+# The model on this computer, served by LM Studio
+[local_model]
+base_url = "http://127.0.0.1:1234"      # LM Studio's address
+model = {model}                         # its name in LM Studio, loaded with the settings you gave it there
+
+# </local>
+# The agents: who can work. Each is a program and the model it runs.
+# <local>
+[agents.{local}]
+harness = "opencode"                    # the program: OpenCode
+model = {opencode_model}                # the same model, as OpenCode names it
+rating = 5                              # how good it is, from 1 to 10: a first guess, results move it
+
+# </local>
+[agents.claude-sonnet]
+harness = "claude"                      # the program: Claude Code
+model = "sonnet"                        # always the newest Sonnet
+rating = 7                              # how good it is, from 1 to 10: a first guess, results move it
+
+[agents.claude-opus]
+harness = "claude"                      # the program: Claude Code
+model = "opus"                          # always the newest Opus
+rating = 9                              # how good it is, from 1 to 10: a first guess, results move it
+
+# Who does each kind of job, by the names above, in order of preference
+[roles]
+developer = {developer}                 # writes the code of a ticket
+last-attempt = {last_attempt}           # takes a ticket that failed twice
+checkpoint = {checkpoint}               # reads the latest work in the middle of a milestone
+escalation = ["claude-opus"]            # rescues a ticket nobody could finish
+lead-ticket = ["claude-opus"]           # does the tickets kept for the lead
+review = ["claude-opus"]                # reviews a finished milestone
+narrative = ["claude-opus"]             # tells the story of a session, in projects that ask for it
+planner = ["claude-opus"]               # plans with you and answers your messages
+
+[claude]
+reserve = 0.3                           # share of Claude's week kept for planning, reviews and rescues
+five_hour_reserve = 0.25                # share of Claude's 5-hour allowance kept for you
+usage_limit_backoff_min = 900           # seconds to wait at a limit that gives no reset time
+usage_limit_backoff_max = 18000         # the longest such wait, in seconds
+update = true                           # keep Claude Code up to date, once a day
+
+[metrics]
+db = "~/.local/share/software-factory/factory-metrics.sqlite"  # plans, messages and history
+
+# Copies of that database, in case it is lost: safest on another disk or in a synced folder
+[backup]
+dir = {backup}                          # the folder the copies go to
+keep = 14                               # how many copies stay; the oldest goes first
+every_hours = 24                        # hours between two copies
