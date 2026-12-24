@@ -857,3 +857,98 @@ def test_ask_the_lead_button_is_hidden_when_already_asked(db_path):
         assert ask_btn is None, "Ask the lead button should be hidden when already asked"
     finally:
         conn.close()
+
+
+def _second_project_shares_the_keys(db_path: Path) -> int:
+    """travel-companion gets a card f290 and a thread f180, keys softfield has too, and a
+    thread m18 of its own; the id of a remember reply in its f180 thread."""
+    conn = metrics.open_db(db_path)
+    try:
+        travel = metrics.upsert_project(conn, "travel-companion")
+        metrics.upsert_milestone(conn, travel, "f290-maps")
+        at = "2026-10-02T10:00:00+00:00"
+        metrics.planner_thread(conn, travel, "m18", at)
+        thread = metrics.planner_thread(conn, travel, "f180", at)
+        points = [{"n": 1, "outcome": "remember", "action": "Remember (you): maps first"}]
+        return metrics.add_planner_message(conn, thread["id"], "lead", at, "", points=points)
+    finally:
+        conn.close()
+
+
+def _links(html: str) -> list[tuple[str, str]]:
+    return [
+        (unescape(href), unescape(text))
+        for href, text in re.findall(r'<a href="([^"]*)">(from [^<]*)</a>', html)
+    ]
+
+
+def _lines(*words: str) -> str:
+    return "## Remembered\n\n" + "".join(f"- A rule (owner, 2026-12-02, from {w})\n" for w in words)
+
+
+def test_each_kind_of_source_links_in_formatted_and_raw_and_the_backfill_does_not(
+    memory_client, repos
+):
+    words = (
+        "F290's review",
+        "F180's thread",
+        "the general thread",
+        "the report of 2026-11-23",
+        "the backfill",
+        "F999's thread",
+    )
+    _write(repos["softfield"] / ".softfield/project.md", _lines(*words))
+    here = _files(_parts(memory_client.get("/memory?project=softfield").text)["This project"])[0]
+    for tab in ("formatted", "raw"):
+        assert _links(here[tab]) == [
+            ("/milestones/f290-runner-loop?project=softfield", "from F290's review"),
+            ("/planning/f180?project=softfield", "from F180's thread"),
+            ("/planning/general?project=softfield", "from the general thread"),
+            ("/reports/2026-11-23", "from the report of 2026-11-23"),
+        ], tab
+        text = unescape(here[tab])
+        assert "from the backfill)" in text and "from F999's thread)" in text, tab
+
+
+def test_a_key_two_projects_share_links_from_a_project_file_only(
+    memory_client, repos, machine, db_path
+):
+    _second_project_shares_the_keys(db_path)
+    words = ("F290's review", "F180's thread", "M18's thread", "the general thread")
+    _write(machine / "owner.md", _lines(*words))
+    for repo in repos.values():
+        _write(repo / ".softfield/project.md", _lines(*words))
+    m18 = ("/planning/m18?project=travel-companion", "from M18's thread")
+    general = ("/planning/general?project=softfield", "from the general thread")
+    for project, card in (("softfield", "f290-runner-loop"), ("travel-companion", "f290-maps")):
+        parts = _parts(memory_client.get(f"/memory?project={project}").text)
+        own = _files(parts["Your preferences"])[0]
+        here = _files(parts["This project"])[0]
+        expected = [
+            (f"/milestones/{card}?project={project}", "from F290's review"),
+            (f"/planning/f180?project={project}", "from F180's thread"),
+            *([m18] if project == "travel-companion" else []),
+            general,
+        ]
+        for tab in ("formatted", "raw"):
+            assert _links(own[tab]) == [m18, general], (project, tab)
+            assert _links(here[tab]) == expected, (project, tab)
+
+
+def test_a_plates_source_links_to_the_messages_project(memory_client, reply, db_path):
+    theirs = _second_project_shares_the_keys(db_path)
+    plates = _plates(memory_client.get("/memory?project=softfield").text)
+    assert _links(plates[f"f180-m{reply}-r1"]) == [
+        ("/planning/f180?project=softfield", "from F180's thread")
+    ]
+    assert _links(plates[f"f180-m{theirs}-r1"]) == [
+        ("/planning/f180?project=travel-companion", "from F180's thread")
+    ]
+    # a review's key that both projects have: words, no link; a report's week links
+    assert _links(plates["f290-r1"]) == []
+    assert "from F290&#39;s review" in plates["f290-r1"]
+    assert _links(plates["report-2026-11-30-r1"]) == [
+        ("/reports/2026-11-30", "from the report of 2026-11-30")
+    ]
+    assert _links(plates["backfill-r1"]) == []
+    assert "from the backfill" in plates["backfill-r1"]

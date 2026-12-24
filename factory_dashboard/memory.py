@@ -6,16 +6,16 @@ verb or Drop as everywhere else."""
 
 import re
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from markupsafe import Markup, escape
 
 from factory_dashboard.app import Db, Project, render
-from factory_dashboard.card import memory_plate
+from factory_dashboard.card import memory_plate, source_link
 from factory_dashboard.markup import _to_html, inline_html
 from factory_dashboard.sheet import _factory_project, sheet_memories
 from runner import config, memory, metrics
@@ -92,37 +92,31 @@ def waiting_plates(conn: sqlite3.Connection, project: str) -> list[str]:
     ]
 
 
-_FROM_REVIEW = re.compile(r"from ([a-z]+\d+)'s review(?=\)\s*$)", re.I)
+# where a kept line says it came from: ", from <words>)" at its end
+_FROM = re.compile(r"from ([^(),]+)(?=\)\s*$)")
 
 
-def _card_href(conn: sqlite3.Connection, card: str, project: str) -> str | None:
-    """The card page of ``card`` ("f290"), the page's project's first; None when no card has it."""
-    row = conn.execute(
-        "SELECT m.key, p.name FROM milestones m JOIN projects p ON p.id = m.project_id"
-        " WHERE m.key = ? OR m.key LIKE ? ORDER BY p.name = ? DESC, m.id LIMIT 1",
-        (card, f"{card}-%", project),
-    ).fetchone()
-    return f"/milestones/{quote(row[0])}?project={quote(row[1])}" if row else None
+def _linked(
+    conn: sqlite3.Connection, line: str, project: str | None, draw: Callable[[str], Markup]
+) -> Markup:
+    """``line`` drawn by ``draw``, its closing "from …" through ``source_link``."""
+    found = _FROM.search(line)
+    if found is None:
+        return draw(line)
+    link = source_link(conn, found[1], project)
+    return draw(line[: found.start()]) + link + draw(line[found.end() :])
 
 
-def _remembered_line(conn: sqlite3.Connection, line: str, project: str) -> Markup:
-    found = _FROM_REVIEW.search(line)
-    href = _card_href(conn, found[1].lower(), project) if found else None
-    if not (found and href):
-        return escape(line)
-    link = Markup('<a href="{}">{}</a>').format(href, found[0])
-    return escape(line[: found.start()]) + link + escape(line[found.end() :])
-
-
-def text_html(conn: sqlite3.Connection, text: str, project: str) -> Markup:
+def text_html(conn: sqlite3.Connection, text: str, project: str | None) -> Markup:
     """``text`` escaped, its ``## Remembered`` section (to the next ``## `` heading) in a
-    ``rem`` span, each "from F290's review" there a link to that card's page (D7)."""
+    ``rem`` span, each "from …" there a link to where the line came from (D7). ``project``:
+    the file's own, None for a file that is no project's."""
     lines = text.split("\n")
     at = next((n for n, row in enumerate(lines) if row.rstrip() == memory.HEADING), None)
     if at is None:
         return escape(text)
     end = next((n for n in range(at + 1, len(lines)) if lines[n].startswith("## ")), len(lines))
-    section = Markup("\n").join(_remembered_line(conn, row, project) for row in lines[at:end])
+    section = Markup("\n").join(_linked(conn, row, project, escape) for row in lines[at:end])
     rem = Markup('<span class="rem">{}</span>').format(section)
     return Markup("\n").join([*map(escape, lines[:at]), rem, *map(escape, lines[end:])])
 
@@ -171,21 +165,15 @@ def _blocks(lines: list[str]) -> Markup:
     return Markup("").join(out)
 
 
-def _remembered_blocks(conn: sqlite3.Connection, lines: list[str], project: str) -> Markup:
+def _remembered_blocks(conn: sqlite3.Connection, lines: list[str], project: str | None) -> Markup:
     """The ``## Remembered`` section in the memory colour: its heading, then each bullet an
-    item with its bold and code drawn and its "from F290's review" a link (as in Raw)."""
+    item with its bold and code drawn and its "from …" a link (as in Raw)."""
     items: list[Markup] = []
     for line in lines[1:]:
         if not line.strip():
             continue
         text = line.strip().removeprefix("- ")
-        found = _FROM_REVIEW.search(text)
-        href = _card_href(conn, found[1].lower(), project) if found else None
-        if found and href:
-            link = Markup('<a href="{}">{}</a>').format(href, found[0])
-            drawn = inline_html(text[: found.start()]) + link + inline_html(text[found.end() :])
-        else:
-            drawn = inline_html(text)
+        drawn = _linked(conn, text, project, inline_html)
         items.append(Markup("<li>{}</li>").format(drawn))
     title = memory.HEADING.removeprefix("## ")
     return Markup('<h5 class="rem">{}</h5><ul class="rem">{}</ul>').format(
@@ -193,10 +181,10 @@ def _remembered_blocks(conn: sqlite3.Connection, lines: list[str], project: str)
     )
 
 
-def formatted_html(conn: sqlite3.Connection, text: str, project: str) -> Markup:
+def formatted_html(conn: sqlite3.Connection, text: str, project: str | None) -> Markup:
     """D19: ``text`` formatted: ``#`` to ``####`` headings, ``> `` quotes, every other run
     of lines through ``_to_html`` (lists, bold, code, links), all of it escaped. The
-    ``## Remembered`` section keeps the memory colour and its card links, as in Raw."""
+    ``## Remembered`` section keeps the memory colour and its source links, as in Raw."""
     lines = text.split("\n")
     at = next((n for n, row in enumerate(lines) if row.rstrip() == memory.HEADING), None)
     if at is None:
@@ -225,6 +213,11 @@ def whose(file: memory.MemoryFile) -> str | None:
     return YOURS if file.mine else DEFAULT
 
 
+def _own_project(file: memory.MemoryFile, project: str) -> str | None:
+    """The project a file's lines link into: the picker's for its own files, else none."""
+    return project if file.part == memory.PROJECT else None
+
+
 @router.get("/memory", response_class=HTMLResponse)
 def memory_page(request: Request, conn: Db, project: Project) -> HTMLResponse:
     return render(
@@ -240,7 +233,7 @@ def memory_page(request: Request, conn: Db, project: Project) -> HTMLResponse:
             "changed_words": changed_words,
             "words": words,
             "whose": whose,
-            "text_html": lambda f: text_html(conn, f.text, project),
-            "formatted_html": lambda f: formatted_html(conn, f.text, project),
+            "text_html": lambda f: text_html(conn, f.text, _own_project(f, project)),
+            "formatted_html": lambda f: formatted_html(conn, f.text, _own_project(f, project)),
         },
     )

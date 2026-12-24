@@ -16,6 +16,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
+from markupsafe import Markup, escape
 
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, templates
@@ -175,11 +176,78 @@ def _asked_state(conn: Db, suggestion: memory.Suggestion) -> tuple[str | None, s
     return first_words, ask_thread(suggestion.source)
 
 
+_CARD_WORDS = re.compile(r"([a-z]+\d+)'s (review|thread)", re.I)
+_REPORT_WORDS = re.compile(r"the report of (\d{4}-\d{2}-\d{2})")
+_THREAD_SOURCE = re.compile(r"([a-z]+\d+|general)/m(\d+)")
+
+
+def _only_one(rows: list[Any]) -> Any | None:
+    """The first of the (key, project) ``rows`` when they are all one project's, else None:
+    a key is unique per project only, and a link never guesses which."""
+    return rows[0] if len({row[1] for row in rows}) == 1 else None
+
+
+def _thread_href(thread: str, project: str) -> str:
+    return f"/planning/{quote(thread)}?project={quote(project)}"
+
+
+def _source_href(conn: Db, words: str, project: str | None, message: int | None) -> str | None:
+    """The page "from <words>" names, None when there is none or it can't be told."""
+    if found := _REPORT_WORDS.fullmatch(words):
+        return f"/reports/{found[1]}"
+    card = _CARD_WORDS.fullmatch(words)
+    if card is None and words != "the general thread":
+        return None
+    key = card[1].lower() if card else GENERAL
+    if card and card[2].lower() == "review":
+        row = _only_one(
+            conn.execute(
+                "SELECT m.key, p.name FROM milestones m JOIN projects p ON p.id = m.project_id"
+                " WHERE (m.key = ? OR m.key LIKE ?) AND p.name = coalesce(?, p.name)"
+                " ORDER BY m.id",
+                (key, f"{key}-%", project),
+            ).fetchall()
+        )
+        return f"/milestones/{quote(row[0])}?project={quote(row[1])}" if row else None
+    if message is not None:
+        row = conn.execute(
+            "SELECT t.card, p.name FROM planner_messages m"
+            " JOIN planner_threads t ON t.id = m.thread_id"
+            " JOIN projects p ON p.id = t.project_id WHERE m.id = ? AND t.card = ?",
+            (message, key),
+        ).fetchone()
+        return _thread_href(key, row[1]) if row else None
+    if card is None:  # every project has a general thread: a kept line means the factory's
+        factory = _factory_project(conn, "")
+        return _thread_href(GENERAL, factory) if factory else None
+    row = _only_one(
+        conn.execute(
+            "SELECT t.card, p.name FROM planner_threads t JOIN projects p ON p.id = t.project_id"
+            " WHERE t.card = ? AND p.name = coalesce(?, p.name)",
+            (key, project),
+        ).fetchall()
+    )
+    return _thread_href(key, row[1]) if row else None
+
+
+def source_link(conn: Db, words: str, project: str | None, message: int | None = None) -> Markup:
+    """A memory line's "from <words>" (``memory.source_words``) as HTML, linked to the review,
+    thread or report it names, else plain. ``project``: the one whose project.md holds the
+    line; None (the owner's own files, a plate) links only a key that one project has.
+    ``message``: a plate's thread message, which names its project exactly."""
+    said = f"from {words}"
+    href = _source_href(conn, words, project, message)
+    return Markup('<a href="{}">{}</a>').format(href, said) if href else escape(said)
+
+
 def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str, conn: Db) -> str:
     """The memory suggestion drawn as a plate (``_partials/memory_line.html``), as HTML."""
     asked_text, asked_thread = _asked_state(conn, suggestion)
     thread = ask_thread(suggestion.source)
     ask_project = factory_project if suggestion.scope in memory.OWN_FILES else suggestion.scope
+    said = _THREAD_SOURCE.fullmatch(suggestion.source)
+    words = memory.source_words(suggestion.source)
+    from_html = source_link(conn, words, None, int(said[2]) if said else None)
     return templates.get_template("_partials/memory_line.html").render(
         memory=suggestion,
         text_html=inline_html(suggestion.text),
@@ -187,7 +255,7 @@ def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str
         state=state,
         refused=state.startswith(memory.REFUSED),
         file=_memory_file(suggestion.scope),
-        words=memory.source_words(suggestion.source),
+        from_html=from_html,
         vals_keep=memory_vals(suggestion, True, factory_project),
         vals_drop=memory_vals(suggestion, False, factory_project),
         asked_text=asked_text,

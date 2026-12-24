@@ -114,6 +114,7 @@ def test_a_source_in_words():
     assert memory.source_words("backfill") == "the backfill"
     assert memory.source_words("report-2026-11-23") == "the report of 2026-11-23"
     assert memory.source_words("f180/m512") == "F180's thread"
+    assert memory.source_words("general/m12") == "the general thread"
 
 
 def test_forget_removes_its_one_line_whitespace_and_a_bullet_ignored():

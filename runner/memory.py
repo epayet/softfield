@@ -38,7 +38,7 @@ WAITING, ON_ITS_WAY, KEPT, DROPPED, REFUSED = (
 
 _LINE_RE = re.compile(r"(Remember|Forget|Change) \(([\w.-]+)\):(.*)")
 _REPORT_RE = re.compile(r"report-(\d{4}-\d{2}-\d{2})")
-_THREAD_RE = re.compile(r"([a-z]+\d+)/m\d+")
+_THREAD_RE = re.compile(r"([a-z]+\d+|general)/m\d+")
 
 
 class Refused(ValueError):
@@ -106,13 +106,13 @@ def from_request(
 
 def source_words(source: str) -> str:
     """Where a suggestion came from, as a kept line says it: "F290's review", "the backfill",
-    "the report of 2026-11-23", "F180's thread"."""
+    "the report of 2026-11-23", "F180's thread", "the general thread"."""
     if source == "backfill":
         return "the backfill"
     if found := _REPORT_RE.fullmatch(source):
         return f"the report of {found[1]}"
     if found := _THREAD_RE.fullmatch(source):
-        return f"{found[1].upper()}'s thread"
+        return "the general thread" if found[1] == "general" else f"{found[1].upper()}'s thread"
     return f"{source.upper()}'s review"
 
 
