@@ -31,3 +31,10 @@ Read D1 and D6 in `.softfield/cards/f342-split-tests-factory-dashboard-test-mile
 - each re-routed ticket names one D1 module, its test file and its template only, and passes pre-flight (`uv run pytest -q tests/runner/test_tasks.py`)
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
