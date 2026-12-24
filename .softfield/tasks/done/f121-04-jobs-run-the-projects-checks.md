@@ -29,3 +29,10 @@ Read D6 in `.softfield/cards/f121-projects-not-on-main-or-not.md`, then `CHECK_C
 - with `test = ["npx", "vitest", "run"]`, the job may run `npx vitest run` and its prompt says `npx vitest run <the ticket's tests>`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
