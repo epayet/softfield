@@ -276,20 +276,23 @@ def init(
 def register(folder: Path, db: Path, name: str | None = None, paused: str | None = None) -> None:
     """The project in the metrics database, last in the owner's order and not paused: the
     runner takes it from its next round. `create` calls it once `doctor`'s checks pass (F236
-    D1); a project started from the Projects page comes in ``paused`` "setting up" (ADR 48
-    item 3). A forgotten row of the same folder comes back, history and place included.
-    ``name`` is the one in its project.toml."""
+    D1). A project started from the Projects page comes in ``paused`` "setting up" (ADR 48
+    item 3) and goes first, the others one place down (F275 D1). A forgotten row of the same
+    folder comes back, history and place included. ``name`` is the one in its project.toml."""
     name = name or folder.name
     conn = metrics.open_db(db)
     try:
         last = max((p.priority for p in metrics.projects_in_order(conn)), default=0)
         metrics.upsert_project(conn, name, repo=str(folder))
         with conn:
-            conn.execute(
+            placed = conn.execute(
                 "UPDATE projects SET priority = ? WHERE name = ? AND priority = 100",
                 (min(last + 1, 99), name),
-            )
+            ).rowcount  # 0: a row that has its place
         metrics.set_project_paused(conn, name, paused)
+        if placed and paused == metrics.SETTING_UP:
+            others = [p.name for p in metrics.projects_in_order(conn) if p.name != name]
+            metrics.set_project_order(conn, [name, *others])
     finally:
         conn.close()
 

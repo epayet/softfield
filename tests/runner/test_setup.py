@@ -1176,6 +1176,40 @@ def test_a_project_from_the_page_is_made_committed_and_registered_setting_up(tmp
     assert [tuple(k) for k in keys] == [("m1-first-version", "idea")]
 
 
+def test_a_project_from_the_page_goes_first_and_the_others_move_down(tmp_path):
+    """F275 D1: the owner wants it now; the projects that were there keep their order."""
+    db = tmp_path / "m.sqlite"
+    conn = metrics.open_db(db)
+    try:
+        for name in ("coucou", "softfield"):
+            metrics.upsert_project(conn, name, repo=f"/r/{name}")
+        metrics.set_project_order(conn, ["softfield", "coucou"])
+    finally:
+        conn.close()
+    folder, name = _start(tmp_path)
+    assert _projects(db) == [
+        (name, str(folder), 1),
+        ("softfield", "/r/softfield", 2),
+        ("coucou", "/r/coucou", 3),
+    ]
+
+
+def test_only_a_new_row_from_the_page_is_moved_to_the_front(tmp_path):
+    """F275 D1: `register` without ``paused`` puts last; a forgotten row keeps its place."""
+    db = tmp_path / "m.sqlite"
+    setup.register(tmp_path / "a", db, "a")
+    setup.register(tmp_path / "b", db, "b")
+    setup.register(tmp_path / "c", db, "c")
+    assert [p[0] for p in _projects(db)] == ["a", "b", "c"]
+    conn = metrics.open_db(db)
+    try:
+        metrics.set_project_paused(conn, "b", metrics.FORGOTTEN)
+    finally:
+        conn.close()
+    setup.register(tmp_path / "b", db, "b", paused=metrics.SETTING_UP)
+    assert [(p[0], p[2]) for p in _projects(db)] == [("a", 1), ("b", 2), ("c", 3)]
+
+
 def test_the_setup_reads_the_form_back_from_the_projects_files(tmp_path):
     """F122 D3: the setup job's prompt carries the form's values, read from what
     `start_project` wrote: the idea byte for byte, the name, the stack and whether it's an app."""

@@ -1107,6 +1107,29 @@ def test_projects_come_in_the_owners_order_and_a_new_one_goes_last(tmp_path):
     assert metrics.projects_in_order(conn)[-1].name == "later"
 
 
+def test_an_order_that_leaves_out_a_project_being_set_up_keeps_it_first(tmp_path):
+    """F275 D2: the Projects page's order was sent before the new project had a name."""
+    conn = metrics.open_db(tmp_path / "m.sqlite")
+    for name in ("coucou", "softfield", "ducks", "newer", "newest", "gone"):
+        metrics.upsert_project(conn, name, repo=f"/r/{name}")
+    metrics.set_project_order(conn, ["newest", "newer", "coucou", "softfield", "gone", "ducks"])
+    for name in ("newest", "newer"):
+        metrics.set_project_paused(conn, name, metrics.SETTING_UP)
+    metrics.set_project_paused(conn, "gone", "2026-11-19T10:00:00+00:00")
+    assert metrics.set_project_order(conn, ["ducks", "softfield"]) == []
+    assert [(p.name, p.priority) for p in metrics.projects_in_order(conn)] == [
+        ("newest", 1),
+        ("newer", 2),
+        ("ducks", 3),
+        ("softfield", 4),
+        ("coucou", 5),
+        ("gone", 6),
+    ]
+    # one the order names goes where it says
+    metrics.set_project_order(conn, ["coucou", "newer"])
+    assert [p.name for p in metrics.projects_in_order(conn)][:3] == ["newest", "coucou", "newer"]
+
+
 def _milestone_of(db, table: str, row_id: int) -> str:
     return str(
         db.execute(

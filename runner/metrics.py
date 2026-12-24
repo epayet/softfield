@@ -511,10 +511,14 @@ def projects_in_order(conn: sqlite3.Connection) -> list[ProjectRow]:
 
 def set_project_order(conn: sqlite3.Connection, names: Sequence[str]) -> list[str]:
     """The projects ``names`` takes, 1, 2, 3…; a project it leaves out goes after them, in
-    its old order. Returns the names it didn't know."""
-    known = [p.name for p in projects_in_order(conn)]
+    its old order, but one being set up goes before them: the order was sent before the page
+    had it (F275 D2). Returns the names it didn't know."""
+    rows = projects_in_order(conn)
+    known = [p.name for p in rows]
     unknown = [n for n in names if n not in known]
-    order = [n for n in dict.fromkeys(names) if n in known]
+    listed = [n for n in dict.fromkeys(names) if n in known]
+    new = [p.name for p in rows if p.paused == SETTING_UP and p.name not in listed]
+    order = new + listed
     order += [n for n in known if n not in order]
     with conn:
         for place, name in enumerate(order, start=1):
