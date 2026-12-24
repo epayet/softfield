@@ -2126,7 +2126,7 @@ SHADOW_FINDING = {
 
 
 def test_a_shadow_reviews_the_same_merges_and_only_the_checkpoint_acts(
-    repo, fake_model, fake_lead, monkeypatch
+    repo, fake_model, fake_lead, monkeypatch, capsys
 ):
     _two_merges(repo, fake_model)
     script, _ = fake_lead
@@ -2152,7 +2152,10 @@ def test_a_shadow_reviews_the_same_merges_and_only_the_checkpoint_acts(
     jobs = {j["role"]: j for j in _rows(repo, "jobs") if j["ticket_id"] is None}
     checkpoint, shadow = jobs["checkpoint"], jobs["checkpoint-shadow"]
     assert (shadow["agent"], shadow["outcome"]) == ("copilot-auto", "passed")
-    assert shadow["routing_reason"]
+    assert str(shadow["routing_reason"]).startswith("copilot-auto, a shadow: copilot-auto: ")
+    [start] = [x for x in capsys.readouterr().out.splitlines() if "▶ [copilot-auto]" in x]
+    assert "▶ [copilot-auto] checkpoint-shadow · a shadow: " in start  # F345 D1
+    assert start.endswith("; reviews merges by local-m") and start.count("copilot-auto") == 1
     found = {f["key"]: f for f in _rows(repo, "findings")}
     assert set(found) == {f"m1-C{checkpoint['id']}-1", f"m1-S{shadow['id']}-1"}
     mine = found[f"m1-S{shadow['id']}-1"]
@@ -4956,7 +4959,7 @@ def test_the_checkpoint_after_sonnets_merges_goes_to_opus(
     assert all(job["routing_reason"] for job in _rows(repo, "jobs"))
 
 
-def test_the_checkpoint_after_local_merges_stays_on_sonnet(repo, fake_model, fake_lead):
+def test_the_checkpoint_after_local_merges_stays_on_sonnet(repo, fake_model, fake_lead, capsys):
     _two_merges(repo, fake_model)
     script, jobs = fake_lead
     script.append(_checkpoint_writes("{}"))
@@ -4965,6 +4968,8 @@ def test_the_checkpoint_after_local_merges_stays_on_sonnet(repo, fake_model, fak
     assert [job.model for job in jobs] == ["sonnet"]
     checkpoint = _rows(repo, "jobs")[-1]
     assert checkpoint["routing_reason"] == "claude-sonnet, another model than the authors (local-m)"
+    start = "▶ [claude-sonnet] checkpoint · another model than the authors (local-m)\n"
+    assert start in capsys.readouterr().out  # F345 D1
 
 
 def test_a_developer_ticket_touching_protected_paths_is_the_leads(
@@ -6989,7 +6994,7 @@ def test_a_direction_queued_before_adr_58_runs_as_the_last_attempt(repo, fake_mo
 
 
 def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_are_acted_on(
-    repo, fake_model, fake_lead, fake_clock, monkeypatch
+    repo, fake_model, fake_lead, fake_clock, monkeypatch, capsys
 ):
     """ADR 16 item 9: Copilot does the checkpoint for real; its findings become fix tickets.
     ADR 53: its checkpoint is final, so Claude never re-checks its merges."""
@@ -7037,6 +7042,9 @@ def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_a
     assert str(checkpoint["routing_reason"]).startswith(
         "copilot-auto stands in for Claude (claude: 5-hour window 100% used, over its cap of 100%"
     )
+    [start] = [x for x in capsys.readouterr().out.splitlines() if "▶ [copilot-auto]" in x]
+    assert "▶ [copilot-auto] checkpoint · stands in for Claude (claude: 5-hour" in start  # F345 D1
+    assert start.endswith("; reviews merges by local-m") and start.count("copilot-auto") == 1
     found = {f["key"]: f for f in _rows(repo, "findings")}
     key = f"m1-C{checkpoint['id']}-1"
     assert set(found) == {key, f"m1-C{checkpoint['id']}-2"}

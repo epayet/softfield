@@ -1350,6 +1350,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the page's half was merged 33 days before the runner's, so the page showed a place the runner didn't give. The rule for a left-out project was also written twice, and the ticket named one copy.
 - **Decisions affected:** ADR 30 item 6: a new project started from the page goes first, not last (F275 D1).
 
+### F345 (2026-12-24): A checkpoint's start line says why its model was picked ([review](../reviews/f345-why-is-sometimes-the-checkpoint-done.md))
+
+- **Q1:** one lead ticket at difficulty 1 (f345-01, Sonnet, 3 minutes, $0.36), at the first attempt. No checkpoint. Review round 1: one should-fix and one nit fixed by the review, one nit left as it is. Score 8.
+- **Q3:** no local model ticket.
+- **Q5:** see the review's numbers.
+- **Anything else:** the ticket's `tests:` named only the formatter's file, so nothing checked that the reason reached the log; and its example reasons were tidier than the saved ones, which hid a repeated name.
+- **Decisions affected:** none; ADR 15 item 9 stays as it is (F345 D1).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

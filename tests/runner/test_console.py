@@ -28,14 +28,14 @@ def test_a_checkpoints_start_line_says_why_its_agent_was_picked():
 
 
 def test_a_stand_in_and_a_shadow_also_name_the_merges_authors():
-    stand_in = "copilot-auto stands in for Claude (its limit): month 3% used"
+    fit = "copilot-auto: month 40% used, under its cap of 100%"  # as `allowance.answer` words it
+    stand_in = f"copilot-auto stands in for Claude (Claude is limited): {fit}"
     assert console.picked("copilot-auto", stand_in, ["local-qwen", "claude-sonnet"]) == (
-        "stands in for Claude (its limit): month 3% used;"
+        "stands in for Claude (Claude is limited): month 40% used, under its cap of 100%;"
         " reviews merges by local-qwen, claude-sonnet"
     )
-    shadow = "copilot-auto, a shadow: month 3% used"
-    assert console.picked("copilot-auto", shadow, ["local-qwen"]) == (
-        "a shadow: month 3% used; reviews merges by local-qwen"
+    assert console.picked("copilot-auto", f"copilot-auto, a shadow: {fit}", ["local-qwen"]) == (
+        "a shadow: month 40% used, under its cap of 100%; reviews merges by local-qwen"
     )
 
 

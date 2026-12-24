@@ -34,7 +34,7 @@ def start(agent: str, what: str, why: str = "") -> str:
 def picked(agent: str, reason: str, authors: Sequence[str] = ()) -> str:
     """A checkpoint's routing reason as its start line says it: without the agent the line
     already names, and with the merges' ``authors`` when the reason doesn't name them."""
-    why = reason.removeprefix(agent).lstrip(", ")
+    why = reason.replace(f"{agent}: ", "").removeprefix(agent).lstrip(", ")
     return why + (f"; reviews merges by {', '.join(authors)}" if authors else "")
 
 
