@@ -1,6 +1,9 @@
 import html
 import json
 import re
+import sqlite3
+from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,9 +14,9 @@ from tests.factory_dashboard.conftest import (
     NOW,
     OPUS,
     PROJECT,
+    _at,
     _job,
     open_page,
-    write_signoff_button,
 )
 from tests.factory_dashboard.test_milestones import _list, _say_planted_to_build
 from tests.factory_dashboard.test_sheet import _make_milestone_with_what_next, _make_plant_request
@@ -33,6 +36,66 @@ def section(html_content: str, name: str) -> str:
     match = re.search(rf'<(section|details)[^>]*\bid="{name}"[^>]*>(.*?)</\1>', html_content, re.S)
     assert match, f"no section {name}"
     return html.unescape(" ".join(re.sub(r"<[^>]+>", " ", match.group(2)).split()))
+
+
+def write_milestone_detail(conn: sqlite3.Connection) -> None:
+    """On top of ``write_fixture``: F1 with a sign-off (outcome, done_when,
+    signoff sections) for the milestone detail page tests."""
+    project = metrics.upsert_project(conn, PROJECT)
+    metrics.upsert_milestone(
+        conn,
+        project,
+        "f1",
+        status="done",
+        outcome="The factory now measures itself end-to-end.",
+        done_when=(
+            "- All tickets in `.softfield/tasks/done/`, `check-all` passes on `main`,\n"
+            "- `backfill` run twice gives identical row counts."
+        ),
+        signoff={
+            "changed": "- A metrics database that every run writes.\n"
+            "- The local dashboard at `127.0.0.1`.",
+            "how_to_test": "- Run `softfield milestone f1`.\n"
+            "- Open `127.0.0.1` and check every page.",
+            "what_next": "- Close the factory review.\n- Replan the agents section.",
+            "later": "- Full diffs and before/after screenshots.\n- ADRs view on the dashboard.",
+            "lessons": "- Run the loop before the replan.",
+            "decisions": "- ADR 16, waiting for the owner.",
+            "clogged": "- 11 h waiting for Claude's 5-hour window.",
+        },
+    )
+    metrics.upsert_milestone(
+        conn,
+        project,
+        "f10",
+        title="F10 milestone",
+        status="in progress",
+        started=_at(timedelta(days=2)),
+    )
+    metrics.upsert_milestone(
+        conn,
+        project,
+        "f2",
+        title="The factory reviews itself",
+        status="in progress",
+        started=_at(timedelta(days=1)),
+    )
+
+
+@pytest.fixture
+def milestone_detail_client(db_path: Path) -> TestClient:
+    """A client over the fixture plus ``write_milestone_detail``'s rows."""
+    from factory_dashboard.app import create_app, get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_milestone_detail(conn)
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 def test_milestone_detail_answers_200(milestone_detail_client):
@@ -502,6 +565,90 @@ def test_a_removed_card_s_page_still_answers_without_a_stage(card_client):
     assert response.status_code == 200
     assert "Stage" not in _card_head(response.text)
     assert not any(current for _, current, _, _ in _grew(response.text))
+
+
+def write_signoff_button(conn: sqlite3.Connection) -> None:
+    """On top of ``write_fixture``: a ripe milestone with a signoff sheet but no
+    signoff request, one with its ticket done and no sheet, and one already signed
+    off (a sheet, a done ticket, status ``done`` and an ``ended`` date before ``NOW``)."""
+    project = metrics.upsert_project(conn, PROJECT)
+    bare = metrics.upsert_milestone(
+        conn,
+        project,
+        "bare1",
+        title="Review not written",
+        status="review",
+        started=_at(timedelta(days=2)),
+    )
+    metrics.upsert_ticket(
+        conn,
+        project,
+        "bare1-01",
+        milestone_id=bare,
+        kind="developer",
+        state="done",
+        merged_by=LOCAL,
+        commit="b" * 40,
+        lines_changed=10,
+    )
+    # Ripe milestone: all tickets done, has signoff sheet, status not "done"
+    ripe_m = metrics.upsert_milestone(
+        conn,
+        project,
+        "ripe1",
+        title="Ripe milestone",
+        status="review",
+        signoff={"changed": "Ripe milestone."},
+        started=_at(timedelta(days=2)),
+    )
+    metrics.upsert_ticket(
+        conn,
+        project,
+        "ripe1-01",
+        milestone_id=ripe_m,
+        kind="developer",
+        state="done",
+        merged_by=LOCAL,
+        commit="r" * 40,
+        lines_changed=10,
+    )
+    # Signed off milestone
+    signed = metrics.upsert_milestone(
+        conn,
+        project,
+        "signed1",
+        title="Already signed off",
+        status="done",
+        signoff={"changed": "Done."},
+        ended="2026-09-21T12:00:00+02:00",
+    )
+    metrics.upsert_ticket(
+        conn,
+        project,
+        "signed1-01",
+        milestone_id=signed,
+        kind="developer",
+        state="done",
+        merged_by=LOCAL,
+        commit="s" * 40,
+        lines_changed=10,
+    )
+
+
+@pytest.fixture
+def signoff_button_client(db_path: Path) -> TestClient:
+    """A client over the fixture plus ``write_signoff_button``'s rows."""
+    from factory_dashboard.app import create_app, get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_signoff_button(conn)
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 def test_a_ripe_milestone_shows_its_signoff_button(signoff_button_client):

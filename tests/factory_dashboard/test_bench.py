@@ -1,6 +1,12 @@
 import re
+import sqlite3
+from pathlib import Path
 
-from tests.factory_dashboard.conftest import LOCAL, OTHER_LOCAL
+import pytest
+from fastapi.testclient import TestClient
+
+from runner import metrics
+from tests.factory_dashboard.conftest import LOCAL, NOW, OTHER_LOCAL, PROJECT
 
 
 def text(html: str) -> str:
@@ -16,6 +22,62 @@ def rows(html: str) -> list[list[str]]:
         [text(cell) for cell in re.findall(r"<td.*?</td>", tr, re.S)]
         for tr in re.findall(r"<tr>.*?</tr>", body.group(1), re.S)
     ]
+
+
+def write_bench(conn: sqlite3.Connection) -> None:
+    """On top of ``write_fixture``, bench jobs on ``f1-01-first`` (d4) and ``f1-02-escalated``
+    (d5), by ``LOCAL`` and ``OTHER_LOCAL``:
+    - f1-01 by LOCAL: failed, then passed (attempt 2), 20 min, 300k tokens;
+    - f1-01 by OTHER_LOCAL: refused;
+    - f1-02 by LOCAL: failed, then would escalate;
+    - f1-02 by OTHER_LOCAL: not benched (an empty cell)."""
+    project = metrics.upsert_project(conn, PROJECT)
+    f1 = metrics.upsert_milestone(conn, project, "f1")
+    run = metrics.upsert_run(conn, project, "bench-20261001-100000", command="bench")
+    first = metrics.upsert_ticket(conn, project, "f1-01-first", milestone_id=f1)
+    escalated = metrics.upsert_ticket(conn, project, "f1-02-escalated", milestone_id=f1)
+    for ticket, agent, n, outcome, note in (
+        (first, LOCAL, 1, "failed", None),
+        (first, LOCAL, 2, "passed", None),
+        (first, OTHER_LOCAL, 3, "refused", "it resets Fri 3 Oct 10:00"),
+        (escalated, LOCAL, 4, "failed", None),
+        (escalated, LOCAL, 5, "failed", "would escalate"),
+    ):
+        job = metrics.start_job(
+            conn,
+            run,
+            ticket_id=ticket,
+            milestone_id=f1,
+            role="bench",
+            agent=agent,
+            attempt=n,
+            started="2026-10-01T10:00:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            job,
+            ended="2026-10-01T10:10:00+02:00",
+            outcome=outcome,
+            note=note,
+            tokens_in=100_000,
+            tokens_out=50_000,
+        )
+
+
+@pytest.fixture
+def bench_client(db_path: Path) -> TestClient:
+    """A client over the fixture plus ``write_bench``'s rows."""
+    from factory_dashboard.app import create_app, get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_bench(conn)
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 def test_two_tickets_by_two_agents_make_a_two_by_two_grid(bench_client):

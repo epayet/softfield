@@ -9,6 +9,7 @@ The browser test is the pattern for the factory's tickets: render the page with 
 
 import json
 import re
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from html import unescape
 from itertools import pairwise
@@ -23,7 +24,7 @@ from factory_dashboard.board import HARVESTED, board
 from factory_dashboard.line import BELTS, STATIONS, live_line, overnight, replay, trips
 from factory_dashboard.queries import connect
 from runner import dispatch, loop, metrics, session
-from tests.factory_dashboard.conftest import LINE_NOW, LOCAL, NOW, OPUS, PROJECT, SONNET
+from tests.factory_dashboard.conftest import LINE_NOW, LOCAL, NOW, OPUS, PROJECT, SONNET, _set_zone
 
 STATIC = Path(__file__).resolve().parents[2] / "factory_dashboard" / "static"
 COPILOT, GPT_OSS = "copilot-auto", "ollama-gpt-oss-120b"
@@ -950,6 +951,16 @@ def test_a_replay_plays_every_projects_jobs(line_db):
     assert found["line"]["many_projects"] is True
 
 
+@pytest.fixture
+def line_client(line_db: Path) -> TestClient:
+    """A client over ``line_db``."""
+    from factory_dashboard.app import create_app, get_now
+
+    app = create_app(line_db, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
 def test_the_floors_routes_serve_every_project_whichever_is_picked(line_db, line_client):
     write_travel(line_db)
     floor = json.loads(json.dumps(factory_floor(line_db, now=NOW.astimezone())))
@@ -1088,6 +1099,15 @@ def write_night(conn: Any) -> None:
     )  # fmt: skip
     job(parked, "lead-ticket", OPUS, 2, "01:40–02:10")
     ticket("n1-04-next", n1, state="ready", depends_on=["n1-03-parked"])
+
+
+@pytest.fixture
+def london(_utc_zone: None) -> Iterator[None]:
+    """The owner's machine in summer time: +01:00 at the fixture night's dates, which its
+    "overnight" (20:00 local) is worked out from."""
+    _set_zone("Europe/London")
+    yield
+    _set_zone("UTC")
 
 
 @pytest.fixture

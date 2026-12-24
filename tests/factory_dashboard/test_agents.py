@@ -2,9 +2,25 @@
 
 import json
 import re
+import sqlite3
 from pathlib import Path
 
-from tests.factory_dashboard.conftest import LOCAL, OPUS, SONNET, SONNET_45, SONNET_46, open_page
+import pytest
+from fastapi.testclient import TestClient
+
+from runner import metrics
+from tests.factory_dashboard.conftest import (
+    CLAUDE_TOKENS,
+    LOCAL,
+    NOW,
+    OPUS,
+    PROJECT,
+    SONNET,
+    SONNET_45,
+    SONNET_46,
+    _job,
+    open_page,
+)
 
 CHARTS_JS = Path(__file__).parents[2] / "factory_dashboard" / "static" / "charts.js"
 LAN = "http://192.168.1.20:8765"
@@ -87,6 +103,37 @@ def test_empty_state_when_no_ratings(serve):
     assert "data-chart" not in ratings
 
 
+def write_ratings(conn: sqlite3.Connection) -> None:
+    """Two rating changes for the local agent, for the agents page chart test."""
+    project = metrics.upsert_project(conn, PROJECT)
+    f1 = metrics.upsert_milestone(conn, project, "f1")
+    ticket = metrics.upsert_ticket(
+        conn, project, "f1-01-first", milestone_id=f1, kind="developer", state="done"
+    )
+    metrics.add_rating_change(
+        conn, LOCAL, "coding", 4.0, 4.5, at="2026-09-30T11:00:00+02:00", ticket_id=ticket
+    )
+    metrics.add_rating_change(
+        conn, LOCAL, "reviewing", 3.5, 4.0, at="2026-09-30T12:00:00+02:00", ticket_id=ticket
+    )
+
+
+@pytest.fixture
+def rating_client(db_path: Path) -> TestClient:
+    """A client over the fixture plus two rating changes."""
+    from factory_dashboard.app import create_app, get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_ratings(conn)
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
 def test_rating_chart_json_with_two_changes(rating_client):
     html = rating_client.get("/agents").text
     c = charts(html)
@@ -163,6 +210,50 @@ def test_a_ticket_merged_after_three_attempts_is_one_merge(serve, db_path):
     [row] = [r for r in efficiency_rows(client.get("/agents").text) if r[0] == agent]
     # jobs, merged, tickets attempted, first-attempt pass, attempts per merge
     assert row[1:6] == ["3", "1", "1", "0%", "3.0"]
+
+
+def write_models(conn: sqlite3.Connection) -> None:
+    """On top of ``write_fixture``, f1 checkpoints by ``SONNET`` on two models: one on
+    ``SONNET_45`` ($0.50), two on ``SONNET_46`` ($0.40 each), and one whose model is ``''``
+    ($0.20), counted with the fixture's checkpoint that has none ($0.30)."""
+    project = metrics.upsert_project(conn, PROJECT)
+    f1 = metrics.upsert_milestone(conn, project, "f1")
+    run = metrics.upsert_run(conn, project, "20261001-090000", command="milestone f1")
+    for attempt, model, cost in (
+        (1, SONNET_45, 0.5),
+        (2, SONNET_46, 0.4),
+        (3, SONNET_46, 0.4),
+        (4, "", 0.2),
+    ):
+        _job(
+            conn,
+            run,
+            f1,
+            None,
+            "checkpoint",
+            SONNET,
+            attempt,
+            "passed",
+            model=model,
+            cost_usd=cost,
+            **CLAUDE_TOKENS,
+        )
+
+
+@pytest.fixture
+def models_client(db_path: Path) -> TestClient:
+    """A client over the fixture plus ``write_models``'s rows."""
+    from factory_dashboard.app import create_app, get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_models(conn)
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 def test_agent_on_two_models_gets_a_row_per_model(models_client):
@@ -839,6 +930,144 @@ def test_an_agents_next_version_keeps_its_familys_colour():
     assert _agent_token("ollama-nemotron-3-ultra") == "--nemo"
     assert _agent_token("claude-opus") == "--opus"
     assert _agent_token("ollama-gemma4-31b") == "--muted"
+
+
+def write_lead_tickets(conn: sqlite3.Connection) -> None:
+    """On top of ``write_fixture``: one Sonnet lead ticket (d4) and one Opus lead ticket (d5).
+
+    The Sonnet ticket (difficulty 4) is a non-Opus lead ticket; the Opus ticket (difficulty 5)
+    is an Opus lead ticket. Both are merged with a passed job.
+    """
+    project = metrics.upsert_project(conn, PROJECT)
+    f1 = metrics.upsert_milestone(conn, project, "f1")
+    run = metrics.upsert_run(conn, project, "20261001-100000", command="milestone f1")
+
+    # Sonnet lead ticket (difficulty 4, non-Opus)
+    sonnet_ticket = metrics.upsert_ticket(
+        conn,
+        project,
+        "f1-99-sonnet",
+        milestone_id=f1,
+        kind="lead",
+        state="done",
+        difficulty=4,
+        merged_by=SONNET,
+        commit="s" * 40,
+    )
+    metrics.start_job(
+        conn,
+        run,
+        ticket_id=sonnet_ticket,
+        milestone_id=f1,
+        role="lead-ticket",
+        agent=SONNET,
+        attempt=1,
+        started="2026-10-01T10:00:00+02:00",
+    )
+    metrics.finish_job(
+        conn,
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=sonnet_ticket,
+            milestone_id=f1,
+            role="lead-ticket",
+            agent=SONNET,
+            attempt=1,
+            started="2026-10-01T10:00:00+02:00",
+        ),
+        ended="2026-10-01T10:10:00+02:00",
+        outcome="passed",
+        cost_usd=0.50,
+        tokens_in=10_000,
+        tokens_cached=100_000,
+        tokens_out=2_000,
+    )
+
+    # Opus lead ticket (difficulty 5, Opus)
+    opus_ticket = metrics.upsert_ticket(
+        conn,
+        project,
+        "f1-98-opus",
+        milestone_id=f1,
+        kind="lead",
+        state="done",
+        difficulty=5,
+        merged_by=OPUS,
+        commit="o" * 40,
+    )
+    metrics.start_job(
+        conn,
+        run,
+        ticket_id=opus_ticket,
+        milestone_id=f1,
+        role="lead-ticket",
+        agent=OPUS,
+        attempt=1,
+        started="2026-10-01T11:00:00+02:00",
+    )
+    metrics.finish_job(
+        conn,
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=opus_ticket,
+            milestone_id=f1,
+            role="lead-ticket",
+            agent=OPUS,
+            attempt=1,
+            started="2026-10-01T11:00:00+02:00",
+        ),
+        ended="2026-10-01T11:10:00+02:00",
+        outcome="passed",
+        cost_usd=2.00,
+        tokens_in=10_000,
+        tokens_cached=100_000,
+        tokens_out=2_000,
+    )
+
+    # Unlisted role "triage" for testing that unknown roles get a column after the known ones
+    metrics.start_job(
+        conn,
+        run,
+        ticket_id=None,
+        milestone_id=f1,
+        role="triage",
+        agent=LOCAL,
+        attempt=1,
+        started="2026-10-01T12:00:00+02:00",
+    )
+    metrics.finish_job(
+        conn,
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=f1,
+            role="triage",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-01T12:00:00+02:00",
+        ),
+        ended="2026-10-01T12:05:00+02:00",
+        outcome="passed",
+    )
+
+
+@pytest.fixture
+def lead_client(db_path: Path) -> TestClient:
+    """A client over the fixture plus non-Opus lead tickets (Sonnet d4 + Opus d5)."""
+    from factory_dashboard.app import create_app, get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_lead_tickets(conn)
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 def test_lead_panel_shows_with_non_opus_lead_ticket(lead_client):

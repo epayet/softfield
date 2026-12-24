@@ -1,6 +1,8 @@
 import json
 import os
 import re
+import sqlite3
+from datetime import timedelta
 from html import unescape
 from pathlib import Path
 
@@ -17,6 +19,7 @@ from tests.factory_dashboard.conftest import (
     NOW,
     ORIGIN,
     PROJECT,
+    _at,
     open_page,
     poll,
     requests_until,
@@ -42,6 +45,71 @@ def section(html: str, name: str) -> str:
     match = re.search(rf'<section[^>]*\bid="{name}"[^>]*>(.*?)</section>', html, re.S)
     assert match, f"no section {name}"
     return " ".join(re.sub(r"<[^>]+>", " ", match.group(1)).split())
+
+
+def write_project(conn: sqlite3.Connection) -> None:
+    """On top of ``write_fixture``: a project with description and repo, milestones, and runs."""
+    metrics.upsert_project(
+        conn,
+        PROJECT,
+        repo="https://github.com/example/coucou",
+        description="A factory dashboard that measures itself.",
+    )
+    metrics.upsert_milestone(
+        conn,
+        metrics.upsert_project(conn, PROJECT),
+        "f1",
+        title="The factory measures itself",
+        status="done",
+        started=_at(timedelta(days=2)),
+    )
+    metrics.upsert_milestone(
+        conn,
+        metrics.upsert_project(conn, PROJECT),
+        "f2",
+        title="The factory reviews itself",
+        status="in progress",
+        started=_at(timedelta(days=1)),
+    )
+    # In-progress milestone newer than the done one (for ordering tests).
+    metrics.upsert_milestone(
+        conn,
+        metrics.upsert_project(conn, PROJECT),
+        "f3",
+        title="The factory ships itself",
+        status="in progress",
+        started=_at(timedelta(hours=12)),
+    )
+    metrics.upsert_run(
+        conn,
+        metrics.upsert_project(conn, PROJECT),
+        "20261001-100000",
+        command="milestone f1",
+        ended=_at(timedelta(hours=1)),
+    )
+    metrics.upsert_run(
+        conn,
+        metrics.upsert_project(conn, PROJECT),
+        "20260930-100000",
+        command="milestone f1",
+        ended=_at(timedelta(days=1)),
+    )
+
+
+@pytest.fixture
+def project_client(db_path: Path) -> TestClient:
+    """A client over the fixture plus ``write_project``'s rows."""
+    from factory_dashboard.app import create_app, get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_project(conn)
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 def test_project_page_answers_200(project_client):

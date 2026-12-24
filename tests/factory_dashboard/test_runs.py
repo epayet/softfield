@@ -1,6 +1,7 @@
 """Tests for the runs list and run detail pages (f1-14, f1-40)."""
 
 import re
+import sqlite3
 from datetime import timedelta
 from pathlib import Path
 
@@ -10,11 +11,13 @@ from fastapi.testclient import TestClient
 from runner import metrics
 from runner.metrics import open_db
 from tests.factory_dashboard.conftest import (
+    LOCAL,
     NOW,
+    OPUS,
     OTHER,
     PROJECT,
+    _at,
     write_fixture,
-    write_runs,
 )
 
 
@@ -30,6 +33,79 @@ def section_raw(html: str, name: str) -> str:
     match = re.search(rf'<section[^>]*\bid="{name}"[^>]*>(.*?)</section>', html, re.S)
     assert match, f"no section {name}"
     return match.group(1)
+
+
+def write_runs(conn: sqlite3.Connection) -> None:
+    """Runs for the runs page tests: a running run, a completed run, and a stopped run."""
+    project = metrics.upsert_project(conn, PROJECT)
+    f1 = metrics.upsert_milestone(conn, project, "f1")
+
+    # Running run (fresh heartbeat)
+    running_run = metrics.upsert_run(
+        conn,
+        project,
+        "20261002-113500",
+        command="milestone f1",
+        started=_at(timedelta(minutes=25)),
+        heartbeat=_at(timedelta(seconds=30)),
+    )
+    live = metrics.upsert_ticket(
+        conn,
+        project,
+        "f1-04-live",
+        milestone_id=f1,
+        kind="developer",
+        state="running",
+        difficulty=5,
+    )
+    metrics.start_job(
+        conn,
+        running_run,
+        ticket_id=live,
+        milestone_id=f1,
+        role="developer",
+        agent=LOCAL,
+        attempt=2,
+        started=_at(timedelta(minutes=12)),
+    )
+
+    # Completed run
+    completed_run = metrics.upsert_run(
+        conn,
+        project,
+        "20260930-100000",
+        command="milestone f1",
+        started="2026-09-30T10:00:00+02:00",
+        ended=_at(timedelta(hours=1)),
+        verdict="3 merged, 0 not",
+    )
+    for tid, role in [
+        ("f1-01-first", "developer"),
+        ("f1-02-escalated", "direction"),
+        ("f1-03-lead", "lead-ticket"),
+    ]:
+        t = metrics.upsert_ticket(
+            conn, project, tid, milestone_id=f1, kind="developer", state="done", difficulty=4
+        )
+        metrics.start_job(
+            conn,
+            completed_run,
+            ticket_id=t,
+            milestone_id=f1,
+            role=role,
+            agent=OPUS,
+            attempt=1,
+            started="2026-09-30T10:00:00+02:00",
+        )
+
+    # Stopped run (old heartbeat)
+    metrics.upsert_run(
+        conn,
+        project,
+        "20260920-100000",
+        command="backfill",
+        heartbeat=_at(timedelta(minutes=3)),
+    )
 
 
 @pytest.fixture

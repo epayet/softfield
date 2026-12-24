@@ -1,14 +1,20 @@
 import json
 import re
+import sqlite3
+from datetime import timedelta
+from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from runner import metrics
 from runner.planner import RUNNER
 from runner.requests import BUILT
 from tests.factory_dashboard.conftest import (
+    LOCAL,
     NOW,
     PROJECT,
+    _at,
 )
 
 
@@ -28,6 +34,129 @@ def charts(html: str) -> dict[str, object]:
         re.S,
     )
     return {kind: json.loads(data) for kind, data in found}
+
+
+def write_milestones(conn: sqlite3.Connection) -> None:
+    """On top of ``write_fixture``: two done milestones (f1, m4), two in-progress (f2, f10),
+    and two not-started (f5, f3) for ordering tests."""
+    project = metrics.upsert_project(conn, PROJECT)
+    metrics.upsert_milestone(
+        conn,
+        project,
+        "f1",
+        status="done",
+        ended="2026-10-01T10:00:00+02:00",
+    )
+    metrics.upsert_milestone(
+        conn,
+        project,
+        "m4",
+        status="done",
+        ended="2026-09-25T10:00:00+02:00",
+    )
+    f2 = metrics.upsert_milestone(
+        conn,
+        project,
+        "f2",
+        title="The factory reviews itself",
+        status="in progress",
+        started=_at(timedelta(days=1)),
+    )
+    f2_run = metrics.upsert_run(conn, project, "20261002-120000", command="milestone f2")
+    f2_ticket = metrics.upsert_ticket(
+        conn,
+        project,
+        "f2-01-test",
+        milestone_id=f2,
+        kind="developer",
+        state="running",
+    )
+    f2_job = metrics.start_job(
+        conn,
+        f2_run,
+        ticket_id=f2_ticket,
+        milestone_id=f2,
+        role="developer",
+        agent=LOCAL,
+        attempt=1,
+        started="2026-10-02T12:00:00+02:00",
+    )
+    metrics.finish_job(
+        conn,
+        f2_job,
+        ended="2026-10-02T12:10:00+02:00",
+        outcome="passed",
+        tokens_in=10_000,
+        tokens_out=1_000,
+    )
+    f10 = metrics.upsert_milestone(
+        conn,
+        project,
+        "f10",
+        title="F10 milestone",
+        status="in progress",
+        started=_at(timedelta(days=2)),
+    )
+    f10_run = metrics.upsert_run(conn, project, "20261001-100000", command="milestone f10")
+    f10_ticket = metrics.upsert_ticket(
+        conn,
+        project,
+        "f10-01-test",
+        milestone_id=f10,
+        kind="developer",
+        state="running",
+    )
+    f10_job = metrics.start_job(
+        conn,
+        f10_run,
+        ticket_id=f10_ticket,
+        milestone_id=f10,
+        role="developer",
+        agent=LOCAL,
+        attempt=1,
+        started="2026-10-01T10:00:00+02:00",
+    )
+    metrics.finish_job(
+        conn,
+        f10_job,
+        ended="2026-10-01T10:10:00+02:00",
+        outcome="passed",
+        tokens_in=10_000,
+        tokens_out=1_000,
+    )
+    metrics.upsert_milestone(
+        conn,
+        project,
+        "f5",
+        title="F5 milestone",
+        state="idea",
+        status="ready",
+    )
+    metrics.upsert_milestone(
+        conn,
+        project,
+        "f3",
+        title="F3 milestone",
+        state="idea",
+        status="ready",
+    )
+    # the queue's list (ADR 45): F3, then F5; the rest after, by card number
+    metrics.set_board_order(conn, project, ["f3", "f5"])
+
+
+@pytest.fixture
+def milestones_client(db_path: Path) -> TestClient:
+    """A client for the dashboard over the fixture with ``write_milestones``'s rows."""
+    from factory_dashboard.app import create_app, get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_milestones(conn)
+    finally:
+        conn.close()
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 def test_milestones_page_answers_200(milestones_client):
