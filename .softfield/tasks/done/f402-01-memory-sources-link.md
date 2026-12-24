@@ -35,3 +35,10 @@ Every "from …" on the Memory page that names a review, a planning thread or a 
 - Tests show each kind linked in Raw and Formatted, a plate's "from F388's thread" linked to the thread's project, and "the backfill" unlinked.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
