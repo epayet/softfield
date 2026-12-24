@@ -1,4 +1,4 @@
-# Milestone F429: dashboard died, i've been told to plant this: When a merge…
+# Milestone F429: Restart the dashboard after a reinstall, on uv.lock's versions
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-24.
