@@ -12,8 +12,7 @@ flowchart TD
   a1 --> gates{"Gates<br/>runner check-all"}
   gates -->|fail| a2["Attempt 2<br/>+ the gate output"]
   a2 --> gates
-  gates -->|"fail twice"| dir["Direction (Opus)<br/>a few lines, no code"]
-  dir --> a3["Attempt 3"]
+  gates -->|"fail twice"| a3["Attempt 3<br/>Sonnet, on the same branch"]
   a3 --> gates
   gates -->|"fail 3 times, or BLOCKED.md"| esc["Escalation (Opus)<br/>finish, repair, or do it"]
   esc -->|"repaired"| ready
@@ -68,8 +67,7 @@ The owner starts a whole milestone with `softfield milestone N` ([ADR 12](../.so
    - the tests the task added or changed fail against main's code, so they really test the change
 6. **Pass:** squash-merge into main and move the spec to `done/`. **Fail:**
    - attempt 2 continues on the same branch, with a one-line hint and the gate output at the end of the prompt;
-   - before attempt 3, unless the failures were mechanical, the lead reads the work and the developer's thinking and writes a short direction (no code);
-   - attempt 3 starts from a fresh branch, with that direction last;
+   - attempt 3 is Sonnet's ([ADR 58](../.softfield/adr/58-sonnet-takes-what-qwen-would-fail.md); `[roles] last-attempt` lists who takes it): it does the work itself, on the same branch, with the gate output, and the lead writes no direction. While Claude is out, the ticket waits and the line goes on; only when nothing else can start does Copilot write a direction for the local model's third try. Two different mechanical failures (lint, then translations) go straight back to the developer;
    - after 3 failures, the spec moves to `escalated/`.
 
    Every two developer merges, a short **checkpoint** review looks at what just merged and steers the next tickets. The lead's own tickets (`agent: lead`) run in the same queue, done headlessly and merged only when every check passes.

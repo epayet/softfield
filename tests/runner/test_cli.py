@@ -837,3 +837,25 @@ def test_the_readme_names_real_commands_and_the_everyday_ones(capsys):
     assert unknown == []
     everyday = {"init", "doctor", "run", "dashboard", "lead", "pause", "resume", "notify"}
     assert everyday - words == set()
+
+
+def _relative_links(text):
+    """Every Markdown link's target that is a path in this repo, without its anchor."""
+    targets = re.findall(r"\]\(([^)\s]+)\)", text)
+    return [t.split("#")[0] for t in targets if not t.startswith(("http://", "https://", "#"))]
+
+
+def _broken_links(text, folder):
+    return [link for link in _relative_links(text) if not (folder / link).is_file()]
+
+
+def test_what_softfield_is_links_real_files_and_the_readme_links_it():
+    """F332 D4: a moved or renamed file breaks the suite, not the page."""
+    root = Path(__file__).resolve().parents[2]
+    page = root / "docs" / "what-softfield-is.md"
+    text = page.read_text(encoding="utf-8")
+    assert _relative_links(text)
+    assert _broken_links(text, page.parent) == []
+    assert _broken_links(text + "\n[gone](made-up.md#part)", page.parent) == ["made-up.md"]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "docs/what-softfield-is.md" in _relative_links(readme)

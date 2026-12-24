@@ -1,0 +1,30 @@
+# What Softfield is
+
+Softfield aims to let one person run a software factory: you decide what gets built and how the factory works; agents do the building; a program with no AI in it decides what reaches main.
+
+**In one line:** other tools sell capable coding agents, and increasingly a supervisor for them. Softfield is the management layer: mechanical gates, routing measured on your own work, and an owner who governs, with any agent underneath.
+
+## How the work flows
+You plant an idea on the dashboard, from a phone if you like. A lead (Claude Opus) plans it with you: questions, a mock-up when a page changes, decisions, tickets. Nothing is queued until you approve. A runner takes the tickets in the board's order: a local model on your own GPU tries first, a stronger cloud model takes the attempts it fails, and the lead takes what's left. Each branch is merged only when a program says it passes. When a card is done, it is reviewed and waits for your sign-off.
+
+## What sets it apart
+1. **A program accepts the work, not a model.** Before a developer's branch reaches main, the runner checks it with no AI involved: no protected file touched, no test skipped, no new dependency, the project's own checks and its whole suite green, and the new tests failing on main's code, so they really test the change (a refactor or a tests-only ticket is the exception). The lead's own tickets may touch protected files, and still need the project's checks and whole suite green. An agent can't talk its way past a gate. Other tools validate with a model that runs the tests and then judges.
+2. **Routing measured on your own work, and decided in the open.** Every attempt's result and cost is recorded on your machine. Which model takes which attempt is one setting, changed only by a written decision built on those numbers ([ADR 58](../.softfield/adr/58-sonnet-takes-what-qwen-would-fail.md) moved the last attempt to Sonnet after 213 tickets). No vendor's closed router chooses for you.
+3. **The process improves itself.** Every review has a Factory section; a lesson becomes a check the runner runs, or a line in the agents' instructions; the learnings log in [ADR 02](../.softfield/adr/02-software-factory.md) keeps the history.
+4. **The owner holds the authority.** How the factory works changes only through decisions the owner accepts (ADRs). The owner approves each plan, orders all the work on one board, signs off each card, and steers from a phone, while the line runs.
+5. **Personal scale, local first.** One owner, a Claude subscription and a GPU. Every project's state (tickets, cards, decisions, reviews) is plain files in its `.softfield/`, in git.
+6. **It builds itself.** Softfield is built by its own factory, and merging into main releases it.
+
+## What it is not
+Not an agent: it runs Claude Code, OpenCode with local models, and GitHub Copilot. Not a team product: one owner, one machine. Not hosted: it runs on your machine, and your code goes only where your agents' models and your own git remote take it.
+
+## Compared with, as of December 2026
+These change monthly; the links are where to check.
+- **[Devin](https://devin.ai)** (Cognition): a closed cloud agent for teams, with its own models; a task goes in, a pull request comes out.
+- **[Factory](https://factory.com/news/missions)**: Missions split an orchestrator, workers and validators, each on its own model, after you approve the plan; its validators are models that run the tests and judge; its router picks models by Factory's judgement.
+- **[OpenHands Agent Canvas](https://www.openhands.dev/product/canvas)**: an open-source, self-hosted console that runs Claude Code, Codex, Gemini, OpenCode and its own agent side by side. No planning or governance layer.
+- **[GitHub Agent HQ](https://github.blog/news-insights/company-news/welcome-home-agents/)**: one place to run Claude, Codex and Copilot on GitHub, with policies for an enterprise's admins.
+
+What they share with Softfield: several agents at once, cheaper models with escalation, isolated branches. The industry is converging on this shape; what stays different is above.
+
+More: [how it works](how-it-works.md), [the workflow](workflow.md), [why a factory](../.softfield/adr/02-software-factory.md).

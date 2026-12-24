@@ -1,10 +1,18 @@
 # Softfield
 
-Softfield is a software factory that runs on your own computer. You write down what you want in
-your own words. A lead (Claude) plans it with you and cuts it into small tickets. Developers
-(a model on your computer, or Claude) write the code, one runner checks and merges it, and you
-follow it all on a dashboard, on your phone too. One factory works on several projects, in the
-order you choose.
+Softfield aims to let one person run a software factory on their own computer: you decide what
+gets built, agents build it, and a program with no AI in it decides what reaches main.
+
+**In one line:** other tools sell capable coding agents, and increasingly a supervisor for them.
+Softfield is the management layer: mechanical gates, routing measured on your own work, and an
+owner who governs, with any agent underneath.
+
+- **A program accepts the work, not a model:** the checks run before anything is merged.
+- **Routing measured on your own work:** you decide which model takes which attempt, from results.
+- **The process improves itself:** lessons from reviews become checks and instructions.
+- **The owner holds the authority:** you approve plans, order the work and sign it off.
+
+More in [What Softfield is](docs/what-softfield-is.md).
 
 **Status:** this is one person's factory, used every day on Linux. It has never been installed
 on another computer. You are welcome to try it, and to expect some rough edges: see
