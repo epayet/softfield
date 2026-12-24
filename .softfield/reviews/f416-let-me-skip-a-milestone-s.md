@@ -1,6 +1,6 @@
 # Review: F416, Skip a milestone's review from Working now, and go on from the same round
 
-- **Status:** round 2 done, nothing left to fix: ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-24.
 
 ## Sign-off sheet
 

@@ -1,6 +1,7 @@
 # Milestone F416: Skip a milestone's review from Working now, and go on from the same round
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f416-let-me-skip-a-milestone-s-start`. Report: [`.softfield/reviews/f416-let-me-skip-a-milestone-s.md`](../reviews/f416-let-me-skip-a-milestone-s.md).
 > Planted by the owner on 2026-12-23.
 
 ## Notes
