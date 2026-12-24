@@ -1,6 +1,7 @@
 # Milestone F342: Split the card page, thread and conftest tests by page, as F143 did
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f342-split-tests-factory-dashboard-test-milestones-start`. Report: [`.softfield/reviews/f342-split-tests-factory-dashboard-test-milestones.md`](../reviews/f342-split-tests-factory-dashboard-test-milestones.md).
 > Planted by the owner on 2026-12-03.
 
 ## Notes
