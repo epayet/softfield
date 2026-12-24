@@ -175,6 +175,12 @@ def _is_lead(job: sqlite3.Row) -> bool:
     return job["role"] in LEAD_ROLES
 
 
+def is_developer_attempt(job: sqlite3.Row) -> bool:
+    """Whether a job counts as a developer's attempt at its ticket: one that stopped short
+    (`STOPPED_SHORT`) doesn't, though its money and time still count."""
+    return job["role"] in LOCAL_ROLES and job["note"] not in STOPPED_SHORT
+
+
 def _equivalents(job: sqlite3.Row) -> float:
     return (
         (job["tokens_in"] or 0)
@@ -260,7 +266,7 @@ def _results_of(conn: sqlite3.Connection, m: sqlite3.Row) -> MilestoneResults:
     """``milestone_results`` of a milestone's row, already read."""
     jobs = _jobs(conn, m["id"])
     tickets = [t for t in _tickets(conn, m["id"]) if t["state"] != "removed"]
-    attempts = _by_ticket(j for j in jobs if j["role"] in LOCAL_ROLES)
+    attempts = _by_ticket(j for j in jobs if is_developer_attempt(j))
     developer = [t for t in tickets if t["kind"] == "developer" and attempts.get(t["id"])]
     first = [
         t

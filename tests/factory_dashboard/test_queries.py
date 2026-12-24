@@ -384,6 +384,52 @@ def test_a_job_the_owner_stopped_is_no_failed_attempt_anywhere(tmp_path: Path, n
     conn.close()
 
 
+@pytest.mark.parametrize(
+    ("note", "outcome", "attempts", "first", "tried"),
+    [
+        ("paused by you", "failed", 1, 1, 1),
+        ("paused by you; its gates ran again", "failed", 2, 0, 1),
+        (None, "running", 2, 0, 1),
+    ],
+)
+def test_milestone_results_leave_out_a_stopped_job(
+    tmp_path: Path, note: str | None, outcome: str, attempts: int, first: int, tried: int
+) -> None:
+    """f420 D6: a stopped job is no attempt, nor a ticket tried; its money and time still
+    count."""
+    conn = metrics.open_db(tmp_path / "stopped.sqlite")
+    project = metrics.upsert_project(conn, PROJECT)
+    f6 = metrics.upsert_milestone(conn, project, "f6")
+    run = metrics.upsert_run(conn, project, "r", started=_clock("09:00"), ended=_clock("10:00"))
+    merged = metrics.upsert_ticket(
+        conn, project, "f6-01", milestone_id=f6, kind="developer", commit="a" * 40
+    )
+    stopped = metrics.upsert_ticket(conn, project, "f6-02", milestone_id=f6, kind="developer")
+    # the job that goes on after a stop keeps its number (ADR 64); any other takes the next
+    going_on = 1 if note == "paused by you" else 2
+    for ticket, n, result, said in (
+        (merged, 1, outcome, note),
+        (merged, going_on, "passed", None),
+        (stopped, 1, "failed", "paused by you"),
+    ):
+        job = metrics.start_job(
+            conn, run, ticket_id=ticket, milestone_id=f6, role="developer", agent=LOCAL, attempt=n,
+            started=_clock("09:00"),
+        )  # fmt: skip
+        if result != "running":
+            metrics.finish_job(conn, job, ended=_clock("09:10"), outcome=result, note=said)
+    found = milestone_results(conn, PROJECT, "f6")
+    assert found is not None
+    assert (found.attempts, found.first_attempt, found.developer_tickets) == (
+        attempts,
+        first,
+        tried,
+    )
+    assert found.pass_rate == first / tried
+    assert found.local.jobs == 3
+    conn.close()
+
+
 def test_milestone_results_count_what_a_person_would(db):
     r = milestone_results(db, PROJECT, "f1")
     assert r is not None

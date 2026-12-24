@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Project, render
 from factory_dashboard.eligibility import eligibility_rows
-from factory_dashboard.queries import dollars, lead_split
+from factory_dashboard.queries import LOCAL_ROLES, dollars, is_developer_attempt, lead_split
 from runner.ratings import MERGED_FIRST, MERGED_LATER, NOT_MERGED
 from runner.ratings import expected as rating_expected
 
@@ -132,7 +132,8 @@ def _efficiency(
     # Tickets, not jobs: three attempts at one merged ticket are one merge.
     merged = len({r["ticket_id"] for r in rows if r["ticket_id"] and r["merged_by"] == agent})
 
-    attempt_rows = [r for r in rows if r["role"] in ("developer", "last-attempt")]
+    developer_rows = [r for r in rows if r["role"] in LOCAL_ROLES]
+    attempt_rows = [r for r in developer_rows if is_developer_attempt(r)]
     attempt_ticket_ids = {r["ticket_id"] for r in attempt_rows if r["ticket_id"]}
     attempt_tickets = len(attempt_ticket_ids)
 
@@ -148,7 +149,7 @@ def _efficiency(
 
     attempts_per_m = round(len(attempt_rows) / merged, 1) if merged else None
 
-    total_seconds = sum(_secs(r["started"], r["ended"]) for r in attempt_rows)
+    total_seconds = sum(_secs(r["started"], r["ended"]) for r in developer_rows)
     minutes_per_m = round(total_seconds / 60 / merged, 1) if merged else None
 
     total_tokens = sum(

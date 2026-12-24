@@ -168,8 +168,9 @@ def _last_attempts(
 ) -> list[LastAttempts]:
     """The ``week``'s last attempts by who took them (ADR 58 item 7), with every job of the
     projects ``by_ticket`` in time order. A local agent's counts as directed when the job on its
-    ticket just before it is a Copilot ``direction``; its dollars take the ``escalation`` jobs
-    on the ticket after it, up to the ticket's next last attempt."""
+    ticket just before it, stopped last attempts aside, is a Copilot ``direction``; its dollars
+    take the ``escalation`` jobs on the ticket after it, up to the ticket's next last attempt. A
+    stopped one adds its dollars and no attempt; a group with neither is left out."""
     groups: dict[tuple[str, bool | None], LastAttempts] = {}
     for job in week:
         if job["role"] != "last-attempt":
@@ -178,7 +179,14 @@ def _last_attempts(
         at = next(i for i, j in enumerate(ticket) if j["id"] == job["id"])
         directed: bool | None = None
         if not queries.is_claude(job["agent"]):
-            before = ticket[at - 1] if at else None
+            before = next(
+                (
+                    j
+                    for j in reversed(ticket[:at])
+                    if j["role"] != "last-attempt" or queries.is_developer_attempt(j)
+                ),
+                None,
+            )
             directed = bool(
                 before
                 and before["role"] == "direction"
@@ -192,13 +200,14 @@ def _last_attempts(
                 dollars += queries.dollars(later)
         key = (job["agent"], directed)
         group = groups.get(key, LastAttempts(job["agent"], directed))
+        attempted = queries.is_developer_attempt(job)
         groups[key] = replace(
             group,
-            attempts=group.attempts + 1,
-            passed=group.passed + int(job["outcome"] == "passed"),
+            attempts=group.attempts + int(attempted),
+            passed=group.passed + int(attempted and job["outcome"] == "passed"),
             dollars=group.dollars + dollars,
         )
-    return sorted(groups.values(), key=lambda g: g.label)
+    return sorted((g for g in groups.values() if g.attempts or g.dollars), key=lambda g: g.label)
 
 
 @dataclass(frozen=True)
@@ -285,7 +294,7 @@ def _numbers(book: _Book, monday: date) -> Week:
         if job["ended"]:
             took = queries._time(job["ended"]) - queries._time(job["started"])
             hours[agent] += took.total_seconds() / 3600
-        if job["role"] in queries.LOCAL_ROLES:
+        if queries.is_developer_attempt(job):
             attempts[agent] += 1
             passed[agent] += int(job["outcome"] == "passed")
     return Week(

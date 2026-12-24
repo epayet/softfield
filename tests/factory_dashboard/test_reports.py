@@ -256,6 +256,79 @@ def test_a_week_with_no_last_attempt_has_no_rows(db):
     assert week(db, BOTH, date(2026, 10, 19)).last_attempts == []
 
 
+def _stopped(tmp_path, jobs):
+    """Week of 2 Nov, softfield: ``jobs`` in turn, an hour apart, on one ticket, each
+    ``(role, agent, outcome, note, cost)`` and 10 minutes long."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        factory = metrics.upsert_project(conn, FACTORY)
+        run = metrics.upsert_run(conn, factory, "20261102-090000")
+        ticket = metrics.upsert_ticket(conn, factory, "s-01", kind="developer")
+        for hour, (role, agent, outcome, note, cost) in enumerate(jobs, 9):
+            job = metrics.start_job(
+                conn, run, ticket_id=ticket, milestone_id=None, role=role, agent=agent, attempt=1,
+                started=_at(11, 2, hour).isoformat(),
+            )  # fmt: skip
+            metrics.finish_job(
+                conn, job, ended=_at(11, 2, hour, 10).isoformat(), outcome=outcome, note=note,
+                cost_usd=cost,
+            )  # fmt: skip
+    finally:
+        conn.close()
+    return queries.connect(path)
+
+
+def test_a_stopped_job_is_no_attempt_in_the_week_but_its_hours_count(tmp_path):
+    db = _stopped(
+        tmp_path,
+        [
+            ("developer", QWEN, "failed", "paused by you", None),
+            ("developer", QWEN, "passed", None, None),
+        ],
+    )
+    found = week(db, [FACTORY], date(2026, 11, 2))
+    assert (found.attempts, found.passed, found.jobs) == ({QWEN: 1}, {QWEN: 1}, 2)
+    assert found.hours == {QWEN: pytest.approx(20 / 60)}
+
+
+def test_a_stopped_last_attempt_does_not_hide_copilots_direction(tmp_path):
+    db = _stopped(
+        tmp_path,
+        [
+            ("direction", COPILOT, "passed", None, None),
+            ("last-attempt", REAL_QWEN, "failed", "paused by you", None),
+            ("last-attempt", REAL_QWEN, "passed", None, None),
+        ],
+    )
+    found = week(db, [FACTORY], date(2026, 11, 2)).last_attempts
+    assert [(r.label, r.attempts, r.passed) for r in found] == [
+        ("Qwen after Copilot's direction", 1, 1)
+    ]
+
+
+def test_a_stopped_last_attempts_dollars_still_count(tmp_path):
+    db = _stopped(
+        tmp_path,
+        [
+            ("last-attempt", SONNET, "failed", "paused by you", 0.4),
+            ("last-attempt", SONNET, "passed", None, 0.5),
+        ],
+    )
+    [row] = week(db, [FACTORY], date(2026, 11, 2)).last_attempts
+    assert (row.attempts, row.passed) == (1, 1)
+    assert row.dollars == pytest.approx(0.9)
+
+
+@pytest.mark.parametrize(("agent", "cost", "rows"), [(QWEN, None, 0), (SONNET, 0.4, 1)])
+def test_a_ticket_only_stopped_is_no_last_attempt(tmp_path, agent, cost, rows):
+    """A free agent's leaves no row; a paid one's keeps its dollars, with no attempt."""
+    db = _stopped(tmp_path, [("last-attempt", agent, "failed", "paused by you", cost)])
+    found = week(db, [FACTORY], date(2026, 11, 2))
+    assert found.attempts == {}
+    assert [(r.attempts, r.passed, r.dollars) for r in found.last_attempts] == [(0, 0, cost)] * rows
+
+
 def _mondays_since(first: date) -> list[date]:
     today = datetime.now().astimezone().date()
     monday = today - timedelta(days=today.weekday())

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from factory_dashboard.agents import efficiency
 from runner import metrics
 from tests.factory_dashboard.conftest import (
     CLAUDE_TOKENS,
@@ -210,6 +211,27 @@ def test_a_ticket_merged_after_three_attempts_is_one_merge(serve, db_path):
     [row] = [r for r in efficiency_rows(client.get("/agents").text) if r[0] == agent]
     # jobs, merged, tickets attempted, first-attempt pass, attempts per merge
     assert row[1:6] == ["3", "1", "1", "0%", "3.0"]
+
+
+def test_a_job_the_owner_stopped_is_no_attempt_but_its_minutes_count(tmp_path: Path) -> None:
+    """f420 D6: the efficiency row counts the attempt that went on, and the time of both."""
+    conn = metrics.open_db(tmp_path / "stopped.sqlite")
+    project = metrics.upsert_project(conn, PROJECT)
+    f2 = metrics.upsert_milestone(conn, project, "f2")
+    run = metrics.upsert_run(conn, project, "r")
+    agent = "local-qwen"
+    merged = metrics.upsert_ticket(
+        conn, project, "f2-01", milestone_id=f2, kind="developer", merged_by=agent
+    )
+    only = metrics.upsert_ticket(conn, project, "f2-02", milestone_id=f2, kind="developer")
+    _job(conn, run, f2, merged, "developer", agent, 1, "failed", note="paused by you")
+    _job(conn, run, f2, merged, "developer", agent, 1, "passed")
+    _job(conn, run, f2, only, "developer", agent, 1, "failed", note="paused by you")
+    [row] = efficiency(conn, PROJECT)
+    conn.close()
+    assert (row.jobs, row.attempt_tickets) == (3, 1)
+    assert (row.first_attempt_pass, row.attempts_per_merge) == (100, 1.0)
+    assert row.minutes_per_merge == 30.0
 
 
 def write_models(conn: sqlite3.Connection) -> None:
