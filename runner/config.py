@@ -316,6 +316,16 @@ class Checks:
     )
     test: tuple[str, ...] = ("uv", "run", "pytest", "-q", "-p", "no:cacheprovider")
     fix_suffixes: tuple[str, ...] = (".py",)  # the changed files ``fix`` runs on before the gates
+    # What counts as a test (F121 D4). Globs of the files ``test`` runs; ``tests/e2e/`` never is
+    # one (``e2e`` runs apart).
+    test_files: tuple[str, ...] = ("tests/**/test_*.py",)
+    # ``test``'s exit codes that mean "these tests fail": pytest's failed, or couldn't import
+    fails_on_main: tuple[int, ...] = (1, 2)
+    # regexes of the lines that silence a test instead of fixing the code (ADR 07 item 4)
+    skip_patterns: tuple[str, ...] = (
+        r"pytest\.mark\.(skip|skipif|xfail)\b|pytest\.(skip|xfail|importorskip)\("
+        r"|\.(skip|fixme)\(",
+    )
     mypy: tuple[str, ...] = ()  # mypy's targets; none skips it
     translations: bool = False  # the gettext check of ``runner/i18n.py`` (ADR 00 A2)
     dependency_files: tuple[str, ...] = ("pyproject.toml", "uv.lock")
@@ -360,6 +370,25 @@ def _commands(key: str, value: Any) -> tuple[tuple[str, ...], ...]:
         raise ValueError(f"{key} must be a list of commands, each a list of strings") from exc
 
 
+def _exit_codes(key: str, value: Any) -> tuple[int, ...]:
+    """A list of failing exit codes; 0 would take tests that pass for tests that fail."""
+    if not isinstance(value, list | tuple) or not value:
+        raise ValueError(f"{key} must be a list of exit codes")
+    if not all(type(code) is int and code > 0 for code in value):
+        raise ValueError(f"{key} must be a list of exit codes, whole numbers above 0")
+    return tuple(value)
+
+
+def _regexes(key: str, value: Any) -> tuple[str, ...]:
+    patterns = _words(key, value)
+    for pattern in patterns:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise ValueError(f"{key} must be regexes: {pattern!r}: {exc}") from exc
+    return patterns
+
+
 def project_checks(repo: Path) -> Checks:
     """The project's ``[checks]``; the defaults when its project.toml has none."""
     try:
@@ -375,6 +404,13 @@ def project_checks(repo: Path) -> Checks:
             fix=_commands("fix", table.get("fix", default.fix)),
             test=_words("test", table.get("test", default.test)),
             fix_suffixes=_words("fix_suffixes", table.get("fix_suffixes", default.fix_suffixes)),
+            test_files=_words("test_files", table.get("test_files", default.test_files)),
+            fails_on_main=_exit_codes(
+                "fails_on_main", table.get("fails_on_main", default.fails_on_main)
+            ),
+            skip_patterns=_regexes(
+                "skip_patterns", table.get("skip_patterns", default.skip_patterns)
+            ),
             mypy=tuple(table.get("mypy", default.mypy)),
             translations=bool(table.get("translations", default.translations)),
             dependency_files=tuple(table.get("dependency_files", default.dependency_files)),

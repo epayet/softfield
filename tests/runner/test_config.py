@@ -150,6 +150,42 @@ def test_a_check_command_of_the_wrong_shape_is_refused(tmp_path, key, value):
         config.project_checks(repo)
 
 
+def test_what_counts_as_a_test_is_the_projects_or_pytests(tmp_path):
+    """F121 D4: the test files, the exit codes that mean "these fail", and what silences one."""
+    checks = config.project_checks(_repo(tmp_path, "\n[checks]\n"))
+    assert checks.test_files == ("tests/**/test_*.py",)
+    assert checks.fails_on_main == (1, 2)
+    assert checks.skip_patterns == config.Checks().skip_patterns
+    other = tmp_path / "other"
+    other.mkdir()
+    checks = config.project_checks(
+        _repo(
+            other,
+            '\n[checks]\ntest_files = ["src/**/*.test.js"]\nfails_on_main = [1]\n'
+            "skip_patterns = ['\\.only\\(']\n",
+        )
+    )
+    assert checks.test_files == ("src/**/*.test.js",)
+    assert checks.fails_on_main == (1,)
+    assert checks.skip_patterns == (r"\.only\(",)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        *(("test_files", v) for v in ('"tests/*.py"', "[1]", '[""]', "[]")),
+        # 0 would pass a test that passes without the change
+        *(("fails_on_main", v) for v in ("1", '["1"]', "[true]", "[]", "[0, 1]", "[1.0]")),
+        *(("skip_patterns", v) for v in ("'skip'", "[1]", "[]", "['ok', '(']")),
+    ],
+)
+def test_a_wrong_idea_of_a_test_is_refused(tmp_path, key, value):
+    """Each would quietly turn off the gate that reads it, or crash it."""
+    repo = _repo(tmp_path, f"\n[checks]\n{key} = {value}\n")
+    with pytest.raises(ConfigError, match=rf"\[checks\].*{key} must"):
+        config.project_checks(repo)
+
+
 def test_the_bench_dir_is_read_from_the_toml_or_defaults_outside_the_repo(tmp_path):
     repo = _repo(tmp_path, '[bench]\ndir = "~/elsewhere/bench"\n')
     assert load_config(repo).bench_copies == Path.home() / "elsewhere" / "bench"

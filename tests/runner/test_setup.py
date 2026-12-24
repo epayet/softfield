@@ -124,7 +124,8 @@ def test_init_on_another_branch_makes_it_the_projects_main(tmp_path, machine):
     assert setup.init(folder, tmp_path / "m.sqlite")[0] == "existing"
     text = (folder / ".softfield/project.toml").read_text()
     assert tomllib.loads(text)["project"]["main"] == "master"
-    assert text.count("main = ") == 1  # in the commented line's place
+    # In the commented line's place; `\b` leaves `fails_on_main` out
+    assert len(re.findall(r"\bmain = ", text)) == 1
     assert config.project_main(folder) == "master"
     assert load_config(folder).project_name == "busy"
     assert git(folder, "branch", "--format=%(refname:short)").split() == ["master"]

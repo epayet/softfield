@@ -18,10 +18,6 @@ ALWAYS_ALLOWED = (".softfield/discoveries.md",)
 BLOCKED_FILE = "BLOCKED.md"
 BLOCKED_CATEGORIES = ("false-assumption", "needs-file", "needs-info", "unrelated-problem")
 _OUTPUT_LIMIT = 6000
-# Ways to silence a test instead of fixing the code (ADR 07 item 4).
-_SKIP_RE = re.compile(
-    r"pytest\.mark\.(skip|skipif|xfail)\b|pytest\.(skip|xfail|importorskip)\(|\.(skip|fixme)\("
-)
 
 # One line per gate, told to the local model on a retry: what to do, not only what failed
 # (ADR 07 item 6).
@@ -119,23 +115,30 @@ def dependency_changes(changed: Iterable[str], checks: Checks) -> list[str]:
     return sorted(f for f in changed if f in files or (dirs and f.startswith(dirs)))
 
 
-def is_test_file(path: str) -> bool:
-    """A pytest file the task gates run (the end-to-end tests are run apart, by `run_e2e`)."""
-    pure = PurePosixPath(path)
-    return (
-        path.startswith("tests/")
-        and not path.startswith("tests/e2e/")
-        and pure.name.startswith("test_")
-        and pure.suffix == ".py"
-    )
+TESTS_DIR = "tests/"
 
 
-def added_skips(diff: str) -> list[str]:
-    """Added lines of a unified diff that skip or xfail a test."""
+def is_test_file(path: str, checks: Checks) -> bool:
+    """A test file the task gates run, one of the project's ``test_files`` (the end-to-end tests
+    are run apart, by `run_e2e`)."""
+    return not path.startswith("tests/e2e/") and matches_any(path, checks.test_files)
+
+
+def is_test_code(path: str, checks: Checks) -> bool:
+    """A test file, or anything in ``tests/``: a conftest, a helper or an end-to-end test is no
+    file the gates run, but it isn't the project's code either."""
+    return path.startswith(TESTS_DIR) or is_test_file(path, checks)
+
+
+def added_skips(diff: str, patterns: Iterable[str]) -> list[str]:
+    """Added lines of a unified diff that match one of ``patterns``: they silence a test."""
+    regexes = [re.compile(p) for p in patterns]
     return [
         line[1:].strip()
         for line in diff.splitlines()
-        if line.startswith("+") and not line.startswith("+++") and _SKIP_RE.search(line)
+        if line.startswith("+")
+        and not line.startswith("+++")
+        and any(r.search(line[1:]) for r in regexes)
     ]
 
 
@@ -298,7 +301,12 @@ def gate_protected(ctx: GateContext) -> GateResult:
 
 def gate_no_new_skips(ctx: GateContext) -> GateResult:
     """Developers may change tests (ADR 07 item 4), but not silence them."""
-    added = added_skips(ctx.git.run("diff", "-U0", f"{ctx.base}...HEAD", "--", "tests/"))
+    checks = project_checks(ctx.repo)
+    tests = [f for f in ctx.git.changed_files(ctx.base) if is_test_file(f, checks)]
+    # `tests/` whole, for its conftests, helpers and end-to-end tests. Literal, as a file's name
+    # may hold a glob's characters (`[id].test.js`)
+    diff = ("--literal-pathspecs", "diff", "-U0", f"{ctx.base}...HEAD", "--", TESTS_DIR, *tests)
+    added = added_skips(ctx.git.run(*diff), checks.skip_patterns)
     return _result("no-new-skips", [f"skip added: {line}" for line in added])
 
 
@@ -400,8 +408,9 @@ def gate_e2e(ctx: GateContext) -> GateResult:
 def gate_tests_fail_on_main(ctx: GateContext) -> GateResult:
     """The test files a task added or changed must fail against main's code (ADR 07 item 4).
 
-    Puts back main's version of every changed file outside tests/, runs the changed test
-    files, then resets the branch. Tests that pass without the task's code don't test it.
+    Puts back main's version of every changed file that isn't test code, runs the project's
+    ``test`` command on the changed test files, then resets the branch. They fail when it exits
+    with one of ``fails_on_main``. Tests that pass without the task's code don't test it.
     A `tests_only` ticket strengthens tests of code that is right, so they pass on main: it
     may change nothing else, and the next checkpoint or the milestone's review judges them
     (f8-09, ADR 53). A `refactor` ticket keeps main's behaviour, so its tests pass on main too
@@ -409,34 +418,41 @@ def gate_tests_fail_on_main(ctx: GateContext) -> GateResult:
     """
     name = "tests-fail-on-main"
     changed = ctx.git.changed_files(ctx.base)
+    checks = project_checks(ctx.repo)
+    code_files = [f for f in changed if not is_test_code(f, checks)]
     if ctx.task.tests_only:
-        others = outside_allowed((f for f in changed if not f.startswith("tests/")), ())
+        others = outside_allowed(code_files, ())
         if others:
             undo = "a tests-only ticket changes only tests: undo your changes to "
             return GateResult(name, False, undo + ", ".join(others))
         return GateResult(name, True, "a tests-only ticket: its tests pass on main's code")
     if ctx.task.refactor:  # ADR 61 item 3: every other gate still runs
         return GateResult(name, True, "a refactor: its tests pass on main's code, as they should")
-    tests = sorted(f for f in changed if is_test_file(f))
+    tests = sorted(f for f in changed if is_test_file(f, checks))
     if not tests:
         return GateResult(name, True, "no test files changed")
     try:
-        for path in changed:
-            if path.startswith("tests/"):
-                continue
+        for path in code_files:
             if ctx.git.exists_at(ctx.base, path):
                 ctx.git.run("checkout", ctx.base, "--", path)
             else:
                 (ctx.repo / path).unlink(missing_ok=True)
-        workers = worker_args(project_checks(ctx.repo))
-        # -x: one failure already gives the verdict
-        args = ("-q", "-x", "-p", "no:cacheprovider", *workers, *tests)
-        code, output = _exec(ctx, "uv", "run", "pytest", *args)
+        checks = project_checks(ctx.repo)  # main's now, like the tools its commands run
+        pytest = "pytest" in checks.test
+        stop = ["-x"] if pytest else []  # one failure already gives the verdict
+        code, output = _exec(ctx, *checks.test, *stop, *worker_args(checks), *tests)
     finally:
         ctx.git.run("reset", "-q", "--hard", "HEAD")
-    if code in (1, 2):  # tests failed, or couldn't import what the task adds
+    if code in checks.fails_on_main:
         return GateResult(name, True, "fail without the change: " + ", ".join(tests))
-    why = "no tests collected" if code == 5 else "they pass without your code change"
+    if code == 0:
+        why = "they pass without your code change"
+    elif code == 5 and pytest:
+        why = "no tests collected"
+    elif code is None:
+        why = "no verdict on main's code"  # the output says it timed out
+    else:
+        why = f"the test command exited {code} on main's code, which doesn't mean they fail"
     return GateResult(name, False, f"{', '.join(tests)}: {why}\n{output}")
 
 

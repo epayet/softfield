@@ -14,7 +14,7 @@ import yaml
 
 from runner import allowance, console, dispatch, metrics, prompts, router, session, waits
 from runner.agents import GIT_READ_COMMANDS, Agent, JobResult, JobSpec, adapter_for
-from runner.config import read_protected
+from runner.config import project_checks, read_protected
 from runner.developer_job import _log_running, block
 from runner.gates import is_test_file
 from runner.gitops import Git
@@ -778,7 +778,8 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     tests = list(source.tests)
     if tests_only:
         files = files or [t for t in source.tests if t.startswith("tests/")] or tests
-        tests = list(dict.fromkeys([*(f for f in files if is_test_file(f)), *tests]))
+        checks = project_checks(repo)
+        tests = list(dict.fromkeys([*(f for f in files if is_test_file(f, checks)), *tests]))
     prefix = ticket_prefix(milestone)  # a bug's fix is a bug (never signed off)
     numbers = [
         int(found[1])

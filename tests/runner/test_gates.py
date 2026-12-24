@@ -332,7 +332,7 @@ def test_added_skips_finds_ways_to_silence_a_test():
             "+    assert skip_count == 0",
         ]
     )
-    assert added_skips(diff) == [
+    assert added_skips(diff, Checks().skip_patterns) == [
         "@pytest.mark.skip(reason='later')",
         "pytest.xfail('flaky')",
         "pytestmark = pytest.mark.skipif(True, reason='x')",
@@ -340,11 +340,22 @@ def test_added_skips_finds_ways_to_silence_a_test():
 
 
 def test_is_test_file():
-    assert is_test_file("tests/unit/test_thing.py")
-    assert is_test_file("tests/browser/test_render.py")
-    assert not is_test_file("tests/e2e/test_display.py")  # run apart, by run_e2e
-    assert not is_test_file("tests/browser/conftest.py")
-    assert not is_test_file("coucou/test_utils.py")
+    checks = Checks()
+    assert is_test_file("tests/test_x.py", checks)
+    assert is_test_file("tests/unit/test_thing.py", checks)
+    assert is_test_file("tests/browser/test_render.py", checks)
+    assert not is_test_file("tests/e2e/test_display.py", checks)  # run apart, by run_e2e
+    assert not is_test_file("tests/browser/conftest.py", checks)
+    assert not is_test_file("coucou/test_utils.py", checks)
+
+
+def test_is_test_file_reads_the_projects_globs():
+    checks = Checks(test_files=("src/**/*.test.js", "tests/**/*.js"))
+    assert is_test_file("src/a.test.js", checks)
+    assert is_test_file("src/deep/er/a.test.js", checks)
+    assert not is_test_file("src/a.js", checks)
+    assert not is_test_file("tests/unit/test_thing.py", checks)
+    assert not is_test_file("tests/e2e/a.js", checks)  # left out whatever the globs say
 
 
 def _branch_with(repo: Path, files: dict[str, str | None]) -> GateContext:
@@ -469,6 +480,118 @@ def test_no_changed_tests_means_the_lead_wrote_them(repo: Path, monkeypatch):
     ctx = _branch_with(repo, {"coucou/thing.py": "def thing() -> int:\n    return 42\n"})
     _fake_pytest(monkeypatch, 0, {})
     assert gate_tests_fail_on_main(ctx).ok
+
+
+@pytest.mark.parametrize(
+    ("code", "ok", "why"),
+    [
+        *((1, True, "fail without the change"), (2, True, "fail without the change")),
+        *((0, False, "pass without your code change"), (5, False, "no tests collected")),
+        (4, False, "exited 4"),
+    ],
+)
+def test_pytests_exit_codes_are_judged_as_before(repo: Path, monkeypatch, code, ok, why):
+    test = "def test_thing():\n    assert thing() == 42\n"
+    ctx = _branch_with(repo, {"tests/unit/test_thing.py": test})
+    seen: dict[str, str] = {}
+    _fake_pytest(monkeypatch, code, seen)
+    result = gate_tests_fail_on_main(ctx)
+    assert (result.ok, why in result.output) == (ok, True), result.output
+    assert seen["args"] == "uv run pytest -q -p no:cacheprovider -x tests/unit/test_thing.py"
+
+
+def test_a_changed_test_helper_stays_while_the_tests_run_on_mains_code(repo: Path, monkeypatch):
+    """Put back as it was on main, a new fixture would be missing, and any test using it would
+    "fail without the change" whatever it checks."""
+    ctx = _branch_with(
+        repo,
+        {
+            "tests/unit/conftest.py": "NEW = 1\n",
+            "tests/unit/test_thing.py": "from tests.unit.conftest import NEW\n",
+        },
+    )
+    there: list[bool] = []
+
+    def fake_exec(ctx: GateContext, *args: str) -> tuple[int | None, str]:
+        there.append((ctx.repo / "tests" / "unit" / "conftest.py").exists())
+        return 0, ""
+
+    monkeypatch.setattr(gates, "_exec", fake_exec)
+    assert not gate_tests_fail_on_main(ctx).ok
+    assert there == [True]
+
+
+def _js_ctx(repo: Path, checks: str, files: dict[str, str | None]) -> GateContext:
+    """A branch of a JavaScript project whose ``[checks]`` are on main."""
+    js = '[checks]\ntest_files = ["src/**/*.test.js"]\n'
+    (repo / ".softfield" / "project.toml").write_text(js + checks)
+    git(repo, "commit", "-q", "-am", "js")
+    return _branch_with(repo, files)
+
+
+@pytest.mark.parametrize(("code", "ok"), [(1, True), (0, False), (2, False), (5, False)])
+def test_a_projects_own_exit_codes_say_its_tests_fail_on_main(repo: Path, code: int, ok: bool):
+    """F121 D4: run for real. The command exits ``code`` only with the branch's test there and
+    main's code, so a wrong put-back shows as another code."""
+    script = f"test -f src/a.test.js && test ! -f src/a.js && exit {code}; exit 9"
+    ctx = _js_ctx(
+        repo,
+        f'fails_on_main = [1]\ntest = ["sh", "-c", "{script}"]\n',
+        {"src/a.test.js": "test('a')\n", "src/a.js": "a\n"},
+    )
+    result = gate_tests_fail_on_main(ctx)
+    assert result.ok is ok, result.output
+    assert "src/a.test.js" in result.output and "exited 9" not in result.output
+    assert "no tests collected" not in result.output  # pytest's 5 only
+    assert (repo / "src" / "a.js").exists()
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_another_test_command_gets_none_of_pytests_options(repo: Path, monkeypatch):
+    checks = 'fails_on_main = [1]\ntest = ["vitest", "run"]\n'
+    ctx = _js_ctx(repo, checks, {"src/a.test.js": "x\n"})
+    seen: dict[str, str] = {}
+    _fake_pytest(monkeypatch, 1, seen)
+    assert gate_tests_fail_on_main(ctx).ok
+    assert seen["args"] == "vitest run src/a.test.js"
+
+
+def test_a_tests_only_ticket_may_change_the_projects_test_files_only(repo: Path):
+    ctx = _tests_only(_js_ctx(repo, "", {"src/a.test.js": "x\n"}))
+    assert gate_tests_fail_on_main(ctx).ok
+    (repo / "src" / "a.js").write_text("x\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "code")
+    result = gate_tests_fail_on_main(ctx)
+    assert not result.ok
+    assert result.output.endswith("undo your changes to src/a.js")
+
+
+@pytest.mark.parametrize(
+    "path", ["tests/unit/test_thing.py", "tests/unit/conftest.py", "tests/e2e/test_display.py"]
+)
+def test_a_skip_added_anywhere_in_tests_fails_as_before(repo: Path, path: str):
+    ctx = _branch_with(repo, {path: "import pytest\n\npytest.skip('later')\n"})
+    result = gates.gate_no_new_skips(ctx)
+    assert (result.ok, result.output) == (False, "skip added: pytest.skip('later')")
+
+
+def test_a_skip_outside_the_tests_is_no_skip(repo: Path):
+    ctx = _branch_with(repo, {"coucou/thing.py": "queue.skip(1)\n"})
+    assert gates.gate_no_new_skips(ctx).ok
+
+
+def test_the_projects_skip_patterns_are_read_in_its_test_files(repo: Path):
+    only = "skip_patterns = ['\\.only\\(']\n"
+    line = "it.only('a', () => {})\n"
+    ctx = _js_ctx(repo, only, {"src/a.js": line, "src/b.test.js": "it.skip('b')\n"})
+    assert gates.gate_no_new_skips(ctx).ok
+    # Brackets are a glob to git: the file named must still be the one read
+    (repo / "src" / "[id].test.js").write_text(line)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "only")
+    result = gates.gate_no_new_skips(ctx)
+    assert (result.ok, result.output) == (False, f"skip added: {line.strip()}")
 
 
 def _content_ctx(repo: Path, files: dict[str, str | None]) -> GateContext:

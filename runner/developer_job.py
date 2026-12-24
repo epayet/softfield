@@ -976,7 +976,9 @@ def _merge(s: Session, task: Task, rec: TaskRecord, agent: str) -> None:
     branch = f"task/{task.id}"
     changed = s.git.changed_files(s.git.main)
     rec.outside_files = outside_allowed(changed, (*task.files, *task.tests))
-    rec.changed_tests = [f for f in changed if is_test_file(f) and s.git.exists_at(s.git.main, f)]
+    project = project_checks(s.repo)
+    tests = [f for f in changed if is_test_file(f, project)]
+    rec.changed_tests = [f for f in tests if s.git.exists_at(s.git.main, f)]
     developer = s.cfg.agents[agent]
     local = is_local(developer)
     model = s.cfg.lm_model if local else developer.model
