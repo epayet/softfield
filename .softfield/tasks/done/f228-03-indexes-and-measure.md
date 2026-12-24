@@ -30,3 +30,10 @@ Read `.softfield/cards/f228-loading-the-overview-page-is-slow.md` ("What happens
 - `.softfield/tasks/later/bug-36-live-builds-the-board-once.md` is gone
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
