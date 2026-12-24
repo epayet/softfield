@@ -27,3 +27,10 @@ Read D1 and D2 in `.softfield/cards/f275-a-project-created-by-web-interface.md`.
 - `set_project_order` puts a live project it leaves out that is "setting up" first, in its old order among such projects; other left-out projects still go after the listed ones
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
