@@ -34,3 +34,10 @@ Read D4 and D5 and "What was found" in `.softfield/cards/f204-publish-softfield-
 - a machine with a local developer behaves exactly as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
