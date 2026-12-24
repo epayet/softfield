@@ -245,8 +245,7 @@ def thread_page(
                 messages,
                 _reply_proposals(conn, project_id, thread, rows, proposals, known),
             )
-    groups = desk(conn, project, now)
-    planning_count = len(waiting_for_you(groups))
+    waiting = waiting_for_you(desk(conn, project, now))
     return render(
         request,
         conn,
@@ -266,8 +265,8 @@ def thread_page(
             "archived_at": archived_at,
             "archiving": archiving,
             "review": review,
-            "trail": desk_trail(waiting_for_you(groups), request.url.path),
-            "planning_count": planning_count,
+            "trail": desk_trail(waiting, request.url.path),
+            "planning_count": len(waiting),
             "messages": latest,
             "earlier": earlier,
             # F210 D5: comments typed in the tab wait for this message only (deck.js)

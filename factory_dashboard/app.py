@@ -433,7 +433,8 @@ def top_bar(
 ) -> dict[str, Any]:
     """The top bar's live facts on every page (f6-16): the factory's status and the Planning
     tab's count, and how long the computer has been on (F251), or None when it can't tell.
-    ``render`` adds them to each page's first paint; ``/live`` refreshes them."""
+    ``render`` adds them to each page's first paint; ``/live/bar`` refreshes them (``/live`` on
+    the Overview)."""
     from factory_dashboard.planning import desk, waiting_for_you  # planning imports this module
 
     booted = machine.booted_at(now)

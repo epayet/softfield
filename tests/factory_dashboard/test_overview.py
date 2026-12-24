@@ -6253,7 +6253,10 @@ def _open_work(db_path: Path) -> None:
     try:
         project = metrics.upsert_project(conn, PROJECT)
         thread = metrics.planner_thread(conn, project, "f7", NOW.isoformat())
-        proposals = json.dumps([{"id": 1, "title": "One"}, {"id": 2, "title": "Two"}])
+        proposals = [
+            {"id": "adr-9", "kind": "adr", "title": "ADR 9", "path": ".softfield/adr/9-one.md"},
+            {"id": "plan", "kind": "plan", "title": "Two", "path": None},
+        ]
         metrics.add_planner_message(
             conn, thread["id"], "lead", NOW.isoformat(), "A reply.", proposals=proposals
         )

@@ -1682,6 +1682,7 @@ def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):
         return desk_func(*args, **kwargs)
 
     monkeypatch.setattr("factory_dashboard.proposal.desk", counting_desk)
+    monkeypatch.setattr("factory_dashboard.planning.desk", counting_desk)  # top_bar's
 
-    serve().get("/planning/f6/proposals/adr-20")
+    assert serve().get("/planning/f6/proposals/adr-20").status_code == 200
     assert len(desk_calls) == 1

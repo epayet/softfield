@@ -1154,12 +1154,11 @@ def test_desk_coming_poll_wrapper_when_items_exist(planning, db_path, serve):
     #live-desk-coming has no poller of its own."""
     _finished(db_path, planning, "plant", None, NOTE, None)
     html = _page(serve())
-    assert "desk-coming" in html
+    assert '<section id="desk-coming"' in html
     assert (
         'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#live-desk-coming:innerHTML"'
         in html
     )
-    assert "#live-desk-coming" in html
     assert "hx-get" not in html.split('id="live-desk-coming"')[1].split(">")[0]
 
 
@@ -1177,7 +1176,8 @@ def test_a_new_waiting_plant_makes_coming_appear_within_one_poll(page, planning,
     open_page(page, serve(), "/planning")
     assert page.locator("#desk-coming").count() == 0
     _finished(db_path, planning, "plant", None, NOTE, None)
-    page.wait_for_selector("#desk-coming", timeout=6000)
+    poll(page)
+    assert page.locator("#desk-coming").count() == 1
 
 
 def test_coming_goes_away_within_one_poll_when_last_item_is_done(page, planning, db_path, serve):
@@ -1192,7 +1192,8 @@ def test_coming_goes_away_within_one_poll_when_last_item_is_done(page, planning,
         metrics.finish_request(conn, request_id, _at(timedelta(minutes=10)), "done")
 
     _write(db_path, finish)
-    page.wait_for_selector("#desk-coming", state="detached", timeout=6000)
+    poll(page)
+    assert page.locator("#desk-coming").count() == 0
 
 
 def test_plant_before_coming_before_desk_before_archived(planning, db_path, serve):

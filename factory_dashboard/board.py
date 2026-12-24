@@ -860,9 +860,10 @@ def board_page(
     from factory_dashboard.line import live_line
     from factory_dashboard.planning import desk, waiting_for_you
 
+    # The desk reads only the floor's ripe cards, which come from the tickets, not from ``cards``:
+    # a board narrowed by a search counts the same (F324 D6)
     line = live_line(conn, project, now, cards=found)
-    groups = desk(conn, project, now, line=line)
-    planning_count = len(waiting_for_you(groups))
+    planning_count = len(waiting_for_you(desk(conn, project, now, line=line)))
     # the lever is a link to the other view, keeping the project, the search and the kind (D5)
     lever = {"project": project, "q": q or "", "kind": kind, "view": "" if view else "developers"}
     _, _, minutes = found.developers

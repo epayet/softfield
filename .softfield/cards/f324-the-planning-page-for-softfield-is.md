@@ -70,9 +70,9 @@ These are **not** `look page`'s own `(answered in …)` line: during f324-01, `s
 | `/tickets?project=softfield` | 0.28 s | 5.3 s |
 | `/live?project=softfield` | 0.39 s | 0.9 s |
 | `/?project=softfield` | 0.47 s | 1.0 s |
-| `/live/bar?project=softfield` | **not measured yet** | – |
+| `/live/bar?project=softfield` | 0.21 s | new; the pages polled `/live`, 0.9 s |
 
-- **`/live/bar` has no figure:** `look page` runs the released code, which answered 404 for it while f324-04 was still on its branch. Once merged, `softfield look page "/live/bar?project=softfield"` gives it.
+- **`/live/bar`** was measured by the review, about 11:04 UTC, once f324-04 was released. The review's own figures for the others: `/planning` 0.35 s, `/planning/f324` 0.32 s, `/board` 0.28 s, `/live` 0.41 s.
 - No page takes over 1 s, so no further fix is proposed, and the card thread's own 5-second read (D8) needs no lighter one.
 - **What `/live/bar` still builds** (D7): the running jobs and the queue, because the notices need them (`needs_you` words a stopped runner and an idle one, "N tickets waiting", from them); the desk, for the Planning count; and the floor its ripe cards come from, with no board. No Now.
 - **`#live-facts` and the Planning tab stay in `/live`'s answer:** the Overview's own poll takes both from there. `_partials/live.html` includes `_partials/live_bar.html`, so there is one copy of them.

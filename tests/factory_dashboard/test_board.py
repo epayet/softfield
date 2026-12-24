@@ -4101,3 +4101,15 @@ def test_one_get_builds_one_board_and_one_desk(board_db, board_client, monkeypat
     board_client.get("/board")
     assert len(board_calls) == 1
     assert len(desk_calls) == 1
+
+
+def test_a_narrowed_board_keeps_the_planning_tabs_count(board_client):
+    """F324 D6: the tab counts the whole desk, sign-offs too, whatever the search leaves out."""
+
+    def tab(query: str) -> str:
+        found = re.search(r'id="planning-tab">([^<]*)</a>', _page(board_client, query))
+        assert found, "no Planning tab"
+        return found[1]
+
+    assert re.fullmatch(r"Planning · \d+", tab(""))
+    assert tab("?q=no-such-card") == tab("?kind=bug") == tab("")

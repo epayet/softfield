@@ -1286,6 +1286,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a file size written as a Done when went out of date in 19 days and blocked the ticket; sizes are now a target measured at the end (the card's D7).
 - **Decisions affected:** none.
 
+### F324 (2026-12-24): The Planning page loads in about a second on softfield ([review](../reviews/f324-the-planning-page-for-softfield-is.md))
+
+- **Q1:** three developer tickets at difficulty 2 to 3 (f324-02, f324-05 and the checkpoint's fix f324-06), all by the local model at the first attempt, and three lead tickets at difficulty 2 to 4, all by Sonnet at the first attempt ($3.70). One checkpoint, shared with F417: one blocking finding, confirmed; one departure from the ticket missed. Review round 1: three should-fix and three nits, all fixed by the review. Score 8.
+- **Q3:** the local model did the pages' single desk and the single refresh. Its code was right but for one swap target the ticket had named; its tests were weaker than its code.
+- **Q5:** see the review's numbers.
+- **Anything else:** two tests passed the "fails on main" gate only because the name they patch didn't exist there, and couldn't see the fault they were written for.
+- **Decisions affected:** F324 D6 (a narrowed board isn't built a second time) and D7 (`/live/bar` still reads the queue).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
