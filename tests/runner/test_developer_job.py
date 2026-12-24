@@ -11,7 +11,7 @@ import pytest
 
 from runner import checks, claude, developer_job, loop, procs, prompts, session, waits
 from runner.agents import JobResult
-from runner.claude import UsageLimited
+from runner.claude import LoginExpired, UsageLimited
 from runner.config import Checks
 from runner.gates import GateResult
 from runner.local_model import STOP_LOST, STOP_NO_EDIT, STOP_REPEATING
@@ -261,6 +261,64 @@ def test_a_refused_last_attempt_waits_as_the_last_attempt_and_is_not_tried_befor
     assert _state(repo).directions == {"m1-01-thing": 1}
     rows = [row for row in _rows(repo, "work_queue") if row["kind"] == "last-attempt"]
     assert rows and all(row["done"] is not None for row in rows)
+
+
+@pytest.mark.parametrize("before", [0, 2], ids=["first attempt", "last attempt"])
+def test_an_expired_login_with_no_other_developer_asks_the_owner_and_costs_no_attempt(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    fake_clock,
+    monkeypatch,
+    before,
+):
+    """F204 D5: a login that ran out used up all three attempts in seconds, ticket after ticket."""
+    _add_task(repo, "m1-01-thing")
+    told: list[str] = []
+    monkeypatch.setattr(session, "_notify", lambda s, words, path: told.append(words))
+    expired = LoginExpired("Failed to authenticate")
+    works = _undo_and_implement if before else _implement
+    calls = _sonnet(monkeypatch, *[_stray] * before, expired, works)
+    login = [False]
+    probed = lambda *a: JobResult(ok=login[0], text="", duration_s=0)  # noqa: E731
+    monkeypatch.setattr(waits, "probe", probed)
+    s = session.open_session(_claude_alone(repo))
+
+    loop.work_queue(s, reviews=True, wait=False)
+    fake_clock[0] += session.LOGIN_CHECK
+    loop.work_queue(s, reviews=True, wait=False)  # still out: it isn't tried again
+    assert len(calls) == before + 1 and len(told) == 1
+    assert (repo / ".softfield/tasks/ready/m1-01-thing.md").is_file()
+    [item] = _rows(repo, "owner_items")
+    assert (item["kind"], item["resolved"]) == (session.LOGIN_KIND, None)
+
+    login[0] = True
+    fake_clock[0] += session.LOGIN_CHECK
+    loop.work_queue(s, reviews=True, wait=False)
+    [task] = s.report.tasks
+    assert (task.result, task.attempts) == ("done", before + 1)
+    assert task.gate_failures == ["protected-paths"] * before
+    assert _state(repo).parked == {} and len(told) == 1
+    session.close_session(s)
+
+
+def test_an_expired_login_hands_the_last_attempt_to_the_local_model(
+    repo,
+    fake_model,  # noqa: F811 - the fixture imported above
+    fake_clock,
+    monkeypatch,
+):
+    """With another developer left, a lost login is skipped as a limit is."""
+    _add_task(repo, "m1-01-thing")
+    fake_model += [_stray, _stray, _undo_and_implement]
+    calls = _sonnet(monkeypatch, LoginExpired("Failed to authenticate"))
+    monkeypatch.setattr(session, "_notify", lambda *a: None)
+    cfg = _config(repo)
+    cfg = replace(cfg, roles={**cfg.roles, "last-attempt": ("claude-sonnet", "local-m")})
+    s = session.open_session(cfg)
+    loop.work_queue(s, reviews=True, wait=False)
+    assert [(t.result, t.attempts) for t in s.report.tasks] == [("done", 3)]
+    assert [kind for kind, _, _ in calls] == ["last-attempt"]
+    session.close_session(s)
 
 
 def test_an_error_that_only_looks_like_a_limit_is_judged_as_an_attempt(

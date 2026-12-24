@@ -26,6 +26,7 @@ from runner import (
 from runner.agents import (
     ANY,
     GIT_READ_COMMANDS,
+    LOGIN,
     JobResult,
     JobSpec,
     Refusal,
@@ -67,6 +68,9 @@ from runner.report import TaskRecord
 from runner.session import (
     FIVE_HOUR_KIND,
     LAST_ATTEMPT,
+    LOGIN_CHECK,
+    LOGIN_HELD,
+    LOGIN_REASON,
     PLANNER,
     RUNNER_AGENT,
     Parked,
@@ -77,6 +81,7 @@ from runner.session import (
     _direction_reason,
     _finish_attempt,
     _has_branch,
+    _login_expired,
     _record,
     _record_readings,
     _record_refusal,
@@ -354,7 +359,7 @@ def _last_attempt_hold(s: Session) -> Parked | None:
         return None
     if (hold := claude_hold(s, session.now())) is None:
         return None
-    return Parked(hold.until, hold.five_hour)
+    return Parked(hold.until, hold.five_hour, hold.login)
 
 
 def _park_direction(
@@ -378,8 +383,11 @@ def _park_direction(
                 session.now(),
             )
         )
-        s.report.notes.append(f"Parked {task.id}: its last attempt waits for Claude's reset.")
+        what = "login" if parked.login else "reset"
+        s.report.notes.append(f"Parked {task.id}: its last attempt waits for Claude's {what}.")
     needs = _direction_needs(s, rec, logs, timeouts, last, reset)
+    if parked.login:
+        needs[LOGIN_HELD] = True
     park_row(s, LAST_ATTEMPT, task.id, parked.resets_at, parked.five_hour, **needs)
     _wait_for_direction(s, task, rec)
 
@@ -398,10 +406,13 @@ def _park_attempt(
     reset: str,
     failed_agent: str | None,
 ) -> None:
-    """Hold a developer ticket whose attempt Claude's limit refused, with no other developer to
-    take it (F204 D5): parked as a lead ticket is, so the queue goes on and it goes first after
-    the reset, with what its earlier attempts left. The refused one costs nothing."""
+    """Hold a developer ticket whose attempt Claude's limit refused, or its expired login, with no
+    other developer to take it (F204 D5): parked as a lead ticket is, so the queue goes on and it
+    goes first after the reset, with what its earlier attempts left. The refused one costs
+    nothing."""
     needs = _direction_needs(s, rec, logs, timeouts, last, reset)
+    if parked.login:
+        needs[LOGIN_HELD] = True
     s.state.parked[task.id] = {
         "kind": DEVELOPER_PARK,
         "branch": f"task/{task.id}",
@@ -411,9 +422,9 @@ def _park_attempt(
         **needs,
     }
     save_state(s.state, s.state_path)
-    why = f"Claude usage limit, {task.id} parked"
-    s.log(console.paused(RUNNER_AGENT, why, parked.resets_at, session.now()))
-    s.report.notes.append(f"Parked {task.id} ({DEVELOPER_PARK}): Claude usage limit.")
+    why = LOGIN_REASON if parked.login else "Claude usage limit"
+    s.log(console.paused(RUNNER_AGENT, f"{why}, {task.id} parked", parked.resets_at, session.now()))
+    s.report.notes.append(f"Parked {task.id} ({DEVELOPER_PARK}): {why}.")
     _wait_for_direction(s, task, rec)
 
 
@@ -566,13 +577,14 @@ def _develop(
     """One developer attempt, on the agent the router picks (``failed``: the agent of the
     attempt before, for a step up). A refusal doesn't count (ADR 14 item 10, ADR 15 item 12):
     it is recorded and the same attempt reruns on the next agent the router picks; a cloud
-    agent's passing error is skipped the same way. With no one left, a limit of Claude's raises
-    ``Parked`` until its reset, the work so far committed (F204 D5); otherwise the last result
-    stands, as it does for the ``last_resort``, which never waits.
+    agent's passing error is skipped the same way, and an expired login, which the owner is asked
+    to mend. With no one left, a limit of Claude's or its login raises ``Parked`` until its reset,
+    the work so far committed (F204 D5); otherwise the last result stands, as it does for the
+    ``last_resort``, which never waits.
     Only the local model is warmed up. Returns the agent, its result, its job row, its
     context limit and its log."""
     refused: set[str] = set()
-    limit: Parked | None = None  # Claude's certain limit, if it refused this attempt
+    limit: Parked | None = None  # Claude's certain limit or lost login, if it stopped this attempt
     for n in itertools.count(1):
         agent, reason = route_developer(
             s, task, role, attempt, failed=failed, refused=refused, last_resort=last_resort
@@ -641,21 +653,26 @@ def _develop(
             )
             _record_readings(s, agent.id, run.readings)
         _tally(rec, run)
-        skipped = run.refusal is not None or (run.transient and not local)
+        login = run.error == LOGIN
+        skipped = run.refusal is not None or login or (run.transient and not local)
         if not skipped:
             return agent.id, run, job_id, context_limit, log
         _record_refusal(s, agent.id, run)
         refused.add(agent.id)
         if agent.harness == router.CLAUDE and run.refusal is not None and run.refusal.certain:
             limit = Parked(_reset_of(s, run.refusal))
+        if login:
+            _login_expired(s)
+            limit = Parked(session.now() + LOGIN_CHECK, login=True)
         alone = not any(
             a.id not in refused and a.harness not in router.READ_ONLY_HARNESSES
             for a in candidates(s, role)
         )
         if alone and (limit is None or last_resort):
             return agent.id, run, job_id, context_limit, log
-        why = "refused" if run.refusal is not None else "transient"
-        then = "waits for Claude's reset" if alone else "rerun on the next agent"
+        why = "refused" if run.refusal is not None or login else "transient"
+        waits_for = "login" if login else "reset"
+        then = f"waits for Claude's {waits_for}" if alone else "rerun on the next agent"
         if alone:  # before the job leaves the in-flight entry, so a stop here loses nothing
             local_wip_commit(s, f"wip {task.id} attempt {attempt} (parked)", agent.id)
         _attempt_end(s, agent.id, what, run, f"{why}, {then}")

@@ -1361,12 +1361,14 @@ RUN_FOLDER_NOTE = (
 class Parked(Exception):
     """A Claude job stopped by a limit and parked instead of waiting (ADR 15 item 10): its work
     is committed on its branch, its session and ``resets_at`` are in state.json. With
-    ``five_hour``, only the owner's share of the 5-hour window held it (ADR 16 item 1)."""
+    ``five_hour``, only the owner's share of the 5-hour window held it (ADR 16 item 1); with
+    ``login``, an expired login, until `check_login` finds it works."""
 
-    def __init__(self, resets_at: datetime, five_hour: bool = False) -> None:
+    def __init__(self, resets_at: datetime, five_hour: bool = False, login: bool = False) -> None:
         super().__init__(f"parked until {resets_at.isoformat()}")
         self.resets_at = resets_at
         self.five_hour = five_hour
+        self.login = login
 
 
 # Support jobs that park in the queue rather than sleep in it (ADR 16 item 4): their queue

@@ -1294,6 +1294,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** two tests passed the "fails on main" gate only because the name they patch didn't exist there, and couldn't see the fault they were written for.
 - **Decisions affected:** F324 D6 (a narrowed board isn't built a second time) and D7 (`/live/bar` still reads the queue).
 
+### F204 (2026-12-24): A friend can install Softfield and use it on any project ([review](../reviews/f204-publish-softfield-to-pypi-with-ci.md))
+
+- **Q1:** nine lead tickets at difficulty 1 to 6 (f204-02, f204-03 and f204-07's blocked run by Opus, the rest by Sonnet): eight at the first attempt, one (f204-07) blocked once by a test that fails now and then, and passed after two replans; $12.71, plus $4.80 of planning. No checkpoint. Review round 1: two should-fix (one fixed by the review, one for later) and one nit for later. Score 8.
+- **Q3:** no local model on this card: `runner/` is protected.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan named one way Claude stops (a usage limit); an expired login and a lost connection took the same path and cost attempts too. This machine never shows it, because its local model takes over.
+- **Decisions affected:** ADR 14 item 10 and ADR 15 item 12 (a refusal costs no attempt) now hold with no other developer left, and for an expired login.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
