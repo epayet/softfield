@@ -32,3 +32,10 @@ Read D7 in `.softfield/cards/f204-publish-softfield-to-pypi-with-ci.md` and D7 a
 - `runner/instructions/bootstrap.md` no longer says Python only: it recommends a stack that suits the idea, and for a language with no guide has the session write a one-page guide in the project, with the `[checks]` lines it uses
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
