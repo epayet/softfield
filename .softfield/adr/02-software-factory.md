@@ -1336,7 +1336,7 @@ _(to fill in at the M3 review)_
 
 ### F420 (2026-12-24): Pause stops the job in hand, and Resume goes on with it ([review](../reviews/f420-now-that-that-we-can-safely.md))
 
-- **Q1:** four lead tickets, all at the first attempt: f420-01 and f420-03 (difficulty 3, Sonnet, 9 minutes each, $2.07 together), f420-02 (difficulty 6, Opus, 31 minutes, $8.29) and f420-04 (difficulty 5, Opus, 7 minutes, $3.19). No checkpoint. Review round 1: one should-fix sent to a lead ticket (f420-05), one nit fixed by the review. Score 8.
+- **Q1:** four lead tickets, all at the first attempt: f420-01 and f420-03 (difficulty 3, Sonnet, 9 minutes each, $2.07 together), f420-02 (difficulty 6, Opus, 31 minutes, $8.29) and f420-04 (difficulty 5, Opus, 7 minutes, $3.19). No checkpoint. Review round 1: one should-fix sent to a lead ticket (f420-05), one nit fixed by the review. f420-05 (difficulty 3, Sonnet, 5 minutes, $0.68) passed at the first attempt. Round 2: one should-fix, the attempt rule still spelled out twice beside its new helper, fixed by the review. Score 8.
 - **Q3:** no local model ticket.
 - **Q5:** see the review's numbers.
 - **Anything else:** f420-01 named the four places that held a list of notes, and fixed those. Three pages count attempts with no such list, so they were missed: search for what is counted, not only for the old rule.

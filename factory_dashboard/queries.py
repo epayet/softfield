@@ -1121,12 +1121,8 @@ def clog(
             continue
         span = (_time(j["started"]), until)
         spans[j["agent"]].append(span)
-        if (
-            j["role"] in LOCAL_ROLES
-            and j["outcome"] == "failed"
-            and j["note"] not in STOPPED_SHORT
-            and until <= now  # it had failed by then
-        ):
+        # it had failed by then
+        if is_developer_attempt(j) and j["outcome"] == "failed" and until <= now:
             failed.append(span)
     lost = [clipped for span in failed if (clipped := _overlap([span], window))]
     busy = _union(s for own in spans.values() for s in own)
@@ -1282,10 +1278,7 @@ def away(conn: sqlite3.Connection, project: str, since: datetime, now: datetime)
     return Away(
         merged=merged,
         failed=sum(  # as the clog counts them: not an attempt stopped short (f3-F4)
-            j["role"] in LOCAL_ROLES
-            and j["outcome"] == "failed"
-            and j["note"] not in STOPPED_SHORT
-            and within(j["ended"])
+            is_developer_attempt(j) and j["outcome"] == "failed" and within(j["ended"])
             for j in jobs
         ),
         escalations=sum(j["role"] == "escalation" and within(j["started"]) for j in jobs),
