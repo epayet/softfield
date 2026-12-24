@@ -835,8 +835,20 @@ def test_the_readme_names_real_commands_and_the_everyday_ones(capsys):
             unknown.append(word)
     capsys.readouterr()
     assert unknown == []
-    everyday = {"init", "doctor", "run", "dashboard", "lead", "pause", "resume", "notify"}
+    everyday = {"setup", "init", "doctor", "run", "dashboard", "lead", "pause", "resume", "notify"}
     assert everyday - words == set()
+
+
+def test_the_readme_installs_from_this_repo_in_three_commands():
+    """F204 D1, D2: what a friend pastes, in order, from the repo's own address on GitHub."""
+    readme = Path(__file__).resolve().parents[2] / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    section = text.split("\n## Install\n", 1)[1].split("\n## ", 1)[0]
+    blocks = re.findall(r"^```sh\n(.*?)^```", section, re.MULTILINE | re.DOTALL)
+    commands = [line.split("#")[0].strip() for line in blocks[0].splitlines()]
+    address = "git+https://github.com/epayet/softfield"
+    assert commands == [f"uv tool install {address}", "softfield setup", "softfield init"]
+    assert set(re.findall(r"git\+[^\s`)]+", text)) == {address}
 
 
 def _relative_links(text):

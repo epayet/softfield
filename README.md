@@ -15,7 +15,7 @@ owner who governs, with any agent underneath.
 More in [What Softfield is](docs/what-softfield-is.md).
 
 **Status:** this is one person's factory, used every day on Linux. It has never been installed
-on another computer. You are welcome to try it, and to expect some rough edges: see
+on another computer. You are welcome to [try it](#install), and to expect some rough edges: see
 [Known gaps](#known-gaps).
 
 ## How it works
@@ -31,36 +31,56 @@ More in [docs/how-it-works.md](docs/how-it-works.md). Why it is built this way:
 
 ## What you need
 
-- **Linux.** Windows with WSL2 has not been tried. Native Windows can't work, and a Mac was
-  never tried.
-- **git**, with your name and email set, for the commits.
-- **Python 3.13** and **[uv](https://docs.astral.sh/uv/)**.
-- **[Claude Code](https://code.claude.com/docs)**, logged in. The lead is always Claude, so the
-  factory uses your Claude allowance.
-- Optional: **[OpenCode](https://opencode.ai)** and a model served by
-  **[LM Studio](https://lmstudio.ai)**, so a local model writes code and saves your allowance.
-- Optional: **Docker** with Compose, to run your projects from the dashboard.
+- **Linux, or Windows with WSL2** (WSL2 itself has not been tried yet). Native Windows can't
+  work, and a Mac was never tried.
+- **[git](https://git-scm.com)**, with your name and email set, for the commits.
+- **[uv](https://docs.astral.sh/uv/)**. It fetches Python 3.13 by itself if you don't have it.
+- **A Claude subscription**, with **[Claude Code](https://code.claude.com/docs)** installed and
+  logged in. The lead is always Claude, so the factory uses your Claude allowance.
+- Optional: a **local model**, served by **[LM Studio](https://lmstudio.ai)** and run by
+  **[OpenCode](https://opencode.ai)**. It writes the code first, and Claude takes over when it
+  fails, which saves your allowance. Without one, Claude writes all the code: that uses more of
+  your allowance, and at a usage limit the factory waits for the reset.
+- Optional: **[Docker](https://docs.docker.com)** with Compose, to run your projects from the
+  dashboard.
+
+Your project can be in **any language**, as long as its linter and its tests run from the
+command line: the checks are your own commands. Python with uv needs the least setting up.
+
+**Before you install, know this:**
+
+- **The agents run commands on your computer with your rights.** They can read and change what
+  you can.
+- **The dashboard has no password.** Anyone who can open it can approve plans. On a network you
+  share with others, don't use `--lan`, and install the [services](#always-on-optional) with
+  `softfield service install --local`.
 
 ## Install
 
 ```sh
 uv tool install git+https://github.com/epayet/softfield
 softfield setup
+softfield init      # run this one in your project's folder, or in an empty one for a new project
 ```
 
 If your shell doesn't find `softfield`, run `uv tool update-shell` and open a new one.
 
-`softfield setup` checks what is installed, asks three questions (who writes the code, whose
-opinions the lead starts from, where the database's copies go) and writes this computer's
-settings in `~/.config/softfield/factory.toml`. It never changes a settings file that is already
-there.
+**`softfield setup`** checks what is installed and asks three questions. It then writes this
+computer's settings. It never changes a settings file that is already there, so change an answer
+later by hand:
+
+| It asks | To change it later |
+|---|---|
+| Who writes the code: Claude alone, or a local model found on this computer, then Claude | `[roles]`, `[agents]` and `[local_model]` in `~/.config/softfield/factory.toml`. Or move that file away, run `softfield setup` again, then copy your own lines back |
+| Whose opinions on working with you the lead starts from: a short page of your own (the default), or the author's | `~/.config/softfield/owner.md`: edit it, or delete it to get the author's |
+| Which folder gets the copies of the factory's database | `[backup] dir` in `~/.config/softfield/factory.toml` |
 
 ## Your first project
 
-Go to the project's folder, or to an empty one for a new project:
+`softfield init` writes the factory's files in `.softfield/`, commits them, then opens Claude.
+When that session has set the project up, finish in the same folder:
 
 ```sh
-softfield init      # writes the factory's files in .softfield/, commits them, then opens Claude
 softfield doctor    # says what the project still needs before it can join
 softfield create    # adds it to the factory, once doctor passes
 softfield run       # the factory starts working
@@ -78,12 +98,10 @@ softfield dashboard        # on this computer
 softfield dashboard --lan  # on your home network, so your phone can open it
 ```
 
-**The dashboard has no password.** With `--lan`, anyone on the same network can open it and
-approve plans.
+With `--lan`, anyone on the same network can open it and approve plans.
 
 A project's commits land on its main branch. For an existing repo, that is the branch you are on
-when you run `softfield init`, and your changes must be committed first. Any language can work:
-the checks are your own commands. Python with uv needs the least setting up.
+when you run `softfield init`, and your changes must be committed first.
 
 ## Every day
 
@@ -152,10 +170,33 @@ on this computer.
 | The copies of that database | the folder chosen in `softfield setup` (`[backup] dir`), for example `~/Dropbox/software-factory-backups` |
 | What the factory tells its agents ([ADR 41](.softfield/adr/41-the-factory-is-optional.md)) | Softfield's `runner/instructions/` |
 
-## How Softfield updates itself
+## Update and uninstall
 
-**Installed from GitHub,** as above: `uv tool upgrade softfield` is meant to bring the newer
-code. It has not been tried on a second computer.
+**To update** an install from GitHub, as above:
+
+```sh
+uv tool upgrade softfield                                     # moves to the newest commit
+systemctl --user restart softfield-runner softfield-dashboard # only if you installed the services
+```
+
+Without the services, stop `softfield run` and `softfield dashboard` and start them again.
+
+**To uninstall:**
+
+```sh
+# the first two lines only if you installed the services
+systemctl --user disable --now softfield-runner softfield-dashboard
+rm ~/.config/systemd/user/softfield-runner.service ~/.config/systemd/user/softfield-dashboard.service
+uv tool uninstall softfield
+```
+
+Your projects keep their own files: the code, its history and `.softfield/` stay as they are. In
+each project, run `git config --unset core.hooksPath` too, or its commits fail: the commit hook
+calls `softfield`. This computer's settings stay in `~/.config/softfield/`, the database by
+default in `~/.local/share/software-factory/`, and its copies in the folder you chose. Delete
+them if you don't want them.
+
+## How Softfield updates itself
 
 **The author's setup** is different, to work on Softfield and run it at once. `softfield` runs
 from `~/.local/share/softfield/live`, a second checkout of this repo's `main`. When `main` moves
@@ -167,10 +208,11 @@ hand.
 
 ## Known gaps
 
-- **Never proven on a clean computer.** Some step may be missing from this page.
-- **`docs/` is not in the installed package.** The factory's instructions and `softfield doctor`
-  point at pages there, such as the workflow and the phone's steps. Read them on GitHub. A job on
-  an installed copy can't open them.
+- **Never installed on another computer.** The steps were tried once in an empty home folder on
+  the author's, with a stand-in for Claude, so no real job ran. Some step may be missing from
+  this page.
+- **Most of `docs/` is not in the installed package,** only the workflow. Read the other pages,
+  such as the phone's steps, on GitHub. A job on an installed copy can't open them.
 - **Pictures for reviews** need Playwright and its browser, which the install doesn't include.
   A project with pages gets its reviews without them.
 - **Services need systemd.** Without it, keep `softfield run` and `softfield dashboard` open in
@@ -179,8 +221,8 @@ hand.
 ## Working on Softfield
 
 Start with [`AGENTS.md`](AGENTS.md): the code and test rules, for anyone, with any agent or none.
-You don't need to run the factory to work here, but do the [Install](#install) steps once: the
-checks read the settings `softfield setup` writes, and the commit hook calls the installed
+You don't need to run the factory to work here, but do the first two [Install](#install) steps
+once: the checks read the settings `softfield setup` writes, and the commit hook calls the installed
 `softfield`.
 
 ```sh
