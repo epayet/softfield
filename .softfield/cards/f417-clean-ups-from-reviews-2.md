@@ -1,4 +1,4 @@
-# Milestone F417: Clean-ups from reviews
+# Milestone F417: Two clean-ups: one name for the part of the line, queue tests use their helper
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-23.
