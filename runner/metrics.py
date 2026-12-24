@@ -346,6 +346,13 @@ _V21 = """
 ALTER TABLE jobs ADD COLUMN picked_why TEXT;
 """
 
+# F228 D5: the per-milestone reads find a ticket's and a milestone's jobs without reading every
+# job. A milestone's tickets have their index already (``_V18``).
+_V22 = """
+CREATE INDEX IF NOT EXISTS jobs_ticket ON jobs(ticket_id);
+CREATE INDEX IF NOT EXISTS jobs_milestone ON jobs(milestone_id);
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -376,6 +383,7 @@ MIGRATIONS: list[str] = [
     _V19,
     _V20,
     _V21,
+    _V22,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None

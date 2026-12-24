@@ -109,7 +109,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 21 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 22 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -129,6 +129,43 @@ def test_a_milestones_tickets_are_found_by_index_not_by_reading_every_ticket(tmp
         "SEARCH t USING INDEX" in s and "milestone_id" in s and "AUTOMATIC" not in s for s in steps
     ), steps
     assert not any(s.startswith("SCAN t") for s in steps), steps
+    conn.close()
+
+
+def test_an_older_database_gains_the_per_milestone_indexes_and_keeps_its_rows(tmp_path):
+    """F228 D5: a ticket's jobs, a milestone's jobs and its tickets are each found by index."""
+    path = tmp_path / "factory-metrics.sqlite"
+    old = sqlite3.connect(path, isolation_level=None)
+    steps = "\n".join(metrics.MIGRATIONS[:21])
+    old.executescript(f"BEGIN;\n{steps}\nPRAGMA user_version = 21;\nCOMMIT;")
+    old.execute("INSERT INTO projects (name) VALUES ('coucou')")
+    old.execute("INSERT INTO milestones (project_id, key) VALUES (1, 'f7')")
+    old.execute("INSERT INTO tickets (project_id, milestone_id, ticket) VALUES (1, 1, 'f7-01')")
+    old.execute("INSERT INTO runs (project_id, run_dir, started) VALUES (1, 'r', ?)", (T0,))
+    old.execute(
+        "INSERT INTO jobs (run_id, ticket_id, milestone_id, role, agent, attempt, started)"
+        " VALUES (1, 1, 1, 'developer', 'claude', 1, ?)",
+        (T0,),
+    )
+    reads = (
+        "SELECT * FROM projects",
+        "SELECT * FROM milestones",
+        "SELECT * FROM tickets",
+        "SELECT * FROM runs",
+        "SELECT * FROM jobs",
+    )
+    before = [old.execute(query).fetchall() for query in reads]
+    old.close()
+
+    conn = metrics.open_db(path)
+    assert [[tuple(row) for row in conn.execute(query)] for query in reads] == before
+    for table, column, query in (
+        ("jobs", "ticket_id", "SELECT * FROM jobs WHERE ticket_id = 1"),
+        ("jobs", "milestone_id", "SELECT * FROM jobs WHERE milestone_id = 1"),
+        ("tickets", "milestone_id", "SELECT * FROM tickets WHERE milestone_id = 1"),
+    ):
+        [step] = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
+        assert step.startswith(f"SEARCH {table} USING INDEX") and f"({column}=?)" in step, step
     conn.close()
 
 
