@@ -34,3 +34,10 @@ The owner's `split` request brings a card merged away back as its own card, with
 - No Claude job runs for any of it.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
