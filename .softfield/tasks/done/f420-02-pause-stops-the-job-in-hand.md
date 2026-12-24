@@ -47,3 +47,10 @@ The owner's pause stops the job in hand within seconds, its work kept, and the r
 - `docs/workflow.md` says what a pause does, beside the paragraphs on Skip and Run this now; ADR 54 item 3 and ADR 22 item 5 point to ADR 64
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
