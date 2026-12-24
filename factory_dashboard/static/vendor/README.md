@@ -17,6 +17,6 @@ Pinned copies for the factory dashboard, never edited by hand ([ADR 13](../../..
 
 `htmx.LICENSE` is htmx's licence (Zero-Clause BSD). `echarts.LICENSE` (Apache 2.0) and `echarts.NOTICE` are ECharts'.
 
-The fonts (f5-14) are Chakra Petch (display), Barlow (body) and JetBrains Mono (ids and numbers), the latin subset only (it covers French), all under the SIL Open Font License 1.1: `fonts/<family>.LICENSE` is each package's `LICENSE`. They were fetched once from jsDelivr's npm mirror (`https://cdn.jsdelivr.net/npm/@fontsource/<family>@5.3.0/files/<file>`); `dashboard.css` declares them with `@font-face`, so no page loads a font from elsewhere (AGENTS.md rule 7).
+The fonts (f5-14) are Chakra Petch (display), Barlow (body) and JetBrains Mono (ids and numbers), the latin subset only (it covers French), all under the SIL Open Font License 1.1: `fonts/<family>.LICENSE` is each package's `LICENSE`. They were fetched once from jsDelivr's npm mirror (`https://cdn.jsdelivr.net/npm/@fontsource/<family>@5.3.0/files/<file>`); `dashboard.css` declares them with `@font-face`, so no page loads a font from elsewhere (AGENTS.md rule 3).
 
 To update: fetch the tarball named by `npm view <package>@<version> dist.tarball`, check its sha512 against `dist.integrity`, copy the file above here, update this table, and run `tests/factory_dashboard` (`test_app.py` checks every `.js` and `.woff2` here against this table).

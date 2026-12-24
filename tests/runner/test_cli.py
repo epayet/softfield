@@ -6,6 +6,7 @@ import re
 import sys
 from datetime import UTC, datetime, timedelta
 from importlib import metadata
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -811,3 +812,28 @@ def test_softfield_alone_is_a_guide_not_a_run(tmp_path, monkeypatch, capsys):
     assert cli.main([]) == 0
     out = capsys.readouterr().out
     assert f"1. ducks  /r/ducks  (paused by you since {since.astimezone():%H:%M})" in out
+
+
+def _readme_commands(text):
+    """Every word written after `softfield` in the README's code blocks and backticks."""
+    fence = re.compile(r"^```.*?$(.*?)^```", re.MULTILINE | re.DOTALL)
+    code = [line for block in fence.findall(text) for line in block.splitlines()]
+    code += re.findall(r"`([^`]+)`", fence.sub("", text))
+    command = re.compile(r"(?<![\w./-])softfield\s+([a-z][a-z0-9-]*)")
+    return {word for piece in code for word in command.findall(piece)}
+
+
+def test_the_readme_names_real_commands_and_the_everyday_ones(capsys):
+    """A renamed or removed command breaks the suite, not the README."""
+    readme = Path(__file__).resolve().parents[2] / "README.md"
+    words = _readme_commands(readme.read_text(encoding="utf-8"))
+    unknown = []
+    for word in sorted(words):
+        with pytest.raises(SystemExit) as stopped:
+            cli.main([word, "--help"])
+        if stopped.value.code != 0:
+            unknown.append(word)
+    capsys.readouterr()
+    assert unknown == []
+    everyday = {"init", "doctor", "run", "dashboard", "lead", "pause", "resume", "notify"}
+    assert everyday - words == set()

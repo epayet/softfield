@@ -299,7 +299,7 @@ def test_the_page_loads_its_scripts_and_styles_from_the_app(client):
 
 
 def test_no_page_or_stylesheet_names_a_third_party_host(client):
-    """AGENTS.md rule 7: no CDN at run time, fonts included (f5-14)."""
+    """AGENTS.md rule 3: no CDN at run time, fonts included (f5-14)."""
     for path in [*PAGES, "/static/dashboard.css"]:
         text = client.get(path).text
         assert _third_party_problems(text) == [], path
