@@ -39,3 +39,10 @@ The pages say that Pause stops the job in hand and keeps its work, not that it w
 - no page says a pause waits for the job it is on
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
