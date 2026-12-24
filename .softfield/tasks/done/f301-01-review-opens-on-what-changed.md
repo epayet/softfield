@@ -34,3 +34,12 @@ Read `.softfield/cards/f301-the-what-it-s-about-section.md` (D1–D4) and build 
 - no horizontal scroll at 390 px
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 6176
+gate_failures: ['mypy', 'stopped']
+tokens: 9955973
+```
