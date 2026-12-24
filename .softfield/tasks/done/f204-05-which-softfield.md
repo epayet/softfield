@@ -25,3 +25,10 @@ Read `_guide` in `runner/cli.py`: outside a git checkout it prints "a folder out
 - `softfield --version` prints the same words, without the folder
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
