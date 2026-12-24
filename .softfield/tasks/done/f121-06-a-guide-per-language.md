@@ -33,3 +33,10 @@ Read D7 in `.softfield/cards/f121-projects-not-on-main-or-not.md`, then Coucou's
 - a project set up with `softfield init` has its developers and its lead jobs reading `runner/instructions/stacks/python.md`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
