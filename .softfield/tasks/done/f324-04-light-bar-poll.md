@@ -35,3 +35,10 @@ Read `.softfield/cards/f324-the-planning-page-for-softfield-is.md` ("What happen
 - the card has its `## Measured after` section with the nine figures
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
