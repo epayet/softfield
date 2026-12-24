@@ -366,7 +366,8 @@ def projects_page(request: Request, conn: Db, project: Project, now: Now) -> HTM
     cards = project_cards(conn, now)
     asked = order_on_its_way(conn)
     if asked is not None:  # shown as sent, on its way (owner, 2026-10-07)
-        cards.sort(key=lambda c: asked.index(c.name) if c.name in asked else len(asked))
+        order = metrics.sent_order(metrics.projects_in_order(conn), asked)
+        cards.sort(key=lambda c: order.index(c.name))
     # a broken app first, then the desks; a card with both has both lines;
     # a broken app's line only when no fix is asked (D5)
     broken = [c for c in cards if c.app and c.app.needs_you and not c.app.asked]

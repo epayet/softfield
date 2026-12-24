@@ -615,6 +615,33 @@ def test_a_waiting_new_project_draws_its_plate_on_its_way_until_the_runner_takes
     assert "bird-log" not in after and "On its way" not in after
 
 
+def test_a_project_being_set_up_stays_first_while_an_order_sent_without_it_waits(
+    projects_client, db_path, tmp_path
+):
+    """F275 D2: the page draws the waiting order as the runner will take it."""
+    _setting_up(db_path, tmp_path)
+    sent = [PROJECT, "softfield"]
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.set_project_order(conn, ["ducks", "softfield", PROJECT])
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        value = json.dumps(sent)
+        metrics.add_request(conn, project, "project_order", None, value, NOW.isoformat())
+    finally:
+        conn.close()
+    drawn = re.findall(
+        r'<li class="proj"[^>]*data-key="([^"]*)"', projects_client.get("/projects").text
+    )
+    assert drawn == ["ducks", PROJECT, "softfield", "other"]
+    _project_order_takes(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        assert [p.name for p in metrics.projects_in_order(conn)] == drawn
+    finally:
+        conn.close()
+
+
 def test_a_project_set_up_by_the_lead_lights_that_station_and_links_to_m1(
     projects_client, db_path, tmp_path
 ):

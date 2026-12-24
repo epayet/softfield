@@ -1342,6 +1342,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** f420-01 named the four places that held a list of notes, and fixed those. Three pages count attempts with no such list, so they were missed: search for what is counted, not only for the old rule.
 - **Decisions affected:** ADR 54 item 3, ADR 22 item 5 and F124 D1 are amended by ADR 64.
 
+### F275 (2026-12-24): A project started from the Projects page goes first ([review](../reviews/f275-a-project-created-by-web-interface.md))
+
+- **Q1:** one lead ticket at difficulty 2 (f275-01, Sonnet, under 3 minutes, $0.25) and two developer tickets (f275-02 at difficulty 2, and f275-03, a checkpoint's fix), all at the first attempt. The checkpoint's one finding was real. Review round 1: one should-fix and one nit, both fixed by the review. Score 8.
+- **Q3:** the local model did both of its tickets at the first attempt, in 20 and 13 minutes.
+- **Q5:** see the review's numbers.
+- **Anything else:** the page's half was merged 33 days before the runner's, so the page showed a place the runner didn't give. The rule for a left-out project was also written twice, and the ticket named one copy.
+- **Decisions affected:** ADR 30 item 6: a new project started from the page goes first, not last (F275 D1).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

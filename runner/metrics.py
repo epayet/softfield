@@ -273,8 +273,9 @@ CREATE TABLE once_steps (
 );
 """
 
-# ADR 30 item 6: the owner's order of the projects (lower first; a new one goes last) and a
-# project the runner leaves alone while paused (NULL while it runs; when, once paused).
+# ADR 30 item 6: the owner's order of the projects (lower first; `setup.register` places a
+# new one) and a project the runner leaves alone while paused (NULL while it runs; when, once
+# paused).
 _V13 = """
 ALTER TABLE projects ADD COLUMN priority INTEGER NOT NULL DEFAULT 100;
 ALTER TABLE projects ADD COLUMN paused TEXT;
@@ -509,21 +510,25 @@ def projects_in_order(conn: sqlite3.Connection) -> list[ProjectRow]:
     return [ProjectRow(*row) for row in rows]
 
 
-def set_project_order(conn: sqlite3.Connection, names: Sequence[str]) -> list[str]:
-    """The projects ``names`` takes, 1, 2, 3…; a project it leaves out goes after them, in
-    its old order, but one being set up goes before them: the order was sent before the page
-    had it (F275 D2). Returns the names it didn't know."""
-    rows = projects_in_order(conn)
+def sent_order(rows: Sequence[ProjectRow], names: Sequence[str]) -> list[str]:
+    """Every project of ``rows`` in the order ``names`` asks for; a project it leaves out goes
+    after them, in its old order, but one being set up goes before them: the order was sent
+    before the page had it (F275 D2). The Projects page draws a waiting order with it too."""
     known = [p.name for p in rows]
-    unknown = [n for n in names if n not in known]
     listed = [n for n in dict.fromkeys(names) if n in known]
     new = [p.name for p in rows if p.paused == SETTING_UP and p.name not in listed]
     order = new + listed
-    order += [n for n in known if n not in order]
+    return order + [n for n in known if n not in order]
+
+
+def set_project_order(conn: sqlite3.Connection, names: Sequence[str]) -> list[str]:
+    """The projects take their places, 1, 2, 3…, from ``names`` (`sent_order`). Returns the
+    names it didn't know."""
+    order = sent_order(projects_in_order(conn), names)
     with conn:
         for place, name in enumerate(order, start=1):
             conn.execute("UPDATE projects SET priority = ? WHERE name = ?", (place, name))
-    return unknown
+    return [n for n in names if n not in order]
 
 
 def set_board_order(conn: sqlite3.Connection, project_id: int, keys: Sequence[str]) -> None:
