@@ -1318,6 +1318,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** both faults on the page came from real sheets the tests didn't copy: wrapped lines, and "None." as a bullet.
 - **Decisions affected:** F216 D13 is replaced by F261 D2; F261 D3's "or line end" now means the end of the item.
 
+### F402 (2026-12-24): A kept memory line links to where it came from ([review](../reviews/f402-each-kept-memory-line-could-show.md))
+
+- **Q1:** one lead ticket at difficulty 3 (f402-01, Sonnet, under 4 minutes, $0.61), at the first attempt. No checkpoint. Review round 1: two should-fix, both fixed by the review; one nit left as a suggestion. Score 8.
+- **Q3:** no local model ticket.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan named a pattern that missed the general thread, and the ticket fixed that one; a copy of it a few lines from the new code kept the fault. `softfield look page` shows no link addresses and cuts a long page, so a milestone about links rested on its tests.
+- **Decisions affected:** F402 D1's general thread is the file's own project's in a project.md, the factory's elsewhere.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

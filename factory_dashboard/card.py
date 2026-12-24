@@ -128,15 +128,12 @@ def _memory_file(scope: str) -> str:
     return "project.md"
 
 
-_REPLY_SOURCE = re.compile(r"([a-z]+\d+)/m\d+")
-
-
 def ask_thread(source: str) -> str:
     """The thread an Ask the lead goes to: a reply's (``<thread>/m<n>``) thread, a card's own
     thread for a review's, and ``general`` for the backfill's and a report's."""
     if source == "backfill" or source.startswith("report-"):
         return "general"
-    if found := _REPLY_SOURCE.fullmatch(source):
+    if found := memory.THREAD_SOURCE.fullmatch(source):
         return found[1]
     return source
 
@@ -178,7 +175,6 @@ def _asked_state(conn: Db, suggestion: memory.Suggestion) -> tuple[str | None, s
 
 _CARD_WORDS = re.compile(r"([a-z]+\d+)'s (review|thread)", re.I)
 _REPORT_WORDS = re.compile(r"the report of (\d{4}-\d{2}-\d{2})")
-_THREAD_SOURCE = re.compile(r"([a-z]+\d+|general)/m(\d+)")
 
 
 def _only_one(rows: list[Any]) -> Any | None:
@@ -217,9 +213,9 @@ def _source_href(conn: Db, words: str, project: str | None, message: int | None)
             (message, key),
         ).fetchone()
         return _thread_href(key, row[1]) if row else None
-    if card is None:  # every project has a general thread: a kept line means the factory's
-        factory = _factory_project(conn, "")
-        return _thread_href(GENERAL, factory) if factory else None
+    if card is None:  # every project has a general thread: the file's own, else the factory's
+        owner = project or _factory_project(conn, "")
+        return _thread_href(GENERAL, owner) if owner else None
     row = _only_one(
         conn.execute(
             "SELECT t.card, p.name FROM planner_threads t JOIN projects p ON p.id = t.project_id"
@@ -245,7 +241,7 @@ def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str
     asked_text, asked_thread = _asked_state(conn, suggestion)
     thread = ask_thread(suggestion.source)
     ask_project = factory_project if suggestion.scope in memory.OWN_FILES else suggestion.scope
-    said = _THREAD_SOURCE.fullmatch(suggestion.source)
+    said = memory.THREAD_SOURCE.fullmatch(suggestion.source)
     words = memory.source_words(suggestion.source)
     from_html = source_link(conn, words, None, int(said[2]) if said else None)
     return templates.get_template("_partials/memory_line.html").render(

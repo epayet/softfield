@@ -928,11 +928,31 @@ def test_a_key_two_projects_share_links_from_a_project_file_only(
             (f"/milestones/{card}?project={project}", "from F290's review"),
             (f"/planning/f180?project={project}", "from F180's thread"),
             *([m18] if project == "travel-companion" else []),
-            general,
+            (f"/planning/general?project={project}", "from the general thread"),
         ]
         for tab in ("formatted", "raw"):
             assert _links(own[tab]) == [m18, general], (project, tab)
             assert _links(here[tab]) == expected, (project, tab)
+
+
+def test_a_general_threads_plate_links_and_asks_on_that_thread(memory_client, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        at = "2026-10-02T10:00:00+00:00"
+        travel = metrics.upsert_project(conn, "travel-companion")
+        thread = metrics.planner_thread(conn, travel, "general", at)
+        action = "Remember (travel-companion): maps first"
+        points = [{"n": 1, "outcome": "remember", "action": action}]
+        said = metrics.add_planner_message(conn, thread["id"], "lead", at, "", points=points)
+    finally:
+        conn.close()
+    html = memory_client.get("/memory?project=softfield").text
+    assert _links(_plates(html)[f"general-m{said}-r1"]) == [
+        ("/planning/general?project=travel-companion", "from the general thread")
+    ]
+    # Ask the lead goes to the thread, not to "general/m<n>", which names none
+    opening = _one(rf'(<div class="idea memory[^>]* id="memory-general-m{said}-r1"[^>]*>)', html)
+    assert 'data-thread="general"' in opening
 
 
 def test_a_plates_source_links_to_the_messages_project(memory_client, reply, db_path):

@@ -38,7 +38,7 @@ WAITING, ON_ITS_WAY, KEPT, DROPPED, REFUSED = (
 
 _LINE_RE = re.compile(r"(Remember|Forget|Change) \(([\w.-]+)\):(.*)")
 _REPORT_RE = re.compile(r"report-(\d{4}-\d{2}-\d{2})")
-_THREAD_RE = re.compile(r"([a-z]+\d+|general)/m\d+")
+THREAD_SOURCE = re.compile(r"([a-z]+\d+|general)/m(\d+)")  # a planner reply: thread, message id
 
 
 class Refused(ValueError):
@@ -111,7 +111,7 @@ def source_words(source: str) -> str:
         return "the backfill"
     if found := _REPORT_RE.fullmatch(source):
         return f"the report of {found[1]}"
-    if found := _THREAD_RE.fullmatch(source):
+    if found := THREAD_SOURCE.fullmatch(source):
         return "the general thread" if found[1] == "general" else f"{found[1].upper()}'s thread"
     return f"{source.upper()}'s review"
 
