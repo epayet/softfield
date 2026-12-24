@@ -338,6 +338,22 @@ def test_the_new_sheet_has_done_check_and_decisions_along_the_way():
     assert "done_check" not in old and "along_the_way" not in old
 
 
+def test_the_sheet_opens_with_in_short():
+    """F261 D1: its own key; a sheet without it parses as before."""
+    sheet = "### In short\nPhotos show. As planned.\n\n### 1. What changed\n- A.\n"
+    assert signoff_sections(sheet) == {"in_short": "Photos show. As planned.", "changed": "- A."}
+    assert "in_short" not in signoff_sections(REVIEW_DOC)
+
+
+def test_in_short_over_a_numbered_list_keeps_the_other_sections():
+    """The one heading of a list-form sheet doesn't hide the list, nor take it in."""
+    sheet = "### In short\nPhotos show. As planned.\n\n" + LIST_SHEET
+    assert signoff_sections(sheet) == {
+        "in_short": "Photos show. As planned.",
+        **signoff_sections(LIST_SHEET),
+    }
+
+
 def test_a_milestone_run_records_its_doc(repo, monkeypatch):
     _milestone_repo(repo)
     monkeypatch.setattr(milestone, "review_milestone", lambda *a: "clean")

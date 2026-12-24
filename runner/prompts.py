@@ -491,6 +491,8 @@ Give checkpoint_verdicts and score every round, as they stand: the last round's 
 Also create or update .softfield/reviews/{milestone}.md: the title, the status, the owner's
 sign-off sheet and the runner's numbers, with nothing below the sheet (findings live in the
 findings above, a workflow lesson goes under 8). The sheet's headings, in this order:
+### In short (at most two lines: what the card does now and whether it matches its plan and
+mock-up; not a list, no heading inside; never left out)
 ### 1. What changed (at most 4 points of 2 lines; when the numbers' Code lines net is negative,
 one of them says how much code the milestone removed, ADR 52 item 4)
 ### 2. How to test it yourself (at most 5 steps)
@@ -524,9 +526,9 @@ is a quoted plant for a Softfield card, never a Remember (ADR 59 item 8).
     + PLAIN_MEMORY
     + """
 ### 9. What clogged the factory line: only hours with a fix, at most 3 lines
-A section with nothing to say is left out, heading and all, except 1 and 2. The numbers come
-from `softfield report {milestone}`, between the `<!-- runner report -->` markers: leave that
-block as it is and don't recount them.
+A section with nothing to say is left out, heading and all, except In short, 1 and 2. The
+numbers come from `softfield report {milestone}`, between the `<!-- runner report -->` markers:
+leave that block as it is and don't recount them.
 Read-only git (diff, log, show) is fine; don't commit: the runner does.
 """
 )

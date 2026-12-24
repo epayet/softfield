@@ -193,6 +193,7 @@ _LIST_ITEM_RE = re.compile(
 )
 # The sign-off sheet's sections (lead.md, "Sign-off sheet"; f1 D8) and their keys.
 SIGNOFF_SECTIONS = {
+    "In short": "in_short",
     "What changed": "changed",
     "How to test it yourself": "how_to_test",
     "What next": "what_next",
@@ -307,15 +308,17 @@ def waits_for(repo: Path, milestones: Iterable[str]) -> dict[str, str]:
 def signoff_sections(text: str) -> dict[str, str]:
     """The sign-off sheet of a review report by key; a heading missing leaves its key out.
     Its sections are `### 1. What changed` headings, or, in a report with none of them, the
-    items of a numbered list, `1. **What changed**`."""
+    items of a numbered list, `1. **What changed**`; `### In short` may head either."""
     found = {}
     for match in _SUBHEADING_RE.finditer(text):
         key = SIGNOFF_SECTIONS.get(match.group(1))
         if key and key not in found:
             found[key] = match.group(2).strip()
-    if found:
+    if found.keys() - {"in_short"}:
         return found
-    for match in _LIST_ITEM_RE.finditer(text):  # no heading at all: the list form
+    if "in_short" in found and (item := _LIST_ITEM_RE.search(found["in_short"])):
+        found["in_short"] = found["in_short"][: item.start()].strip()
+    for match in _LIST_ITEM_RE.finditer(text):  # no numbered heading: the list form
         key = SIGNOFF_SECTIONS.get(match.group(1))
         if key and key not in found:
             found[key] = textwrap.dedent(_first_line_in(match.group(2))).strip()

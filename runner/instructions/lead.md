@@ -103,6 +103,9 @@ Per `docs/workflow.md` §Milestone review loop. Grade findings **blocking**, **s
 
 ## Sign-off sheet
 When the review loop stops, write this at the top of `.softfield/reviews/mN.md`, in plain language, without being asked, each item under its own heading, `### 1. What changed` (the runner stores the sheet from them, and the desk lists a milestone for sign-off only once it is stored):
+
+**In short** (`### In short`, first): at most two lines, what the card does now and whether it matches its plan and mock-up; not a list, no heading inside; never left out.
+
 1. **What changed:** what the people the project is for will notice (its `.softfield/project.md` names them; the owner when it names nobody); at most 4 points of 2 lines. When the numbers' "Code lines" net is negative, one point says how much code went ([ADR 52](../../.softfield/adr/52-a-review-leaves-the-code-simpler.md) item 4).
 2. **How to test it yourself:** numbered steps on real devices; at most 5.
 3. **Done when, as of now:** one bullet per line or group of the card's Done when, starting `**Met:**`, `**Not yet:**` or `**Your check:**`.
@@ -113,7 +116,7 @@ When the review loop stops, write this at the top of `.softfield/reviews/mN.md`,
 8. **How the work went:** at most 3 lessons, one or two lines each, and what changed because of them; no line per session. A lesson may end with at most two quoted memory lines, `> Remember (<scope>): <rule in the owner's voice>`, `> Forget (…): <start of the line>` or `> Change (…): <old start> → <new line>` (ADR 59 item 2), the scope being `you` (how to work with the owner), `engineering` (taste in how code is built, true in any project; a rule that names this project's files, pages or tools goes under the project's name) or the project's name (a rule that holds there only); a lesson that can be a check is a quoted plant for that check, and craft any owner would want is a quoted plant for a Softfield card, never a Remember.
 9. **What clogged the factory line** (owner, 2026-10-02): only hours that weren't merging work and have a fix (waits for limits, failed attempts, stops for the owner, tickets that waited on one another), from the metrics database, at most 3 lines.
 
-A section with nothing to say is left out, heading and all, except 1 and 2. Nothing below the sheet: the report is the title, the status, the sheet and the runner's numbers; findings live in the database. The numbers (tickets, pass rate, attempts, escalations, findings, tokens, dollars, savings from delegating, trends) aren't yours to write: `softfield report <key>` writes them between the `<!-- runner report -->` markers from the metrics database ([ADR 14](../../.softfield/adr/14-developers-and-agents.md) item 16). Quote them, don't recount them. In the chat, keep it to a link and 2–3 lines.
+A section with nothing to say is left out, heading and all, except In short, 1 and 2. Nothing below the sheet: the report is the title, the status, the sheet and the runner's numbers; findings live in the database. The numbers (tickets, pass rate, attempts, escalations, findings, tokens, dollars, savings from delegating, trends) aren't yours to write: `softfield report <key>` writes them between the `<!-- runner report -->` markers from the metrics database ([ADR 14](../../.softfield/adr/14-developers-and-agents.md) item 16). Quote them, don't recount them. In the chat, keep it to a link and 2–3 lines.
 
 ## Reporting
 - The numbers come from the metrics database: `softfield report <key>` for a milestone review, the same queries as the dashboard (`factory_dashboard/queries.py`). The database isn't in git, so the review keeps a frozen snapshot.

@@ -685,7 +685,7 @@ def test_the_review_asks_for_the_nine_headings_and_nothing_below_the_sheet():
     ]
     places = [text.index(heading) for heading in headings]
     assert places == sorted(places)
-    assert "left out, heading and all, except 1 and 2" in text
+    assert "left out, heading and all, except In short, 1 and 2" in text
     assert "what was built" not in text and "what was set aside" not in text
     assert "workflow observations" not in text and "findings and resolutions" not in text
     assert "nothing below the sheet" in text.lower()
@@ -699,6 +699,23 @@ def test_the_review_asks_for_the_nine_headings_and_nothing_below_the_sheet():
         checkpoints="none", out="x.json", pictures="none",
     )  # fmt: skip
     assert "### 5. Decisions made along the way" in prompts.REVIEW.format(**fields)
+
+
+def test_the_review_and_lead_md_open_the_sheet_with_in_short():
+    """F261 D1: two lines first, never left out, said the same in both places."""
+    text = " ".join(prompts.REVIEW.split())
+    assert text.index("### In short") < text.index("### 1. What changed")
+    lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
+    sheet = lead[lead.index("## Sign-off sheet") : lead.index("## Reporting")]
+    assert sheet.index("### In short") < sheet.index("1. **What changed:**")
+    [line] = [line for line in sheet.splitlines() if line.startswith("**In short**")]
+    short = text[text.index("### In short") : text.index("### 1. What changed")]
+    for said in (short, line):
+        assert "at most two lines" in said
+        assert "what the card does now" in said and "plan and mock-up" in said
+        assert "not a list, no heading inside" in said.lower()
+        assert "never left out" in said
+    assert "except In short, 1 and 2" in sheet
 
 
 def test_lead_md_and_workflow_say_the_new_sheet():
