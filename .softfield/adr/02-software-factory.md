@@ -1262,6 +1262,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** a mistake in one project's `[checks]` stopped the runner for every project; the tests held one project each. The proof ticket (f121-05) found three gaps in the four before it.
 - **Decisions affected:** ADR 30 items 1 and 3 are now built in full; F204 D7 added a project's own guides to F121 D7.
 
+### F255 (2026-12-24): A README that welcomes people who want to use or work on Softfield ([review](../reviews/f255-make-a-readme-up-to-date.md))
+
+- **Q1:** one lead ticket at difficulty 4, by Sonnet, at the first attempt: 3 minutes and $0.83. No checkpoint. Review round 1: one should-fix and one nit, both fixed by the review. Score 9.
+- **Q3:** no local model on this card: the plan gave the ticket to the lead, as every line had to be checked against the code.
+- **Q5:** see the review's numbers.
+- **Anything else:** the one wrong step was in the contributor's part: `check-all` on a fresh clone stops until `softfield setup` has run, which no test on the owner's computer shows.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

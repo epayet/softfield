@@ -179,7 +179,9 @@ hand.
 ## Working on Softfield
 
 Start with [`AGENTS.md`](AGENTS.md): the code and test rules, for anyone, with any agent or none.
-You don't need the factory to work here.
+You don't need to run the factory to work here, but do the [Install](#install) steps once: the
+checks read the settings `softfield setup` writes, and the commit hook calls the installed
+`softfield`.
 
 ```sh
 git clone https://github.com/epayet/softfield && cd softfield

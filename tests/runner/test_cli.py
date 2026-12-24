@@ -859,3 +859,4 @@ def test_what_softfield_is_links_real_files_and_the_readme_links_it():
     assert _broken_links(text + "\n[gone](made-up.md#part)", page.parent) == ["made-up.md"]
     readme = (root / "README.md").read_text(encoding="utf-8")
     assert "docs/what-softfield-is.md" in _relative_links(readme)
+    assert _broken_links(readme, root) == []
