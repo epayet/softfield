@@ -1126,14 +1126,17 @@ def _asked_changes(db_path: Path) -> list[tuple[str | None, dict[str, Any]]]:
 def test_desk_has_a_poll_wrapper_with_correct_attributes(planning, serve):
     """The desk has a poll wrapper with hx-get="/planning?project=coucou",
     hx-trigger="every 5s [window.liveIdle()]" and on live-resume, hx-select="#desk",
-    hx-select-oob for the two tiles, and hx-disinherit naming both hx-select and
-    hx-select-oob."""
+    hx-select-oob for the two tiles and Coming, and hx-disinherit naming both hx-select
+    and hx-select-oob."""
     html = _page(serve())
     assert 'hx-get="/planning' in html
     trigger = "every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document"
     assert f'hx-trigger="{trigger}"' in html
     assert 'hx-select="#desk"' in html
-    assert 'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML"' in html
+    assert (
+        'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#desk-coming:innerHTML"'
+        in html
+    )
     assert 'hx-disinherit="hx-select hx-select-oob"' in html
 
 
@@ -1145,13 +1148,16 @@ def test_only_live_desk_carries_hx_select_oob(planning, serve):
 
 
 def test_desk_coming_poll_wrapper_when_items_exist(planning, db_path, serve):
-    """With a waiting plant, the HTML has a poll around #desk-coming."""
+    """With a waiting plant, the desk's poll swaps Coming through hx-select-oob;
+    #live-desk-coming has no poller of its own."""
     _finished(db_path, planning, "plant", None, NOTE, None)
     html = _page(serve())
     assert "desk-coming" in html
-    assert 'hx-select="#desk-coming"' in html
-    # both wrappers, Coming's and the desk's, catch up too (F265 D6)
-    assert html.count("live-resume[window.liveIdle()] from:document") == 2
+    assert (
+        'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#desk-coming:innerHTML"'
+        in html
+    )
+    assert "#live-desk-coming" in html
 
 
 def test_desk_coming_poll_wrapper_absent_when_no_items(planning, serve):
@@ -4301,3 +4307,20 @@ def test_pause_still_behaves_as_today(page, planning, db_path, serve):
     assert page.locator(".sending").count() == 0
     held[0].abort()
     page.wait_for_selector("#factory-status >> text=Didn't reach the factory: try again")
+
+
+def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):
+    """F324 D2: one GET of /planning builds one desk, not two: the page passes its
+    planning_count to render, so top_bar builds no second desk."""
+    from factory_dashboard.planning import desk as desk_func
+
+    calls: list[int] = []
+
+    def counting(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        return desk_func(*args, **kwargs)
+
+    monkeypatch.setattr("factory_dashboard.planning.desk", counting)
+    client = serve()
+    client.get("/planning")
+    assert len(calls) == 1

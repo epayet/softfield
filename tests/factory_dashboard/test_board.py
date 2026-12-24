@@ -4074,3 +4074,30 @@ def test_with_moves_not_sent_the_plate_sits_above_the_order_bar(page, board_db):
     bar_box = order_bar.bounding_box()
     assert plate_box is not None and bar_box is not None
     assert plate_box["y"] + plate_box["height"] <= bar_box["y"] + 2
+
+
+def test_one_get_builds_one_board_and_one_desk(board_db, board_client, monkeypatch):
+    """F324 D6: one GET of /board builds one board and one desk: the page passes its
+    planning_count to render, so top_bar builds no second desk."""
+    from factory_dashboard.board import board as board_func
+    from factory_dashboard.planning import desk as desk_func
+
+    board_calls: list[int] = []
+
+    def counting_board(*args: Any, **kwargs: Any) -> Any:
+        board_calls.append(1)
+        return board_func(*args, **kwargs)
+
+    monkeypatch.setattr("factory_dashboard.board.board", counting_board)
+
+    desk_calls: list[int] = []
+
+    def counting_desk(*args: Any, **kwargs: Any) -> Any:
+        desk_calls.append(1)
+        return desk_func(*args, **kwargs)
+
+    monkeypatch.setattr("factory_dashboard.planning.desk", counting_desk)
+
+    board_client.get("/board")
+    assert len(board_calls) == 1
+    assert len(desk_calls) == 1

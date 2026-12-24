@@ -857,6 +857,12 @@ def board_page(
     kind = kind if kind in KINDS else ""  # anything else shows every kind
     view = "developers" if view == "developers" else ""  # anything else is the normal board
     found = board(conn, project, now, q=q, kind=kind, developers=bool(view))
+    from factory_dashboard.line import live_line
+    from factory_dashboard.planning import desk, waiting_for_you
+
+    line = live_line(conn, project, now, cards=found)
+    groups = desk(conn, project, now, line=line)
+    planning_count = len(waiting_for_you(groups))
     # the lever is a link to the other view, keeping the project, the search and the kind (D5)
     lever = {"project": project, "q": q or "", "kind": kind, "view": "" if view else "developers"}
     _, _, minutes = found.developers
@@ -875,6 +881,7 @@ def board_page(
             "view": view,
             "lever": "/board?" + urlencode({k: v for k, v in lever.items() if v}),
             "dev_time": _hours(minutes) if minutes else "",
+            "planning_count": planning_count,
         },
     )
 

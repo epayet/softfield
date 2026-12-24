@@ -1019,6 +1019,8 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
     )
     c = coming(conn, project, now)
     pace = claude_pace(conn, project, now)
+    groups = desk(conn, project, now)
+    planning_count = len(waiting_for_you(groups))
     return render(
         request,
         conn,
@@ -1031,7 +1033,8 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
             "week": week,
             "pace": pace.week,
             "coming": c,
-            "groups": desk(conn, project, now),
+            "groups": groups,
+            "planning_count": planning_count,
             "archived": archived(conn, project, now),
             "set_aside": set_aside(conn, project, now),
         },
