@@ -16,6 +16,7 @@ from tests.factory_dashboard.conftest import OTHER, PROJECT, open_page
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 TODAY = "2026-10-02T00:00:00+00:00"
 QWEN, OPUS, HAIKU = "local-qwen3.6-35b-a3b", "claude-opus", "claude-haiku"
+ORDER = "Your board's order, the lead and developers alike"
 
 
 class Factory:
@@ -103,21 +104,25 @@ def write_night(conn: sqlite3.Connection) -> dict[str, int]:
             here, f123, drag, "developer", QWEN, "03:00", "04:16", "timeout",
             why="the floor: no cloud agent listed",
             picked_why={
-                "sentence": "Your board's order, the lead and developers alike",
+                "sentence": ORDER,
                 "reason": "place 2, developer ticket",
                 "passed": [],
             },
         ),
         "probe": f.job(here, None, None, "probe", HAIKU, "04:20", "04:20", cost=0.01),
         "last": f.job(
-            here, f123, drag, "last-attempt", OPUS, "04:21", "04:28", attempt=3, cost=0.87
+            here, f123, drag, "last-attempt", OPUS, "04:21", "04:28", attempt=3, cost=0.87,
+            why="two attempts failed",
         ),
         "review": f.job(here, f123, None, "review", OPUS, "04:29", "04:43", cost=2.0),
-        "next": f.job(here, f123, taken, "developer", QWEN, "04:45", "05:00", "failed"),
+        "next": f.job(
+            here, f123, taken, "developer", QWEN, "04:45", "05:00", "failed",
+            picked_why={"reason": "place 3, developer ticket", "passed": []},  # no sentence
+        ),
         "trip": f.job(
             there, f9, trip, "lead-ticket", OPUS, "05:10", "05:15", cost=1.0,
             picked_why={
-                "sentence": "Your board's order, the lead and developers alike",
+                "sentence": ORDER,
                 "reason": "place 4, lead ticket",
                 "passed": [
                     {"project": there_name, "kind": "ticket", "subject": "f8-02-thing",
@@ -162,7 +167,9 @@ def text(html: str) -> str:
 
 
 def chapters(html: str) -> list[str]:
-    return re.findall(r'<details class="chapter".*?</details>', html, re.S)
+    # a chapter has folds inside: cut at the next chapter, the last one at the page's script
+    parts = html.split('<details class="chapter"')[1:]
+    return ['<details class="chapter"' + part.split("<script>")[0] for part in parts]
 
 
 def line(html: str, job: int) -> str:
@@ -198,16 +205,13 @@ def test_a_job_line_says_who_why_and_what_came_of_it(night):
     client, ids = night
     html = get(client)
     slow = line(html, ids["slow"])
-    assert text(slow) == (
-        "03:00 attempt 1 qwen3.6-35b-a3b ran out of time 76 min ›"
-        " why qwen3.6-35b-a3b: the floor: no cloud agent listed"
-    )
+    assert text(slow) == "03:00 attempt 1 qwen3.6-35b-a3b ran out of time 76 min ›"
     assert 'class="who qwen"' in slow
     assert f'href="/jobs/{ids["slow"]}?project={PROJECT}"' in slow
     last = line(html, ids["last"])
     assert text(last) == "04:21 last attempt Opus merged 7 min $0.87 ›"
     review = text(line(html, ids["review"]))
-    assert review == "04:29 review Opus passed 14 min $2.00 › queued: its tickets are done"
+    assert review == "04:29 review Opus passed 14 min $2.00 ›"
     assert "lead ticket Opus passed" in text(line(html, ids["trip"]))
     assert "attempt 2 qwen3.6-35b-a3b running" in text(line(html, ids["back"]))
     assert 'class="job small"' in line(html, ids["probe"])
@@ -274,37 +278,73 @@ def test_the_page_fits_a_phone_and_a_wide_screen(page, night, width):
     assert box and box["width"] <= 860
 
 
-def plates(html: str) -> dict[str, str]:
-    """Each start plate's text by its ticket, or else by the oldest job of its block ("job-4")."""
-    found: dict[str, str] = {}
+def folds(html: str) -> list[tuple[str, str]]:
+    """Each fold's text by its ticket, or else by the oldest job of its block ("job-4")."""
+    found: list[tuple[str, str]] = []
     for part in html.split('<div class="ticket">')[1:]:
-        block = part.split("</details>")[0]
-        plate = re.search(r'<div class="start">.*', block, re.S)
-        if not plate:
+        fold = re.search(r'<details class="fold">.*?</details>', part, re.S)
+        if not fold:
             continue
-        assert '<div class="job' not in plate[0], "a job under its plate"
-        name = re.search(r'class="t-name"[^>]*>(.*?)<', block)
-        key = unescape(name[1]) if name else re.findall(r'id="(job-\d+)"', block)[-1]
-        assert key not in found, "a second plate"
-        found[key] = text(plate[0])
+        assert '<div class="job' not in part[fold.start() :].split("</details>")[0]
+        name = re.search(r'class="t-name"[^>]*>(.*?)<', part[: fold.start()])
+        jobs = re.findall(r'id="(job-\d+)"', part[: fold.start()])
+        found.append((unescape(name[1]) if name else jobs[-1], text(fold[0])))
     return found
 
 
-def test_every_ticket_has_one_start_plate_with_its_meters_and_why_it_went_then(night):
-    """f298-08: each under its oldest job; f123-03 also ran at 05:20, in a newer chapter."""
+def plates(html: str) -> dict[str, str]:
+    """As ``folds``, one a key."""
+    found = folds(html)
+    assert len(dict(found)) == len(found), "a second fold"
+    return dict(found)
+
+
+def test_every_ticket_has_one_closed_fold_with_its_pick_and_every_reason(night):
+    """f298-11: under the oldest job; f123-03 also ran at 05:20, with nothing to say."""
     client, ids = night
+    html = get(client)
+    assert 'class="route' not in html
+    assert not re.search(r'<details class="fold"[^>]*\bopen\b', html)
     meters = "Claude 5-hour 42% · resets 05:20 Claude week 73% Copilot month 40%"
-    assert plates(get(client)) == {
-        "f123-02-drag": f"When it was picked · 03:00 {meters} Why then: place 2, developer ticket",
+    assert plates(html) == {
+        "f123-02-drag": f"When it was picked · 03:00 {meters} Why then: place 2, developer ticket"
+        f" The order then: {ORDER}"
+        " last attempt · why Opus: two attempts failed"
+        " attempt 1 · why qwen3.6-35b-a3b: the floor: no cloud agent listed",
         # the card's own review has no name over it
-        f"job-{ids['review']}": f"When it was picked · 04:29 {meters} Why then: not recorded then",
-        "f123-03-taken": f"When it was picked · 04:45 {meters} Why then: not recorded then",
+        f"job-{ids['review']}": f"When it was picked · 04:29 {meters} Why then: not recorded then"
+        " review · queued: its tickets are done",
+        "f123-03-taken": f"When it was picked · 04:45 {meters} Why then: place 3, developer ticket",
         # the week had reset at 05:05 with no reading since
         "f9-01-trip": "When it was picked · 05:10 Claude 5-hour 96% · resets 05:20"
-        " Copilot month 40% Why then: place 4, lead ticket"
+        f" Copilot month 40% Why then: place 4, lead ticket The order then: {ORDER}"
         " Passed over: f8-02-thing (waits for f8-01-other),"
         f" {PROJECT} f8-02-thing (waits for f8-01-other)",
     }
+
+
+def test_a_block_with_reasons_and_no_plate_folds_them_under_why_this_agent(tmp_path):
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        ids = write_night(conn)
+        conn.execute(
+            "UPDATE jobs SET routing_reason = 'the same again' WHERE id = ?", (ids["back"],)
+        )
+        project = metrics.upsert_project(conn, PROJECT)
+        queued = metrics.queue_job(conn, project, "review", "f123", "asked again", TODAY)
+        conn.execute("UPDATE work_queue SET started_job = ? WHERE id = ?", (ids["back"], queued))
+        conn.commit()
+    finally:
+        conn.close()
+    app = create_app(path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    found = folds(get(TestClient(app, base_url="http://127.0.0.1:8765")))
+    assert found[0] == (
+        "f123-03-taken",
+        "Why this agent attempt 2 · queued: asked again · why qwen3.6-35b-a3b: the same again",
+    )
+    assert [key for key, _ in found].count("f123-03-taken") == 2
 
 
 def test_the_plate_moves_to_the_first_job_the_stretch_shows(night):
@@ -347,6 +387,7 @@ def test_a_plate_with_no_reading_yet_still_says_why(tmp_path):
     # of the review, not of the probe before it
     assert plates(html) == {
         f"job-{probe}": "When it was picked · 02:01 Why then: queued jobs go before the tickets"
+        f" The order then: {ORDER}"
     }
 
 
@@ -453,3 +494,41 @@ def test_pause_and_the_steps_stop_playing_and_the_speed_changes_it_at_once(playi
     page.click("#prev")
     page.click("#prev")  # stays on the oldest
     assert ringed(page) == [f"job-{ids['eve']}"]
+
+
+def shown(page) -> list[int]:
+    """How many meters and reason lines can be seen, fold by fold."""
+    return [
+        sum(part.is_visible() for part in fold.locator(".meter, .reasons li").all())
+        for fold in page.locator(".history-page .fold").all()
+    ]
+
+
+def test_the_folds_open_one_at_a_time_and_play_leaves_them_alone(playing):
+    page, _ = playing
+    closed = shown(page)
+    assert len(closed) > 1
+    assert not any(closed)
+    page.locator(".history-page .fold").nth(0).locator("summary").click()
+    opened = shown(page)
+    assert opened[0] > 0
+    assert not any(opened[1:])
+    states = "all => all.map(fold => fold.open)"
+    before = page.eval_on_selector_all(".history-page .fold", states)
+    page.click("#play")
+    page.clock.run_for(20_000)
+    assert page.eval_on_selector_all(".history-page .fold", states) == before
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_folds_line_is_easy_to_tap_and_the_page_fits_with_all_open(page, night, width):
+    client, _ = night
+    page.set_viewport_size({"width": width, "height": 900})
+    open_page(page, client, f"/history?since={TODAY.replace('+', '%2B')}")
+    lines = page.locator(".history-page .fold > summary").all()
+    assert lines
+    for summary in lines:
+        box = summary.bounding_box()
+        assert box and box["height"] >= 36
+    page.eval_on_selector_all(".fold", "all => all.forEach(fold => { fold.open = true; })")
+    assert page.evaluate("document.documentElement.scrollWidth") <= width

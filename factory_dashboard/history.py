@@ -1,10 +1,11 @@
 """The History page (F298 D1, D2, D8): the chosen stretch card by card, newest first.
 
 A chapter is one card's (or bug's) jobs that ran one after another; a new one starts when the
-runner turns to another card. Inside, jobs run oldest first under their ticket, a card's own
-jobs (checkpoint, pre-review, review, planner reply) at their time between the tickets. A probe
-works on no card: it stays in the chapter running then. Factory-wide (F132 D2): every
-project's jobs, whatever ``?project=`` says.
+runner turns to another card. Inside, jobs sit under their ticket, a card's own jobs
+(checkpoint, pre-review, review, planner reply) at their time between the tickets; the data
+holds them oldest first and the page draws them newest first. A probe works on no card: it
+stays in the chapter running then. Factory-wide (F132 D2): every project's jobs, whatever
+``?project=`` says.
 """
 
 import json
@@ -99,6 +100,7 @@ class StartPlate:
     at: datetime
     meters: list[_Meter]
     why: str | None  # None when it wasn't recorded
+    sentence: str | None  # what drove the factory's order then, when stored
     passed: list[dict[str, str]]  # the lines that waited, as `dispatch.picked_why` stores them
 
 
@@ -113,6 +115,11 @@ class Block:
     @property
     def goal(self) -> str | None:
         return self.jobs[0].goal
+
+    @property
+    def reasons(self) -> list[Job]:
+        """The jobs with a reason to show in the block's fold, oldest first."""
+        return [job for job in self.jobs if job.queued or job.why]
 
 
 @dataclass(frozen=True)
@@ -282,7 +289,13 @@ def _plate(job: Job, readings: Readings) -> StartPlate:
         reset = f"resets {resets:%H:%M}" if resets and window == "five_hour" else None
         meters.append(_Meter(label, value, mark, mark_label, reset))
     picked = json.loads(job.picked_why) if job.picked_why else {}
-    return StartPlate(job.started, meters, picked.get("reason"), picked.get("passed", []))
+    return StartPlate(
+        job.started,
+        meters,
+        picked.get("reason"),
+        picked.get("sentence"),
+        picked.get("passed", []),
+    )
 
 
 def _add_plates(blocks: Sequence[Block], readings: Readings) -> None:

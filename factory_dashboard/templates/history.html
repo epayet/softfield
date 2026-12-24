@@ -57,23 +57,34 @@
           {% if job.cost >= 0.005 %}<span class="cost">{{ job.cost | usd }}</span>{% endif %}
           <span class="go" aria-hidden="true">›</span>
         </a>
-        {% if job.queued %}<span class="route queued">queued: {{ job.queued }}</span>{% endif %}
-        {% if job.why %}<span class="route">why {{ job.agent }}: {{ job.why }}</span>{% endif %}
       </div>
       {% endfor %}
-      {% if block.plate %}
-      <div class="start">
-        <span class="lbl">When it was picked · {{ block.plate.at.strftime("%H:%M") }}</span>
-        {% if block.plate.meters %}
-        <div class="meters">
-        {% for m in block.plate.meters %}
-        <span>{{ m.label }}</span>{{ ab.allowance_bar(m) }}<span>{{ '%.0f' | format(m.value * 100) }}%{% if m.reset_label %} · {{ m.reset_label }}{% endif %}</span>
-        {% endfor %}
+      {% set reasons = block.reasons | reverse | list %}
+      {% if block.plate or reasons %}
+      <details class="fold">
+        <summary>{% if block.plate %}When it was picked · {{ block.plate.at.strftime("%H:%M") }}{% else %}Why this agent{% endif %}</summary>
+        <div class="start">
+          {% if block.plate %}
+          {% if block.plate.meters %}
+          <div class="meters">
+          {% for m in block.plate.meters %}
+          <span>{{ m.label }}</span>{{ ab.allowance_bar(m) }}<span>{{ '%.0f' | format(m.value * 100) }}%{% if m.reset_label %} · {{ m.reset_label }}{% endif %}</span>
+          {% endfor %}
+          </div>
+          {% endif %}
+          <div class="why"><b>Why then:</b> {{ block.plate.why or "not recorded then" }}</div>
+          {% if block.plate.sentence %}<div class="why"><b>The order then:</b> {{ block.plate.sentence }}</div>{% endif %}
+          {% if block.plate.passed %}<div class="passed">Passed over: {% for p in block.plate.passed %}{% if p.project != ch.project %}{{ p.project }} {% endif %}{{ p.subject }} ({{ p.waits }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+          {% endif %}
+          {% if reasons %}
+          <ul class="reasons">
+          {% for job in reasons %}
+          <li><b>{{ job.role_words }}</b>{% if job.queued %} · queued: {{ job.queued }}{% endif %}{% if job.why %} · why {{ job.agent }}: {{ job.why }}{% endif %}</li>
+          {% endfor %}
+          </ul>
+          {% endif %}
         </div>
-        {% endif %}
-        <div class="why"><b>Why then:</b> {{ block.plate.why or "not recorded then" }}</div>
-        {% if block.plate.passed %}<div class="passed">Passed over: {% for p in block.plate.passed %}{% if p.project != ch.project %}{{ p.project }} {% endif %}{{ p.subject }} ({{ p.waits }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
-      </div>
+      </details>
       {% endif %}
     </div>
     {% endfor %}
