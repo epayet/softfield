@@ -1,4 +1,4 @@
-# Milestone F427: `softfield look page` stops at 40,000 characters, so a…
+# Milestone F427: softfield look page starts a long page from a heading or a position
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-24.
