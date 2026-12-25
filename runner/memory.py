@@ -302,6 +302,60 @@ def state(conn: sqlite3.Connection, suggestion: Suggestion) -> str:
     return REFUSED + result
 
 
+# --- what the owner dropped (F435 D1, D2) --------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Drop:
+    """A suggestion the owner dropped, and why: ``""`` when they gave no reason."""
+
+    suggestion: Suggestion
+    why: str
+
+
+def _drop(subject: str, value: object, done: object, result: object) -> Drop | None:
+    """A suggestion's latest ``remember`` request read as a drop: ``keep`` false, and open or
+    ``dropped``. None when it is none, or can't be read."""
+    if done is not None and result != DROPPED:
+        return None
+    try:
+        data = json.loads(str(value or ""))
+        if not isinstance(data, dict) or data.get("keep") is not False:
+            return None
+        words = (data.get(name) for name in ("verb", "scope", "text", "old"))
+        suggestion = from_request(subject, *words)
+    except ValueError:  # bad JSON, or ``Refused``
+        return None
+    why = data.get("why")
+    return Drop(suggestion, why.strip() if isinstance(why, str) else "")
+
+
+def drops(conn: sqlite3.Connection, project: str | None = None, limit: int = 15) -> list[Drop]:
+    """Up to ``limit`` dropped suggestions, those with a reason chosen before those without,
+    newest first within each. With ``project``, only its lines and the owner's own two scopes'."""
+    rows = conn.execute(
+        "SELECT subject, value, done, result FROM owner_requests WHERE id IN"
+        " (SELECT MAX(id) FROM owner_requests WHERE kind = ? GROUP BY subject) ORDER BY id DESC",
+        (REMEMBER,),
+    ).fetchall()
+    found = [drop for row in rows if (drop := _drop(str(row[0] or ""), row[1], row[2], row[3]))]
+    if project is not None:
+        found = [d for d in found if d.suggestion.scope in (YOU, ENGINEERING, project)]
+    return sorted(found, key=lambda d: not d.why)[:limit]  # stable: newest first still
+
+
+def drop_reason(conn: sqlite3.Connection, suggestion: Suggestion) -> str | None:
+    """Why the suggestion was dropped, maybe ``""``; None when its latest ``remember`` request
+    isn't a drop."""
+    row = conn.execute(
+        "SELECT value, done, result FROM owner_requests WHERE kind = ? AND subject = ?"
+        " ORDER BY id DESC LIMIT 1",
+        (REMEMBER, suggestion.id),
+    ).fetchone()
+    found = None if row is None else _drop(suggestion.id, row[0], row[1], row[2])
+    return None if found is None else found.why
+
+
 # --- what waits for the owner (D5) ---------------------------------------------------------------
 
 REPORTS_DIR = Path(".softfield") / "reports"

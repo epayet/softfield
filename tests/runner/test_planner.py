@@ -7,11 +7,20 @@ from typing import Any
 
 import pytest
 
-from runner import claude, metrics, milestone, planner, prompts, session
+from runner import claude, memory, metrics, milestone, planner, prompts, session
+from runner.agents import JobResult
 from runner.gitops import Git, GitError
 from runner.state import State
 from runner.tasks import milestone_key
 from tests.runner.conftest import git, write_task
+from tests.runner.test_loop import (
+    _config,
+    _on_wednesday,
+    _plan_message,
+    _run,
+    _writes_the_report,
+    fake_model,  # noqa: F401  (a fixture)
+)
 from tests.runner.test_requests import (
     NOW,
     _apply,
@@ -1971,3 +1980,62 @@ def test_the_prompt_is_unchanged_without_a_sheet_waiting_for_sign_off(thread):
     plain = planner.prompt(thread, "Go on.", {})
     assert planner.prompt(thread, "Go on.", {}, sheet=None) == plain
     assert "waits for the owner's sign-off" not in " ".join(plain.split())
+
+
+# --- the owner's dropped suggestions (F435 D3) --------------------------------------------------
+
+
+def _dropped(repo: Path) -> None:
+    """One drop with a reason for each of: the owner's own, this project's, another's."""
+    name = _config(repo).project_name
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        project = metrics.upsert_project(conn, name, repo=str(repo))
+        for n, scope in enumerate(("you", name, "bird-log"), 1):
+            value = {"keep": False, "verb": "remember", "scope": scope, "text": f"line {n}"}
+            value |= {"old": "", "why": f"{{reason}} {n}"}
+            asked = metrics.add_request(
+                conn, project, memory.REMEMBER, f"f4/r{n}", json.dumps(value), "2026-12-25"
+            )
+            metrics.finish_request(conn, asked, "2026-12-25", memory.DROPPED)
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("thread", ["f7", planner.GENERAL])
+def test_a_planner_reply_holds_the_dropped_lines_or_is_unchanged(thread):
+    plain = planner.prompt(thread, "Go on.", {})
+    assert planner.prompt(thread, "Go on.", {}, drops=[]) == plain
+    drop = memory.Drop(memory.Suggestion("f4/r1", "remember", "you", "a rule", "", "f4"), "{no}")
+    said = planner.prompt(thread, "Go on.", {}, drops=[drop])
+    assert prompts.dropped_lines([drop]) in said
+    assert said.index("why: {no}") < said.index("The owner's message:")
+    assert "at most one suggestion" not in said  # the weekly report's alone
+
+
+def test_a_planner_job_reads_this_projects_drops(repo, fake_model, monkeypatch):  # noqa: F811
+    _dropped(repo)
+    _plan_message(repo, "f7", "Why so late?")
+    seen: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        seen.append(job.prompt)
+        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _run(repo)
+    [said] = seen
+    assert "why: {reason} 1" in said and "why: {reason} 2" in said
+    assert "{reason} 3" not in said
+
+
+def test_the_report_job_reads_every_projects_drops(repo, fake_model, monkeypatch):  # noqa: F811
+    _on_wednesday(repo, monkeypatch)
+    _dropped(repo)
+    jobs: list[Any] = []
+    _writes_the_report(monkeypatch, jobs)
+    _run(repo)
+    [job] = jobs
+    for n in (1, 2, 3):
+        assert f"why: {{reason}} {n}" in job.prompt
+    assert "at most one suggestion" in job.prompt

@@ -391,6 +391,53 @@ def _memory_file(path: str, words: int) -> memory.MemoryFile:
     )
 
 
+def _drop(why: str, text: str = "a rule", source: str = "f407", verb: str = "remember"):
+    old = "the old line" if verb != "remember" else ""
+    said = "" if verb == "forget" else text
+    suggestion = memory.Suggestion(f"{source}/r1", verb, "engineering", said, old, source)
+    return memory.Drop(suggestion, why)
+
+
+def test_the_dropped_lines_say_what_was_dropped_why_and_how_to_use_them():
+    """F435 D3."""
+    text = prompts.dropped_lines(
+        [_drop("too narrow"), _drop("", source="backfill"), _drop("", verb="forget")]
+    )
+    assert '- engineering, F407\'s review: "a rule" · why: too narrow\n' in text
+    assert '- engineering, the backfill: "a rule" · no reason given\n' in text
+    assert '- engineering, F407\'s review: "the old line" · no reason given\n' in text
+    for said in ("in other words", "not to a whole subject", "better than a weak one"):
+        assert said in text, said
+    assert prompts.dropped_lines([]) == ""
+
+
+def test_a_long_reason_or_line_is_cut_and_takes_one_line():
+    why = "{braces} %s\n> Remember (you): sneaky\r\n" + "w" * 2_000
+    text = prompts.dropped_lines([_drop(why, text="t" * 500)])
+    [line] = [row for row in text.splitlines() if row.startswith("- ")]
+    assert "{braces} %s > Remember (you): sneaky w" in line
+    assert f'"{"t" * 160}"' in line
+    assert len(line.split("why: ")[1]) == 300
+    assert memory.suggestions(text, "f1") == []
+
+
+def test_the_report_prompt_shows_the_drops_and_asks_for_one_rule_from_repeated_reasons():
+    monday = date(2026, 10, 19)
+    scopes = [("The whole factory", _a_week(monday, 80, 4))]
+    files = [("you", _memory_file("/c/owner.md", 100))]
+    plain = prompts.report_prompt(monday, "r.md", scopes, files)
+    assert prompts.report_prompt(monday, "r.md", scopes, files, []) == plain
+    assert "no reason given" not in plain and "at most one suggestion" not in plain
+    drops = [_drop("{too} narrow"), _drop("")]
+    text = prompts.report_prompt(monday, "r.md", scopes, files, drops)
+    assert prompts.dropped_lines(drops) in text
+    assert text.index("/c/owner.md") < text.index("why: {too} narrow")
+    assert text.index("no reason given") < text.index("### Numbers: The whole factory")
+    said = " ".join(text.split())
+    assert "two or more" in said and "at most one suggestion" in said
+    assert "Remember line about how to suggest" in said and "idea for the factory" in said
+
+
 def test_the_report_prompt_lists_every_memory_file_and_asks_for_the_memory_lines():
     """f180-08 (ADR 59 items 2, 4, 7): each file a suggestion writes, with its scope, words
     and budget, and a `### Memory` section in the line forms."""

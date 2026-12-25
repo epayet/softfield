@@ -8,7 +8,7 @@ from pathlib import Path
 
 from factory_dashboard.reports import Week
 from runner import config
-from runner.memory import MemoryFile
+from runner.memory import Drop, MemoryFile, source_words
 from runner.tasks import Task
 
 # f21 D2: every lead job's prompt starts with the owner's preferences and the lead.md sections
@@ -545,6 +545,36 @@ Read-only git (diff, log, show) is fine; don't commit: the runner does.
 """
 )
 
+# F435 D3: what the review, the planner and the weekly report read before they suggest a line.
+DROPPED_HEAD = """
+## Memory suggestions the owner dropped lately
+Don't suggest these again in other words. A reason applies to lines like it, not to a whole \
+subject. No suggestion is better than a weak one.
+"""
+# D4: the weekly report's alone; a lasting rule from reasons goes through the owner.
+DROPPED_REPEATED = """\
+When two or more of these reasons say the same thing, turn them into at most one suggestion: a \
+Remember line about how to suggest, or an idea for the factory. Otherwise suggest nothing from them.
+"""
+DROPPED_LINE, DROPPED_WHY = 160, 300  # characters of a dropped line and of its reason shown
+
+
+def _one_line(text: str, most: int) -> str:
+    return " ".join(text.split())[:most]
+
+
+def dropped_lines(drops: Sequence[Drop]) -> str:
+    """The owner's dropped suggestions as a prompt's part, one line each; empty with none. Put it
+    in after any ``.format``, or as a value: a reason may hold braces."""
+    lines = []
+    for drop in drops:
+        s = drop.suggestion
+        why = f"why: {_one_line(drop.why, DROPPED_WHY)}" if drop.why else "no reason given"
+        said = _one_line(s.text or s.old, DROPPED_LINE)
+        lines.append(f'- {s.scope}, {source_words(s.source)}: "{said}" · {why}\n')
+    return DROPPED_HEAD + "".join(lines) if lines else ""
+
+
 # F65 D2, D3: what a review adds when more of a card was built since its last one
 REVIEW_ROUND = """
 This is sign-off round {number}: the owner hasn't signed the card off, and more of it was built
@@ -886,7 +916,7 @@ Memory section when nothing is worth it.
 
 The memory files:
 {memory}
-
+{dropped}
 The numbers below are computed from the metrics database: quote them, never change them. To \
 find out why, read the database with `softfield look sql "<one SELECT>"`, the week's \
 milestone reviews in .softfield/reviews/ and the blocked tickets in .softfield/tasks/blocked/.
@@ -973,16 +1003,19 @@ def report_prompt(
     path: str,
     scopes: Sequence[tuple[str, Week]],
     files: Sequence[tuple[str, MemoryFile]] = (),
+    drops: Sequence[Drop] = (),
 ) -> str:
     """The weekly report's prompt (``REPORT``): the week of ``monday``, written to ``path``, with
-    each scope's numbers, the whole factory's first, and the memory ``files`` by scope
-    (``memory.scoped_files``)."""
+    each scope's numbers, the whole factory's first, the memory ``files`` by scope
+    (``memory.scoped_files``) and the suggestions the owner dropped (``memory.drops``)."""
+    dropped = dropped_lines(drops)
     head = REPORT.format(
         week=_short_day(monday),
         monday=f"Monday {_short_day(monday)}",
         sunday=f"Sunday {_short_day(monday + timedelta(days=6))}",
         path=path,
         memory="\n".join(_memory_line(scope, file) for scope, file in files) or "none",
+        dropped=dropped + DROPPED_REPEATED if dropped else "",
     )
     if any(week.last_attempts for _, week in scopes):
         head += LAST_ATTEMPTS

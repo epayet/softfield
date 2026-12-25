@@ -584,6 +584,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             build=build,
             later=[(m.text, m.comments) for m in messages[1:]],
             sheet=sheet,
+            drops=_record(s, memory.drops, s.cfg.project_name) or [],
         ),
         timeout=s.cfg.claude_timeout,
         # A card's drafts, on its plan branch only; the general thread only talks (f6 D4)
@@ -935,7 +936,9 @@ def run_report(s: Session, row: dispatch.Queued) -> None:
         return
     job = JobSpec(
         role=REPORT,
-        prompt=prompts.report_prompt(monday, path, scopes, files),
+        prompt=prompts.report_prompt(
+            monday, path, scopes, files, _record(s, memory.drops, None, 40) or []
+        ),
         timeout=s.cfg.claude_timeout,
         edit=(f"{REPORTS}/*",),
         commands=(*GIT_READ_COMMANDS, look.COMMAND),

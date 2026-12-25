@@ -992,6 +992,7 @@ def prompt(
     build: bool = False,
     later: Sequence[tuple[str, Mapping[int, str]]] = (),
     sheet: Mapping[str, str] | None = None,
+    drops: Sequence[memory.Drop] = (),
 ) -> str:
     """The planner job's prompt for the owner's message, and for the ones sent after it and
     waiting with it (``later``, F267 D2), in order: a card's drafts on its plan branch, none on
@@ -1001,8 +1002,10 @@ def prompt(
     stands now (``where_it_stands``). ``blocked``: the message is the runner's look at a
     ticket it blocked (ADR 29). ``build``: the owner planted it to build, so the lead decides
     alone (ADR 57 item 5). ``sheet``: the sign-off sheet of a card that waits for sign-off,
-    whose message is feedback on built work (F65 D4)."""
+    whose message is feedback on built work (F65 D4). ``drops``: the memory suggestions the
+    owner dropped (F435 D3)."""
     said = _LOOK + _WEB + stands + earlier + (_BLOCKED if blocked else "")
+    said += prompts.dropped_lines(drops)
     said += prompts.PLANNER_BUILD if build else ""
     said += _built(sheet) if sheet is not None else ""
     if later:  # each message keeps its own comments

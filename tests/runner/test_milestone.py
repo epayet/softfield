@@ -49,6 +49,7 @@ from tests.runner.test_loop import (
     _result,
     _second_project,
 )
+from tests.runner.test_planner import _dropped
 
 
 def test_footer_fields_reads_the_last_footer(tmp_path):
@@ -449,6 +450,30 @@ def test_a_sign_off_during_a_review_stays_through_its_rounds_and_its_end(repo, m
     [row] = _rows(repo, "milestones")
     assert (row["status"], row["review_rounds"]) == ("done", 2)
     assert json.loads(str(row["signoff"]))["how_to_test"] == "1. Send a photo."
+
+
+def test_a_review_reads_the_suggestions_the_owner_dropped(repo, monkeypatch):
+    """F435 D3: after the review's own brief, this project's and the owner's own drops."""
+    _milestone_repo(repo)
+    seen: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        seen.append(job.prompt)
+        out = re.search(r"Write (\S+) as:", job.prompt)
+        assert out
+        (repo_ / out[1]).write_text(json.dumps({"findings": [], "stop": None}))
+        (repo_ / ".softfield" / "reviews").mkdir(parents=True, exist_ok=True)
+        (repo_ / ".softfield" / "reviews" / "m1.md").write_text(REVIEW_DOC)
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
+    _dropped(repo)
+    assert milestone.review_milestone(_config(repo), "m1", "m1-start") == "clean"
+    [said] = seen
+    assert "why: {reason} 1" in said and "why: {reason} 2" in said
+    assert "{reason} 3" not in said
+    assert said.index("### 8. How the work went") < said.index("why: {reason} 1")
 
 
 def _review_two_rounds(repo, monkeypatch, seen_by_round):

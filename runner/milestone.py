@@ -14,7 +14,7 @@ from typing import NamedTuple
 
 import yaml
 
-from runner import console, dispatch, look, metrics, prompts, router, shots, stacks
+from runner import console, dispatch, look, memory, metrics, prompts, router, shots, stacks
 from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec, check_commands
 from runner.config import Config, project_checks, read_protected
 from runner.gates import NO_E2E, GateResult, run_e2e
@@ -1029,6 +1029,8 @@ def review_milestone(
             checkpoints=_checkpoint_list(s, milestone),
             out=out.relative_to(cfg.repo).as_posix(),
         )
+        # F435 D3: after the format, so a brace in a reason breaks nothing
+        prompt += prompts.dropped_lines(_record(s, memory.drops, s.cfg.project_name) or [])
         job = JobSpec(
             role="review",
             prompt=prompt + (_round_brief(milestone, told) if told else ""),

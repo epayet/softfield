@@ -187,6 +187,129 @@ def test_a_suggestions_state_comes_from_its_latest_request(tmp_path):
         conn.close()
 
 
+# --- what the owner dropped, which the jobs read (F435 D1, D2) ----------------------------------
+
+
+def _asked(
+    conn,
+    subject: str,
+    scope: str = "you",
+    *,
+    keep: object = False,
+    why: str | None = None,
+    result: str | None = memory.DROPPED,
+    value: str | None = None,
+) -> None:
+    """One ``remember`` request, open with ``result`` None; ``value`` replaces the built one."""
+    project = metrics.upsert_project(conn, "softfield")
+    data = {"keep": keep, "verb": "remember", "scope": scope, "text": f"line {subject}", "old": ""}
+    if why is not None:
+        data["why"] = why
+    said = json.dumps(data) if value is None else value
+    request = metrics.add_request(conn, project, memory.REMEMBER, subject, said, "2026-12-25")
+    if result is not None:
+        metrics.finish_request(conn, request, "2026-12-25", result)
+
+
+def test_the_drops_shown_keep_those_with_a_reason_over_newer_ones_without(tmp_path):
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        for n in range(1, 4):  # the three oldest say why
+            _asked(conn, f"f{n}/r1", why=f"  too narrow {n} ")
+        for n in range(4, 21):
+            _asked(conn, f"f{n}/r1")
+        found = memory.drops(conn)
+        assert [d.suggestion.id for d in found] == [
+            *(f"f{n}/r1" for n in (3, 2, 1)),
+            *(f"f{n}/r1" for n in range(20, 8, -1)),
+        ]
+        assert [d.why for d in found[:4]] == [
+            "too narrow 3",
+            "too narrow 2",
+            "too narrow 1",
+            "",
+        ]
+        assert found[0].suggestion == memory.Suggestion(
+            "f3/r1", "remember", "you", "line f3/r1", "", "f3"
+        )
+        assert len(memory.drops(conn, limit=40)) == 20
+    finally:
+        conn.close()
+
+
+def test_a_named_project_leaves_out_other_projects_lines(tmp_path):
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        for n, scope in enumerate(("you", "engineering", "softfield", "bird-log"), 1):
+            _asked(conn, f"f{n}/r1", scope)
+        assert [d.suggestion.scope for d in memory.drops(conn, "softfield")] == [
+            "softfield",
+            "engineering",
+            "you",
+        ]
+        assert {d.suggestion.scope for d in memory.drops(conn)} == {
+            "you",
+            "engineering",
+            "softfield",
+            "bird-log",
+        }
+    finally:
+        conn.close()
+
+
+def test_only_the_latest_request_says_whether_a_suggestion_was_dropped(tmp_path):
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        _asked(conn, "f1/r1", keep=True, result='no line starts with "a"')  # refused, then dropped
+        _asked(conn, "f1/r1", why="narrow")
+        _asked(conn, "f2/r1")  # dropped, then kept
+        _asked(conn, "f2/r1", keep=True, result="kept in owner.md")
+        _asked(conn, "f3/r1", result=None)  # a drop on its way
+        _asked(conn, "f4/r1")  # its latest can't be read: nothing older stands in
+        _asked(conn, "f4/r1", value="not json")
+        _asked(conn, "f5/r1", value="[]")
+        _asked(conn, "f6/r1", value='{"keep": false, "verb": "nonsense"}')
+        _asked(conn, "f7/r1", value=None, result="refused for some reason")
+        assert [(d.suggestion.id, d.why) for d in memory.drops(conn)] == [
+            ("f1/r1", "narrow"),
+            ("f3/r1", ""),
+        ]
+    finally:
+        conn.close()
+
+
+def test_a_dropped_forget_is_read_with_the_line_it_named(tmp_path):
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        value = '{"keep": false, "verb": "forget", "scope": "you", "old": "Low ceremony"}'
+        _asked(conn, "f1/r1", value=value)
+        [found] = memory.drops(conn)
+        assert (found.suggestion.verb, found.suggestion.old, found.why) == (
+            "forget",
+            "Low ceremony",
+            "",
+        )
+    finally:
+        conn.close()
+
+
+def test_a_drop_reason_is_none_until_the_suggestion_is_dropped(tmp_path):
+    rule = _one("> Remember (you): a")
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        assert memory.drop_reason(conn, rule) is None
+        _asked(conn, rule.id, keep=True, result=None)
+        assert memory.drop_reason(conn, rule) is None
+        _asked(conn, rule.id, keep=True, result="kept in owner.md")
+        assert memory.drop_reason(conn, rule) is None
+        _asked(conn, rule.id)  # no why, as every drop before this card
+        assert memory.drop_reason(conn, rule) == ""
+        _asked(conn, rule.id, why="too narrow", result=None)
+        assert memory.drop_reason(conn, rule) == "too narrow"
+    finally:
+        conn.close()
+
+
 # --- a file saved whole from the Memory page (F401 D2 to D4) ------------------------------------
 
 
