@@ -1,8 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" aria-hidden="true">
-  <rect class="crate" x="2" y="12" width="24" height="14" rx="2" fill="var(--hazard)" stroke="var(--hazard-ink)" stroke-width="1.5"/>
-  <line x1="10" y1="12" x2="10" y2="26" stroke="var(--hazard-ink)" stroke-width="1.5"/>
-  <line x1="18" y1="12" x2="18" y2="26" stroke="var(--hazard-ink)" stroke-width="1.5"/>
-  <path class="sprout" d="M14 12 L14 6" stroke="var(--good)" stroke-width="2" stroke-linecap="round"/>
-  <path class="sprout" d="M14 8 Q10 6 10 3" stroke="var(--good)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
-  <path class="sprout" d="M14 10 Q18 8 18 5" stroke="var(--good)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+  <path class="sprout" d="M32 34V19" stroke="var(--good)" fill="none" stroke-width="4" stroke-linecap="round"/>
+  <path class="sprout leaf" d="M31 25C21 25 14 19 13 9C23 9 31 14 31 25Z" fill="var(--good)"/>
+  <path class="sprout leaf" d="M33 21C42 21 49 15 51 6C41 6 33 11 33 21Z" fill="var(--good)"/>
+  <rect class="crate" x="11" y="32" width="42" height="26" rx="3" fill="var(--hazard)" stroke="var(--hazard-ink)" stroke-width="2.5"/>
+  <path d="M11 40.5H53M11 49.5H53" stroke="var(--hazard-ink)" stroke-width="2.5"/>
 </svg>

@@ -107,7 +107,7 @@ header.bar { background: var(--floor); border-bottom: 1px solid var(--rule); dis
   padding: 12px 16px 10px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; }
 .bar-top { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 18px; min-height: 44px; }
 .brand { font: 700 22px/1.1 var(--display); letter-spacing: .04em; display: flex; align-items: center; gap: 4px;
-  text-decoration: none; color: var(--ink); min-height: 44px; margin-left: -2px; flex: none; }
+  text-decoration: none; color: var(--ink); min-height: 44px; margin-left: -5px; flex: none; }  /* the crate starts 11/64 into the logo */
 .brand:hover { text-decoration: underline; }
 .brand svg { flex: none; width: 28px; height: 28px; }
 .brand-soft { color: var(--warn-ink); }
@@ -117,6 +117,7 @@ header.bar { background: var(--floor); border-bottom: 1px solid var(--rule); dis
   display: inline-flex; align-items: center; }
 /* Logo parts use theme tokens so they follow the light/dark switch */
 .brand svg .sprout { stroke: var(--good); }
+.brand svg .sprout.leaf { fill: var(--good); stroke: none; }
 .brand svg .crate { fill: var(--hazard); stroke: var(--hazard-ink); }
 .hazard { height: 6px; background: repeating-linear-gradient(-45deg, var(--hazard) 0 10px, var(--floor) 10px 20px);
   opacity: .85; }
@@ -662,7 +663,7 @@ tr.few .gauge { opacity: .35; }
   .factory-status > .uptime { display: none; }  /* F251: the row has no room; the tapped words say it */
   .factory-status .words .jobline, .factory-status .words .on { display: block; }  /* F272: the job above the computer */
   .bar-top .filters .key { display: none; }  /* F256: the plate's value names the project */
-  .brand { font-size: 18px; letter-spacing: .02em; white-space: nowrap; gap: 3px; }
+  .brand { font-size: 18px; letter-spacing: .02em; white-space: nowrap; gap: 3px; margin-left: -4px; }
   .brand svg { width: 24px; height: 24px; }
   .brand small { display: none; }
   .hazard { margin-top: -2px; height: 4px; }

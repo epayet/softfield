@@ -529,6 +529,48 @@ def test_the_page_links_the_favicon(client):
     assert b"<svg" in resp.content
 
 
+@pytest.mark.parametrize(
+    "path",
+    [STATIC.parent / "templates" / "_partials" / "logo.svg", STATIC / "softfield.svg"],
+    ids=["top bar", "favicon"],
+)
+def test_the_logo_is_the_mock_ups_sprout_in_a_crate(path):
+    """f68-09: both drawings are logo A as the owner chose it: stem, two leaves, a crate with
+    two flat planks, and no upright slats."""
+    svg = path.read_text()
+    assert 'viewBox="0 0 64 64"' in svg
+    assert re.findall(r'\sd="([^"]*)"', svg) == [
+        "M32 34V19",
+        "M31 25C21 25 14 19 13 9C23 9 31 14 31 25Z",
+        "M33 21C42 21 49 15 51 6C41 6 33 11 33 21Z",
+        "M11 40.5H53M11 49.5H53",
+    ]
+    assert re.search(r'<rect[^>]*x="11" y="32" width="42" height="26" rx="3"', svg)
+    assert "<line" not in svg
+
+
+def test_the_favicon_keeps_the_dark_themes_colours():
+    """f68-09: a favicon has no tokens, so its filled leaves and crate carry fixed colours."""
+    svg = (STATIC / "softfield.svg").read_text()
+    assert svg.count('fill="#5fd17a"') == 2
+    assert re.search(r'<rect[^>]*fill="#f2b10a" stroke="#1a1405" stroke-width="2.5"', svg)
+    assert "var(" not in svg
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_the_logos_leaves_are_filled_green(page, client, scheme):
+    """f68-09: the two leaves are filled --good, with no outline to fatten them."""
+    tokens = _resolve_tokens((STATIC / "dashboard.css").read_text(), scheme)
+    page.set_viewport_size(DISPLAY)
+    open_page(page, client, "/")
+    page.evaluate(f'document.documentElement.setAttribute("data-theme", "{scheme}")')
+    leaves = page.locator(".brand svg .leaf")
+    assert leaves.count() == 2
+    for leaf in leaves.all():
+        style = leaf.evaluate("el => [getComputedStyle(el).fill, getComputedStyle(el).stroke]")
+        assert style == [_hex_to_rgb(tokens["--good"]), "none"]
+
+
 def test_the_brand_link_keeps_the_chosen_project(client):
     """f68: clicking the brand goes to the Overview for the same project, from any page: a bare
     ``?project=`` would reload the page it is on (the review, f68-F1)."""
