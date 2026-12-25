@@ -119,3 +119,37 @@ The planning thread behind F265's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - F265: an app's Logs box keeps up while it's open (replan)
+
+## The lead, 2026-12-09 21:27
+
+> Approved by the owner on 2026-12-09: approved plan/f265: queued f265-08-logs-box-keeps-up
+
+## The lead, 2026-12-24 12:34
+
+> Merged F430 here: The owner asked again (2026-12-24) for a reply to show on an open planning page without refreshing, after f265-02 had landed.
+> Likely cause, from the code and its history, not yet reproduced in a browser: a regression in `window.nothingToLose` (`factory_dashboard/templates/base.html`), which `liveIdle` uses. The selection hold was `String(getSelection())`, true only with text really selected. f265-09 (19349cda) replaced it, and f265-10 (1139730f, 2026-12-16) made it `getSelection()?.rangeCount`, which is also 1 for the empty caret a plain click leaves. One click can then hold every part that waits on `liveIdle` (desk, threads, proposals, Overview, line, board, queue) and the reload for a new version.
+> The tests hid it: f265-10 added `getSelection().removeAllRanges()` after clicks in test_coming.py (two), test_planning.py, test_proposal.py and the thread test now in test_thread_proposals.py.
+> Still open, to plan on F265: hold only for a selection that isn't empty; the same `rangeCount` check in the Logs box trigger (`_partials/app_row.html`, pinned by test_projects.py); remove those five `removeAllRanges()` calls; add a browser test that clicks plain text on an open thread, lets a reply land and sees it within a poll, while really selected text still holds. f265-11 (ready, tests only) touches test_projects.py too, so order the two.
+
+## The owner, 2026-12-24 12:34
+
+> From F430, merged here:
+> if i'm on a planning page and a reply got there, i expect to see it without refreshing
+
+## The lead, 2026-12-24 12:36
+
+> I've traced the missing refresh to a change made on 16 December, and I'm handing you a one-ticket fix that passes the ticket check.
+>
+> 1. **You're right, and it's most likely our own regression**: An open thread looks for the lead's reply every 5 seconds, but waits while text is selected so your selection isn't lost. A fix on 16 December made that check too broad: it also counts the invisible cursor left by a plain click, or by typing in a box and leaving it. After one click the page can stop updating until that cursor goes away. I found this by reading the code and haven't seen it happen in a browser, so the ticket starts by reproducing it. If the click turns out not to be the cause, the ticket looks for the real one before fixing anything.
+>    Action: Ticket f265-12-a-click-holds-nothing (lead, tested first).
+> 2. **The fix: only text you really selected holds the page**: A click no longer stops anything. Half-typed words, an open comment box and really selected text still hold the page, as you asked before. Your desk, the Overview, the board, the queue and the line use the same check, so they are fixed too. The Logs box on Projects has its own copy of the mistake; both will now use one shared rule.
+>    Action: In f265-12.
+> 3. **Why our tests missed it**: The 16 December change broke four existing tests' expectations, and five lines were added to them that clear the cursor by hand, which you never do. The ticket removes those lines and adds your case: click on a thread's text, let a reply land, and see it appear without a reload.
+>    Action: In f265-12.
+> 4. **The fix goes before F265's three leftover test tickets**: Three small tickets that only strengthen tests were still waiting on this card. They now run after the fix, so it isn't delayed and they don't lock in the faulty check. The line could still start one of them before you approve, but F265 isn't among the next 25 tickets, so that's unlikely. If you want to be sure, move the card down the board or set those tickets aside until you've approved.
+>    Action: f265-06, f265-07 and f265-11 now wait for f265-12.
+> 5. **I'd move F265 to the top of the board**: This is the second time you've reported a reply that doesn't show, and the fault can affect most live pages. F265, Planning's top tiles refresh by themselves, is about 30th on the board. The fix is one ticket, and tickets lately take about 6 minutes of work each, so putting it first costs the other cards little.
+>    Action: Drag F265 to the top of the board, if you agree.
+>
+> Proposals:
+> - A click no longer stops a page from refreshing (replan)

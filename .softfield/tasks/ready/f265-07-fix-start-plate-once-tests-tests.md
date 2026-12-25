@@ -3,7 +3,7 @@ id: f265-07-fix-start-plate-once-tests-tests
 milestone: f265-the-factory-now-section-in-planning
 agent: lead
 difficulty: 1
-depends_on: []
+depends_on: [f265-12-a-click-holds-nothing]
 files:
 - tests/factory_dashboard/test_projects.py
 tests:

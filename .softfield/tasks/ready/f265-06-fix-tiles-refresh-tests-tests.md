@@ -3,7 +3,7 @@ id: f265-06-fix-tiles-refresh-tests-tests
 milestone: f265-the-factory-now-section-in-planning
 agent: lead
 difficulty: 2
-depends_on: []
+depends_on: [f265-12-a-click-holds-nothing]
 files:
 - tests/factory_dashboard/test_planning.py
 tests:
