@@ -1,4 +1,4 @@
-# Milestone F437: I think we already have logic in place to use the…
+# Milestone F437: Claude takes developer tickets while its week has room to spare
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-25.
