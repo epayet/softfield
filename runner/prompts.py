@@ -414,7 +414,17 @@ PLAIN_MEMORY = """\
 The owner reads a memory line before any job does: write it as a rule in plain words with its \
 reason, and name code (a function, a file) only in brackets after the plain words. A lesson only \
 the code can hold (which functions a new request kind must join, say) is a quoted plant for a \
-check, not a memory line."""
+check, not a memory line. \
+A memory line is a principle: it guides work nobody has thought of yet. Take the incident out: \
+if what is left doesn't help someone building something unrelated, it isn't a memory line, and \
+it stays a lesson, or a quoted plant when a check can hold it. An `engineering` line is the \
+strictest: a principle for any project, not a test recipe or one tool's trap; a line of any \
+other scope applies to more than one future card. Read the scope's file first: when a line \
+there covers it, suggest nothing, and when one nearly does, suggest a Change that widens it, not \
+a second line. A rule the owner states themself ("always", "never", "from now on") needs no \
+second card. Too narrow, and dropped: "a test of 'it doesn't move' measures before the action \
+and after it". The principle behind it: "a test must be able to fail: see it fail without the \
+change, and check what the person really gets". Suggesting nothing is the normal result."""
 
 # What each scope of a memory suggestion means, written once: the review and the planner briefs
 # use it, and lead.md's review section says the same of `engineering` (ADR 59 item 1).
@@ -533,7 +543,9 @@ review: `> Remember (<scope>): <the rule, in the owner's voice>`, `> Forget (<sc
     + MEMORY_SCOPES
     + """. A lesson that can be a
 check is a quoted plant for that check instead; craft that any owner would want the same way
-is a quoted plant for a Softfield card, never a Remember (ADR 59 item 8).
+is a quoted plant for a Softfield card, never a Remember (ADR 59 item 8). An `engineering` line \
+names two cards it would have helped in the lesson, before the quoted line; with only one card, \
+suggest no line.
 """
     + PLAIN_MEMORY
     + """
@@ -908,8 +920,9 @@ on a line of its own in one of these forms, which the owner keeps or drops:
 `<scope>` is one of the files below; the start of a line must match one line of that file only. \
 Read the files, then: merge repeats under `## Remembered`, update stale lines, drop lines a \
 check now covers, and suggest cuts for a file past its budget. A craft lesson any owner would \
-want the same way is an idea for the factory, not a Memory line. At most eight lines, and no \
-Memory section when nothing is worth it.
+want the same way is an idea for the factory, not a Memory line. At most one new `engineering` \
+principle, drawn from lessons that two or more of the week's reviews share. At most eight lines, \
+and no Memory section when nothing is worth it.
 """
     + PLAIN_MEMORY
     + """

@@ -990,6 +990,58 @@ def test_every_brief_that_suggests_memory_asks_for_plain_words_once(text):
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        prompts.REVIEW,
+        prompts.REVIEW_FACTORY,
+        prompts.REPORT,
+        prompts.PLANNER,
+        prompts.PLANNER_GENERAL,
+    ],
+    ids=["review", "factory-review", "report", "card", "general"],
+)
+def test_every_brief_that_suggests_memory_says_the_bar_for_a_line_once(text):
+    """F435 D7: principles only, with the example, and nothing is the normal result."""
+    flat = " ".join(text.split())
+    for said in (
+        "A memory line is a principle: it guides work nobody has thought of yet",
+        "doesn't help someone building something unrelated, it isn't a memory line",
+        "a principle for any project, not a test recipe or one tool's trap",
+        "applies to more than one future card",
+        "when a line there covers it, suggest nothing",
+        "a Change that widens it, not a second line",
+        'A rule the owner states themself ("always", "never", "from now on") needs no second card',
+        "\"a test of 'it doesn't move' measures before the action and after it\"",
+        '"a test must be able to fail: see it fail without the change, and check what the '
+        'person really gets"',
+        "Suggesting nothing is the normal result",
+    ):
+        assert flat.count(said) == 1, said
+
+
+def test_a_reviews_engineering_line_names_two_cards_it_would_have_helped():
+    """F435 D8."""
+    for review in (prompts.REVIEW, prompts.REVIEW_FACTORY):
+        text = " ".join(review.format(**_REVIEW_FIELDS).split())
+        item = text[text.index("### 8. How the work went") : text.index("### 9.")]
+        assert (
+            "names two cards it would have helped in the lesson, before the quoted line; "
+            "with only one card, suggest no line" in item
+        )
+        assert "at most two memory suggestions" in item
+
+
+def test_the_weekly_report_asks_for_one_engineering_principle_from_shared_lessons():
+    """F435 D8."""
+    flat = " ".join(prompts.REPORT.split())
+    memory_part = flat[flat.index("ends with `### Memory`") : flat.index("The memory files:")]
+    assert (
+        "At most one new `engineering` principle, drawn from lessons that two or more of the "
+        "week's reviews share" in memory_part
+    )
+
+
+@pytest.mark.parametrize(
     "template", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
 )
 def test_the_planner_answers_a_question_about_a_suggestion(template):
@@ -1011,6 +1063,11 @@ def test_lead_md_sign_off_item_8_carries_the_suggestion_rule():
     assert "Remember" in item and "Forget" in item and "ADR 59" in item
     _names_the_scopes(item)
     assert "everywhere" not in item
+    assert (  # F435 D7, D8
+        "A memory line is a principle for work nobody has thought of yet, not what one incident "
+        "taught (an `engineering` line names two cards it would have helped, unless the owner "
+        "stated the rule), and suggesting none is the normal result." in item
+    )
 
 
 def test_the_review_says_in_words_when_the_code_shrank():
