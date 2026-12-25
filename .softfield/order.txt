@@ -4,8 +4,6 @@ f339
 f256
 f197
 f38
-f89
-f68
 f65
 f236
 f274
@@ -44,7 +42,6 @@ f232
 bug-63-lead-ticket-catches-up-before-merge
 bug-03-roadmap-items-to-seeds
 f25
-f228
 f147
 f196
 f165
@@ -68,7 +65,6 @@ bug-19-voiding-benches-recomputes-ratings
 bug-20-review-bench-guards-the-main-checkout
 bug-21-dry-run-plans-with-the-runs-windows
 bug-22-a-run-records-its-ticket
-bug-23-queued-jobs-say-paused-by-you
 bug-49-two-timing-tests-flake
 bug-50-checkpoint-unparked-once
 bug-52-gone-merge-not-set-aside
@@ -82,7 +78,6 @@ bug-60-stop-repeated-failed-calls
 bug-61-milestone-verdict-names-the-week
 bug-62-remove-week-reserve-park-leftovers
 bug-64-a-developer-ticket-lists-no-protected-path
-bug-24-a-queued-look-shows-its-message
 bug-25-a-blocked-item-reads-its-look
 bug-26-try-again-only-where-a-box-is
 bug-27-thread-send-draws-one-conversation
@@ -99,12 +94,10 @@ bug-38-bench-cells-count-like-the-other-pages
 bug-39-bench-tests-read-the-exact-cell
 bug-40-notification-bar-parts-are-classes
 bug-41-status-says-asked-not-a-tone
-bug-42-queue-count-and-next-agree
 bug-43-remove-the-dead-line-page
 bug-44-remove-the-folded-f9-12-ticket
 bug-45-one-test-per-queue-wait
 bug-46-ratings-replay-test-reads-the-line
-bug-47-planning-row-tests-read-their-row
 f11
 f27
 f37
@@ -169,8 +162,9 @@ f424
 f425
 f426
 f427
-f428
 f429
 f419
 f421
 f5
+f431
+f428
