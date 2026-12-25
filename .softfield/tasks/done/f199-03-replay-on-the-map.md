@@ -39,3 +39,10 @@ Decision D7 in `.softfield/cards/f199-let-s-improve-the-factory-floor.md`; the p
 - the board's link goes to `/floor`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
