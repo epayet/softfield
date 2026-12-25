@@ -102,19 +102,10 @@ def charts(html: str) -> dict[str, object]:
 def test_the_overview_shows_every_panel_in_order(client):
     html = client.get("/").text
     ids = re.findall(r'<section[^>]*\bid="([a-z-]+)"', html)
-    # F394: Needs you first; F199 D6: the floor's strip under Now and the Queue
-    assert ids == [
-        "needs-you", "now", "queue", "floor-strip", "allowance", "line-live", "away",
-    ]  # fmt: skip
-    replay_html = re.search(r'<div class="panel replay" id="replay">', html)
-    assert replay_html, "no #replay div"
-    # #replay sits right after #line-live, outside it (htmx refreshes #line-live every 5 s).
-    line_pos = html.index('id="line-live"')
-    replay_pos = replay_html.start()
-    away_pos = html.index('id="away"')
-    assert line_pos < replay_pos < away_pos
-    between = html[line_pos:replay_pos].rstrip()
-    assert between.endswith("</section>"), "replay should be right after line-live's closing tag"
+    # F394: Needs you first; F199 D6, D7: the floor's strip under Now and the Queue, and no floor
+    # drawing or replay bar: they're on the map
+    assert ids == ["needs-you", "now", "queue", "floor-strip", "allowance", "away"]
+    assert 'id="replay' not in html
     assert "Next in line" not in section(html, "now")
     # The old #running section id is no longer present.
     assert 'id="running"' not in html
@@ -1736,15 +1727,6 @@ def test_claudes_post_stays_on_its_week_only(db_path):
     assert "stop-plate" in _meter(html)
 
 
-def test_floor_heading_has_no_refreshes(client):
-    """The floor's heading has no "refreshes"."""
-    html = client.get("/").text
-    line_live = re.search(r'<section[^>]*\bid="line-live"[^>]*>(.*?)</section>', html, re.S)
-    assert line_live is not None
-    text = unescape(re.sub(r"<[^>]+>", " ", line_live.group(1)))
-    assert "refreshes" not in text.lower()
-
-
 def _live_part(html: str) -> list[str]:
     """Needs you, Now and the Queue, as text."""
     return [section(html, name) for name in ("needs-you", "now", "queue")]
@@ -2770,20 +2752,22 @@ def test_away_lead_ticket_shows_lead_ticket(client, db_path):
     assert "1 merged, first try" in away
 
 
-def replay_since(html: str) -> datetime:
-    """The ``since`` of the page's replay URL."""
-    match = re.search(r'data-replay="([^"]+)"', html)
+def _chosen_option(html: str) -> tuple[str, str]:
+    """The address and the words of the option While you were away shows as chosen."""
+    span = re.search(r'<select id="away-span".*?</select>', html, re.S)
+    assert span
+    match = re.search(r'<option value="([^"]+)" selected>([^<]+)</option>', span.group(0))
     assert match
-    return datetime.fromisoformat(parse_qs(urlsplit(unescape(match.group(1))).query)["since"][0])
+    return unescape(match.group(1)), match.group(2)
+
+
+def away_since(html: str) -> datetime:
+    """The ``since`` of the chosen option's address."""
+    return datetime.fromisoformat(parse_qs(urlsplit(_chosen_option(html)[0]).query)["since"][0])
 
 
 def chosen(html: str) -> str:
-    """The replay bar's selected option."""
-    bar = re.search(r'<select id="replay-span".*?</select>', html, re.S)
-    assert bar
-    match = re.search(r"<option [^>]*selected>([^<]+)</option>", bar.group(0))
-    assert match
-    return match.group(1)
+    return _chosen_option(html)[1]
 
 
 def test_the_overview_offers_since_you_last_looked_with_its_time(client):
@@ -2791,7 +2775,7 @@ def test_the_overview_offers_since_you_last_looked_with_its_time(client):
     evening = (local - timedelta(days=1)).replace(hour=20, minute=0, second=0, microsecond=0)
     html = client.get("/").text
     assert chosen(html) == "since you last looked (20:00)"  # no cookie yet: 20:00 yesterday
-    assert replay_since(html) == evening
+    assert away_since(html) == evening
     assert "overnight" not in html.lower()
     for other in ("the last hour", "today", "the last 24 h"):
         assert f">{other}</option>" in html
@@ -2799,7 +2783,7 @@ def test_the_overview_offers_since_you_last_looked_with_its_time(client):
     client.cookies.set("line_seen", looked.isoformat(timespec="seconds"))
     html = client.get("/").text
     assert chosen(html) == f"since you last looked ({looked:%H:%M})"
-    assert replay_since(html) == looked.replace(microsecond=0)
+    assert away_since(html) == looked.replace(microsecond=0)
     assert "since " + f"{looked:%H:%M}" in section(html, "away")
 
 
@@ -2836,7 +2820,7 @@ def test_the_away_panel_follows_since_and_links_each_merged_ticket(serve, db_pat
         conn.close()
     since = datetime(2026, 10, 2, 10, 0, tzinfo=UTC)
     html = serve().get("/?" + urlencode({"since": since.isoformat()})).text
-    assert replay_since(html) == since  # Replay plays the chosen span
+    assert away_since(html) == since
     assert chosen(html) == f"since {since.astimezone():%H:%M}"
     away = section(html, "away")
     assert "away-b: qwen failed once, escalated to Opus" in away
@@ -3028,7 +3012,7 @@ def test_no_merged_by_shows_no_name_no_label_but_finished_and_took(client, db_pa
 def _choose_the_last_hour(page) -> None:
     """The span's 'the last hour', and #away drawn again from its fetch (factory.js)."""
     page.evaluate("() => { window._away = document.getElementById('away'); }")
-    page.select_option("#replay-span", label="the last hour")
+    page.select_option("#away-span", label="the last hour")
     page.wait_for_function(
         "() => document.getElementById('away') && document.getElementById('away') !== window._away"
     )
@@ -3043,6 +3027,7 @@ def test_choosing_a_span_updates_away_in_place(page, serve, client, db_path):
     finally:
         conn.close()
     open_overview(page, serve())
+    options = page.locator("#away-span option").all_text_contents()
     # Capture the original since time.
     original_away = page.locator("#away").inner_text()
     original_since_match = re.search(r"since (\d{2}:\d{2})", original_away, re.I)
@@ -3056,6 +3041,12 @@ def test_choosing_a_span_updates_away_in_place(page, serve, client, db_path):
     qs = parse_qs(urlsplit(page.url).query)
     assert "since" in qs
     assert datetime.fromisoformat(qs["since"][0]) == NOW - timedelta(hours=1)
+    assert qs["project"] == [PROJECT]
+    # The choice stays, its options as the page first had them: "since you last looked" keeps the
+    # time from before this page was opened (f3-F3).
+    span = page.locator("#away-span")
+    assert span.locator("option:checked").text_content() == "the last hour"
+    assert span.locator("option").all_text_contents() == options
     # Exactly one #away element (no nesting).
     assert page.locator("#away").count() == 1, (
         f"expected 1 #away element, got {page.locator('#away').count()}"
@@ -3072,70 +3063,11 @@ def test_choosing_a_span_updates_away_in_place(page, serve, client, db_path):
     # A value set on window before the change is kept.
     kept = page.evaluate("window._kept")
     assert kept == "preserved"
-
-
-def test_replay_asks_new_since_after_span_change(page, serve, client, db_path):
-    """f9-14: after choosing a span, the replay bar's data-replay has the new since,
-    and clicking Replay requests /line/replay with that new since."""
-    conn = metrics.open_db(db_path)
-    try:
-        write_away(conn)
-    finally:
-        conn.close()
-    open_overview(page, serve())
-    # Capture the original since from the page.
-    original_page = page.evaluate("document.querySelector('.page[data-since]').dataset.since")
-    # Choose 'the last hour'.
-    _choose_the_last_hour(page)
-    # The page's data-replay has the new since.
-    new_since = page.evaluate("document.querySelector('.page[data-since]').dataset.replay")
-    assert "since=" in new_since
-    qs = parse_qs(urlsplit(new_since).query)
-    assert datetime.fromisoformat(qs["since"][0]) == NOW - timedelta(hours=1)
-    # The page's data-since also updated.
-    page_since = page.evaluate("document.querySelector('.page[data-since]').dataset.since")
-    assert page_since != original_page
-    # Click Replay and capture the fetch URL.
-    replay_url = [None]
-
-    def handle_route(route):
-        url = route.request.url
-        if "/line/replay" in url:
-            replay_url[0] = url
-        route.fulfill(
-            status=200,
-            body='{"since":"2026-10-02T00:00:00+00:00","until":"2026-10-02T12:00:00+00:00","line":{},"events":[]}',
-        )
-
-    page.route("**/line/replay**", handle_route)
-    page.click("#replay-start")
-    page.wait_for_timeout(500)
-    assert replay_url[0] is not None, "Replay button did not trigger /line/replay"
-    replay_qs = parse_qs(urlsplit(replay_url[0]).query)
-    assert "since" in replay_qs
-    assert datetime.fromisoformat(replay_qs["since"][0]) == NOW - timedelta(hours=1)
-
-
-def test_the_legend_sits_collapsed_after_the_floor_svg(client):
-    """f4-34: the floor's legend is inside a <details> without open,
-    placed after the floor's svgs, and not anywhere before them."""
-    html = client.get("/").text
-    line_section = re.search(r'<section[^>]*\bid="line-live"[^>]*>(.*?)</section>', html, re.S)
-    assert line_section, "no line-live section"
-    details = re.search(r"<details[^>]*>(.*?)</details>", line_section.group(1), re.S)
-    assert details, "no legend details"
-    assert "open" not in details.group(0).lower()
-    assert "How to read the floor" in details.group(0)
-    entries = [
-        "lead ticket",
-        "developer ticket",
-        "belt carrying now",
-        "numbers on belts: how many went that way today",
-    ]
-    for entry in entries:
-        assert entry in details.group(1)
-    for svg_match in re.finditer(r"<svg[^>]*>", line_section.group(1)):
-        assert details.start() > svg_match.end(), "details must come after all SVGs"
+    # And a second choice works as the first did.
+    page.evaluate("() => { window._away = document.getElementById('away'); }")
+    page.select_option("#away-span", label="the last 24 h")
+    page.wait_for_function("() => document.getElementById('away') !== window._away")
+    assert page.locator("#away-span option:checked").text_content() == "the last 24 h"
 
 
 def test_live_queue_matches_root(client, db_path):
@@ -3890,43 +3822,6 @@ def test_every_allowance_word_is_on_screen_at_both_widths(page, allowance_ghost,
         assert " ".join(text.split()) in shown, text
     assert "at this rate" in shown
     assert layout_problems(page) == []
-
-
-def test_replay_bar_is_just_below_the_floor_on_phone(page, serve, db_path):
-    """f9-26: at 390 px the replay bar's top is within 40 px of the floor's bottom."""
-    conn = metrics.open_db(db_path)
-    try:
-        write_away(conn)
-    finally:
-        conn.close()
-
-    ORIGIN = "http://127.0.0.1:8765"
-
-    def serve_route(route) -> None:
-        url = route.request.url.removeprefix(ORIGIN)
-        path = url.split("?", 1)[0]
-        if path.startswith("/static/"):
-            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
-        elif path in ("/", "/live"):
-            body = serve().get(url).text
-            route.fulfill(body=body, content_type="text/html; charset=utf-8")
-        else:
-            route.fulfill(status=404, body="")
-
-    page.route(f"{ORIGIN}/**", serve_route)
-    page.set_viewport_size({"width": 390, "height": 1200})
-    page.goto(ORIGIN + "/")
-    page.wait_for_selector("#replay")
-
-    floor_box = page.locator("#floor-phone").bounding_box()
-    replay_box = page.locator("#replay").bounding_box()
-    assert floor_box and replay_box
-    gap = replay_box["y"] - (floor_box["y"] + floor_box["height"])
-    floor_bottom = floor_box["y"] + floor_box["height"]
-    assert gap < 40, (
-        f"replay top ({replay_box['y']}) should be "
-        f"within 40 px of floor bottom ({floor_bottom}), gap is {gap}"
-    )
 
 
 def test_allowance_legend_names_bar_mark(allowance_client):

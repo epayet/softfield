@@ -1149,35 +1149,16 @@ def has_work(conn: sqlite3.Connection, projects: Collection[str]) -> bool:
 @router.get("/", response_class=HTMLResponse)
 def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     from factory_dashboard.board import board  # board.py imports from here
-    from factory_dashboard.line import SEEN, chosen_stretch, live_line
+    from factory_dashboard.line import live_line, remember_look, stretches
 
     local = now.astimezone()
     # each project's board once, and the floor once: the whole factory's (F132 D9, F228)
     names = every_project(conn, project)
     cards = {name: board(conn, name, now) for name in names}
     line = live_line(conn, project, local, cards=cards, projects=on_the_floor(conn, project, now))
-
-    def url(path: str, since: datetime) -> str:
-        from urllib.parse import urlencode
-
-        return path + "?" + urlencode({"project": project, "since": since.isoformat()})
-
-    # f3-21: the span the panel and the replay show, from ?since= (an option chosen), else
-    # since the owner last looked (the cookie, read before it is set again below)
-    looked, since = chosen_stretch(request, local)
-    spans = [
-        (f"since you last looked ({looked:%H:%M})", looked),
-        ("the last hour", local - timedelta(hours=1)),
-        ("today", local.replace(hour=0, minute=0, second=0, microsecond=0)),
-        ("the last 24 h", local - timedelta(days=1)),
-    ]
-    if since not in [start for _, start in spans]:
-        spans.append((f"since {since:%H:%M}", since))  # an option chosen on an earlier load
-    choices = [
-        {"label": label, "url": url("/", start), "selected": start == since}
-        for label, start in spans
-    ]
-
+    # f3-21: the span While you were away shows, from ?since= (an option chosen), else since
+    # the owner last looked (the cookie, read before it is set again below)
+    since, choices = stretches(request, project, local, "/")
     away = queries.away_every(conn, names, since, local)
     response = render(
         request,
@@ -1186,9 +1167,6 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
         "overview.html",
         {
             "active": "/",
-            "line": line,
-            "replay": url("/line/replay", since),
-            "replay_day": url("/line/replay", local - timedelta(days=1)),
             "away": away,
             "cards": queries.away_cards(conn, away.merged, since, local),
             "since": since,
@@ -1198,14 +1176,7 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
         },
         is_factory_wide=True,
     )
-    if "since" not in request.query_params:  # choosing a span isn't looking again (f3-F3)
-        response.set_cookie(
-            SEEN,
-            local.isoformat(timespec="seconds"),
-            max_age=400 * 24 * 3600,
-            httponly=True,
-            samesite="lax",
-        )
+    remember_look(request, response, local)
     return response
 
 
@@ -1247,7 +1218,9 @@ def live_bar(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
 
 @router.get("/away", response_class=HTMLResponse)
 def away_partial(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
-    """The 'While you were away' section for a chosen ``since``, for in-place swap (f9-14)."""
+    """The 'While you were away' section for a chosen ``since``, for in-place swap (f9-14). It
+    has no select: opening the page moved the cookie, so only the page still knows when the
+    owner last looked, and ``factory.js`` moves its select over."""
     from factory_dashboard.line import chosen_stretch
 
     local = now.astimezone()

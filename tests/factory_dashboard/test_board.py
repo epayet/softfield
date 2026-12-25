@@ -1506,7 +1506,7 @@ def test_the_page_posts_only_a_reorder_and_links_to_the_factory_floor(board_clie
     assert 'fetch("/requests"' not in script
     assert (STATIC / "order.js").read_text(encoding="utf-8").count('fetch("/requests"') == 1
     assert re.search(
-        r'<a href="/\?project=coucou">\s*Planted cards feed the factory floor ›\s*</a>', main
+        r'<a href="/floor\?project=coucou">\s*Planted cards feed the factory floor ›\s*</a>', main
     )
 
 

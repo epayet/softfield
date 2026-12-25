@@ -1,9 +1,9 @@
-// The factory line (f3 D11): draws svg#floor from the document in the JSON block
+// The map of the factory (F199): draws svg#map from the document in the JSON block
 // #factory-line that line.py's live_line wrote. Every rule lives in that document; this only
-// lays it out, as hand-written SVG after .softfield/cards/f3-line-mockup/Line.dc.html, coloured
-// by the stylesheet's tokens. Every 5 s htmx fetches the document alone (f3-17); when it
-// differs, the floor is drawn again in place: a node whose part didn't change stays the same
-// node, so its animation runs on.
+// lays it out, as hand-written SVG coloured by the stylesheet's tokens. Every 5 s htmx fetches
+// the document alone (f3-17); when it differs, the map is drawn again in place: a node whose
+// part didn't change stays the same node, so its animation runs on. The Overview loads this too,
+// for While you were away's select alone.
 "use strict";
 
 (() => {
@@ -72,7 +72,6 @@
   const short = (ticket) => ticket.split("-").slice(0, 2).join("-");
   const cut = (words, n) => (words && words.length > n ? `${words.slice(0, n - 1)}…` : words || "");
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const make_link = (svg, href) => add(svg, "a", { href, tabindex: "0", role: "link" });
   const project_query = () => {
     const project = new URLSearchParams(window.location.search).get("project");
     return project ? `?${new URLSearchParams({ project })}` : "";
@@ -85,445 +84,7 @@
   // A crate's name among its siblings: one ticket id can be in two projects
   const crateKey = (crate) => `${crate.project || ""}/${crate.ticket || crate.role}`;
 
-  // `words` on lines of at most `n` characters, broken at its spaces.
-  function wrap(words, n) {
-    const lines = [];
-    for (const word of words.split(" ")) {
-      const last = lines.length - 1;
-      if (last >= 0 && lines[last].length + 1 + word.length <= n) lines[last] += ` ${word}`;
-      else lines.push(word);
-    }
-    return lines;
-  }
-
-  // The clog sign (f9-01): where the runner waits instead of working (the document's `wait`),
-  // a warning triangle and what it waits for, from (x, y) on lines `width` wide; on a `plate`
-  // where no unit is behind the words.
-  function clog(parent, wait, x, y, width, plate = false) {
-    const g = add(parent, "g", { class: "clog", "data-clog": wait.kind });
-    add(g, "title", {}, wait.words);
-    const lines = wrap(wait.words, Math.floor((width - 20) / 6.7));
-    if (plate) add(g, "rect", { x: x - 6, y: y - 12, width: width + 12, height: lines.length * 12 + 7, class: "clog-plate" });
-    add(g, "path", { d: `M${x + 7} ${y - 10} l7 12 h-14 Z`, class: "sign" });
-    text(g, x + 7, y + 1, "!", "mark", { "text-anchor": "middle" });
-    lines.forEach((words, n) => text(g, x + 20, y + n * 12, words, "clog-words"));
-  }
-
-  // --- the belts: where each D11 belt runs, and where its words go -------------------------
-
   let _prev = null;  // the checks' counts last drawn; null until the first draw sets them
-
-  const BELTS = {
-    "seeds→planting": { path: "M150 140 L176 140", at: [163, 128], middle: true, short: true },
-    "planting→rows": { path: "M238 196 L238 262", at: [250, 236] },
-    "rows→queue": { path: "M294 500 L360 500", at: [300, 488] },
-    "queue→lead": { path: "M470 360 L520 360 L520 210 L560 210", at: [534, 320], turn: true },
-    "queue→developers": { path: "M462 480 L560 480", at: [470, 468] },
-    "lead→checks": { path: "M790 205 L1010 205 L1010 260", at: [800, 194] },
-    "developers→checks": { path: "M978 440 L1000 440 L1000 380", at: [1026, 410] },
-    "checks→developers": { path: "M1019 380 L1019 600 L626 600 L626 512", at: [700, 592], back: true, thin: true },
-    "checks→lead": { path: "M1040 260 L1040 236 L790 236", at: [800, 254], back: true, thin: true },
-    "checks→merged": { path: "M1056 320 L1120 320", at: [1062, 308] },
-    "merged→ripe": { path: "M1213 270 L1213 214", at: [1222, 246] },
-    "ripe→stash": { path: "M1306 150 L1316 150 L1316 470 L1306 470", at: [1300, 320], turn: true, end: true },
-    "merged→reviewers": { path: "M1150 270 L1150 248 L1080 248 L1080 162", at: [1145, 264], end: true },
-  };
-
-  // `say`: shorter words for the phone, where the long ones don't fit; the title keeps them
-  function belt(svg, b, belts = BELTS) {
-    const where = belts[b.id];
-    if (!where) return;
-    const cls = ["belt", where.back ? "back" : "", b.today > 0 ? "today" : "", b.carrying ? "carrying" : "", b.carrying ? "moving" : ""].join(" ").trim();
-    const g = add(svg, "g", { class: cls, "data-belt": b.id });
-    add(g, "title", {}, b.label);
-    const width = where.thin ? 10 : 13;
-    add(g, "path", { d: where.path, class: "bed", "stroke-width": width + 5 });
-    add(g, "path", { d: where.path, class: "rollers", "stroke-width": width });
-    const label = where.say || b.label;
-    const words = b.today === null ? (where.short ? "" : label) : where.short ? `${b.today} today` : `${label} · ${b.today} today`;
-    const [x, y] = where.at;
-    const attrs = {};
-    if (where.turn) attrs.transform = `rotate(-90 ${x} ${y})`;
-    if (where.middle) attrs["text-anchor"] = "middle";
-    if (where.end) attrs["text-anchor"] = "end";
-    text(g, x, y, words, "", attrs);
-  }
-
-  // --- the field ----------------------------------------------------------------------------
-
-  function station(svg, id) {
-    return add(svg, "g", { class: "station", "data-station": id });
-  }
-
-  // The seeds' hopper, `w` wide at its top; its words go under it, or `inside` its top.
-  // A tap opens the card listing them (`showSeeds`), as a crate's does.
-  function seeds(svg, doc, count, x, y, w, inside = false) {
-    const g = station(svg, "seeds");
-    g.setAttribute("data-seeds", "");
-    g.setAttribute("tabindex", "0");
-    g.setAttribute("role", "button");
-    add(g, "title", {}, "Set-aside tickets");
-    const h = 106, mid = x + w / 2;
-    add(g, "path", { d: `M${x} ${y} L${x + w} ${y} L${x + w - 18} ${y + h} L${x + 18} ${y + h} Z`, class: "unit" });
-    const spots = [[-15, 80], [3, 88], [19, 78], [-5, 66], [13, 60], [-23, 66], [27, 64], [5, 50]];
-    spots.slice(0, Math.min(doc.field.seeds, spots.length)).forEach(([dx, dy]) =>
-      add(g, "ellipse", { cx: mid + dx, cy: y + dy, rx: 7, ry: 5, class: "seed" }));
-    const at = inside ? y + 18 : y + h + 20;
-    text(g, mid, at, "SEEDS", "head", { "text-anchor": "middle" });
-    text(g, mid, at + 16, `${plural(count.seeds, "ticket", "tickets")} set aside`, "dim", { "text-anchor": "middle" });
-  }
-
-  function planting(svg, count, x, y, w, h) {
-    const query = project_query();
-    const g = station(svg, "planting");
-    const link = make_link(g, `/planning${query}`);
-    const mid = x + w / 2;
-    add(link, "rect", { x, y, width: w, height: h, class: "unit" });
-    add(link, "rect", { x: x + w - 38, y: y - 34, width: 22, height: 34, class: "unit" });
-    text(link, mid, y + 28, "PLANTING", "head", { "text-anchor": "middle" });
-    text(link, mid, y + 46, "ideas you're planning", "", { "text-anchor": "middle" });
-    text(link, mid, y + 60, "with the lead", "", { "text-anchor": "middle" });
-    text(link, mid, y + 86, `${count.planting} in talks`, "dim", { "text-anchor": "middle" });
-  }
-
-  // The planted rows, the first four `step` apart, then how many tickets they feed `toward`.
-  function rows(svg, doc, count, x, y, w, h, step, toward) {
-    const g = station(svg, "rows");
-    add(g, "rect", { x, y, width: w, height: h, class: "soil" });
-    text(g, x + 10, y + 22, "PLANTED ROWS", "head");
-    const bar = w - 64;
-    doc.field.rows.slice(0, 4).forEach((row, n) => {
-      const top = y + 54 + n * step, sx = x + 20, left = x + 40;
-      const link = make_link(g, `/milestones/${row.key}${own_query(row.project)}`);
-      add(link, "title", {}, `Go to ${plate(row)}${row.key.toUpperCase()} milestone`);
-      const r = add(link, "g", { "data-row": row.key });
-      add(r, "path", { class: "sprout", d: `M${sx} ${top + 14} v-22 M${sx} ${top + 2} c-8 0-11-4-11-9 8 0 11 4 11 9 M${sx} ${top - 2} c0-7 3-10 10-10 0 7-3 10-10 10 ` });
-      text(r, left, top - 2, cut(row.title ? `${row.key.toUpperCase()} · ${row.title}` : row.key.toUpperCase(), Math.floor((w - 50) / 7.2)), "name");
-      add(r, "rect", { x: left, y: top + 6, width: bar, height: 7, class: "bar-bg" });
-      add(r, "rect", { x: left, y: top + 6, width: row.total ? (bar * row.done) / row.total : 0, height: 7, class: "bar-fill" });
-      const running = row.running ? ` · ${row.running} running` : "";
-      text(r, left, top + 28, `${row.done} of ${row.total} merged · ${row.ready} ready${running}`, "dim");
-    });
-    const more = doc.field.rows.length > 4 ? `+ ${doc.field.rows.length - 4} more · ` : "";
-    const queued = doc.field.rows.reduce((sum, row) => sum + row.ready, 0);
-    text(g, x + 10, y + h - 10, `${more}${plural(count.rows, "row feeds", "rows feed")} ${plural(queued, "ticket", "tickets")} ${toward}`, "dim");
-  }
-
-  function field(svg, doc, count) {
-    add(svg, "rect", { x: 12, y: 34, width: 300, height: 590, class: "field-plot" });
-    text(svg, 26, 56, "THE FIELD", "head");
-    seeds(svg, doc, count, 40, 90, 110);
-    planting(svg, count, 176, 92, 124, 104);
-    rows(svg, doc, count, 30, 262, 264, 300, 58, "→");
-  }
-
-  // --- the queue ----------------------------------------------------------------------------
-
-  // The queue's hopper and its first `fit.most` crates in run order, `fit.cols` a row from the
-  // bottom up; its head over the hopper, or inside it when `fit.inside`.
-  const QUEUE = { cols: 2, most: 16, width: 34, pitch: 38, rise: 22, bottom: 40, inside: false };
-
-  function queue(svg, doc, x, y, w, h, fit = QUEUE) {
-    const g = station(svg, "queue");
-    const wait = doc.wait && doc.wait.station === "queue" ? doc.wait : null;
-    if (wait) g.setAttribute("class", "station clogged");
-    const mid = x + w / 2;
-    add(g, "path", { d: `M${x} ${y} L${x + w} ${y} L${x + w - 18} ${y + h} L${x + 18} ${y + h} Z`, class: "unit" });
-    text(g, mid, fit.inside ? y + 20 : y - 10, `QUEUE · ${doc.queue.length}`, "head", { "text-anchor": "middle" });
-    const left = mid - (fit.cols * fit.pitch - (fit.pitch - fit.width)) / 2;
-    // the clog's plate takes "in run order"'s place; inside the hopper, the upper rows' too
-    if (wait && fit.inside) clog(g, wait, mid - 151, y + 35, 302, true);
-    else if (wait) clog(g, wait, mid - 95, y + h + 20, 190, true);
-    doc.queue.slice(0, wait && fit.inside ? fit.cols : fit.most).forEach((crate, i) => {
-      const col = i % fit.cols, row = Math.floor(i / fit.cols);
-      const cx = left + col * fit.pitch, cy = y + h - fit.bottom - row * fit.rise;
-      // A due review (f4-20) is a batch crate: no ticket, its role names it
-      const key = crate.ticket || crate.role;
-      const c = add(g, "g", { "data-key": crateKey(crate), "data-queue-crate": key, "data-crate": key,
-        "data-project": crate.project, tabindex: "0", role: "button" });
-      const what = crate.ticket ? `${crate.ticket}: ${crate.title || ""}` : crate.title;
-      add(c, "title", {}, `${plate(crate)}${crate.number} ${what}${crate.waits.length ? ` (waits: ${crate.waits.join(", ")})` : ""}`);
-      add(c, "rect", { x: cx, y: cy, width: fit.width, height: 20, class: `crate ${crate.kind}${crate.waits.length ? " waits" : ""}` });
-      text(c, cx + fit.width / 2, cy + 14, String(crate.number), "on", { "text-anchor": "middle" });
-    });
-    if (fit.inside) {
-      if (!wait) text(g, mid, y + 38, "in run order", "dim", { "text-anchor": "middle" });
-      return;
-    }
-    if (doc.queue.length > fit.most) text(g, mid, y + 22, `+ ${doc.queue.length - fit.most} more`, "dim", { "text-anchor": "middle" });
-    if (!wait) text(g, mid, y + h + 20, "in run order", "dim", { "text-anchor": "middle" });
-  }
-
-  // --- the machines -------------------------------------------------------------------------
-
-  const AREAS = {  // where each machine station's machines go, side by side; the bay's frame
-    lead: { x: 560, y: 120, width: 230, height: 170, gap: 10 },
-    reviewers: { x: 810, y: 50, width: 280, height: 112, gap: 10, most: 140 },
-    developers: { x: 562, y: 404, width: 402, height: 108, gap: 12, most: 128, bay: { x: 548, y: 326, width: 430, height: 246 } },
-  };
-
-  // `wait`: the runner waits at this machine, which then stands still under the clog sign
-  function machine(svg, m, x, y, w, h, wait = null) {
-    const working = m.state === "working" && !wait;
-    const cls = ["machine", m.station, m.state, m.stand_in ? "stand-in" : "", working ? "on" : "", m.state === "idle" ? "idle" : "", wait ? "clogged" : ""].filter(Boolean).join(" ");
-    const g = add(svg, "g", { class: cls, "data-machine": m.id });
-    add(g, "title", {}, `${m.name} · ${m.where} · ${wait ? wait.words : m.state}${m.rating !== "" ? ` · rated ${m.rating}` : ""}`);
-    const tall = Math.round(30 * m.scale);
-    if (m.station !== "reviewers") {
-      add(g, "rect", { x: x + w - 34, y: y - tall, width: 18, height: tall, class: "unit" });
-      if (working) {
-        add(g, "circle", { cx: x + w - 25, cy: y - tall - 10, r: 6, class: "smoke" });
-        add(g, "circle", { cx: x + w - 18, cy: y - tall - 22, r: 8, class: "smoke" });
-      }
-    }
-    add(g, "rect", { x, y, width: w, height: h, class: "unit" });
-    const left = x + 10;
-    let line = y + 20;
-    const rated = m.rating !== "" ? ` · ${m.rating}` : "";
-    if (m.station === "lead") {
-      text(g, left + 5, y + 25, "THE LEAD", "head big");
-      add(g, "rect", { x: left + 5, y: y + 38, width: w - 30, height: 28, class: "plate" });
-      text(g, left + 5 + (w - 30) / 2, y + 57, `${m.name.toUpperCase()}${rated}`, "on", { "text-anchor": "middle" });
-      line = y + 88;
-    } else {
-      text(g, left, line, cut(m.name.toUpperCase(), Math.floor((w - 16) / 8.5)), "head");
-      // its plate: solid for the local GPU, outlined for a cloud, sized to its words
-      const wh = m.where === "local GPU" ? "local" : "cloud";
-      const words = cut(`${m.where.toUpperCase()}${m.rating !== "" ? rated : " · not rated yet"}`, Math.floor((w - 24) / 4.6));
-      add(g, "rect", { x: left, y: line + 7, width: Math.min(w - 20, words.length * 5 + 12), height: 14, class: `plate ${wh}` });
-      text(g, left + 6, line + 17.5, words, `ptext ${wh}`);
-      line += 42;
-    }
-    if (working) {  // three lights under the chimney, blinking in turn
-      for (let k = 0; k < 3; k++) add(g, "rect", { x: x + w - 38 + k * 9, y: y + 6, width: 6, height: 4, class: "led" });
-    }
-    if (wait) {
-      clog(g, wait, left, line, w - 20);
-    } else if (working && m.crate) {
-      const c = m.crate;
-      const crate = add(g, "g", { "data-crate": c.ticket || c.role, "data-project": c.project,
-        tabindex: "0", role: "button" });
-      add(crate, "title", {}, `${plate(c)}${c.ticket || c.role}: ${c.title || ""}`);
-      add(crate, "rect", { x: left, y: line - 14, width: 44, height: 22, class: `crate ${c.kind}` });
-      text(crate, left + 22, line + 1, c.ticket ? short(c.ticket) : "batch", "on", { "text-anchor": "middle" });
-      if (plate(c)) {  // its project beside it, the minutes on the attempt's line
-        text(g, left + 50, line + 1, cut(c.project, Math.floor((w - 70) / 6.5)), "name", { "data-plate": c.project });
-        text(g, left, line + 26, `attempt ${c.attempt} · ${c.minutes} min`, "dim");
-      } else {
-        text(g, left + 50, line + 1, `${c.minutes} min`, "name");
-        text(g, left, line + 26, `attempt ${c.attempt}`, "dim");
-      }
-    } else if (m.state === "waiting") {
-      text(g, left, line, "limit reached", "name");
-      text(g, left, line + 16, `resets ${m.reset}`, "dim");
-    } else if (m.state === "idle") {
-      if (m.station === "lead" && m.next_ticket) {
-        const link = make_link(g, `/tickets/${m.next_ticket}${own_query(m.next_project)}`);
-        text(link, left, line, `next: ${short(m.next_ticket)}`, "dim");
-        if (m.merged_today && m.merged_today > 0) {
-          text(g, left, line + 16, `${m.merged_today} merged today`, "dim");
-        }
-      } else {
-        text(g, left, line, m.stand_in ? "standing by" : "idle", "dim");
-        if (m.merged_today && m.merged_today > 0) {
-          text(g, left, line + 16, `${m.merged_today} merged today`, "dim");
-        }
-      }
-    } else {
-      text(g, left, line, m.state === "off" ? "off: no role" : m.stand_in ? "standing by" : "idle", "dim");
-    }
-    if (m.off.length) text(g, left, y + h - 8, cut(`off: ${m.off.join(", ")}`, Math.floor((w - 16) / 6.5)), "dim");
-  }
-
-  function machines(svg, doc, areas = AREAS) {
-    for (const [name, area] of Object.entries(areas)) {
-      const own = doc.machines.filter((m) => m.station === name);
-      const g = station(svg, name);
-      g.setAttribute("class", `station ${name}`);
-      if (name === "reviewers") text(g, area.x + 2, area.y - 10, "REVIEWERS", "head");
-      if (area.bay) {
-        const { x, y, width, height } = area.bay;
-        add(g, "rect", { x, y, width, height, class: "unit", "stroke-dasharray": "8 5", "fill-opacity": 0.4 });
-        text(g, x + 12, y + 20, "DEVELOPER BAY", "head");
-      }
-      if (!own.length) continue;
-      const each = Math.min(area.most || area.width, (area.width - area.gap * (own.length - 1)) / own.length);
-      own.forEach((m, i) => machine(g, m, area.x + i * (each + area.gap), area.y, each, area.height,
-        doc.wait && doc.wait.machine === m.id ? doc.wait : null));
-    }
-  }
-
-  // --- checks, merged, ripe, the stash ------------------------------------------------------
-
-  function checks(svg, x, y, w, h) {
-    const g = station(svg, "checks");
-    const mid = x + w / 2;
-    add(g, "rect", { x, y, width: w, height: h, class: "unit" });
-    add(g, "circle", { cx: mid, cy: y + 30, r: 10, class: "light" });
-    text(g, mid, y + 62, "CHECKS", "head", { "text-anchor": "middle" });
-    text(g, mid, y + 79, "lint · mypy", "dim", { "text-anchor": "middle" });
-    text(g, mid, y + 95, "tests · gates", "dim", { "text-anchor": "middle" });  // f5-14's font is taller
-  }
-
-  function merged(svg, doc, count, x, y, w, h, cols) {
-    const g = station(svg, "merged");
-    add(g, "rect", { x, y, width: w, height: h, class: "unit" });
-    text(g, x + 14, y + 22, `MERGED TODAY · ${count.merged}`, "head");
-    doc.merged.slice(-6).forEach((crate, i) => {
-      const cx = x + 14 + (i % cols) * 56, cy = y + 34 + Math.floor(i / cols) * 28;
-      const c = add(g, "g", { "data-key": crateKey(crate), "data-merged": crate.ticket, "data-crate": crate.ticket,
-        "data-project": crate.project, tabindex: "0", role: "button" });
-      add(c, "title", {}, `${plate(crate)}${crate.ticket}: ${crate.title || ""}`);
-      add(c, "rect", { x: cx, y: cy, width: 50, height: 22, class: `crate ${crate.kind}` });
-      text(c, cx + 25, cy + 15, short(crate.ticket), "on", { "text-anchor": "middle" });
-    });
-  }
-
-  function ripe(svg, doc, count, x, y, w, h) {
-    const g = station(svg, "ripe");
-    add(g, "rect", { x, y, width: w, height: h, class: "unit" });
-    add(g, "circle", { cx: x + 26, cy: y + 30, r: 12, class: "unit" });
-    text(g, x + 46, y + 28, `RIPE · ${count.ripe}`, "head big");
-    text(g, x + 46, y + 44, "needs your sign-off", "");
-    doc.field.ripe.slice(0, 3).forEach((m, i) => {
-      const wrapper = add(g, "g", { "data-ripe": m.key });
-      const link = make_link(wrapper, `/milestones/${m.key}${own_query(m.project)}`);
-      text(link, x + 14, y + 72 + i * 18, cut(`${m.key.toUpperCase()} · ${m.title || ""}`, Math.floor((w - 28) / 7.2)), "name");
-    });
-  }
-
-  // The harvest stash, latest first: `cols` tiles a row, as many rows as `h` holds.
-  function stash(svg, doc, count, x, y, w, h, cols) {
-    const g = station(svg, "stash");
-    add(g, "rect", { x, y, width: w, height: h, class: "unit" });
-    text(g, x + 14, y + 22, `HARVEST STASH · ${count.stash}`, "head");
-    doc.field.stash.slice(0, cols * Math.floor((h - 60) / 30)).forEach((m, i) => {
-      const tx = x + 14 + (i % cols) * 56, ty = y + 36 + Math.floor(i / cols) * 30;
-      const tile = add(g, "g", { "data-stash": m.key });
-      add(tile, "title", {}, `${plate(m)}${m.key.toUpperCase()}`);
-      const link = make_link(tile, `/milestones/${m.key}${own_query(m.project)}`);
-      add(link, "rect", { x: tx, y: ty, width: 52, height: 26, class: "tile" });
-      text(link, tx + 26, ty + 17, m.key.split("-")[0].toUpperCase(), "name", { "text-anchor": "middle" });
-    });
-    text(g, x + 14, y + h - 10, "latest first", "dim");
-  }
-
-  function end(svg, doc, count) {
-    checks(svg, 982, 260, 74, 120);
-    merged(svg, doc, count, 1120, 270, 186, 100, 3);
-    ripe(svg, doc, count, 1120, 84, 186, 130);
-    stash(svg, doc, count, 1120, 420, 186, 190, 3);
-  }
-
-  function soil(svg, id) {
-    const defs = add(svg, "defs");
-    const pattern = add(defs, "pattern", { id, width: 10, height: 10, patternUnits: "userSpaceOnUse" });
-    add(pattern, "path", { d: "M0 10L10 0", class: "soil-line" });
-  }
-
-  function draw(floor, doc) {
-    const svg = document.createElementNS(NS, "svg");  // drawn aside, then morphed into `floor`
-    soil(svg, "soil");
-    const count = Object.fromEntries(doc.stations.map((s) => [s.id, s.count]));
-    field(svg, doc, count);
-    queue(svg, doc, 360, 330, 110, 230);
-    machines(svg, doc);
-    end(svg, doc, count);
-    doc.belts.forEach((b) => belt(svg, b));  // over the units' edges, so every count shows
-    morph(floor, svg);
-  }
-
-  // --- phone: the same stations top to bottom, under 640 px (LinePhone.dc.html) ------------
-  // Belts that skip stations run in the gutters: lead→checks and checks→lead on the left,
-  // queue→developers then merged→reviewers on the right; the developers' belt comes down
-  // between the two reviewers.
-
-  const PHONE_HEIGHT = 1740;
-
-  const PHONE_QUEUE = { cols: 3, most: 6, width: 30, pitch: 33, rise: 24, bottom: 30, inside: true };
-
-  const PHONE_AREAS = {
-    lead: { x: 26, y: 630, width: 314, height: 140, gap: 0 },
-    reviewers: { x: 26, y: 812, width: 314, height: 112, gap: 22, most: 146 },
-    developers: { x: 36, y: 1032, width: 294, height: 112, gap: 8, most: 146, bay: { x: 26, y: 940, width: 314, height: 216 } },
-  };
-
-  const PHONE_BELTS = {
-    "seeds→planting": { path: "M158 92 L196 92", at: [177, 82], middle: true, short: true },
-    "planting→rows": { path: "M266 146 L266 176", at: [278, 166] },
-    "rows→queue": { path: "M179 438 L179 492", at: [192, 470] },
-    "queue→lead": { path: "M125 592 L125 630", at: [114, 614], end: true, short: true },
-    "queue→developers": { path: "M248 552 L350 552 L350 782 L183 782 L183 940", at: [196, 804], say: "developer" },
-    "lead→checks": { path: "M26 700 L7 700 L7 1272 L134 1272", at: [14, 1322], say: "lead's work" },
-    "developers→checks": { path: "M150 1156 L150 1196", at: [140, 1180], end: true },
-    "checks→developers": { path: "M208 1196 L208 1156", at: [218, 1180], back: true, thin: true, short: true },
-    "checks→lead": { path: "M134 1222 L19 1222 L19 740 L26 740", at: [30, 1212], back: true, thin: true, say: "back to the lead" },
-    "checks→merged": { path: "M179 1306 L179 1336", at: [192, 1325] },
-    "merged→ripe": { path: "M100 1432 L100 1462", at: [112, 1451] },
-    "ripe→stash": { path: "M100 1582 L100 1612", at: [112, 1601] },
-    "merged→reviewers": { path: "M340 1360 L351 1360 L351 868 L340 868", at: [338, 1252], end: true, back: true, thin: true, short: true },
-  };
-
-  // f9-27: the phone's planted rows, one line each: name, bar, "done/total". The busiest three
-  // (running, then most ready) unless `open`; a toggle beside the footer shows or hides the
-  // rest. Returns the station's height; the field and everything below shift by its difference
-  // from the 262 the stations below were placed for.
-  const PHONE_ROWS = { y: 176, shown: 3, step: 22, was: 262 };
-
-  function phoneRows(svg, doc, count, open) {
-    const all = [...doc.field.rows].sort((a, b) => (b.running - a.running) || (b.ready - a.ready));
-    const list = open ? all : all.slice(0, PHONE_ROWS.shown);
-    const x = 16, y = PHONE_ROWS.y, w = 326, h = 34 + Math.max(list.length, 1) * PHONE_ROWS.step + 20;
-    const g = station(svg, "rows");
-    add(g, "rect", { x, y, width: w, height: h, class: "soil" });
-    text(g, x + 10, y + 22, "PLANTED ROWS", "head");
-    list.forEach((row, n) => {
-      const top = y + 40 + n * PHONE_ROWS.step;
-      const link = make_link(g, `/milestones/${row.key}${own_query(row.project)}`);
-      add(link, "title", {}, `Go to ${plate(row)}${row.key.toUpperCase()} milestone`);
-      const r = add(link, "g", { "data-row": row.key });
-      text(r, x + 10, top, cut(row.key.toUpperCase() + (row.title ? ` · ${row.title}` : ""), 16), "name");
-      add(r, "rect", { x: x + 130, y: top - 8, width: 150, height: 7, class: "bar-bg" });
-      add(r, "rect", { x: x + 130, y: top - 8, width: row.total ? (150 * row.done) / row.total : 0, height: 7, class: "bar-fill" });
-      text(r, x + w - 10, top, `${row.done}/${row.total}`, "dim", { "text-anchor": "end" });
-    });
-    const queued = doc.field.rows.reduce((sum, row) => sum + row.ready, 0);
-    text(g, x + 10, y + h - 12, `${plural(count.rows, "row feeds", "rows feed")} ${plural(queued, "ticket", "tickets")} ↓`, "dim");
-    if (all.length > PHONE_ROWS.shown) {
-      const t = add(g, "g", { "data-rows-toggle": "", tabindex: "0", role: "button" });
-      add(t, "rect", { x: x + w - 104, y: y + h - 28, width: 94, height: 20, class: "tile" });
-      text(t, x + w - 57, y + h - 14, open ? "Show fewer" : `Show all ${all.length}`, "name", { "text-anchor": "middle" });
-    }
-    return h;
-  }
-
-  let rowsOpen = false;  // the toggle's state, kept across the 5 s refresh
-
-  function drawPhone(floor, doc) {
-    const svg = document.createElementNS(NS, "svg");  // drawn aside, then morphed into `floor`
-    soil(svg, "soil-phone");
-    const count = Object.fromEntries(doc.stations.map((s) => [s.id, s.count]));
-    const plot = add(svg, "rect", { x: 6, y: 8, class: "field-plot" });
-    text(svg, 16, 28, "THE FIELD", "head");
-    seeds(svg, doc, count, 16, 44, 150, true);
-    planting(svg, count, 196, 48, 140, 98);
-    const h = phoneRows(svg, doc, count, rowsOpen);
-    const dy = h - PHONE_ROWS.was;  // what the rows gained (or lost) against the stations below
-    plot.setAttribute("width", 346);
-    plot.setAttribute("height", PHONE_ROWS.y + h);
-    floor.setAttribute("viewBox", `0 0 358 ${PHONE_HEIGHT + dy}`);
-    const top = ["seeds→planting", "planting→rows"];  // the belts that stay in the field
-    doc.belts.filter((b) => top.includes(b.id)).forEach((b) => belt(svg, b, PHONE_BELTS));
-    const below = add(svg, "g", { "data-below": "", transform: `translate(0 ${dy})` });
-    queue(below, doc, 99, 492, 160, 100, PHONE_QUEUE);
-    machines(below, doc, PHONE_AREAS);
-    checks(below, 134, 1196, 90, 110);
-    merged(below, doc, count, 26, 1336, 314, 96, 5);
-    ripe(below, doc, count, 26, 1462, 314, 120);
-    stash(below, doc, count, 26, 1612, 314, 120, 5);
-    doc.belts.filter((b) => !top.includes(b.id)).forEach((b) => belt(below, b, PHONE_BELTS));
-    morph(floor, svg);
-  }
 
   // --- the map (F199): the whole factory from above on a 20-unit grid, one screen ------------
   // D3: geometry lives in these two tables and only here; a shape as wide as tall or wider takes
@@ -675,7 +236,10 @@
     const left = Q.x + (Q.w - (Q.cols * Q.pitch - (Q.pitch - Q.crate))) / 2;
     doc.queue.slice(0, Q.most).forEach((crate, i) => {
       const cx = left + (i % Q.cols) * Q.pitch, cy = Q.y + Q.h - 4 - Q.rise * (Math.floor(i / Q.cols) + 1);
-      const c = add(g, "g", { "data-key": `${crateKey(crate)}/${crate.milestone || ""}` });
+      // A due review (f4-20) is a batch crate: no ticket, its role names it
+      const key = crate.ticket || crate.role;
+      const c = add(g, "g", { "data-key": `${crateKey(crate)}/${crate.milestone || ""}`, "data-queue-crate": key,
+        "data-crate": key, "data-project": crate.project, tabindex: "0", role: "button" });
       const what = crate.ticket ? `${crate.ticket}: ${crate.title || ""}` : crate.title;
       add(c, "title", {}, `${plate(crate)}${crate.number} ${what}${crate.waits.length ? ` (waits: ${crate.waits.join(", ")})` : ""}`);
       add(c, "rect", { x: cx, y: cy, width: Q.crate, height: Q.rise - 4, class: `crate ${crate.kind}${crate.waits.length ? " waits" : ""}` });
@@ -710,14 +274,19 @@
       if (second && m.reset) text(g, x + 5, line + 16, fits(`reset ${m.reset}`, 5), "dim");
     } else if (working && m.crate) {
       const c = m.crate, what = c.ticket ? short(c.ticket) : "job";
+      const crate = add(g, "g", { "data-crate": c.ticket || c.role, "data-project": c.project,
+        tabindex: "0", role: "button" });
+      add(crate, "title", {}, `${plate(c)}${c.ticket || c.role}: ${c.title || ""}`);
+      // what a finger hits: the crate, its minutes and the gap between them
+      add(crate, "rect", { x: x + 3, y: line - (full ? 13 : 11), width: Math.min(w - 6, full ? 96 : w), height: full ? 20 : 15, class: "hit" });
       if (full) {
-        add(g, "rect", { x: x + 5, y: line - 10, width: 40, height: 15, class: `crate ${c.kind}` });
-        text(g, x + 25, line + 1, what, "on", { "text-anchor": "middle" });
-        text(g, x + 49, line + 1, fits(`${c.minutes} min`, 49), "nm");
+        add(crate, "rect", { x: x + 5, y: line - 10, width: 40, height: 15, class: `crate ${c.kind}` });
+        text(crate, x + 25, line + 1, what, "on", { "text-anchor": "middle" });
+        text(crate, x + 49, line + 1, fits(`${c.minutes} min`, 49), "nm");
         if (second) text(g, x + 5, line + 16, fits(`${plate(c)}attempt ${c.attempt}`, 5), "dim");
       } else {
-        add(g, "rect", { x: x + 5, y: line - 8, width: 8, height: 9, class: `crate ${c.kind}` });
-        text(g, x + 17, line, fits(`${plate(c)}${what} · ${c.minutes} min`, 17), "nm");
+        add(crate, "rect", { x: x + 5, y: line - 8, width: 8, height: 9, class: `crate ${c.kind}` });
+        text(crate, x + 17, line, fits(`${plate(c)}${what} · ${c.minutes} min`, 17), "nm");
       }
     } else {
       const words = m.state === "waiting" ? `limit · reset ${m.reset}` : m.state === "off" ? "off: no role" : m.stand_in ? "standby" : "idle";
@@ -886,51 +455,30 @@
   }
 
   const narrow = () => window.innerWidth < 640;
-  // the floor drawn: the map, on its page; else the Overview's phone or wide floor
-  const shown = () => document.getElementById("map") || document.getElementById(narrow() ? "floor-phone" : "floor");
+  const shown = () => document.getElementById("map");
 
-  let shownDoc = null;  // the document the floor last drew, live or replayed: the card's
+  let shownDoc = null;  // the document the map last drew, live or replayed: the card's
   let cardCrate = null;  // the crate the card shows; null: closed. A redraw shows it again
   const SEEDS = Symbol("seeds");  // as `cardCrate`: the card lists the set-aside tickets
   let mapCardKey = null;  // the map element the card shows; null: closed. A redraw shows it again
 
-  // svg#map when the page has one (F199); else the Overview's two floors, one shown
   function drawFloor(doc) {
     manyProjects = Boolean(doc.many_projects);
-    const map = document.getElementById("map");
-    if (map) {
-      drawMap(map, doc, table());
-    } else {
-      const svg = document.getElementById("floor");
-      const phone = document.getElementById("floor-phone");
-      svg.style.display = narrow() ? "none" : "block";
-      phone.style.display = narrow() ? "block" : "none";
-      if (narrow()) drawPhone(phone, doc);
-      else draw(svg, doc);
-    }
+    drawMap(shown(), doc, table());
     shownDoc = doc;
     if (cardCrate === SEEDS) showSeeds();
     else if (cardCrate) showCard(cardCrate.key, cardCrate.project);
     if (mapCardKey) showMapCard(mapCardKey, doc);
   }
 
-  let drawn = null;  // the live document last drawn, and on which floor; null: draw it again
-
-  function toggleRows() {  // f9-27: the phone's planted rows, three or all
-    rowsOpen = !rowsOpen;
-    drawn = null;
-    if (shownDoc) drawFloor(shownDoc);
-  }
+  let drawn = null;  // the live document last drawn, and from which table; null: draw it again
 
   function drawAll(root) {
     const block = root.querySelector ? root.querySelector("#factory-line") : null;
-    const map = document.getElementById("map");
-    const floors = document.getElementById("floor") && document.getElementById("floor-phone");
-    if (replaying || !(block && (map || floors))) return;  // a replay holds the floor
+    if (replaying || !block || !shown()) return;  // a replay holds the map
     const doc = JSON.parse(block.textContent);
-    // `at` alone draws nothing; a phone turned draws the other floor, or the map's other table
-    const shape = map ? table() === WIDE : narrow();
-    const now = JSON.stringify([Boolean(map), shape, rowsOpen, { ...doc, at: null }]);
+    // `at` alone draws nothing; a phone turned draws the map's other table
+    const now = JSON.stringify([table() === WIDE, { ...doc, at: null }]);
     if (now === drawn) return;
     drawn = now;
     drawFloor(doc);
@@ -1066,8 +614,8 @@
   }
 
   async function startReplay() {
-    // the chosen span's replay: choosing another reloads the page with its ?since= (f3-21)
-    const page = document.querySelector(".page[data-replay]");
+    // the chosen stretch's replay: `#replay-span` keeps its address on the page (f3-21)
+    const page = document.querySelector("[data-replay]");
     const response = await fetch(page.dataset.replay, { headers: { Accept: "application/json" } });
     if (!response.ok) return;
     stop();
@@ -1095,29 +643,36 @@
     document.getElementById("factory-line").textContent = event.detail.xhr.responseText;
     drawAll(document);
   });
-  addEventListener("resize", () => drawAll(document));  // a phone turned: the other floor
+  addEventListener("resize", () => {  // a phone turned: the map's other table
+    if (replaying) drawFloor(shownDoc);
+    else drawAll(document);
+  });
   document.getElementById("replay-start")?.addEventListener("click", startReplay);
-  document.getElementById("replay-span")?.addEventListener("change", async (e) => {
-    const url = e.target.value;
-    const parsed = new URL(url, window.location.origin);
-    const since = parsed.searchParams.get("since");
-    if (!since) return;
-    // Update the address bar without reloading (f9-14).
-    window.history.pushState({ since }, "", `?since=${encodeURIComponent(since)}`);
-    // Update the page's data attributes for replay.
-    const page = document.querySelector(".page[data-since]");
-    if (page) {
-      page.dataset.since = since;
-      page.dataset.replay = `/line/replay?since=${encodeURIComponent(since)}`;
-    }
-    // Swap the away section in place.
-    const awayResp = await fetch(`/away?since=${encodeURIComponent(since)}`);
-    if (awayResp.ok) {
-      const newAway = document.createElement("div");
-      newAway.innerHTML = await awayResp.text();
-      const oldAway = document.getElementById("away");
-      if (oldAway) oldAway.replaceWith(...newAway.childNodes);
-    }
+
+  // A stretch chosen in `select`: its address goes in the bar without a reload (f9-14); returns
+  // the address's query, its project and since.
+  function chosen(select) {
+    const query = new URL(select.value, window.location.origin).search;
+    window.history.pushState(null, "", window.location.pathname + query);
+    return query;
+  }
+  document.getElementById("replay-span")?.addEventListener("change", (e) => {
+    document.querySelector("[data-replay]").dataset.replay = `/line/replay${chosen(e.target)}`;
+  });
+  // While you were away's own choice (F199 D7): its panel swapped in place. The select moves to
+  // the new panel: only the page knows when the owner last looked, since opening it moved the cookie.
+  document.getElementById("away-span")?.addEventListener("change", async (e) => {
+    const select = e.target, asked = select.value;
+    const response = await fetch(`/away${chosen(select)}`);
+    if (!response.ok) return;
+    const holder = document.createElement("div");
+    holder.innerHTML = await response.text();
+    if (select.value !== asked) return;  // another stretch was chosen since
+    const focused = document.activeElement === select;
+    const fresh = holder.querySelector("#away");
+    fresh.querySelector(".away-head").append(select);
+    document.getElementById("away").replaceWith(fresh);
+    if (focused) select.focus();
   });
   document.getElementById("replay-live")?.addEventListener("click", backToLive);
   document.getElementById("replay-play")?.addEventListener("click", play);
@@ -1126,7 +681,8 @@
 
   // --- crate card (f3-19): click a crate to see its details -------------------------------
   // Built from nodes and text, never HTML: a title, an id or the page's ?project= could hold
-  // markup (f3 review, f3-F1). It reads the document the floor last drew, live or replayed.
+  // markup (f3 review, f3-F1). It reads the document the map last drew, live or replayed. One card
+  // shows at a time: this one or the map's.
 
   function crateInfo(doc, key, project) {
     // a batch: its role; the same id in another project is another crate
@@ -1176,6 +732,7 @@
   }
 
   function fillCard(card, parts) {
+    hideMapCard();
     card.replaceChildren(...parts);
     // Close button on phone (f9-24)
     if (narrow()) {
@@ -1218,7 +775,6 @@
   function showMapCard(key, doc) {
     const card = document.getElementById("map-card");
     if (!card || !key || !doc) return;
-    mapCardKey = key;
     const parts = [];
     if (key === "queue") {
       const words = `${doc.queue.length} tickets in run order. Faded, dashed crates wait for another ticket.`;
@@ -1244,7 +800,7 @@
       a.textContent = "The whole queue ›";
       parts.push(a);
     } else if (key === "planted") {
-      const cards = doc.field.planted || [];
+      const cards = plantedCards(doc);
       const head = el("div", "card-head", `${plural(cards.length, "card", "cards")} planted`);
       parts.push(head);
       const list = el("ul", "card-list");
@@ -1333,10 +889,8 @@
       parts2.push(agentsLink);
       parts.push(...parts2);
     }
-    fillMapCard(card, parts);
-  }
-
-  function fillMapCard(card, parts) {
+    hideCard();
+    mapCardKey = key;
     card.replaceChildren(...parts);
     card.hidden = false;
   }
@@ -1347,14 +901,19 @@
     mapCardKey = null;
   }
 
-  // One listener on the floor wrapper finds the [data-crate] (merged crates included) clicked
+  // The card for what was tapped: a crate's own before the station's it sits in; the seeds' list;
+  // else the map's words. False when nothing tapped has one.
+  function openCard(target) {
+    const crate = target.closest("[data-crate]");
+    const part = target.closest("[data-what]");
+    if (crate) showCard(crate.dataset.crate, crate.dataset.project);
+    else if (part && part.dataset.what === "seeds") showSeeds();
+    else if (part) showMapCard(part.dataset.what, shownDoc);
+    return Boolean(crate || part);
+  }
+
   document.addEventListener("click", (e) => {
-    const crate = e.target.closest("[data-crate]");
-    if (crate) { showCard(crate.dataset.crate, crate.dataset.project); return; }  // a merged crate is a [data-crate] too
-    if (e.target.closest("[data-seeds]")) { showSeeds(); return; }
-    if (e.target.closest("[data-rows-toggle]")) { toggleRows(); return; }
-    const w = e.target.closest("[data-what]");
-    if (w) { showMapCard(w.dataset.what, shownDoc); return; }
+    if (openCard(e.target)) return;
     const mapCard = document.getElementById("map-card");
     if (mapCard && !mapCard.hidden && !mapCard.contains(e.target)) hideMapCard();
     const card = document.getElementById("crate-card");
@@ -1367,13 +926,7 @@
     if (e.key === "Escape" && card && !card.hidden) { hideCard(); return; }
     const mapCard = document.getElementById("map-card");
     if (e.key === "Escape" && mapCard && !mapCard.hidden) { hideMapCard(); return; }
-    if (e.key !== "Enter") return;
-    const crate = e.target.closest("[data-crate]");
-    if (crate) { e.preventDefault(); showCard(crate.dataset.crate, crate.dataset.project); }
-    if (e.target.closest("[data-seeds]")) { e.preventDefault(); showSeeds(); }
-    if (e.target.closest("[data-rows-toggle]")) { e.preventDefault(); toggleRows(); }
-    const w = e.target.closest("[data-what]");
-    if (w) { e.preventDefault(); showMapCard(w.dataset.what, shownDoc); }
+    if (e.key === "Enter" && openCard(e.target)) e.preventDefault();
   });
 
   // The map's Full screen button (f199-05): only on the map's page, and only where the browser

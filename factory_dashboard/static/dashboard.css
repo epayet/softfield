@@ -444,7 +444,6 @@ textarea[readonly] { color: var(--ink-2); border-style: dashed; }
 .swatch.under-mark, .meter > .under-mark { background: var(--good); }
 .swatch.past-mark, .meter > .past-mark { background: var(--hazard); }
 .swatch.nearly-out, .meter > .nearly-out { background: var(--fail); }
-.swatch.waits { background: var(--muted); border-style: dashed; }
 .swatch { display: inline-block; width: 12px; height: 10px; margin-right: 5px; vertical-align: -1px; }
 /* The week's pace (f9-29): a dashed hazard post with a small flag, so it never reads as the mark,
    the stretch used beyond it hazard-striped, and a plate with a striped edge. Under the pace
@@ -612,41 +611,25 @@ tr.few .gauge { opacity: .35; }
 @media (prefers-reduced-motion: no-preference) { .pulse { animation: pulse 2s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: no-preference) {
-  .floor .belt.carrying .rollers, .floor-phone .belt.carrying .rollers { animation: roll .35s linear infinite; }
-  @keyframes roll { to { stroke-dashoffset: -9; } }
-  .floor .machine.on .smoke, .floor-phone .machine.on .smoke { fill: var(--smoke, #8a96a3); animation: smoke 2.1s ease-out infinite; }
-  @keyframes smoke {
-    0% { opacity: .55; transform: translateY(0) scale(.6); }
-    100% { opacity: 0; transform: translateY(-34px) scale(1.6); }
-  }
-  .floor .light.flash-green, .floor-phone .light.flash-green, .map .light.flash-green { animation: flash-green 1.2s ease-out; }
+  .map .light.flash-green { animation: flash-green 1.2s ease-out; }
   @keyframes flash-green {
     0% { fill: var(--good); }
     50% { fill: #4cff4c; }
     100% { fill: var(--good); }
   }
-  .floor .light.flash-red, .floor-phone .light.flash-red, .map .light.flash-red { animation: flash-red 1.2s ease-out; }
+  .map .light.flash-red { animation: flash-red 1.2s ease-out; }
   @keyframes flash-red {
     0% { fill: var(--good); }
     50% { fill: var(--critical); }
     100% { fill: var(--good); }
   }
-  .floor .light.flash-orange, .floor-phone .light.flash-orange, .map .light.flash-orange { animation: flash-orange 1.2s ease-out; }
+  .map .light.flash-orange { animation: flash-orange 1.2s ease-out; }
   @keyframes flash-orange {
     0% { fill: var(--good); }
     50% { fill: var(--warn); }
     100% { fill: var(--good); }
   }
 }
-
-/* The factory line (f3 D11): factory.js draws svg#floor; colours only from the tokens above */
-.line .legend { margin: 0 0 10px; }
-.line .swatch { display: inline-block; width: 12px; height: 10px; margin-right: 5px; vertical-align: -1px; }
-.swatch.lead { background: var(--a2); } .swatch.developer { background: var(--dev); }
-.swatch.carrying { background: var(--warn); }
-.floor-wrap { overflow-x: auto; }
-.line-narrow { display: none; }
-@media (max-width: 639px) { .floor-wrap { display: none; } .line-narrow { display: block; } }
 
 /* Phone top bar (f3-30): title + filter one line, host hidden, the four slots fill the row (F194) */
 @media (max-width: 639px) {
@@ -695,90 +678,22 @@ tr.few .gauge { opacity: .35; }
 @media (prefers-reduced-motion: no-preference) {
   header.bar.steps-aside { transition: transform 0.2s ease; }
 }
-.floor { display: block; width: 100%; min-width: 1100px; height: auto; background: var(--bg);
-  font-family: var(--mono); font-size: 11px; }
-.floor.floor-phone { min-width: 0; } /* the portrait floor shares .floor's colours */
-.floor-phone .soil { fill: url(#soil-phone); }
-.floor-phone .belt .bed { stroke-width: 14; } .floor-phone .belt .rollers { stroke-width: 9; }
-.floor-phone .belt.back .bed { stroke-width: 9; } .floor-phone .belt.back .rollers { stroke-width: 6; }
-.floor text { fill: var(--ink-2); }
-.floor text.head { fill: var(--c, var(--ink)); font: 700 12px var(--sans); letter-spacing: .12em; }
-.floor text.big { font-size: 14px; }
-.floor text.name { fill: var(--ink); font-size: 12px; }
-.floor text.dim, .floor .belt text { fill: var(--muted); font-size: 10.5px; pointer-events: none; }
-.floor text.on { fill: var(--surface); font-weight: 700; font-size: 10px; }
-.floor .unit { fill: var(--surface); stroke: var(--c, var(--rule)); stroke-width: 2; }
-.floor .field-plot { fill: var(--surface); stroke: var(--rule); stroke-dasharray: 8 5; }
-.floor .soil { fill: url(#soil); stroke: var(--rule); }
-.floor .soil-line { stroke: var(--rule); stroke-width: 2; }
-.floor .seed { fill: var(--muted); }
-.floor .sprout { stroke: var(--a3); stroke-width: 2; fill: none; }
-.floor .bar-bg { fill: var(--grid); } .floor .bar-fill { fill: var(--warn); }
-/* Light mode: hazard yellow and --muted fall under 3:1 on the floor's greys (f9-02) */
-:root[data-theme="light"] .floor .bar-fill { fill: var(--warn-ink); }
-:root[data-theme="light"] .floor text.dim, :root[data-theme="light"] .floor .belt text { fill: var(--ink-2); }
-.floor [data-station="seeds"], .floor [data-station="rows"] { --c: var(--ink-2); }
-.floor [data-station="planting"] { --c: var(--a3); }
-.floor .developers { --c: var(--dev); }
-.floor .lead { --c: var(--a2); }
-.floor .reviewers { --c: var(--a4); }
-.floor .reviewers.stand-in { --c: var(--a1); }
-.floor .machine .unit { stroke-width: 2.5; }
-.floor .machine.stand-in .unit, .floor .machine.off .unit { stroke-dasharray: 6 4; }
-.floor .machine.off, .floor .machine.waiting { --c: var(--muted); }
-.floor .machine.idle { --c: var(--muted); opacity: 0.55; }
-.floor-phone .machine.off, .floor-phone .machine.waiting { --c: var(--muted); }
-.floor-phone .machine.idle { --c: var(--muted); opacity: 0.55; }
-/* A wait (f9-01): the unit the runner waits at takes the clog colour and wears a warning sign,
-   its words beside it; the sign pulses, and is still under reduced motion */
-.floor .machine.clogged, .floor .station.clogged { --c: var(--clog); opacity: 1; }
-.floor .clog .sign { fill: var(--clog); }
-.floor .clog text.mark { fill: var(--surface); font: 700 9px var(--sans); pointer-events: none; }
-.floor .clog text.clog-words { fill: var(--ink); }
-.floor .clog .clog-plate { fill: var(--surface); stroke: var(--clog); stroke-width: 1.5; }
-@media (prefers-reduced-motion: no-preference) {
-  .floor .clog .sign { animation: pulse 2s ease-in-out infinite; }
-}
-.floor .plate { fill: var(--c); }
-.floor .plate.local { fill: var(--ink); }  /* the f1 mock-up's plates: solid LOCAL, outlined CLOUD */
-.floor .plate.cloud { fill: var(--surface); stroke: var(--ink); stroke-width: 1.2; }
-.floor text.ptext { font: 700 8px var(--sans); letter-spacing: .06em; }
-.floor text.ptext.local { fill: var(--surface); }
-.floor text.ptext.cloud { fill: var(--ink); }
-.floor .led { fill: var(--roller); }  /* lit and still under reduced motion */
-@media (prefers-reduced-motion: no-preference) {
-  .floor .led { animation: led .45s steps(1) infinite; }
-  .floor .led + .led { animation-delay: .15s; }
-  .floor .led + .led + .led { animation-delay: .3s; }
-  @keyframes led { 0% { opacity: 1; } 33.3%, 100% { opacity: .15; } }
-}
-.floor .smoke { fill: var(--c); opacity: .3; transform-box: fill-box; transform-origin: center; } /* puffs grow in place, not from the floor's corner */
-.floor .crate { stroke: var(--ink); stroke-width: 1.2; }
-.floor .crate.lead { fill: var(--a2); } .floor .crate.developer { fill: var(--dev); }
-.floor .crate.batch { fill: var(--a4); }
-.floor .crate.waits { fill-opacity: .45; stroke-dasharray: 3 2; }
-.floor .belt .bed { fill: none; stroke: var(--grid); stroke-width: 18; }
-.floor .belt .rollers { fill: none; stroke: var(--rule); stroke-width: 12; stroke-dasharray: 2 7; }
-.floor .belt.back .rollers { stroke: var(--critical); opacity: .35; }
-.floor .belt.today .rollers { stroke: var(--roller); opacity: .55; }  /* work went this way today */
-.floor .belt.carrying .rollers { stroke: var(--roller); opacity: 1; }
-.floor .belt.carrying text { fill: var(--ink); }
-.floor .light { fill: var(--good); }
-.floor [data-station="ripe"] { --c: var(--warn-ink); }
-.floor [data-station="ripe"] .unit { stroke-width: 2.5; }
-.floor [data-station="stash"] .unit { stroke-dasharray: 6 4; }
-.floor .tile { fill: var(--bg); stroke: var(--a3); stroke-width: 1.5; }
-
-/* The map (F199 D2, after .softfield/cards/f199-mockup/floor.html): its own page, one screen with
-   no scrolling; the top bar, the tabs and the crumbs give way to a thin bar of its own */
+/* The map (F199 D2, after .softfield/cards/f199-mockup/floor.html): factory.js draws svg#map,
+   coloured only from the tokens above. Its own page, one screen; the top bar, the tabs and the
+   crumbs give way to a thin bar of its own. Only a replay's controls, on a small screen, may
+   make it scroll (D7) */
 body:has(.map-page) { overflow: hidden; }
 body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { display: none; }
-.map-page { position: fixed; inset: 0; z-index: 5; background: var(--floor); }
-.map-live { display: flex; flex-direction: column; height: 100%; }
-.map-bar { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; min-height: 44px; padding: 0 10px;
+.map-page { position: fixed; inset: 0; z-index: 5; background: var(--floor); display: flex; flex-direction: column; }
+.map-page:has(.replaying) { overflow-y: auto; }
+.map-live { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.map-page:has(.replaying) .map-live { min-height: 300px; }
+.map-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; flex: 0 0 auto; padding: 0 10px;
   background: var(--bay); border-bottom: 2px solid var(--hazard); }
+.map-bar { display: flex; align-items: center; gap: 12px; flex: 1 0 auto; min-height: 44px; }
 .map-bar h1 { margin: 0; font: 700 14px var(--display); letter-spacing: .1em; text-transform: uppercase; }
 .map-bar .src { font: 12px var(--mono); color: var(--muted); }
+.map-top:has(.replaying) .src { visibility: hidden; }  /* "live": not while a replay holds the map */
 .map-back { display: inline-flex; align-items: center; min-height: 44px; font: 600 12px var(--display);
   letter-spacing: .06em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
 .map-fullscreen { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font: 600 12px var(--display);
@@ -811,6 +726,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .map .crate { stroke: var(--ink); stroke-width: 1; }
 .map .crate.lead { fill: var(--a2); } .map .crate.developer { fill: var(--dev); } .map .crate.batch { fill: var(--a4); }
 .map .crate.waits { fill-opacity: .4; stroke-dasharray: 2.5 2; }
+.map .hit { fill: transparent; }  /* a tap's room, not drawn; "none" would let the tap through */
 .map .bed { fill: none; stroke: var(--grid); stroke-width: 11; }
 .map .rollers { fill: none; stroke: var(--rule); stroke-width: 8; stroke-dasharray: 1.6 5; }
 .map .belt.back .bed { stroke-width: 7; } .map .belt.back .rollers { stroke-width: 5; stroke: var(--critical); opacity: .45; }
@@ -828,7 +744,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .map .light { fill: var(--good); }
 .map .ripebox { fill: var(--plate); stroke: var(--warn-ink); stroke-width: 2; }
 .map .swatch-line { stroke-width: 6; }
-/* Light: --muted and the hazard fill fall under 3:1 on the pale floor (as the floor's, f9-02) */
+/* Light: --muted and the hazard fill fall under 3:1 on the pale floor (f9-02) */
 :root[data-theme="light"] .map text.dim { fill: var(--ink-2); }
 :root[data-theme="light"] .map .tilefill { fill: var(--warn-ink); }
 @media (prefers-reduced-motion: no-preference) {
@@ -882,17 +798,21 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   @keyframes strip-roll { to { background-position-x: 9px; } }
 }
 
-/* The replay bar (f3-07, after f1-factory-mockup's .replay): every control at least 44 px */
-.replay, .replay-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+/* Replay (f3-07), beside the map's bar, or a row of its own under it where there's no room and
+   while one plays: every control at least 44 px. The readout keeps its room whatever it says, so
+   the map under it never moves from one event to the next */
+.replay { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 4px 0; }
+.replay.replaying { flex: 1 0 100%; }
+.replay-controls { display: contents; }
 .replay-controls[hidden] { display: none; }
 .replay button, .replay select { min-width: 44px; min-height: 44px; padding: 8px 12px; }
 .replay .play { background: var(--accent); color: var(--surface); border-color: var(--accent); font-weight: 600; }
-.replay-readout { font: 12.5px var(--mono); color: var(--ink-2); }
+.replay-readout { flex: 1 1 300px; min-width: 0; font: 12.5px/1.4 var(--mono); color: var(--ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 639px) {
-  #line-live + #replay:not(.replaying) { margin-top: -10px; }
-  .replay.replaying { gap: 8px;
-    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
-  .replay-readout { flex-basis: 100%; order: -1; }
+  .replay { flex: 1 0 100%; }
+  #replay-span { flex: 1 1 140px; min-width: 0; }
+  .replay-readout { flex: 1 0 100%; height: 2.8em; white-space: normal; }
 }
 
 /* The planning room's two pages (f81-05): a card's thread (.thread-page) and a proposal's
@@ -1179,37 +1099,34 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   #notify-bar [role=actions] button { flex: 1; text-align: center; }
 }
 
-/* Crate detail card (f3-19): shown under the floor when a crate is clicked */
-#crate-card { margin: 8px auto 0; padding: 10px 14px; border: 1px solid var(--rule);
-  background: var(--surface); max-width: 420px; min-width: 220px;
-  font-size: 13px; color: var(--ink); }
-#crate-card[hidden] { display: none; }
-#crate-card .card-ticket { font-family: var(--mono); font-size: 12.5px; font-weight: 600; }
-#crate-card .card-title { color: var(--ink-2); margin: 2px 0 6px; }
-#crate-card .card-meta { color: var(--muted); font-size: 12px; }
-#crate-card .card-meta dt { color: var(--muted); } #crate-card .card-meta dd { margin: 0;
-  color: var(--ink-2); font-size: 12px; }
+/* The map's two cards, one shown at a time: a crate's or the set-aside tickets' (f3-19, f9-25),
+   and the words for any other part (F199). Over the map's corner, scrolling inside when long */
+:is(#crate-card, #map-card) { position: fixed; right: 12px; bottom: 12px; z-index: 6; box-sizing: border-box;
+  width: min(420px, calc(100vw - 24px)); max-height: 75vh; overflow-y: auto; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hazard);
+  box-shadow: 0 -6px 16px rgba(0,0,0,.25); font-size: 13px; color: var(--ink); }
+:is(#crate-card, #map-card)[hidden] { display: none; }
+:is(#crate-card, #map-card) .card-ticket { font-family: var(--mono); font-size: 12.5px; font-weight: 600; }
+:is(#crate-card, #map-card) .card-title { color: var(--ink-2); margin: 2px 0 6px; }
+:is(#crate-card, #map-card) .card-meta { color: var(--muted); font-size: 12px; }
+:is(#crate-card, #map-card) .card-meta dd { margin: 0; color: var(--ink-2); }
+:is(#crate-card, #map-card) .card-words { white-space: pre-line; }  /* the key's words come on lines */
+:is(#crate-card, #map-card) .card-head { color: var(--muted); font-size: 12px; }
+:is(#crate-card, #map-card) .card-list { list-style: none; margin: 6px 0; padding: 0; max-height: 50vh;
+  overflow-y: auto; }
+:is(#crate-card, #map-card) .card-list li { padding: 5px 0; border-top: 1px solid var(--rule); }
+:is(#crate-card, #map-card) :is(.card-list a, .card-all) { display: block; padding: 4px 0; }
+:is(#crate-card, #map-card) .card-list .card-title { display: block; margin: 0; }
 #crate-card .card-waits { margin-top: 6px; font-size: 12px; color: var(--ink-2); }
 #crate-card .card-waits::before { content: "after "; color: var(--muted); }
 #crate-card .card-close { display: none; }
-/* The seeds' card: the set-aside tickets, scrolling inside it when they are many (f9-25) */
-#crate-card .card-head { color: var(--muted); font-size: 12px; margin-right: 76px; }
-#crate-card .card-list { list-style: none; margin: 6px 0; padding: 0; max-height: 50vh;
-  overflow-y: auto; }
-#crate-card .card-list li { padding: 5px 0; border-top: 1px solid var(--rule); }
-#crate-card .card-list a, #crate-card .card-all { display: block; padding: 4px 0; }
-#crate-card .card-list .card-title { display: block; margin: 0; }
-[data-seeds], [data-crate], [data-merged] { cursor: pointer; }
+.map .tap, .map [data-crate] { cursor: pointer; }
 
-/* Phone: the card is a bottom sheet, full width, above the replay bar (f9-24) */
+/* Phone: the card is a bottom sheet, full width (f9-24); Replay's controls are at the top, clear of it */
 @media (max-width: 639px) {
-  #crate-card {
-    position: fixed; left: 0; right: 0; bottom: 0;
-    max-width: 100%;
-    box-shadow: 0 -6px 16px rgba(0,0,0,.25);
-    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    z-index: 6;
-  }
+  :is(#crate-card, #map-card) { left: 0; right: 0; bottom: 0; width: auto;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  #crate-card .card-head { margin-right: 76px; }
   #crate-card .card-head { min-height: 38px; }  /* the list starts under the Close button */
   #crate-card .card-close {
     display: block; position: absolute; top: 8px; right: 8px;
@@ -2439,6 +2356,10 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .history-page .start .why b { font-weight: 600; }
 .history-page .start .passed { font-size: 12.5px; color: var(--ink-2); }
 
+/* While you were away: its own choice of stretch at its head (F199 D7) */
+.away-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.away-head h2 { margin: 0; }
+.away-head select { min-height: 44px; max-width: 100%; }
 /* Card lines in "While you were away" (f298-04) */
 .cardline { display: grid; gap: 2px; }
 .cardline .k { font: 700 13px var(--mono); color: var(--hazard); }

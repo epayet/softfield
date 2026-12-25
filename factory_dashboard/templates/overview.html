@@ -2,7 +2,7 @@
 {% block title %}Overview · {{ project }}{% endblock %}
 {% block live_poll %}{% endblock %}
 {% block content %}
-<div class="page" data-replay="{{ replay }}" data-replay-day="{{ replay_day }}" data-since="{{ since.isoformat() }}">
+<div class="page">
 
 {# The single poller for the Overview (F19): polls /live every 5 s, selects #needs-you and
     #live-facts into itself (innerHTML), and picks #now, #queue, #allowance, #floor-strip out of
@@ -16,39 +16,16 @@
     <div id="live-queue">{% include "_partials/queue.html" %}</div>
 </div>
 
-{# The floor as a strip (F199 D6), under Now and the Queue; the old floor stays below until f199-03 #}
+{# The floor as a strip (F199 D6), under Now and the Queue; the drawing and Replay are on the map, /floor #}
 {% include "_partials/strip.html" %}
 
 <div class="row">
   <div id="live-allowance">{% include "_partials/allowance.html" %}</div>
 </div>
 
-{% include "_partials/line.html" %}
-
-{# The replay bar: right after #line-live, outside it (htmx replaces #line-live every 5 s). #}
-<div class="panel replay" id="replay">
-  <button type="button" class="play" id="replay-start">Replay</button>
-  <select id="replay-span" aria-label="Replay which stretch">
-    {% for choice in choices %}
-    <option value="{{ choice.url }}"{% if choice.selected %} selected{% endif %}>{{ choice.label }}</option>
-    {% endfor %}
-  </select>
-  <div class="replay-controls" id="replay-controls" hidden>
-    <button type="button" class="play" id="replay-play">Play</button>
-    <button type="button" class="play step" id="replay-prev" aria-label="Previous event">◀</button>
-    <button type="button" class="play step" id="replay-next" aria-label="Next event">▶</button>
-    <select id="replay-speed" aria-label="Replay speed">
-      <option value="5000">every 5 s</option>
-      <option value="3000" selected>every 3 s</option>
-      <option value="1500">every 1.5 s</option>
-    </select>
-    <span class="replay-readout" id="replay-readout" aria-live="polite"></span>
-    <button type="button" id="replay-live">Back to live</button>
-  </div>
-</div>
-
 {% include "_partials/away.html" %}
 
 </div>
+{# factory.js here only for While you were away's select #}
 <script src="{{ static('factory.js') }}" defer></script>
 {% endblock %}

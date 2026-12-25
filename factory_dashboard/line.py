@@ -1,6 +1,6 @@
-"""The factory line (f3 D11): the live floor at ``/line``, and the worked example for a
-drawing. ``live_line`` builds one JSON document holding every rule; ``static/factory.js`` only
-draws it (and lays it out), so its tests are on this document, plus one browser test.
+"""The factory line (f3 D11): the map at ``/floor``, and the worked example for a drawing.
+``live_line`` builds one JSON document holding every rule; ``static/factory.js`` only draws it
+(and lays it out), so its tests are on this document, plus browser tests of the map.
 
 - **Stations** (ids fixed): the field (seeds, planting, rows), the queue, the lead, the
   reviewers, the developer bay, the checks (the runner's gates, not an agent), merged, ripe and
@@ -20,8 +20,9 @@ draws it (and lays it out), so its tests are on this document, plus one browser 
   cards in its order, the map's tiles (F199 D4); a past moment has none.
 - **The queue** (F339 D5): the ready tickets and due reviews in the order of the plan the runner
   stored, with its waits; at a past ``at``, which the plan doesn't know, by ticket number.
-- **The map** (F199 D2): ``/floor`` draws the same document as one ``svg#map`` on a grid, from
-  one of two tables in ``static/factory.js`` (wide or tall), sized to the screen.
+- **The map** (F199 D2): ``/floor`` draws the document as one ``svg#map`` on a grid, from one of
+  two tables in ``static/factory.js`` (wide or tall), sized to the screen, and replays it. The
+  Overview shows only ``glance``, its strip.
 - **A wait** (f9-01): while the live run waits instead of working, ``wait`` names the one
   machine or station it waits at and says for what (``_wait``); the floor draws it clogged.
 - **Any moment** (f3-06): ``live_line(..., at=t)`` applies the same rules to the jobs whose
@@ -44,6 +45,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -101,7 +103,7 @@ _LONG_AGO = datetime.min.replace(tzinfo=UTC)
 EVENTS = ("trip", "check", "machine", "limit", "card", "idle")  # at one moment, in this order
 IDLE = timedelta(minutes=40)  # D10: a longer stretch with nothing working is one event
 REPLAY_LIMIT = timedelta(days=7)  # the longest stretch ``/line/replay`` serves
-SEEN = "line_seen"  # the cookie: when the owner last opened the line
+SEEN = "line_seen"  # the cookie: when the owner last opened the Overview or the map
 
 type Projects = str | Sequence[str]  # one project's name, or several
 type Key = tuple[str, str]  # (project, ticket): a ticket id is unique only inside its project
@@ -1355,6 +1357,43 @@ def chosen_stretch(request: Request, now: datetime) -> tuple[datetime, datetime]
     return looked, since if since < now else looked
 
 
+def since_url(path: str, project: str, since: datetime) -> str:
+    return path + "?" + urlencode({"project": project, "since": since.isoformat()})
+
+
+def stretches(
+    request: Request, project: str, now: datetime, path: str
+) -> tuple[datetime, list[dict[str, Any]]]:
+    """Where the page ``path`` starts (``chosen_stretch``), and the choices its select offers
+    (f3-21): each a label and its address on that page."""
+    looked, since = chosen_stretch(request, now)
+    spans = [
+        (f"since you last looked ({looked:%H:%M})", looked),
+        ("the last hour", now - timedelta(hours=1)),
+        ("today", now.replace(hour=0, minute=0, second=0, microsecond=0)),
+        ("the last 24 h", now - timedelta(days=1)),
+    ]
+    if since not in [start for _, start in spans]:
+        spans.append((f"since {since:%H:%M}", since))  # an option chosen on an earlier load
+    return since, [
+        {"label": label, "url": since_url(path, project, start), "selected": start == since}
+        for label, start in spans
+    ]
+
+
+def remember_look(request: Request, response: Response, now: datetime) -> None:
+    """Opening the Overview or the map is looking at the line: the cookie says when. Choosing a
+    stretch isn't looking again (f3-F3)."""
+    if "since" not in request.query_params:
+        response.set_cookie(
+            SEEN,
+            now.isoformat(timespec="seconds"),
+            max_age=400 * 24 * 3600,
+            httponly=True,
+            samesite="lax",
+        )
+
+
 # --- the routes -----------------------------------------------------------------------------
 
 
@@ -1376,10 +1415,19 @@ def line_redirect(request: Request) -> RedirectResponse:
 
 @router.get("/floor", response_class=HTMLResponse)
 def floor_map(request: Request, conn: Db, project: Project, now: Now) -> Response:
-    """The map (F199 D2): the whole factory from above on one screen, refreshed as the
-    Overview's floor is, from ``/line/live``."""
-    context = {**_context(conn, project, now), "active": "/floor"}
-    return render(request, conn, project, "floor.html", context, is_factory_wide=True)
+    """The map (F199 D2): the whole factory from above on one screen, refreshed from
+    ``/line/live``, and Replay (D7), which plays the stretch chosen."""
+    local = now.astimezone()
+    since, choices = stretches(request, project, local, "/floor")
+    context = {
+        **_context(conn, project, now),
+        "active": "/floor",
+        "replay": since_url("/line/replay", project, since),
+        "choices": choices,
+    }
+    response = render(request, conn, project, "floor.html", context, is_factory_wide=True)
+    remember_look(request, response, local)
+    return response
 
 
 def _moment(value: str, name: str) -> datetime:
@@ -1410,7 +1458,7 @@ def line_replay(
 
 @router.get("/line/live", response_class=HTMLResponse)
 def line_live(request: Request, conn: Db, project: Project, now: Now) -> Response:
-    """The floor and its document; only the document, as JSON, when asked with ``Accept:
+    """The map and its document; only the document, as JSON, when asked with ``Accept:
     application/json``: the page fetches it every 5 s and draws it in place (f3-17)."""
     context = _context(conn, project, now)
     if "application/json" in request.headers.get("accept", ""):

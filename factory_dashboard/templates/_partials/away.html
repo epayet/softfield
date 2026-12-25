@@ -1,7 +1,17 @@
 {# While you were away (f3-21, f132-03, f298-04): what the factory did in the chosen span.
-   Shows one line per card instead of one row per ticket. #}
+   Shows one line per card instead of one row per ticket. Its select is drawn with the page only:
+   /away gives no `choices`, and factory.js moves the page's own select over. #}
 <section id="away" class="panel">
-  <h2>While you were away <span class="src">since {{ since.strftime("%H:%M") }}</span></h2>
+  <div class="away-head">
+    <h2>While you were away <span class="src">since {{ since.strftime("%H:%M") }}</span></h2>
+    {% if choices %}
+    <select id="away-span" aria-label="While you were away: which stretch">
+      {% for choice in choices %}
+      <option value="{{ choice.url }}"{% if choice.selected %} selected{% endif %}>{{ choice.label }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+  </div>
   {% if away.merged or away.failed or away.escalations or away.needs_you or away.claude_usd %}
   <p class="sub">
     {{ away.merged | length }} merged, {{ away.failed }} failed attempt{{ "" if away.failed == 1 else "s" }}, {{ away.escalations }} escalation{{ "" if away.escalations == 1 else "s" }}, {{ away.needs_you }} new for you,

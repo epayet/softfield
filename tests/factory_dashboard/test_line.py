@@ -1178,7 +1178,7 @@ def test_the_floors_routes_serve_every_project_whichever_is_picked(line_db, line
     json_ = {"Accept": "application/json"}
     for query in ("", f"?project={TRAVEL}"):
         assert line_client.get(f"/line/live{query}", headers=json_).json() == floor
-        assert block(line_client.get(f"/{query}").text) == floor
+        assert block(line_client.get(f"/floor{query}").text) == floor
     since = {"since": "2026-10-02T07:00:00+02:00"}
     picked = line_client.get("/line/replay", params={**since, "project": TRAVEL}).json()
     assert line_client.get("/line/replay", params=since).json() == picked
@@ -1198,9 +1198,8 @@ def block(html: str) -> dict[str, Any]:
 
 
 def test_the_page_carries_the_document_and_refreshes_every_5_s(line_db, line_client):
-    html = line_client.get("/").text
+    html = line_client.get("/floor").text
     assert block(html) == json.loads(json.dumps(document(line_db, NOW.astimezone())))
-    assert re.search(r'<a href="/\?project=coucou" aria-current="page">Overview</a>', html)
     trigger = (
         'hx-get="/line/live?project=coucou" '
         'hx-trigger="every 5s [window.liveIdle()], '
@@ -1210,11 +1209,27 @@ def test_the_page_carries_the_document_and_refreshes_every_5_s(line_db, line_cli
     live = line_client.get("/line/live")
     assert live.status_code == 200 and "<html" not in live.text
     assert block(live.text) == block(html)
+    assert re.findall(r'<svg id="([^"]+)"', live.text) == ["map"]
+
+
+def test_the_overview_draws_no_floor_and_has_no_replay_bar(line_client):
+    """F199 D7: the strip alone stands for the floor there; the drawing and Replay are on the
+    map, and factory.js keeps the map's two tables only (D3)."""
+    html = line_client.get("/").text
+    assert 'id="floor-strip"' in html
+    for gone in ('id="line-live"', 'id="factory-line"', 'id="floor"', "floor-phone", 'id="replay'):
+        assert gone not in html, gone
+    script = (STATIC / "factory.js").read_text(encoding="utf-8")
+    tables = re.findall(r"^  const ([A-Z_]+) = \{\n    w: \d+, h: \d+", script, re.M)
+    assert tables == ["WIDE", "TALL"]
+    assert not re.search(r"\b(PHONE_\w+|BELTS|AREAS|const QUEUE|drawPhone)\b", script)
+    styles = (STATIC / "dashboard.css").read_text(encoding="utf-8")
+    assert not re.search(r"\.floor(-phone|-wrap)?\b(?!-)", styles)
 
 
 def test_the_floor_keeps_its_section_and_fetches_only_its_document(line_client):
     """f3-17: swapping the section whole every 5 s restarted every animation (the flicker)."""
-    html = line_client.get("/").text
+    html = line_client.get("/floor").text
     assert 'hx-swap="none"' in html
     assert """hx-headers='{"Accept": "application/json"}'""" in html
     live = line_client.get("/line/live", headers={"Accept": "application/json"})
@@ -1234,8 +1249,8 @@ def test_line_redirects_to_overview_keeping_query(line_client):
 
 
 def test_the_map_page_carries_the_document_and_one_map(line_db, line_client):
-    """F199 D2: ``/floor`` draws ``svg#map`` from the same document, refreshed as the
-    Overview's floor is, and none of the old floors."""
+    """F199 D2: ``/floor`` draws ``svg#map`` from the same document, refreshed in place, and
+    none of the old floors."""
     html = line_client.get("/floor").text
     assert (
         block(html) == line_client.get("/line/live", headers={"Accept": "application/json"}).json()
@@ -1510,33 +1525,54 @@ def test_the_replay_route_serves_a_stretch_as_json(night_db):
     assert client.get("/line/replay", params=late).status_code == 400
 
 
-def test_the_line_page_remembers_when_it_was_opened_for_overnight(night_db):
-    client = night_client(night_db)
-    first = client.get("/line", follow_redirects=False)
-    assert first.status_code == 307
-    # the redirect target sets the line_seen cookie
-    overview = client.get("/")
-    assert overview.status_code == 200
-    seen = overview.cookies["line_seen"].strip('"')
-    assert datetime.fromisoformat(seen) == UNTIL
-    # the page offers overnight from 20:00 yesterday the first time, then from the last visit
-    match = re.search(r'data-replay="([^"]+)"', overview.text)
+def since_of(address: str) -> datetime:
+    """The ``since`` of an address as the page's HTML writes it."""
+    return datetime.fromisoformat(parse_qs(urlsplit(unescape(address)).query)["since"][0])
+
+
+def replay_since(html: str) -> datetime:
+    """Where the map's Replay starts."""
+    match = re.search(r'data-replay="([^"]+)"', html)
     assert match is not None
-    since = parse_qs(urlsplit(unescape(match.group(1))).query)["since"][0]
-    assert datetime.fromisoformat(since) == overnight(UNTIL.astimezone(), None)
-    # and the last 24 h, from the server's own clock
-    day = re.search(r'data-replay-day="([^"]+)"', overview.text)
-    assert day is not None
-    since = parse_qs(urlsplit(unescape(day.group(1))).query)["since"][0]
-    assert since == (UNTIL.astimezone() - timedelta(days=1)).isoformat()
+    return since_of(match.group(1))
+
+
+@pytest.mark.parametrize("path", ["/", "/floor"])
+def test_opening_the_overview_or_the_map_is_looking_at_the_line(night_db, path):
+    client = night_client(night_db)
+    opened = client.get(path)
+    assert opened.status_code == 200
+    assert datetime.fromisoformat(opened.cookies["line_seen"].strip('"')) == UNTIL
+    # a stretch chosen isn't looking again (f3-F3)
+    hour = client.get(path, params={"since": (UNTIL - timedelta(hours=1)).isoformat()})
+    assert "line_seen" not in hour.cookies
+
+
+def test_the_map_replays_since_the_line_was_last_opened_or_a_chosen_stretch(night_db):
+    client = night_client(night_db)
+    here = UNTIL.astimezone()
+    # from 20:00 yesterday the first time, then from the last visit
+    html = client.get("/floor").text
+    assert replay_since(html) == overnight(here, None)
+    span = re.search(r'<select id="replay-span".*?</select>', html, re.S)
+    assert span is not None
+    options = re.findall(r'<option value="([^"]+)"( selected)?>([^<]+)<', span[0])
+    assert [(label, bool(on)) for _, on, label in options] == [
+        ("since you last looked (20:00)", True),
+        ("the last hour", False),
+        ("today", False),
+        ("the last 24 h", False),
+    ]
+    assert {urlsplit(unescape(address)).path for address, _, _ in options} == {"/floor"}
+    assert since_of(options[3][0]) == here - timedelta(days=1)  # the server's own clock
     client.cookies.set("line_seen", night("23:10").isoformat())
-    again = re.search(r'data-replay="([^"]+)"', client.get("/").text)
-    assert again is not None
-    since = parse_qs(urlsplit(unescape(again.group(1))).query)["since"][0]
-    assert datetime.fromisoformat(since) == night("23:10")
     # without a since, the route takes the cookie's
     found = client.get("/line/replay").json()
     assert datetime.fromisoformat(found["since"]) == night("23:10")
+    assert replay_since(client.get("/floor").text) == night("23:10")
+    chosen = client.get("/floor", params={"since": night("22:00").isoformat()}).text
+    assert replay_since(chosen) == night("22:00")
+    assert re.search(r"selected>since 21:00<", chosen)  # London's clock
 
 
 # --- in a browser ---------------------------------------------------------------------------
@@ -1560,9 +1596,9 @@ def open_line(
     size: dict[str, int] | None = None,
     live: list[dict[str, Any]] | None = None,
     query: str = "",
-    at: str = "/",
+    at: str = "/floor",
 ) -> dict[str, Any]:
-    """``/`` (or the page ``at``) as the dashboard renders it, opened in Chromium with
+    """``/floor`` (or the page ``at``) as the dashboard renders it, opened in Chromium with
     ``/static/`` from disk and ``/line/replay`` and ``/line/live`` from ``client``; or
     ``/line/live`` answers ``live``'s documents in turn, the last one again. Returns its
     document.``query`` is appended to the initial ``page.goto`` so that
@@ -1612,129 +1648,44 @@ def refresh(page) -> None:
     page.wait_for_function("n => window.refreshes > n", arg=before)
 
 
-def test_the_floor_draws_one_machine_per_agent_and_the_queue_in_run_order(page, line_client):
-    doc = open_line(page, line_client)
-    page.wait_for_selector("svg#floor [data-machine]")
-    drawn = page.eval_on_selector_all(
-        "svg#floor [data-machine]", "els => els.map(e => e.dataset.machine)"
-    )
-    assert sorted(drawn) == sorted(m["id"] for m in doc["machines"])
-    queued = page.eval_on_selector_all(
-        "svg#floor [data-queue-crate]", "els => els.map(e => e.dataset.queueCrate)"
-    )
-    assert queued == [c["ticket"] for c in doc["queue"]]
-    working = page.locator(f'svg#floor [data-machine="{LOCAL}"] [data-crate]')
-    assert working.get_attribute("data-crate") == "f9-01-working"
-    carrying = page.eval_on_selector_all(
-        "svg#floor [data-belt].carrying", "els => els.map(e => e.dataset.belt)"
-    )
-    assert carrying == ["queue→developers"]
-    merged = belts(doc)["checks→merged"]["today"]  # from the server's own midnight
-    assert page.locator('svg#floor [data-belt="checks→merged"] text').text_content() == (
-        f"merged · {merged} today"
-    )
-
-
-def test_a_phone_sees_the_portrait_floor(page, line_client):
-    open_line(page, line_client, {"width": 390, "height": 1200})
-    assert page.locator("svg#floor-phone").is_visible()
-    assert not page.locator("svg#floor").is_visible()
-    drawn = page.eval_on_selector_all(
-        "svg#floor-phone [data-machine]", "els => els.map(e => e.dataset.machine)"
-    )
-    doc = open_line(page, line_client)
-    assert sorted(drawn) == sorted(m["id"] for m in doc["machines"])
-
-
-def test_the_phone_floor_is_drawn_in_the_floors_colours_not_black(page, line_client):
-    """2026-10-03: on the owner's phone the portrait floor was black boxes with black text:
-    its svg lacked the `floor` class that every colour rule is scoped to."""
-    open_line(page, line_client, {"width": 390, "height": 1200})
-    for selector in ("svg#floor-phone .unit", "svg#floor-phone text"):
-        fills = page.eval_on_selector_all(selector, "els => els.map(e => getComputedStyle(e).fill)")
-        assert fills, selector
-        assert "rgb(0, 0, 0)" not in fills, selector
-    box = page.locator("svg#floor-phone").bounding_box()
-    assert box is not None and box["width"] <= 390
-
-
-PHONE = {"width": 390, "height": 1200}
-
-
-def phone_drawn(page, selector: str, key: str) -> list[str]:
+def queued_on_map(page) -> list[str]:
     found: list[str] = page.eval_on_selector_all(
-        f"svg#floor-phone {selector}", f"els => els.map(e => e.dataset.{key})"
+        "svg#map [data-queue-crate]", "els => els.map(e => e.dataset.queueCrate)"
     )
     return found
 
 
-@pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_a_phone_draws_every_station_with_its_crates_and_belts(page, line_client, scheme):
-    """2026-10-03, at 390 px: the portrait floor was outlines only: no planting and no rows,
-    an empty queue and stash, few belts."""
-    page.emulate_media(color_scheme=scheme)
-    doc = open_line(page, line_client, PHONE)
-    assert phone_drawn(page, "[data-station]", "station") == [s["id"] for s in doc["stations"]]
-    planting = page.locator('svg#floor-phone [data-station="planting"] text').all_text_contents()
-    assert planting[0] == "PLANTING"
-    busiest = sorted(doc["field"]["rows"], key=lambda r: (-r["running"], -r["ready"]))
-    assert phone_drawn(page, "[data-row]", "row") == [r["key"] for r in busiest]
-    assert phone_drawn(page, "[data-queue-crate]", "queueCrate") == [
-        c["ticket"] for c in doc["queue"]
-    ]
-    assert phone_drawn(page, "[data-machine]", "machine") == [m["id"] for m in doc["machines"]]
-    working = page.locator(f'svg#floor-phone [data-machine="{LOCAL}"] [data-crate]')
+def test_the_map_draws_one_machine_per_agent_and_the_queue_in_run_order(page, line_client):
+    doc = open_line(page, line_client)
+    page.wait_for_selector("svg#map [data-machine]")
+    drawn = page.eval_on_selector_all(
+        "svg#map [data-machine]", "els => els.map(e => e.dataset.machine)"
+    )
+    assert sorted(drawn) == sorted(m["id"] for m in doc["machines"])
+    assert queued_on_map(page) == [c["ticket"] for c in doc["queue"]]
+    working = page.locator(f'svg#map [data-machine="{LOCAL}"] [data-crate]')
     assert working.get_attribute("data-crate") == "f9-01-working"
-    assert phone_drawn(page, "[data-merged]", "merged") == [c["ticket"] for c in doc["merged"]]
-    assert phone_drawn(page, "[data-ripe]", "ripe") == ["f8"]
-    assert phone_drawn(page, "[data-stash]", "stash") == ["f7", "m4"]
-    assert phone_drawn(page, "[data-belt]", "belt") == [b["id"] for b in doc["belts"]]
-    assert phone_drawn(page, "[data-belt].carrying", "belt") == ["queue→developers"]
-    merged = belts(doc)["checks→merged"]["today"]
-    counted = page.locator('svg#floor-phone [data-belt="checks→merged"] text').text_content()
-    assert counted == f"merged · {merged} today"
+    carrying = page.eval_on_selector_all(
+        "svg#map [data-belt].carrying", "els => els.map(e => e.dataset.belt)"
+    )
+    assert carrying == ["queue→developers"]
+    merged = belts(doc)["checks→merged"]["today"]  # from the server's own midnight
+    assert page.locator(MERGED_CHIP).text_content() == str(merged)
 
 
-def test_phone_belts_with_say_show_their_word_and_count(page, line_client):
-    """On the phone, queue→developers reads "developer · N today", lead→checks reads
-    "lead's work · N today" and checks→lead reads "back to the lead · N today";
-    only seeds→planting reads "N today" (short)."""
-    open_line(page, line_client, PHONE)
-    doc = block(line_client.get("/").text)
-    for belt in doc["belts"]:
-        if belt["id"] == "queue→developers":
-            belt["today"] = 7
-        elif belt["id"] == "lead→checks":
-            belt["today"] = 3
-        elif belt["id"] == "checks→lead":
-            belt["today"] = 5
-    page.evaluate(
-        "(doc) => { "
-        "  const el = document.getElementById('factory-line'); "
-        "  el.textContent = JSON.stringify(doc); "
-        "  document.dispatchEvent(new CustomEvent('htmx:load', { detail: { elt: document } })); "
-        "}",
-        doc,
-    )
-    assert (
-        page.locator('svg#floor-phone [data-belt="queue→developers"] text').text_content()
-        == "developer · 7 today"
-    )
-    assert (
-        page.locator('svg#floor-phone [data-belt="lead→checks"] text').text_content()
-        == "lead's work · 3 today"
-    )
-    assert (
-        page.locator('svg#floor-phone [data-belt="checks→lead"] text').text_content()
-        == "back to the lead · 5 today"
-    )
-    seeds_planting = page.locator(
-        'svg#floor-phone [data-belt="seeds→planting"] text'
-    ).text_content()
-    assert " · " not in seeds_planting
-    # F294: the checks→lead belt's label must be the exact BELT_SAY text
-    checks_lead = next(b for b in doc["belts"] if b["id"] == "checks→lead")
-    assert checks_lead["label"] == "failed twice: Sonnet's last try · 3×: escalation"
+def test_a_phones_map_is_drawn_in_the_maps_colours_not_black(page, line_client):
+    """2026-10-03: on the owner's phone the portrait floor was black boxes with black text:
+    its svg lacked the class that every colour rule is scoped to."""
+    open_line(page, line_client, {"width": 390, "height": 1200})
+    for selector in ("svg#map .unit", "svg#map text"):
+        fills = page.eval_on_selector_all(selector, "els => els.map(e => getComputedStyle(e).fill)")
+        assert fills, selector
+        assert "rgb(0, 0, 0)" not in fills, selector
+    box = page.locator("svg#map").bounding_box()
+    assert box is not None and box["width"] <= 390
+
+
+PHONE = {"width": 390, "height": 1200}
 
 
 def test_a_phones_queue_holds_its_first_six_crates_in_run_order(page, line_client):
@@ -1748,14 +1699,12 @@ def test_a_phones_queue_holds_its_first_six_crates_in_run_order(page, line_clien
         }""",
         crates,
     )
-    assert phone_drawn(page, "[data-queue-crate]", "queueCrate") == [
-        c["ticket"] for c in crates[:6]
-    ]
-    head = page.locator('svg#floor-phone [data-station="queue"] text').first.text_content()
-    assert head == "QUEUE · 9"
+    assert queued_on_map(page) == [c["ticket"] for c in crates[:6]]
+    count = page.locator('svg#map [data-station="queue"] text.num').text_content()
+    assert count == "9"
 
 
-# Every text on the phone floor: its words, its box, the box of its machine's or station's own
+# Every text on the map: its words, its box, the box of its machine's or station's own
 # shapes (null when the station has none of its own), and every machine's shapes, one by one.
 LABELS = """svg => {
     const owner = (e) => e.closest("[data-machine], [data-station]");
@@ -1796,130 +1745,27 @@ def inside(a: list[float], b: list[float], slack: float = 0.5) -> bool:
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_no_phone_label_overlaps_another_or_leaves_its_station(page, line_client, scheme):
-    """2026-10-03, at 390 px: "SONNET" and "COPIL…" squeezed into 70 px boxes, "DEVELOPER BAY"
-    under a chimney, the ripe icon over "RIPE". Measured still: rising smoke fades over words."""
-    page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
-    open_line(page, line_client, PHONE)
-    found = page.eval_on_selector("svg#floor-phone", LABELS)
-    labels = found["labels"]
-    assert len(labels) > 40
-    for n, label in enumerate(labels):
-        assert inside(label["box"], found["floor"]), label
-        if label["frame"] is not None:
-            assert inside(label["box"], label["frame"]), label
-        for other in labels[n + 1 :]:
-            assert not overlaps(label["box"], other["box"]), (label, other)
-        for shape in found["machines"]:
-            if shape["machine"] != label["machine"]:
-                assert not overlaps(label["box"], shape["box"]), (label, shape)
-
-
-def test_desktop_at_1280_sees_the_desktop_floor(page, line_client):
-    open_line(page, line_client, {"width": 1280, "height": 900})
-    assert page.locator("svg#floor").is_visible()
-    assert not page.locator("svg#floor-phone").is_visible()
-    drawn = page.eval_on_selector_all(
-        "svg#floor [data-machine]", "els => els.map(e => e.dataset.machine)"
-    )
-    doc = open_line(page, line_client)
-    assert sorted(drawn) == sorted(m["id"] for m in doc["machines"])
-
-
-def test_carrying_belt_has_moving_class(page, line_client):
-    open_line(page, line_client)
-    carrying = page.eval_on_selector_all(
-        "svg#floor [data-belt].carrying.moving", "els => els.map(e => e.dataset.belt)"
-    )
-    assert carrying == ["queue→developers"]
-    quiet = page.eval_on_selector_all(
-        "svg#floor [data-belt]:not(.moving)", "els => els.map(e => e.dataset.belt)"
-    )
-    assert "queue→developers" not in quiet
-
-
-def test_phone_floor_belt_and_smoke_get_their_animation_classes(page, line_client):
-    """f4-always-on-C228-2: the phone floor uses .floor-phone, so its belt and smoke
-    must carry the same animation classes as the desktop floor."""
-    open_line(page, line_client, PHONE)
-    phone_carrying = page.eval_on_selector_all(
-        "svg#floor-phone [data-belt].carrying.moving", "els => els.map(e => e.dataset.belt)"
-    )
-    assert phone_carrying == ["queue→developers"]
-    phone_on = page.eval_on_selector_all(
-        "svg#floor-phone [data-machine].on", "els => els.map(e => e.dataset.machine)"
-    )
-    assert LOCAL in phone_on
-
-
-def test_planting_says_ideas_with_lead_and_N_in_talks(page, line_client):
-    """Planting reads "ideas you're planning", "with the lead" and "N in talks" (N from the
-    document's planting count, not a fixed number)."""
-    doc = open_line(page, line_client, PHONE)
-    planting = page.locator('svg#floor-phone [data-station="planting"] text').all_text_contents()
-    assert "ideas you're planning" in planting
-    assert "with the lead" in planting
-    n = doc["field"]["planting"]
-    assert f"{n} in talks" in planting
-
-
-def test_legend_says_faded_dashed_and_replay_counts(page, line_client):
-    """The legend says what a faded crate waits for (since F339 not only a ticket) and "a replay
-    counts its own day"."""
-    open_line(page, line_client)
-    legend = re.search(
-        r'<div class="legend">(.*?)</div>', page.locator("#line-live").inner_html(), re.S
-    )
-    assert legend is not None
-    text = unescape(re.sub(r"<[^>]+>", " ", legend.group(1)))
-    assert "faded, dashed: waits for a ticket, for Claude or for you" in text
-    assert "a replay counts its own day" in text
-
-
-@pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_developer_crate_fill_differs_from_lead_and_checks(page, line_client, scheme):
     """A developer crate's computed fill differs from the lead crate's and from the checks
     light's, in both themes."""
     page.emulate_media(color_scheme=scheme)
     open_line(page, line_client)
-    dev_fill = page.locator("svg#floor .crate.developer").first.evaluate(
+    dev_fill = page.locator("svg#map .crate.developer").first.evaluate(
         "e => getComputedStyle(e).fill"
     )
-    lead_fill = page.locator("svg#floor .crate.lead").first.evaluate(
-        "e => getComputedStyle(e).fill"
-    )
-    light_fill = page.locator("svg#floor .light").first.evaluate("e => getComputedStyle(e).fill")
+    lead_fill = page.locator("svg#map .crate.lead").first.evaluate("e => getComputedStyle(e).fill")
+    light_fill = page.locator("svg#map .light").first.evaluate("e => getComputedStyle(e).fill")
     assert dev_fill != lead_fill
     assert dev_fill != light_fill
 
 
-def test_css_motion_query_targets_floor_phone_for_belt_and_smoke_animations():
-    """f4-always-on-C228-2: the phone floor uses .floor-phone, so its belt and smoke
-    must carry the same animation classes as the desktop floor."""
-    css = (STATIC / "dashboard.css").read_text()
-    # The motion query (prefers-reduced-motion: no-preference) must include .floor-phone
-    # alongside .floor so animations apply on the phone diagram.
-    # Before the fix, selectors only targeted .floor and missed the phone floor entirely.
-    in_motion = False
-    for line in css.splitlines():
-        if "prefers-reduced-motion: no-preference" in line:
-            in_motion = True
-        if in_motion:
-            if "}" in line and "{" not in line:
-                in_motion = False
-            if ".floor-phone" in line:
-                break
-    else:
-        pytest.fail(".floor-phone not found in prefers-reduced-motion: no-preference block")
-
-
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_planted_row_bar_and_words_pass_3_to_1_contrast_in_light_and_dark(
+def test_a_tiles_fill_and_the_dim_words_pass_3_to_1_contrast_in_light_and_dark(
     page, line_client, scheme
 ):
-    """The bar fill and its dim words each differ from what is behind them by at least 3:1.
+    """A tile's fill and the dim words each differ from what is behind them by at least 3:1.
 
-    Light mode: the bar fill gets a darker yellow and the rows' words a stronger ink.
+    Light mode: the fill gets a darker yellow and the words a stronger ink.
     Dark mode: today's colours stay unchanged.
     """
     page.emulate_media(color_scheme=scheme)
@@ -1935,8 +1781,8 @@ def test_planted_row_bar_and_words_pass_3_to_1_contrast_in_light_and_dark(
         return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
     }"""
 
-    bg_rgb = page.locator("svg#floor .bar-bg").nth(0).evaluate("e => getComputedStyle(e).fill")
-    fg_rgb = page.locator("svg#floor .bar-fill").nth(0).evaluate("e => getComputedStyle(e).fill")
+    bg_rgb = page.locator("svg#map .tilebg").nth(0).evaluate("e => getComputedStyle(e).fill")
+    fg_rgb = page.locator("svg#map .tilefill").nth(0).evaluate("e => getComputedStyle(e).fill")
     bar_fill = page.evaluate(
         f"""({ratio})("""
         f"""('{bg_rgb}'.match(/\\d+/g).map(Number)), """
@@ -1947,28 +1793,15 @@ def test_planted_row_bar_and_words_pass_3_to_1_contrast_in_light_and_dark(
     if scheme == "dark":
         assert fg_rgb == "rgb(242, 177, 10)", f"dark mode bar fill changed: {fg_rgb}"
 
-    dim = page.locator("svg#floor text.dim").first
+    dim = page.locator("svg#map text.dim").first
     assert dim.count() > 0, "no dim text found"
     dim_fg = dim.evaluate("e => getComputedStyle(e).fill")
-    # the rows' words sit on the field's plot
-    plot = page.locator("svg#floor .field-plot").first.evaluate("e => getComputedStyle(e).fill")
+    # the first dim words sit on the seeds' plot
+    plot = page.locator("svg#map .seedplot").first.evaluate("e => getComputedStyle(e).fill")
     dim_ratio = page.evaluate(
         f"""({ratio})('{plot}'.match(/\\d+/g).map(Number), '{dim_fg}'.match(/\\d+/g).map(Number))"""
     )
     assert dim_ratio >= 3.0, f"dim text contrast is {dim_ratio:.2f}:1, need 3:1"
-
-
-def test_working_machine_has_smoke_idle_does_not(page, line_client):
-    open_line(page, line_client)
-    doc = open_line(page, line_client)
-    machines = {m["id"]: m for m in doc["machines"]}
-    for mid, m in machines.items():
-        smoke = page.locator(f'svg#floor [data-machine="{mid}"] circle.smoke')
-        has_smoke = smoke.count() > 0
-        if m["state"] == "working":
-            assert has_smoke, f"{mid} is working but has no smoke"
-        else:
-            assert not has_smoke, f"{mid} is {m['state']} but has smoke"
 
 
 def test_idle_machine_has_idle_class_and_working_does_not(page, line_client):
@@ -1977,221 +1810,13 @@ def test_idle_machine_has_idle_class_and_working_does_not(page, line_client):
     doc = open_line(page, line_client)
     machines = {m["id"]: m for m in doc["machines"]}
     for mid, m in machines.items():
-        cls = page.locator(f'svg#floor [data-machine="{mid}"]').get_attribute("class")
+        cls = page.locator(f'svg#map [data-machine="{mid}"]').get_attribute("class")
         assert cls is not None
         classes = cls.split()
         if m["state"] == "idle":
             assert "idle" in classes, f"{mid} is idle but has no idle class"
         else:
             assert "idle" not in classes, f"{mid} is {m['state']} but has idle class"
-
-
-def test_idle_machine_with_merges_says_merged_today(page, line_client):
-    """An idle machine with merges today shows "idle" with "N merged today" underneath."""
-    page.clock.install()
-    open_line(page, line_client)
-    doc = block(line_client.get("/").text)
-    # Find an idle non-stand-in machine and give it merges today
-    idle_machine = None
-    for m in doc["machines"]:
-        if m["state"] == "idle" and not m.get("stand_in"):
-            idle_machine = m
-            break
-    assert idle_machine is not None
-    idle_machine["merged_today"] = 3
-    page.evaluate(
-        "(doc) => { "
-        "  const el = document.getElementById('factory-line'); "
-        "  el.textContent = JSON.stringify(doc); "
-        "  document.dispatchEvent(new CustomEvent('htmx:load', { detail: { elt: document } })); "
-        "}",
-        doc,
-    )
-    text_content = page.locator(
-        f'svg#floor [data-machine="{idle_machine["id"]}"] text'
-    ).all_text_contents()
-    assert any("idle" in t for t in text_content), (
-        f"idle machine must show idle label, got: {text_content}"
-    )
-    assert any("merged today" in t for t in text_content), (
-        f"idle machine with merges must show count, got: {text_content}"
-    )
-
-
-def test_idle_lead_says_next_ticket(page, line_client):
-    """The idle lead shows next: <ticket> for the first lead ticket in the queue."""
-    page.clock.install()
-    open_line(page, line_client)
-    doc = block(line_client.get("/").text)
-    # Find the lead machine and give it a next_ticket
-    lead_machine = None
-    for m in doc["machines"]:
-        if m["station"] == "lead":
-            lead_machine = m
-            break
-    assert lead_machine is not None
-    lead_machine["state"] = "idle"
-    lead_machine["next_ticket"] = "fX-01-next"
-    page.evaluate(
-        "(doc) => { "
-        "  const el = document.getElementById('factory-line'); "
-        "  el.textContent = JSON.stringify(doc); "
-        "  document.dispatchEvent(new CustomEvent('htmx:load', { detail: { elt: document } })); "
-        "}",
-        doc,
-    )
-    text_content = page.locator(
-        f'svg#floor [data-machine="{lead_machine["id"]}"] text'
-    ).all_text_contents()
-    assert any("fX-01" in t for t in text_content)
-    link = page.locator(f'svg#floor [data-machine="{lead_machine["id"]}"] a')
-    assert link.count() == 1
-    href = link.get_attribute("href")
-    assert href is not None
-    assert "/tickets/fX-01-next" in href
-
-
-def test_idle_lead_with_merges_shows_next_ticket_and_merge_count(page, line_client):
-    """The idle lead shows next ticket on the first line and merge count underneath."""
-    page.clock.install()
-    open_line(page, line_client)
-    doc = block(line_client.get("/").text)
-    # Find the lead machine and make it idle with a next ticket
-    lead_machine = None
-    for m in doc["machines"]:
-        if m["station"] == "lead":
-            lead_machine = m
-            break
-    assert lead_machine is not None
-    lead_machine["state"] = "idle"
-    lead_machine["next_ticket"] = "fX-01-next"
-    lead_machine["merged_today"] = 5
-    page.evaluate(
-        "(doc) => { "
-        "  const el = document.getElementById('factory-line'); "
-        "  el.textContent = JSON.stringify(doc); "
-        "  document.dispatchEvent(new CustomEvent('htmx:load', { detail: { elt: document } })); "
-        "}",
-        doc,
-    )
-    text_content = page.locator(
-        f'svg#floor [data-machine="{lead_machine["id"]}"] text'
-    ).all_text_contents()
-    assert any("fX-01" in t for t in text_content), "lead must show next ticket"
-    assert any("5 merged today" in t for t in text_content), "lead must show merge count"
-    link = page.locator(f'svg#floor [data-machine="{lead_machine["id"]}"] a')
-    assert link.count() == 1
-    href = link.get_attribute("href")
-    assert href is not None
-    assert "/tickets/fX-01-next" in href
-
-
-def test_idle_lead_next_ticket_text_lies_inside_lead_machine_rect(page, line_client):
-    """The next-ticket link text is drawn inside the lead machine's box.
-
-    Not at absolute (0, 16) like the bug had it.
-    """
-    page.clock.install()
-    open_line(page, line_client)
-    doc = block(line_client.get("/").text)
-    lead_machine = next(m for m in doc["machines"] if m["station"] == "lead")
-    lead_machine["state"] = "idle"
-    lead_machine["next_ticket"] = "fX-01-next"
-    lead_machine["merged_today"] = 3
-    mid = lead_machine["id"]
-    page.evaluate(
-        "(args) => { "
-        "  const el = document.getElementById('factory-line'); "
-        "  el.textContent = JSON.stringify(args.doc); "
-        "  document.dispatchEvent(new CustomEvent('htmx:load', { detail: { elt: document } })); "
-        "}",
-        {"doc": doc, "mid": mid},
-    )
-    js = (
-        "svg => {"
-        "  const lead = svg.querySelector('[data-machine=\"" + mid + "\"]');"
-        "  if (!lead) return { err: 'no lead' };"
-        "  const link = lead.querySelector('a');"
-        "  if (!link) return { err: 'no link', children: lead.children.length };"
-        "  const textEl = link.querySelector('text');"
-        "  if (!textEl) return { err: 'no text' };"
-        "  const tBox = textEl.getBoundingClientRect();"
-        "  const rects = [...lead.querySelectorAll('rect.unit')];"
-        "  let body = null;"
-        "  let maxW = -1;"
-        "  const widths = [];"
-        "  for (const r of rects) {"
-        "    const b = r.getBoundingClientRect();"
-        "    const w = b.width;"
-        "    widths.push(w);"
-        "    if (w > maxW) { maxW = w; body = b; }"
-        "  }"
-        "  if (!body) return { err: 'no body', rects: rects.length, widths };"
-        "  const inside = (a, b) =>"
-        "    a.left >= b.left - 0.5 && a.top >= b.top - 0.5 &&"
-        "    a.right <= b.right + 0.5 && a.bottom <= b.bottom + 0.5;"
-        "  return { "
-        "    inside: inside(tBox, body), "
-        "    textBox: { left: tBox.left, top: tBox.top, right: tBox.right, bottom: tBox.bottom }, "
-        "    body: { left: body.left, top: body.top, right: body.right, bottom: body.bottom }, "
-        "    rects: rects.length, "
-        "    maxW "
-        "  };"
-        "}"
-    )
-    result = page.eval_on_selector("svg#floor", js)
-    if result.get("err"):
-        rects = result.get("rects", 0)
-        widths = result.get("widths", [])
-        pytest.fail(f"Test setup error: {result['err']} rects={rects} widths={widths}")
-    assert result["inside"], (
-        f"next-ticket link text {result['textBox']} not inside body rect {result['body']} "
-        f"(rects found: {result['rects']}, maxW: {result['maxW']})"
-    )
-
-
-def test_merged_today_sits_right_under_next_ticket(page, line_client):
-    """The 'merged today' line sits directly below the next-ticket text."""
-    page.clock.install()
-    open_line(page, line_client)
-    doc = block(line_client.get("/").text)
-    lead_machine = next(m for m in doc["machines"] if m["station"] == "lead")
-    lead_machine["state"] = "idle"
-    lead_machine["next_ticket"] = "fX-01-next"
-    lead_machine["merged_today"] = 3
-    page.evaluate(
-        "(doc) => { "
-        "  const el = document.getElementById('factory-line'); "
-        "  el.textContent = JSON.stringify(doc); "
-        "  document.dispatchEvent(new CustomEvent('htmx:load', { detail: { elt: document } })); "
-        "}",
-        doc,
-    )
-    text_content = page.locator(
-        f'svg#floor [data-machine="{lead_machine["id"]}"] text'
-    ).all_text_contents()
-    ticket_text = next(t for t in text_content if "next:" in t)
-    merge_text = next(t for t in text_content if "merged today" in t)
-    ticket_box = (
-        page.locator(f'svg#floor [data-machine="{lead_machine["id"]}"] text')
-        .filter(has_text=ticket_text)
-        .first.evaluate(
-            "e => { "
-            "const r = e.getBoundingClientRect(); "
-            "return [r.left, r.top, r.right, r.bottom]; }"
-        )
-    )
-    merge_box = (
-        page.locator(f'svg#floor [data-machine="{lead_machine["id"]}"] text')
-        .filter(has_text=merge_text)
-        .first.evaluate(
-            "e => { "
-            "const r = e.getBoundingClientRect(); "
-            "return [r.left, r.top, r.right, r.bottom]; }"
-        )
-    )
-    assert merge_box[1] > ticket_box[1], "merged today should be below the ticket text"
-    assert abs(merge_box[0] - ticket_box[0]) < 2, "merged today should align with the ticket text"
 
 
 # --- machines and belts (f3-20) ----------------------------------------------------------------
@@ -2204,169 +1829,17 @@ STYLE = "els => els.map(e => getComputedStyle(e)[{!r}])"
 ROLLER = "rgb(242, 177, 10)"  # the mock-up's #f2b10a
 
 
-def test_local_and_cloud_machine_plates_differ(page, line_client):
-    """Owner, 2026-10-03: "The cloud vs local label was clear, ... the rating of the model was
-    clear." A solid LOCAL plate, an outlined CLOUD one, each with its rating."""
+def test_a_planted_card_with_null_title_says_its_key_alone(page, line_client):
+    """A card whose title is null (the live runner never writes it) says just its key and its
+    merged tickets."""
     doc = open_line(page, line_client)
-    shop = [m for m in doc["machines"] if m["station"] in ("developers", "reviewers")]
-    local = next(m for m in shop if m["where"] == "local GPU")
-    cloud = next(m for m in shop if m["where"] != "local GPU")
-    for m, kind in ((local, "local"), (cloud, "cloud")):
-        plate = page.locator(f'svg#floor [data-machine="{m["id"]}"] rect.plate')
-        assert plate.get_attribute("class") == f"plate {kind}"
-        words = page.locator(f'svg#floor [data-machine="{m["id"]}"] text.ptext').text_content()
-        rated = "not rated yet" if m["rating"] == "" else m["rating"]
-        assert words == f"{m['where'].upper()} · {rated}"
-    looks = [
-        page.locator(f'svg#floor [data-machine="{m["id"]}"] rect.plate').evaluate(
-            "e => getComputedStyle(e).fill"
-        )
-        for m in (local, cloud)
-    ]
-    assert looks[0] != looks[1]
-
-
-def test_a_planted_row_with_null_title_says_its_key_alone(page, line_client):
-    """A row whose title is null (the live runner never writes it) shows just its key,
-    without " · "."""
-    page.clock.install()
-    doc = open_line(page, line_client)
-    doc["field"]["rows"][0]["title"] = None
-    page.evaluate(
-        "(d) => { "
-        "  const el = document.getElementById('factory-line'); "
-        "  const cur = JSON.parse(el.textContent); "
-        "  cur.field = { ...cur.field, rows: d.field.rows }; "
-        "  el.textContent = JSON.stringify(cur); "
-        "  document.dispatchEvent(new CustomEvent('htmx:load', { detail: { elt: document } })); "
-        "}",
-        doc,
-    )
-    first_row = page.locator('svg#floor [data-row="f1"]')
-    name = first_row.locator("text").first.text_content()
-    assert name is not None
-    assert name.startswith("F1")
-    assert " · " not in name
-
-
-def plant_rows(page, count: int) -> list[str]:
-    """Draw the phone floor again with ``count`` planted rows (f1, f2, …; the busier the later),
-    returning their keys."""
-    keys = page.evaluate(
-        """(count) => {
-            const el = document.getElementById('factory-line');
-            const cur = JSON.parse(el.textContent);
-            cur.field.rows = Array.from({ length: count }, (_, n) => ({
-                key: `f${n + 1}`, title: `Row ${n + 1}`, done: n, total: 9,
-                ready: n, running: n === count - 1 ? 1 : 0,
-            }));
-            el.textContent = JSON.stringify(cur);
-            document.dispatchEvent(new CustomEvent('htmx:load', { detail: { elt: document } }));
-            return cur.field.rows.map((r) => r.key);
-        }""",
-        count,
-    )
-    return list(keys)
-
-
-FIELD_HEIGHT = "svg#floor-phone rect.field-plot"
-QUEUE_TOP = 'svg#floor-phone [data-station="queue"] path'
-
-
-def page_top(page, selector: str) -> float:
-    """The top of the first match from the top of the page, whatever the scroll."""
-    return float(
-        page.eval_on_selector(selector, "e => e.getBoundingClientRect().top + window.scrollY")
-    )
-
-
-def user_height(page, selector: str) -> float:
-    return float(page.locator(selector).first.get_attribute("height"))
-
-
-def test_phone_rows_show_the_three_busiest_and_a_toggle_opens_the_rest(page, line_client):
-    """f9-27: at 390 px with 5 planted rows the field is at most 300 tall and shows 3 rows
-    (running first, then the most ready) with "Show all 5"; the toggle opens all five, every
-    station below moves down without overlap, and a refresh keeps it open."""
-    from tests.layout import layout_problems
-
-    open_line(page, line_client, PHONE)
-    plant_rows(page, 5)
-    assert phone_drawn(page, "[data-row]", "row") == ["f5", "f4", "f3"]
-    assert user_height(page, FIELD_HEIGHT) <= 300
-    toggle = page.locator("svg#floor-phone [data-rows-toggle]")
-    assert toggle.locator("text").text_content() == "Show all 5"
-    bars = page.locator("svg#floor-phone [data-row] .bar-fill")
-    assert bars.count() == 3
-    closed_top = page_top(page, QUEUE_TOP)
-    assert layout_problems(page) == []
-
-    toggle.click()
-    assert phone_drawn(page, "[data-row]", "row") == ["f5", "f4", "f3", "f2", "f1"]
-    assert toggle.locator("text").text_content() != "Show all 5"
-    assert page_top(page, QUEUE_TOP) > closed_top + 40
-    # the click scrolled the page: whatever passes under the sticky top bar isn't an overlap
-    # (f254-01: the shorter allowance put a lever there)
-    page.evaluate("window.scrollTo(0, 0)")
-    assert layout_problems(page) == []
-    found = page.eval_on_selector("svg#floor-phone", LABELS)
-    for n, label in enumerate(found["labels"]):
-        assert inside(label["box"], found["floor"]), label
-        if label["frame"] is not None:
-            assert inside(label["box"], label["frame"]), label
-        for other in found["labels"][n + 1 :]:
-            assert not overlaps(label["box"], other["box"]), (label, other)
-
-    plant_rows(page, 5)  # the 5 s refresh draws the document again
-    assert len(phone_drawn(page, "[data-row]", "row")) == 5
-    page.locator("svg#floor-phone [data-rows-toggle]").click()
-    assert len(phone_drawn(page, "[data-row]", "row")) == 3
-    assert page.locator("svg#floor-phone [data-rows-toggle] text").text_content() == "Show all 5"
-
-
-def test_phone_rows_link_to_their_milestone_and_three_or_fewer_have_no_toggle(page, line_client):
-    open_line(page, line_client, PHONE)
-    plant_rows(page, 3)
-    assert phone_drawn(page, "[data-row]", "row") == ["f3", "f2", "f1"]
-    assert page.locator("svg#floor-phone [data-rows-toggle]").count() == 0
-    href = page.locator('svg#floor-phone a:has([data-row="f3"])').get_attribute("href")
-    assert href is not None and href.startswith("/milestones/f3")
-
-
-def test_a_working_machine_blinks_three_lights_and_an_idle_one_none(page, line_client):
-    doc = open_line(page, line_client)
-    working = next(m for m in doc["machines"] if m["state"] == "working")
-    idle = next(m for m in doc["machines"] if m["state"] == "idle")
-    lights = f'svg#floor [data-machine="{working["id"]}"] .led'
-    assert page.eval_on_selector_all(lights, PLAYING) == ["running"] * 3
-    delays = page.eval_on_selector_all(lights, STYLE.format("animationDelay"))
-    assert delays == ["0s", "0.15s", "0.3s"]
-    assert page.locator(f'svg#floor [data-machine="{idle["id"]}"] .led').count() == 0
-
-
-def test_under_reduced_motion_the_lights_stay_lit_and_still(page, line_client):
-    page.emulate_media(reduced_motion="reduce")
-    open_line(page, line_client)
-    assert page.eval_on_selector_all("svg#floor .led", PLAYING) == [""] * 3
-    assert page.eval_on_selector_all("svg#floor .led", STYLE.format("opacity")) == ["1"] * 3
+    card = {"key": "f1", "project": PROJECT, "title": None, "done": 1, "total": 3}
+    doc["field"]["planted"] = [{**card, "growing": True, "bug": False}]
+    redraw(page, doc)
+    assert page.locator("svg#map [data-tile] title").text_content() == "F1 · 1 of 3 merged"
 
 
 CLOG = "rgb(236, 84, 88)"  # --clog, dark
-CLOG_BOXES = """svg => {
-    const box = (e) => ((r) => [r.left, r.top, r.right, r.bottom])(e.getBoundingClientRect());
-    const unit = [...svg.querySelectorAll(".clogged > .unit")].pop();  // after a chimney
-    return {
-        floor: box(svg),
-        unit: box(unit),
-        stroke: getComputedStyle(unit).stroke,
-        sign: box(svg.querySelector("[data-clog] .sign")),
-        plate: ((e) => e && box(e))(svg.querySelector("[data-clog] .clog-plate")),
-        words: [...svg.querySelectorAll("[data-clog] text.clog-words")].map(
-            (e) => ({ words: e.textContent, box: box(e) })),
-        others: [...svg.querySelectorAll(".clogged text")].filter((e) => !e.closest("[data-clog]"))
-            .map((e) => ({ words: e.textContent, box: box(e) })),
-    };
-}"""
 WAITS = {
     "claude": ("waiting for Claude · f5-04-after until 15:00", f'[data-machine="{OPUS}"]'),
     "owner": (dispatch.PAUSED, f'[data-machine="{OPUS}"]'),
@@ -2377,49 +1850,12 @@ WAITS = {
 }
 
 
-@pytest.mark.parametrize("kind", list(WAITS))
-@pytest.mark.parametrize("floor", ["floor", "floor-phone"])
-def test_a_wait_shows_the_clog_sign_and_its_words_where_the_runner_waits(
-    page, line_db, line_client, floor, kind
-):
-    """On desktop and phone: the unit turns the clog colour and wears one sign, whose words
-    stay on the floor and clear of the unit's other words."""
-    activity, unit = WAITS[kind]
-    waiting(line_db, activity, RESET if kind == "claude" else None)
-    page.emulate_media(color_scheme="dark", reduced_motion="reduce")
-    doc = open_line(page, line_client, PHONE if floor == "floor-phone" else None)
-    wait = doc["wait"]  # the reset's hour is on the server's own clock
-    assert wait["kind"] == kind
-    svg = f"svg#{floor}"
-    assert page.locator(f"{svg} [data-clog]").count() == 1
-    assert page.locator(f"{svg} {unit}.clogged [data-clog]").get_attribute("data-clog") == kind
-    assert page.locator(f"{svg} [data-clog] title").text_content() == wait["words"]
-    found = page.eval_on_selector(svg, CLOG_BOXES)
-    assert " ".join(line["words"] for line in found["words"]) == wait["words"]
-    assert found["stroke"] == CLOG
-    # a machine holds its words; the queue's are on a plate hung on its hopper
-    holder = found["plate"] if kind == "queue" else found["unit"]
-    assert inside(holder, found["floor"]), (holder, found["floor"])
-    for shape in (found["sign"], *(line["box"] for line in found["words"])):
-        assert inside(shape, holder), (shape, holder)
-        for other in found["others"]:
-            assert not overlaps(shape, other["box"]), (shape, other)
-
-
-def test_a_clogged_machine_neither_smokes_nor_blinks(page, line_db, line_client):
+def test_a_clogged_machine_stands_still(page, line_db, line_client):
     waiting(line_db, "waiting for Claude until 15:00", RESET)
     open_line(page, line_client)
-    machine = f'svg#floor [data-machine="{OPUS}"]'
-    assert page.locator(f"{machine} [data-clog]").count() == 1
-    assert page.locator(f"{machine} .smoke").count() == 0
-    assert page.locator(f"{machine} .led").count() == 0
-    assert "limit reached" not in (page.locator(machine).text_content() or "")
-
-
-def test_a_working_floor_has_no_clog_sign(page, line_client):
-    open_line(page, line_client)
-    page.wait_for_selector("svg#floor [data-machine]")
-    assert page.locator("svg#floor [data-clog], svg#floor .clogged").count() == 0
+    machine = f'svg#map [data-machine="{OPUS}"]'
+    assert page.locator(f"{machine}.clogged .sign").count() == 1
+    assert page.eval_on_selector_all(f"{machine} .vent", PLAYING) == [""]
 
 
 @pytest.mark.parametrize(("motion", "playing"), [("no-preference", ["running"]), ("reduce", [""])])
@@ -2429,7 +1865,7 @@ def test_the_clog_sign_pulses_and_is_still_under_reduced_motion(
     waiting(line_db, loop.IDLE + "nothing is ready")
     page.emulate_media(reduced_motion=motion)
     open_line(page, line_client)
-    sign = "svg#floor [data-clog] .sign"
+    sign = "svg#map .clogged .sign"
     assert page.eval_on_selector_all(sign, PLAYING) == playing
     if motion == "reduce":
         assert page.eval_on_selector_all(sign, STYLE.format("opacity")) == ["1"]
@@ -2440,13 +1876,11 @@ def test_the_clog_sign_stays_the_same_node_across_a_refresh(page, line_db, line_
     waiting(line_db, dispatch.PAUSED)
     page.clock.install()
     doc = open_line(page, line_client, live=[later(line_client, merged=1)])
-    sign = page.locator("svg#floor [data-clog] .sign")
+    sign = page.locator("svg#map .clogged .sign")
     sign.evaluate("e => { window.sign = e; }")
     refresh(page)
     counted = belts(doc)["checks→merged"]["today"] + 1
-    assert page.locator('svg#floor [data-belt="checks→merged"] text').text_content() == (
-        f"merged · {counted} today"
-    )  # drawn again, in place
+    assert page.locator(MERGED_CHIP).text_content() == str(counted)  # drawn again, in place
     assert sign.evaluate("e => e === window.sign && e.isConnected")
 
 
@@ -2459,10 +1893,10 @@ def test_belts_roll_yellow_where_work_went_today(page, line_client):
     quiet = next(i for i, b in found.items() if not b["today"] and not b["carrying"])
 
     def rollers(belt: str) -> str:
-        return f'svg#floor [data-belt="{belt}"] .rollers'
+        return f'svg#map [data-belt="{belt}"] .rollers'
 
     stroke, dashes, opacity = page.locator(rollers(went)).evaluate(LOOKS)
-    assert (stroke, dashes) == (ROLLER, "2px, 7px") and float(opacity) < 1
+    assert (stroke, dashes) == (ROLLER, "1.6px, 5px") and float(opacity) < 1
     assert page.eval_on_selector_all(rollers(went), PLAYING) == [""]
     assert page.locator(rollers("queue→developers")).evaluate(LOOKS)[::2] == [ROLLER, "1"]
     assert page.eval_on_selector_all(rollers("queue→developers"), PLAYING) == ["running"]
@@ -2472,37 +1906,26 @@ def test_belts_roll_yellow_where_work_went_today(page, line_client):
 # --- refreshing in place (f3-17) -------------------------------------------------------------
 
 MARK = """() => {
-    const floor = document.getElementById("floor");
-    const nodes = [floor, ...floor.querySelectorAll("*")];
+    const map = document.getElementById("map");
+    const nodes = [map, ...map.querySelectorAll("*")];
     nodes.forEach((node) => { node.marked = true; });
     return nodes.length;
 }"""
 MARKED = """() => {
-    const floor = document.getElementById("floor");
-    return [floor, ...floor.querySelectorAll("*")].filter((node) => !node.marked).length;
+    const map = document.getElementById("map");
+    return [map, ...map.querySelectorAll("*")].filter((node) => !node.marked).length;
 }"""
-ROLLERS = 'svg#floor [data-belt="queue→developers"] .rollers'
+ROLLERS = 'svg#map [data-belt="queue→developers"] .rollers'
+MERGED_CHIP = 'svg#map [data-chip="checks→merged"] text'  # today's number by that belt
 
 
 def later(client: TestClient, merged: int) -> dict[str, Any]:
     """The page's document with ``merged`` more crates through the checks today."""
-    doc = block(client.get("/").text)
+    doc = block(client.get("/floor").text)
     for b in doc["belts"]:
         if b["id"] == "checks→merged":
             b["today"] += merged
     return doc
-
-
-def test_an_unchanged_document_leaves_every_node_of_the_floor_in_place(page, line_client):
-    """2026-10-03, the owner: "the factory on the homepage refreshes every 5 seconds and gets
-    flicky every 5 seconds". Two refreshes later, every node is still the one first drawn."""
-    page.clock.install()
-    open_line(page, line_client)
-    assert page.evaluate(MARK) > 100
-    refresh(page)
-    refresh(page)
-    assert page.evaluate(MARKED) == 0
-    assert page.locator("section#line-live").count() == 1
 
 
 def test_a_carrying_belt_keeps_rolling_across_a_refresh(page, line_client):
@@ -2515,9 +1938,7 @@ def test_a_carrying_belt_keeps_rolling_across_a_refresh(page, line_client):
     assert page.evaluate("() => window.rolling.playState") == "running"
     refresh(page)
     counted = belts(doc)["checks→merged"]["today"] + 1
-    assert page.locator('svg#floor [data-belt="checks→merged"] text').text_content() == (
-        f"merged · {counted} today"
-    )  # drawn again, in place
+    assert page.locator(MERGED_CHIP).text_content() == str(counted)  # drawn again, in place
     assert rollers.evaluate(
         """e => {
             const now = e.getAnimations();
@@ -2563,57 +1984,122 @@ PAUSED = """() => {
 }"""
 
 
-def merged_on_floor(page) -> list[str]:
-    found: list[str] = page.eval_on_selector_all(
-        "svg#floor [data-merged]", "els => els.map(e => e.dataset.merged)"
-    )
-    return found
-
-
-def test_replay_draws_the_floor_at_since_and_back_to_live_draws_it_again(page, night_db):
+def test_replay_draws_the_map_at_since_and_back_to_live_draws_it_again(page, night_db):
     client = night_client(night_db)
     open_line(page, client)
-    url = page.locator(".page").get_attribute("data-replay")
+    url = page.locator(".map-page").get_attribute("data-replay")
     assert url is not None
     expected = client.get(url).json()  # the server's zone: +01:00 here, 27 events since 20:00
-    assert merged_on_floor(page) == ["n1-03-parked"]
+    then = [c["ticket"] for c in expected["line"]["queue"]]
+    assert then == ["n1-02-retry", "n1-03-parked", "n1-04-next"]
+    assert queued_on_map(page) == ["n1-04-next"]
     assert not page.locator("#replay-play").is_visible()
     assert page.evaluate(PAUSED) is False
 
     page.click("#replay-start")
     page.wait_for_selector("#replay-live", state="visible")
-    assert merged_on_floor(page) == ["n0-01-early"]
+    assert queued_on_map(page) == then
     count = len(expected["events"])
     assert page.locator("#replay-readout").text_content() == (
         f"{count} events since {expected['since'][11:16]}"
     )
     assert page.evaluate(PAUSED) is True  # the 5 s refresh is cancelled
+    assert not page.locator(".map-bar .src").is_visible()  # it says "live"
 
     page.click("#replay-live")
+    assert page.locator(".map-bar .src").is_visible()
     assert not page.locator("#replay-live").is_visible()
     assert page.locator("#replay-start").is_visible()
-    assert merged_on_floor(page) == ["n1-03-parked"]
+    assert queued_on_map(page) == ["n1-04-next"]
     assert page.evaluate(PAUSED) is False
 
 
-def test_on_a_phone_the_replay_bar_sits_on_screen_with_44_px_controls(page, night_db):
-    size = {"width": 390, "height": 844}
+SCROLLS = """() => {
+    const page = document.querySelector(".map-page");
+    return page.scrollHeight - page.clientHeight;
+}"""
+
+
+def map_box(page) -> list[float]:
+    box = page.locator("svg#map").bounding_box()
+    assert box is not None
+    return [box["x"], box["y"], box["x"] + box["width"], box["y"] + box["height"]]
+
+
+@pytest.mark.parametrize("shape", ["upright", "sideways", "wide"])
+def test_the_replay_controls_are_44_px_and_leave_the_map_on_the_screen(page, night_db, shape):
+    """F199-03: the map and Replay fit one screen; a replay's own controls may make a phone held
+    sideways scroll, an upright one not, and no step moves the map."""
+    size = SHAPES[shape][0]
     open_line(page, night_client(night_db), size)
-    bar = page.locator("#replay")
+    controls = page.locator("#replay button:visible, #replay select:visible")
+    assert controls.count() == 2  # Replay and its stretch
+    assert page.evaluate(SCROLLS) == 0
+    assert inside(map_box(page), screen_of(size))
+
     page.click("#replay-start")
     page.wait_for_selector("#replay-live", state="visible")
-    # while replaying at 390 × 844, the whole bar is on screen
-    bar.scroll_into_view_if_needed()
-    box = bar.bounding_box()
-    assert box is not None
-    assert box["y"] + box["height"] <= size["height"] + 1
-    controls = page.locator("#replay button, #replay select")
-    assert controls.count() == 7  # Replay, its stretch, Play, ◀, ▶, the speed, Back to live
+    assert controls.count() == 7  # and Play, ◀, ▶, the speed, Back to live
     for n in range(controls.count()):
         found = controls.nth(n).bounding_box()
         assert found is not None and found["width"] >= 44 and found["height"] >= 44, n
+        assert found["x"] >= 0 and found["x"] + found["width"] <= size["width"], n
+    drawn = map_box(page)
+    if shape != "sideways":
+        assert page.evaluate(SCROLLS) == 0
+        assert inside(drawn, screen_of(size))
+    assert drawn[1] < size["height"] / 2 and drawn[3] - drawn[1] >= 260
+    for _ in range(4):  # the readout's words change, long and short
+        page.click("#replay-next")
+        page.evaluate("() => document.querySelector('.map-page').scrollTo(0, 0)")
+        assert map_box(page) == drawn
+
     page.click("#replay-live")
     page.wait_for_selector("#replay-controls", state="hidden")
+    assert page.evaluate(SCROLLS) == 0
+
+
+def test_a_stretch_chosen_on_the_map_is_the_one_replayed(page, night_db):
+    """f9-14, on the map: no reload, the address and the replay take the new stretch, and the
+    project stays in both."""
+    open_line(page, night_client(night_db), query=f"project={PROJECT}")
+    page.evaluate("() => { window.notReloaded = true; }")
+    page.select_option("#replay-span", label="the last hour")
+    asked = urlsplit(page.url)
+    since = (UNTIL.astimezone() - timedelta(hours=1)).isoformat()
+    assert (asked.path, parse_qs(asked.query)) == (
+        "/floor",
+        {"project": [PROJECT], "since": [since]},
+    )
+    with page.expect_request("**/line/replay?*") as sent:
+        page.click("#replay-start")
+    assert parse_qs(urlsplit(sent.value.url).query) == parse_qs(asked.query)
+    page.wait_for_selector("#replay-live", state="visible")
+    assert readout(page).endswith(f"since {since[11:16]}")
+    assert page.evaluate("() => window.notReloaded") is True
+
+
+def test_a_tap_on_a_crate_opens_its_card_in_a_replay_and_the_planted_card_has_its_rows(
+    page, night_db
+):
+    events = start_replay(page, night_db, UPRIGHT)
+    page.locator('svg#map [data-queue-crate="n1-02-retry"]').click()
+    card = page.locator("#crate-card")
+    on_the_screen(page, card)
+    assert card.locator(".card-ticket").text_content() == "n1-02-retry"
+    assert card.locator(".card-title").text_content() == "Goal of n1-02-retry."
+    page.click("button.card-close")
+    working = next(n for n, e in enumerate(events) if e.get("state") == "working")
+    for _ in range(working + 1):
+        page.click("#replay-next")
+    page.locator(f'svg#map [data-machine="{LOCAL}"] [data-crate]').click()
+    assert card.locator(".card-ticket").text_content() == events[working]["ticket"]
+    assert "attempt" in (card.text_content() or "")
+    page.click("button.card-close")
+    # a replay's document has no planted cards: its rows are the tiles, and the card's list
+    page.locator(f'{MAP} [data-what="planted"]').press("Enter")
+    listed = page.locator("#map-card .card-list a").all_text_contents()
+    assert listed == ["n1"]
 
 
 def test_reduced_motion_disables_animations(page, line_client):
@@ -2621,7 +2107,7 @@ def test_reduced_motion_disables_animations(page, line_client):
     open_line(page, line_client)
     running = page.evaluate("""
         () => {
-            const els = document.querySelectorAll('svg#floor *');
+            const els = document.querySelectorAll('svg#map *');
             const style = getComputedStyle(document.body);
             const media = window.matchMedia('(prefers-reduced-motion: reduce)');
             if (!media.matches) return ['no reduced motion media query'];
@@ -2646,7 +2132,7 @@ def start_replay(page, night_db, size: dict[str, int] | None = None) -> list[dic
     from the route, in the server's zone."""
     client = night_client(night_db)
     open_line(page, client, size)
-    url = page.locator(".page").get_attribute("data-replay")
+    url = page.locator(".map-page").get_attribute("data-replay")
     assert url is not None
     events: list[dict[str, Any]] = client.get(url).json()["events"]
     page.click("#replay-start")
@@ -2693,7 +2179,7 @@ def test_replay_steps_through_the_events_by_hand_and_on_play(page, night_db):
 
     page.click("#replay-live")
     assert not page.locator("#replay-live").is_visible()
-    assert merged_on_floor(page) == ["n1-03-parked"]
+    assert queued_on_map(page) == ["n1-04-next"]
 
 
 def test_a_replayed_machine_works_on_its_crate_and_a_failed_check_flashes_red(page, night_db):
@@ -2707,26 +2193,25 @@ def test_a_replayed_machine_works_on_its_crate_and_a_failed_check_flashes_red(pa
 
     for _ in range(working + 1):
         page.click("#replay-next")
-    machine = page.locator(f'svg#floor [data-machine="{events[working]["machine"]}"]')
-    assert "on" in (machine.get_attribute("class") or "").split()
+    machine = page.locator(f'svg#map [data-machine="{events[working]["machine"]}"]')
+    assert "working" in (machine.get_attribute("class") or "").split()
     assert machine.locator("[data-crate]").get_attribute("data-crate") == events[working]["ticket"]
 
     for _ in range(failed - working - 1):
         page.click("#replay-next")
-    assert page.locator("svg#floor .light.flash-red").count() == 0
+    assert page.locator("svg#map .light.flash-red").count() == 0
     page.click("#replay-next")
     assert readout(page).endswith("n1-02-retry failed checks: ruff")
-    assert page.locator("svg#floor .light.flash-red").count() == 1
+    assert page.locator("svg#map .light.flash-red").count() == 1
 
 
-def test_a_failed_check_flashes_the_phone_floors_light(page, night_db):
+def test_a_failed_check_flashes_the_light_of_a_phones_map(page, night_db):
     events = start_replay(page, night_db, PHONE)
     failed = next(n for n, e in enumerate(events) if e["kind"] == "check" and not e["passed"])
 
     for _ in range(failed + 1):
         page.click("#replay-next")
-    assert page.locator("svg#floor-phone .light.flash-red").count() == 1
-    assert page.locator("svg#floor .light.flash-red").count() == 0
+    assert page.locator("svg#map .light.flash-red").count() == 1
 
 
 # --- crate card (f3-19) --------------------------------------------------------------------
@@ -2737,12 +2222,12 @@ def test_clicking_a_queued_crate_shows_the_card_with_ticket_id_and_title(page, l
     and its title; Escape hides it."""
     page.clock.install()
     open_line(page, line_client)
-    page.wait_for_selector("svg#floor [data-queue-crate]")
+    page.wait_for_selector("svg#map [data-queue-crate]")
     queue_crates = page.eval_on_selector_all(
-        "svg#floor [data-queue-crate]", "els => els.map(e => e.dataset.queueCrate)"
+        "svg#map [data-queue-crate]", "els => els.map(e => e.dataset.queueCrate)"
     )
     first = queue_crates[0]
-    page.click(f'svg#floor [data-queue-crate="{first}"]')
+    page.click(f'svg#map [data-queue-crate="{first}"]')
     card = page.locator("#crate-card")
     assert not card.is_hidden()
     card_href = card.locator("a").get_attribute("href")
@@ -2758,12 +2243,12 @@ def test_tapping_a_crate_on_the_phone_floor_shows_the_card(page, line_client):
     """At 390 px wide, tapping a crate on the phone floor shows the card."""
     page.clock.install()
     open_line(page, line_client, PHONE)
-    page.wait_for_selector("svg#floor-phone [data-queue-crate]")
+    page.wait_for_selector("svg#map [data-queue-crate]")
     phone_crates = page.eval_on_selector_all(
-        "svg#floor-phone [data-queue-crate]", "els => els.map(e => e.dataset.queueCrate)"
+        "svg#map [data-queue-crate]", "els => els.map(e => e.dataset.queueCrate)"
     )
     first = phone_crates[0]
-    page.dispatch_event(f'svg#floor-phone [data-queue-crate="{first}"]', "click")
+    page.dispatch_event(f'svg#map [data-queue-crate="{first}"]', "click")
     card = page.locator("#crate-card")
     assert not card.is_hidden()
     card_href = card.locator("a").get_attribute("href")
@@ -2777,8 +2262,8 @@ def test_at_390_the_card_is_a_bottom_sheet_without_scrolling(page, line_client):
     the ticket link is visible, the Close button hides it, and a tap outside also hides it."""
     page.clock.install()
     open_line(page, line_client, {"width": 390, "height": 1200})
-    page.wait_for_selector("svg#floor-phone [data-queue-crate]")
-    crate = page.locator("svg#floor-phone [data-queue-crate]").first
+    page.wait_for_selector("svg#map [data-queue-crate]")
+    crate = page.locator("svg#map [data-queue-crate]").first
     crate.click()
     card = page.locator("#crate-card")
     assert not card.is_hidden()
@@ -2792,41 +2277,58 @@ def test_at_390_the_card_is_a_bottom_sheet_without_scrolling(page, line_client):
     page.click("button.card-close")
     assert card.is_hidden()
     # Tap outside also hides it
-    page.locator("svg#floor-phone [data-queue-crate]").first.click()
+    page.locator("svg#map [data-queue-crate]").first.click()
     assert not card.is_hidden()
     page.mouse.click(0, 0)
     assert card.is_hidden()
 
 
-def test_at_1440_the_card_is_under_the_floor(page, line_client):
-    """At 1440 px the card is under the floor, as before, with no Close button."""
+def on_the_screen(page, card) -> None:
+    """The whole card is on the screen: the map's page doesn't scroll, so a card laid out under
+    the map would never be seen."""
+    box, size = card.bounding_box(), page.viewport_size
+    assert box is not None and box["width"] > 100 and box["height"] > 20
+    where = [box["x"], box["y"], box["x"] + box["width"], box["y"] + box["height"]]
+    assert inside(where, screen_of(size)), (where, size)
+
+
+def test_at_1440_the_card_is_on_the_map(page, line_client):
+    """At 1440 px the card is on the screen, over the map, with no Close button."""
     page.clock.install()
-    open_line(page, line_client, {"width": 1440, "height": 900})
-    page.wait_for_selector("svg#floor [data-merged]")
-    merged_crates = page.eval_on_selector_all(
-        "svg#floor [data-merged]", "els => els.map(e => e.dataset.merged)"
-    )
-    page.click(f'svg#floor [data-merged="{merged_crates[0]}"]')
+    open_line(page, line_client, WIDE_SCREEN)
+    page.locator("svg#map [data-queue-crate]").first.click()
     card = page.locator("#crate-card")
-    assert not card.is_hidden()
-    floor_box = page.locator("svg#floor").bounding_box()
-    card_box = card.bounding_box()
-    assert floor_box is not None and card_box is not None
-    assert card_box["y"] > floor_box["y"] + floor_box["height"]
+    on_the_screen(page, card)
     assert card.locator("button.card-close").count() == 0
+
+
+@pytest.mark.parametrize("shape", ["upright", "sideways", "wide"])
+def test_one_card_at_a_time_and_each_on_the_screen(page, line_client, shape):
+    """A crate sits inside its station, which has a card of its own: a tap on either, or Enter,
+    opens that one and shuts the other."""
+    open_map(page, line_client, SHAPES[shape][0])
+    crate_card, map_card = page.locator("#crate-card"), page.locator("#map-card")
+    page.locator(f'{MAP} [data-what="checks"]').click()
+    on_the_screen(page, map_card)
+    page.locator(f"{MAP} [data-queue-crate]").first.press("Enter")
+    on_the_screen(page, crate_card)
+    assert map_card.is_hidden()
+    page.locator(f'{MAP} [data-what="checks"]').press("Enter")
+    on_the_screen(page, map_card)
+    assert crate_card.is_hidden()
 
 
 def test_the_card_stays_open_across_a_live_refresh(page, line_client):
     """A refresh that redraws the floor leaves an open card open."""
     page.clock.install()
-    doc = block(line_client.get("/").text)
+    doc = block(line_client.get("/floor").text)
     open_line(page, line_client, live=[doc])
-    page.wait_for_selector("svg#floor [data-queue-crate]")
+    page.wait_for_selector("svg#map [data-queue-crate]")
     queue_crates = page.eval_on_selector_all(
-        "svg#floor [data-queue-crate]", "els => els.map(e => e.dataset.queueCrate)"
+        "svg#map [data-queue-crate]", "els => els.map(e => e.dataset.queueCrate)"
     )
     first = queue_crates[0]
-    page.click(f'svg#floor [data-queue-crate="{first}"]')
+    page.click(f'svg#map [data-queue-crate="{first}"]')
     card = page.locator("#crate-card")
     assert not card.is_hidden()
     page.evaluate("() => { window.liveIdle = () => true; }")
@@ -2841,7 +2343,7 @@ def test_the_card_shows_the_title_as_text_with_html_characters(page, line_client
     """f3-19: a title such as `Fix <b>x</b> & y` is rendered as markup, not shown as written."""
     page.clock.install()
     open_line(page, line_client)
-    doc = block(line_client.get("/").text)
+    doc = block(line_client.get("/floor").text)
     doc["queue"].append(
         {
             "ticket": "fX-00-escape",
@@ -2862,8 +2364,8 @@ def test_the_card_shows_the_title_as_text_with_html_characters(page, line_client
         "}",
         doc,
     )
-    page.wait_for_selector("svg#floor [data-queue-crate='fX-00-escape']")
-    page.click("svg#floor [data-queue-crate='fX-00-escape']")
+    page.wait_for_selector("svg#map [data-queue-crate='fX-00-escape']")
+    page.click("svg#map [data-queue-crate='fX-00-escape']")
     card = page.locator("#crate-card")
     assert not card.is_hidden()
     title_text = card.locator(".card-title").text_content()
@@ -2876,8 +2378,8 @@ def test_a_queued_crate_that_waits_shows_what_it_waits_for(page, line_client):
     """A queued crate that waits shows what it waits for in the card."""
     page.clock.install()
     open_line(page, line_client)
-    page.wait_for_selector("svg#floor [data-queue-crate]")
-    crate = page.locator("svg#floor [data-queue-crate='f5-04-after']")
+    page.wait_for_selector("svg#map [data-queue-crate]")
+    crate = page.locator("svg#map [data-queue-crate='f5-04-after']")
     assert (crate.locator("title").text_content() or "").endswith(" (waits: f5-03-next)")
     crate.click()
     card = page.locator("#crate-card")
@@ -2890,7 +2392,7 @@ def test_a_crate_on_a_machine_shows_agent_attempt_and_minutes(page, line_client)
     """A crate on a machine shows its agent, attempt and minutes."""
     page.clock.install()
     open_line(page, line_client)
-    doc = block(line_client.get("/").text)
+    doc = block(line_client.get("/floor").text)
     # Find the working machine and modify its crate
     for m in doc["machines"]:
         if m["state"] == "working" and m.get("crate"):
@@ -2910,8 +2412,8 @@ def test_a_crate_on_a_machine_shows_agent_attempt_and_minutes(page, line_client)
         "}",
         doc,
     )
-    page.wait_for_selector('svg#floor [data-crate="fM-01-mine"]')
-    page.click('svg#floor [data-crate="fM-01-mine"]')
+    page.wait_for_selector('svg#map [data-crate="fM-01-mine"]')
+    page.click('svg#map [data-crate="fM-01-mine"]')
     card = page.locator("#crate-card")
     assert not card.is_hidden()
     card_text = card.text_content() or ""
@@ -2925,7 +2427,7 @@ def test_a_batch_crate_shows_its_role_and_has_no_link(page, line_client):
     """A batch crate shows its role and has no link."""
     page.clock.install()
     open_line(page, line_client)
-    doc = block(line_client.get("/").text)
+    doc = block(line_client.get("/floor").text)
     # Set the machine's crate to have no ticket (batch)
     for m in doc["machines"]:
         if m["state"] == "working" and m.get("crate"):
@@ -2943,8 +2445,8 @@ def test_a_batch_crate_shows_its_role_and_has_no_link(page, line_client):
         doc,
     )
     # When ticket is null, data-crate is set to role
-    page.wait_for_selector('svg#floor [data-crate="reviewer"]')
-    page.click('svg#floor [data-crate="reviewer"]')
+    page.wait_for_selector('svg#map [data-crate="reviewer"]')
+    page.click('svg#map [data-crate="reviewer"]')
     card = page.locator("#crate-card")
     assert not card.is_hidden()
     assert card.locator("a").count() == 0
@@ -2957,7 +2459,7 @@ def test_a_queued_review_is_a_batch_crate_with_its_milestone(page, line_client):
     """f4-20: a due review waits in the queue like a ticket, as a batch crate."""
     page.clock.install()
     open_line(page, line_client)
-    doc = block(line_client.get("/").text)
+    doc = block(line_client.get("/floor").text)
     review: dict[str, Any] = {
         "ticket": None,
         "role": "review",
@@ -2977,7 +2479,7 @@ def test_a_queued_review_is_a_batch_crate_with_its_milestone(page, line_client):
         "}",
         doc,
     )
-    crate = page.locator('svg#floor [data-queue-crate="review"]')
+    crate = page.locator('svg#map [data-queue-crate="review"]')
     crate.wait_for()
     assert crate.locator("rect").get_attribute("class") == "crate batch"
     assert crate.locator("title").text_content() == "1 review F8"
@@ -2992,8 +2494,8 @@ def test_enter_opens_the_card_and_click_outside_closes_it(page, line_client):
     """Enter on a focused crate opens the card, and a click outside the crates closes it."""
     page.clock.install()
     open_line(page, line_client)
-    page.wait_for_selector("svg#floor [data-queue-crate]")
-    crate = page.locator("svg#floor [data-queue-crate]").first
+    page.wait_for_selector("svg#map [data-queue-crate]")
+    crate = page.locator("svg#map [data-queue-crate]").first
     crate.focus()
     crate.press("Enter")
     card = page.locator("#crate-card")
@@ -3005,12 +2507,12 @@ def test_enter_opens_the_card_and_click_outside_closes_it(page, line_client):
 
 def test_the_cards_link_keeps_markup_in_the_project_as_text(page, line_client):
     """f3 review (f3-F1): the card's link took ``?project=`` from the address as HTML, so a link
-    such as ``/?project="><img onerror=…>`` ran script in the dashboard."""
+    such as ``/floor?project="><img onerror=…>`` ran script in the dashboard."""
     page.clock.install()
     open_line(page, line_client)
     hostile = '"><img src=x onerror="window.pwned=1">'
-    page.goto(f"{ORIGIN}/?{urlencode({'project': hostile})}")
-    crate = page.locator("svg#floor [data-queue-crate]").first
+    page.goto(f"{ORIGIN}/floor?{urlencode({'project': hostile})}")
+    crate = page.locator("svg#map [data-queue-crate]").first
     first = crate.get_attribute("data-queue-crate")
     owner = crate.get_attribute("data-project")
     crate.click()
@@ -3037,7 +2539,7 @@ def test_a_crates_project_with_markup_stays_text_on_its_card_and_link(page, line
         doc,
     )
     first = doc["queue"][0]["ticket"]
-    page.locator(f"svg#floor [data-queue-crate='{first}']").first.click()
+    page.locator(f"svg#map [data-queue-crate='{first}']").first.click()
     card = page.locator("#crate-card")
     assert card.locator("img").count() == 0
     assert page.evaluate("() => window.pwned") is None
@@ -3053,19 +2555,16 @@ def test_with_several_projects_a_working_crate_is_labelled_with_its_project(
     write_travel(line_db)
     doc = open_line(page, line_client)
     assert doc["many_projects"] is True
-    page.wait_for_selector(f'svg#floor [data-machine="{GPT_OSS}"] [data-crate]')
+    page.wait_for_selector(f'svg#map [data-machine="{GPT_OSS}"] [data-crate]')
     for agent, owner in ((LOCAL, PROJECT), (GPT_OSS, TRAVEL)):
-        machine = page.locator(f'svg#floor [data-machine="{agent}"]')
+        machine = page.locator(f'svg#map [data-machine="{agent}"]')
         crate = machine.locator("[data-crate]")
         assert crate.get_attribute("data-crate") == "f9-01-working"
         assert crate.get_attribute("data-project") == owner
         title = crate.locator("title").text_content() or ""
         assert title.startswith(f"{owner} · f9-01-working")
-        assert machine.locator("[data-plate]").get_attribute("data-plate") == owner
-    legend = page.locator("#line-live .legend").text_content() or ""
-    assert "a crate's label starts with its project's name" in legend
     # the same id twice: its own card, its own project's link
-    page.click(f'svg#floor [data-machine="{GPT_OSS}"] [data-crate]')
+    page.click(f'svg#map [data-machine="{GPT_OSS}"] [data-crate]')
     card = page.locator("#crate-card")
     assert card.locator(".proj").text_content() == TRAVEL
     assert card.locator(".card-title").text_content() == "Trip goal of f9-01-working."
@@ -3076,21 +2575,19 @@ def test_with_several_projects_a_working_crate_is_labelled_with_its_project(
 def test_with_one_project_a_crate_has_no_plate(page, line_client):
     doc = open_line(page, line_client)  # line_db holds one project
     assert doc["many_projects"] is False
-    machine = page.locator(f'svg#floor [data-machine="{LOCAL}"]')
-    page.wait_for_selector(f'svg#floor [data-machine="{LOCAL}"] [data-crate]')
-    assert machine.locator("[data-plate]").count() == 0
+    machine = page.locator(f'svg#map [data-machine="{LOCAL}"]')
+    page.wait_for_selector(f'svg#map [data-machine="{LOCAL}"] [data-crate]')
+    assert f"{PROJECT} · " not in (machine.text_content() or "")
     title = machine.locator("[data-crate] title").text_content() or ""
     assert title.startswith("f9-01-working: ")
     assert "min" in (machine.text_content() or "")
-    legend = page.locator("#line-live .legend").text_content() or ""
-    assert "its project's name" not in legend
 
 
 def test_the_card_reads_the_document_the_floor_drew_last(page, line_client):
     """f3 review (f3-F2): the card kept the document of the first crate opened, so a crate
     queued by a later refresh opened nothing, and an open card never moved on."""
     page.clock.install()
-    first = block(line_client.get("/").text)
+    first = block(line_client.get("/floor").text)
     later_doc = json.loads(json.dumps(first))
     later_doc["queue"].append(
         {"ticket": "f9-09-new", "title": "Queued later.", "kind": "lead", "number": 99, "waits": []}
@@ -3100,7 +2597,7 @@ def test_the_card_reads_the_document_the_floor_drew_last(page, line_client):
             m["crate"]["minutes"] += 5
     working = next(m for m in first["machines"] if m["crate"])
     open_line(page, line_client, live=[first, later_doc])
-    page.click(f'svg#floor [data-crate="{working["crate"]["ticket"]}"]')
+    page.click(f'svg#map [data-crate="{working["crate"]["ticket"]}"]')
     card = page.locator("#crate-card")
     assert f"{working['crate']['minutes']} min" in (card.text_content() or "")
     page.evaluate("() => { window.liveIdle = () => true; }")
@@ -3108,7 +2605,7 @@ def test_the_card_reads_the_document_the_floor_drew_last(page, line_client):
     refresh(page)
     assert f"{working['crate']['minutes'] + 5} min" in (card.text_content() or "")
     page.keyboard.press("Escape")
-    page.click('svg#floor [data-queue-crate="f9-09-new"]')
+    page.click('svg#map [data-queue-crate="f9-09-new"]')
     assert card.locator(".card-title").text_content() == "Queued later."
 
 
@@ -3137,8 +2634,8 @@ def test_tapping_the_seeds_on_a_phone_lists_the_set_aside_tickets_in_the_sheet(p
         {"ticket": "f9-06-untitled", "title": None},
     ]
     set_aside(page, later)
-    page.locator('svg#floor-phone [data-station="seeds"]').click()
-    assert page.url == f"{ORIGIN}/?project=coucou"  # still on the floor
+    page.locator('svg#map [data-station="seeds"]').click()
+    assert page.url == f"{ORIGIN}/floor?project=coucou"  # still on the map
     card = page.locator("#crate-card")
     assert not card.is_hidden()
     links = card.locator("a")
@@ -3184,7 +2681,7 @@ def test_a_long_list_of_seeds_scrolls_inside_the_sheet(page, line_client):
     page.clock.install()
     open_line(page, line_client, {"width": 390, "height": 700})
     set_aside(page, [{"ticket": f"f9-{n}-later", "title": f"Goal {n}."} for n in range(40, 100)])
-    page.locator('svg#floor-phone [data-station="seeds"]').click()
+    page.locator('svg#map [data-station="seeds"]').click()
     card = page.locator("#crate-card")
     box = card.bounding_box()
     assert box is not None and box["y"] >= 0 and box["y"] + box["height"] <= 701
@@ -3201,7 +2698,7 @@ def test_the_seeds_card_keeps_markup_in_the_project_as_text(page, line_client):
     hostile = '"><img src=x onerror="window.pwned=1">'
     open_line(page, line_client, query=urlencode({"project": hostile}))
     set_aside(page, [{"ticket": "f9-04-later", "title": "Goal."}])
-    page.click('svg#floor [data-station="seeds"]')
+    page.click('svg#map [data-station="seeds"]')
     card = page.locator("#crate-card")
     assert card.locator("img").count() == 0
     assert page.evaluate("() => window.pwned") is None
@@ -3212,24 +2709,13 @@ def test_the_seeds_card_keeps_markup_in_the_project_as_text(page, line_client):
     ]
 
 
-def test_planted_row_links_to_milestone_and_seeds_to_set_aside_tickets(page, line_client):
-    """Tapping a planted row opens its milestone's page. The seeds open the card under the floor
-    (Enter too, and a click outside closes it), whose last link opens the Set aside tickets. Both
-    keep the page's ``?project=`` query, as the crate card's link does."""
+def test_the_seeds_open_the_card_whose_last_link_is_the_set_aside_tickets(page, line_client):
+    """The seeds open the card on the map (Enter too, and a click outside closes it), whose last
+    link opens the Set aside tickets. Both keep the page's ``?project=`` query, as the crate
+    card's link does."""
     page.clock.install()
     open_line(page, line_client, query="project=coucou")
-    page.wait_for_selector("svg#floor [data-row]")
-    row_group = page.locator("svg#floor [data-row]").first
-    first_row_key = row_group.get_attribute("data-row")
-    assert first_row_key is not None
-    # Click the row and check navigation to the milestone page
-    with page.expect_navigation():
-        page.click(f'svg#floor [data-row="{first_row_key}"]')
-    assert page.url.endswith(f"/milestones/{first_row_key}?project=coucou")
-    # Re-open the line page and click the seeds
-    open_line(page, line_client, query="project=coucou")
-    page.wait_for_selector("svg#floor [data-station='seeds']")
-    seeds = page.locator("svg#floor [data-station='seeds']")
+    seeds = page.locator("svg#map [data-station='seeds']")
     card = page.locator("#crate-card")
     seeds.focus()
     seeds.press("Enter")
@@ -3237,10 +2723,7 @@ def test_planted_row_links_to_milestone_and_seeds_to_set_aside_tickets(page, lin
     page.mouse.click(0, 0)
     assert card.is_hidden()
     seeds.click()
-    floor_box = page.locator("svg#floor").bounding_box()
-    card_box = card.bounding_box()
-    assert floor_box is not None and card_box is not None
-    assert card_box["y"] > floor_box["y"] + floor_box["height"]
+    on_the_screen(page, card)
     assert card.locator("button.card-close").count() == 0
     assert card.locator("li a").all_text_contents() == ["f9-04-later"]
     assert card.locator("li a").get_attribute("href") == "/tickets/f9-04-later?project=coucou"
@@ -3249,124 +2732,15 @@ def test_planted_row_links_to_milestone_and_seeds_to_set_aside_tickets(page, lin
     assert page.url == "http://127.0.0.1:8765/tickets?project=coucou#later"
 
 
-def test_stash_tiles_show_short_key_and_link_to_milestone(page, line_client):
-    """Each stash tile shows only its short key (before the first dash), fits inside 52 px,
-    links to its milestone with ?project=, and its <title> holds the full key."""
-    page.clock.install()
-    open_line(page, line_client, query="project=coucou")
-    page.wait_for_selector("svg#floor [data-stash]")
-    stash_tiles = page.eval_on_selector_all(
-        "svg#floor [data-stash]", "els => els.map(e => e.dataset.stash)"
-    )
-    assert len(stash_tiles) >= 2
-    for full_key in stash_tiles:
-        tile = page.locator(f'svg#floor [data-stash="{full_key}"]')
-        tile_box = tile.bounding_box()
-        assert tile_box is not None
-        assert tile_box["width"] <= 52
-        text_el = tile.locator("text")
-        text_content = text_el.first.text_content()
-        assert text_content is not None
-        assert text_content == full_key.split("-")[0].upper()
-        title_el = tile.locator("title")
-        title_content = title_el.first.text_content()
-        assert title_content == full_key.upper()
-        link = tile.locator("a")
-        assert link.count() == 1
-        href = link.get_attribute("href")
-        assert href is not None
-        assert f"/milestones/{full_key}?project=coucou" in href
-
-
-def test_ripe_lines_link_to_milestone(page, line_client):
-    """Each ripe line links to its milestone with ?project= kept."""
-    page.clock.install()
-    open_line(page, line_client, query="project=coucou")
-    page.wait_for_selector("svg#floor [data-ripe]")
-    ripe_keys = page.eval_on_selector_all(
-        "svg#floor [data-ripe]", "els => els.map(e => e.dataset.ripe)"
-    )
-    for key in ripe_keys:
-        ripe_line = page.locator(f'svg#floor [data-ripe="{key}"]')
-        link = ripe_line.locator("a")
-        assert link.count() == 1
-        href = link.get_attribute("href")
-        assert href is not None
-        assert f"/milestones/{key}?project=coucou" in href
-
-
-def test_planting_links_to_planning(page, line_client):
-    """Tapping the planting station opens the planning page with ?project= kept."""
-    page.clock.install()
-    open_line(page, line_client, query="project=coucou")
-    page.wait_for_selector("svg#floor [data-station='planting']")
-    planting_station = page.locator('svg#floor [data-station="planting"]')
-    link = planting_station.locator("a")
-    assert link.count() == 1
-    href = link.get_attribute("href")
-    assert href is not None
-    assert "/planning?project=coucou" in href
-
-
-def test_merged_crate_opens_card_with_ticket_link(page, line_client):
-    """Tapping a merged crate opens the crate card with its ticket's link."""
-    page.clock.install()
-    open_line(page, line_client)
-    page.wait_for_selector("svg#floor [data-merged]")
-    merged_crates = page.eval_on_selector_all(
-        "svg#floor [data-merged]", "els => els.map(e => e.dataset.merged)"
-    )
-    assert len(merged_crates) >= 1
-    first_merged = merged_crates[0]
-    page.click(f'svg#floor [data-merged="{first_merged}"]')
-    card = page.locator("#crate-card")
-    assert not card.is_hidden()
-    card_href = card.locator("a").get_attribute("href")
-    assert card_href is not None
-    assert "/tickets/" in card_href
-    assert first_merged in card_href
-    page.keyboard.press("Escape")
-
-
-def test_floor_links_layout_at_phone_and_display(page, line_client):
-    """Every link on the floor passes the layout check at 390 px and 1440 px."""
+def test_the_maps_page_layout_at_phone_and_display(page, line_client):
+    """The map's page passes the layout check at 390 px and 1440 px. Inside the drawing a tap's
+    parts lie on each other by design (a crate on its machine on its zone), so only those pairs
+    are left out."""
     from tests.layout import layout_problems
 
-    # Phone size
-    open_line(page, line_client, {"width": 390, "height": 1200})
-    assert layout_problems(page) == []
-    # Display size
-    open_line(page, line_client, {"width": 1440, "height": 900})
-    assert layout_problems(page) == []
-
-
-def test_sprout_path_is_the_original_d_attribute(page, line_client):
-    """The sprout path must be exactly what it was before f9-03; a test would fail if it changes."""
-    page.clock.install()
-    open_line(page, line_client)
-    d = page.locator("svg#floor .sprout").first.get_attribute("d")
-    assert d is not None
-    # Check the curve commands (the relative part that defines the leaf shape)
-    assert "c-8 0-11-4-11-9 8 0 11 4 11 9" in d
-    assert "c0-7 3-10 10-10 0 7-3 10-10 10" in d
-
-
-def test_each_row_sits_inside_the_rows_station(page, line_client):
-    """Each [data-row] sits inside g[data-station="rows"] again: a link inside the station,
-    around the row group."""
-    page.clock.install()
-    open_line(page, line_client)
-    page.wait_for_selector("svg#floor [data-row]")
-    inside = page.evaluate("""() => {
-        const rows = document.querySelectorAll('svg#floor [data-row]');
-        return Array.from(rows).every((row) => {
-            const link = row.closest('a');
-            if (!link) return false;
-            const station = link.closest('[data-station="rows"]');
-            return station !== null;
-        });
-    }""")
-    assert inside
+    for size in ({"width": 390, "height": 1200}, {"width": 1440, "height": 900}):
+        open_line(page, line_client, size)
+        assert [p for p in layout_problems(page) if p != "g overlaps g"] == []
 
 
 # --- allowance rows layout (f4-34)---------------------------------------------------------------
@@ -3586,9 +2960,11 @@ def test_a_wait_signs_the_top_line_with_its_words_and_clogs_its_unit(
 ):
     activity, unit = WAITS[kind]
     waiting(line_db, activity, RESET if kind == "claude" else None)
-    page.emulate_media(reduced_motion="reduce")
+    page.emulate_media(color_scheme="dark", reduced_motion="reduce")
     doc = open_map(page, line_client, SHAPES[shape][0])
     assert doc["wait"]["kind"] == kind
+    body = page.locator(f"{MAP} .clogged > :is(.unit, .hopper)")
+    assert body.evaluate("e => getComputedStyle(e).stroke") == CLOG
     assert page.locator(f"{STATUS} .sign").count() == 1
     assert page.locator(f"{STATUS} text").text_content() == doc["wait"]["words"]
     assert page.locator(f"{MAP} .clogged").count() == 1
@@ -3596,12 +2972,15 @@ def test_a_wait_signs_the_top_line_with_its_words_and_clogs_its_unit(
 
 
 def test_an_unchanged_document_leaves_every_node_of_the_map_in_place(page, line_client):
+    """2026-10-03, the owner: "the factory on the homepage refreshes every 5 seconds and gets
+    flicky every 5 seconds". Two refreshes later, every node is still the one first drawn."""
     page.clock.install()
     open_map(page, line_client, UPRIGHT)
-    assert page.evaluate(MARK.replace('"floor"', '"map"')) > 100
+    assert page.evaluate(MARK) > 100
     refresh(page)
     refresh(page)
-    assert page.evaluate(MARKED.replace('"floor"', '"map"')) == 0
+    assert page.evaluate(MARKED) == 0
+    assert page.locator("section#line-live").count() == 1
 
 
 def test_a_merge_flashes_the_maps_checks_light(page, line_client):
@@ -3695,7 +3074,7 @@ def test_the_strip_holds_its_six_stops_in_one_row_none_cut_off(page, line_client
 def test_the_strip_sits_between_now_and_the_queue_and_the_allowance(page, line_client):
     open_overview(page, line_client, {"width": 390, "height": 900})
     order = page.evaluate(
-        """() => ['#live-queue', '#floor-strip', '#live-allowance', '#line-live']
+        """() => ['#live-queue', '#floor-strip', '#live-allowance', '#away']
             .map(s => document.querySelector(s).getBoundingClientRect().top)"""
     )
     assert order == sorted(order)
@@ -3833,7 +3212,7 @@ def test_a_belt_card_shows_its_label_and_description(page, line_client):
     """A tap on a belt shows the belt's own description from BELT_LABELS in the card."""
     open_map(page, line_client, WIDE_SCREEN)
     # Find a belt
-    doc = block(line_client.get("/").text)
+    doc = block(line_client.get("/floor").text)
     target = "checks→merged"
     for b in doc["belts"]:
         if b["id"] == target:
