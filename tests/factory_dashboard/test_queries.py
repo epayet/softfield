@@ -789,7 +789,7 @@ def test_a_ticket_belongs_to_its_first_lead_ticket_attempt_only(tmp_path):
     project = metrics.upsert_project(writer, PROJECT)
     f1 = metrics.upsert_milestone(writer, project, "f1")
     run = metrics.upsert_run(writer, project, "20261001-100000")
-    for name, state, commit, jobs in [
+    cases: list[tuple[str, str, str | None, list[tuple[str, str, int, str, float | None]]]] = [
         (
             "f1-04-taken-over",
             "done",
@@ -822,7 +822,8 @@ def test_a_ticket_belongs_to_its_first_lead_ticket_attempt_only(tmp_path):
         ("f1-06-set-aside", "later", None, [("lead-ticket", SONNET, 1, "passed", 0.3)]),
         ("f1-07-interrupted", "done", None, [("lead-ticket", OPUS, 1, "interrupted", None)]),
         ("f1-08-escalated", "ready", None, [("escalation", OPUS, 1, "passed", 3.14)]),
-    ]:
+    ]
+    for name, state, commit, jobs in cases:
         ticket = metrics.upsert_ticket(
             writer, project, name, milestone_id=f1, kind="lead", difficulty=3, state=state,
             commit=commit,

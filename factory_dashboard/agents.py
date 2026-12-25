@@ -12,7 +12,13 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Project, render
 from factory_dashboard.eligibility import eligibility_rows
-from factory_dashboard.queries import LOCAL_ROLES, dollars, is_developer_attempt, lead_split
+from factory_dashboard.queries import (
+    EASY_LEAD_UP_TO,
+    LOCAL_ROLES,
+    dollars,
+    is_developer_attempt,
+    lead_split,
+)
 from runner.ratings import MERGED_FIRST, MERGED_LATER, NOT_MERGED
 from runner.ratings import expected as rating_expected
 
@@ -234,15 +240,25 @@ def lead_split_data(
     total_dollars = sum(r.dollars for r in non_opus)
     total_would_have = sum(r.would_have for r in non_opus)
     total_saved = sum(r.saved for r in non_opus)
-    sonnet_pct = round(total_dollars / total_would_have * 100) if total_would_have else 0
-    has_non_opus = any(r.agent != "claude-opus" for r in rows)
+    # Both bars to one scale: the longer one fills its track
+    longest = max(total_dollars, total_would_have)
+    opus_pct = round(total_would_have / longest * 100) if longest else 0
+    sonnet_pct = round(total_dollars / longest * 100) if longest else 0
+    gap = total_dollars - total_would_have
     return {
         "rows": rows,
+        "tickets": sum(r.tickets for r in non_opus),
+        "step_ups": sum(r.step_ups for r in non_opus),
         "total_dollars": total_dollars,
         "total_would_have": total_would_have,
         "total_saved": total_saved,
+        "opus_pct": opus_pct,
         "sonnet_pct": sonnet_pct,
-        "has_non_opus": has_non_opus,
+        # How much less (or more) Sonnet cost than Opus would have; None with nothing to compare
+        "gap_pct": round(abs(gap) / total_would_have * 100) if total_would_have else None,
+        "gap_word": "more" if gap > 0 else "less",
+        "easy_up_to": EASY_LEAD_UP_TO,
+        "has_non_opus": bool(non_opus),
     }
 
 

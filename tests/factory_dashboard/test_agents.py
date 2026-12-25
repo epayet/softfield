@@ -1098,11 +1098,12 @@ def test_lead_panel_shows_with_non_opus_lead_ticket(lead_client):
     # Panel section exists
     assert 'id="lead"' in html
     panel = section(html, "lead")
-    # Readout shows total saved
-    assert "saved" in panel
-    # Two bars present
-    assert "Opus would have" in panel
-    assert "Sonnet" in panel
+    # Readout shows who saved how much, and the sentence beside it
+    assert "$2.50 saved by Sonnet" in panel
+    assert "Sonnet's 1 easy lead ticket cost $0.50 ." in panel
+    assert "would have spent about $3.00 : 83% less." in panel
+    # Two bars, each its label then its dollars
+    assert "Opus would have $3.00 Sonnet spent $0.50" in panel
     # Table rows per agent-band
     table_raw = section_raw(html, "lead")
     assert "claude-sonnet" in table_raw
@@ -1111,25 +1112,77 @@ def test_lead_panel_shows_with_non_opus_lead_ticket(lead_client):
     assert "difficulty 4 or below" in panel
     # Opus d5 → "difficulty 5 and up"
     assert "difficulty 5 and up" in panel
-    # Actual saved amount
-    assert "$2.50" in panel
-    # Sonnet row cell values: band, tickets, merged, first_time, step_ups,
-    # dollars, would_have, saved
-    sonnet_row_match = re.search(
-        r"<tr[^>]*>.*?<td[^>]*>claude-sonnet</td>.*?</tr>", table_raw, re.S
-    )
-    assert sonnet_row_match, "no Sonnet row in lead table"
-    sonnet_row = sonnet_row_match.group(0)
-    assert "difficulty 4 or below" in sonnet_row
-    assert '<td class="num">1</td>' in sonnet_row  # tickets
-    assert '<td class="num">1</td>' in sonnet_row  # merged
-    assert "0.50" in sonnet_row  # dollars
-    assert "3.00" in sonnet_row  # would_have
-    assert "2.50" in sonnet_row  # saved
-    # Opus row present
-    assert "claude-opus" in table_raw
+    assert lead_headers(html) == [
+        "Model",
+        "Tickets",
+        "Merged",
+        "First time",
+        "Step-ups",
+        "$ each",
+        "Reviewed",
+        "Should-fix per 10",
+        "Blocking",
+    ]
+    sonnet_row = lead_row(html, "claude-sonnet")
+    assert sonnet_row["Tickets"] == "difficulty 4 or below"
+    assert sonnet_row["Merged"] == "1 of 1"
+    assert sonnet_row["First time"] == "1"
+    assert sonnet_row["Step-ups"] == "0"
+    assert sonnet_row["$ each"] == "$0.50"
+    assert sonnet_row["Reviewed"] == "1"
+    assert sonnet_row["Should-fix per 10"] == "0.0"
+    assert sonnet_row["Blocking"] == "0"
+    assert lead_row(html, "claude-opus")["Step-ups"] == "–"
+    assert (
+        "First time: merged by its first attempt, a job parked by Claude's limit or "
+        "interrupted not counted. Step-ups: Opus's attempt after Sonnet's failed. "
+        "Should-fix per 10: the milestone reviews' should-fix findings on that model's "
+        "tickets, per 10 tickets reviewed so far."
+    ) in panel
     # Bar widths: Sonnet fill approximately 17% of Opus would-have
     assert re.search(r"width:17%", section_raw(html, "lead"))
+
+
+def lead_headers(html: str) -> list[str]:
+    return re.findall(r"<th[^>]*>([^<]+)</th>", section_raw(html, "lead"))
+
+
+def lead_row(html: str, agent: str) -> dict[str, str]:
+    """The lead table's first row for ``agent``, by column heading."""
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", section_raw(html, "lead"), re.S):
+        cells = [c.strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+        if cells and cells[0] == agent:
+            return dict(zip(lead_headers(html), cells, strict=True))
+    raise AssertionError(f"no {agent} row in the lead table")
+
+
+def test_lead_should_fix_per_10_counts_findings_on_reviewed_tickets(lead_client, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        ticket = conn.execute(
+            "SELECT id, milestone_id FROM tickets WHERE ticket = 'f1-99-sonnet'"
+        ).fetchone()
+        metrics.add_finding(
+            conn, ticket["milestone_id"], "f1-S1", ticket_id=ticket["id"], severity="should-fix"
+        )
+    finally:
+        conn.close()
+    html = lead_client.get("/agents").text
+    assert lead_row(html, "claude-sonnet")["Should-fix per 10"] == "10.0"
+
+
+def test_lead_says_more_when_sonnet_cost_more_than_opus_would_have(lead_client, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute("UPDATE jobs SET cost_usd = 6.0 WHERE agent = ? AND cost_usd = 0.5", (SONNET,))
+        conn.commit()
+    finally:
+        conn.close()
+    html = lead_client.get("/agents").text
+    assert "would have spent about $3.00 : 100% more." in section(html, "lead")
+    # Both bars keep one scale: the longer one fills its track
+    raw = section_raw(html, "lead")
+    assert re.findall(r'class="fill" style="width:(\d+)%', raw) == ["50", "100"]
 
 
 def test_lead_panel_390px_table_scrolls_without_page_overflow(page, lead_client):
@@ -1145,6 +1198,14 @@ def test_lead_panel_390px_table_scrolls_without_page_overflow(page, lead_client)
     assert table.evaluate("el => el.parentElement.scrollWidth > el.parentElement.clientWidth")
     assert table.evaluate("el => getComputedStyle(el.parentElement).overflowX") == "auto"
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    # The readout's sentence sits under the amount, and both bars show with their dollars
+    amount = page.locator("#lead .big").bounding_box()
+    sentence = page.locator("#lead .readout p").bounding_box()
+    assert sentence["y"] >= amount["y"] + amount["height"]
+    for bar in ("opus", "sonnet"):
+        for part in ("fill", "val"):
+            box = page.locator(f"#lead .bar.{bar} .{part}").bounding_box()
+            assert box["width"] > 0 and box["x"] + box["width"] <= 390
 
 
 def test_lead_panel_absent_without_non_opus_lead_ticket(serve):
@@ -1231,3 +1292,12 @@ def test_lead_bars_scale_to_their_inline_width(page, lead_client):
     opus_label.wait_for(state="visible", timeout=5000)
     assert sonnet_label.is_visible()
     assert opus_label.is_visible()
+    # Each bar is one line from the same left edge: label, fill, dollars
+    assert sonnet_fill.bounding_box()["x"] == pytest.approx(opus_fill.bounding_box()["x"], abs=1)
+    for bar in ("opus", "sonnet"):
+        label, fill, val = (
+            page.locator(f".bar.{bar} .{part}").bounding_box() for part in ("label", "fill", "val")
+        )
+        assert label["x"] + label["width"] <= fill["x"]
+        assert fill["x"] + fill["width"] <= val["x"]
+        assert abs((label["y"] + label["height"] / 2) - (val["y"] + val["height"] / 2)) < 4

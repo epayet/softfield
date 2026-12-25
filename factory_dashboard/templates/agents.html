@@ -41,30 +41,36 @@
 
 {% if lead.has_non_opus %}
 <section id="lead" class="panel lead">
-  <h2>Lead tickets, by model</h2>
-  <div class="readout"><b>{{ lead.total_saved | usd }}</b><span>saved</span></div>
-  <div class="bars">
-    <div class="bar opus"><span class="fill" style="width:100%"></span><span class="label">Opus would have {{ lead.total_would_have | usd }}</span></div>
-    <div class="bar sonnet"><span class="fill" style="width:{{ lead.sonnet_pct }}%"></span><span class="label">Sonnet {{ lead.total_dollars | usd }}</span></div>
+  <h2>Lead tickets, by model <span class="src">ADR 32 · Sonnet up to difficulty {{ lead.easy_up_to }}</span></h2>
+  {% set them = "%d easy lead ticket%s" % (lead.tickets, "" if lead.tickets == 1 else "s") %}
+  <div class="readout">
+    <div class="big">{{ lead.total_saved | usd }} <small>saved by Sonnet</small></div>
+    <p>Sonnet's {{ them }} cost <b>{{ lead.total_dollars | usd }}</b>{% if lead.step_ups == 1 %}, with the one Opus step-up{% elif lead.step_ups %}, with the {{ lead.step_ups }} Opus step-ups{% endif %}.
+    {% if lead.gap_pct is not none %}Opus, at what it spends on lead tickets of the same difficulty, would have spent about <b>{{ lead.total_would_have | usd }}</b>: {{ lead.gap_pct }}% {{ lead.gap_word }}.{% endif %}</p>
+  </div>
+  <div class="bars" role="group" aria-label="Dollars on Sonnet's {{ them }}, to scale">
+    <div class="bar opus"><span class="label">Opus would have</span><span class="track"><span class="fill" style="width:{{ lead.opus_pct }}%"></span></span><span class="val">{{ lead.total_would_have | usd }}</span></div>
+    <div class="bar sonnet"><span class="label">Sonnet spent</span><span class="track"><span class="fill" style="width:{{ lead.sonnet_pct }}%"></span></span><span class="val">{{ lead.total_dollars | usd }}</span></div>
   </div>
   <div class="scroll"><table>
-    <thead><tr><th>Agent</th><th>Band</th><th class="num">Tickets</th><th class="num">Merged</th><th class="num">First</th><th class="num">Step-up</th><th class="num">$</th><th class="num">Would-have</th><th class="num">Saved</th></tr></thead>
+    <thead><tr><th>Model</th><th>Tickets</th><th class="num">Merged</th><th class="num">First time</th><th class="num">Step-ups</th><th class="num">$ each</th><th class="num">Reviewed</th><th class="num">Should-fix per 10</th><th class="num">Blocking</th></tr></thead>
     <tbody>
     {% for r in lead.rows %}
     <tr style="--who: var({{ r.agent | agent_token }})">
       <td class="mono agent-cell">{{ r.agent }}</td>
       <td>{{ r.band }}</td>
-      <td class="num">{{ r.tickets }}</td>
-      <td class="num">{{ r.merged }}</td>
+      <td class="num">{{ r.merged }} of {{ r.tickets }}</td>
       <td class="num">{{ r.first_time }}</td>
-      <td class="num">{{ r.step_ups }}</td>
-      <td class="num">{{ r.dollars | usd }}</td>
-      <td class="num">{{ r.would_have | usd }}</td>
-      <td class="num">{{ r.saved | usd }}</td>
+      <td class="num">{{ "–" if r.agent == "claude-opus" else r.step_ups }}</td>
+      <td class="num">{{ (r.dollars / r.tickets) | usd }}</td>
+      <td class="num">{{ r.reviewed }}</td>
+      <td class="num">{{ "%.1f" % (10 * r.should_fix / r.reviewed) if r.reviewed else "–" }}</td>
+      <td class="num">{{ r.blocking }}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table></div>
+  <p class="sub">First time: merged by its first attempt, a job parked by Claude's limit or interrupted not counted. Step-ups: Opus's attempt after Sonnet's failed. Should-fix per 10: the milestone reviews' should-fix findings on that model's tickets, per 10 tickets reviewed so far.</p>
 </section>
 {% endif %}
 
