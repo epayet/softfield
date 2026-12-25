@@ -919,6 +919,11 @@ def test_a_remember_point_says_its_source_on_the_thread(planning, db_path, serve
     point_html = point_match.group(1)
     # The plate's own from text references the thread (Jinja escapes ' to &#39;)
     assert "from F6&#39;s thread" in point_html
+    # On a thread the "from …" is plain words, not a link
+    from_span = re.search(r'<span class="from">(.*?)</span>', point_html, re.S)
+    assert from_span, "from span not found"
+    assert "<a href=" not in from_span[1], "from should not be a link on a thread"
+    assert "from F6&#39;s thread" in from_span[1]
     # The suggestion shows once in the point: the plate replaces the action line
     assert "Remember (engineering)" not in point_html
     assert "Keep a replan ticket after any chain of moves." in point_html

@@ -1,8 +1,9 @@
 {# F180-04 D6: one memory suggestion drawn as a plate shaped like idea.html,
    its left edge the --memory token. Needs `memory` (a Suggestion), its words as
    `text_html` and `old_html`, `state`, `refused`, `vals_keep`, `vals_drop` (the
-   remember request JSON). `from_html` is "from …", a link when it has a page
-   (card.source_link). A refused line says why and can be kept again or dropped.
+   remember request JSON). `from_html` is "from …", a link on the Memory page only
+   (passed as `link_source=True` to memory_plate); on a review, thread or report it
+   is plain words. A refused line says why and can be kept again or dropped.
    F180-19 D15: a Remember or Change plate has Edit, which opens the line's words in a box
    and turns the verb button into "Remember this" / "Change to this" (`data-editing-label`);
    while the box is open that button sends its words as the value's `text`. Forget has no Edit.

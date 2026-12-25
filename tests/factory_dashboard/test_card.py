@@ -1783,6 +1783,11 @@ def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
         # No idea plate for the memory line
         assert 'class="idea factory"' not in html
         assert 'class="idea product"' not in html
+        # On a review the "from …" is plain words, not a link
+        from_span = re.search(r'<span class="from">(.*?)</span>', html, re.S)
+        assert from_span, "from span not found"
+        assert "<a href=" not in from_span[1], "from should not be a link on a review"
+        assert "from F1&#39;s review" in from_span[1]
     finally:
         conn.close()
 

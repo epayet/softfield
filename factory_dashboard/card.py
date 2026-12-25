@@ -236,14 +236,26 @@ def source_link(conn: Db, words: str, project: str | None, message: int | None =
     return Markup('<a href="{}">{}</a>').format(href, said) if href else escape(said)
 
 
-def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str, conn: Db) -> str:
-    """The memory suggestion drawn as a plate (``_partials/memory_line.html``), as HTML."""
+def memory_plate(
+    suggestion: memory.Suggestion,
+    state: str,
+    factory_project: str,
+    conn: Db,
+    *,
+    link_source: bool = False,
+) -> str:
+    """The memory suggestion drawn as a plate (``_partials/memory_line.html``), as HTML.
+    ``link_source``: when True, ``from_html`` is a link; when False, plain words."""
     asked_text, asked_thread = _asked_state(conn, suggestion)
     thread = ask_thread(suggestion.source)
     ask_project = factory_project if suggestion.scope in memory.OWN_FILES else suggestion.scope
     said = memory.THREAD_SOURCE.fullmatch(suggestion.source)
     words = memory.source_words(suggestion.source)
-    from_html = source_link(conn, words, None, int(said[2]) if said else None)
+    from_html = (
+        source_link(conn, words, None, int(said[2]) if said else None)
+        if link_source
+        else escape(f"from {words}")
+    )
     return templates.get_template("_partials/memory_line.html").render(
         memory=suggestion,
         text_html=inline_html(suggestion.text),

@@ -966,6 +966,16 @@ def test_a_memory_line_in_the_read_is_a_memory_plate_not_a_quote_or_an_idea(
     vals = [json.loads(unescape(v)) for v in re.findall(r"hx-vals='([^']*)'", read)]
     keep = next(v for v in vals if v["kind"] == "remember")
     assert keep["subject"] == "report-2026-10-19/r1" and keep["project"] == FACTORY
+    # On a report the "from …" is plain words, not a link
+    first_plate = re.search(
+        r'<div class="idea memory[^"]*"[^>]*id="memory-report-2026-10-19-r1"[^>]*>(.*?)</div>',
+        read,
+        re.S,
+    )
+    assert first_plate, "first memory plate not found"
+    from_span = re.search(r'<span class="from">(.*?)</span>', first_plate[1], re.S)
+    assert from_span, "from span not found"
+    assert "<a href=" not in from_span[1], "from should not be a link on a report"
 
 
 def test_a_scopes_memory_lines_keep_their_numbers_across_the_file(client, db_path, tmp_path):
@@ -982,6 +992,17 @@ def test_a_reports_memory_line_waits_on_the_memory_page(client, db_path, tmp_pat
         "report-2026-10-19-r2",
         "report-2026-10-19-r3",
     ]
+    # On the Memory page the "from …" still links to /reports/<day>
+    first_plate = re.search(
+        r'<div class="idea memory[^"]*"[^>]*id="memory-report-2026-10-19-r1"[^>]*>(.*?)</div>',
+        html,
+        re.S,
+    )
+    assert first_plate, "first memory plate not found"
+    from_span = re.search(r'<span class="from">(.*?)</span>', first_plate[1], re.S)
+    assert from_span, "from span not found"
+    assert "<a href=" in from_span[1], "from should be a link on the Memory page"
+    assert "/reports/2026-10-19" in from_span[1]
 
 
 # --- the report reads in a minute (F59 D15) ---------------------------------------------------

@@ -140,7 +140,7 @@ def waiting_plates(conn: sqlite3.Connection, project: str) -> list[str]:
     factory = _factory_project(conn, "")
     repo = _repo(conn, factory) if factory else None
     return [
-        memory_plate(s, memory.state(conn, s), factory or project, conn)
+        memory_plate(s, memory.state(conn, s), factory or project, conn, link_source=True)
         for s in memory.waiting(conn, repo, sheet_memories)
     ]
 
