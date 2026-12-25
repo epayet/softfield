@@ -25,6 +25,7 @@ from runner import (
     prompts,
     router,
     session,
+    waits,
 )
 from runner.agents import (
     ANY,
@@ -171,7 +172,9 @@ def route_developer(
     """Who takes this attempt (ADR 15 items 6–7). Expected costs are left at 0, as for a lead
     ticket (``LEAD_COST``): no agent's share of a window per job is learned yet, so where it
     stands against its pace line decides. Lead work comes first (ADR 16 item 2), but for the
-    last attempt, which only Claude's real limit holds (ADR 58 item 3). As the ``last_resort``
+    last attempt, which only Claude's real limit holds (ADR 58 item 3), and for the attempts
+    before it while Claude's week has room to spare: they go to the agents `[roles] last-attempt`
+    lists (ADR 66 item 2), and as ever once each has refused this one. As the ``last_resort``
     (ADR 58 item 4), the local model takes it: Claude is out."""
     at = session.now()
     agents = candidates(s, role)
@@ -184,6 +187,15 @@ def route_developer(
                 f"{local[0].id} takes attempt {attempt} as the last resort:"
                 " Claude is out and nothing else can start",
             )
+    room = None
+    if role != LAST_ATTEMPT and attempt < s.cfg.max_attempts:
+        room = waits.claude_room(s.cfg, waits._windows_now(s, at), at)
+    if room is not None:
+        listed = candidates(s, LAST_ATTEMPT)
+        if any(a.harness not in router.READ_ONLY_HARNESSES and a.id not in refused for a in listed):
+            agents = listed
+        else:
+            room = None
     return router.route(
         role,
         ticket,
@@ -197,6 +209,7 @@ def route_developer(
         refused=refused,
         lead_ready=lead_work_ready(s),
         five_hour_cap=s.cfg.developer_five_hour_cap,
+        room=room.words if room is not None else "",
     )
 
 

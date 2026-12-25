@@ -269,6 +269,42 @@ def test_the_last_attempt_with_only_local_listed_goes_to_local():
     assert picked == (LOCAL, "local-qwen takes attempt 3 in the direction's place")
 
 
+ROOM = "36 points under today's pace"
+
+
+@pytest.mark.parametrize(("attempt", "failed"), [(1, None), (2, LOCAL.id), (2, SONNET.id)])
+def test_with_room_a_developer_attempt_goes_to_the_first_agent_listed(attempt, failed):
+    """ADR 66 item 2: whatever the lead work waiting, the ratings or who failed before."""
+    windows = {SONNET.id: [five_hour(0.59, THURSDAY), week(0.04)]}
+    picked = developer(
+        (SONNET, LOCAL),
+        windows,
+        attempt=attempt,
+        failed=failed,
+        difficulty=9,
+        lead_ready=True,
+        five_hour_cap=0.5,
+        room=ROOM,
+    )
+    assert picked.agent == SONNET
+    start = f"claude-sonnet takes attempt {attempt}, as Claude has room ({ROOM}): claude-sonnet: "
+    assert picked.reason.startswith(start)
+
+
+def test_with_room_an_agent_that_refused_the_attempt_leaves_it_to_the_next_listed():
+    windows = {SONNET.id: claude(0.04)}
+    picked = developer((SONNET, LOCAL), windows, refused={SONNET.id}, room=ROOM)
+    assert picked.agent == LOCAL
+    assert picked.reason.endswith(": claude-sonnet refused this attempt")
+
+
+def test_room_never_routes_lead_only_work_to_a_developer():
+    """Isolation: protected work stays the lead's however much room there is."""
+    ticket = Ticket("f1-25-router", 3, lead_only=True)
+    with pytest.raises(LeadOnly):
+        route("developer", ticket, 1, [SONNET, LOCAL], {}, {}, {}, THURSDAY, room=ROOM)
+
+
 MONTH = timedelta(days=30)
 MONTH_RESET = datetime(2026, 10, 16, tzinfo=UTC)  # THURSDAY is half-way through its month
 

@@ -27,6 +27,7 @@ from typing import NamedTuple
 
 SWEEP = 0.1  # the last tenth of a fixed window
 MARGIN = 1 / 7  # the pace line runs a day of the week ahead (ADR 25)
+ROOM = 0.15  # this far under the pace line there is room to spare (ADR 66): a rule, no setting
 COOLDOWN = timedelta(hours=1)  # after a refusal with no reset given
 EPS = 1e-9
 
@@ -154,6 +155,16 @@ def pace_line(window: Window, now: datetime) -> float | None:
     if elapsed is None or window.capacity is None:
         return None
     return window.capacity * (1 - window.reserve) * min(1.0, elapsed + MARGIN)
+
+
+def room(window: Window, now: datetime) -> float | None:
+    """How far a fixed ``window``'s usage is under today's pace line, as a share of its capacity
+    (ADR 66 item 1); in its last 10%, which has no line, what is left of it. Negative over the
+    line, None where ``pace_line`` is. ``ROOM`` of it is room to spare."""
+    line = pace_line(window, now)
+    if line is None or not window.capacity:
+        return None
+    return ((window.capacity if in_sweep(window, now) else line) - window.used) / window.capacity
 
 
 def resting(window: Window, now: datetime) -> bool:

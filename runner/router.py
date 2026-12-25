@@ -14,10 +14,12 @@ plain line, the job's ``routing_reason``.
 - **Lead-only work** (a lead ticket, or one touching protected paths) never goes to a
   developer: ``LeadOnly`` is raised.
 - **Lead work first** (ADR 16 item 2): Claude takes a developer ticket only when no lead
-  work is ready and its 5-hour window is under the developers' cap.
+  work is ready and its 5-hour window is under the developers' cap, unless it has room to spare.
 - **The last attempt** (ADR 58 items 2–3) takes the direction's place: the first agent its
   role lists that Claude's real limit permits, whatever the ratings, the lead work waiting
   or the developers' cap.
+- **Room to spare** (ADR 66): with ``room``, a developer's attempt is picked the last attempt's
+  way, from the agents the caller lists for it.
 - **A checkpoint** goes to the first agent its role lists whose model differs from every
   author of the merges it reviews. When Claude can't take it, a read-only agent may stand in
   (ADR 16 item 9): ``stand_in``.
@@ -90,6 +92,7 @@ def route(
     lead_ready: bool = False,
     five_hour_cap: float = 1.0,
     lead_first_up_to: int = 0,
+    room: str = "",
 ) -> Route:
     """The agent for ``role``'s job on ``ticket`` (None for a milestone-wide job).
 
@@ -100,12 +103,15 @@ def route(
     ``authors`` the developers whose merges a checkpoint reviews. ``lead_ready`` says lead
     work waits (a lead ticket, a direction, an escalation or a checkpoint), and
     ``five_hour_cap`` is the share of Claude's 5-hour window a developer job may start under;
-    ``lead_first_up_to`` the hardest lead ticket the first lead agent takes (0: none)."""
+    ``lead_first_up_to`` the hardest lead ticket the first lead agent takes (0: none). ``room``
+    says how much room Claude's week has, when a developer's attempt is picked by it (ADR 66)."""
     if role in DEVELOPER_ROLES:
         if ticket is None or ticket.lead_only:
             raise LeadOnly(f"{ticket.id if ticket else 'this job'} is the lead's work, not {role}")
-        if role == LAST_ATTEMPT:
-            return _last_attempt(ticket, attempt, candidates, windows, costs, now, refused)
+        if role == LAST_ATTEMPT or room:
+            why = f", as Claude has room ({room})" if room else " in the direction's place"
+            place = f"takes attempt {attempt}{why}"
+            return _first_listed(ticket, attempt, candidates, windows, costs, now, refused, place)
         return _developer(
             ticket,
             attempt,
@@ -180,7 +186,7 @@ def _developer(
     return _first_pick(ticket, pool, rating, answers, permitted, refused)
 
 
-def _last_attempt(
+def _first_listed(
     ticket: Ticket,
     attempt: int,
     candidates: Sequence[Agent],
@@ -188,13 +194,13 @@ def _last_attempt(
     costs: Mapping[str, float],
     now: datetime,
     refused: Collection[str],
+    place: str,
 ) -> Route:
     """The first agent listed that may start now: local always may, a cloud agent unless its
-    real limit refuses it (ADR 58 item 3)."""
+    real limit refuses it (ADR 58 item 3). ``place`` says which attempt it takes, and why."""
     pool = [a for a in candidates if a.harness not in READ_ONLY_HARNESSES and a.id not in refused]
     if not pool:
         raise LookupError(f"every developer for {ticket.id} refused attempt {attempt}")
-    place = f"takes attempt {attempt} in the direction's place"
     skipped: list[str] = [f"{a} refused this attempt" for a in sorted(refused)]
     for agent in pool:
         if is_local(agent):

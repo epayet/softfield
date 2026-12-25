@@ -5019,6 +5019,178 @@ def _claude_at(
     conn.close()
 
 
+# --- room to spare (ADR 66) ------------------------------------------------------------------
+
+LINE_47 = MONDAY - timedelta(days=3.3)  # 3.7 days in: 0.7 × (3.7/7 + 1/7) = 47%
+
+
+def _room_at(repo: Path, clock: list[datetime], week: float = 0.11) -> None:
+    """The clock at a pace line of 47%, Claude's week at ``week`` and its 5-hour window at 59%.
+    The latest reading counts, so a second call moves the week on."""
+    if clock[0] < LINE_47:
+        clock[0] = LINE_47
+    conn = metrics.open_db(_config(repo).metrics_db)
+    soon = LINE_47 + timedelta(hours=2)
+    for window, value, resets in (("five_hour", 0.59, soon), ("seven_day", week, MONDAY)):
+        metrics.add_usage_event(
+            conn,
+            "claude-sonnet",
+            clock[0].isoformat(),
+            "reading",
+            window=window,
+            value=value,
+            resets_at=resets.isoformat(),
+        )
+    conn.close()
+
+
+def _sonnet_steps(monkeypatch, *steps: Callable[[Path, str], object]) -> list[tuple[str, str]]:
+    """Headless Claude running ``steps`` in turn; returns each call's kind and model."""
+    left, calls = list(steps), []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        calls.append((job.kind, job.model))
+        left.pop(0)(repo_, job.prompt)
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    return calls
+
+
+def _who(repo: Path) -> list[tuple[object, object]]:
+    return [(j["role"], j["agent"]) for j in _rows(repo, "jobs")]
+
+
+def test_with_room_sonnet_takes_a_first_attempt_with_a_lead_ticket_ready(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """ADR 66 item 2: the recorded role stays the developer's, and the reason says why."""
+    _room_at(repo, fake_clock)
+    _add_task(repo, "m1-01-thing")
+    _lead_task(repo, "m1-02-lead")
+    calls = _sonnet_steps(monkeypatch, _implement)
+    [task] = _run_last_try(repo).tasks
+    assert (task.id, task.result, task.attempts) == ("m1-01-thing", "done", 1)
+    assert calls == [("developer", "sonnet")] and fake_model.models == []
+    [job] = _rows(repo, "jobs")
+    assert (job["role"], job["agent"]) == ("developer", "claude-sonnet")
+    reason = str(job["routing_reason"])
+    assert "Claude has room" in reason and "36 points under today's pace" in reason
+    assert "direction" not in reason
+
+
+def test_14_points_under_the_line_qwen_takes_the_attempt_as_before(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _room_at(repo, fake_clock, week=0.33)
+    _add_task(repo, "m1-01-thing")
+    calls = _sonnet_steps(monkeypatch)
+    fake_model.append(_implement)
+    [task] = _run_last_try(repo).tasks
+    assert task.result == "done" and calls == []
+    [job] = _rows(repo, "jobs")
+    assert (job["agent"], job["routing_reason"]) == (
+        "local-m",
+        "local-m, the floor: no cloud agent listed",
+    )
+
+
+def test_attempt_2_goes_to_sonnet_once_there_is_room_though_qwen_failed_the_first(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """The runner asks before each attempt (ADR 66 item 4)."""
+    _room_at(repo, fake_clock, week=0.40)
+    _add_task(repo, "m1-01-thing")
+
+    def stray_then_room(repo_: Path, prompt: str) -> None:
+        _stray(repo_, prompt)
+        fake_clock[0] += timedelta(minutes=30)
+        _room_at(repo_, fake_clock)
+
+    fake_model.append(stray_then_room)
+    _sonnet_steps(monkeypatch, _undo_and_implement)
+    [task] = _run_last_try(repo).tasks
+    assert (task.result, task.attempts) == ("done", 2)
+    assert _who(repo) == [("developer", "local-m"), ("developer", "claude-sonnet")]
+
+
+@pytest.mark.parametrize(
+    ("directed", "third"),
+    [(True, ("last-attempt", "claude-sonnet")), (False, ("developer", "local-m"))],
+)
+def test_with_room_attempt_3_is_routed_as_before(
+    repo, fake_model, fake_clock, monkeypatch, directed, third
+):
+    """Sonnet fails twice: the last attempt is queued in the direction's place, or after
+    mechanical failures alone it is the developer's."""
+    _room_at(repo, fake_clock)
+    _add_task(repo, "m1-01-thing")
+    monkeypatch.setattr(developer_job, "needs_direction", lambda failures, timeouts: directed)
+    _sonnet_steps(monkeypatch, _stray, _stray, _undo_and_implement)
+    fake_model.append(_undo_and_implement)
+    [task] = _run_last_try(repo).tasks
+    assert (task.result, task.attempts) == ("done", 3)
+    assert _who(repo) == [("developer", "claude-sonnet")] * 2 + [third]
+    reasons = [str(j["routing_reason"]) for j in _rows(repo, "jobs")]
+    assert "Claude has room" in reasons[1] and "Claude has room" not in reasons[2]
+
+
+def test_with_room_an_attempt_sonnets_limit_refuses_is_qwens(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _room_at(repo, fake_clock)
+    _add_task(repo, "m1-01-thing")
+
+    def refuse(repo_: Path, prompt: str) -> None:
+        raise UsageLimited(LINE_47 + timedelta(hours=2))
+
+    _sonnet_steps(monkeypatch, refuse)
+    fake_model.append(_implement)
+    [task] = _run_last_try(repo).tasks
+    assert (task.result, task.attempts) == ("done", 1)
+    assert _who(repo) == [("developer", "claude-sonnet"), ("developer", "local-m")]
+    assert [j["note"] for j in _rows(repo, "jobs")] == ["refused", None]
+    assert _state(repo).parked == {}
+
+
+def test_with_only_sonnet_listed_for_the_last_attempt_a_refused_one_is_still_the_developers(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """An unsure refusal rests no window for certain: the room may stand, with no agent left."""
+    _room_at(repo, fake_clock)
+    _add_task(repo, "m1-01-thing")
+    monkeypatch.setattr(waits, "claude_room", lambda *a: waits.Room(0.36, "36 points"))
+
+    def refuse(repo_: Path, prompt: str) -> None:
+        raise UsageLimited(LINE_47 + timedelta(hours=2))
+
+    _sonnet_steps(monkeypatch, refuse)
+    fake_model.append(_implement)
+    cfg = replace(_config(repo), roles={**ROLES, "last-attempt": ("claude-sonnet",)})
+    report = loop.run_session(cfg, once=True, dry_run=False, escalate=False)
+    assert report is not None and [t.result for t in report.tasks] == ["done"]
+    assert _who(repo) == [("developer", "claude-sonnet"), ("developer", "local-m")]
+
+
+ROOM_ORDER = "Your board's order; Claude has room, so it takes developer tickets too"
+
+
+@pytest.mark.parametrize("lead_first", [True, False])
+def test_with_room_the_boards_order_stands_and_the_plan_says_so(repo, fake_clock, lead_first):
+    """ADR 66 items 5 and 6."""
+    _room_at(repo, fake_clock)
+    (_lead_task if lead_first else _add_task)(repo, "m1-01-first")
+    (_add_task if lead_first else _lead_task)(repo, "m1-02-second")
+    cfg = replace(_config(repo), roles=LAST_TRY)
+    plan = loop.factory_plan([cfg], session.now())
+    assert plan.next_up == "m1-01-first"
+    assert plan.sentence == ROOM_ORDER
+    fake_clock[0] += timedelta(minutes=1)
+    _room_at(repo, fake_clock, week=0.33)
+    without = loop.factory_plan([cfg], session.now())
+    assert (without.next_up, without.sentence) == ("m1-01-first", BOARD_ORDER)
+
+
 def _with_sonnet(repo: Path, **roles: tuple[str, ...]) -> SessionReport:
     """A session with Sonnet as a developer after local, as in F1."""
     every = {**ROLES, "developer": ("local-m", "claude-sonnet"), **roles}

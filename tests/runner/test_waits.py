@@ -1,13 +1,21 @@
 """How the runner waits on Claude's limits (`runner/waits.py`), on a real temporary git repo
 with Claude faked: the hold, parking a review and waiting for room."""
 
-from datetime import timedelta
+from dataclasses import replace
+from datetime import datetime, timedelta
 
-from runner import session, waits
+import pytest
+
+from runner import allowance, dispatch, session, waits
+from runner.config import Config
 from tests.runner.conftest import THURSDAY
 from tests.runner.test_loop import (
     FIVE_RESETS,
+    LAST_TRY,
     LINE_33,
+    LINE_47,
+    MONDAY,
+    _claude_alone,
     _claude_at,
     _config,
     _f9_review_due,
@@ -71,3 +79,83 @@ def test_a_review_parked_for_a_real_limit_keeps_lead_work_from_claude(repo, fake
     assert waits._limits_ahead(s, session.now()) == [FIVE_RESETS]
     session.park_row(s, "review", "f9", FIVE_RESETS)
     assert waits._limits_ahead(s, session.now(), five_hour=False) == [FIVE_RESETS]
+
+
+# --- room to spare (ADR 66, F437 D2) ---------------------------------------------------------
+
+LAST_10 = MONDAY - timedelta(hours=16)
+
+
+def _windows(
+    week: float | None,
+    five: float = 0.59,
+    at: datetime = LINE_47,
+    *,
+    reserves: tuple[str, ...] = (),
+    limited_until: datetime | None = None,
+    resting: str = "",
+) -> dispatch.Windows:
+    """Claude's windows as the runner reads them, the ``week`` left out with no reading."""
+    hours = timedelta(hours=1)
+    windows = [
+        allowance.Window("five_hour", "rolling", 5 * hours, at + 2 * hours, 1.0, five, 0.25, True)
+    ]
+    if week is not None:
+        windows.append(
+            allowance.Window("seven_day", "fixed", allowance.WEEK, MONDAY, 1.0, week, 0.3, True)
+        )
+    windows = [replace(w, cooldown_until=at + hours) if w.name == resting else w for w in windows]
+    return dispatch.Windows(windows, limited_until, reserves)
+
+
+def _sonnet_last(repo) -> Config:
+    return replace(_config(repo), roles=LAST_TRY)
+
+
+@pytest.mark.parametrize(
+    ("week", "at", "words"),
+    [
+        (0.11, LINE_47, "36 points under today's pace"),
+        (0.32, LINE_47, "15 points under today's pace"),
+        (0.33, LINE_47, None),  # 14 points
+        (0.60, LINE_47, None),  # over the line
+        (0.68, LAST_10, "32 points left before the reset"),
+        (0.85, LAST_10, "15 points left before the reset"),
+        (0.86, LAST_10, None),
+    ],
+)
+def test_claude_has_room_from_15_points_under_its_pace_or_left_in_the_last_10(
+    repo, week, at, words
+):
+    found = waits.claude_room(_sonnet_last(repo), _windows(week, at=at), at)
+    assert (found.words if found else None) == words
+
+
+@pytest.mark.parametrize(
+    ("windows", "room"),
+    [
+        ({"five": 0.75}, True),  # at its mark, not past it, as for a lead ticket
+        ({"five": 0.80}, False),
+        ({"five": 0.80, "reserves": ("five_hour",)}, True),
+        ({"five": 0.80, "reserves": ("seven_day",)}, False),
+        ({"five": 1.0, "reserves": ("five_hour", "seven_day")}, False),
+        ({"week": 1.0, "at": LAST_10, "reserves": ("five_hour", "seven_day")}, False),
+        ({"resting": "five_hour", "reserves": ("five_hour", "seven_day")}, False),
+        ({"resting": "seven_day", "reserves": ("five_hour", "seven_day")}, False),
+        ({"limited_until": LINE_47 + timedelta(hours=1), "reserves": ("five_hour",)}, False),
+        ({"limited_until": LINE_47 - timedelta(hours=1)}, True),  # that limit is over
+        ({"week": None}, False),  # no reading of the week
+    ],
+)
+def test_the_5_hour_mark_and_any_real_limit_take_the_room_away(repo, windows, room):
+    given = {"week": 0.11, **windows}
+    at = given.get("at", LINE_47)
+    assert (waits.claude_room(_sonnet_last(repo), _windows(**given), at) is not None) is room
+
+
+def test_no_room_where_claude_isnt_listed_for_the_last_attempt_or_develops_alone(repo):
+    windows = _windows(0.11)
+    assert waits.claude_room(_config(repo), windows, LINE_47) is None  # local only
+    assert waits.claude_room(_claude_alone(repo), windows, LINE_47) is None
+    roles = {k: v for k, v in LAST_TRY.items() if k != "last-attempt"}
+    assert waits.claude_room(replace(_config(repo), roles=roles), windows, LINE_47) is None

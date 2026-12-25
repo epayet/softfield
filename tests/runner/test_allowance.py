@@ -17,6 +17,7 @@ from runner.allowance import (
     learn,
     pace_line,
     reserve_only,
+    room,
     window_shape,
 )
 
@@ -126,6 +127,26 @@ def test_pace_line_has_none_for_rolling_windows_and_the_last_10_is_a_sweep():
     assert pace_line(claude_five_hour(0.5, LINE_33), LINE_33) is None
     assert not in_sweep(claude_week(0.5), LINE_33)
     assert in_sweep(claude_week(0.5), LAST_10)
+
+
+@pytest.mark.parametrize(
+    ("used", "now", "points"),
+    [
+        (0.11, WEEK_START + 3.7 * DAY, 0.36),  # under a line of 47% (ADR 66)
+        (0.50, WEEK_START + 3.7 * DAY, -0.03),  # over it
+        (0.85, LAST_10, 0.15),  # no line in the last 10%: what is left before the reset
+        (0.68, LAST_10, 0.32),
+    ],
+)
+def test_room_is_the_points_under_the_line_then_what_is_left_in_the_last_10(used, now, points):
+    assert room(claude_week(used), now) == pytest.approx(points)
+
+
+def test_room_is_unknown_for_a_rolling_window_or_one_with_no_reset_or_capacity():
+    assert room(claude_five_hour(0.1, LINE_33), LINE_33) is None
+    assert room(replace(claude_week(0.1), resets_at=None), LINE_33) is None
+    for now in (LINE_33, LAST_10):
+        assert room(replace(claude_week(0.1), capacity=None), now) is None
 
 
 def test_lead_goes_at_a_resting_window_says_its_rest():

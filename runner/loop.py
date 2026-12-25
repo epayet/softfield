@@ -475,14 +475,6 @@ def _next_task(
     )
 
 
-def only_claude_develops(cfg: Config) -> bool:
-    """Whether every developer `[roles]` lists is Claude's (F204 D4): no local model, nor any
-    other agent, takes a ticket while Claude can't."""
-    agents = [cfg.agents[agent_id] for agent_id in cfg.roles.get("developer", ())]
-    able = [a for a in agents if a.harness not in router.READ_ONLY_HARNESSES]
-    return bool(able) and all(a.harness == CLAUDE for a in able)
-
-
 def held_developers(
     cfg: Config,
     state: State,
@@ -496,7 +488,7 @@ def held_developers(
     reserve, those out of the fast lane (``lane``, ADR 35 item 4), unless the window's switch is
     on. The pace line holds none (ADR 50). A ticket parked by a refusal says its own reset, and
     one waiting for its gates needs no Claude."""
-    if not only_claude_develops(cfg):
+    if not waits.only_claude_develops(cfg):
         return {}
     ends = _limit_ends(windows, at)
     if ends is not None:
@@ -1854,6 +1846,7 @@ class _ProjectPlan:
     last_resort: str | None  # the next-up words for its last resort (ADR 58 item 4), if any
     minutes: tuple[float, ...]  # its last merged tickets' minutes (`ticket_minutes`)
     starred: frozenset[str]  # its starred threads' short keys (F333 D2)
+    room: bool  # Claude's week has room, so it takes developer tickets too (ADR 66)
 
 
 def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPlan:
@@ -1970,6 +1963,8 @@ def _sentence(
             return "Over pace: developers first, the lead when nothing else can"
     if any(line.group == dispatch.LANE for line in lines):
         return "The fast lane goes first"
+    if any(p.room for p in projects):  # it changes who develops, never the order (ADR 66)
+        return "Your board's order; Claude has room, so it takes developer tickets too"
     return "Your board's order, the lead and developers alike"
 
 
@@ -2222,6 +2217,7 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
         last_resort,
         tuple(_stored_minutes(cfg)),
         starred,
+        waits.claude_room(cfg, windows, at) is not None,
     )
 
 

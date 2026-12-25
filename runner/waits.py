@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
 
-from runner import allowance, console, dispatch, metrics, session
+from runner import allowance, console, dispatch, metrics, router, session
 from runner.agents import Agent
 from runner.claude import probe
 from runner.config import Config
@@ -18,6 +18,7 @@ from runner.session import (
     CLAUDE,
     FIVE_HOUR,
     FIVE_HOUR_HELD,
+    LAST_ATTEMPT,
     LOGIN_CHECK,
     LOGIN_HELD,
     LOGIN_KIND,
@@ -491,6 +492,43 @@ def _held_at_the_limit(windows: dispatch.Windows, at: datetime) -> str | None:
     """Why Claude's real limit keeps a lead ticket from a gap, or None (ADR 50 item 3, F264 D1):
     a window at 100%, or resting after a refusal. The pace line and the marks only order."""
     return allowance.lead_hold(CLAUDE, windows.claude, FULL, at, reserves=AT_THE_LIMIT)
+
+
+def only_claude_develops(cfg: Config) -> bool:
+    """Whether every developer `[roles]` lists is Claude's (F204 D4): no local model, nor any
+    other agent, takes a ticket while Claude can't."""
+    agents = [cfg.agents[agent_id] for agent_id in cfg.roles.get("developer", ())]
+    able = [a for a in agents if a.harness not in router.READ_ONLY_HARNESSES]
+    return bool(able) and all(a.harness == CLAUDE for a in able)
+
+
+@dataclass(frozen=True)
+class Room:
+    """The room to spare in Claude's week (ADR 66)."""
+
+    points: float  # as a share of the week: 0.36 is 36 points
+    words: str  # the same for the runner's reasons and the pages
+
+
+def claude_room(cfg: Config, windows: dispatch.Windows, at: datetime) -> Room | None:
+    """The room Claude's week has for developer tickets' attempts 1 and 2 (ADR 66 items 1–3), or
+    None: its week closer than ``allowance.ROOM`` to its pace line or with no reading, the 5-hour
+    window past its mark with its switch off, any real limit whatever the switches, or a machine
+    where it changes nothing (no Claude agent takes the last attempt, or only Claude develops)."""
+    week = next((w for w in windows.claude if w.name == "seven_day"), None)
+    points = None if week is None else allowance.room(week, at)
+    if week is None or points is None or points < allowance.ROOM - allowance.EPS:
+        return None
+    last = [cfg.agents[agent_id] for agent_id in cfg.roles.get(LAST_ATTEMPT, ())]
+    if not any(a.harness == CLAUDE for a in last) or only_claude_develops(cfg):
+        return None
+    limited = windows.limited_until is not None and windows.limited_until > at
+    if limited or _held_at_the_limit(windows, at) is not None:
+        return None
+    if allowance.lead_hold(CLAUDE, windows.claude, LEAD_COST, at, reserves=windows.reserves):
+        return None
+    where = "left before the reset" if allowance.in_sweep(week, at) else "under today's pace"
+    return Room(points, f"{points * 100:.0f} points {where}")
 
 
 def _wait_for_reset(s: Session, ready: list[Task], rows: Sequence[dispatch.Queued]) -> bool:
