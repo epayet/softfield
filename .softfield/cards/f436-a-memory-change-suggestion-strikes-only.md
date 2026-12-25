@@ -1,4 +1,4 @@
-# Milestone F436: A memory change suggestion strikes only the top line I…
+# Milestone F436: A memory suggestion shows the whole line it replaces, and what changes
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-25.
