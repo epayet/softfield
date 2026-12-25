@@ -32,3 +32,10 @@ Read D8 and "Third replan of 2026-12-24" in `.softfield/cards/f204-publish-softf
 - the README claims no more than that for a Mac, and nothing for WSL2
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
