@@ -1,5 +1,7 @@
 # Review: F65, review rounds until you sign off
 
+- **Status:** done, signed off by the owner on 2026-12-25.
+
 **Status:** reviewed (round 1): one blocking, four should-fix findings and two nits fixed by the review, one nit left as it is. Ready for sign-off.
 
 ### In short

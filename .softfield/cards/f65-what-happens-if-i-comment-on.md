@@ -1,6 +1,7 @@
 # Milestone F65: review rounds until you sign off
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f65-what-happens-if-i-comment-on-start`. Report: [`.softfield/reviews/f65-what-happens-if-i-comment-on.md`](../reviews/f65-what-happens-if-i-comment-on.md).
 > Planted by the owner on 2026-10-09.
 
 ## Notes
