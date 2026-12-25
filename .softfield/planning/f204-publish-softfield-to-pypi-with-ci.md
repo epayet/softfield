@@ -89,3 +89,79 @@ The planning thread behind F204's plan, oldest first, as it was when the owner a
 ## The owner, 2026-12-24 09:07
 
 > Ah and I don't believe we should say it's Linux only. The service install command might be but anyone should be able to run aoftfield run dashboard init etc. Drop the limitations from readme and just say that one command is Linux only. And in fact it's systemd only ?
+
+## The lead, 2026-12-24 09:14
+
+> Approved by the owner on 2026-12-24: approved plan/f204: queued f204-07-clean-install-proof, f204-09-plant-tests-wait-for-the-answer; changed f204-08-readme-for-a-friend
+
+## The lead, 2026-12-24 11:50
+
+> The README ticket had already merged with the old wording, so I drafted one small new ticket to change it.
+>
+> 1. **Yes, it's systemd only**: `softfield service install` writes systemd services, so it needs a Linux that uses systemd, as Ubuntu does. Run anywhere else today, it writes two useless files and then crashes with a Python error. With the fix it writes nothing, says it needs systemd, and tells you to keep `softfield run` and `softfield dashboard` open in two terminals instead.
+>    Action: Ticket f204-10, only the service needs systemd: a small one for the lead.
+> 2. **The README drops the Linux limits**: I agree. The Linux requirement goes, and so do the remarks that a Mac and WSL2 (Linux inside Windows) were never tried. The part on always-on services says that this one command needs Linux with systemd. I keep the line saying Softfield was never installed on another computer, because it's still true and isn't about Linux. It can go once your friend has done it.
+>    Action: Same ticket, f204-10.
+> 3. **I'd keep one line for Windows**: "Anyone" is not quite true: on plain Windows every `softfield` command crashes at the start, because the code uses parts of Python that Windows doesn't have. Without a word on it, a Windows user would install Softfield and then hit an error they can't understand. So the README keeps one instruction: on Windows, install and run it inside WSL2.
+>    Action: In ticket f204-10. Tell me if you want that line gone too.
+> 4. **A Mac should work, but nobody has tried**: I read the code for what it needs from the system and found nothing that stops `setup`, `init`, `run` or `dashboard` on a Mac. One known difference: if the runner is killed by force, the commands it had started may keep running, because only Linux warns them. The README won't claim that a Mac was tested. If your friend has one, their install is the first real test.
+>    Action: Nothing to do. What I found is in the card.
+> 5. **Send the link after this change**: Your friend reads the README on GitHub, which gets the new version at a sign-off. If you sign this card off before the ticket merges, they see the old "Linux only" text.
+>    Action: Hold this card's sign-off until f204-10 has merged, then send the link.
+>
+> Proposals:
+> - Only the always-on services need Linux (replan)
+
+## The owner, 2026-12-24 12:00
+
+> trying a fresh install and got this: Adding a new directory:
+>
+>  /Users/mani/.local/share/uv/tools/softfield/lib/python3.13/site-packages/runner/instructions -- is the path correct? i thought it'd be just softfield not uv tools ... does that matter?
+
+## The lead, 2026-12-24 12:03
+
+> The path is right: answer yes and carry on. I added one small ticket so that `softfield init` explains the question before Claude asks it.
+>
+> 1. **Yes, the path is correct**: `uv tool install` gives each tool its own folder, and on this computer that is `~/.local/share/uv/tools/softfield/`. The `~/.local/share/softfield/live` folder you know is only for your own setup, where the runner updates itself from main. The difference doesn't matter: the `softfield` command works the same.
+>    Action: Nothing to change on that computer.
+> 2. **Answer yes to Claude's question**: It is Claude Code asking, not Softfield. The folder holds Softfield's own instructions, and the setup session needs to read some of them. Yes lets Claude read that folder freely; whether it asks before changing a file there depends on the session's permission mode, as in your project (https://code.claude.com/docs/en/permissions). If you answered no, the setup still starts, but Claude may not be able to open the pages its guide points to. In that case leave with /exit, run `softfield init` again in the same folder and say yes.
+>    Action: Say yes and go on with the setup.
+> 3. **Softfield should have warned you**: A long unknown path right after installing looks wrong, and your friend would stop there too. `softfield init` will say, just before it opens Claude, that this question may come, which folder it names, what is in it, and to answer yes. The README will say it in one sentence.
+>    Action: Ticket f204-11, init says Claude asks for a folder: new, a small one for the lead.
+> 4. **Softfield has now been installed on a Mac**: The path starts with `/Users`, so this is a Mac, and it got as far as opening Claude. The README's line "never installed on another computer" is no longer true. It will say that a first install on a Mac was started on 24 December, and that no job is known to have run there yet.
+>    Action: Ticket f204-10, only the service needs systemd: reworded for this. The rest of it is as in my last reply.
+> 5. **That install lacks the last two changes**: GitHub's main doesn't have this card's last two merged tickets yet: the new README, and the workflow page that the factory's instructions point to. So an install made today lacks them. You can finish the setup without them, but I'd wait for them before running real tickets there.
+>    Action: After your next sign-off has updated GitHub, run `uv tool upgrade softfield` on the Mac.
+> 6. **Tell me where else it stops**: This is the first real test on a Mac, and I have only read the code for that system, never run it. The steps still to try are finishing the setup with Claude, then `softfield doctor`, `softfield create`, `softfield run` and `softfield dashboard`. Skip `softfield service install`: it can't work on a Mac.
+>    Action: Paste here whatever stops you or looks odd, as you did with this one.
+>
+> Proposals:
+> - Only the service needs systemd, and init explains Claude's question (replan)
+
+## The owner, 2026-12-24 12:12
+
+> how will they know if there's a new version available? how to update? how to change config post initial setup or seeing current config?
+
+## The lead, 2026-12-24 12:14
+
+> Nothing announces a new version today, and no command shows the settings. Three new tickets fix that; they join the two that still wait in this replan.
+>
+> 1. **Knowing there is a new version**: Today nothing tells them. With the fix, `softfield` alone says when a newer one is out, and `softfield run` says it once a day. It compares the installed commit with the one on GitHub and sends nothing about them or their projects. It stays silent when offline, and your own setup never checks, since it already follows main.
+>    Action: Ticket f204-12, the update command: new, for the lead.
+> 2. **How to update**: Today: `uv tool upgrade softfield`, then stop `softfield run` and `softfield dashboard` and start them again. With the fix it is `softfield update`, which says which commit it left, which one it is on, and what to restart. It also replaces `softfield dashboard update`, which only works on your setup.
+>    Action: Same ticket, f204-12.
+> 3. **I wouldn't update by itself**: The runner already updates Claude Code by itself, so it could do the same here. I'd rather not: each of your sign-offs can put a new version on GitHub, and nothing tests an install before it goes out, since we dropped that script. A bad day on your main would stop your friend's factory without them doing anything. Being told and choosing when is safer.
+>    Action: Nothing to do. Tell me if you want automatic updates instead.
+> 4. **Seeing the current settings**: Today they have to open `~/.config/softfield/factory.toml`. With the fix, `softfield config` shows in plain words who does each job, the local model, how much of Claude is kept back, where the database and its copies are, and whose opinions apply. Inside a project it also shows what that project replaces. It says whether phone notifications are on, but never their address, because anyone who has it can read them.
+>    Action: Ticket f204-13, the config command: new, for the lead.
+> 5. **Changing a setting later**: Today: edit that same file, where each line is explained, then restart. With the fix, `softfield config edit` opens it in their editor and checks it when they close it, so a typing mistake shows at once. I left out a command per setting, because the file explains each one better.
+>    Action: Same ticket, f204-13.
+> 6. **Answering the setup questions again**: The likeliest big change is starting with Claude alone, then adding a local model. That touches several parts of the file, and today the README tells them to move the file away, run setup again and copy their lines back. `softfield setup --again` will do it: it keeps the old file beside the new one, carries the phone notifications over, and lists any value they had changed so they can put it back. This changes our rule that setup never touches existing settings, but only when they ask with `--again`.
+>    Action: Ticket f204-14, setup asks again: new, for the lead.
+> 7. **The dashboard won't show new versions yet**: If your friend runs Softfield as always-on services, they rarely look at a terminal and could miss the message. Showing it on the dashboard needs an Update button too, since you don't want terminal commands on its pages. I'd wait to see whether they use it that way: on a Mac there are no services, so a terminal is open anyway.
+>    Action: Plant this if you want it kept: > The dashboard says when a newer Softfield is out, with an Update button that updates it and restarts the runner and the dashboard. For people who installed it from GitHub and run it as services. From F204, A friend can install Softfield and use it on any project.
+> 8. **On the Mac you just installed**: That install won't have these commands until this work has merged and a sign-off has sent it to GitHub. Until then, use `uv tool upgrade softfield` and edit the settings file by hand. After that, one last `uv tool upgrade softfield` brings `softfield update` in.
+>    Action: Run `uv tool upgrade softfield` on the Mac after the sign-off that follows these tickets.
+>
+> Proposals:
+> - New versions, updating and settings after the setup, with the two tickets already waiting (replan)
