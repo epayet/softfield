@@ -588,7 +588,7 @@ tr.few .gauge { opacity: .35; }
 /* F179: the Lead tickets by model panel */
 .panel.lead { padding: 12px 14px 14px; }
 .panel.lead .readout { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center;
-  border: 1px solid var(--rule); clip-path: var(--notch); padding: 12px 14px; margin-bottom: 12px; }
+  background: var(--plate); border: 1px solid var(--rule); clip-path: var(--notch); padding: 12px 14px; margin-bottom: 12px; }
 .panel.lead .big { font: 700 34px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 .panel.lead .big small { display: block; margin-top: 4px; font: 600 11px var(--display); letter-spacing: .12em;
   text-transform: uppercase; color: var(--muted); }

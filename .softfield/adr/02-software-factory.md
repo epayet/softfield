@@ -1509,7 +1509,7 @@ _(to fill in at the M3 review)_
 
 ### F179 (2026-12-25): Sonnet as the lead on easy tickets: how it does, what it saves, in reports ([review](../reviews/f179-how-is-sonnet-doing-as-an.md))
 
-- **Q1:** six developer tickets at difficulty 4, four of them checkpoint fixes, all merged by Qwen on 5 November; two lead tickets at difficulty 3 by Sonnet at the first attempt on 25 December ($0.50 and $0.65, under 5 minutes each). Two checkpoints, six findings: five confirmed, one rejected, three missed. Review round 1: four should-fix, three fixed by the review and one in a ticket. Score 6.
+- **Q1:** six developer tickets at difficulty 4, four of them checkpoint fixes, all merged by Qwen on 5 November; two lead tickets at difficulty 3 by Sonnet at the first attempt on 25 December ($0.50 and $0.65, under 5 minutes each). Two checkpoints, six findings: five confirmed, one rejected, three missed. Review round 1: four should-fix, three fixed by the review and one in a ticket (f179-09, difficulty 4), which Sonnet built as the developer at the first attempt ($0.62). Round 2: nothing open above a nit. Score 7.
 - **Q3:** Qwen 3/6 at the first attempt; its failed attempts took 3 h 44 min.
 - **Q5:** see the review's numbers.
 - **Anything else:** the tests' tickets had one job each, so they passed while the live page counted three tickets for the wrong agent and $18 too much saved. By the corrected count, Sonnet merged 199 of 202 easy lead tickets, 194 first time, and saved about $164; its reviewed tickets draw 5.5 should-fix findings per 10, against 1.4 for Opus on easy ones.
