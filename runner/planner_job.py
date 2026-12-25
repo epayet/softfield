@@ -750,9 +750,9 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
     """Set a project started from the Projects page up (F122 D3, ADR 48 items 4 and 5): the
     lead, headless, in its folder on main, with ``prompts.SETUP`` (bootstrap.md and the form)
     and ADR 48's tools, on the planner's agents and under its reserve. It commits its own work.
-    Its reply is the lead's message on M1's thread, as a planner's is, with ADR 00 as an
-    ``adr`` proposal; a later round (the owner's message, the runner's) resumes its session.
-    A message whose request is gone is done."""
+    Its reply is the lead's message on its first card's thread, as a planner's is, with ADR 00
+    as an ``adr`` proposal; a later round (the owner's message, the runner's) resumes its
+    session. A message whose request is gone is done."""
     if s.project_id is None:
         return
     if not setting_up(s):  # its tools never reach a project already in the factory
