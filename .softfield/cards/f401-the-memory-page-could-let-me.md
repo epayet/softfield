@@ -1,6 +1,7 @@
 # Milestone F401: The Memory page could let me edit my own owner.md and…
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f401-the-memory-page-could-let-me-start`. Report: [`.softfield/reviews/f401-the-memory-page-could-let-me.md`](../reviews/f401-the-memory-page-could-let-me.md).
 > Planted by the owner on 2026-12-17.
 
 ## Notes

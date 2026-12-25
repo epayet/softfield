@@ -1,6 +1,6 @@
 # Review: F401, Edit your own memory files and a project's rules on the Memory page
 
-- **Status:** reviewed on 2026-12-24 (round 1), waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-25.
 
 ## Sign-off sheet
 
