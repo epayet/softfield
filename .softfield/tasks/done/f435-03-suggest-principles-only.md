@@ -31,3 +31,10 @@ Read `.softfield/cards/f435-when-i-drop-a-memory-update.md`, D7 and D8: the bar 
 - nothing visible on the dashboard
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
