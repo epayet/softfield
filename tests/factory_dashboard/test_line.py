@@ -704,6 +704,22 @@ def test_the_crates_come_in_the_stored_plans_order_with_its_waits(line_db):
     assert [c["number"] for c in doc["queue"]] == [1, 2, 3, 4]
 
 
+def test_a_lead_crate_past_claudes_pace_can_go_and_waits_for_nothing(line_db):
+    """The plan counts it among those that can go (``dispatch.group``): faded, it would read as
+    stuck. One past the owner's reserve does wait. The words are the runner's own."""
+    store_plan(
+        line_db,
+        (PROJECT, "ticket", "f5-04-after", f"{dispatch.GAP} (Claude's week over its pace)"),
+        (PROJECT, "ticket", "f5-03-next", dispatch.KEPT),
+        (PROJECT, "ticket", "f5-05-stuck", dispatch.PAUSED),
+    )
+    assert queued(document(line_db))[:3] == [
+        ("f5-04-after", []),
+        ("f5-03-next", ["Claude, past your reserve"]),
+        ("f5-05-stuck", ["paused by you"]),
+    ]
+
+
 def test_unlisted_crates_go_by_ticket_number(line_db):
     conn = metrics.open_db(line_db)
     try:
@@ -1768,15 +1784,15 @@ def test_planting_says_ideas_with_lead_and_N_in_talks(page, line_client):
 
 
 def test_legend_says_faded_dashed_and_replay_counts(page, line_client):
-    """The legend contains "faded, dashed: waits for another ticket" and "a replay counts its
-    own day"."""
+    """The legend says what a faded crate waits for (since F339 not only a ticket) and "a replay
+    counts its own day"."""
     open_line(page, line_client)
     legend = re.search(
         r'<div class="legend">(.*?)</div>', page.locator("#line-live").inner_html(), re.S
     )
     assert legend is not None
     text = unescape(re.sub(r"<[^>]+>", " ", legend.group(1)))
-    assert "faded, dashed: waits for another ticket" in text
+    assert "faded, dashed: waits for a ticket, for Claude or for you" in text
     assert "a replay counts its own day" in text
 
 
@@ -2782,6 +2798,7 @@ def test_a_queued_crate_that_waits_shows_what_it_waits_for(page, line_client):
     open_line(page, line_client)
     page.wait_for_selector("svg#floor [data-queue-crate]")
     crate = page.locator("svg#floor [data-queue-crate='f5-04-after']")
+    assert (crate.locator("title").text_content() or "").endswith(" (waits: f5-03-next)")
     crate.click()
     card = page.locator("#crate-card")
     assert not card.is_hidden()

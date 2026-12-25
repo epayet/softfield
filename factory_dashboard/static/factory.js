@@ -242,7 +242,7 @@
       const c = add(g, "g", { "data-key": crateKey(crate), "data-queue-crate": key, "data-crate": key,
         "data-project": crate.project, tabindex: "0", role: "button" });
       const what = crate.ticket ? `${crate.ticket}: ${crate.title || ""}` : crate.title;
-      add(c, "title", {}, `${plate(crate)}${crate.number} ${what}${crate.waits.length ? ` (after ${crate.waits.join(", ")})` : ""}`);
+      add(c, "title", {}, `${plate(crate)}${crate.number} ${what}${crate.waits.length ? ` (waits: ${crate.waits.join(", ")})` : ""}`);
       add(c, "rect", { x: cx, y: cy, width: fit.width, height: 20, class: `crate ${crate.kind}${crate.waits.length ? " waits" : ""}` });
       text(c, cx + fit.width / 2, cy + 14, String(crate.number), "on", { "text-anchor": "middle" });
     });
@@ -677,7 +677,7 @@
       const cx = left + (i % Q.cols) * Q.pitch, cy = Q.y + Q.h - 4 - Q.rise * (Math.floor(i / Q.cols) + 1);
       const c = add(g, "g", { "data-key": `${crateKey(crate)}/${crate.milestone || ""}` });
       const what = crate.ticket ? `${crate.ticket}: ${crate.title || ""}` : crate.title;
-      add(c, "title", {}, `${plate(crate)}${crate.number} ${what}${crate.waits.length ? ` (after ${crate.waits.join(", ")})` : ""}`);
+      add(c, "title", {}, `${plate(crate)}${crate.number} ${what}${crate.waits.length ? ` (waits: ${crate.waits.join(", ")})` : ""}`);
       add(c, "rect", { x: cx, y: cy, width: Q.crate, height: Q.rise - 4, class: `crate ${crate.kind}${crate.waits.length ? " waits" : ""}` });
       text(c, cx + Q.crate / 2, cy + Q.rise - 8, String(crate.number), "on", { "text-anchor": "middle" });
     });

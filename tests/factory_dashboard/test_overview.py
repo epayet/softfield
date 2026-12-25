@@ -1412,10 +1412,9 @@ def test_a_mark_has_a_title_equal_to_its_label(allowance_client):
     ]
 
 
-def pace_client(db_path: Path, used: float, resets_in: timedelta, five_hour: float | None = None):
-    """``allowance_client`` with Claude's week read at ``used``, resetting in ``resets_in``, and
-    a lead ticket and a developer's ready (f9-29); the 5-hour window at ``five_hour``, if given,
-    resetting in 5 hours."""
+def pace_client(db_path: Path, used: float, resets_in: timedelta):
+    """``allowance_client`` with Claude's week read at ``used``, resetting in ``resets_in``
+    (f9-29)."""
     from fastapi.testclient import TestClient
 
     from factory_dashboard.app import create_app, get_now
@@ -1432,21 +1431,6 @@ def pace_client(db_path: Path, used: float, resets_in: timedelta, five_hour: flo
             window="seven_day",
             value=used,
             resets_at=(NOW + resets_in).isoformat(),
-        )
-        if five_hour is not None:
-            metrics.add_usage_event(
-                conn,
-                OPUS,
-                NOW.isoformat(),
-                "reading",
-                window="five_hour",
-                value=five_hour,
-                resets_at=(NOW + timedelta(hours=5)).isoformat(),
-            )
-        project = metrics.upsert_project(conn, PROJECT)
-        f1 = metrics.upsert_milestone(conn, project, "f1")
-        metrics.upsert_ticket(
-            conn, project, "f1-07-lead", milestone_id=f1, kind="lead", state="ready", title="Lead."
         )
     finally:
         conn.close()

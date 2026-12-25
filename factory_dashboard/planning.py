@@ -1052,7 +1052,7 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
             "factory": factory_now(conn, project, now),
             "window": window,
             "week": week,
-            "pace": pace.week,
+            "pace": pace,
             "coming": c,
             "groups": groups,
             "planning_count": planning_count,

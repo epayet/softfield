@@ -1390,6 +1390,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** as with F275, the page's half was merged weeks before the runner's (18 November, 25 December) and promised what the runner didn't do yet: neither ticket depended on the other.
 - **Decisions affected:** F267 D2 holds; a reply that resumes its session answers only the notes it started with, and they wait for it.
 
+### F339 (2026-12-25): The dashboard shows the runner's stored plan and orders no ticket itself ([review](../reviews/f339-simpler-once-every-factory-has-a.md))
+
+- **Q1:** one developer ticket at difficulty 4 (f339-01) and one lead ticket at difficulty 5 (f339-02, Opus, 5 minutes, $2.41, at the first attempt). No checkpoint. Review round 1: two should-fix (lead tickets that can go drawn as waiting; leftovers of the deleted panel) and one nit, all fixed by the review, and two nits for later. Score 7.
+- **Q3:** Qwen 0/3 on f339-01, about 75 minutes an attempt, the third under a Copilot direction; an Opus escalation finished it in 13 minutes ($5.38). The ticket deleted about 1,500 lines of tests, over the `max-diff` limit, so the last attempt kept tests of deleted code.
+- **Q5:** see the review's numbers.
+- **Anything else:** the escalation reported the leftover styles in its session report, and nothing carried them to a ticket: they waited 17 days for this review.
+- **Decisions affected:** none; F339 D1 to D6 are built as written.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

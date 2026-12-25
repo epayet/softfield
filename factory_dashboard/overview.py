@@ -358,7 +358,7 @@ def queue(
     return sorted(ready_now, key=order) + sorted(waiting, key=order)
 
 
-# --- queued support jobs ------------------------------------------------------------------
+# --- changes to waiting requests (F14) ----------------------------------------------------
 
 
 CANCELLING = "cancelling at the runner's next pick"
@@ -844,14 +844,6 @@ class WeekPace:
     limit: bool = False  # at Claude's real limit (100% or a rest)
 
 
-@dataclass(frozen=True)
-class ClaudePace:
-    """The week's pace, and the words a held lead ticket's row carries."""
-
-    week: WeekPace | None
-    row: str | None  # "goes when nothing else can", "waits for Claude until about Mon 16:00"
-
-
 def _day_time(at: datetime) -> str:
     at = at.astimezone()
     return f"{at:%a} {at.day} {at:%b %H:%M}"
@@ -874,55 +866,32 @@ def window_pace(window: allowance.Window, at: datetime, cost: float = 0.0) -> We
     return WeekPace("over" if held else "on", min(share, 1.0), used, f"{share:.0%}", None)
 
 
-def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> ClaudePace:
-    """Claude's week pace as the runner decides it: the windows from the latest readings and
-    refusals with their reserves (the config's, else the marks above), the owner's levers from
+def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPace | None:
+    """Claude's week pace as the runner decides it: the week from the latest readings and
+    refusals with its reserve (the config's, else the mark above), the owner's lever from
     state.json, and ``allowance.lead_hold``, ``pace_line`` and ``lead_goes_at`` for every
-    answer, so the page can't disagree with the pick."""
+    answer, so the page can't disagree with the pick. None with the lever on, or at rest."""
     config, state = _runner_state(conn, project)
-    kept = {
-        "seven_day": config.claude_reserve if config else 1 - WEEK_MARK,
-        "five_hour": config.five_hour_reserve if config else 1 - FIVE_HOUR_MARK,
-    }
+    if state is not None and session.switch_on(state, session.WEEK, now):
+        return None
+    readings = metrics.latest_readings(conn, queries.LEAD_PREFIX)
+    week = next((w for w in waits._windows_from(readings, now) if w.name == "seven_day"), None)
+    if week is None:
+        return None
+    reserve = config.claude_reserve if config else 1 - WEEK_MARK
     refusals = metrics.refusals(conn, queries.LEAD_PREFIX)
-    windows = [
-        waits._rested(replace(w, reserve=kept.get(w.name, 0.0)), refusals, now)
-        for w in waits._windows_from(metrics.latest_readings(conn, queries.LEAD_PREFIX), now)
-    ]
-    reserves = {
-        name
-        for name, switch in (("seven_day", session.WEEK), ("five_hour", session.FIVE_HOUR))
-        if state is not None and session.switch_on(state, switch, now)
-    }
-    cost = waits.LEAD_COST
-    week = next((w for w in windows if w.name == "seven_day"), None)
-    pace: WeekPace | None = None
-    if week is not None and week.name not in reserves and not allowance.resting(week, now):
-        at_limit = week.used >= week.capacity - allowance.EPS if week.capacity else False
-        pace = window_pace(week, now, cost)
-        if pace is not None and pace.state == "last":
-            ends = week.resets_at
-            pace = replace(pace, until=_day_time(ends) if ends else None)
-        elif pace is not None:
-            goes = allowance.lead_goes_at(week, cost, now) if pace.state == "over" else None
-            pace = replace(pace, until=_day_time(goes) if goes else None, limit=at_limit)
-    # The pick's own two questions (ADR 50 items 2, 3 and 7): the real limit holds, the pace
-    # line and the marks only order.
-    row = None
-    if waits._held_at_the_limit(dispatch_windows(windows, reserves), now) is not None:
-        full = [
-            w
-            for w in windows
-            if allowance.lead_hold(
-                session.CLAUDE, [w], waits.FULL, now, reserves=waits.AT_THE_LIMIT
-            )
-        ]
-        known = [e for w in full if (e := allowance.lead_goes_at(w, waits.FULL, now)) is not None]
-        until = f" until about {max(known).astimezone():%a %H:%M}" if known else ""
-        row = f"waits for Claude{until}"
-    elif allowance.lead_hold(session.CLAUDE, windows, cost, now, reserves=reserves) is not None:
-        row = "goes when nothing else can"
-    return ClaudePace(pace, row)
+    week = waits._rested(replace(week, reserve=reserve), refusals, now)
+    if allowance.resting(week, now):
+        return None
+    pace = window_pace(week, now, waits.LEAD_COST)
+    if pace is None:
+        return None
+    if pace.state == "last":
+        ends = week.resets_at
+        return replace(pace, until=_day_time(ends) if ends else None)
+    goes = allowance.lead_goes_at(week, waits.LEAD_COST, now) if pace.state == "over" else None
+    at_limit = week.used >= week.capacity - allowance.EPS if week.capacity else False
+    return replace(pace, until=_day_time(goes) if goes else None, limit=at_limit)
 
 
 def copilot_pace(conn: sqlite3.Connection, now: datetime) -> WeekPace | None:
@@ -947,13 +916,6 @@ def copilot_pace(conn: sqlite3.Connection, now: datetime) -> WeekPace | None:
     return replace(pace, until=_day_time(goes) if goes else None)
 
 
-def dispatch_windows(windows: list[allowance.Window], reserves: Collection[str]) -> Any:
-    """The runner's `Windows` for what `waits._held_at_the_limit` reads."""
-    from runner import dispatch
-
-    return dispatch.Windows(windows, None, reserves)
-
-
 # --- the routes ---------------------------------------------------------------------------
 
 
@@ -965,8 +927,8 @@ def _live_context(
     line: dict[str, Any] | None = None,
     cards: "Mapping[str, Board] | None" = None,
 ) -> dict[str, object]:
-    """What the ``/live`` partial draws: Needs you, then Now (what works and the next three in
-    the run order), for the whole factory (F132 D2): every project's, the same whichever
+    """What the ``/live`` partial draws: Needs you, Now (what works) and the Queue (the runner's
+    stored plan, F339 D1), for the whole factory (F132 D2): every project's, the same whichever
     project is picked. ``cards`` are the projects' boards by name and ``line`` the floor
     (every project's, F132 D9), when handed in; else each is built once here (F228)."""
     from factory_dashboard.board import board  # board.py imports from here
@@ -985,7 +947,6 @@ def _live_context(
     # the picked project's own: the Planning tab's count, its notices, the reserve's cards
     own = found.get(project) or _project_live(conn, project, now, line=line)
     every = [found[name] for name in names]
-    pace = claude_pace(conn, project, now)
 
     # Now (F132): every project's live job; with none, one line for the runner, the run the
     # top bar names
@@ -1031,7 +992,7 @@ def _live_context(
         "allowance": agent_allowances(conn, now),
         "switches": reserve_switches(conn, project, now),
         "reserve_cards": own.reserve_cards,  # named under them (F172 D6)
-        "pace": pace.week,  # the week meter's post and plate (f9-29)
+        "pace": claude_pace(conn, project, now),  # the week meter's post and plate (f9-29)
         "copilot_pace": copilot_pace(conn, now),
         "plan": lit_plan(conn, now),
     }

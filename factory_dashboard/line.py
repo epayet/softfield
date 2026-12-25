@@ -54,7 +54,7 @@ from factory_dashboard.jobs import _failed_gate
 from factory_dashboard.overview import LIVE, every_project, live_runs, on_the_floor
 from runner import dispatch, loop, metrics, session
 from runner.config import Config, load_config
-from runner.tasks import BUGS, milestone_order, short_key
+from runner.tasks import milestone_order, short_key
 
 if TYPE_CHECKING:
     from factory_dashboard.board import Board  # board.py imports from here
@@ -703,8 +703,9 @@ def planned(conn: sqlite3.Connection) -> Plan:
 
 
 def _waits(words: str | None) -> list[str]:
-    """What a line of the plan waits for, as its crate lists it: the tickets, or the reason."""
-    if words is None:
+    """What a line of the plan waits for, as its crate lists it: the tickets, or the reason. A
+    lead ticket past Claude's pace or mark can still go (``dispatch.group``): no wait."""
+    if words is None or words.startswith(dispatch.GAP):
         return []
     if words.startswith(WAITING_ON):
         return words.removeprefix(WAITING_ON).split(", ")
@@ -721,7 +722,6 @@ class Upcoming:
     milestone: str | None
     place: float  # its place in the plan; after them all when the plan doesn't list it yet
     wait: str | None  # why it can't go now, in the plan's words
-    early_for: str | None  # the ticket it runs early for: that one waits for it (F173 D7)
 
     @property
     def waits(self) -> list[str]:
@@ -755,15 +755,11 @@ def ready_tickets(
             continue
         listed = plan.get((project, dispatch.TICKET, r["ticket"]))
         if listed is not None:
-            place, line = float(listed[0]), listed[1]
-            wait, early_for = line["waits"], line.get("early_for")
+            place, wait = float(listed[0]), listed[1]["waits"]
         else:
             left = [d for d in queries.depends_on(r) if state.get(d) != "done"]
-            place, early_for = math.inf, None
-            wait = WAITING_ON + ", ".join(left) if left else None
-        found.append(
-            Upcoming(r["ticket"], r["title"], r["kind"], r["milestone"], place, wait, early_for)
-        )
+            place, wait = math.inf, WAITING_ON + ", ".join(left) if left else None
+        found.append(Upcoming(r["ticket"], r["title"], r["kind"], r["milestone"], place, wait))
     return sorted(found, key=lambda u: (u.place, _natural(u.ticket)))
 
 
@@ -834,9 +830,6 @@ def _queue(
                 "kind": _kind(u.kind),
                 "milestone": u.milestone,
                 "waits": u.waits,
-                # what Next in line says in place of a number: its card, or ``bug`` (F222 D6)
-                "card": "bug" if u.milestone == BUGS else short_key(u.milestone or "m0").upper(),
-                "early_for": u.early_for,
             }
             tickets.append((u.place, crate))
     ordered = sorted([*due, *tickets, *parked], key=lambda placed: placed[0])  # stable
