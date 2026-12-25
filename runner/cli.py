@@ -157,6 +157,7 @@ def _project_configs() -> list[Config]:
 GUIDE = """
 This computer, once
   softfield setup                check what it needs and write its settings
+  softfield setup --again        answer its questions again, keeping the old file
   softfield config               show its settings and where each one lives
   softfield config edit          open them in your editor, then check them
 Run
@@ -331,11 +332,13 @@ def _ask_setup(question: str, default: str) -> str:
     return input(f"[{default}] ").strip() or default
 
 
-def _setup(given: setup.Answers) -> int:
+def _setup(given: setup.Answers, again: bool = False) -> int:
     """`softfield setup` (F204 D2): what is installed, the three questions, the machine's
-    settings. A machine file already there is only checked."""
+    settings. A machine file already there is only checked, unless ``again`` asks to answer
+    anew (D13)."""
     machine = config.machine_file()
     there = os.path.lexists(machine)
+    anew, there = there and again, there and not again
     print("Checking this computer")
     findings, models = setup.machine_needs()
     if there:
@@ -346,15 +349,24 @@ def _setup(given: setup.Answers) -> int:
             if finding.needed == needed:
                 print(f"  {'ok' if finding.ok else '--'}  {finding.what}")
     if there:
-        print(f"{machine} was there already: nothing was changed. `softfield config` shows it.")
+        print(
+            f"{machine} was there already: nothing was changed. `softfield config` shows it;"
+            " `softfield setup --again` asks the questions again."
+        )
     else:
+        done = None
         try:
+            present = setup.present_answers() if anew else None
             answers = setup.machine_answers(
-                given, models, _ask_setup if sys.stdin.isatty() else None
+                given, models, _ask_setup if sys.stdin.isatty() else None, present
             )
-            written = setup.write_machine(answers)
+            if present is None:
+                written = setup.write_machine(answers)
+            else:
+                done = setup.write_again(answers, present, session.now().date())
+                written = done.written
         except (EOFError, KeyboardInterrupt):
-            print("\nsoftfield: stopped: nothing was written")
+            print(f"\nsoftfield: stopped: nothing was {'changed' if anew else 'written'}")
             return 1
         except (setup.SetupError, OSError, ValueError) as exc:
             print(f"softfield: {exc}")
@@ -362,6 +374,8 @@ def _setup(given: setup.Answers) -> int:
         print()
         for path in written:
             print(f"Wrote {path}: change it whenever you like.")
+        if done is not None:
+            _say_again(done)
         print(f"Who writes the code: {answers.model or 'Claude alone'}.")
         print(f"The database's copies go to {answers.backup}.")
     ready = setup.passes(findings)
@@ -369,6 +383,19 @@ def _setup(given: setup.Answers) -> int:
         print("Before you go on, get what is marked -- under Needed.")
     print(setup.SETUP_NEXT)
     return 0 if ready else 1
+
+
+def _say_again(done: setup.Again) -> None:
+    """What `setup --again` kept of the old file; a table's name only, as one holds a secret."""
+    print(f"Your old settings are kept in {done.kept}.")
+    if done.carried:
+        print(f"Carried over from them: {', '.join(done.carried)}.")
+    if done.dropped:
+        print(f"Not carried over, the old local model's: {', '.join(done.dropped)}.")
+    if done.changed:
+        print("Your values not carried over (put one back with `softfield config edit`):")
+        for line in done.changed:
+            print(f"  {line}")
 
 
 def _create(repo: Path, db: Path, quick: bool) -> int:
@@ -737,6 +764,11 @@ def main(argv: list[str] | None = None) -> int:
         " settings (F204)",
     )
     setup_cmd.add_argument(
+        "--again",
+        action="store_true",
+        help="ask again on a computer already set up; the old settings file is kept",
+    )
+    setup_cmd.add_argument(
         "--developer", choices=("claude", "local"), help="who writes the code, without asking"
     )
     setup_cmd.add_argument("--model", help="with --developer local: the model's name in LM Studio")
@@ -801,7 +833,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "update":
         return _update()
     if args.command == "setup":
-        return _setup(setup.Answers(args.developer, args.model, args.opinions, args.backup))
+        flags = setup.Answers(args.developer, args.model, args.opinions, args.backup)
+        return _setup(flags, args.again)
     if args.command == "config":
         return settings.edit() if args.action == "edit" else settings.show(_here())
     every_project = args.command == "run" and not (args.here or args.once)

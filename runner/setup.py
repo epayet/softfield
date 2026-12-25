@@ -20,10 +20,11 @@ import unicodedata
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, time
 from http.client import HTTPException
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from runner import checks, config, metrics, planner, prompts
 from runner.claude import MEMORY_OFF
@@ -893,13 +894,17 @@ def machine_config() -> config.Config:
 def settings_finding() -> Finding:
     """Whether the machine's file, there already, is one a project can run on."""
     machine = config.machine_file()
-    again = "move it away, run `softfield setup` again, then copy your own lines back"
+    again = "run `softfield setup --again`"
     roles = tomllib.loads(machine_settings(None, DISK_COPIES))["roles"]
     try:
         cfg = machine_config()
     except KeyError as exc:
         return Finding(False, f"{machine} has no {exc.args[0]}: {again}")
     except (OSError, ValueError, TypeError, AttributeError) as exc:
+        try:
+            read_machine()
+        except SetupError:  # `--again` has nothing to read its answers and tables from
+            again = "move it away, run `softfield setup` again, then copy your own lines back"
         return Finding(False, f"{machine} doesn't load ({exc}): correct it, or {again}")
     if missing := [role for role in roles if not cfg.roles.get(role)]:
         return Finding(False, f"{machine} says nobody for {', '.join(missing)}: {again}")
@@ -916,11 +921,11 @@ class Answers:
     backup: str | None = None  # the folder the database's copies go to
 
 
-def _choice(ask: Ask, question: str, options: list[str]) -> int:
-    """The place of the option chosen, the first by default; asked again until it is one."""
+def _choice(ask: Ask, question: str, options: list[str], default: int = 0) -> int:
+    """The place of the option chosen, ``default``'s on Enter; asked again until it is one."""
     listed = "\n".join(f"  {n}. {option}" for n, option in enumerate(options, 1))
     while True:
-        answer = ask(f"{question}\n{listed}", "1").strip()
+        answer = ask(f"{question}\n{listed}", str(default + 1)).strip()
         if answer in {str(n) for n in range(1, len(options) + 1)}:
             return int(answer) - 1
         question = f"Answer with a number from 1 to {len(options)}."
@@ -946,9 +951,14 @@ def _check_flags(given: Answers, models: list[str], own_page: bool) -> None:
         raise SetupError("--backup needs a folder")
 
 
-def machine_answers(given: Answers, models: list[str], ask: Ask | None) -> Answers:
+def machine_answers(
+    given: Answers, models: list[str], ask: Ask | None, present: Answers | None = None
+) -> Answers:
     """The three answers: the flags', then ``ask``'s for the rest. Without a terminal (``ask``
-    None), one missing is refused with the flag to give. ``models``: the local ones found."""
+    None), one missing is refused with the flag to give. ``models``: the local ones found.
+    ``present``: the answers of the settings there, each question's default (`--again`)."""
+    if present and present.model and present.model not in models:
+        models = [*models, present.model]  # yours already, though nothing serves it just now
     own_page = os.path.lexists(config.author_override("owner.md"))  # answered already: kept
     _check_flags(given, models, own_page)
     developer, model, opinions, backup = (
@@ -972,8 +982,10 @@ def machine_answers(given: Answers, models: list[str], ask: Ask | None) -> Answe
             )
             options = [] if developer == "local" else [alone]
             options += [f"{name} on this computer, then Claude when it fails" for name in models]
-            chosen = [None, *models] if developer is None else [*models]
-            model = chosen[_choice(ask, "Who writes the code?", options)]
+            chosen: list[str | None] = [None, *models] if developer is None else [*models]
+            now = present.model if present else None
+            default = chosen.index(now) if now in chosen else 0
+            model = chosen[_choice(ask, "Who writes the code?", options, default)]
             developer = "claude" if model is None else "local"
         if opinions is None:
             options = [
@@ -981,15 +993,17 @@ def machine_answers(given: Answers, models: list[str], ask: Ask | None) -> Answe
                 "the Softfield author's: long and personal, as an example",
             ]
             question = "Whose opinions on how to work with you should the lead start from?"
-            opinions = ("mine", "author")[_choice(ask, question, options)]
+            default = 1 if present and present.opinions == "author" else 0
+            opinions = ("mine", "author")[_choice(ask, question, options, default)]
         if backup is None:
             synced = Path("~/Dropbox").expanduser().is_dir()
             question = "Which folder should the copies of the factory's database go to?"
-            if not synced:
+            if not synced and present is None:
                 question += (
                     "\n  The default is on this same disk: if the disk is lost, so are they."
                 )
-            backup = ask(question, DROPBOX_COPIES if synced else DISK_COPIES).strip()
+            usual = DROPBOX_COPIES if synced else DISK_COPIES
+            backup = ask(question, (present and present.backup) or usual).strip()
     assert backup is not None  # noqa: S101 - asked or refused above
     if not backup.startswith("~"):
         backup = os.path.abspath(backup)  # the runner starts from any folder
@@ -1020,12 +1034,15 @@ def machine_settings(model: str | None, backup: str) -> str:
     return re.sub(r"\{(\w+)\}", lambda found: values[found[1]], text)
 
 
-def write_machine(answers: Answers) -> list[Path]:
+def write_machine(
+    answers: Answers, head: str = "", tail: str = "", mode: int | None = None
+) -> list[Path]:
     """The machine's file, and the neutral owner.md for "mine"; returns those written. One that
     exists is never written over, whatever made it since the checks. The settings go last: once
-    they are there, `softfield setup` changes nothing."""
+    they are there, `softfield setup` changes nothing. ``head`` and ``tail``: what `--again`
+    carries over from the old file; ``mode``: who may read it, the old file's."""
     machine, owner = config.machine_file(), config.author_override("owner.md")
-    settings = machine_settings(answers.model, answers.backup or DISK_COPIES)
+    settings = head + machine_settings(answers.model, answers.backup or DISK_COPIES) + tail
     tomllib.loads(settings)  # a file that didn't load would stay: no later setup touches it
     machine.parent.mkdir(parents=True, exist_ok=True)
     written = []
@@ -1033,9 +1050,205 @@ def write_machine(answers: Answers) -> list[Path]:
         with owner.open("x", encoding="utf-8") as file:
             file.write((TEMPLATES / "owner.md").read_text(encoding="utf-8"))
         written.append(owner)
-    with machine.open("x", encoding="utf-8") as file:
+    create = 0o666 if mode is None else mode  # never readable by more, not even for a moment
+    with open(machine, "x", encoding="utf-8", opener=lambda p, f: os.open(p, f, create)) as file:
+        if mode is not None:
+            os.chmod(machine, mode)  # what the umask took off
         file.write(settings)
     return [*written, machine]
+
+
+# --- `softfield setup --again` (F204 D13) -----------------------------------------------------
+
+
+def read_machine() -> dict[str, Any]:
+    """The tables of the machine's file there now; SetupError when it can't be read."""
+    machine = config.machine_file()
+    try:
+        return tomllib.loads(machine.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SetupError(
+            f"{machine} doesn't load ({exc}), so nothing was changed: correct it with"
+            " `softfield config edit`, or move it away and run `softfield setup`"
+        ) from exc
+
+
+def _table(data: dict[str, Any], name: str) -> dict[str, Any]:
+    found = data.get(name)
+    return found if isinstance(found, dict) else {}
+
+
+def _local_agents(agents: dict[str, Any], model: str | None = None) -> set[str]:
+    """The agents that run on LM Studio's models, or on ``model`` alone."""
+    ids = set()
+    for agent_id, agent in agents.items():
+        name = str(agent.get("model", "")) if isinstance(agent, dict) else ""
+        if name == f"lmstudio/{model}" if model else name.startswith("lmstudio/"):
+            ids.add(agent_id)
+    return ids
+
+
+def present_answers() -> Answers:
+    """What the settings there now answer to setup's questions."""
+    data = read_machine()
+    developers = _table(data, "roles").get("developer")
+    local = _local_agents(_table(data, "agents"))
+    model = None
+    if isinstance(developers, list) and local.intersection(map(str, developers)):
+        model = str(_table(data, "local_model").get("model") or "") or None
+    own_page = os.path.lexists(config.author_override("owner.md"))
+    return Answers(
+        "local" if model else "claude",
+        model,
+        "mine" if own_page else "author",
+        str(_table(data, "backup").get("dir") or DROPBOX_COPIES),
+    )
+
+
+def _toml_key(key: str) -> str:
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_value(key)
+
+
+def _toml_value(value: Any) -> str:
+    """A value tomllib read, as TOML."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+    if isinstance(value, dict):
+        pairs = (f"{_toml_key(k)} = {_toml_value(v)}" for k, v in value.items())
+        return "{" + ", ".join(pairs) + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(map(_toml_value, value)) + "]"
+    if isinstance(value, date | time):  # a datetime is a date
+        return value.isoformat()
+    return repr(value)  # a whole number or a float
+
+
+def _toml_tables(path: tuple[str, ...], table: dict[str, Any]) -> list[str]:
+    """``table`` under its header, then the tables inside it under theirs."""
+    lines = [
+        f"{_toml_key(key)} = {_toml_value(value)}"
+        for key, value in table.items()
+        if not isinstance(value, dict)
+    ]
+    header = f"[{'.'.join(map(_toml_key, path))}]"
+    blocks = ["\n".join([header, *lines])] if lines or not table else []
+    for key, value in table.items():
+        if isinstance(value, dict):
+            blocks += _toml_tables((*path, key), value)
+    return blocks
+
+
+def _name(path: tuple[str, ...]) -> str:
+    *tables, key = path
+    return f"[{'.'.join(map(_toml_key, tables))}] {key}" if tables else key
+
+
+@dataclass(frozen=True)
+class Again:
+    """What `setup --again` did: where the old file is, and what of it the new one has."""
+
+    kept: Path
+    written: list[Path]
+    carried: list[str]  # tables, as their headers
+    dropped: list[str]  # the old local model's
+    changed: list[str]  # your values that the new file doesn't have, old and new
+
+
+def _left_out(
+    old: dict[str, Any],
+    new: dict[str, Any],
+    usual: dict[str, Any],
+    skip: set[tuple[str, ...]],
+    path: tuple[str, ...] = (),
+) -> tuple[list[tuple[tuple[str, ...], Any]], list[str]]:
+    """What ``new`` lacks of ``old``, to carry over, and the values of a table both have that
+    differ: those you had changed from ``usual``, what setup writes for your old answers."""
+    carried: list[tuple[tuple[str, ...], Any]] = []
+    changed: list[str] = []
+    for key, value in old.items():
+        here = (*path, key)
+        if here in skip:
+            continue
+        if key not in new and (isinstance(value, dict) or not path):
+            carried.append((here, value))
+        elif isinstance(value, dict) and isinstance(new[key], dict):
+            inner = _left_out(value, new[key], _table(usual, key), skip, here)
+            carried += inner[0]
+            changed += inner[1]
+        elif (key not in new or value != new[key]) and (key not in usual or value != usual[key]):
+            now = _toml_value(new[key]) if key in new else "not set"
+            changed.append(f"{_name(here)}: was {_toml_value(value)}, now {now}")
+    return carried, changed
+
+
+def _set_aside(machine: Path, today: date) -> Path:
+    """An empty file under a dated name that was free, for the old one to move onto."""
+    number = 1
+    while True:
+        tail = "" if number == 1 else f"-{number}"
+        dated = machine.with_name(f"{machine.stem}-{today.isoformat()}{tail}{machine.suffix}")
+        try:
+            dated.open("x").close()
+        except FileExistsError:
+            number += 1
+        else:
+            return dated
+
+
+def write_again(answers: Answers, present: Answers, today: date) -> Again:
+    """The new settings in the old one's place, the old file kept under a dated name, with every
+    table the new one lacks carried over. Refused, failed or stopped, the old file is back."""
+    machine, owner = config.machine_file(), config.author_override("owner.md")
+    old = read_machine()
+    new = tomllib.loads(machine_settings(answers.model, answers.backup or DISK_COPIES))
+    usual = tomllib.loads(machine_settings(present.model, present.backup or DISK_COPIES))
+    agents = _table(old, "agents")
+    old_model = str(_table(old, "local_model").get("model") or "")
+    gone = set()
+    if old_model and old_model != answers.model:
+        gone = _local_agents(agents, old_model) - set(_table(new, "agents"))
+    skip: set[tuple[str, ...]] = {("agents", agent_id) for agent_id in gone}
+    dropped = [f"[agents.{_toml_key(agent_id)}]" for agent_id in sorted(gone)]
+    # `[local_model]` is for local agents: with none left, it describes the dropped one
+    if "local_model" in old and "local_model" not in new and not _local_agents(agents) - gone:
+        skip.add(("local_model",))
+        dropped.append("[local_model]")
+    carried, changed = _left_out(old, new, usual, skip)
+    # a value outside any table has to come before the first one
+    head = "".join(
+        f"{_toml_key(path[0])} = {_toml_value(value)}\n"
+        for path, value in carried
+        if not isinstance(value, dict)
+    )
+    tables = [(path, value) for path, value in carried if isinstance(value, dict)]
+    tail = "".join(f"\n{block}\n" for path, value in tables for block in _toml_tables(path, value))
+    names = [_name(path) for path, value in carried if not isinstance(value, dict)]
+    names += [f"[{'.'.join(map(_toml_key, path))}]" for path, _ in tables]
+
+    had_page = os.path.lexists(owner)
+    before = os.lstat(machine).st_ino
+    mode = machine.stat().st_mode & 0o777
+    kept = _set_aside(machine, today)
+    try:
+        os.replace(machine, kept)  # a link moves as a link: nothing is written through it
+        written = write_machine(answers, head, tail, mode)
+        finding = settings_finding()
+        if not finding.ok:
+            raise SetupError(f"nothing was changed: the new settings wouldn't load. {finding.what}")
+    except BaseException as exc:
+        theirs = isinstance(exc, FileExistsError)  # made this instant: never written over
+        if theirs and os.path.lexists(machine):
+            raise SetupError(f"{machine} was made meanwhile: yours is kept as {kept}") from exc
+        if os.lstat(kept).st_ino == before:
+            os.replace(kept, machine)
+        else:
+            kept.unlink()  # still the empty one: the old file never moved
+        if not had_page and not theirs:
+            owner.unlink(missing_ok=True)
+        raise
+    return Again(kept, written, names, dropped, changed)
 
 
 # --- service ----------------------------------------------------------------------------------

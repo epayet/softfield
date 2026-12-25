@@ -5,6 +5,7 @@ import tomllib
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -1590,7 +1591,8 @@ def test_a_machine_file_no_project_runs_on_is_said_with_the_way_out(computer, ca
     computer.machine.write_text(text)
     assert cli.main(["setup"]) == 1
     line = _line(capsys.readouterr().out, f"--  {computer.machine}")
-    assert says in line and "run `softfield setup` again" in line
+    way_out = "softfield setup --again" if says != "doesn't load" else "run `softfield setup` again"
+    assert says in line and way_out in line
     assert computer.machine.read_text() == text
 
 
@@ -1736,3 +1738,230 @@ def test_doctor_names_a_missing_guide(tmp_path, machine):
     assert setup.doctor(folder, db, run_checks=False)[0].ok
     command = setup.lead_command(folder, [])
     assert "# JavaScript here" in command[command.index("--append-system-prompt") + 1]
+
+
+# --- `softfield setup --again` (F204 D13) -----------------------------------------------------
+
+NOTIFY = '\n[notify]\nntfy = "https://ntfy.sh/s3cr3t-topic"\n'
+MINE = (
+    '\n[agents."my.agent"]\nharness = "claude"\nmodel = "haiku"\nrating = 3\n'
+    'windows = [{ name = "month", capacity = 200 }]\nco_author = "Me <me@example.com>"\n'
+)
+FLAGS_CLAUDE = ["--developer", "claude", "--backup", "/mnt/copies"]
+
+
+def _settled(computer: Computer, model: str | None = None) -> str:
+    """A computer already set up, as `softfield setup` leaves it."""
+    computer.folder.mkdir(parents=True)
+    text = setup.machine_settings(model, "/mnt/copies")
+    computer.machine.write_text(text)
+    computer.owner.write_text("my opinions\n")
+    return text
+
+
+def _kept(computer: Computer) -> list[Path]:
+    return sorted(computer.folder.glob("factory-*.toml"))
+
+
+def _new(computer: Computer) -> dict[str, Any]:
+    return tomllib.loads(computer.machine.read_text())
+
+
+def _unchanged(computer: Computer, old: str) -> None:
+    assert computer.machine.read_text() == old
+    assert _kept(computer) == []
+
+
+def test_again_asks_with_the_present_answers_as_defaults(computer, monkeypatch, capsys):
+    computer.models = [GEMMA, QWEN]
+    old = _settled(computer, QWEN)
+    computer.answers(monkeypatch, "", "")  # Enter twice: who writes the code, the copies
+    assert cli.main(["setup", "--again"]) == 0
+    out = capsys.readouterr().out
+    assert computer.asked == ["[3] ", "[/mnt/copies] "]  # opinions: a page is there
+    assert _new(computer) == tomllib.loads(old)
+    [kept] = _kept(computer)
+    assert kept.read_text() == old and str(kept) in out
+    assert computer.owner.read_text() == "my opinions\n"
+    assert "not carried over" not in out.lower() and "put one back" not in out
+
+
+def test_again_adds_a_local_model_and_takes_the_flags(computer, capsys):
+    computer.models = [QWEN]
+    _settled(computer)
+    flags = ["--developer", "local", "--model", QWEN, "--backup", "/mnt/other"]
+    assert cli.main(["setup", "--again", *flags]) == 0
+    assert _new(computer) == tomllib.loads(setup.machine_settings(QWEN, "/mnt/other"))
+    # an answer's own changes are not a value of yours that was lost
+    assert "put one back" not in capsys.readouterr().out
+
+
+def test_again_keeps_a_local_model_that_nothing_serves_now(computer, monkeypatch):
+    computer.missing = {"opencode"}
+    old = _settled(computer, QWEN)
+    computer.answers(monkeypatch, "", "")
+    assert cli.main(["setup", "--again"]) == 0
+    assert _new(computer) == tomllib.loads(old)
+
+
+def test_again_asks_about_opinions_only_without_a_page(computer, monkeypatch):
+    _settled(computer)
+    computer.owner.unlink()
+    computer.answers(monkeypatch, "", "", "")
+    assert cli.main(["setup", "--again"]) == 0
+    assert computer.asked[1] == "[2] " and not computer.owner.exists()  # the author's, as now
+
+
+def test_again_carries_the_tables_the_new_file_lacks(computer, capsys):
+    computer.models = [QWEN]
+    text = _settled(computer, QWEN)
+    extra = NOTIFY + MINE + '\n[projects]\nroot = "/srv/p"\n\n[[seen]]\nwhen = 2026-01-02\n'
+    computer.machine.write_text(text + extra)
+    before = _new(computer)
+    assert cli.main(["setup", "--again", *FLAGS_CLAUDE]) == 0
+    out = capsys.readouterr().out
+    new = _new(computer)
+    for name in ("notify", "projects", "seen"):
+        assert new[name] == before[name]
+    assert new["agents"]["my.agent"] == before["agents"]["my.agent"]
+    # the answer drops the local model: its agent and its table go, and it is said
+    assert set(new["agents"]) == {"claude-sonnet", "claude-opus", "my.agent"}
+    assert "local_model" not in new
+    assert "[agents.local-qwen3-6-35b-a3b]" in _line(out, "Not carried over")
+    assert "s3cr3t" not in out  # the topic is the only lock on the notifications
+
+
+def test_again_keeps_the_local_model_table_for_an_agent_of_your_own(computer):
+    computer.models = [QWEN]
+    text = _settled(computer, QWEN)
+    own = '\n[agents.mine]\nharness = "opencode"\nmodel = "lmstudio/other"\nrating = 4\n'
+    computer.machine.write_text(text + own)
+    assert cli.main(["setup", "--again", *FLAGS_CLAUDE]) == 0
+    assert _new(computer)["agents"]["mine"]["model"] == "lmstudio/other"
+    assert _new(computer)["local_model"]["model"] == QWEN
+
+
+def test_again_lists_each_value_of_yours_that_it_does_not_carry(computer, capsys):
+    text = _settled(computer)
+    text = text.replace("reserve = 0.3  ", "reserve = 0.5  ")
+    text = text.replace('review = ["claude-opus"]', 'review = ["claude-sonnet"]')
+    text = text.replace("[claude]\n", "[claude]\nlead_first_up_to = 2\n")
+    computer.machine.write_text(text)
+    assert cli.main(["setup", "--again", *FLAGS_CLAUDE]) == 0
+    out = capsys.readouterr().out
+    assert "softfield config edit" in _line(out, "put one back")
+    assert "was 0.5, now 0.3" in _line(out, "[claude] reserve")
+    assert 'was ["claude-sonnet"], now ["claude-opus"]' in _line(out, "[roles] review")
+    assert "was 2, now not set" in _line(out, "[claude] lead_first_up_to")
+    assert _new(computer)["claude"]["reserve"] == 0.3
+
+
+def test_the_old_file_never_replaces_another_and_keeps_who_may_read_it(computer):
+    old = _settled(computer)
+    computer.machine.chmod(0o600)
+    taken = computer.folder / "factory-2026-12-25.toml"
+    taken.write_text("an earlier one")
+    present = setup.present_answers()
+    done = setup.write_again(present, present, date(2026, 12, 25))
+    assert done.kept == computer.folder / "factory-2026-12-25-2.toml"
+    assert taken.read_text() == "an earlier one" and done.kept.read_text() == old
+    assert computer.machine.stat().st_mode & 0o777 == 0o600
+    assert done.kept.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("stop", [EOFError, KeyboardInterrupt])
+def test_again_stopped_at_a_question_changes_nothing(computer, monkeypatch, capsys, stop):
+    old = _settled(computer)
+    computer.answers(monkeypatch)
+
+    def leave(prompt: str) -> str:
+        raise stop
+
+    monkeypatch.setattr("builtins.input", leave)
+    assert cli.main(["setup", "--again"]) == 1
+    assert "nothing was changed" in capsys.readouterr().out
+    _unchanged(computer, old)
+
+
+@pytest.mark.parametrize(
+    ("text", "flags", "says"),
+    [
+        (None, [], "add --developer claude|local --backup <folder>"),
+        (None, [*ALL_FLAGS, "--model", QWEN], "--model goes with"),
+        ("[claude\n", ALL_FLAGS, "softfield config edit"),
+        # an agent of your own that no project loads: carried, so the new file wouldn't either
+        ('[agents.mine]\nharness = "claude"\n', ALL_FLAGS, "rating"),
+    ],
+)
+def test_again_refused_changes_nothing(computer, capsys, text, flags, says):
+    old = _settled(computer)
+    if text is not None:
+        old = text
+        computer.machine.write_text(text)
+    assert cli.main(["setup", "--again", *flags]) == 1
+    assert says in capsys.readouterr().out
+    _unchanged(computer, old)
+
+
+@pytest.mark.parametrize("step", ["write_machine", "settings_finding"])
+@pytest.mark.parametrize("failure", [OSError, KeyboardInterrupt])
+def test_again_failing_at_any_point_puts_the_old_file_back(computer, monkeypatch, step, failure):
+    old = _settled(computer)
+    computer.owner.unlink()
+    present = setup.present_answers()
+    real = getattr(setup, step)
+
+    def fail(*args, **kwargs):
+        real(*args, **kwargs)  # done, then stopped
+        raise failure
+
+    monkeypatch.setattr(setup, step, fail)
+    mine = setup.Answers("claude", None, "mine", "/mnt/new")
+    with pytest.raises(failure):
+        setup.write_again(mine, present, date(2026, 12, 25))
+    _unchanged(computer, old)
+    assert not computer.owner.exists()
+
+
+def test_again_puts_the_old_file_back_when_a_page_appears_meanwhile(computer, monkeypatch):
+    old = _settled(computer)
+    computer.owner.unlink()
+    present = setup.present_answers()
+
+    def theirs(*args, **kwargs):
+        computer.owner.write_text("theirs\n")
+        raise FileExistsError(computer.owner)
+
+    monkeypatch.setattr(setup, "write_machine", theirs)
+    with pytest.raises(FileExistsError):
+        setup.write_again(present, present, date(2026, 12, 25))
+    _unchanged(computer, old)
+    assert computer.owner.read_text() == "theirs\n"
+
+
+@pytest.mark.parametrize("there", [True, False])
+def test_again_never_writes_through_a_link(computer, there):
+    """Isolation: settings kept elsewhere and linked here."""
+    computer.folder.mkdir(parents=True)
+    away = computer.home / "away.toml"
+    old = setup.machine_settings(None, "/mnt/copies")
+    if there:
+        away.write_text(old)
+    computer.machine.symlink_to(away)
+    assert cli.main(["setup", "--again", *ALL_FLAGS]) == (0 if there else 1)
+    if there:
+        assert away.read_text() == old and not computer.machine.is_symlink()
+        [kept] = _kept(computer)
+        assert kept.is_symlink() and kept.readlink() == away
+    else:
+        assert not away.exists() and computer.machine.is_symlink() and _kept(computer) == []
+
+
+def test_setup_alone_names_again_and_again_with_no_settings_is_a_first_setup(computer, capsys):
+    assert cli.main(["setup", "--again", *ALL_FLAGS]) == 0
+    assert computer.machine.is_file() and computer.owner.is_file() and _kept(computer) == []
+    old = computer.machine.read_text()
+    capsys.readouterr()
+    assert cli.main(["setup"]) == 0
+    assert "softfield setup --again" in _line(capsys.readouterr().out, "nothing was changed")
+    _unchanged(computer, old)

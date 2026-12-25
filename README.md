@@ -65,14 +65,16 @@ softfield init      # run this one in your project's folder, or in an empty one 
 If your shell doesn't find `softfield`, run `uv tool update-shell` and open a new one.
 
 **`softfield setup`** checks what is installed and asks three questions. It then writes this
-computer's settings. It never changes a settings file that is already there, so change an answer
-later by hand:
+computer's settings. Run again, it changes nothing in a settings file that is already there. To
+answer anew, for example to add a local model, run `softfield setup --again`: it keeps the old file
+beside the new one under a dated name, carries over the tables of your own, and lists any value you
+had changed that it didn't keep.
 
 | It asks | To change it later |
 |---|---|
-| Who writes the code: Claude alone, or a local model found on this computer, then Claude | `[roles]`, `[agents]` and `[local_model]` in `~/.config/softfield/factory.toml`. Or move that file away, run `softfield setup` again, then copy your own lines back |
+| Who writes the code: Claude alone, or a local model found on this computer, then Claude | `softfield setup --again`, or `[roles]`, `[agents]` and `[local_model]` in `~/.config/softfield/factory.toml` |
 | Whose opinions on working with you the lead starts from: a short page of your own (the default), or the author's | `~/.config/softfield/owner.md`: edit it, or delete it to get the author's |
-| Which folder gets the copies of the factory's database | `[backup] dir` in `~/.config/softfield/factory.toml` |
+| Which folder gets the copies of the factory's database | `softfield setup --again`, or `[backup] dir` in `~/.config/softfield/factory.toml` |
 
 ## Your first project
 
