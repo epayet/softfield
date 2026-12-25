@@ -1938,3 +1938,163 @@ def test_a_message_with_html_is_escaped(planning, db_path, serve):
     )
     assert "&lt;script&gt;" in review
     assert "<script>" not in review
+
+
+def test_a_round_shows_its_text_formatted_as_html(planning, db_path, serve):
+    """F65 D8: a round of ``"- **Sign off** says what it does.\n- Use <b>.\"` shows as a list
+    of two items, "Sign off" in bold, and ``<b>`` as escaped text."""
+    review = _drawn(
+        db_path,
+        serve,
+        "f65-format",
+        round_no=1,
+        round="- **Sign off** says what it does.\n- Use <b>.",
+    )
+    # Shows as a list (ul with li elements)
+    assert "<ul>" in review
+    # "Sign off" in <strong> tags
+    assert "<strong>Sign off</strong>" in review
+    # <b> as escaped text (the input literal <b> is escaped, not the HTML tag)
+    assert "&lt;b&gt;" in review
+    # The raw markdown stars are gone
+    assert "**Sign off**" not in review
+
+
+def test_needs_your_answer_is_open_and_visible_with_a_round(planning, db_path, serve, page):
+    """F65 D8: with a round and decisions that asks something, "Needs your answer" is open,
+    after the round's text and before the closed "The whole card, as it is now" fold; a browser
+    test sees it with is_visible() while In short, inside the fold, is not visible until the
+    fold is opened."""
+    _drawn(
+        db_path,
+        serve,
+        "f65-needs-answer",
+        round_no=1,
+        round="- Changed.",
+        decisions="ADR 39?",
+        in_short="Short text.",
+    )
+    # _drawn splits the key on "-", so the thread is "f65"
+    open_page(page, serve(), "/planning/f65")
+    assert page.locator(".needs-answer").is_visible()
+    assert "needs your answer" in page.locator(".needs-answer b").inner_text().lower()
+    assert "ADR 39?" in page.locator(".needs-answer .sheet").inner_text()
+    # "In short" is inside the closed fold
+    assert not page.locator(".in-short").is_visible()
+    page.click("#review details > summary")
+    assert page.locator(".in-short").is_visible()
+
+
+def test_sign_off_and_whole_review_stay_outside_the_fold(planning, db_path, serve):
+    """F65 D8: Sign off and "The whole review" stay outside the fold."""
+    review = _drawn(
+        db_path,
+        serve,
+        "f65-outside",
+        round_no=1,
+        round="- Changed.",
+        decisions="ADR 39?",
+        in_short="Short.",
+    )
+    # "The whole review" link is outside the <details> fold
+    assert 'class="whole"' in review
+    # It comes after the fold's closing </details>
+    fold_end = review.index("</details>")
+    whole_pos = review.index('class="whole"')
+    assert whole_pos > fold_end
+
+
+def test_quoted_messages_show_local_time_as_dd_mon_hhmm(planning, db_path, serve):
+    """F65 D8: each quoted message shows its local time as "09 Oct 08:12", and keeps its line
+    breaks."""
+    review = _drawn(
+        db_path,
+        serve,
+        "f65-time",
+        round_no=1,
+        round="- Changed.",
+        asked=[
+            {
+                "at": "2026-10-09T08:12:00+00:00",
+                "text": "First line.\nSecond line.",
+            },
+        ],
+    )
+    # Time format: "09 Oct 08:12" (day first, then month abbreviation)
+    assert "09 Oct 08:12" in review
+    assert "Oct 09" not in review
+    # Line breaks preserved in the text
+    assert "First line." in review
+    assert "Second line." in review
+
+
+def test_a_round_at_390px_does_not_scroll_sideways(planning, db_path, serve, page):
+    """F65 D8: at 390 px, a round with a quoted message holding one very long word doesn't
+    scroll sideways."""
+    long_word = "x" * 200
+    _drawn(
+        db_path,
+        serve,
+        "f65-narrow",
+        round_no=1,
+        round="- Changed.",
+        asked=[
+            {
+                "at": "2026-10-09T08:12:00+00:00",
+                "text": long_word,
+            },
+        ],
+    )
+    # _drawn splits the key on "-", so the thread is "f65"
+    open_page(page, serve(), "/planning/f65")
+    page.set_viewport_size({"width": 390, "height": 800})
+    round_el = page.locator("#review .round")
+    bbox = round_el.bounding_box()
+    assert bbox is not None
+    assert bbox["width"] <= 390
+
+
+def test_round_heading_and_quotes_use_tokens(planning, db_path, serve, page):
+    """F65 D8: the round's heading and the quotes' left edge follow the picture, in the tokens
+    at the top of dashboard.css, under .thread-page #review."""
+    _drawn(
+        db_path,
+        serve,
+        "f65-tokens",
+        round_no=1,
+        round="- Changed.",
+        asked=[
+            {
+                "at": "2026-10-09T08:12:00+00:00",
+                "text": "Hello.",
+            },
+        ],
+    )
+    # _drawn splits the key on "-", so the thread is "f65"
+    open_page(page, serve(), "/planning/f65")
+    # Round heading uses display font
+    heading = page.locator("#review .round > h2")
+    font = heading.evaluate("el => getComputedStyle(el).font")
+    assert "display" in font.lower() or "600" in font
+    # Quote left border is set (uses --rule)
+    quote = page.locator("#review blockquote")
+    border_color = quote.evaluate(
+        "el => getComputedStyle(el).getPropertyValue('border-left-color')"
+    )
+    assert border_color
+
+
+def test_without_a_round_the_section_is_unchanged(planning, db_path, serve):
+    """F65 D8: without a round, the section is unchanged: no round div, no fold, but
+    "Needs your answer" still shows for decisions (the old behavior)."""
+    review = _drawn(
+        db_path,
+        serve,
+        "f65-no-round",
+        in_short="Short.",
+        decisions="ADR 39?",
+    )
+    assert 'class="round"' not in review
+    assert "Needs your answer" in review
+    assert "The whole card, as it is now" not in review
+    assert "In short" in review

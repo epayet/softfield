@@ -564,7 +564,7 @@ def _review(
     # in reading order, so memory lines keep their numbers: "changed" is drawn only for its own
     html = {
         key: _to_html(sheet.get(key), memories=memories, conn=conn, factory_project=factory)
-        for key in ("changed", "how_to_test", "decisions")
+        for key in ("changed", "how_to_test", "decisions", "round")
     }
     ripe = any(m["key"] == row["key"] for m in live_line(conn, project, now)["field"]["ripe"])
     last = conn.execute(
@@ -580,7 +580,7 @@ def _review(
     return Review(
         key=row["key"],
         round_no=sheet.get("round_no"),
-        round_text=sheet.get("round", ""),
+        round_text=html["round"],
         asked=sheet.get("asked", []),
         decisions="" if asks_nothing(sheet.get("decisions", "")) else html["decisions"],  # F216 D4
         in_short=_in_short(sheet),
