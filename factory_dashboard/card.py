@@ -22,6 +22,7 @@ from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, templates
 from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, milestone_card
 from factory_dashboard.coming import GENERAL
+from factory_dashboard.compare import compare
 from factory_dashboard.line import _natural, planned, ready_tickets
 from factory_dashboard.markup import _to_html, inline_html
 from factory_dashboard.planning import _repo
@@ -236,6 +237,24 @@ def source_link(conn: Db, words: str, project: str | None, message: int | None =
     return Markup('<a href="{}">{}</a>').format(href, said) if href else escape(said)
 
 
+def _plate_lines(
+    conn: Db, suggestion: memory.Suggestion, state: str
+) -> tuple[Markup | None, Markup | None, str]:
+    """A plate's "Now" words, its "Would become" words, and why the old line can't be found
+    (F436 D4, D6). All empty for a Remember, and for a kept or dropped one, whose file has
+    moved on."""
+    if suggestion.verb == "remember" or state in (memory.KEPT, memory.DROPPED):
+        return None, None, ""
+    change = suggestion.verb == "change"
+    try:
+        line = memory.current_line(conn, suggestion)
+    except memory.Refused as exc:
+        start = Markup("<del>{} …</del>").format(inline_html(suggestion.old))
+        return start, inline_html(suggestion.text) if change else None, str(exc)
+    now, becomes = compare(line, suggestion.text if change else "")
+    return now, becomes if change else None, ""
+
+
 def memory_plate(
     suggestion: memory.Suggestion,
     state: str,
@@ -256,7 +275,11 @@ def memory_plate(
         if link_source
         else escape(f"from {words}")
     )
+    now_html, next_html, lost = _plate_lines(conn, suggestion, state)
     return templates.get_template("_partials/memory_line.html").render(
+        now_html=now_html,
+        next_html=next_html,
+        lost=lost,
         memory=suggestion,
         text_html=inline_html(suggestion.text),
         old_html=inline_html(suggestion.old),

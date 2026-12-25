@@ -32,6 +32,18 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
+def steered(machine: Path) -> Path:
+    """The owner's own file, holding the lines the backfill's Change and the report's Forget
+    act on."""
+    return _write(
+        machine / "owner.md",
+        "- **Steering from the planning room:** the owner plans and redirects work from the"
+        " dashboard, rather than stopping the runner for a chat in a terminal.\n"
+        "- **CPU temperature:** about 90 °C is accepted.\n",
+    )
+
+
+@pytest.fixture
 def repos(tmp_path: Path) -> dict[str, Path]:
     factory = tmp_path / "softfield"
     _write(factory / "runner/loop.py", "")
@@ -236,6 +248,7 @@ def test_the_picker_changes_this_project_only(memory_client):
     assert "travel-companion" in theirs["This project"]
 
 
+@pytest.mark.usefixtures("steered")
 def test_waiting_for_you_shows_each_source_and_not_what_was_kept_or_dropped(
     memory_client: TestClient, reply: int
 ):
@@ -260,29 +273,22 @@ def test_waiting_for_you_shows_each_source_and_not_what_was_kept_or_dropped(
     # each a plate with the verb as button text and Drop
     plate_ids = re.findall(r'<div class="idea memory[^"]*" id="memory-([^"]+)"[^>]*>', waiting)
     btn_texts: list[str] = []
+    plates_html = _plates(html)
     for pid in plate_ids:
-        esc = re.escape(pid)
-        pattern = '<div class="idea memory[^"]*" id="memory-' + esc + '"[^>]*>(.*?)</div>'
-        plate = re.search(pattern, waiting, re.S)
-        if plate:
-            btn = re.search(r"<button[^>]*>([^<]*)</button>", plate.group(1), re.S)
-            if btn:
-                btn_texts.append(btn.group(1))
+        btn = re.search(r"<button[^>]*>([^<]*)</button>", plates_html[pid], re.S)
+        assert btn, pid
+        btn_texts.append(btn.group(1))
     assert btn_texts.count("Forget") == 1
     assert btn_texts.count("Remember") == 2
-    assert btn_texts.count("Change") == 1
+    assert btn_texts.count("Use the new line") == 1
     assert "Keep" not in btn_texts
     for pid in plate_ids:
-        esc = re.escape(pid)
-        pattern = '<div class="idea memory[^"]*" id="memory-' + esc + '"[^>]*>(.*?)</div>'
-        plate = re.search(pattern, waiting, re.S)
-        if plate:
-            # hx-vals is on the button inside the actions div
-            vals_match = re.search(r"hx-vals='((?:[^'\\]|\\.)*)'", plate.group(1))
-            assert vals_match, "hx-vals not found on button"
-            vals = json.loads(unescape(vals_match.group(1)))
-            assert vals["kind"] == "remember"
-            assert vals["project"] == "softfield"
+        # hx-vals is on the button inside the actions div
+        vals_match = re.search(r"hx-vals='((?:[^'\\]|\\.)*)'", plates_html[pid])
+        assert vals_match, "hx-vals not found on button"
+        vals = json.loads(unescape(vals_match.group(1)))
+        assert vals["kind"] == "remember"
+        assert vals["project"] == "softfield"
     assert unescape(waiting).count('"project": "softfield"') == 8
 
 
@@ -534,6 +540,7 @@ def _plates(html: str) -> dict[str, str]:
     )
 
 
+@pytest.mark.usefixtures("steered")
 def test_a_remember_or_change_plate_has_edit_and_a_forget_plate_has_none(memory_client, reply):
     """f180-19 D15: Edit on each Remember and Change plate, none on the Forget one; the verb
     button carries the words it takes while the box is open."""
@@ -549,28 +556,33 @@ def test_a_remember_or_change_plate_has_edit_and_a_forget_plate_has_none(memory_
         key: re.findall(r'data-editing-label="([^"]*)"', plate) for key, plate in plates.items()
     }
     assert labels["f290-r1"] == ["Remember this"]
-    assert labels["backfill-r1"] == ["Change to this"]
+    assert labels["backfill-r1"] == ["Use my words"]
     assert labels["report-2026-11-30-r1"] == []
     assert 'data-editing"' not in plates["report-2026-11-30-r1"]
 
 
+@pytest.mark.usefixtures("steered")
 def test_edit_opens_the_change_plates_new_line_and_cancel_leaves_it_as_it_was(page, memory_client):
     open_page(page, memory_client, "/memory?project=softfield")
     plate = page.locator("#memory-backfill-r1")
     box = plate.locator("textarea[data-editing]")
     go = plate.locator(".actions .btn.go[data-press]")
-    assert not box.is_visible() and go.text_content() == "Change"
+    assert not box.is_visible() and go.text_content() == "Use the new line"
     plate.get_by_role("button", name="Edit").click()
     # the box holds the new line, not the struck-through old one
     assert box.is_visible() and box.input_value() == "Plan from /planning"
-    assert go.text_content() == "Change to this"
+    assert go.text_content() == "Use my words"
+    assert plate.locator(".hint[data-editing]").inner_text() == (
+        "Your words replace the line under Now."
+    )
+    assert not plate.get_by_text("Would become").is_visible()
     assert plate.get_by_role("button", name="Cancel").is_visible()
     assert not plate.locator("summary", has_text="Drop…").is_visible()
     assert not plate.locator("q").is_visible()
     assert plate.locator(".old").is_visible()
     box.fill("something else")
     plate.get_by_role("button", name="Cancel").click()
-    assert not box.is_visible() and go.text_content() == "Change" and go.is_enabled()
+    assert not box.is_visible() and go.text_content() == "Use the new line" and go.is_enabled()
     assert plate.get_by_role("button", name="Edit").is_visible()
     assert plate.locator("summary", has_text="Drop…").is_visible()
     assert (
@@ -600,7 +612,8 @@ def _requests(db_path: Path, subject: str) -> list[tuple[str, dict[str, object]]
     return [(kind, json.loads(value)) for kind, value in rows]
 
 
-def test_change_to_this_posts_the_box_words_and_keeps_verb_scope_and_old(
+@pytest.mark.usefixtures("steered")
+def test_use_my_words_posts_the_box_words_and_keeps_verb_scope_and_old(
     page, memory_client, db_path
 ):
     open_page(page, memory_client, "/memory?project=softfield")
@@ -608,7 +621,7 @@ def test_change_to_this_posts_the_box_words_and_keeps_verb_scope_and_old(
     plate.get_by_role("button", name="Edit").click()
     plate.locator("textarea[data-editing]").fill("Plan and steer from /planning")
     with page.expect_response(lambda r: r.url.endswith("/requests")):
-        plate.get_by_role("button", name="Change to this").click()
+        plate.get_by_role("button", name="Use my words").click()
     assert "on-its-way" in (plate.get_attribute("class") or "")
     # its own words, not an idea plate's "planted" (F380's review)
     assert plate.locator(".way").inner_text() == "On its way · written at the runner's next pick"
@@ -626,6 +639,7 @@ def test_change_to_this_posts_the_box_words_and_keeps_verb_scope_and_old(
     ]
 
 
+@pytest.mark.usefixtures("steered")
 def test_after_cancel_the_verb_button_sends_the_lines_own_words(page, memory_client, db_path):
     open_page(page, memory_client, "/memory?project=softfield")
     plate = page.locator("#memory-backfill-r1")
@@ -633,10 +647,62 @@ def test_after_cancel_the_verb_button_sends_the_lines_own_words(page, memory_cli
     plate.locator("textarea[data-editing]").fill("not these words")
     plate.get_by_role("button", name="Cancel").click()
     with page.expect_response(lambda r: r.url.endswith("/requests")):
-        plate.get_by_role("button", name="Change", exact=True).click()
+        plate.get_by_role("button", name="Use the new line", exact=True).click()
     assert [value["text"] for _, value in _requests(db_path, "backfill/r1")] == [
         "Plan from /planning"
     ]
+
+
+NEW_LINE = (
+    "Steering from the planning room: the owner plans from **the dashboard**, not a terminal."
+)
+
+
+def _change(repos: dict[str, Path]) -> None:
+    """The backfill's Change, its new line close enough to the old one to mark single words."""
+    _write(
+        repos["softfield"] / ".softfield/memory/backfill.md",
+        f"> Change (you): Steering from the planning room → {NEW_LINE}\n",
+    )
+
+
+@pytest.mark.usefixtures("steered")
+def test_struck_words_are_struck_and_new_words_are_washed(page, memory_client, repos):
+    _change(repos)
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-backfill-r1")
+    struck = plate.locator("del").first
+    assert struck.evaluate("(el) => getComputedStyle(el).textDecorationLine") == "line-through"
+    washed = plate.locator("ins").first.evaluate("(el) => getComputedStyle(el).backgroundColor")
+    ground = plate.evaluate("(el) => getComputedStyle(el).backgroundColor")
+    assert washed not in (ground, "rgba(0, 0, 0, 0)")
+
+
+@pytest.mark.usefixtures("steered")
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_two_lines_stack_on_a_phone_and_sit_side_by_side_on_a_desk(
+    page, memory_client, repos, width
+):
+    _change(repos)
+    page.set_viewport_size({"width": width, "height": 844})
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-backfill-r1")
+    now, becomes = (box.bounding_box() for box in plate.locator(".mem-line").all())
+    if width == 390:
+        assert becomes["y"] >= now["y"] + now["height"]
+        assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+    else:
+        assert becomes["y"] == now["y"] and becomes["x"] >= now["x"] + now["width"]
+
+
+@pytest.mark.usefixtures("steered")
+def test_ask_the_lead_quotes_the_new_line_in_full_without_tags(page, memory_client, repos):
+    _change(repos)
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-backfill-r1")
+    plate.get_by_role("button", name="Ask the lead").click()
+    quoted = plate.locator("textarea[data-ask-box]").input_value()
+    assert quoted == f"> Change (you): {NEW_LINE.replace('**', '')}\n\n"
 
 
 def test_an_empty_box_or_only_spaces_sends_nothing(page, memory_client, db_path):

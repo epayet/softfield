@@ -12,6 +12,7 @@ from runner import metrics
 from runner.dispatch import FactoryPlan, PlanLine
 from tests.factory_dashboard.conftest import (
     LOCAL,
+    MACHINE,
     NOW,
     OPUS,
     PROJECT,
@@ -1797,18 +1798,38 @@ def _button_labels(plate: str) -> list[str]:
     return [" ".join(t.split()) for t in re.findall(r"<button\b[^>]*>(.*?)</button>", plate, re.S)]
 
 
+@pytest.fixture
+def owned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """This machine's folder, with an owner.md of the test's own; the file."""
+    folder = tmp_path / "machine"
+    folder.mkdir()
+    (folder / "factory.toml").write_text(MACHINE.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(folder / "factory.toml"))
+    path = folder / "owner.md"
+    path.write_text(
+        "- **CPU temperature:** about 90 °C is accepted.\n"
+        "- the old words, and more after them\n"
+        "- **Planning sessions:** start by hand\n",
+        encoding="utf-8",
+    )
+    return path
+
+
 @pytest.mark.parametrize("refused", [False, True], ids=["waiting", "refused"])
 @pytest.mark.parametrize(
     ("line", "label", "editable"),
     [
         ("> Remember (you): answer from the code", "Remember", True),
         ("> Forget (you): CPU temperature", "Forget", False),
-        ("> Change (you): the old words → the new words", "Change", True),
+        ("> Change (you): the old words → the new words", "Use the new line", True),
     ],
     ids=["remember", "forget", "change"],
 )
-def test_a_memory_plates_buttons_read_exactly_its_verb(db_path, line, label, editable, refused):
-    """F180-18: the main button reads the verb, ``<verb> again`` once refused, never Keep."""
+def test_a_memory_plates_buttons_read_its_verb_or_use_the_new_line(
+    db_path, owned, line, label, editable, refused
+):
+    """F180-18, F436 D5: the main button reads the verb, a Change's "Use the new line",
+    ``… again`` once refused, never Keep."""
     from factory_dashboard.card import memory_plate
     from runner import memory
 
@@ -1829,7 +1850,86 @@ def test_a_memory_plates_buttons_read_exactly_its_verb(db_path, line, label, edi
     assert 'placeholder="Why not? (optional)"' in fold[1]
 
 
-def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped(db_path):
+def _plate(db_path, line: str, state: str) -> str:
+    """The plate of one suggestion line, in ``state``."""
+    from factory_dashboard.card import memory_plate
+    from runner import memory
+
+    [s] = memory.suggestions(line, "backfill")
+    conn = metrics.open_db(db_path)
+    try:
+        return memory_plate(s, state, PROJECT, conn)
+    finally:
+        conn.close()
+
+
+def _boxes(plate: str) -> dict[str, str]:
+    """The words of the "Now" and "Would become" boxes, as HTML, by their caption."""
+    found = re.findall(
+        r'<span class="cap">([^<]*)</span>\s*<(span|q) class="words[^"]*">(.*?)</\2>', plate, re.S
+    )
+    return {caption: words for caption, _, words in found}
+
+
+@pytest.mark.parametrize("state", ["waiting", "refused: a hook said no", "on its way"])
+def test_a_change_shows_the_whole_line_now_and_the_one_it_would_become(db_path, owned, state):
+    plate = _plate(
+        db_path, "> Change (you): the old words → the old words, and less after them", state
+    )
+    assert _boxes(plate) == {
+        "Now": "the old words, and <del>more</del> after them",
+        "Would become": "the old words, and <ins>less</ins> after them",
+    }
+    assert 'class="words old"' in plate
+
+
+def test_a_forget_strikes_the_whole_line_that_goes(db_path, owned):
+    plate = _plate(db_path, "> Forget (you): the old words", "waiting")
+    assert _boxes(plate) == {"Now": "<del>the old words, and more after them</del>"}
+    assert "<q>" not in plate and "<ins>" not in plate
+
+
+@pytest.mark.parametrize("verb", ["Change", "Forget"])
+@pytest.mark.parametrize("refused", [False, True], ids=["waiting", "refused"])
+def test_a_line_that_cant_be_found_says_so_and_offers_nothing_that_would_fail(
+    db_path, owned, verb, refused
+):
+    """F436 D6."""
+    words = "Gone **since** → the new words" if verb == "Change" else "Gone **since**"
+    reason = 'no line starts with "Gone **since**"'
+    state = f"refused: {reason}" if refused else "waiting"
+    plate = _plate(db_path, f"> {verb} (you): {words}", state)
+    boxes = _boxes(plate)
+    assert boxes.pop("Now") == "<del>Gone <strong>since</strong> …</del>"
+    assert boxes == ({"Would become": "the new words"} if verb == "Change" else {})
+    said = html.unescape(plate)
+    assert said.count(reason) == 1 and f"Can't be done: {reason}" in said
+    assert "refused:" not in said
+    assert _button_labels(plate) == ["Ask the lead", "Send", "Cancel", "Drop it"]
+    assert "data-editing" not in plate
+
+
+@pytest.mark.parametrize("state", ["kept", "dropped"])
+@pytest.mark.parametrize("verb", ["Change", "Forget"])
+def test_a_kept_or_dropped_plate_shows_the_old_lines_start(db_path, owned, verb, state):
+    """The file has moved on: no boxes, and nothing is looked up."""
+    words = "Gone since → the new words" if verb == "Change" else "Gone since"
+    plate = _plate(db_path, f"> {verb} (you): {words}", state)
+    assert '<del class="old">Gone since …</del>' in plate
+    assert _boxes(plate) == {} and "Can&#39;t be done" not in plate
+    assert ("<q>the new words</q>" in plate) == (verb == "Change")
+
+
+@pytest.mark.parametrize("found", [True, False], ids=["found", "lost"])
+def test_a_lines_html_is_text_on_the_plate(db_path, owned, found):
+    """The file's line and the suggestion's words are never tags."""
+    owned.write_text("- <img src=x> stays\n" if found else "", encoding="utf-8")
+    plate = _plate(db_path, "> Change (you): <img src=x> → <script>alert(1)</script>", "waiting")
+    assert "<img" not in plate and "<script" not in plate
+    assert "&lt;img" in plate and "&lt;script&gt;" in plate
+
+
+def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped(db_path, owned):
     """The review of F180: a refused line vanished from the Memory page without its reason.
     Its words render as the sheet's do, not as raw ``**``."""
     from factory_dashboard.card import memory_plate
@@ -1841,9 +1941,9 @@ def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped(db_path):
     try:
         plate = memory_plate(s, memory.REFUSED + 'no line starts with "**Planning"', PROJECT, conn)
         assert "refused: no line starts with" in plate
-        assert ">Change again</button>" in plate and ">Drop it</button>" in plate
-        assert "<strong>Planning sessions</strong>" in plate and "<code>/planning</code>" in plate
-        assert "**" not in plate.split('class="old"')[1].split("</span>")[0]
+        assert ">Use the new line again</button>" in plate and ">Drop it</button>" in plate
+        # the two lines are compared as plain words (F436 D3)
+        assert "**" not in "".join(_boxes(plate).values()) and len(_boxes(plate)) == 2
         kept = memory_plate(s, memory.KEPT, PROJECT, conn)
         assert "<button" not in kept and ">kept<" in kept
     finally:

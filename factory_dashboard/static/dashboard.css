@@ -34,6 +34,7 @@
   --opus: #ff9640; --sonnet: #ffc48a; --qwen: #8ccf62; --oss: #4fd1a5; --nemo: #c3e06a;
   --copilot: #7aa7ff; --owner: var(--fg);     /* the owner's part in a graph: plain ink (F86 D6) */
   --memory: #b99cff;
+  --memory-wash: color-mix(in srgb, var(--memory) 26%, var(--plate)); /* new words, either theme */
   --opus-ink: var(--opus);    /* Opus's colour as text: darkened in the light theme */
   --factory: #f2b10a; --product: #4fd1a5;     /* the board's default edge colour */
   --lit: #e6f4ff;             /* what the board's Find lights up (F283 D3) */
@@ -2107,7 +2108,22 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .idea.factory { --c: var(--factory); }
 .idea.product { --c: var(--product); }
 .idea.memory { --c: var(--memory); }
-.idea.memory .old { font-size: 13px; color: var(--muted); text-decoration: line-through; }
+.idea.memory > .old { font-size: 13px; color: var(--muted); }
+/* the line now and the line it would become (F436 D4): stacked, side by side where they fit */
+.idea .mem-lines { display: grid; gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.idea .mem-line { min-width: 0; background: var(--bay); border: 1px solid var(--rule); }
+.idea .mem-line.next { border-color: var(--memory); }
+.idea .mem-line .cap { display: flex; align-items: center; gap: 8px; padding: 4px 10px;
+  border-bottom: 1px solid var(--rule); font: 600 11px var(--display); letter-spacing: .12em;
+  text-transform: uppercase; color: var(--muted); }
+.idea .mem-line .cap::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+.idea .mem-line.next .cap { color: var(--memory); }
+.idea .mem-line .words { display: block; padding: 8px 10px 10px; font-size: 15px; color: var(--ink-2);
+  overflow-wrap: anywhere; }
+.idea .mem-line.next .words { color: var(--fg); }
+.idea .mem-line del { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 2px; }
+.idea .mem-line ins { background: var(--memory-wash); color: var(--fg); text-decoration: none; padding: 1px 2px; }
 .idea.memory .from { font-size: 12.5px; color: var(--muted); }
 .idea.memory textarea { border-color: var(--memory); }
 .idea .hint { font-size: 12.5px; color: var(--muted); }

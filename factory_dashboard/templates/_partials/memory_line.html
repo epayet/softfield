@@ -1,46 +1,61 @@
-{# F180-04 D6: one memory suggestion drawn as a plate shaped like idea.html,
+{# F436 D4, D6: a Change or a Forget still to be decided shows the whole line "Now" (`now_html`)
+   and, for a Change, what it "Would become" (`next_html`); `lost` is why the old line can't be
+   found, and then there is no main button and no Edit.
+   F180-04 D6: one memory suggestion drawn as a plate shaped like idea.html,
    its left edge the --memory token. Needs `memory` (a Suggestion), its words as
    `text_html` and `old_html`, `state`, `refused`, `vals_keep`, `vals_drop` (the
    remember request JSON). `from_html` is "from …", a link on the Memory page only
    (passed as `link_source=True` to memory_plate); on a review, thread or report it
    is plain words. A refused line says why and can be kept again or dropped.
    F180-19 D15: a Remember or Change plate has Edit, which opens the line's words in a box
-   and turns the verb button into "Remember this" / "Change to this" (`data-editing-label`);
+   and turns the main button into "Remember this" / "Use my words" (`data-editing-label`);
    while the box is open that button sends its words as the value's `text`. Forget has no Edit.
    F180-20 D16: a waiting plate has "Ask the lead"; an asked one shows "Asked the lead · … ·
    <thread> ›".
    F435 D5: "Drop…" folds open a "Why not?" box, as an idea's "Turn down…" does. `why` is a
    drop's reason ("" when none), else none; a dropped line is grey and shows it. #}
 {% set slug = memory.id | replace("/", "-") %}
-{% set editable = memory.verb != "forget" %}
+{% set editable = memory.verb != "forget" and not lost %}
+{% set change = memory.verb == "change" %}
 {% set dropped = state == "dropped" %}
 <div class="idea memory{% if state == 'on its way' %} on-its-way{% elif dropped %} declined{% endif %}" id="memory-{{ slug }}" data-id="{{ memory.id }}" data-thread="{{ thread }}" data-project="{{ ask_project }}" data-verb="{{ memory.verb }}" data-scope="{{ memory.scope }}">
   <span class="tag"><span class="verb">{{ memory.verb | capitalize }}</span> · <b>{{ memory.scope }}</b> · {{ file }}</span>
   {% if dropped %}
   <span class="verdict">Dropped{% if why %}<q>“{{ why }}”</q>{% endif %}</span>
   {% endif %}
+  {% if now_html is not none %}
+  <div class="mem-lines">
+    <div class="mem-line"><span class="cap">Now</span><span class="words old">{{ now_html }}</span></div>
+    {% if next_html is not none %}
+    <div class="mem-line next" data-view><span class="cap">Would become</span><q class="words">{{ next_html }}</q></div>
+    {% endif %}
+  </div>
+  {% else %}
   {% if memory.old %}
-  <span class="old">{{ old_html }}</span>
+  <del class="old">{{ old_html }} …</del>
   {% endif %}
   {% if memory.text %}
   <q>{{ text_html }}</q>
   {% endif %}
+  {% endif %}
   <span class="from">{{ from_html }}</span>
   {% if state == "waiting" or refused %}
-  {% if refused %}<span class="done-note">{{ state }}</span>{% endif %}
+  {% if lost %}<span class="done-note">Can't be done: {{ lost }}</span>{% elif refused %}<span class="done-note">{{ state }}</span>{% endif %}
   {% if editable %}
   <textarea data-editing hidden aria-label="The new line" oninput="memoryWordsChanged(this)"></textarea>
-  <span class="hint" data-editing hidden>{% if memory.verb == "change" %}Your words replace the line struck through above.{% else %}Your words are the line written.{% endif %}</span>
+  <span class="hint" data-editing hidden>{% if change %}Your words replace the line under Now.{% else %}Your words are the line written.{% endif %}</span>
   {% endif %}
   <textarea data-ask-box hidden aria-label="Your question to the lead" oninput="memoryAskChanged(this)"></textarea>
   <span class="hint" data-ask-hint hidden>Your words go to the thread as a message, quoting this line.</span>
   <div class="actions">
+    {% if not lost %}
     <button type="button" class="btn go" data-press
       hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
       hx-vals='{{ vals_keep }}'{% if editable %}
-      data-editing-label="{{ memory.verb | capitalize }}{% if memory.verb == 'change' %} to{% endif %} this"
+      data-editing-label="{% if change %}Use my words{% else %}Remember this{% endif %}"
       hx-on::config-request="ideaSendWords(this, event)"{% endif %}
-      hx-on::before-request="ideaOnItsWay(this)">{{ memory.verb | capitalize }}{% if refused %} again{% endif %}</button>
+      hx-on::before-request="ideaOnItsWay(this)">{% if change %}Use the new line{% else %}{{ memory.verb | capitalize }}{% endif %}{% if refused %} again{% endif %}</button>
+    {% endif %}
     {% if editable %}
     <button type="button" class="btn quiet" data-view onclick="memoryEdit(this)">Edit</button>
     <button type="button" class="btn quiet" data-editing hidden onclick="memoryCancel(this)">Cancel</button>

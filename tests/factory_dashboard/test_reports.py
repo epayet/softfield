@@ -38,7 +38,7 @@ from factory_dashboard.reports import (
     who_did_what,
 )
 from runner import metrics
-from tests.factory_dashboard.conftest import open_page
+from tests.factory_dashboard.conftest import MACHINE, open_page
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 FACTORY = "softfield"
@@ -943,7 +943,7 @@ def _memory_plates(html: str) -> list[tuple[str, str]]:
         (key, unescape(re.sub(r"<[^>]+>", "", tag)))
         for key, tag in re.findall(
             r'<div class="idea memory[^"]*"[^>]*id="memory-([\w.-]+)"[^>]*>\s*'
-            r'<span class="tag">(.*?)</span>\s*(?=<span|<q)',
+            r'<span class="tag">(.*?)</span>\s*(?=<span|<q|<div class="mem-lines")',
             html,
             re.S,
         )
@@ -951,17 +951,22 @@ def _memory_plates(html: str) -> list[tuple[str, str]]:
 
 
 def test_a_memory_line_in_the_read_is_a_memory_plate_not_a_quote_or_an_idea(
-    client, db_path, tmp_path
+    client, db_path, tmp_path, monkeypatch
 ):
     """f180-08: drawn where it stands, with the ids ``memory.waiting`` gives the same file."""
+    machine = tmp_path / "machine"
+    machine.mkdir()
+    (machine / "factory.toml").write_text(MACHINE.read_text(encoding="utf-8"), encoding="utf-8")
+    (machine / "owner.md").write_text("- Check pages on a phone\n", encoding="utf-8")
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(machine / "factory.toml"))
     read = _read_section(_idea_client(tmp_path, _MEMORY_READ))
     assert [key for key, _ in _memory_plates(read)] == [
         "report-2026-10-19-r1",
         "report-2026-10-19-r2",
     ]
     assert _memory_plates(read)[0][1] == "Change · you · owner.md"
-    assert '<span class="old">Check pages on a phone</span>' in read
-    assert "<q>Check pages on a phone, then wide</q>" in read
+    assert '<span class="words old">Check pages on a <del>phone</del></span>' in read
+    assert '<q class="words">Check pages on a <ins>phone, then wide</ins></q>' in read
     assert "Idea 1" in read and "Idea 2" not in read
     assert read.index("<h3>Memory</h3>") < read.index("memory-report-2026-10-19-r1")
     vals = [json.loads(unescape(v)) for v in re.findall(r"hx-vals='([^']*)'", read)]
@@ -969,7 +974,8 @@ def test_a_memory_line_in_the_read_is_a_memory_plate_not_a_quote_or_an_idea(
     assert keep["subject"] == "report-2026-10-19/r1" and keep["project"] == FACTORY
     # On a report the "from …" is plain words, not a link
     first_plate = re.search(
-        r'<div class="idea memory[^"]*"[^>]*id="memory-report-2026-10-19-r1"[^>]*>(.*?)</div>',
+        r'<div class="idea memory[^"]*"[^>]*id="memory-report-2026-10-19-r1"[^>]*>'
+        r'(.*?)<span class="way"',
         read,
         re.S,
     )
@@ -995,7 +1001,8 @@ def test_a_reports_memory_line_waits_on_the_memory_page(client, db_path, tmp_pat
     ]
     # On the Memory page the "from …" still links to /reports/<day>
     first_plate = re.search(
-        r'<div class="idea memory[^"]*"[^>]*id="memory-report-2026-10-19-r1"[^>]*>(.*?)</div>',
+        r'<div class="idea memory[^"]*"[^>]*id="memory-report-2026-10-19-r1"[^>]*>'
+        r'(.*?)<span class="way"',
         html,
         re.S,
     )
