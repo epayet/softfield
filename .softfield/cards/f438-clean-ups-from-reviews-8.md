@@ -1,4 +1,4 @@
-# Milestone F438: Clean-ups from reviews
+# Milestone F438: Clean-ups from reviews: home path, theme switch, adding a project
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-25.
