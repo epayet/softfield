@@ -2280,3 +2280,93 @@ def test_dropping_posts_one_set_aside_with_value_round(planning, db_path, serve,
     assert [tuple(r) for r in posted] == [("m4", "round")]
     # and it is still on its way after a reload
     assert 'id="drop-round"' not in _thread(client, "m4")
+
+
+# --- an idea turned down (F357 D2) -------------------------------------------------------------
+
+
+def _ask_of_idea(db_path, kind: str, value: str, result: str | None, *, project: str = PROJECT):
+    """A ``plant`` or ``turn_down`` of the idea f357/1; with no ``result``, still open."""
+    conn = metrics.open_db(db_path)
+    try:
+        pid = metrics.upsert_project(conn, project)
+        subject = "f357/1" if kind == "turn_down" else ""
+        asked = metrics.add_request(conn, pid, kind, subject, value, NOW.isoformat())
+        if result is not None:
+            metrics.finish_request(conn, asked, NOW.isoformat(), result)
+    finally:
+        conn.close()
+
+
+def _turned(db_path, result: str | None = "turned down", why: str = "not another gate", **more):
+    value = json.dumps({"text": "A factory idea.", "why": why})
+    _ask_of_idea(db_path, "turn_down", value, result, **more)
+
+
+def _planted(db_path, result: str | None) -> None:
+    value = json.dumps({"text": "A factory idea. From F357's review.", "from": "f357/1"})
+    _ask_of_idea(db_path, "plant", value, result)
+
+
+def _the_idea(db_path) -> sheet.Idea:
+    conn = metrics.open_db(db_path)
+    try:
+        [idea] = sheet.review_ideas(conn, PROJECT, "f357")
+        return idea
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def one_idea(db_path):
+    _make_milestone_with_what_next(
+        db_path, PROJECT, "f357", "- **Factory:**\n  > A factory idea.\n"
+    )
+    return db_path
+
+
+def test_a_turned_down_idea_says_why(one_idea):
+    _turned(one_idea)
+    idea = _the_idea(one_idea)
+    assert (idea.state, idea.said, idea.card) == ("turned down", "not another gate", None)
+
+
+@pytest.mark.parametrize("value", ['{"text": "x"}', '{"text": "x", "why": ""}'])
+def test_a_turn_down_with_no_reason_says_nothing(one_idea, value):
+    _ask_of_idea(one_idea, "turn_down", value, "turned down")
+    idea = _the_idea(one_idea)
+    assert (idea.state, idea.said) == ("turned down", "")
+
+
+def test_an_open_turn_down_is_on_its_way(one_idea):
+    _turned(one_idea, None)
+    idea = _the_idea(one_idea)
+    assert (idea.state, idea.said) == ("on its way", "not another gate")
+
+
+@pytest.mark.parametrize(
+    ("result", "state"),
+    [(None, "on its way"), ("planted .softfield/cards/f9-a.md", "planted"), ("no room", "refused")],
+)
+def test_a_plant_sent_after_a_turn_down_wins(one_idea, result, state):
+    _turned(one_idea)
+    _planted(one_idea, result)
+    assert _the_idea(one_idea).state == state
+
+
+def test_a_turn_down_after_a_refused_plant_wins(one_idea):
+    _planted(one_idea, "no room")
+    _turned(one_idea)
+    idea = _the_idea(one_idea)
+    assert (idea.state, idea.said) == ("turned down", "not another gate")
+
+
+def test_a_refused_turn_down_leaves_the_idea_as_it_was(one_idea):
+    _turned(one_idea, "a turn_down is JSON")
+    assert _the_idea(one_idea).state == "plant"
+
+
+def test_another_projects_turn_down_leaves_the_idea_alone(one_idea):
+    _turned(one_idea, project="elsewhere")
+    idea = _the_idea(one_idea)
+    assert (idea.state, idea.said) == ("plant", None)

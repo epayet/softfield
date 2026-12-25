@@ -54,6 +54,7 @@ from runner.requests import (
     SKIP,
     SPLIT,
     STAR,
+    TURN_DOWN,
     UNARCHIVE_PROJECT,
 )
 
@@ -71,7 +72,8 @@ SAME_PRESS = timedelta(seconds=60)  # how long an identical press is the same on
 # again (F97), a review's memory plate kept or dropped (F180 D3), and a thread starred or
 # unstarred (F333 D3), and the job in hand skipped (F381 D1), a row of the queue run next
 # (F415 D1), and a weekly report opened (F59 D14), and a memory file saved whole (F401 D2), and a
-# merged-away card split back out (F311 D3); the runner checks each value, as for the first three
+# merged-away card split back out (F311 D3), and a review's idea turned down (F357 D1); the
+# runner checks each value, as for the first three
 KINDS = (
     SIGNOFF,
     RESERVE,
@@ -105,6 +107,7 @@ KINDS = (
     RUN_NOW,
     READ_REPORT,
     SPLIT,
+    TURN_DOWN,
 )
 
 

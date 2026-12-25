@@ -18,6 +18,7 @@ from factory_dashboard.coming import GENERAL
 from factory_dashboard.line import live_line, rounding
 from factory_dashboard.markup import _to_html
 from runner import memory, metrics, planner
+from runner.requests import PLANT, TURN_DOWN, TURNED_DOWN
 from runner.tasks import short_key
 
 if TYPE_CHECKING:  # card.py imports this module
@@ -32,9 +33,9 @@ class Idea:
     text: str
     area: str  # "product" or "factory"
     project: str  # where it plants
-    state: str  # "plant", "on its way", "planted", "refused"
+    state: str  # "plant", "on its way", "planted", "refused", "turned down"
     card: str | None  # the planted card's short key, else None
-    said: str | None  # a refusal's words, else None
+    said: str | None  # a refusal's words, or a turn-down's why ("" when none), else None
     sent: str | None = None  # F327: the plant's words when the owner changed them, else None
     gathered: bool = False  # F398: planted on a clean-up card, not on one of its own
     lane: bool = False  # F380: its plant asked for the fast lane
@@ -344,8 +345,8 @@ def review_ideas(
     key: str,
 ) -> list[Idea]:
     """The review's ideas from its stored sign-off sheet, each with its area, the project it
-    plants in and whether it is planted, on its way or refused (D2, D3). Memory lines are
-    not ideas: they are drawn as memory plates (``sheet_memories``)."""
+    plants in and whether it is planted, on its way, refused (D2, D3) or turned down
+    (F357 D2). Memory lines are not ideas: they are drawn as memory plates (``sheet_memories``)."""
     m = queries._milestone(conn, project, key)
     sheet = None if m is None else stored_sheet(m["signoff"])
     if sheet is None:
@@ -409,8 +410,21 @@ def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
     return words
 
 
+def _why(req: sqlite3.Row) -> str:
+    """A turn-down's ``why``; "" when it gives none."""
+    try:
+        value = json.loads(req["value"] or "{}")
+    except json.JSONDecodeError:
+        return ""
+    why = value.get("why") if isinstance(value, dict) else None
+    return why if isinstance(why, str) else ""
+
+
 def _update_idea_state(idea: Idea, req: sqlite3.Row) -> Idea:
-    """Update an idea's state based on a plant request, returning a new Idea."""
+    """Update an idea's state based on its latest request, returning a new Idea."""
+    if req["kind"] == TURN_DOWN:
+        state = "on its way" if req["done"] is None else "turned down"
+        return replace(idea, state=state, said=_why(req))
     idea = replace(idea, sent=_sent_words(idea, req), lane=planner.lanes(req["value"]))
     if req["done"] is None:
         return replace(idea, state="on its way")
@@ -425,23 +439,36 @@ def _update_idea_state(idea: Idea, req: sqlite3.Row) -> Idea:
 
 
 def _update_idea_states(conn: sqlite3.Connection, ideas: list[Idea]) -> list[Idea]:
-    """Look up each idea's state from ``owner_requests`` of kind ``plant``,
-    setting ``sent`` (the owner's own words) where they differ from the idea's text."""
+    """Look up each idea's state from the latest of its ``plant`` and ``turn_down``
+    ``owner_requests``, setting ``sent`` (the owner's own words) where a plant's differ from
+    the idea's text. A refused turn-down changes nothing."""
     plants: dict[str, list[tuple[sqlite3.Row, dict[str, Any]]]] = {}
+    turns: dict[str, list[sqlite3.Row]] = {}
     for name in {idea.project for idea in ideas}:
         plants[name] = []
+        turns[name] = []
         for req in conn.execute(
             "SELECT r.* FROM owner_requests r JOIN projects p ON p.id = r.project_id"
-            " WHERE p.name = ? AND r.kind = 'plant' ORDER BY r.id DESC",
-            (name,),
+            " WHERE p.name = ? AND r.kind IN (?, ?) ORDER BY r.id DESC",
+            (name, PLANT, TURN_DOWN),
         ):
+            if req["kind"] == TURN_DOWN:
+                if req["done"] is None or req["result"] == TURNED_DOWN:
+                    turns[name].append(req)
+                continue
             with contextlib.suppress(json.JSONDecodeError):
                 value = json.loads(req["value"] or "{}")
                 if isinstance(value, dict):
                     plants[name].append((req, value))
 
     def matching(idea: Idea) -> sqlite3.Row | None:
-        """The latest request whose ``from`` is the idea's id, else the latest hand-made one
+        """The later of the idea's plant and its turn-down, by request id."""
+        turned = next((r for r in turns[idea.project] if r["subject"] == idea.id), None)
+        found = [r for r in (planting(idea), turned) if r is not None]
+        return max(found, key=lambda r: int(r["id"]), default=None)
+
+    def planting(idea: Idea) -> sqlite3.Row | None:
+        """The latest plant whose ``from`` is the idea's id, else the latest hand-made one
         (no ``from``) whose text is the idea's: a press of another idea never counts (D3)."""
         found = plants[idea.project]
         return next((r for r, v in found if v.get("from") == idea.id), None) or next(

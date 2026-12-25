@@ -93,6 +93,8 @@ RESUME = "resume"
 DISMISS = "dismiss"  # subject: a refused request's id; no value (F31 D9)
 READ_REPORT = "read_report"  # subject: a weekly report's Monday; no value (F59 D14)
 REJECT = "reject"  # subject: <thread>/<proposal id>; no value: won't do (F31 D2)
+# subject: a review's idea's id; value: {text, why}: the owner doesn't want it (F357 D1)
+TURN_DOWN, TURNED_DOWN = "turn_down", "turned down"  # the kind, and its result when it worked
 # subject: an open plant's or plan_message's request id; value: its new words, or {cancel: true}
 CHANGE = "change"  # (F14 D1)
 # no subject; value: a JSON list, the open cards' short keys and bug ticket ids in the board's
@@ -1878,6 +1880,26 @@ def _commit_alone(git: Git, rel: str, message: str) -> None:
     git.run(*git.identity(), "commit", "-q", "--no-verify", "-m", said, "--", rel)
 
 
+# --- a review's idea turned down (F357 D1) ---------------------------------------------------
+
+_TURN_DOWN_VALUE = 'a turn_down request is JSON with "text", the idea\'s words, and "why"'
+_MAX_WHY = 500
+
+
+def _turn_down(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
+    """The row is the whole record: no file, no commit. A long ``why`` is cut on it."""
+    try:
+        data = json.loads(row["value"] or "")
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+        return _TURN_DOWN_VALUE
+    why = data.get("why")
+    if isinstance(why, str) and len(why) > _MAX_WHY:
+        metrics.change_request(conn, row["id"], json.dumps({**data, "why": why[:_MAX_WHY]}))
+    return TURNED_DOWN
+
+
 # --- the owner's words a request refused: on the desk until dismissed (F31 D9) ---------------
 
 
@@ -2592,6 +2614,8 @@ def _apply(
             return _new_project(db, now, value)
         if kind == REVIEW_AGAIN:
             return _review_again(repo, conn, project_id, state, now, subject)
+        if kind == TURN_DOWN:
+            return _turn_down(conn, row)
         if kind == DISMISS:
             return _dismiss(conn, project_id, now, subject)
         if kind == READ_REPORT:

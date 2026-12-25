@@ -5588,3 +5588,53 @@ def test_a_plant_that_is_no_simpler_line_gets_a_card_of_its_own(repo, value):
     _apply(repo)
     [path] = (repo / ".softfield" / "cards").glob("*.md")
     assert "clean-ups" not in path.name
+
+
+# --- an idea turned down (F357 D1) -------------------------------------------------------------
+
+
+def _turn_down(repo: Path, value: str | None) -> object:
+    asked = _ask(repo, "turn_down", "f343/2", value)
+    _apply(repo)
+    return _request(repo, asked)[1]
+
+
+def _turned_down_value(repo: Path) -> object:
+    conn = metrics.open_db(_db(repo))
+    try:
+        [row] = conn.execute("SELECT value FROM owner_requests WHERE kind = 'turn_down'")
+        return json.loads(row["value"])
+    finally:
+        conn.close()
+
+
+def test_a_turn_down_is_recorded_and_changes_no_file_and_queues_nothing(repo):
+    from factory_dashboard.requests import KINDS
+
+    assert requests.TURN_DOWN == "turn_down" and requests.TURN_DOWN in KINDS
+    head = git(repo, "rev-parse", "HEAD")
+    tree = git(repo, "status", "--porcelain")
+    value = {"text": "A gate.", "why": "not another gate"}
+    assert _turn_down(repo, json.dumps(value)) == "turned down"
+    assert _turned_down_value(repo) == value
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "status", "--porcelain") == tree
+    assert _queued(repo) == []
+
+
+def test_a_turn_down_waits_for_no_clean_main(repo):
+    git(repo, "checkout", "-q", "-b", "task/x")
+    assert _turn_down(repo, json.dumps({"text": "x"})) == "turned down"
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "not json", "[1]", '"x"', "{}", '{"text": 1}', '{"why": "no"}']
+)
+def test_a_turn_down_with_no_text_is_refused_with_why(repo, value):
+    assert _turn_down(repo, value) == requests._TURN_DOWN_VALUE
+
+
+def test_a_long_why_is_cut_not_refused(repo):
+    value = json.dumps({"text": "x", "why": "a" * 500 + "b"})
+    assert _turn_down(repo, value) == "turned down"
+    assert _turned_down_value(repo) == {"text": "x", "why": "a" * 500}
