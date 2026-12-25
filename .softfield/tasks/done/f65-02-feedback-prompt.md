@@ -25,3 +25,10 @@ Read `.softfield/cards/f65-what-happens-if-i-comment-on.md` (D4), then `prompt` 
 - on any other card, and on the general thread, the prompt is unchanged
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
