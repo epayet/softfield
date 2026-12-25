@@ -1,5 +1,6 @@
 """The milestone review loop (docs/workflow.md) and milestone metrics."""
 
+import json
 import re
 import sqlite3
 import textwrap
@@ -9,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 
@@ -195,6 +197,7 @@ _LIST_ITEM_RE = re.compile(
 # The sign-off sheet's sections (lead.md, "Sign-off sheet"; f1 D8) and their keys.
 SIGNOFF_SECTIONS = {
     "In short": "in_short",
+    "This round": "round",  # F65 D3: a new round's answer to the owner's messages
     "What changed": "changed",
     "How to test it yourself": "how_to_test",
     "What next": "what_next",
@@ -309,16 +312,21 @@ def waits_for(repo: Path, milestones: Iterable[str]) -> dict[str, str]:
 def signoff_sections(text: str) -> dict[str, str]:
     """The sign-off sheet of a review report by key; a heading missing leaves its key out.
     Its sections are `### 1. What changed` headings, or, in a report with none of them, the
-    items of a numbered list, `1. **What changed**`; `### In short` may head either."""
+    items of a numbered list, `1. **What changed**`; `### In short` and `### This round` may
+    head either."""
     found = {}
     for match in _SUBHEADING_RE.finditer(text):
         key = SIGNOFF_SECTIONS.get(match.group(1))
         if key and key not in found:
             found[key] = match.group(2).strip()
-    if found.keys() - {"in_short"}:
+    above = ("in_short", "round")  # headed even over a list
+    if found.keys() - set(above):
         return found
-    if "in_short" in found and (item := _LIST_ITEM_RE.search(found["in_short"])):
-        found["in_short"] = found["in_short"][: item.start()].strip()
+    for key in above:  # a heading's body ends where the list starts
+        for item in _LIST_ITEM_RE.finditer(found.get(key, "")):
+            if item.group(1) in SIGNOFF_SECTIONS:
+                found[key] = found[key][: item.start()].strip()
+                break
     for match in _LIST_ITEM_RE.finditer(text):  # no numbered heading: the list form
         key = SIGNOFF_SECTIONS.get(match.group(1))
         if key and key not in found:
@@ -413,14 +421,78 @@ def _rate_verdicts(s: Session, milestone: str) -> None:
     _record(s, rate_verdicts, s.project_id, milestone, start, checkpoint, now())
 
 
-def _record_review(s: Session, milestone: str, rounds: int) -> None:
+class _NewRound(NamedTuple):
+    """A sign-off round a review runs (F65 D2): the card's latest round tag, its n, and the
+    owner's messages on the card's thread since that tag's commit, oldest first."""
+
+    number: int
+    tag: str
+    asked: list[dict[str, str]]
+
+
+def _new_round(s: Session, milestone: str) -> _NewRound | None:
+    """None on a first review: the card has no ``<key>-round-<n>-start`` tag."""
+    tags = _round_tags(s.git, milestone)
+    if not tags:
+        return None
+    number, tag = tags[-1]
+    since = datetime.fromisoformat(s.git.run("log", "-1", "--format=%cI", tag).strip())
+    said: list[sqlite3.Row] = []
+    if s.project_id is not None:
+        thread = _record(s, metrics.find_thread, s.project_id, short_key(milestone))
+        if thread is not None:
+            said = _record(s, metrics.planner_messages, thread["id"]) or []
+    asked = [
+        {"at": str(m["at"]), "text": _words(m)}
+        for m in said
+        if m["author"] == "owner" and datetime.fromisoformat(str(m["at"])) > since
+    ]
+    return _NewRound(number, tag, asked)
+
+
+def _words(message: sqlite3.Row) -> str:
+    """An owner's message: its text, then their comments on the lead's points."""
+    lines = [str(message["text"]).strip()]
+    lines += [
+        f"On your point {c['n']}: {c['comment']}" for c in json.loads(message["points"] or "[]")
+    ]
+    return "\n".join(line for line in lines if line)
+
+
+def _round_brief(milestone: str, told: _NewRound) -> str:
+    """What a new round's prompt adds (F65 D2, D3)."""
+    quoted = [
+        f"At {m['at']}:\n" + "\n".join(f"> {line}".rstrip() for line in m["text"].splitlines())
+        for m in told.asked
+    ]
+    none = "none: the work was approved without a message, so say what changed for each ticket."
+    return prompts.REVIEW_ROUND.format(
+        number=told.number, milestone=milestone, messages="\n\n".join(quoted) or none
+    )
+
+
+def _round_before(s: Session, tag: str, review: Path) -> str | None:
+    """``This round`` as the report had it when the round started."""
+    try:
+        text = s.git.run("show", f"{tag}:{review.relative_to(s.repo).as_posix()}")
+    except GitError:  # no report then
+        return None
+    return signoff_sections(text).get("round")
+
+
+def _record_review(s: Session, milestone: str, rounds: int, told: _NewRound | None = None) -> None:
     if s.project_id is None:
         return
     if signed_off(s.repo, milestone):  # during the review: it stays done, its sheet as signed
         _record(s, metrics.upsert_milestone, s.project_id, milestone, review_rounds=rounds)
         return
     review = milestone_file(s.repo, "reviews", milestone)
-    sheet = signoff_sections(review.read_text(encoding="utf-8")) if review.is_file() else {}
+    sheet: dict[str, object] = {}
+    if review.is_file():
+        sheet.update(signoff_sections(review.read_text(encoding="utf-8")))
+    # a round that stopped before writing leaves the last one's text, and so its number
+    if told and "round" in sheet and sheet["round"] != _round_before(s, told.tag, review):
+        sheet.update(round_no=told.number, asked=told.asked)
     _record(
         s,
         metrics.upsert_milestone,
@@ -906,6 +978,7 @@ def review_milestone(
     seen = s.state.finding_seen
     since = _last_round(s.git, milestone, len(rounds), base)
     stop = "not started"
+    told = None
     for round_no in range(len(rounds) + 1, cfg.review_rounds + 1):
         if park and park_review(s, milestone):
             s.running_row = None
@@ -920,6 +993,7 @@ def review_milestone(
             )
         )
         s.log("The whole milestone diff." if round_no == 1 else "The fixes since the last round.")
+        told = _new_round(s, milestone)
         e2e = _e2e(s)
         if not e2e.ok:
             stop = E2E_STOP
@@ -931,21 +1005,22 @@ def review_milestone(
             _first_scope(s, milestone, base) if round_no == 1 else _fix_scope(s, milestone, since)
         )
         project = project_checks(s.repo)
+        # ADR 52 item 7: on Softfield the factory is the product
+        template = prompts.REVIEW_FACTORY if stacks._is_softfield(s.repo) else prompts.REVIEW
+        prompt = template.format(
+            milestone=milestone,
+            round=round_no,
+            max_rounds=cfg.review_rounds,
+            scope=scope,
+            pictures=review_pictures(s.repo, milestone),
+            tests=prompts.check_line(project),
+            recurring=", ".join(recurring_for_claude(seen, milestone)) or "none",
+            checkpoints=_checkpoint_list(s, milestone),
+            out=out.relative_to(cfg.repo).as_posix(),
+        )
         job = JobSpec(
             role="review",
-            prompt=(
-                prompts.REVIEW_FACTORY if stacks._is_softfield(s.repo) else prompts.REVIEW
-            ).format(  # ADR 52 item 7: on Softfield the factory is the product
-                milestone=milestone,
-                round=round_no,
-                max_rounds=cfg.review_rounds,
-                scope=scope,
-                pictures=review_pictures(s.repo, milestone),
-                tests=prompts.check_line(project),
-                recurring=", ".join(recurring_for_claude(seen, milestone)) or "none",
-                checkpoints=_checkpoint_list(s, milestone),
-                out=out.relative_to(cfg.repo).as_posix(),
-            ),
+            prompt=prompt + (_round_brief(milestone, told) if told else ""),
             timeout=cfg.review_timeout,
             edit=(ANY,),
             # ADR 28: its times and counts from the database, read-only
@@ -1025,7 +1100,7 @@ def review_milestone(
         _rate_verdicts(s, milestone)
         finish_row(s, row)
     _write_metrics(s, milestone, base, rounds, stop)
-    _record_review(s, milestone, len(rounds))
+    _record_review(s, milestone, len(rounds), told)
     close_session(s)
     runner_commit(s, f"runner: {milestone} review metrics")
     if s.git.current_branch() != s.git.main:

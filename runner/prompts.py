@@ -542,6 +542,21 @@ Read-only git (diff, log, show) is fine; don't commit: the runner does.
 """
 )
 
+# F65 D2, D3: what a review adds when more of a card was built since its last one
+REVIEW_ROUND = """
+This is sign-off round {number}: the owner hasn't signed the card off, and more of it was built
+since the last review. Besides the findings, do this to .softfield/reviews/{milestone}.md:
+- Put `### This round` after In short and before `### 1. What changed`, in place of an earlier
+round's: for each of the owner's messages below, what changed for it, how to test it, and the
+tickets that did it. No heading inside it.
+- Then correct every other section so that it describes the card as it stands now, against the
+card's doc (.softfield/cards/{milestone}.md) and its ADRs on main, which later plans may have
+changed. Replace text that is no longer true instead of keeping it: git has the old report.
+
+The owner's messages on the card's thread since the last review, oldest first:
+{messages}
+"""
+
 # ADR 52 item 7: on Softfield's own project the factory is the product, so its review writes no
 # Product bullet; everything goes under Factory.
 REVIEW_FACTORY = (

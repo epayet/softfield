@@ -118,6 +118,8 @@ When the review loop stops, write this at the top of `.softfield/reviews/mN.md`,
 
 A section with nothing to say is left out, heading and all, except In short, 1 and 2. Nothing below the sheet: the report is the title, the status, the sheet and the runner's numbers; findings live in the database. The numbers (tickets, pass rate, attempts, escalations, findings, tokens, dollars, savings from delegating, trends) aren't yours to write: `softfield report <key>` writes them between the `<!-- runner report -->` markers from the metrics database ([ADR 14](../../.softfield/adr/14-developers-and-agents.md) item 16). Quote them, don't recount them. In the chat, keep it to a link and 2–3 lines.
 
+**A new round:** more of a card not signed off, approved and merged after its review, is reviewed again. That review writes `### This round` before item 1 (what changed for each of the owner's messages since the last review, how to test it, the tickets) and corrects every other section to the card as it stands now.
+
 ## Reporting
 - The numbers come from the metrics database: `softfield report <key>` for a milestone review, the same queries as the dashboard (`factory_dashboard/queries.py`). The database isn't in git, so the review keeps a frozen snapshot.
 - The runner writes a session report to `.softfield/sessions/` after every run.

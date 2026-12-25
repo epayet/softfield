@@ -669,6 +669,21 @@ def delete_project(conn: sqlite3.Connection, project_id: int) -> None:
         conn.execute("DELETE FROM projects WHERE id = ?", pid)
 
 
+def _round_extras(
+    conn: sqlite3.Connection, project_id: int, key: str, said: object
+) -> dict[str, object]:
+    """The stored sheet's ``round_no`` and ``asked`` (F65 D3), while its ``This round`` still
+    reads ``said``: the report holds neither, and it is read again at every session start and
+    at sign-off."""
+    row = conn.execute(
+        "SELECT signoff FROM milestones WHERE project_id = ? AND key = ?", (project_id, key)
+    ).fetchone()
+    stored = json.loads(row[0]) if row and row[0] else {}
+    if stored.get("round") != said:
+        return {}
+    return {name: stored[name] for name in ("round_no", "asked") if name in stored}
+
+
 def upsert_milestone(
     conn: sqlite3.Connection,
     project_id: int,
@@ -688,6 +703,8 @@ def upsert_milestone(
     state: str | None = None,
     area: str | None = None,
 ) -> int:
+    if signoff and "round" in signoff and "round_no" not in signoff:
+        signoff = {**signoff, **_round_extras(conn, project_id, key, signoff["round"])}
     values = _given(
         title=title,
         status=status,

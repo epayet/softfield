@@ -773,6 +773,21 @@ def test_the_later_route_is_a_quoted_line_and_never_for_security():
     assert ".softfield/tasks/later/" not in later
 
 
+def test_a_new_rounds_brief_and_its_two_docs_say_what_it_writes():
+    """F65 D2, D3: `### This round` first, the rest of the sheet brought up to date."""
+    brief = " ".join(prompts.REVIEW_ROUND.split())
+    assert "before `### 1. What changed`" in brief
+    assert "what changed" in brief and "how to test it" in brief and "the tickets" in brief
+    assert "as it stands now" in brief and "git has the old report" in brief
+    assert "This round" not in prompts.REVIEW and "This round" not in prompts.REVIEW_FACTORY
+    lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
+    sheet = lead[lead.index("## Sign-off sheet") : lead.index("## Reporting")]
+    flow = (ROOT / "docs/workflow.md").read_text(encoding="utf-8")
+    loop = flow[flow.index("## Milestone review loop") : flow.index("**Stop rules**")]
+    for said in (sheet, loop):
+        assert "new round" in said and "`### This round`" in said
+
+
 _REVIEW_FIELDS = dict(
     milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
     checkpoints="none", out="x.json", pictures="none",

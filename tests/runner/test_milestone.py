@@ -1225,6 +1225,122 @@ def test_a_round_that_stopped_isnt_due_until_more_is_approved_and_merged(repo, m
     assert (reviewed == last) is not usable
 
 
+# --- what a new round is told and stores (F65 D2, D3) ----------------------------------------
+
+BEFORE, AFTER, LATER = (f"{year}-01-01T10:00:00+00:00" for year in (2000, 2100, 2101))
+
+
+def _say(repo, at: str, text: str, author: str = "owner", points=None) -> None:
+    """A message on F9's thread."""
+    s = open_session(_config(repo))
+    assert s.db is not None and s.project_id is not None
+    thread = metrics.planner_thread(s.db, s.project_id, "f9", BEFORE)
+    metrics.add_planner_message(s.db, thread["id"], author, at, text, points=points)
+    s.db.commit()
+    close_session(s)
+
+
+def _reviews_write(monkeypatch, *reports: str) -> list[str]:
+    """Each review writes the next of ``reports`` as F9's report and finds nothing; returns
+    the prompts they were given."""
+    prompts_given: list[str] = []
+    left = list(reports)
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        prompts_given.append(job.prompt)
+        _review_writes(job, repo_, [])
+        (repo_ / ".softfield" / "reviews" / "f9.md").write_text(left.pop(0))
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
+    return prompts_given
+
+
+def _round_report(said: str) -> str:
+    return f"### This round\n{said}\n\n### 1. What changed\n- Now.\n"
+
+
+def _built_more(repo, ticket: str = "f9-02-b") -> None:
+    _commit(repo, "F9 plan approved")
+    _merge(repo, ticket)
+
+
+def _sheet(repo) -> dict[str, object]:
+    [row] = [r for r in _rows(repo, "milestones") if r["key"] == "f9"]
+    sheet: dict[str, object] = json.loads(str(row["signoff"]))
+    return sheet
+
+
+def test_a_new_round_is_told_the_messages_since_the_last_review(repo, monkeypatch):
+    _reviewed_f9(repo)
+    _say(repo, BEFORE, "Old news.")
+    _say(repo, AFTER, "Make it bigger.\nAnd {red}.")
+    _say(repo, AFTER, "A reply of the lead.", author="lead")
+    _say(repo, LATER, "", points=[{"n": 2, "comment": "Not that one."}])
+    _built_more(repo)
+    given = _reviews_write(monkeypatch, _round_report("- Bigger."))
+    milestone.run_due_review(_config(repo), "f9")
+    [prompt] = given
+    assert "`### This round`" in prompt and "correct every other section" in prompt
+    assert prompt.index("> Make it bigger.\n> And {red}.") < prompt.index("Not that one.")
+    assert "Old news." not in prompt and "A reply of the lead." not in prompt
+    sheet = _sheet(repo)
+    assert sheet["round"] == "- Bigger." and sheet["round_no"] == 2
+    assert sheet["asked"] == [
+        {"at": AFTER, "text": "Make it bigger.\nAnd {red}."},
+        {"at": LATER, "text": "On your point 2: Not that one."},
+    ]
+    # the next session reads the report again, as sign-off does: the round stays
+    close_session(open_session(_config(repo)))
+    assert _sheet(repo) == sheet
+
+
+def test_a_round_approved_with_no_message_stores_an_empty_asked(repo, monkeypatch):
+    _reviewed_f9(repo)
+    _say(repo, BEFORE, "Old news.")
+    _built_more(repo)
+    given = _reviews_write(monkeypatch, _round_report("- More."))
+    milestone.run_due_review(_config(repo), "f9")
+    assert "`### This round`" in given[0] and "Old news." not in given[0]
+    assert _sheet(repo)["asked"] == [] and _sheet(repo)["round_no"] == 2
+
+
+def test_a_first_review_is_told_nothing_of_rounds(repo, monkeypatch):
+    git(repo, "tag", "f9-start")
+    _merge(repo, "f9-01-a")
+    _say(repo, AFTER, "Make it bigger.")
+    given = _reviews_write(monkeypatch, REVIEW_DOC)
+    milestone.run_due_review(_config(repo), "f9")
+    assert "This round" not in given[0] and "Make it bigger." not in given[0]
+    assert not {"round", "round_no", "asked"} & _sheet(repo).keys()
+
+
+def test_a_round_that_wrote_nothing_leaves_the_last_rounds_number(repo, monkeypatch):
+    """Round 3 stops at its end-to-end run: the report still says what round 2 did."""
+    _reviewed_f9(repo)
+    _say(repo, AFTER, "Make it bigger.")
+    _built_more(repo)
+    _reviews_write(monkeypatch, _round_report("- Bigger."))
+    milestone.run_due_review(_config(repo), "f9")
+    first = _sheet(repo)
+    _built_more(repo, "f9-03-c")
+    monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", False, "boom"))
+    assert milestone.run_due_review(_config(repo), "f9") == milestone.E2E_STOP
+    assert git(repo, "tag", "--list", "f9-round-3-start").strip()
+    assert _sheet(repo) == first and first["round_no"] == 2
+
+
+def test_this_round_is_read_over_headings_and_over_a_numbered_list():
+    headed = _round_report("1. **You asked:** bigger.\n   Done.")
+    assert signoff_sections(headed) == {
+        "round": "1. **You asked:** bigger.\n   Done.",
+        "changed": "- Now.",
+    }
+    listed = "### This round\n- Bigger.\n\n" + LIST_SHEET
+    assert signoff_sections(listed) == {"round": "- Bigger.", **signoff_sections(LIST_SHEET)}
+
+
 # --- a review Claude can't take now (F53 D1) ------------------------------------------------
 
 

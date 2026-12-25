@@ -101,6 +101,8 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
    - needs the owner (`runner/instructions/lead.md`) → a draft ADR, and **stop**. Never park a finding for the owner.
 3. **Re-review:** covers only the fix diffs and whether each finding is resolved. New blocking issues in the fixes count; should-fix points about untouched code take the route `later` or `report`, and no round waits on them. A lead fix ticket the week's pace line holds ends the loop with no stop and no verdict, rather than paying for a round that reads no fixes: the review comes due again once the fix is done, and goes on from the next round ([ADR 44](../.softfield/adr/44-lead-tickets-stop-at-the-reserve.md) item 6).
 
+**A new round** runs when work of a reviewed card, not signed off, is approved and merged after its last review: it reviews from there, writes `### This round` (what changed for each of the owner's messages since, how to test it, the tickets) and brings the rest of the sign-off sheet up to date.
+
 **Stop rules** (the values are in `.softfield/project.toml`):
 
 | Rule | Default |
