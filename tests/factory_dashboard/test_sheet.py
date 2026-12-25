@@ -1971,43 +1971,41 @@ def test_needs_your_answer_is_open_and_visible_with_a_round(planning, db_path, s
         "f65-needs-answer",
         round_no=1,
         round="- Changed.",
-        decisions="ADR 39?",
+        decisions="- **ADR 39:** accept `it`?",
         in_short="Short text.",
     )
     # _drawn splits the key on "-", so the thread is "f65"
     open_page(page, serve(), "/planning/f65")
     assert page.locator(".needs-answer").is_visible()
-    assert "needs your answer" in page.locator(".needs-answer b").inner_text().lower()
-    assert "ADR 39?" in page.locator(".needs-answer .sheet").inner_text()
+    assert "needs your answer" in page.locator(".needs-answer > b").inner_text().lower()
+    # drawn, its tags not shown as text
+    assert page.locator(".needs-answer .sheet li").inner_text() == "ADR 39: accept it?"
+    below = "([a, b]) => a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top"
+    places = [page.query_selector(s) for s in (".round", ".needs-answer", "#review details")]
+    assert page.evaluate(below, places[:2]) and page.evaluate(below, places[1:])
     # "In short" is inside the closed fold
     assert not page.locator(".in-short").is_visible()
     page.click("#review details > summary")
     assert page.locator(".in-short").is_visible()
 
 
-def test_sign_off_and_whole_review_stay_outside_the_fold(planning, db_path, serve):
-    """F65 D8: Sign off and "The whole review" stay outside the fold."""
-    review = _drawn(
-        db_path,
-        serve,
-        "f65-outside",
-        round_no=1,
-        round="- Changed.",
-        decisions="ADR 39?",
-        in_short="Short.",
+def test_sign_off_and_whole_review_stay_outside_the_fold(planning, db_path, serve, page):
+    """F65 D8: Sign off and "The whole review" show with the fold closed."""
+    sheet = {"round": "- Changed.", "round_no": 2, "in_short": "Short.", "how_to_test": "1. Try."}
+    _write(
+        db_path, lambda conn: metrics.upsert_milestone(conn, planning, "m4", signoff=dict(sheet))
     )
-    # "The whole review" link is outside the <details> fold
-    assert 'class="whole"' in review
-    # It comes after the fold's closing </details>
-    fold_end = review.index("</details>")
-    whole_pos = review.index('class="whole"')
-    assert whole_pos > fold_end
+    open_page(page, serve(), "/planning/m4")
+    assert not page.locator("#review .in-short").is_visible()
+    assert page.locator("#signoff-button").is_visible()
+    assert page.locator("#review .whole").is_visible()
 
 
-def test_quoted_messages_show_local_time_as_dd_mon_hhmm(planning, db_path, serve):
-    """F65 D8: each quoted message shows its local time as "09 Oct 08:12", and keeps its line
+@pytest.mark.usefixtures("paris")
+def test_quoted_messages_show_local_time_and_keep_their_lines(planning, db_path, serve, page):
+    """F65 D8: each quoted message shows its local time as "09 Oct 10:12", and keeps its line
     breaks."""
-    review = _drawn(
+    _drawn(
         db_path,
         serve,
         "f65-time",
@@ -2020,12 +2018,10 @@ def test_quoted_messages_show_local_time_as_dd_mon_hhmm(planning, db_path, serve
             },
         ],
     )
-    # Time format: "09 Oct 08:12" (day first, then month abbreviation)
-    assert "09 Oct 08:12" in review
-    assert "Oct 09" not in review
-    # Line breaks preserved in the text
-    assert "First line." in review
-    assert "Second line." in review
+    open_page(page, serve(), "/planning/f65")
+    quote = page.locator("#review blockquote")
+    assert quote.locator("b").inner_text() == "You, 09 Oct 10:12:"
+    assert quote.locator(".text").inner_text() == "“First line.\nSecond line.”"
 
 
 def test_a_round_at_390px_does_not_scroll_sideways(planning, db_path, serve, page):
@@ -2046,12 +2042,13 @@ def test_a_round_at_390px_does_not_scroll_sideways(planning, db_path, serve, pag
         ],
     )
     # _drawn splits the key on "-", so the thread is "f65"
-    open_page(page, serve(), "/planning/f65")
     page.set_viewport_size({"width": 390, "height": 800})
-    round_el = page.locator("#review .round")
-    bbox = round_el.bounding_box()
-    assert bbox is not None
-    assert bbox["width"] <= 390
+    open_page(page, serve(), "/planning/f65")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    # wrapped, not cut off
+    fits = "e => e.scrollWidth <= e.clientWidth"
+    assert page.locator("#review .round").evaluate(fits)
+    assert page.locator("#review blockquote").evaluate(fits)
 
 
 def test_round_heading_and_quotes_use_tokens(planning, db_path, serve, page):
@@ -2072,16 +2069,16 @@ def test_round_heading_and_quotes_use_tokens(planning, db_path, serve, page):
     )
     # _drawn splits the key on "-", so the thread is "f65"
     open_page(page, serve(), "/planning/f65")
-    # Round heading uses display font
-    heading = page.locator("#review .round > h2")
-    font = heading.evaluate("el => getComputedStyle(el).font")
-    assert "display" in font.lower() or "600" in font
-    # Quote left border is set (uses --rule)
-    quote = page.locator("#review blockquote")
-    border_color = quote.evaluate(
-        "el => getComputedStyle(el).getPropertyValue('border-left-color')"
+    hazard = page.evaluate(
+        "() => { const e = document.body.appendChild(document.createElement('i'));"
+        " e.style.color = 'var(--hazard)'; return getComputedStyle(e).color; }"
     )
-    assert border_color
+    heading = page.locator("#review .round > h2")
+    assert heading.evaluate("e => getComputedStyle(e).color") == hazard
+    assert "Chakra Petch" in heading.evaluate("e => getComputedStyle(e).fontFamily")
+    quote = page.locator("#review blockquote")
+    assert quote.evaluate("e => getComputedStyle(e).borderLeftColor") == hazard
+    assert quote.evaluate("e => getComputedStyle(e).marginLeft") == "0px"
 
 
 def test_without_a_round_the_section_is_unchanged(planning, db_path, serve):
@@ -2205,6 +2202,38 @@ def test_a_card_with_its_review_due_or_open_is_not_ripe(planning, db_path, db, s
     html = _thread(client, "m4")
     assert '<span class="now" aria-current="step">Review</span>' in html
     assert 'id="signoff-button"' not in html
+    assert 'id="drop-round"' not in html  # all of it is merged: nothing left to set aside
+
+
+def test_a_new_approval_before_a_due_review_can_be_dropped(planning, db_path, serve):
+    def write(conn):
+        metrics.upsert_milestone(conn, planning, "m4", status=metrics.REVIEW_DUE)
+        metrics.add_request(conn, planning, "approve_plan", "m4", None, NOW.isoformat())
+
+    client = serve()
+    _write(db_path, write)
+    html = _thread(client, "m4")
+    assert '<span class="now" aria-current="step">Approved</span>' in html
+    assert 'id="drop-round"' in html
+
+
+@pytest.mark.usefixtures("paris")
+def test_a_round_with_only_a_blocked_ticket_keeps_its_plate(planning, db_path, serve):
+    """The card isn't ripe, so its page still says why and how to bring it back."""
+
+    def write(conn):
+        [m4] = conn.execute("SELECT id FROM milestones WHERE key = 'm4'").fetchall()
+        metrics.upsert_ticket(conn, planning, "m4-09-b", milestone_id=m4["id"], state="blocked")
+        at = "2026-09-30T22:30:00+00:00"
+        metrics.add_request(conn, planning, "approve_plan", "m4", None, at)
+        conn.execute("UPDATE owner_requests SET done = ? WHERE created = ?", (at, at))
+
+    client = serve()
+    _write(db_path, write)
+    html = _thread(client, "m4")
+    assert '<span class="crate-state">blocked</span>' in html
+    assert "you approved it 01 Oct 00:30" in html  # the day too: a round can wait for weeks
+    assert 'id="drop-round"' in html and 'id="signoff-button"' not in html
 
 
 def test_sign_off_shows_when_no_review_due_or_open(planning, db_path, serve):

@@ -567,9 +567,16 @@ def _round_plate(
             (project_id, key),
         )
     ]
-    building = any(state != "blocked" for _, state in tickets)
-    review = status == metrics.REVIEW_DUE or thread in reviewing
-    if status == "done" or not (building or review or thread in approved):
+    # a blocked ticket keeps the card off To sign off too, so the plate stays, with its Drop
+    if tickets:
+        step = "Building"
+    elif thread in approved:  # before a review still due: Drop can stop this one
+        step = "Approved"
+    elif status == metrics.REVIEW_DUE or thread in reviewing:
+        step = "Review"
+    else:
+        return None
+    if status == "done":
         return None
     approval = conn.execute(
         "SELECT created FROM owner_requests WHERE project_id = ? AND kind = 'approve_plan'"
@@ -582,7 +589,7 @@ def _round_plate(
         (project_id, thread),
     ).fetchone()
     return RoundPlate(
-        step="Building" if building else "Review" if review else "Approved",
+        step=step,
         approved_at=approval["created"] if approval else None,
         tickets=tickets,
         dropping=dropping is not None,
@@ -615,7 +622,7 @@ def _review(
     # in reading order, so memory lines keep their numbers: "changed" is drawn only for its own
     html = {
         key: _to_html(sheet.get(key), memories=memories, conn=conn, factory_project=factory)
-        for key in ("changed", "how_to_test", "decisions", "round")
+        for key in ("changed", "how_to_test", "decisions")
     }
     ripe = any(m["key"] == row["key"] for m in live_line(conn, project, now)["field"]["ripe"])
     last = conn.execute(
@@ -632,7 +639,7 @@ def _review(
     return Review(
         key=row["key"],
         round_no=sheet.get("round_no"),
-        round_text=html["round"],
+        round_text=_to_html(sheet.get("round")),  # not among sheet_memories' sections
         asked=sheet.get("asked", []),
         decisions="" if asks_nothing(sheet.get("decisions", "")) else html["decisions"],  # F216 D4
         in_short=_in_short(sheet),

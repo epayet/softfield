@@ -1439,6 +1439,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the switch's code is shared with the Memory plates and changed their words; their test only checked that a line was visible. The mock-up's three small layout rules were not carried over, and the checkpoints read the diff without comparing it with the mock-up's CSS.
 - **Decisions affected:** F380 D8: a fast-lane plant on its way says so after a reload too.
 
+### F65 (2026-12-25): review rounds until you sign off ([review](../reviews/f65-what-happens-if-i-comment-on.md))
+
+- **Q1:** four lead tickets (f65-01 by Opus, $2.16; 02, 04 and 07 by Sonnet, $0.81 to $0.95 each), all at the first attempt, and four developer tickets. Two of those passed at the first attempt (f65-03, f65-08); f65-06 (difficulty 3) needed an Opus escalation after three failed attempts, and f65-05 (difficulty 5) a Sonnet last attempt after two timeouts. One checkpoint, four findings, all confirmed. Review round 1: one blocking, four should-fix and two nits, all fixed by the review; one nit left as it is. Score 7.
+- **Q3:** Qwen 2/4. It timed out twice, 75 minutes each, on a ticket over six files; Sonnet finished it in 9 minutes.
+- **Q5:** see the review's numbers.
+- **Anything else:** the checkpoint found Markdown printed raw, and its fix ticket then printed HTML escaped: both tests used one plain sentence, which reads the same either way. The fix ticket also styled class names the template never drew.
+- **Decisions affected:** F65 D6 and D7: a round with only a blocked ticket left keeps its plate, and Drop this round goes once only the review is left.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

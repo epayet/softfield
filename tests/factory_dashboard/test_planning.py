@@ -2994,12 +2994,11 @@ def test_a_plan_built_since_the_review_gives_way_to_a_newer_open_one(planning, d
     assert _m4_row(db).since.endswith(" ago · its plan waits for your approval")
 
 
-@pytest.mark.parametrize("asked", ["signoff"])
-def test_a_ripe_row_on_its_way_has_no_since(planning, db_path, db, asked):
+def test_a_ripe_row_on_its_way_has_no_since(planning, db_path, db):
     """Once its sign-off is asked, the row shows on its way but without the since plate."""
     _review_at(db_path, planning, "m4", timedelta(hours=2), _REVIEW_PLAN)
     assert _m4_row(db).since
-    _finished(db_path, planning, asked, "m4", None, None)
+    _finished(db_path, planning, "signoff", "m4", None, None)
     item = _m4_row(db)
     assert item.on_its_way and item.since is None
 
