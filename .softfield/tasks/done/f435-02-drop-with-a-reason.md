@@ -39,3 +39,10 @@ Read `.softfield/cards/f435-when-i-drop-a-memory-update.md`, D1 and D5. The pict
 - at 390 px wide the open box and Drop it fit the plate with no sideways scroll, measured in the browser
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
