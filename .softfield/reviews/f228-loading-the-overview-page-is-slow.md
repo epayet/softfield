@@ -1,5 +1,7 @@
 # Review: F228 The Overview and Milestones pages draw in about a second, softfield's too
 
+- **Status:** done, signed off by the owner on 2026-12-25.
+
 **Status:** round 1 done, ready for sign-off.
 
 ### 1. What changed

@@ -1,6 +1,7 @@
 # Milestone F228: The Overview and Milestones pages draw in about a second, softfield's too
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f228-loading-the-overview-page-is-slow-start`. Report: [`.softfield/reviews/f228-loading-the-overview-page-is-slow.md`](../reviews/f228-loading-the-overview-page-is-slow.md).
 > Planted by the owner on 2026-11-05.
 
 ## Notes
