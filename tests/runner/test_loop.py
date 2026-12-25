@@ -9024,7 +9024,7 @@ def test_a_review_that_changes_the_runner_closes_every_session_before_the_restar
 
 
 def test_live_knows_the_softfield_repo_it_follows(repo, tmp_path, monkeypatch):
-    """`softfield dashboard update` (ADR 30 item 5): the repo live follows, where runs merge."""
+    """`softfield update` (ADR 30 item 5): the repo live follows, where runs merge."""
     live = tmp_path / "live"
     git(repo, "worktree", "add", "-q", "--detach", str(live), "main")
     monkeypatch.setattr("runner.config.HOME", live)

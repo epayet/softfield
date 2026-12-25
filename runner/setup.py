@@ -1106,20 +1106,20 @@ def present_answers() -> Answers:
 
 
 def _toml_key(key: str) -> str:
-    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_value(key)
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else toml_value(key)
 
 
-def _toml_value(value: Any) -> str:
+def toml_value(value: Any) -> str:
     """A value tomllib read, as TOML."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, str):
         return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
     if isinstance(value, dict):
-        pairs = (f"{_toml_key(k)} = {_toml_value(v)}" for k, v in value.items())
+        pairs = (f"{_toml_key(k)} = {toml_value(v)}" for k, v in value.items())
         return "{" + ", ".join(pairs) + "}"
     if isinstance(value, list):
-        return "[" + ", ".join(map(_toml_value, value)) + "]"
+        return "[" + ", ".join(map(toml_value, value)) + "]"
     if isinstance(value, date | time):  # a datetime is a date
         return value.isoformat()
     return repr(value)  # a whole number or a float
@@ -1128,7 +1128,7 @@ def _toml_value(value: Any) -> str:
 def _toml_tables(path: tuple[str, ...], table: dict[str, Any]) -> list[str]:
     """``table`` under its header, then the tables inside it under theirs."""
     lines = [
-        f"{_toml_key(key)} = {_toml_value(value)}"
+        f"{_toml_key(key)} = {toml_value(value)}"
         for key, value in table.items()
         if not isinstance(value, dict)
     ]
@@ -1178,8 +1178,8 @@ def _left_out(
             carried += inner[0]
             changed += inner[1]
         elif (key not in new or value != new[key]) and (key not in usual or value != usual[key]):
-            now = _toml_value(new[key]) if key in new else "not set"
-            changed.append(f"{_name(here)}: was {_toml_value(value)}, now {now}")
+            now = toml_value(new[key]) if key in new else "not set"
+            changed.append(f"{_name(here)}: was {toml_value(value)}, now {now}")
     return carried, changed
 
 
@@ -1218,7 +1218,7 @@ def write_again(answers: Answers, present: Answers, today: date) -> Again:
     carried, changed = _left_out(old, new, usual, skip)
     # a value outside any table has to come before the first one
     head = "".join(
-        f"{_toml_key(path[0])} = {_toml_value(value)}\n"
+        f"{_toml_key(path[0])} = {toml_value(value)}\n"
         for path, value in carried
         if not isinstance(value, dict)
     )

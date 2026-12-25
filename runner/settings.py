@@ -5,13 +5,11 @@ The notifications' address is a secret (whoever has the topic reads them): it is
 said to be on or off, and a project's ``[notify]``, which nothing reads, is never listed.
 """
 
-import json
 import os
 import shlex
 import subprocess
 import tomllib
 from pathlib import Path
-from typing import Any
 
 from runner import config, setup
 
@@ -71,13 +69,6 @@ def _opinions() -> list[str]:
     return lines
 
 
-def _toml(value: Any) -> str:
-    """A value as the file writes it, near enough."""
-    if isinstance(value, dict):
-        return "{" + ", ".join(f"{key} = {_toml(v)}" for key, v in value.items()) + "}"
-    return json.dumps(value, ensure_ascii=False, default=str)
-
-
 def _project(repo: Path, machine: Path) -> tuple[list[str], bool]:
     """The project's two files and what its settings replace; False when they don't load."""
     toml = repo / config.PROJECT_TOML
@@ -93,7 +84,7 @@ def _project(repo: Path, machine: Path) -> tuple[list[str], bool]:
         return [*lines, f"{toml} doesn't load ({exc}): correct it"], False
     ours = tomllib.loads(machine.read_text(encoding="utf-8"))
     replaced = [
-        f"  [{name}] {key} = {_toml(value)}"
+        f"  [{name}] {key} = {setup.toml_value(value)}"
         for name, table in theirs.items()
         if name not in _NEVER_REPLACED and isinstance(table, dict)
         for key, value in table.items()

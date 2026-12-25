@@ -119,6 +119,15 @@ def test_in_a_project_it_adds_its_files_and_what_it_replaces(
     assert "30% of the week" in out  # the computer's own stays as it is above
 
 
+def test_a_replaced_value_is_shown_as_the_file_writes_it(machine, tmp_path, monkeypatch, capsys):
+    """An agent's id often holds a dot, and a line copied from here must load."""
+    windows = 'windows = { "gpt-5.1" = 200 }'
+    _project(tmp_path, monkeypatch, f"\n[bench]\nsince = 2026-01-02\n{windows}\n")
+    replaced = _said(capsys, ["config"]).split("replaces", 1)[1]
+    assert "[bench] since = 2026-01-02\n" in replaced
+    assert '[bench] windows = {"gpt-5.1" = 200}' in replaced
+
+
 def test_in_a_project_that_replaces_nothing_it_says_so(machine, tmp_path, monkeypatch, capsys):
     _project(tmp_path, monkeypatch)
     assert "replaces none" in _said(capsys, ["config"])

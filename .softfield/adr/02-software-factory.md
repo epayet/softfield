@@ -1301,6 +1301,7 @@ _(to fill in at the M3 review)_
 - **Q5:** see the review's numbers.
 - **Anything else:** the plan named one way Claude stops (a usage limit); an expired login and a lost connection took the same path and cost attempts too. This machine never shows it, because its local model takes over.
 - **Decisions affected:** ADR 14 item 10 and ADR 15 item 12 (a refusal costs no attempt) now hold with no other developer left, and for an expired login.
+- **After the review (2026-12-25):** five more lead tickets at difficulty up to 4 (f204-10 to f204-14), all by Sonnet at the first attempt: about 21 minutes and $3.44, plus $3.59 of planning. Their review, round 1: one should-fix and two nits fixed by the review, one nit reported. Score 8. Two tickets in a row each wrote a function that shows a value as TOML; the second didn't look for the first's. F204 D13 changes D2: `softfield setup` replaces existing settings, only with `--again`.
 
 ### F228 (2026-12-24): The Overview and Milestones pages draw in about a second ([review](../reviews/f228-loading-the-overview-page-is-slow.md))
 

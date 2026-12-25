@@ -1786,6 +1786,14 @@ def test_again_asks_with_the_present_answers_as_defaults(computer, monkeypatch, 
     assert "not carried over" not in out.lower() and "put one back" not in out
 
 
+def test_again_dates_the_old_file_by_the_owners_day(computer, monkeypatch):
+    """Not the UTC day: the owner looks for the file by the date they ran it."""
+    _settled(computer)
+    monkeypatch.setattr(cli, "_today", lambda: date(2026, 1, 2))
+    assert cli.main(["setup", "--again", *FLAGS_CLAUDE]) == 0
+    assert [path.name for path in _kept(computer)] == ["factory-2026-01-02.toml"]
+
+
 def test_again_adds_a_local_model_and_takes_the_flags(computer, capsys):
     computer.models = [QWEN]
     _settled(computer)

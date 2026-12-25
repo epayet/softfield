@@ -363,7 +363,7 @@ def _setup(given: setup.Answers, again: bool = False) -> int:
             if present is None:
                 written = setup.write_machine(answers)
             else:
-                done = setup.write_again(answers, present, session.now().date())
+                done = setup.write_again(answers, present, _today())
                 written = done.written
         except (EOFError, KeyboardInterrupt):
             print(f"\nsoftfield: stopped: nothing was {'changed' if anew else 'written'}")
