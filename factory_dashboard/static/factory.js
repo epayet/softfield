@@ -289,10 +289,23 @@
         text(crate, x + 17, line, fits(`${plate(c)}${what} · ${c.minutes} min`, 17), "nm");
       }
     } else {
-      const words = m.state === "waiting" ? `limit · reset ${m.reset}` : m.state === "off" ? "off: no role" : m.stand_in ? "standby" : "idle";
-      text(g, x + 5, line, fits(words, 5), "dim");
+      text(g, x + 5, line, fits(restingWords(m), 5), "dim");
     }
   }
+
+  // A machine with no crate in hand, in words: the drawing's and the cards'
+  const restingWords = (m) =>
+    m.state === "waiting" ? `limit · reset ${m.reset}` : m.state === "off" ? "off: no role" : m.stand_in ? "standby" : "idle";
+
+  // What a machine does now, for a card: the wait held on it, else its crate and minutes
+  function machineNow(doc, m) {
+    if (doc.wait && doc.wait.machine === m.id) return { term: "now", words: doc.wait.words };
+    const c = m.state === "working" ? m.crate : null;
+    if (!c) return { term: "now", words: restingWords(m) };
+    return { term: "on", words: `${plate(c)}${c.ticket || c.title || c.role} · ${c.minutes} min` };
+  }
+
+  const stationCounts = (doc) => Object.fromEntries(doc.stations.map((s) => [s.id, s.count]));
 
   // Each station's machines side by side while each is 90 wide, else one above the other
   function mapMachines(svg, doc, L) {
@@ -392,34 +405,6 @@
     text(g, 8, L.statusY, cut(`NOW · ${words}`, most), "status");
   }
 
-  const WHAT = {
-    seeds: ["Seed", "65 ideas and set-aside tickets. A conversation with the lead plans them. On the page: opens the list."],
-    sprouting: ["Sprouting", "8 cards being planned with the lead. On the page: opens the Planning room."],
-    planted: ["Planted", "57 cards in line for the factory, in the board's order; 19 have a ticket started. On the page: opens this list, each card a link to its page."],
-    queue: ["Queue", "105 tickets in run order. Faded, dashed crates wait for another ticket."],
-    checks: ["Checks", "The runner's checks on each ticket's work: the light flashes green for a pass, red for a fail."],
-    merged: ["Merged today", "Tickets whose work reached main today."],
-    ripe: ["Ripe", "Every ticket done and the review written: yours to sign off. On the page: opens the review."],
-    stash: ["Harvested", "65 cards signed off, the latest first."],
-    legend: ["How to read the map", "Orange crate: a lead ticket. Blue crate: a developer ticket. Peach crate: a review or a planner job.\nYellow belt: carrying now. Faint yellow: work went this way today, and its number says how many. Thin red belt: failed work coming back.\nA tile is a planted card: yellow fill, its merged tickets; orange edge, a ticket started; dashed, a bug."],
-  };
-
-  const BELT_LABELS = {
-    "seeds→planting": ["sprouting", "Cards move this way when you plan and approve them."],
-    "planting→rows": ["planted", "Cards move this way when you plan and approve them."],
-    "rows→queue": ["tickets", "Cards move this way when you plan and approve them."],
-    "queue→lead": ["lead tickets", "Cards move this way when you plan and approve them."],
-    "queue→developers": ["developer", "Cards move this way when you plan and approve them."],
-    "lead→checks": ["lead's work", "Cards move this way when you plan and approve them."],
-    "developers→checks": ["to checks", "Cards move this way when you plan and approve them."],
-    "checks→developers": ["failed: retry", "Cards move this way when you plan and approve them."],
-    "checks→lead": ["failed twice: direction · 3×: escalation", "Cards move this way when you plan and approve them."],
-    "checks→merged": ["merged", "Cards move this way when you plan and approve them."],
-    "merged→ripe": ["ripened", "Cards move this way when you plan and approve them."],
-    "ripe→stash": ["your sign-off", "Cards move this way when you plan and approve them."],
-    "merged→reviewers": ["checkpoints", "Cards move this way when you plan and approve them."],
-  };
-
   // A zone, station or plot that a tap opens the card for: marks it and records what to show.
   function what(g, key) { g.setAttribute("data-what", key); g.classList.add("tap"); g.setAttribute("tabindex", "0"); g.setAttribute("role", "button"); }
 
@@ -427,7 +412,7 @@
     map.setAttribute("viewBox", `0 0 ${L.w} ${L.h}`);
     const svg = document.createElementNS(NS, "svg");  // drawn aside, then morphed into `map`
     const tall = L === TALL;
-    const count = Object.fromEntries(doc.stations.map((s) => [s.id, s.count]));
+    const count = stationCounts(doc);
     const grid = add(add(svg, "defs"), "pattern", { id: "map-grid", width: 20, height: 20, patternUnits: "userSpaceOnUse" });
     add(grid, "path", { d: "M20 0V20H0", class: "gridline" });
     add(svg, "rect", { x: 0, y: 0, width: L.w, height: L.h, class: "ground" });
@@ -759,9 +744,11 @@
       if (seed.title) item.append(el("span", "card-title", seed.title));
       list.append(item);
     }
+    const board = el("a", "card-all", "The board ›");
+    board.setAttribute("href", `/board${query}`);
     const all = el("a", "card-all", "All set-aside tickets");
     all.setAttribute("href", `/tickets${query}#later`);
-    fillCard(card, [el("div", "card-head", `${plural(list.children.length, "ticket", "tickets")} set aside`), list, all]);
+    fillCard(card, [el("div", "card-head", `${plural(list.children.length, "ticket", "tickets")} set aside`), list, board, all]);
   }
 
   function hideCard() {
@@ -776,8 +763,10 @@
     const card = document.getElementById("map-card");
     if (!card || !key || !doc) return;
     const parts = [];
+    const count = stationCounts(doc);
+    const belt = doc.belts.find((b) => b.id === key);
     if (key === "queue") {
-      const words = `${doc.queue.length} tickets in run order. Faded, dashed crates wait for another ticket.`;
+      const words = `${plural(doc.queue.length, "ticket", "tickets")} in run order. Faded, dashed crates wait for another ticket.`;
       const head = el("div", "card-head", `Queue · ${doc.queue.length}`);
       parts.push(head, el("div", "card-words", words));
       const first10 = doc.queue.slice(0, 10);
@@ -786,9 +775,13 @@
         for (const crate of first10) {
           const item = el("li");
           if (plate(crate)) item.append(el("span", "proj", crate.project));
-          const link = el("a", "card-ticket", crate.ticket || crate.role);
-          link.setAttribute("href", `/tickets${own_query(crate.project)}`);
-          item.append(link);
+          if (crate.ticket) {
+            const link = el("a", "card-ticket", crate.ticket);
+            link.setAttribute("href", `/tickets/${encodeURIComponent(crate.ticket)}${own_query(crate.project)}`);
+            item.append(link);
+          } else {
+            item.append(el("span", "card-ticket", crate.role));  // a review has no ticket page
+          }
           if (crate.title) item.append(el("span", "card-title", crate.title));
           list.append(item);
         }
@@ -814,14 +807,28 @@
         list.append(item);
       }
       parts.push(list);
-    } else if (key in BELT_LABELS) {
-      const [label, desc] = BELT_LABELS[key];
-      parts.push(el("div", "card-head", `Belt: ${label}`), el("div", "card-words", desc));
+    } else if (belt) {
+      // today is null where the document doesn't count the belt's moves
+      const words = belt.today === null ? "Moves on this belt aren't counted." : `${belt.today} went this way today`;
+      parts.push(el("div", "card-head", `Belt: ${belt.label}`), el("div", "card-words", words));
+    } else if (key === "field") {
+      const words = `${count.seeds} in seed, ${count.planting} sprouting, ${count.rows} planted.`;
+      parts.push(el("div", "card-head", "The field"), el("div", "card-words", words));
+    } else if (key === "lead" || key === "reviewers" || key === "developers") {
+      const station = doc.stations.find((s) => s.id === key);
+      const own = doc.machines.filter((m) => m.station === key);
+      const list = el("ul", "card-list");
+      for (const m of own) {
+        const item = el("li");
+        item.append(el("span", "card-ticket", m.name), el("span", "card-title", machineNow(doc, m).words));
+        list.append(item);
+      }
+      parts.push(el("div", "card-head", `${station.label} · ${plural(own.length, "machine", "machines")}`), list);
     } else if (key === "checks") {
       const [title, words] = ["Checks", "The runner's checks on each ticket's work: the light flashes green for a pass, red for a fail."];
       parts.push(el("div", "card-head", title), el("div", "card-words", words));
     } else if (key === "merged") {
-      const [title, words] = ["Merged today", "Tickets whose work reached main today."];
+      const [title, words] = [`Merged today · ${count.merged}`, "Tickets whose work reached main today."];
       parts.push(el("div", "card-head", title), el("div", "card-words", words));
     } else if (key === "ripe") {
       const items = doc.field.ripe || [];
@@ -862,9 +869,8 @@
     } else if (key === "legend") {
       const words = "Orange crate: a lead ticket. Blue crate: a developer ticket.\nA tile is a planted card: yellow fill its merged tickets; orange edge a ticket started; dashed, a bug.";
       parts.push(el("div", "card-head", "How to read the map"), el("div", "card-words", words));
-    } else if (key === "sprouting" || key === "planting") {
-      const count = doc.field.planted ? doc.field.planted.length : 0;
-      const words = count ? `${count} cards being planned with the lead. On the page: opens the Planning room.` : "Cards being planned with the lead. On the page: opens the Planning room.";
+    } else if (key === "planting") {
+      const words = `${plural(count.planting, "card", "cards")} being planned with the lead.`;
       const a = document.createElement("a");
       a.className = "card-all";
       a.href = `/planning${project_query()}`;
@@ -873,21 +879,13 @@
     } else {
       const m = doc.machines.find((one) => one.id === key);
       if (!m) return;
-      const title = m.name;
       const rating = m.rating !== "" ? `rated ${m.rating}` : "not rated yet";
-      const station = m.station === "developers" ? "the developer bay" : m.station === "lead" ? "the lead" : "reviewers";
-      const working = m.state === "working" && m.crate;
-      const on = working ? `${m.crate.ticket || "job"} · ${m.crate.minutes} min` : m.state;
-      const parts2 = [el("div", "card-head", title), el("div", "card-words", `${m.where}, ${rating}. Station: ${station}. On the page: its crate, and a link to the agent.`)];
-      if (working) {
-        parts2.push(meta([["on", on], ["station", station]]));
-      }
-      const agentsLink = document.createElement("a");
-      agentsLink.className = "card-all";
-      agentsLink.href = `/agents#${m.station}`;
-      agentsLink.textContent = "Agents ›";
-      parts2.push(agentsLink);
-      parts.push(...parts2);
+      const station = { lead: "the lead", reviewers: "the reviewers", developers: "the developer bay" }[m.station];
+      const now = machineNow(doc, m);
+      const link = el("a", "card-all", "Agents ›");
+      link.setAttribute("href", `/agents${project_query()}#${m.station}`);
+      parts.push(el("div", "card-head", m.name), el("div", "card-words", `${m.where}, ${rating}. Station: ${station}.`),
+        meta([[now.term, now.words]]), link);
     }
     hideCard();
     mapCardKey = key;

@@ -2643,12 +2643,14 @@ def test_tapping_the_seeds_on_a_phone_lists_the_set_aside_tickets_in_the_sheet(p
         "/tickets/f9-04-later?project=coucou",
         "/tickets/f9-05-markup?project=coucou",
         "/tickets/f9-06-untitled?project=coucou",
+        "/board?project=coucou",
         "/tickets?project=coucou#later",
     ]
     assert links.all_text_contents() == [
         "f9-04-later",
         "f9-05-markup",
         "f9-06-untitled",
+        "The board ›",
         "All set-aside tickets",
     ]
     assert card.locator("li .card-title").all_text_contents() == [
@@ -2705,6 +2707,7 @@ def test_the_seeds_card_keeps_markup_in_the_project_as_text(page, line_client):
     links = card.locator("a")
     assert [links.nth(n).get_attribute("href") for n in range(links.count())] == [
         f"/tickets/f9-04-later?{urlencode({'project': hostile})}",
+        f"/board?{urlencode({'project': hostile})}",
         f"/tickets?{urlencode({'project': hostile})}#later",
     ]
 
@@ -3153,28 +3156,86 @@ def test_the_strip_reads_in_light_and_dark(page, line_client, scheme):
     assert pairs[0][1] == ink
 
 
-def test_the_map_card_shows_what_when_a_station_is_tapped(page, line_client):
-    """A tap on any map element with data-what opens the card with its WHAT words."""
-    page.clock.install()
-    open_map(page, line_client, WIDE_SCREEN)
-    page.wait_for_selector(f"{MAP} [data-what]")
-    card = page.locator("#map-card")
+def card_of(page, what: str):
+    """The card a tap on the map's ``what`` opens, both cards shut first."""
+    for _ in range(2):
+        page.keyboard.press("Escape")
+    page.locator(f'{MAP} [data-what="{what}"]').dispatch_event("click")
+    return page.locator("#map-card")
 
-    # Verify tapping each station type opens the card showing the correct station name
-    for key, expected_lower in [
-        ("planting", "sprouting"),
-        ("planted", "planted"),
-        ("ripe", "ripe"),
-        ("stash", "harvested"),
-    ]:
-        # Click on a child element (rect or path) inside the [data-what] element
-        child = page.locator(f'{MAP} [data-what="{key}"] rect').first
-        if child.count() == 0:
-            child = page.locator(f'{MAP} [data-what="{key}"] path').first
-        child.dispatch_event("click")
-        assert not card.is_hidden()
-        card_text = (card.text_content() or "").lower()
-        assert expected_lower in card_text
+
+def test_the_map_card_shows_what_when_a_station_is_tapped(page, line_client):
+    """A tap on a station opens the card with its name and the document's own numbers."""
+    doc = open_map(page, line_client, WIDE_SCREEN)
+    count = {"planting": 3, "merged": 11, "seeds": 5, "rows": 7}
+    for station in doc["stations"]:
+        station["count"] = count.get(station["id"], station["count"])
+    doc["field"]["planted"] = planted_cards(57)  # not the sprouting count
+    redraw(page, doc)
+    card = card_of(page, "planting")
+    assert card.locator(".card-head").text_content() == "Sprouting"
+    assert card.locator(".card-words").text_content() == "3 cards being planned with the lead."
+    assert card.locator("a").get_attribute("href") == "/planning"
+    assert card_of(page, "planted").locator(".card-head").text_content() == "57 cards planted"
+    assert card_of(page, "merged").locator(".card-head").text_content() == "Merged today · 11"
+    ripe = len(doc["field"]["ripe"])
+    assert card_of(page, "ripe").locator(".card-head").text_content() == f"Ripe · {ripe}"
+    stash = len(doc["field"]["stash"])
+    assert card_of(page, "stash").locator(".card-head").text_content() == f"Harvested · {stash}"
+    field = card_of(page, "field")
+    assert field.locator(".card-head").text_content() == "The field"
+    assert field.locator(".card-words").text_content() == "5 in seed, 3 sprouting, 7 planted."
+
+
+@pytest.mark.parametrize("how", ["tap", "enter"])
+def test_seed_opens_the_set_aside_list_with_a_link_to_the_board(page, line_client, how):
+    open_map(page, line_client, WIDE_SCREEN, query="project=coucou")
+    seeds = page.locator(f'{MAP} [data-what="seeds"]')
+    if how == "tap":
+        seeds.click()
+    else:
+        seeds.press("Enter")
+    card = page.locator("#crate-card")
+    assert card.locator(".card-head").text_content() == "1 ticket set aside"
+    assert card.locator("li a").all_text_contents() == ["f9-04-later"]
+    board_link = card.locator("a", has_text="The board")
+    assert board_link.get_attribute("href") == "/board?project=coucou"
+
+
+@pytest.mark.parametrize(
+    ("zone", "head"),
+    [
+        ("lead", "The lead · 1 machine"),
+        ("reviewers", "Reviewers · 2 machines"),
+        ("developers", "Developer bay · 2 machines"),
+    ],
+)
+def test_a_machines_zone_lists_its_machines_and_what_each_does(page, line_client, zone, head):
+    doc = open_map(page, line_client, WIDE_SCREEN)
+    card = card_of(page, zone)
+    assert card.locator(".card-head").text_content() == head
+    own = [m["name"] for m in doc["machines"] if m["station"] == zone]
+    assert card.locator("li .card-ticket").all_text_contents() == own
+    said = card.locator("li .card-title").all_text_contents()
+    if zone == "developers":
+        assert said == ["f9-01-working · 12 min", "idle"]
+    else:
+        assert len(said) == len(own) and all(w and "undefined" not in w for w in said)
+
+
+@pytest.mark.parametrize("size", [UPRIGHT, WIDE_SCREEN], ids=["upright", "wide"])
+def test_every_tap_on_the_map_opens_a_card_with_no_mock_up_note(page, line_client, size):
+    open_map(page, line_client, size)
+    found = page.eval_on_selector_all(f"{MAP} [data-what]", "els => els.map(e => e.dataset.what)")
+    assert len(found) > 15
+    for what in found:
+        card = card_of(page, what)
+        if what == "seeds":
+            card = page.locator("#crate-card")
+        assert card.is_visible(), what
+        assert card.locator(".card-head").text_content(), what
+        words = card.text_content() or ""
+        assert "On the page" not in words and "undefined" not in words, (what, words)
 
 
 def test_the_planted_card_lists_57_cards_in_board_order_with_milestone_urls(page, line_client):
@@ -3209,61 +3270,49 @@ def test_the_planted_card_lists_57_cards_in_board_order_with_milestone_urls(page
 
 
 def test_a_belt_card_shows_its_label_and_description(page, line_client):
-    """A tap on a belt shows the belt's own description from BELT_LABELS in the card."""
-    open_map(page, line_client, WIDE_SCREEN)
-    # Find a belt
-    doc = block(line_client.get("/floor").text)
-    target = "checks→merged"
+    """A tap on a belt shows that belt's own words and today's number."""
+    doc = open_map(page, line_client, WIDE_SCREEN)
+    today = {"ripe→stash": 7, "checks→merged": 3, "queue→developers": 0}
     for b in doc["belts"]:
-        if b["id"] == target:
-            b["today"] = 7
+        b["today"] = today.get(b["id"], b["today"])
     redraw(page, doc)
-    page.locator(f'{MAP} [data-belt="{target}"] path').first.dispatch_event("click")
-    card = page.locator("#map-card")
-    assert not card.is_hidden()
-    card_text = card.text_content() or ""
-    # The head should show "Belt: <label>"
-    head = card.locator("div.card-head").text_content() or ""
-    assert head.startswith("Belt:")
-    # The card should mention the belt's label
-    assert "Belt:" in card_text
-    # The card should show the belt's description text
-    assert "Cards move" in card_text or "Tickets move" in card_text
+    for belt, head, words in (
+        ("ripe→stash", "Belt: your sign-off", "7 went this way today"),
+        ("checks→merged", "Belt: merged", "3 went this way today"),
+        ("queue→developers", "Belt: developer", "0 went this way today"),
+        ("seeds→planting", "Belt: sprouting", "Moves on this belt aren't counted."),
+    ):
+        card = card_of(page, belt)
+        assert card.locator(".card-head").text_content() == head
+        assert card.locator(".card-words").text_content() == words
+    # an open card follows the refresh
+    card = card_of(page, "ripe→stash")
+    for b in doc["belts"]:
+        if b["id"] == "ripe→stash":
+            b["today"] = 8
+    redraw(page, doc)
+    assert card.locator(".card-words").text_content() == "8 went this way today"
 
 
 def test_a_machine_card_shows_name_location_rating_work_and_link(page, line_client):
     """A tap on a machine shows its name, location, rating, work, and a link to agents."""
-    open_map(page, line_client, WIDE_SCREEN)
-    machines_on_map = page.evaluate(
-        """() => {
-            return [...document.querySelectorAll('[data-machine]')].map(m => m.dataset.machine);
-        }"""
-    )
-    assert len(machines_on_map) > 0
-    first_machine = machines_on_map[0]
-    page.locator(f'{MAP} [data-machine="{first_machine}"] rect').first.dispatch_event("click")
-    card = page.locator("#map-card")
-    assert not card.is_hidden()
-    card_text = card.text_content() or ""
-    # Name should be shown in the card head
-    head = card.locator("div.card-head").text_content() or ""
-    assert head != ""
-    # Location (where field) should be in the card text
-    assert (
-        "GPU" in card_text or "cloud" in card_text or "Ollama" in card_text or "Claude" in card_text
-    )
-    # Rating or "not rated yet" should be shown
-    assert "rated" in card_text.lower() or "not rated" in card_text.lower()
-    # Work status should be shown
-    assert (
-        "idle" in card_text.lower() or "working" in card_text.lower() or "on" in card_text.lower()
-    )
-    # Link to agents should be present
-    agents_link = card.locator("a.card-all")
-    assert agents_link.count() >= 1
-    href = agents_link.first.get_attribute("href")
-    assert href is not None
-    assert "/agents#" in href
+    doc = open_map(page, line_client, WIDE_SCREEN, query="project=coucou")
+    stations = {"lead": "the lead", "reviewers": "the reviewers", "developers": "the developer bay"}
+    for agent, m in machines(doc).items():
+        card = card_of(page, agent)
+        rating = f"rated {m['rating']}" if m["rating"] != "" else "not rated yet"
+        assert card.locator(".card-head").text_content() == m["name"]
+        assert card.locator(".card-words").text_content() == (
+            f"{m['where']}, {rating}. Station: {stations[m['station']]}."
+        )
+        href = card.locator("a.card-all").get_attribute("href")
+        assert href == f"/agents?project=coucou#{m['station']}"
+    working = card_of(page, LOCAL)
+    assert working.locator(".card-meta dt").text_content() == "on"
+    assert working.locator(".card-meta dd").text_content() == "f9-01-working · 12 min"
+    idle = card_of(page, GPT_OSS)
+    assert idle.locator(".card-meta dt").text_content() == "now"
+    assert idle.locator(".card-meta dd").text_content() == "idle"
 
 
 def test_the_map_card_preserves_content_across_a_refresh(page, line_client):
@@ -3532,9 +3581,24 @@ def test_queue_card_shows_first_10_crates_with_links(page, line_client):
     assert not card.is_hidden()
     card_text = card.text_content() or ""
     assert "Queue" in card_text
-    list_items = card.locator("ul.card-list li")
-    count = list_items.count()
-    assert count > 0 and count <= 10
+    links = card.locator("ul.card-list li a")
+    queue = block(line_client.get("/floor").text)["queue"][:10]
+    assert links.all_text_contents() == [c["ticket"] for c in queue]
+    assert [links.nth(n).get_attribute("href") for n in range(links.count())] == [
+        f"/tickets/{c['ticket']}?{urlencode({'project': c['project']})}" for c in queue
+    ]
+
+
+def test_a_review_on_the_queue_card_has_no_ticket_page_to_link(page, line_client):
+    doc = open_map(page, line_client, WIDE_SCREEN)
+    crate = {"ticket": None, "role": "review", "title": "review F8", "kind": "batch"}
+    review: dict[str, Any] = {**crate, "project": PROJECT, "number": 1, "waits": []}
+    doc["queue"] = [review, *doc["queue"]]
+    redraw(page, doc)
+    first = card_of(page, "queue").locator("ul.card-list li").first
+    assert first.locator(".card-ticket").text_content() == "review"
+    assert first.locator(".card-title").text_content() == "review F8"
+    assert first.locator("a").count() == 0
 
 
 def test_ripe_card_shows_first_10_milestones_with_links(page, line_client):
@@ -3588,50 +3652,47 @@ def test_machine_card_has_agents_link(page, line_client):
     assert "/agents#" in href
 
 
-def test_belt_card_uses_belt_labels_not_generic_what(page, line_client):
-    """A tap on a belt shows the belt's own description from BELT_LABELS,
-    not a generic WHAT entry."""
-    open_map(page, line_client, WIDE_SCREEN)
-    belts = page.evaluate(
-        """() => {
-            return [...document.querySelectorAll('[data-belt]')].map(b => b.dataset.belt);
-        }"""
-    )
-    target = "checks→merged"
-    if target not in belts:
-        target = belts[0]
-    locator = page.locator(f"{MAP} [data-belt='{target}'] path").first
-    locator.dispatch_event("click")
-    card = page.locator("#map-card")
-    assert not card.is_hidden()
-    assert "Belt:" in (card.text_content() or "")
+def test_every_belts_card_says_its_own_label_and_count(page, line_client):
+    """Enter on each belt shows the document's words and number for it, no two the same."""
+    doc = open_map(page, line_client, WIDE_SCREEN)
+    for n, b in enumerate(doc["belts"]):
+        if b["today"] is not None:
+            b["today"] = 20 + n
+    redraw(page, doc)
+    said = []
+    for b in doc["belts"]:
+        page.locator(f"{MAP} [data-belt='{b['id']}']").press("Enter")
+        card = page.locator("#map-card")
+        words = card.locator(".card-words").text_content()
+        assert card.locator(".card-head").text_content() == f"Belt: {b['label']}"
+        if b["today"] is not None:
+            assert words == f"{b['today']} went this way today"
+        said.append((card.locator(".card-head").text_content(), words))
+    assert len(set(said)) == len(doc["belts"])
 
 
 def test_map_targets_are_at_least_44_px_on_a_phone(page, line_client):
-    """On a phone each main station target is at least 44 px on screen."""
-    open_map(page, line_client, {"width": 390, "height": 700})
-    # Check only main station targets that open the card directly
-    # (not belt indicators which sit inside larger stations)
-    targets = page.evaluate(
-        """() => {
-            return [...document.querySelectorAll('[data-what]')].filter(el =>
-                el.children.length === 0 ||
-                el.classList.contains('tap') ||
-                el.classList.contains('station')
-            ).map(el => ({
-                what: el.dataset.what,
-                box: el.getBoundingClientRect(),
-            }));
-        }"""
-    )
-    for target in targets:
-        box = target["box"]
-        # Skip elements with zero dimensions (thin SVG path lines can't have area)
-        if box["width"] == 0 or box["height"] == 0:
-            continue
-        # Skip legend (intentionally small "?" key indicator, not a tap target)
-        if target["what"] == "legend":
-            continue
-        assert box["width"] >= 44 or box["height"] >= 44, (
-            f"[data-what={target['what']}] is {box['width']}×{box['height']} px, need ≥44px"
+    """On a phone each target is 44 px both ways, or is a machine inside a zone that is and
+    whose card names it. Belts and the "?" are left out: a belt fills the gap between two
+    stations, a few px long on the upright map."""
+    doc = open_map(page, line_client, {"width": 390, "height": 700})
+    boxes = dict(
+        page.eval_on_selector_all(
+            f"{MAP} [data-what]:not([data-belt]):not([data-what='legend'])",
+            """els => els.map(e => {
+                const r = e.getBoundingClientRect();
+                return [e.dataset.what, [r.left, r.top, r.right, r.bottom]];
+            })""",
         )
+    )
+    found = machines(doc)
+    assert set(found) < set(boxes)
+    for what, box in boxes.items():
+        if box[2] - box[0] >= 44 and box[3] - box[1] >= 44:
+            continue
+        assert what in found, (what, box)
+        zone = found[what]["station"]
+        assert inside(box, boxes[zone]), (what, box, boxes[zone])
+        assert boxes[zone][2] - boxes[zone][0] >= 44 and boxes[zone][3] - boxes[zone][1] >= 44
+        names = card_of(page, zone).locator("li .card-ticket").all_text_contents()
+        assert found[what]["name"] in names
