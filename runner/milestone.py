@@ -30,7 +30,7 @@ from runner.review import (
     stop_reason,
     update_seen,
 )
-from runner.review_job import record_findings, review_reason
+from runner.review_job import merge_card, record_findings, review_reason
 from runner.session import (
     CHECK_TICKETS,
     REVIEW,
@@ -51,7 +51,7 @@ from runner.session import (
     runner_commit,
     with_progress,
 )
-from runner.state import State, save_state
+from runner.state import State, load_state, save_state
 from runner.tasks import (
     BUGS,
     STOPPED,
@@ -538,15 +538,80 @@ def forget_wrong_stops(repo: Path, state: State) -> list[str]:
 
 def due_reviews(repo: Path, state: State) -> list[str]:
     """The milestones whose review `runner run` starts, in milestone order, by full key: every
-    ticket in done/, not signed off, and no review yet."""
+    ticket in done/, not signed off, and no review yet or a new round due (F65 D1)."""
     names = named_keys(repo)
     building = set().union(*(_ticket_milestones(repo, folder) for folder in _BUILDING))
-    due = []
-    for short in sorted(_ticket_milestones(repo, "done") - building, key=milestone_order):
-        key = names.get(short, short)
-        if not _reviewed(repo, state, key) and not signed_off(repo, key):
-            due.append(key)
-    return due
+    built = sorted(_ticket_milestones(repo, "done") - building, key=milestone_order)
+    keys = [
+        key for key in (names.get(short, short) for short in built) if not signed_off(repo, key)
+    ]
+    rounds = _new_rounds(repo, [key for key in keys if _reviewed(repo, state, key)])
+    return [key for key in keys if key in rounds or not _reviewed(repo, state, key)]
+
+
+def _new_rounds(repo: Path, keys: list[str]) -> dict[str, str]:
+    """Those of ``keys`` (reviewed, not signed off) with a new round due, each with its last
+    review round's commit (F65 D1): main has, after that commit, an approval of the card's plan
+    and then a merge of one of its tickets. One reading of the log serves every card. A round
+    that was started and stopped with no round's commit (its findings unreadable) counts only
+    what came after its stop, or it would be due again at once, for ever."""
+    if not keys:
+        return {}
+    git = Git(repo)
+    wanted = "^(review [^ ]+ round [0-9]|[^ ]+ plan approved|Task: )"
+    log = _commits(git, git.main, "-E", f"--grep={wanted}")
+    done = repo / ".softfield" / "tasks" / "done"
+    cards: dict[str, str | None] = {}  # a merged ticket's card, read once
+
+    def card_of(ticket: str) -> str | None:
+        if ticket not in cards:
+            cards[ticket] = merge_card(done, ticket)
+        return cards[ticket]
+
+    def built_since(key: str, commits: list[tuple[str, str, str]]) -> bool:
+        approved = False
+        for _, subject, body in commits:
+            if _names_card(_PLAN_APPROVED.match(subject), key):
+                approved = True
+            elif approved and (ticket := parse_trailers(body).get("Task")):
+                card_key = card_of(ticket)
+                if card_key is not None and short_key(card_key) == short_key(key):
+                    return True
+        return False
+
+    found = {}
+    for key in keys:
+        rounds = [
+            i
+            for i, (_, subject, _) in enumerate(log)
+            if _names_card(_REVIEW_SUBJECT.fullmatch(subject), key)
+        ]
+        if not rounds:  # reviewed outside the runner, or stopped before its first round
+            continue
+        last, since = log[rounds[-1]][0], log[rounds[-1] + 1 :]
+        if not built_since(key, since):
+            continue
+        if _round_tags(git, key, "--points-at", last):  # started from this commit already
+            report = f".softfield/reviews/{key}-metrics.md"  # written at every stop
+            stop = git.run("log", "-1", "--format=%H", git.main, "--", report).strip()
+            if stop:
+                after = set(git.run("rev-list", f"{stop}..{git.main}").split())
+                if not built_since(key, [entry for entry in since if entry[0] in after]):
+                    continue
+        found[key] = last
+    return found
+
+
+def _names_card(found: re.Match[str] | None, key: str) -> bool:
+    """Whether a commit subject's match names the card ``key``, in either form: F5 isn't F59."""
+    return found is not None and found[1].lower() in (key, short_key(key))
+
+
+def _round_tags(git: Git, key: str, *extra: str) -> list[tuple[int, str]]:
+    """The card's ``<key>-round-<n>-start`` tags with their n, in order (F65 D2)."""
+    pattern = re.compile(rf"{re.escape(key)}-round-(\d+)-start")
+    tags = git.run("tag", *extra, "--list", f"{key}-round-*-start").split()
+    return sorted((int(m[1]), tag) for tag in tags if (m := pattern.fullmatch(tag)))
 
 
 def _done_tickets(repo: Path, milestone: str) -> list[str]:
@@ -564,7 +629,9 @@ def _done_tickets(repo: Path, milestone: str) -> list[str]:
 
 _TICKET_ID = re.compile(r"\b(?:f\d+|bug|m\d+)-\d+\b")
 # A round's commit: `review F305 round 1` (F312 D1), `review f305-… round 1 (by Claude)` before
-_REVIEW_SUBJECT = re.compile(r"review \S+ round \d+(?: \(by Claude\))?")
+_REVIEW_SUBJECT = re.compile(r"review (\S+) round \d+(?: \(by Claude\))?")
+# `_approve_plan`'s commit: `F59 plan approved`, `… by the owner` in October 2026
+_PLAN_APPROVED = re.compile(r"(\S+) plan approved\b")
 
 
 def _round_subject(milestone: str, round_no: int) -> str:
@@ -625,13 +692,39 @@ def _plan_commit(git: Git, repo: Path, milestone: str) -> str:
 
 
 def run_due_review(cfg: Config, milestone: str, run_now_from: frozenset[int] = frozenset()) -> str:
-    """A review `runner run` found due, as `run_milestone` runs it after its queue, from
-    ``<key>-start``. No plan session tagged it (F3, F4): the plan's commit is tagged."""
-    base = f"{milestone}-start"
+    """A review `runner run` found due, as `run_milestone` runs it after its queue, from the
+    card's latest ``<key>-round-<n>-start`` (F65 D2), else ``<key>-start``. No plan session
+    tagged that one (F3, F4): the plan's commit is tagged."""
     git = Git(cfg.repo)
-    if not git.run("tag", "--list", base).strip():
-        git.run("tag", base, _plan_commit(git, cfg.repo, milestone))
+    _start_round(cfg, git, milestone)
+    if rounds := _round_tags(git, milestone):
+        base = rounds[-1][1]
+    else:
+        base = f"{milestone}-start"
+        if not git.run("tag", "--list", base).strip():
+            git.run("tag", base, _plan_commit(git, cfg.repo, milestone))
     return review_milestone(cfg, milestone, base, park=True, run_now_from=run_now_from)
+
+
+def _start_round(cfg: Config, git: Git, milestone: str) -> None:
+    """A new round due on a reviewed card (F65 D2): its last review round's commit tagged, and
+    its rounds and its stop forgotten, so the review starts from round 1. Nothing when none is
+    due: one parked or restarted goes on from its own tag."""
+    state_path = cfg.runs_dir / "state.json"
+    state = load_state(state_path)
+    if not _reviewed(cfg.repo, state, milestone) or signed_off(cfg.repo, milestone):
+        return
+    last = _new_rounds(cfg.repo, [milestone]).get(milestone)
+    if last is None:
+        return
+    # tagged already when a round from it stopped with no commit, or the runner died just here
+    if not _round_tags(git, milestone, "--points-at", last):
+        tags = _round_tags(git, milestone)
+        git.run("tag", f"{milestone}-round-{tags[-1][0] + 1 if tags else 2}-start", last)
+    # empty, not dropped: with no key, `_reviewed` takes the report for a finished review
+    state.review_counts[milestone] = []
+    state.review_stop.pop(milestone, None)
+    save_state(state, state_path)
 
 
 def _bring_findings(s: Session, out: Path, since: float) -> None:

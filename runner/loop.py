@@ -826,10 +826,15 @@ def _queue_due_review(s: Session) -> None:
     """Queue the first milestone whose review is due (f4-20), marked so for the line's queue;
     a queued review no longer due (signed off, reviewed) is done. Its merges leave the
     checkpoint's list first (F329 D1). A review waits only for a job of its own card
-    (`_holds_review`, F329 D2); a fast-lane card's is queued first (F242 D2)."""
-    from runner.milestone import due_reviews  # runner.milestone imports this module
+    (`_holds_review`, F329 D2); a fast-lane card's is queued first (F242 D2). Every reviewed
+    card with a new round due is marked, queued or not: none waits for sign-off (F65 D7)."""
+    from runner.milestone import _reviewed, due_reviews  # runner.milestone imports this module
 
     due = due_reviews(s.repo, s.state)
+    if s.project_id is not None:
+        for key in due:
+            if _reviewed(s.repo, s.state, key):
+                _record(s, metrics.upsert_milestone, s.project_id, key, status=metrics.REVIEW_DUE)
     drop_for_due_reviews(s)
     rows = open_rows(s)
     for row in rows:

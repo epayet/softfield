@@ -7065,6 +7065,27 @@ def test_a_due_review_leaves_the_checkpoint_its_other_merges_renamed(repo):
     session.close_session(s)
 
 
+def test_every_card_with_a_new_round_due_is_marked_at_the_same_pick(repo):
+    """F65 D7: one review is queued at a time, but neither card waits for sign-off."""
+    for key in ("f9", "f10", "f11"):
+        _ticket_in(repo, "done", f"{key}-01-a")
+        git(repo, "commit", "-q", "--allow-empty", "-m", f"review {key.upper()} round 1")
+    for key in ("f9", "f10"):  # F11's sheet still stands
+        git(repo, "commit", "-q", "--allow-empty", "-m", f"{key.upper()} plan approved")
+        work = f"{key.upper()}: more\n\nTask: {key}-01-a"
+        git(repo, "commit", "-q", "--allow-empty", "-m", work)
+    s = session.open_session(_config(repo))
+    s.state.review_stop = {"f9": "clean", "f10": "clean", "f11": "clean"}
+    assert s.db is not None and s.project_id is not None
+    for key in ("f9", "f10", "f11"):
+        metrics.upsert_milestone(s.db, s.project_id, key, status="review")
+    loop._queue_due_review(s)
+    assert [r.subject for r in session.open_rows(s)] == ["f9"]
+    session.close_session(s)
+    statuses = {row["key"]: row["status"] for row in _rows(repo, "milestones")}
+    assert statuses == {"f9": metrics.REVIEW_DUE, "f10": metrics.REVIEW_DUE, "f11": "review"}
+
+
 def _lane_checkpoint(repo: Path, *, fast_lane: bool) -> None:
     """F9 (building, its card marked or not) has a merge unchecked and its checkpoint queued,
     behind a planner job; F9's last ticket is still ready."""

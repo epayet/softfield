@@ -1025,6 +1025,206 @@ def test_round_one_that_finds_no_commit_says_where_to_look(repo):
     assert "`git log -i --grep=f9`" in scope and "say so in the report" in scope
 
 
+# --- a new round on a reviewed card (F65 D1, D2) --------------------------------------------
+
+
+def _commit(repo, message: str) -> str:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--allow-empty", "-m", message)
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def _merge(repo, ticket: str) -> str:
+    """The merge of ``ticket``, of the card its id starts with, now in done/."""
+    key = ticket.split("-")[0]
+    milestone_ticket(repo, "done", ticket, key)
+    return _commit(repo, f"{key.upper()}: work\n\nAgent: local-m\nTask: {ticket}")
+
+
+def _reviewed_f9(repo, subject: str = "review F9 round 1") -> str:
+    """F9 built and reviewed, its stop in state.json; the review round's commit."""
+    git(repo, "tag", "f9-start")
+    _merge(repo, "f9-01-a")
+    _save(repo, State(review_counts={"f9": [0]}, review_stop={"f9": "clean"}))
+    return _commit(repo, subject)
+
+
+def _state_path(repo) -> Path:
+    return _config(repo).runs_dir / "state.json"
+
+
+def _save(repo, state: State) -> None:
+    save_state(state, _state_path(repo))
+
+
+def _due(repo) -> list[str]:
+    return milestone.due_reviews(repo, load_state(_state_path(repo)))
+
+
+def _tagged(repo, tag: str) -> str:
+    return git(repo, "rev-parse", f"{tag}^{{commit}}").strip()
+
+
+@pytest.fixture
+def bases(monkeypatch) -> list[str]:
+    """The base of each review `run_due_review` starts, none of them run."""
+    seen: list[str] = []
+
+    def review(cfg, key, base, **kw):
+        seen.append(base)
+        return milestone.PARKED
+
+    monkeypatch.setattr(milestone, "review_milestone", review)
+    return seen
+
+
+@pytest.mark.parametrize("subject", ["review F9 round 2", "review f9 round 2 (by Claude)"])
+@pytest.mark.parametrize("approval", ["F9 plan approved", "F9 plan approved by the owner; more"])
+def test_more_work_approved_and_merged_is_reviewed_from_the_last_review(
+    repo, bases, subject, approval
+):
+    last = _reviewed_f9(repo, subject)
+    assert _due(repo) == []
+    _commit(repo, approval)
+    assert _due(repo) == []
+    _merge(repo, "f9-02-b")
+    assert _due(repo) == ["f9"]
+    milestone.run_due_review(_config(repo), "f9")
+    assert bases == ["f9-round-2-start"] and _tagged(repo, bases[0]) == last
+    state = load_state(_state_path(repo))
+    assert state.review_counts == {"f9": []} and state.review_stop == {}
+
+
+def test_a_new_round_goes_by_the_cards_full_key(repo, bases):
+    (repo / ".softfield" / "cards").mkdir(parents=True)
+    (repo / ".softfield" / "cards" / "f9-always-on.md").write_text(MILESTONE_DOC)
+    last = _reviewed_f9(repo)
+    _save(repo, State(review_stop={"f9-always-on": "clean"}))
+    _commit(repo, "F9 plan approved")
+    _merge(repo, "f9-02-b")
+    assert _due(repo) == ["f9-always-on"]
+    milestone.run_due_review(_config(repo), "f9-always-on")
+    assert _tagged(repo, "f9-always-on-round-2-start") == last
+
+
+def test_two_approvals_before_the_review_make_one_round_that_reads_both(repo, bases):
+    last = _reviewed_f9(repo)
+    merges = []
+    for ticket in ("f9-02-b", "f9-03-c"):
+        _commit(repo, "F9 plan approved")
+        merges.append(_merge(repo, ticket))
+    _merge(repo, "f8-01-x")  # others' work: the prompt lists F9's merges one by one
+    milestone.run_due_review(_config(repo), "f9")
+    assert bases == ["f9-round-2-start"] and _tagged(repo, bases[0]) == last
+    scope = milestone._first_scope(open_session(_config(repo), None), "f9", bases[0])
+    assert all(f"`git show {sha[:9]}`" in scope for sha in merges) and "f9-01-a" not in scope
+
+
+@pytest.mark.parametrize("folder", ["ready", "blocked", "escalated"])
+def test_no_new_round_while_a_ticket_of_the_card_is_building(repo, folder):
+    _reviewed_f9(repo)
+    _commit(repo, "F9 plan approved")
+    _merge(repo, "f9-02-b")
+    milestone_ticket(repo, folder, "f9-03-c", "f9")
+    assert _due(repo) == []
+
+
+def test_an_approval_that_built_nothing_makes_no_round(repo):
+    _reviewed_f9(repo)
+    _commit(repo, "F9 plan approved")  # docs alone
+    milestone_ticket(repo, "later", "f9-02-b", "f9")
+    _commit(repo, "runner: f9-02-b set aside")
+    assert _due(repo) == []
+
+
+def test_a_reviews_own_last_fixes_make_no_round(repo):
+    _commit(repo, "F9 plan approved")  # the first plan, before the review
+    _reviewed_f9(repo)
+    _merge(repo, "f9-02-fix")
+    assert _due(repo) == []
+
+
+def test_another_cards_approval_or_merge_makes_no_round(repo):
+    """F5's name starts F59's."""
+    git(repo, "tag", "f5-start")
+    _merge(repo, "f5-01-a")
+    _merge(repo, "f59-01-a")
+    _commit(repo, "review F5 round 1")
+    _commit(repo, "review F59 round 1")
+    _save(repo, State(review_stop={"f5": "clean", "f59": "clean"}))
+    _commit(repo, "F59 plan approved")
+    _merge(repo, "f5-02-fix")  # F59 approved, F5 merged
+    assert _due(repo) == []
+    _merge(repo, "f59-02-b")
+    assert _due(repo) == ["f59"]
+
+
+def test_a_review_with_no_round_commit_has_no_new_round(repo):
+    _merge(repo, "f9-01-a")
+    _save(repo, State(review_stop={"f9": "review output unusable: x"}))
+    _commit(repo, "review F9 round 1, its findings unread")
+    _commit(repo, "F9 plan approved")
+    _merge(repo, "f9-02-b")
+    assert _due(repo) == []
+
+
+def test_a_signed_off_card_has_no_new_round_and_its_log_is_never_read(repo, monkeypatch):
+    _reviewed_f9(repo)
+    _commit(repo, "F9 plan approved")
+    _merge(repo, "f9-02-b")
+    git(repo, "tag", "f9-done")
+    monkeypatch.setattr(milestone, "_commits", lambda *a: pytest.fail("read the log"))
+    assert _due(repo) == []
+
+
+def test_a_parked_or_restarted_round_goes_on_from_its_own_tag(repo, bases):
+    last = _reviewed_f9(repo)
+    _commit(repo, "F9 plan approved")
+    _merge(repo, "f9-02-b")
+    cfg = _config(repo)
+    milestone.run_due_review(cfg, "f9")  # parked before its first round
+    assert _due(repo) == ["f9"]
+    milestone.run_due_review(cfg, "f9")
+    _commit(repo, "review F9 round 1")  # and restarted after one
+    _save(repo, State(review_counts={"f9": [1]}, review_stop={"f9": milestone.RESTART}))
+    assert _due(repo) == ["f9"]
+    milestone.run_due_review(cfg, "f9")
+    assert bases == ["f9-round-2-start"] * 3 and _tagged(repo, bases[0]) == last
+    assert load_state(_state_path(repo)).review_counts == {"f9": [1]}
+    assert git(repo, "tag", "--list", "f9-round-*").split() == ["f9-round-2-start"]
+
+
+@pytest.mark.parametrize("usable", [True, False])
+def test_a_round_that_stopped_isnt_due_until_more_is_approved_and_merged(repo, monkeypatch, usable):
+    """Also when it stopped with no round's commit: its findings couldn't be read."""
+    last = _reviewed_f9(repo)
+    _commit(repo, "F9 plan approved")
+    _merge(repo, "f9-02-b")
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        if usable:
+            _review_writes(job, repo_, [])
+            (repo_ / ".softfield" / "reviews" / "f9.md").write_text(REVIEW_DOC)
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
+    cfg = _config(repo)
+    stop = milestone.run_due_review(cfg, "f9")
+    assert stop == "clean" if usable else stop.startswith("review output unusable")
+    assert _tagged(repo, "f9-round-2-start") == last
+    assert _due(repo) == []
+    _commit(repo, "F9 plan approved")
+    assert _due(repo) == []
+    _merge(repo, "f9-03-c")
+    assert _due(repo) == ["f9"]
+    reviewed = git(repo, "log", "-1", "--grep=^review F9 round 1$", "--format=%H").strip()
+    milestone.run_due_review(cfg, "f9")
+    # a stop with no commit read nothing: the next round still starts at the last review
+    assert _tagged(repo, "f9-round-3-start" if usable else "f9-round-2-start") == reviewed
+    assert (reviewed == last) is not usable
+
+
 # --- a review Claude can't take now (F53 D1) ------------------------------------------------
 
 
