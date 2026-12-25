@@ -44,3 +44,10 @@ The `area` columns stay in the database (no migration); nothing writes them. An 
 - `runner/instructions/task-format.md` and the planner's prompt no longer ask for an area
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
