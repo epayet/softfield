@@ -850,19 +850,22 @@ def softfield_repo() -> Path | None:
 
 def _reinstall(home: Path) -> None:
     """`uv tool install` of ``live`` again, for a merge that changed its dependencies, on the
-    versions in its ``uv.lock``; then the dashboard's restart (F429). Best effort: a failure is
-    one line on the console, and the runner's restart tries the new code anyway."""
+    versions in its ``uv.lock`` and the Python they were locked for; then the dashboard's restart
+    (F429). Best effort: a failure is one line on the console, and the runner's restart tries the
+    new code anyway."""
     what = "softfield's reinstall"
     try:
+        # said outright: left to itself, uv put the tool on 3.14 and the tests run on 3.13
+        python = (home / ".python-version").read_text(encoding="utf-8").strip()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             pins = str(Path(folder) / "constraints.txt")  # outside ``live``: nothing written there
             export = ["uv", "export", "--frozen", "--no-dev", "--no-emit-project", "--no-hashes"]
             install = ["uv", "tool", "install", "-e", str(home), "--reinstall"]
             # an export that failed installs nothing: the old environment stays whole (D1)
             installed = _step(what, [*export, "-o", pins], home, 600) and _step(
-                what, [*install, "--constraints", pins], home, 600
+                what, [*install, "--python", python, "--constraints", pins], home, 600
             )
-    except OSError as exc:  # no temporary folder to be had
+    except OSError as exc:  # no `.python-version`, or no temporary folder to be had
         _say_failed(what, str(exc))
         return
     if installed:

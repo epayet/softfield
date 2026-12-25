@@ -1515,6 +1515,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the tests' tickets had one job each, so they passed while the live page counted three tickets for the wrong agent and $18 too much saved. By the corrected count, Sonnet merged 199 of 202 easy lead tickets, 194 first time, and saved about $164; its reviewed tickets draw 5.5 should-fix findings per 10, against 1.4 for Opus on easy ones.
 - **Decisions affected:** none; ADR 32 item 6's read is in the sheet, which recommends keeping Sonnet at difficulty 4 or below.
 
+### F429 (2026-12-25): the reinstall takes uv.lock's versions, then the dashboard restarts ([review](../reviews/f429-dashboard-died-i-ve-been-told.md))
+
+- **Q1:** one lead ticket at difficulty 3, by Sonnet at the first attempt (5 minutes, $0.58); no developer ticket and no checkpoint. Review round 1: two should-fix, one fixed by the review and one older gap left to plant; two nits, one fixed. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the tests stand in for `uv`, so they couldn't show that the installed tool was on Python 3.14 while the lock is for 3.13; the files installed on the computer did.
+- **Decisions affected:** none; F429 D1 gains the Python version, from `.python-version`.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

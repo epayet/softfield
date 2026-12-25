@@ -8692,6 +8692,9 @@ class _Machine:
 
     def __init__(self, repo: Path, tmp_path: Path, monkeypatch) -> None:
         self.repo, self.live = repo, tmp_path / "live"
+        (repo / ".python-version").write_text("3.13\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "the Python the tests run on")
         git(repo, "worktree", "add", "-q", "--detach", str(self.live), "main")
         monkeypatch.setattr("runner.config.HOME", self.live)
         monkeypatch.setenv("HOME", str(tmp_path / "owner"))
@@ -8750,7 +8753,7 @@ def test_a_reinstall_takes_the_locks_versions_then_restarts_the_dashboard(machin
     install = ["uv", "tool", "install", "-e", str(machine.live), "--reinstall"]
     assert machine.ran == [
         [*export, "-o", str(pins)],
-        [*install, "--constraints", str(pins)],
+        [*install, "--python", "3.13", "--constraints", str(pins)],
         RESTART,
     ]
     assert machine.seen == ["uvicorn==0.54.0\n"]
@@ -8822,6 +8825,35 @@ def test_a_failed_restart_is_one_line_and_live_has_moved(machine, capsys, answer
     assert machine.merge()
     assert machine.ran.count(RESTART) == (0 if answer is None else 1)
     _one_failure_line(capsys.readouterr().out, "the dashboard's restart", words)
+
+
+def test_a_reinstall_that_doesnt_know_its_python_says_so(machine, capsys):
+    machine.installed()
+    (machine.repo / ".python-version").unlink()
+    assert machine.merge()
+    assert machine.ran == []
+    _one_failure_line(capsys.readouterr().out, "softfield's reinstall", ".python-version")
+
+
+def test_a_reinstall_without_a_temporary_folder_says_so(machine, monkeypatch, capsys):
+    def full(**kw):
+        raise OSError("No space left on device")
+
+    machine.installed()
+    monkeypatch.setattr("runner.loop.tempfile.TemporaryDirectory", full)
+    assert machine.merge()
+    assert machine.ran == []
+    _one_failure_line(capsys.readouterr().out, "softfield's reinstall", "No space left on device")
+
+
+def test_a_systemd_folder_that_cant_be_read_says_so(machine, monkeypatch, capsys):
+    def refused():
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr("runner.setup.unit_dir", refused)
+    assert machine.merge()
+    assert RESTART not in machine.ran
+    _one_failure_line(capsys.readouterr().out, "the dashboard's restart", "Permission denied")
 
 
 @pytest.mark.parametrize("skipped", ["export", "install", "restart"])
