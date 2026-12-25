@@ -33,3 +33,12 @@ The Agents page's "Lead tickets, by model" panel says what its mock-up says: who
 - `.panel.lead` rules that nothing uses any more are gone, and so is the second `.panel.lead .scroll` rule
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 571
+gate_failures: []
+tokens: 19861
+```
