@@ -32,3 +32,10 @@ Read D1 to D5 in `.softfield/cards/f426-when-softfield-init-sets-up-an.md`. Then
 - after a setup, the command's output says which branch the factory works on, `main` included
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
