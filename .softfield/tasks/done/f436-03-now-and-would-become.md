@@ -38,3 +38,10 @@ Build Proposed in `.softfield/cards/f436-mockup/now-and-new.html`; the rules are
 - browser tests: struck words have a computed `line-through` and new words a background other than the plate's; at 390 px wide the two lines are stacked and nothing scrolls sideways; on the Memory page at 1280 px they are side by side
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
