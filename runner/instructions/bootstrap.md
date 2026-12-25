@@ -97,13 +97,17 @@ uses. Make the first ticket in that language the lead's (`agent: lead`).
 6. **The project's own rules** in `.softfield/project.md`: who the project is for, product taste, languages, code rules.
    Only what holds for this project; everything shared is Softfield's.
 7. **One line of description** in `.softfield/project.toml` (`description`): the Projects page shows it.
-8. **The first card**: `.softfield/cards/m1-<slug>.md`, the first milestone the owner wants, from the
-   seed or from what they asked, with this header and their words under `## Notes`:
+8. **The first card**: `.softfield/cards/<series>1-<slug>.md`, the first milestone the owner wants,
+   from the seed or from what they asked, with this header and their words under `## Notes`:
    ```
-   # Milestone M1: <title>
+   # Milestone <SERIES>1: <title>
 
-   > **State:** idea · **Area:** product
+   > **State:** idea
    ```
+   `<series>` is `[project] series` in `.softfield/project.toml` (`<SERIES>`: the same in
+   capitals): with `series = "h"`, `.softfield/cards/h1-<slug>.md` and `# Milestone H1: <title>`.
+   `softfield init` picked letters no other project in the factory uses; you may change them
+   before this card is written, never after.
 9. **Commit** everything on the project's main branch (`[project] main`, `main` without the key).
 10. **ADR 00, made easy to review.** Don't send the owner to the file. In the chat, give it as
    `runner/instructions/author/owner.md` says ("Reviewing an ADR with the owner"), short and plain:

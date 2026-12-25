@@ -62,6 +62,98 @@ def test_init_sets_up_an_empty_folder_as_a_new_project_on_main(tmp_path, machine
     assert _row(db, "ducks") is None
 
 
+def _using(db: Path, root: Path, name: str, series: str | None) -> Path:
+    """A project in the factory whose project.toml names ``series``, or none."""
+    repo = root / "others" / name
+    (repo / ".softfield").mkdir(parents=True)
+    line = "" if series is None else f'series = "{series}"\n'
+    (repo / ".softfield/project.toml").write_text(f'[project]\nname = "{name}"\n{line}')
+    conn = metrics.open_db(db)
+    try:
+        metrics.upsert_project(conn, name, repo=str(repo))
+    finally:
+        conn.close()
+    return repo
+
+
+def _series_of(tmp_path: Path, db: Path, name: str) -> str:
+    folder = tmp_path / name
+    folder.mkdir()
+    setup.init(folder, db)
+    data = tomllib.loads((folder / ".softfield/project.toml").read_text())
+    return str(data["project"]["series"])
+
+
+@pytest.mark.parametrize(
+    ("name", "used", "series"),
+    [
+        ("hello", [], "h"),
+        ("Hello", [], "h"),
+        ("hello-2", ["h"], "he"),
+        ("2-éclair", [], "e"),  # only the name's letters, accents off
+        ("maps", [], "ma"),  # never `m`, the series of a project that names none
+        ("fern", [], "fe"),  # never `f`, Softfield's
+        ("hello", ["h", "he"], "a"),  # the first free letter
+        ("h", ["h", "a", "b"], "c"),
+        ("m", [], "a"),
+        ("123", ["a"], "b"),
+    ],
+)
+def test_init_picks_a_series_no_project_in_the_factory_uses(tmp_path, name, used, series):
+    """F133 D3."""
+    db = tmp_path / "m.sqlite"
+    _using(db, tmp_path, "softfield", "f")
+    _using(db, tmp_path, "coucou", None)
+    for number, taken in enumerate(used):
+        _using(db, tmp_path, f"other-{number}", taken)
+    assert _series_of(tmp_path, db, name) == series
+
+
+def test_init_still_picks_a_series_when_every_letter_is_taken(tmp_path):
+    db = tmp_path / "m.sqlite"
+    for letter in "abcdefghijklmnopqrstuvwxyz":
+        _using(db, tmp_path, f"other-{letter}", letter)
+    assert _series_of(tmp_path, db, "z") == "aa"
+
+
+def test_a_project_whose_repo_cannot_be_read_counts_as_m_and_never_stops_init(tmp_path):
+    """F133 D3, isolation: another project's missing or broken files hold nothing back, and
+    nothing is written there."""
+    db = tmp_path / "m.sqlite"
+    gone = _using(db, tmp_path, "gone", "h")
+    shutil.rmtree(gone)
+    broken = _using(db, tmp_path, "broken", "h")
+    (broken / ".softfield/project.toml").write_bytes(b"\xff[project\n")
+    conn = metrics.open_db(db)
+    try:
+        metrics.upsert_project(conn, "nowhere")  # no repo
+    finally:
+        conn.close()
+    assert _series_of(tmp_path, db, "hello") == "h"
+    assert not gone.exists()
+    assert (broken / ".softfield/project.toml").read_bytes() == b"\xff[project\n"
+
+
+def test_a_forgotten_projects_series_is_free_again(tmp_path):
+    db = tmp_path / "m.sqlite"
+    _using(db, tmp_path, "old", "h")
+    conn = metrics.open_db(db)
+    try:
+        metrics.set_project_paused(conn, "old", metrics.FORGOTTEN)
+    finally:
+        conn.close()
+    assert _series_of(tmp_path, db, "hello") == "h"
+
+
+def test_the_guides_first_card_takes_the_projects_series():
+    """F133 D3, D4: `<series>1-<slug>`, its header with no area."""
+    guide = setup.bootstrap().read_text(encoding="utf-8")
+    both = guide.split("\n## Both\n")[1].split("\n## ")[0]
+    assert "`.softfield/cards/<series>1-<slug>.md`" in both
+    assert "# Milestone <SERIES>1: <title>" in both
+    assert "> **State:** idea\n" in both and "**Area:**" not in both
+
+
 def test_init_keeps_what_an_existing_repo_has_and_says_existing(tmp_path):
     folder = tmp_path / "shop"
     folder.mkdir()

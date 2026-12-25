@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from http.client import HTTPException
 from pathlib import Path
+from string import ascii_lowercase
 from tempfile import TemporaryDirectory
 from typing import Any
 
@@ -240,6 +241,26 @@ def _agree_to(git: Git, branch: str, confirm: Callable[[str], str] | None) -> No
         )
 
 
+_KEPT_SERIES = ("f", "m")  # Softfield's, and that of a project that names none (F133 D3)
+
+
+def _free_series(folder: Path, db: Path) -> str:
+    """The new project's card letters: the folder name's first letter, else its first two, else
+    the first free letter of a to z (two, should all be taken). Never ``f``, ``m`` or the series
+    of a project in the factory, read from its repo (F133 D3)."""
+    conn = metrics.open_db(db)
+    try:
+        repos = [p.repo for p in metrics.projects_in_order(conn)]
+    finally:
+        conn.close()
+    used = {*_KEPT_SERIES, *(planner.project_series(Path(repo)) for repo in repos if repo)}
+    letters = "".join(c for c in _slug(folder.name) if c in ascii_lowercase)
+    candidates: list[str] = [letters[:1], letters[:2], *ascii_lowercase]
+    candidates += [a + b for a in ascii_lowercase for b in ascii_lowercase]
+    free: str = next(series for series in candidates if series and series not in used)
+    return free
+
+
 def init(
     folder: Path,
     db: Path,
@@ -292,6 +313,8 @@ def init(
         text = (TEMPLATES / template).read_text(encoding="utf-8")
         if path == folder / PROJECT_TOML and branch != config.DEFAULT_MAIN:
             text = text.replace(_MAIN_LINE, f"main = {json.dumps(branch, ensure_ascii=False)} ")
+        if path == folder / PROJECT_TOML:
+            text = text.replace("{series}", _free_series(folder, db))
         path.write_text(text.replace("{name}", name).replace("{origin}", origin), encoding="utf-8")
         written.append(rel)
     (folder / ".softfield/hooks/pre-commit").chmod(0o755)
@@ -744,7 +767,7 @@ def _adr_00_finding(folder: Path) -> Finding:
 
 
 def first_card(folder: Path) -> str | None:
-    """The project's first card's file name, without .md (``m1-hello``)."""
+    """The project's first card's file name, without .md (``h1-hello``)."""
     cards = sorted(p.stem for p in (folder / ".softfield" / "cards").glob("*.md"))
     return cards[0] if cards else None
 
