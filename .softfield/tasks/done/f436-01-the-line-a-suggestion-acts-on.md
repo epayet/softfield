@@ -30,3 +30,10 @@ D1 and D2 in `.softfield/cards/f436-a-memory-change-suggestion-strikes-only.md`.
 - when one line matches as written and another only without its marks, the one as written is used; two lines that match only without their marks are refused as several
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
