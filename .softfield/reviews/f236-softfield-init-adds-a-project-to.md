@@ -1,5 +1,7 @@
 # F236 review: softfield init adds a project only when its setup ends and doctor passes
 
+- **Status:** done, signed off by the owner on 2026-12-25.
+
 **Status:** review round 1 done. The review found seven gaps and fixed them all; ready for sign-off.
 
 ### In short

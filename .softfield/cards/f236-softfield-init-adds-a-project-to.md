@@ -1,6 +1,7 @@
 # Milestone F236: softfield init adds the project only when its setup ends and doctor passes
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f236-softfield-init-adds-a-project-to-start`. Report: [`.softfield/reviews/f236-softfield-init-adds-a-project-to.md`](../reviews/f236-softfield-init-adds-a-project-to.md).
 > Planted by the owner on 2026-11-09.
 
 ## Notes
