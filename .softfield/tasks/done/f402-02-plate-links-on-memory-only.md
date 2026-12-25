@@ -32,3 +32,12 @@ A memory suggestion's "from …" is a link on the Memory page only. On a card's 
 - `tests/factory_dashboard/test_memory.py` passes unchanged.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1060
+gate_failures: []
+tokens: 2706220
+```
