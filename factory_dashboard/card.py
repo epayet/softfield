@@ -1,5 +1,5 @@
 """A card's page, ``/milestones/{key}`` (f5-17, after
-``.softfield/cards/f5-board-mockup/Card.dc.html``): its stage on the board, place and area,
+``.softfield/cards/f5-board-mockup/Card.dc.html``): its stage on the board and its place,
 how far it has grown, then what the page showed before, its tickets now in run order. With it
 the fast lane lever, the before and after pictures, the card's doc and note, and the memory
 suggestion's plate. The list, ``/milestones``, is ``milestones.py``.

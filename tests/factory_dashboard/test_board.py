@@ -217,9 +217,8 @@ def test_a_ready_card_with_a_ticket_merged_is_planted_started_and_shows_what_run
     assert (growing.stage, growing.started) == ("planted", True)
     assert (growing.done, growing.total, growing.set_aside) == (1, 3, 1)
     assert growing.full_key == "f24-growing"
-    assert (growing.title, growing.area, growing.bug, growing.place) == (
+    assert (growing.title, growing.bug, growing.place) == (
         "Growing",
-        "factory",
         False,
         1,  # first in Planted: the queue's list, no number on the card (ADR 45)
     )
@@ -267,9 +266,6 @@ def test_every_ticket_done_is_planted_until_the_sheet_is_stored_then_ripe_then_h
 ):
     unreviewed = card(read(board_db), "F25")
     assert (unreviewed.stage, unreviewed.started) == ("planted", True)
-    # a row the runner made before reading its doc: its series' area
-    assert unreviewed.area == "factory"
-    assert card(read(board_db), "M4").area == "product"
     # every ticket done, no sheet stored: "Review next"
     assert unreviewed.review_step is not None
     assert unreviewed.review_step.label == "Review next"
@@ -341,7 +337,7 @@ def test_an_empty_milestone_with_no_state_but_with_status_makes_no_card(board_db
 
 def test_a_set_aside_bug_is_a_seed_marked_as_a_bug_and_planted_once_ready(board_db):
     bug = card(read(board_db), "bug-01-duck-count")
-    assert (bug.stage, bug.bug, bug.area, bug.kind) == ("seed", True, "factory", "bug")
+    assert (bug.stage, bug.bug, bug.kind) == ("seed", True, "bug")
     assert bug.note == "Set aside, won't run until you queue it ›"
     assert (bug.full_key, bug.title) == ("bug-01-duck-count", "Goal of bug-01-duck-count.")
     assert "priority" not in type(bug).__dataclass_fields__
@@ -925,7 +921,7 @@ def test_q_keeps_the_cards_whose_key_or_title_contains_it(board_db):
     assert read(board_db, q="").stages == read(board_db).stages
 
 
-def test_kind_keeps_bugs_or_one_area_s_cards(board_db, board_client):
+def test_kind_keeps_bugs_and_an_old_area_link_shows_every_card(board_db, board_client):
     bugs = [c for cards in read(board_db, kind="bug").stages.values() for c in cards]
     assert sorted(c.key for c in bugs) == [
         "bug-01-duck-count",
@@ -1612,7 +1608,7 @@ def test_a_milestone_s_card_is_found_by_its_full_key_however_old(db_path):
     try:
         oldest = milestone_card(conn, PROJECT, NOW, "m4")
         assert oldest is not None
-        assert (oldest.key, oldest.stage, oldest.area) == ("M4", "harvested", "product")
+        assert (oldest.key, oldest.stage) == ("M4", "harvested")
         assert milestone_card(conn, PROJECT, NOW, "f26-gone") is None  # a removed card
         assert milestone_card(conn, PROJECT, NOW, "nowhere") is None
     finally:
@@ -3671,21 +3667,34 @@ def test_a_failed_fetch_says_since_when_and_the_next_good_one_clears_it(page, bo
 # --- card edge colour (f133-05) -----------------------------------------------------------
 
 
-def test_a_card_edge_falls_back_to_factory_not_muted():
-    """F133: every board card's left edge falls back to ``var(--factory)``, including started,
-    ripe and at-work cards. The bug card's striped edge is unchanged. No ``.card`` border rule
-    falls back to ``--muted``."""
-    css = (STATIC / "dashboard.css").read_text(encoding="utf-8")
-    # Find all lines that have a .card selector (but not .card.bug) with a border-left-color or
-    # border-left that uses var(--c, var(--muted))
-    for line in css.splitlines():
-        stripped = line.strip()
-        if ".card.bug" in stripped:
-            continue
-        if "border-left" not in stripped:
-            continue
-        if "var(--c, var(--muted))" in stripped or "var(--c,var(--muted))" in stripped:
-            pytest.fail(f"border-left rule falls back to --muted: {stripped}")
+def test_every_card_has_the_same_yellow_edge_and_bar_and_a_bug_its_stripes(
+    page, board_db, board_client
+):
+    """F133 D5, as drawn: whatever its row's old area (F20's is product), its stage or its work,
+    a card's left edge and its tickets' bar are the one yellow; a bug has no plain edge."""
+    write(board_db, _planted(("f27-third", 9)))
+    page.set_viewport_size({"width": 1440, "height": 900})
+    open_page(page, board_client, "/board")
+    yellow = "rgb(242, 177, 10)"
+    edges = page.evaluate(
+        """() => [...document.querySelectorAll('#field .card:not(.bug)')].map((c) => {
+            const s = getComputedStyle(c);
+            return [c.getAttribute('href').split('?')[0], s.borderLeftStyle, s.borderLeftColor];
+        })"""
+    )
+    links = [link for link, *_ in edges]
+    for link in ("f20-duck-pond", "f22-research", "f24-growing", "f1", "m3"):
+        assert f"/milestones/{link}" in links  # a seed, sprouting, at work, ripe, harvested
+    assert [e for e in edges if e[1:] != ["solid", yellow]] == []
+    bars = page.locator("#field .card:not(.bug) .meter > span").evaluate_all(
+        "els => els.map((el) => getComputedStyle(el).backgroundColor)"
+    )
+    assert bars and set(bars) == {yellow}
+    bugs = page.locator("#field .card.bug").evaluate_all(
+        "els => els.map((el) => [getComputedStyle(el).borderLeftWidth,"
+        " getComputedStyle(el).backgroundImage.includes('repeating-linear-gradient')])"
+    )
+    assert bugs and all(bug == ["0px", True] for bug in bugs)
 
 
 def _findable(conn: sqlite3.Connection, p: int) -> None:

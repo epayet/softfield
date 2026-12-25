@@ -114,7 +114,6 @@ class Card:
     key: str  # the short key in capitals, ``F5``; a bug's ticket id
     full_key: str  # for its link: the milestone's key, or the bug's ticket id
     title: str | None
-    area: str  # factory or product
     bug: bool
     stage: str
     done: int = 0  # a milestone's tickets done, of ``total``
@@ -629,7 +628,6 @@ def _cards(
                     key=t["ticket"],
                     full_key=t["ticket"],
                     title=t["title"],
-                    area=t["area"] or "",
                     bug=True,
                     stage=stage,
                     note=SET_ASIDE if stage == "seed" else "",
@@ -654,7 +652,6 @@ def _cards(
             key=key,
             full_key=m["key"],
             title=m["title"],
-            area=m["area"] or ("factory" if m["key"].startswith("f") else "product"),
             bug=False,
             stage=stage,
             done=sum(t["state"] == "done" for t in counted),

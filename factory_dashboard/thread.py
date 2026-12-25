@@ -68,13 +68,12 @@ def _header(conn: sqlite3.Connection, project_id: int, thread: str) -> tuple[str
     if thread == GENERAL:
         return "General", "", False
     rows = conn.execute(
-        "SELECT key, title, status, area, state FROM milestones WHERE project_id = ? ORDER BY id",
+        "SELECT key, title, status, state FROM milestones WHERE project_id = ? ORDER BY id",
         (project_id,),
     ).fetchall()
     for r in rows:
         if short_key(r["key"]) == thread:
-            meta = r["status"]
-            return r["title"] or r["key"], meta, r["state"] == "idea"
+            return r["title"] or r["key"], r["status"] or "", r["state"] == "idea"
     return thread, "", False
 
 

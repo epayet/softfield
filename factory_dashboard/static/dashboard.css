@@ -36,7 +36,7 @@
   --memory: #b99cff;
   --memory-wash: color-mix(in srgb, var(--memory) 26%, var(--plate)); /* new words, either theme */
   --opus-ink: var(--opus);    /* Opus's colour as text: darkened in the light theme */
-  --factory: #f2b10a; --product: #4fd1a5;     /* the board's default edge colour */
+  --factory: #f2b10a; --product: #4fd1a5;     /* a card's edge; the Planted stage; a review's ideas */
   --lit: #e6f4ff;             /* what the board's Find lights up (F283 D3) */
   --lit-wash: color-mix(in srgb, var(--lit) 10%, var(--plate)); /* a lit card's plate, either theme */
   --good: #5fd17a; --dev: #5b9cf5; --a7: #9085e9;
@@ -1262,7 +1262,8 @@ main:has(.board) { max-width: 1360px; }
 #stage-ripe h3 { color: var(--warn-ink); }
 .cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
 .cards .none { margin: 0; color: var(--muted); font-size: 12.5px; }
-.card { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-height: 44px;
+.card { --c: var(--factory);  /* its edge and its tickets' bar */
+  display: flex; flex-direction: column; justify-content: center; gap: 5px; min-height: 44px;
   padding: 9px 10px; background: var(--plate); border: 1px solid var(--rule);
   border-left: 4px solid var(--c, var(--factory)); color: var(--fg); overflow-wrap: anywhere; }
 .card:hover { text-decoration: none; outline: 1px solid var(--accent); }
@@ -1314,7 +1315,7 @@ td .card-built { margin: 0 6px 0 0; }
 #stage-ripe .card { border-color: var(--hazard); border-left-color: var(--c, var(--factory)); }
 #stage-harvested .card { border-style: dashed; border-left-style: solid; color: var(--ink-2); }
 /* a card an order sent from the board moves, until the runner takes it (F15 D4): the
-   planning desk's dashed orange edge, its area's colour kept on the left */
+   planning desk's dashed orange edge, its own yellow kept on the left */
 #field .card.on-its-way { border-style: dashed; border-color: var(--hazard); border-left-style: solid;
   border-left-color: var(--c, var(--factory)); }
 .card-way { font: 600 11.5px/1.35 var(--mono); color: var(--hazard); }
@@ -2102,7 +2103,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .logs-page .app-state.broken { color: var(--fail); }
 .logs-page .app-state.broken .app-lamp { background: var(--fail); box-shadow: 0 0 6px var(--fail); }
 
-/* F164: a review's idea as a plate; its left edge is its area's colour, as on the board */
+/* F164: a review's idea as a plate; its left edge says where it is planted, factory or product */
 .idea { position: relative; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--c, var(--factory));
   padding: 10px 12px 10px 14px; display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
 .idea.factory { --c: var(--factory); }
