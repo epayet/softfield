@@ -34,3 +34,10 @@ Read `.softfield/cards/f339-simpler-once-every-factory-has-a.md` (D2, D5) and `m
 - bug-23, bug-24, bug-42 and bug-47 are gone from `.softfield/tasks/later/`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
