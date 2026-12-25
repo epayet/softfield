@@ -1415,6 +1415,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the tests hid a page before its reload, but the page it loaded came back visible, so they missed that a tab in the back lost its note. The mended test clock covered one fixture; F399 had to mend the same fault for every test.
 - **Decisions affected:** F38 D4: the note's 15 seconds count from when the page is first seen.
 
+### F68 (2026-12-25): the logo as designed ([review](../reviews/f68-i-want-the-factory-to-be.md))
+
+- **Q1:** since the first review (2026-10-28), one lead ticket at difficulty 1 (f68-09), by Sonnet at the first attempt (3 minutes, $0.26). Review round 1: one should-fix from f68-01 (a gap split the name into "Soft Field") and one from f68-09 (the logo's colours said twice), both fixed by the review. Score 7.
+- **Q3:** no developer work.
+- **Q5:** see the review's numbers.
+- **Anything else:** f68-01 redrew the chosen logo instead of copying it. The checkpoint and the first review both passed it, and the review said it matched the mock-up; the owner noticed. A drawing the owner chose is copied, and a test holds its shapes. The review prompt names no mock-up when no after pictures were taken.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

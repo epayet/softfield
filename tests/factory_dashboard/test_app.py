@@ -679,6 +679,18 @@ def test_desktop_brand_still_shows_host(client):
     assert re.search(r'<a class="brand"[^>]*>.*?<small>', header[1], re.S)
 
 
+@pytest.mark.parametrize("viewport", [PHONE, DISPLAY], ids=["phone", "wide"])
+def test_the_brand_name_is_one_word(page, client, viewport):
+    """f68: "Field" starts where "Soft" ends: a flex gap between them drew "Soft Field"."""
+    page.set_viewport_size(viewport)
+    open_page(page, client, "/")
+    page.evaluate("() => document.fonts.ready")
+    soft = page.locator(".brand-soft").bounding_box()
+    field = page.locator(".brand-field").bounding_box()
+    assert soft and field
+    assert field["x"] == pytest.approx(soft["x"] + soft["width"], abs=0.5)
+
+
 def test_phone_brand_name_does_not_wrap(page, client):
     """f68: on a phone the brand name does not wrap to a second line."""
     page.set_viewport_size(PHONE)
