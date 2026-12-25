@@ -1,6 +1,7 @@
 # Milestone F89: Claude's meters: a fresh reading before each job, and the time of the reading
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f89-does-allowance-refresh-at-the-beginning-start`. Report: [`.softfield/reviews/f89-does-allowance-refresh-at-the-beginning.md`](../reviews/f89-does-allowance-refresh-at-the-beginning.md).
 > Planted by the owner on 2026-10-09.
 
 ## Notes
