@@ -1,5 +1,7 @@
 # Review: F380, plant and build in the fast lane, from a Plant box that stays simple
 
+- **Status:** done, signed off by the owner on 2026-12-25.
+
 **Status:** the fast lane on review ideas, added after your message of 17 December, is reviewed (round 1): five should-fix findings and one nit fixed by the review, one nit left as a plant. Ready for sign-off.
 
 ### In short

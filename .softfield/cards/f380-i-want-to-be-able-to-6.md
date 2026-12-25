@@ -1,6 +1,7 @@
 # Milestone F380: Plant and build in the fast lane, from a Plant box that stays simple
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f380-i-want-to-be-able-to-6-start`. Report: [`.softfield/reviews/f380-i-want-to-be-able-to-6.md`](../reviews/f380-i-want-to-be-able-to-6.md).
 > Planted by the owner on 2026-12-10.
 
 ## Notes
