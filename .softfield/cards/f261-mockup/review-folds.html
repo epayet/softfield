@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F261 mock-up, second round: the review's folds on a card's thread</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --memory: #b99cff; --factory: #f2b10a; --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px 14px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .lede, .legend { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  .legend { font-size: 13px; margin-top: 18px; }
+  .switch { display: inline-flex; margin: 12px 0 16px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; gap: 32px; align-items: flex-start; }
+  .version { width: 390px; max-width: 100%; min-width: 0; }
+  .version.off { display: none; }
+  .version > .label { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  @media (min-width: 900px) { .switch { display: none; } .version.off { display: block; } }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .note { font: 12px/1.4 var(--mono); color: var(--good); margin: 8px 0; }
+
+  /* ---- the thread's review plate, copied from dashboard.css ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px; background: var(--plate);
+    border-bottom: 1px solid var(--rule); font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  .in-short { position: relative; background: var(--plate); clip-path: var(--notch); padding: 10px 14px 12px 20px; display: flex; flex-direction: column; gap: 4px; }
+  .in-short::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }
+  .in-short > b { font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .in-short > p { margin: 0; font-size: 16px; line-height: 1.45; }
+  .tally { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  .tally span { font: 600 12px var(--mono); padding: 3px 8px; border: 1px solid var(--rule); background: var(--plate); color: var(--ink-2); }
+  .tally b { color: var(--fg); }
+  .checks { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+  .checks li { border-left: 3px solid var(--ink-2); padding: 2px 0 2px 10px; margin: 6px 0; font-size: 14px; }
+  .checks b { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); display: block; }
+  details.part { border-top: 1px solid var(--grid); }
+  details.part > summary { list-style: none; justify-content: space-between; gap: 10px; }
+  details.part > summary::-webkit-details-marker { display: none; }
+  .gist { font: 12px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+  .sheet { overflow-wrap: anywhere; }
+  .sheet ul, .sheet ol { margin: 4px 0 8px; padding-left: 20px; }
+  .row-of { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+  .aside { color: var(--muted); font-size: 13px; }
+  .btn { display: inline-flex; align-items: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase;
+    min-height: 44px; padding: 0 14px; background: transparent; color: var(--ink-2); border: 1px solid var(--rule); cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); border: 0; clip-path: var(--notch); }
+  .whole { display: flex; flex-direction: column; justify-content: center; min-height: 52px; margin-top: 4px; padding: 6px 12px;
+    background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--ink-2); color: var(--fg); }
+  .whole b { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .whole span { font: 12px var(--mono); color: var(--muted); }
+  .idea { background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--factory); padding: 10px 12px 10px 14px;
+    display: flex; flex-direction: column; gap: 8px; margin: 6px 0 8px; overflow-wrap: anywhere; }
+  .idea.memory { border-left-color: var(--memory); }
+  .idea .tag { font: 600 11px var(--mono); letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+  .idea .tag b { color: var(--ink-2); }
+  .idea q { quotes: none; }
+  .idea .old { font-size: 13px; color: var(--muted); text-decoration: line-through; }
+  .idea .from { font-size: 12.5px; color: var(--muted); }
+  .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+</style>
+</head>
+<body>
+<h1>F261: what the review shows on a card's thread</h1>
+<p class="lede">F420's thread as it waits for your sign-off, with its real review. Tap a fold to open it. The buttons inside do nothing here.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: the {% if review %} section of factory_dashboard/templates/thread.html -->
+<div class="version off" data-version="today">
+  <p class="label">Today</p>
+  <section class="panel">
+    <h2>The review</h2>
+    <div class="in-short"><b>In short</b>
+      <p>Pause now stops the running job, keeps its work and leaves main clean; Resume goes on with the same job. It does what the plan says (it had no mock-up); a real pause is still to be tried.</p></div>
+    <div class="tally"><span><b>4</b> met</span><span><b>1</b> your check</span></div>
+    <ul class="checks"><li><b>Your check</b> a real pause. Nobody has pressed Pause since this was merged, so the half minute is measured in tests only.</li></ul>
+    <details class="part"><summary class="fold">How to test <span class="gist">5 steps</span></summary>
+      <div class="sheet"><ol>
+        <li>While a developer's ticket runs, press ⏸ on your phone: the bar says at once "Pausing: stopping" and the ticket's name.</li>
+        <li>Within about half a minute it says "Paused by you since …". Nothing of any project runs.</li>
+        <li>Send a message on a card, then press ▶. The message is taken first; then the same ticket is back with the same attempt number.</li>
+        <li>Open that ticket's two jobs in Jobs: the first is noted "paused by you".</li>
+        <li>Do the same during a lead ticket or a review.</li>
+      </ol></div></details>
+    <details class="part"><summary class="fold">Ideas from this review <span class="gist">4</span></summary>
+      <div class="idea"><span class="tag">Idea 3 · factory · for <b>softfield</b></span><q>While I'm paused, show on the bar or the Queue page which job goes on when I press Resume, with its attempt number, so I can see nothing was lost.</q>
+        <div class="actions"><button type="button" class="btn go">Plant and ask the lead</button><button type="button" class="btn">Plant</button></div></div>
+      <p class="aside">… and the three others, as today.</p></details>
+    <div class="row-of"><button type="button" class="btn go">Sign off</button><span class="aside">Marks it done and tags it, at the runner's next pick.</span></div>
+    <div class="whole"><b>The whole review ›</b><span>What changed · 5 decisions made along the way · what it cost</span></div>
+  </section>
+</div>
+
+<!-- Proposed -->
+<div class="version" data-version="proposed">
+  <p class="label">Proposed</p>
+  <section class="panel">
+    <h2>The review</h2>
+    <div class="in-short"><b>In short</b>
+      <p>Pause now stops the running job, keeps its work and leaves main clean; Resume goes on with the same job. It does what the plan says (it had no mock-up); a real pause is still to be tried.</p></div>
+    <p class="note">1 · The met / your check count and its quotes are gone from here. They stay in the whole review.</p>
+
+    <details class="part new"><summary class="fold">What changed <span class="gist">4 points</span></summary>
+      <div class="sheet"><ul>
+        <li>⏸ stops the job in hand, whichever project it is in: a developer's attempt, a lead ticket, a reply or a review. The bar says "Pausing: stopping …" at the tap.</li>
+        <li>After Resume, what you sent meanwhile is applied first. Then the job goes on at its own place, with the same attempt number and in the same conversation, the local model's included.</li>
+        <li>The runner looks for Pause, Skip and Run this now every 5 seconds, not every 30. A project's own Pause stops only that project's job.</li>
+        <li>A job you stop no longer lowers an agent's rating, nor counts as an attempt on the milestone, Reports and Agents pages. Its time and money still count.</li>
+      </ul></div></details>
+    <p class="note">2 · Back on the thread, as a closed fold.</p>
+
+    <details class="part"><summary class="fold">How to test <span class="gist">5 steps</span></summary>
+      <div class="sheet"><ol>
+        <li>While a developer's ticket runs, press ⏸ on your phone: the bar says at once "Pausing: stopping" and the ticket's name.</li>
+        <li>Within about half a minute it says "Paused by you since …". Nothing of any project runs.</li>
+        <li>Send a message on a card, then press ▶. The message is taken first; then the same ticket is back with the same attempt number.</li>
+        <li>Open that ticket's two jobs in Jobs: the first is noted "paused by you".</li>
+        <li>Do the same during a lead ticket or a review.</li>
+      </ol></div></details>
+    <details class="part"><summary class="fold">Ideas from this review <span class="gist">4</span></summary>
+      <div class="idea"><span class="tag">Idea 3 · factory · for <b>softfield</b></span><q>While I'm paused, show on the bar or the Queue page which job goes on when I press Resume, with its attempt number, so I can see nothing was lost.</q>
+        <div class="actions"><button type="button" class="btn go">Plant and ask the lead</button><button type="button" class="btn">Plant</button></div></div>
+      <p class="aside">… and the three others, as today.</p></details>
+
+    <details class="part new" open><summary class="fold">Lessons and memory <span class="gist">1 to keep or drop</span></summary>
+      <div class="idea memory"><span class="tag">Change · <b>softfield</b> · project.md</span>
+        <span class="old">Show what the owner asked for at once</span>
+        <q><strong>Show what the owner asked for at once</strong> (owner, 2026-10-07): a plant, a message, a pause or any request shows the moment it is made, marked as on its way (a dashed orange edge), wherever its result will appear (the desk, the queue, the thread), and stops being editable. Pause, Skip and Run this now reach the runner within seconds; every other request waits for its next pick, which can be most of an hour away.</q>
+        <span class="from">from F420's review</span>
+        <div class="actions"><button type="button" class="btn go">Change</button><button type="button" class="btn">Edit</button><button type="button" class="btn">Ask the lead</button><button type="button" class="btn">Drop</button></div></div>
+      <div class="sheet"><ul>
+        <li>All five tickets were the lead's and passed at the first attempt, for $14.23. The pause itself was over half of it ($8.29).</li>
+        <li>The first ticket named four places to fix for "not an attempt", and only those four were fixed. The milestone, Reports and Agents pages count attempts with no list of notes to find, so a search for the old lists missed them and it took a fifth ticket.</li>
+        <li>Your rule about showing requests at once says they can take most of an hour to reach the runner. That is no longer true of three of them.</li>
+      </ul></div></details>
+    <p class="note">3 · New. Closed on the page, drawn open here. The suggestions come first with their usual buttons, then the lessons. With nothing left to keep or drop, it counts the lessons: "3 lessons".</p>
+
+    <div class="row-of"><button type="button" class="btn go">Sign off</button><span class="aside">Marks it done and tags it, at the runner's next pick.</span></div>
+    <div class="whole new"><b>The whole review ›</b><span>Done when, line by line · 5 decisions made along the way · what it cost</span></div>
+    <p class="note">4 · The link names what is only there.</p>
+  </section>
+
+  <p class="label" style="margin-top: 28px">Proposed, when part of the plan isn't done (8 of 200 reviews)</p>
+  <section class="panel">
+    <h2>The review</h2>
+    <div class="in-short"><b>In short</b><p>(the review's two lines)</p></div>
+    <ul class="checks new"><li><b>Not done yet</b> (the line of the plan that isn't done, in one sentence)</li></ul>
+    <p class="note">5 · The only line kept from the old list, because signing off would close the card without it. An example, not a real review.</p>
+  </section>
+</div>
+
+</div>
+
+<p class="legend"><span class="new">Dashed green</span> marks what changes; the green notes belong to the mock-up, not the page.</p>
+
+<script>
+  (function () {
+    document.querySelectorAll(".switch button").forEach(function (button) {
+      button.addEventListener("click", function () {
+        document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+        document.querySelectorAll(".version").forEach(function (v) { v.classList.toggle("off", v.dataset.version !== button.dataset.show); });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
