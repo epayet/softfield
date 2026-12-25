@@ -6650,6 +6650,8 @@ SETUP_TOOLS = (
             "softfield check-all",
             "softfield doctor",
             "ss -ltn",
+            "npm",
+            "npx",
         )
     ),
 )
@@ -6746,7 +6748,8 @@ def test_a_queued_setup_runs_the_lead_in_the_projects_folder_and_replies_on_m1(
     [(job, folder, resume)] = jobs
     assert (job.kind, job.model, folder, resume) == ("setup", "opus", repo, None)
     assert job.allowed_tools == SETUP_TOOLS
-    assert "docker" not in str(job.allowed_tools) and "accept" not in str(job.allowed_tools)
+    for never in ("docker", "softfield accept", "softfield create"):
+        assert never not in str(job.allowed_tools)
     assert "- Name: Bird log\n" in job.prompt and "- What it's built with: Flask\n" in job.prompt
     assert "- An app opened in a browser: yes\n" in job.prompt and IDEA in job.prompt
     assert "## From the Projects page" in job.prompt  # bootstrap.md, pasted in

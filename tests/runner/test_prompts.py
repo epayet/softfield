@@ -468,6 +468,23 @@ def test_bootstrap_has_the_projects_page_section_and_the_stack_step():
     assert 'step 11 of "Both"' in guide and "11. **When they say yes**" in guide
 
 
+def test_the_projects_page_sets_up_python_or_javascript_and_no_other_language():
+    """ADR 65: JavaScript from the page, npm's install scripts off; the terminal keeps any."""
+    guide = (ROOT / prompts.BOOTSTRAP_DOC).read_text(encoding="utf-8")
+    sections = prompts.sections(guide)
+    page = " ".join(sections["From the Projects page"].split())
+    assert "Python and JavaScript" in page and "`softfield init`" in page
+    assert "`question` point with the nearest stack the page can do" in page
+    assert "checks that never ran" in page
+    assert "`npm --version` comes first" in page and "install nothing and ask the owner" in page
+    assert "install Node, or another stack" in page
+    assert "`.npmrc` with `ignore-scripts=true`" in page and "before the first install" in page
+    assert "commit `package-lock.json`" in page and "`node_modules/` in `.gitignore`" in page
+    assert "`[shots] prepare` run `npm ci`" in page and "install script is named in ADR 00" in page
+    assert "Never run `npm publish` or `npm login`" in page
+    assert "Any language works" in " ".join(sections["A new project"].split())
+
+
 def test_a_brief_is_owner_md_then_the_roles_sections_and_no_other(tmp_path: Path):
     _lead_doc(tmp_path, ("Plan", "Tickets", "Review", "Your own work", "Known range"))
     text, missing = prompts.brief(tmp_path, "lead-ticket")

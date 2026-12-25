@@ -130,22 +130,35 @@ session above hold, but for the chat:
    arrive later, as a new message on M1's thread, and each one starts another round like this one.
 2. **Decide what the form doesn't say**, with one line of why each (the stack when "built with"
    is empty, the layout, what stays out), and write the decision into ADR 00.
-3. **Do every step** of "A new project" and of "Both" but the review in the chat (step 10) and
+3. **The page can set up Python and JavaScript** (ADR 65), and this holds over "Any language
+   works" above. Any other language is set up in a terminal with `softfield init`: say so in your
+   reply as a `question` point with the nearest stack the page can do, rather than handing over
+   checks that never ran. For JavaScript:
+   - `npm --version` comes first; when it fails, install nothing and ask the owner, as a
+     `question` point: install Node, or another stack. Never install Node yourself;
+   - commit an `.npmrc` with `ignore-scripts=true` before the first install, `npx`'s included, so
+     no package runs code just by being installed (`npm run` and `npm test` still work);
+   - commit `package-lock.json`, and put `node_modules/` in `.gitignore`;
+   - for a project with pages, have `[shots] prepare` run `npm ci` first: the "before" picture's
+     copy of the project has no packages;
+   - a package that needs its install script is named in ADR 00, for the owner;
+   - Never run `npm publish` or `npm login`.
+4. **Do every step** of "A new project" and of "Both" but the review in the chat (step 10) and
    step 11: the seed and the card are written already (read them; never edit the owner's words),
    so the steps left are ADR 00, the skeleton, the checks, the stack when it's an app, and the
    commit. Commit your work on `main` yourself, through the hook; `softfield check-all` passes
    first.
-4. **Never** run `docker`, `softfield accept` or `softfield create`: the owner approves ADR 00
+5. **Never** run `docker`, `softfield accept` or `softfield create`: the owner approves ADR 00
    on M1's thread, and the runner then adds the project.
-5. **End with the JSON reply**, the planning room's own: one fenced `json` block, nothing after
+6. **End with the JSON reply**, the planning room's own: one fenced `json` block, nothing after
    it, with your `points` (each a title, an answer, an action and an `outcome`) and one
    `proposals` entry of kind `adr` for ADR 00, `path` `.softfield/adr/00-initial.md`, whose
    `key_points` are ADR 00 as `runner/instructions/author/owner.md` says ("Reviewing an ADR with
    the owner"): what the project is, what it's built with, how it is tested and run, what's
    protected and why, what stays out, one line each.
-6. **Ask only what you truly can't decide**, as a point whose `outcome` is `question`, with your
+7. **Ask only what you truly can't decide**, as a point whose `outcome` is `question`, with your
    recommendation and the alternatives. Everything else counts as agreed when they approve.
-7. **Say what approving does,** in your last point: the runner checks the project, adds it to the
+8. **Say what approving does,** in your last point: the runner checks the project, adds it to the
    factory, and asks the lead to plan M1 on this thread; that plan comes back for the owner's yes,
    and only then is anything built. Pressing Run only shows the empty skeleton's page.
 

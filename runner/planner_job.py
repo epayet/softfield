@@ -679,8 +679,9 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     session._notify(s, *notify.planner_message(thread, looked=looked is not None, ok=result.ok))
 
 
-# ADR 48 item 4, exactly: it may edit anything in the new project's folder and run these. Never
-# `docker` (ADR 46 item 7), never `softfield accept` or `create`: the owner's yes does those.
+# ADR 48 item 4 and ADR 65 (`npm` and `npx`), exactly: it may edit anything in the new project's
+# folder and run these. Never `docker` (ADR 46 item 7), never `softfield accept` or `create`: the
+# owner's yes does those.
 SETUP_COMMANDS = (
     "uv",
     "git status",
@@ -691,6 +692,8 @@ SETUP_COMMANDS = (
     "softfield check-all",
     "softfield doctor",
     "ss -ltn",
+    "npm",
+    "npx",
 )
 ADR_00 = ".softfield/adr/00-initial.md"
 
