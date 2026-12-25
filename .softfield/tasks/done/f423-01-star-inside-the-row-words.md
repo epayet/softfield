@@ -27,3 +27,12 @@ Read D1 and "What was found" in `.softfield/cards/f423-the-starred-jobs-in-queue
 - unstarred rows are unchanged
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 948
+gate_failures: []
+tokens: 812223
+```
