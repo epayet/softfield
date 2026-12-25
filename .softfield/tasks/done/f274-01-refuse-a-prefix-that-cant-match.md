@@ -31,3 +31,10 @@ Read D1 to D4 of `.softfield/cards/f274-pre-flight-refuses-a-command-prefix.md`.
 - every ready ticket still passes `softfield check-tickets`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
