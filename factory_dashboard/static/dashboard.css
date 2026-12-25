@@ -27,6 +27,7 @@
   --bay: #181e25;         /* panels */
   --plate: #1f2730;       /* cards and controls on a bay */
   --grid: #222b34; --rule: #303b47;
+  --hatch: #1d232b;       /* the second stripe of the round plate's header (F65 D7) */
   --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
   --hazard: #f2b10a; --hazard-ink: #1a1405;   /* the stripe, the current tab, "past the mark" */
   --fail: #ec5458; --clog: #ec5458;
@@ -74,6 +75,7 @@
   color-scheme: light;
   --floor: #eceee9; --bay: #f7f8f5; --plate: #ffffff;
   --grid: #dcdfd9; --rule: #c3c8c0;
+  --hatch: #eceee9;
   --fg: #16191d; --ink-2: #3f4650; --muted: #5b636d;
   --fail: #c9363b; --clog: #c9363b;
   --opus-ink: #b25a14; --sonnet: #b8691f; --qwen: #4c9a26; --oss: #18977a; --nemo: #7d9a1d; --copilot: #3f6fd6;
@@ -2505,3 +2507,22 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .mem-file .saving-note { font: 600 12px var(--mono); color: var(--opus-ink); margin: 4px 0 0; }
 .mem-file .text.pending { border: 1px dashed var(--opus); }
 .mem-file:not(.saving) > :is(.pending, .saving-note), .mem-file.saving > :is(.file-bar, .editor, .held, .refused) { display: none; }
+
+/* The round plate (F65 D7): on the card's thread where Sign off was */
+.round-plate { background: var(--plate); border: 1px solid var(--rule); position: relative; }
+.round-plate::before, .round-plate::after { content: ""; position: absolute; width: 8px; height: 8px; border-color: var(--ink-2); border-style: solid; }
+.round-plate::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.round-plate::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+.round-plate header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px;
+  background: repeating-linear-gradient(135deg, var(--bay) 0 10px, var(--hatch) 10px 20px); border-bottom: 1px solid var(--rule); }
+.round-plate header b { font: 700 12.5px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.round-plate header span { font: 11px var(--mono); color: var(--muted); }
+.round-plate .body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.round-plate .body p { margin: 0; }
+.round-plate .crates { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.round-plate .crates li { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; }
+.round-plate .crates .id { font: 12px var(--mono); }
+.round-plate .crate-state { font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--rule); color: var(--ink-2); white-space: nowrap; }
+.round-plate .phases { display: flex; flex-wrap: wrap; gap: 4px; font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.round-plate .phases span { padding: 2px 6px; border: 1px solid var(--rule); color: var(--muted); }
+.round-plate .phases span.now { color: var(--fg); border-color: var(--ink-2); }

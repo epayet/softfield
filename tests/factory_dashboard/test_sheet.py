@@ -2098,3 +2098,156 @@ def test_without_a_round_the_section_is_unchanged(planning, db_path, serve):
     assert "Needs your answer" in review
     assert "The whole card, as it is now" not in review
     assert "In short" in review
+
+
+# --- F65 D7: off To sign off at once; the plate and Drop this round --------------------------
+
+
+def test_an_approve_plan_waiting_takes_a_ripe_card_off_the_desk(db, planning, db_path, serve):
+    """With an ``approve_plan`` waiting for a ripe card, the desk's To sign off doesn't list it."""
+    from factory_dashboard.planning import desk
+    from tests.factory_dashboard.test_planning import _write
+
+    html = _thread(serve(), "m4")
+    # First verify m4 is on the desk
+    assert "waits for your sign-off" in html
+    # Now add an approve_plan request for m4
+    _write(
+        db_path,
+        lambda conn: conn.execute(
+            "INSERT INTO owner_requests (project_id, kind, subject, value, created)"
+            " VALUES (?, 'approve_plan', ?, '', ?)",
+            (planning, "m4", NOW.isoformat()),
+        ),
+    )
+    groups = desk(db, PROJECT, NOW)
+    ripe_group = next(g for g in groups if g.key == "ripe")
+    ripe_keys = {i.link.removeprefix("/planning/") for i in ripe_group.items}
+    assert "m4" not in ripe_keys
+
+
+def test_the_round_plate_shows_when_a_card_is_in_a_round(planning, db_path, serve):
+    """With an ``approve_plan`` waiting for a ripe card, its page shows the round plate
+    with "More work approved" and "queued at the runner's next pick"."""
+    from tests.factory_dashboard.test_planning import _write
+
+    _write(
+        db_path,
+        lambda conn: conn.execute(
+            "INSERT INTO owner_requests (project_id, kind, subject, value, created)"
+            " VALUES (?, 'approve_plan', ?, '', ?)",
+            (planning, "m4", NOW.isoformat()),
+        ),
+    )
+    html = _thread(serve(), "m4")
+    assert "More work approved" in html
+    assert "queued at the runner's next pick" in html  # no tickets yet
+    assert 'class="round-plate"' in html
+    assert 'id="signoff-button"' not in html
+
+
+def test_the_round_plate_lists_tickets_when_they_are_ready(planning, db_path, serve):
+    """With tickets ready, the plate lists them, each a link."""
+    from runner import metrics
+    from tests.factory_dashboard.test_planning import _write
+
+    # Add an approve_plan request
+    _write(
+        db_path,
+        lambda conn: conn.execute(
+            "INSERT INTO owner_requests (project_id, kind, subject, value, created)"
+            " VALUES (?, 'approve_plan', ?, '', ?)",
+            (planning, "m4", "2026-10-09T08:00:00+00:00"),
+        ),
+    )
+    # Add a ticket in ready state for m4
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, PROJECT)
+        assert project is not None
+        m4 = conn.execute("SELECT id FROM milestones WHERE key = 'm4'").fetchone()
+        assert m4 is not None
+        metrics.upsert_ticket(
+            conn,
+            project,
+            "m4-01-ticket",
+            milestone_id=m4["id"],
+            kind="developer",
+            state="ready",
+            difficulty=3,
+            title="A ticket.",
+        )
+    finally:
+        conn.close()
+
+    html = _thread(serve(), "m4")
+    assert '<a class="id" href="/tickets/m4-01-ticket?' in html
+    assert "m4-01-ticket" in html
+    assert '<span class="crate-state">ready</span>' in html
+    assert "queued at the runner's next pick" not in html
+
+
+@pytest.mark.parametrize("why", ["due", "open"])
+def test_a_card_with_its_review_due_or_open_is_not_ripe(planning, db_path, db, serve, why):
+    from factory_dashboard.planning import desk
+    from tests.factory_dashboard.test_planning import _write
+
+    def write(conn):
+        if why == "due":
+            metrics.upsert_milestone(conn, planning, "m4", status=metrics.REVIEW_DUE)
+        else:
+            metrics.queue_job(conn, planning, "review", "m4", "a round", NOW.isoformat())
+
+    client = serve()
+    _write(db_path, write)
+    ripe = [i.link for g in desk(db, PROJECT, NOW) if g.key == "ripe" for i in g.items]
+    assert "/planning/m4" not in ripe
+    html = _thread(client, "m4")
+    assert '<span class="now" aria-current="step">Review</span>' in html
+    assert 'id="signoff-button"' not in html
+
+
+def test_sign_off_shows_when_no_review_due_or_open(planning, db_path, serve):
+    """With every ticket done and no review due or open, Sign off shows as today."""
+    html = _thread(serve(), "m4")
+    assert 'id="signoff-button"' in html
+    assert "Sign off" in html
+    assert 'class="round-plate"' not in html
+
+
+def test_dropping_posts_one_set_aside_with_value_round(planning, db_path, serve, page):
+    """Pressing Drop this round shows "dropping at the runner's next pick" with the dashed
+    edge at once, and posts one ``set_aside`` with the value ``round``."""
+    from tests.factory_dashboard.conftest import open_page
+    from tests.factory_dashboard.test_planning import _write
+
+    # Add an approve_plan request
+    _write(
+        db_path,
+        lambda conn: conn.execute(
+            "INSERT INTO owner_requests (project_id, kind, subject, value, created)"
+            " VALUES (?, 'approve_plan', ?, '', ?)",
+            (planning, "m4", NOW.isoformat()),
+        ),
+    )
+    client = serve()
+    open_page(page, client, "/planning/m4")
+    page.set_viewport_size({"width": 1024, "height": 768})
+    # Press Drop this round
+    page.click("#drop-round")
+    asked = page.locator("#round .pill.asked")
+    asked.wait_for()
+    assert asked.text_content() == "Dropping this round at the runner's next pick"
+    assert asked.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"
+    assert page.locator("#drop-round").count() == 0
+    page.wait_for_function("() => !document.querySelector('.htmx-request')")
+    conn = metrics.open_db(db_path)
+    try:
+        posted = conn.execute(
+            "SELECT subject, value FROM owner_requests WHERE kind = 'set_aside'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert [tuple(r) for r in posted] == [("m4", "round")]
+    # and it is still on its way after a reload
+    assert 'id="drop-round"' not in _thread(client, "m4")

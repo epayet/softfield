@@ -418,7 +418,11 @@ def _acted_on(
         elif r["kind"] == "queue":
             tickets[subject] = "Trying again at the runner's next pick"
         elif r["kind"] == "set_aside":
-            tickets[subject] = "Set aside at the runner's next pick"
+            value = str(r["value"] or "")
+            if value == "round":
+                asked[short_key(subject)] = "dropping at the runner's next pick"
+            else:
+                tickets[subject] = "Set aside at the runner's next pick"
     found = []
     for item in items:
         thread = item.link.removeprefix("/planning/").split("/")[0]

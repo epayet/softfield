@@ -194,6 +194,42 @@
         <span id="signoff-status" class="aside">{% if review.refused %}The runner said: {{ review.refused }}{% else %}Marks it done and tags it, at the runner's next pick.{% endif %}</span>
       </div>
       {% endif %}
+      {% if review.round_plate %}
+      {# F65 D6, D7: where Sign off was, never inside the fold #}
+      {% set round = review.round_plate %}
+      <div class="round-plate" id="round">
+        <header><b>More work approved</b>{% if round.approved_at %}<span>you approved it {{ round.approved_at | local("%H:%M") }}</span>{% endif %}</header>
+        <div class="body">
+          <div class="phases" aria-label="Where the round is">
+            {% for step in ["Approved", "Building", "Review", "Back for sign-off"] %}
+            <span{% if step == round.step %} class="now" aria-current="step"{% endif %}>{{ step }}</span>
+            {% endfor %}
+          </div>
+          {% if round.tickets %}
+          <ul class="crates">
+            {% for ticket, state in round.tickets %}
+            <li><span class="crate-state">{{ state }}</span> <a class="id" href="/tickets/{{ ticket }}{{ q }}">{{ ticket }}</a></li>
+            {% endfor %}
+          </ul>
+          {% elif round.step == "Approved" %}
+          <p class="aside">queued at the runner's next pick</p>
+          {% endif %}
+          <p class="aside">Comes back to To sign off once it's built and reviewed.</p>
+          {% if round.dropping %}
+          <span class="pill asked">Dropping this round at the runner's next pick</span>
+          {% else %}
+          <div class="row-of">
+            <button type="button" id="drop-round" class="btn plain"
+              hx-post="/requests" hx-target="#drop-round-status" hx-swap="innerHTML"
+              hx-vals='{"kind": "set_aside", "project": {{ project | tojson }}, "subject": {{ thread | tojson }}, "value": "round"}'
+              hx-on::before-request="this.insertAdjacentHTML('beforebegin', document.getElementById('dropping-shape').innerHTML); this.remove()">Drop this round</button>
+            <template id="dropping-shape"><span class="pill asked">Dropping this round at the runner's next pick</span></template>
+            <span id="drop-round-status" class="aside">Sets the round's tickets aside; the card comes back with this review.</span>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
       <a class="whole" href="/milestones/{{ review.key }}{{ q }}"><b>The whole review ›</b>{% if review.gist %}<span>{{ review.gist }}</span>{% endif %}</a>
     </section>
     {% endif %}

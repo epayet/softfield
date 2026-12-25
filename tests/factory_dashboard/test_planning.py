@@ -2994,14 +2994,22 @@ def test_a_plan_built_since_the_review_gives_way_to_a_newer_open_one(planning, d
     assert _m4_row(db).since.endswith(" ago · its plan waits for your approval")
 
 
-@pytest.mark.parametrize("asked", ["signoff", "approve_plan"])
+@pytest.mark.parametrize("asked", ["signoff"])
 def test_a_ripe_row_on_its_way_has_no_since(planning, db_path, db, asked):
-    """Once its sign-off is asked, and once every proposal is on its way."""
+    """Once its sign-off is asked, the row shows on its way but without the since plate."""
     _review_at(db_path, planning, "m4", timedelta(hours=2), _REVIEW_PLAN)
     assert _m4_row(db).since
     _finished(db_path, planning, asked, "m4", None, None)
     item = _m4_row(db)
     assert item.on_its_way and item.since is None
+
+
+def test_an_approve_plan_takes_a_card_off_to_sign_off_at_once(planning, db_path, db):
+    """With an approve_plan waiting for a ripe card, the desk's To sign off doesn't list it."""
+    _review_at(db_path, planning, "m4", timedelta(hours=2), _REVIEW_PLAN)
+    _finished(db_path, planning, "approve_plan", "m4", None, None)
+    items = [i for i in _group(db, "ripe") if i.link == "/planning/m4"]
+    assert items == []
 
 
 def test_the_since_line_sits_between_the_title_and_the_words(planning, db_path, serve):

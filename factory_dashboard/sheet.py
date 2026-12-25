@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, Any, cast
 from factory_dashboard import queries
 from factory_dashboard.app import templates
 from factory_dashboard.coming import GENERAL
-from factory_dashboard.line import live_line
+from factory_dashboard.line import live_line, rounding
 from factory_dashboard.markup import _to_html
-from runner import memory, planner
+from runner import memory, metrics, planner
 from runner.tasks import short_key
 
 if TYPE_CHECKING:  # card.py imports this module
@@ -536,6 +536,57 @@ class Review:
     ripe: bool
     signing_off: bool
     refused: str | None  # the runner's word on the last sign-off, the card still ripe
+    round_plate: "RoundPlate | None"  # None when not in a round
+
+
+@dataclass(frozen=True)
+class RoundPlate:
+    """What stands where Sign off was while a card is in a round (F65 D7)."""
+
+    step: str  # the lit step: Approved, Building or Review
+    approved_at: str | None  # the latest approval's time, as stored
+    tickets: list[tuple[str, str]]  # ready, running or blocked: (ticket, state)
+    dropping: bool  # Drop this round is on its way
+
+
+def _round_plate(
+    conn: sqlite3.Connection, project: str, project_id: int, key: str, now: datetime
+) -> RoundPlate | None:
+    """The card's round plate; None when it is in no round or is signed off."""
+    thread = short_key(key)
+    approved, reviewing = rounding(conn, project, now)
+    status = conn.execute(
+        "SELECT status FROM milestones WHERE project_id = ? AND key = ?", (project_id, key)
+    ).fetchone()["status"]
+    tickets = [
+        (r["ticket"], r["state"])
+        for r in conn.execute(
+            "SELECT t.ticket, t.state FROM tickets t JOIN milestones m ON m.id = t.milestone_id"
+            " WHERE m.project_id = ? AND m.key = ? AND t.state IN ('ready', 'running', 'blocked')"
+            " ORDER BY t.id",
+            (project_id, key),
+        )
+    ]
+    building = any(state != "blocked" for _, state in tickets)
+    review = status == metrics.REVIEW_DUE or thread in reviewing
+    if status == "done" or not (building or review or thread in approved):
+        return None
+    approval = conn.execute(
+        "SELECT created FROM owner_requests WHERE project_id = ? AND kind = 'approve_plan'"
+        " AND subject = ? ORDER BY id DESC LIMIT 1",
+        (project_id, thread),
+    ).fetchone()
+    dropping = conn.execute(
+        "SELECT 1 FROM owner_requests WHERE project_id = ? AND kind = 'set_aside'"
+        " AND subject = ? AND value = 'round' AND done IS NULL",
+        (project_id, thread),
+    ).fetchone()
+    return RoundPlate(
+        step="Building" if building else "Review" if review else "Approved",
+        approved_at=approval["created"] if approval else None,
+        tickets=tickets,
+        dropping=dropping is not None,
+    )
 
 
 def _review(
@@ -577,6 +628,7 @@ def _review(
     # stays under the button after a reload (F50 D3)
     refused = last["result"] if last is not None and last["done"] and ripe else None
     tally, checks = _done_check(sheet.get("done_check", ""))
+    round_plate = _round_plate(conn, project, project_id, row["key"], now)
     return Review(
         key=row["key"],
         round_no=sheet.get("round_no"),
@@ -593,4 +645,5 @@ def _review(
         ripe=ripe,
         signing_off=signing_off,
         refused=refused,
+        round_plate=round_plate,
     )
