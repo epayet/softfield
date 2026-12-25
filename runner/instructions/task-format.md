@@ -21,6 +21,7 @@ agent: lead                         # optional: `lead` for the lead's own ticket
                                     # `developer`; old tickets' `junior` means the same)
 commands: [ollama list, gh api]     # optional, lead tickets only: extra Bash prefixes for its
                                     # headless job (never git, the owner's commands or the loop)
+                                    # a prefix allows whole words: never end one in an address, `/`, `=` or `?`
 difficulty_corrected: 7             # optional: set by the lead at review when `difficulty` was off
 area: factory                       # factory or product (ADR 19 item 2b); required on a bug
 tests_only: true                    # optional: changes only tests; see "Test-only tickets"

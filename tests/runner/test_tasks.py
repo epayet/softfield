@@ -382,6 +382,38 @@ def test_commands_never_reach_git_or_the_owners_commands(tmp_path, commands):
         parse_task(path, 150)
 
 
+@pytest.mark.parametrize(
+    ("entry", "last", "head"),
+    [
+        ("curl -s https://danbooru.donmai.us/", "https://danbooru.donmai.us/", "curl -s"),
+        ("curl https://example.com", "https://example.com", "curl"),
+        ("rm .softfield/tasks/later/", ".softfield/tasks/later/", "rm"),
+        ("curl --url=", "--url=", "curl"),
+        ("curl example.com/tags.json?", "example.com/tags.json?", "curl"),
+        ("curl https://example.com/a?b=1", "https://example.com/a?b=1", "curl"),
+    ],
+)
+def test_a_prefix_that_can_only_match_itself_is_refused(tmp_path, entry, last, head):
+    """F274: a prefix matches whole words, so one ending in an address or a cut-off word cost a
+    lead job every probe it was written for (m1-01 on waifu-gallery)."""
+    path = write_task(tmp_path, "m1-01-thing")
+    front = f"milestone: 1\nagent: lead\ncommands: ['{entry}']\n"
+    path.write_text(path.read_text().replace("milestone: 1\n", front))
+    with pytest.raises(TaskError) as refusal:
+        parse_task(path, 150)
+    said = str(refusal.value)
+    assert f"'commands' entry '{entry}' ends in '{last}', which matches only itself" in said
+    assert f"End the entry before it ('{head}')" in said
+
+
+def test_a_prefix_ending_in_a_plain_word_still_passes(tmp_path):
+    path = write_task(tmp_path, "m1-01-thing")
+    entries = ("ollama list", "gh api", "rm docs/old.md", "softfield run --dry-run", "rm")
+    front = f"milestone: 1\nagent: lead\ncommands: [{', '.join(entries)}]\n"
+    path.write_text(path.read_text().replace("milestone: 1\n", front))
+    assert parse_task(path, 150).commands == entries
+
+
 def test_only_lead_tickets_name_commands(tmp_path):
     path = write_task(tmp_path, "m1-01-thing")
     path.write_text(path.read_text().replace("milestone: 1\n", "milestone: 1\ncommands: [ls]\n"))

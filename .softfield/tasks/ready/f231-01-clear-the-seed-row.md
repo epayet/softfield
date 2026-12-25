@@ -4,7 +4,7 @@ milestone: f231-there-are-many-bugs-in-the
 agent: lead
 difficulty: 1
 depends_on: []
-commands: [rm .softfield/tasks/later/, softfield look]
+commands: [rm, softfield look]
 files:
   - .softfield/tasks/later/bug-05-idle-restart-waits-for-a-commit.md
   - .softfield/tasks/later/f9-12-fix-the-desktop-test-does.md

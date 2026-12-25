@@ -227,10 +227,27 @@ def _commands(meta: dict[str, Any], agent: str) -> tuple[str, ...]:
     if commands and agent != "lead":
         raise TaskError("only a lead ticket may name 'commands'")
     for command in commands:
-        refused = command != _DRY_RUN and refused_command(command)
-        if refused or not _COMMAND_RE.fullmatch(command):
-            raise TaskError(f"'commands' may not include {command!r}")
+        may_not = f"'commands' may not include {command!r}"
+        if command != _DRY_RUN and refused_command(command):
+            raise TaskError(may_not)
+        _whole_words(command)
+        if not _COMMAND_RE.fullmatch(command):
+            raise TaskError(may_not)
     return commands
+
+
+def _whole_words(command: str) -> None:
+    """Refuse a prefix ending in an address or a cut-off word. Claude Code matches a prefix only
+    at a word boundary, so such an entry allows nothing longer than itself (F274)."""
+    head, _, last = command.rpartition(" ")
+    if "://" not in last and not last.endswith(("/", "=", "?")):
+        return
+    before = f" ('{head}')" if head else ""
+    raise TaskError(
+        f"'commands' entry '{command}' ends in '{last}', which matches only itself: a prefix "
+        f"allows whole words, so '{last}…' would be refused. End the entry before it{before} "
+        "and name the address in the ticket's Context."
+    )
 
 
 def difficulty(meta: dict[str, Any], key: str) -> int | None:
