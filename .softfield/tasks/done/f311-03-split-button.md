@@ -36,3 +36,10 @@ Every merge shows a "Not a repeat: split it back" button on both cards' pages, w
 - Both look as in the mock-up on a phone (390 px) and on a wide screen.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
