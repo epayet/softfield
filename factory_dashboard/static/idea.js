@@ -57,7 +57,7 @@ function ideaOnItsWay(button) {
 }
 
 function ideaSendWhy(button, event) {
-  // F357 D3: the box's words are the turn-down's reason.
+  // F357 D3: the box's words are the turn-down's reason; F435: and a memory drop's.
   const p = event.detail.parameters;
   const v = JSON.parse(p.value);
   v.why = button.closest('.why').querySelector('input').value.trim();
@@ -127,6 +127,14 @@ function memoryCancel(button) {
   const plate = button.closest('.idea');
   memoryEditing(plate, false);
   plate.querySelector('textarea').value = '';
+}
+
+function memoryDropping(button) {
+  // F435 D5: on its way, as a drop, with the reason when there is one.
+  const why = button.closest('.why').querySelector('input').value.trim();
+  button.closest('.idea').querySelector('.way').textContent =
+    "On its way · dropped at the runner's next pick" + (why ? ` · “${why}”` : '');
+  ideaOnItsWay(button);
 }
 
 // Ask the lead (F180-20 D16): opens a box for the owner's question, sends it as a

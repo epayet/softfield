@@ -249,6 +249,7 @@ def memory_plate(suggestion: memory.Suggestion, state: str, factory_project: str
         text_html=inline_html(suggestion.text),
         old_html=inline_html(suggestion.old),
         state=state,
+        why=memory.drop_reason(conn, suggestion),
         refused=state.startswith(memory.REFUSED),
         file=_memory_file(suggestion.scope),
         from_html=from_html,

@@ -841,7 +841,43 @@ def test_a_reply_with_a_remember_point_shows_the_memory_plate_inside_that_point(
     point_html = point_match.group(1)
     assert 'class="idea memory"' in point_html, "memory plate not rendered inside point"
     assert "Keep" in point_html, "Keep button not found"
-    assert "Drop" in point_html, "Drop button not found"
+    assert "<summary>Drop…</summary>" in point_html, "Drop… fold not found"
+    assert ">Drop it</button>" in point_html, "Drop it button not found"
+
+
+def test_a_dropped_remember_point_says_why_on_the_thread(planning, db_path, serve):
+    """F435 D5: the thread's plate, once dropped, is declined and says the reason."""
+    from runner import memory
+
+    def write(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        point = {
+            "n": 1,
+            "title": "A memory suggestion",
+            "answer": "Let's keep this.",
+            "action": "> Remember (engineering): Keep a replan ticket.",
+            "outcome": "remember",
+        }
+        said = metrics.add_planner_message(
+            conn, thread["id"], "lead", _at(timedelta(minutes=15)), "Reply.", points=[point]
+        )
+        value = {
+            "keep": False,
+            "verb": "remember",
+            "scope": "engineering",
+            "text": "Keep a replan ticket.",
+            "why": "too narrow",
+        }
+        rid = metrics.add_request(
+            conn, planning, memory.REMEMBER, f"f6/m{said}/r1", json.dumps(value), NOW.isoformat()
+        )
+        metrics.finish_request(conn, rid, NOW.isoformat(), memory.DROPPED)
+
+    _write(db_path, write)
+    page = serve().get("/planning/f6").text
+    assert 'class="idea memory declined"' in page
+    assert '<span class="verdict">Dropped<q>“too narrow”</q></span>' in page
+    assert ">Drop it</button>" not in page
 
 
 def test_a_remember_point_says_its_source_on_the_thread(planning, db_path, serve):

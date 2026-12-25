@@ -7,11 +7,17 @@
    and turns the verb button into "Remember this" / "Change to this" (`data-editing-label`);
    while the box is open that button sends its words as the value's `text`. Forget has no Edit.
    F180-20 D16: a waiting plate has "Ask the lead"; an asked one shows "Asked the lead · … ·
-   <thread> ›". #}
+   <thread> ›".
+   F435 D5: "Drop…" folds open a "Why not?" box, as an idea's "Turn down…" does. `why` is a
+   drop's reason ("" when none), else none; a dropped line is grey and shows it. #}
 {% set slug = memory.id | replace("/", "-") %}
 {% set editable = memory.verb != "forget" %}
-<div class="idea memory{% if state == 'on its way' %} on-its-way{% endif %}" id="memory-{{ slug }}" data-id="{{ memory.id }}" data-thread="{{ thread }}" data-project="{{ ask_project }}" data-verb="{{ memory.verb }}" data-scope="{{ memory.scope }}">
+{% set dropped = state == "dropped" %}
+<div class="idea memory{% if state == 'on its way' %} on-its-way{% elif dropped %} declined{% endif %}" id="memory-{{ slug }}" data-id="{{ memory.id }}" data-thread="{{ thread }}" data-project="{{ ask_project }}" data-verb="{{ memory.verb }}" data-scope="{{ memory.scope }}">
   <span class="tag"><span class="verb">{{ memory.verb | capitalize }}</span> · <b>{{ memory.scope }}</b> · {{ file }}</span>
+  {% if dropped %}
+  <span class="verdict">Dropped{% if why %}<q>“{{ why }}”</q>{% endif %}</span>
+  {% endif %}
   {% if memory.old %}
   <span class="old">{{ old_html }}</span>
   {% endif %}
@@ -41,10 +47,18 @@
     <button type="button" class="btn quiet" data-view onclick="memoryAsk(this)" {% if asked_text %}hidden{% endif %}>Ask the lead</button>
     <button type="button" class="btn go" data-ask-send hidden onclick="memoryAskSend(this)">Send</button>
     <button type="button" class="btn quiet" data-ask-cancel hidden onclick="memoryAskCancel(this)">Cancel</button>
-    <button type="button" class="btn plain" data-press data-view
-      hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
-      hx-vals='{{ vals_drop }}'
-      hx-on::before-request="ideaOnItsWay(this)">Drop</button>
+    <details class="no" data-view>
+      <summary>Drop…</summary>
+      <div class="why">
+        <input type="text" aria-label="Why not? (optional)" placeholder="Why not? (optional)">
+        <button type="button" class="btn plain" data-press
+          hx-post="/requests" hx-target="#memory-status-{{ slug }}" hx-swap="innerHTML"
+          hx-vals='{{ vals_drop }}'
+          hx-on::config-request="ideaSendWhy(this, event)"
+          hx-on::before-request="memoryDropping(this)">Drop it</button>
+        <small>Your reason is read before the next suggestions are written.</small>
+      </div>
+    </details>
   </div>
   {% if asked_text %}
   <span class="asked">Asked the lead · {{ asked_text | e }} · <a href="/planning/{{ asked_thread }}">{{ asked_thread | capitalize }} ›</a></span>
@@ -52,8 +66,9 @@
   <span class="way" hidden>On its way · written at the runner's next pick</span>
   <span class="done-note" id="memory-status-{{ slug }}"></span>
   {% elif state == "on its way" %}
-  <span class="way">On its way · written at the runner's next pick</span>
-  {% else %}
+  {# only a drop on its way has `why` #}
+  <span class="way">On its way · {% if why is none %}written{% else %}dropped{% endif %} at the runner's next pick{% if why %} · “{{ why }}”{% endif %}</span>
+  {% elif not dropped %}
   <span class="done-note">{{ state }}</span>
   {% endif %}
 </div>

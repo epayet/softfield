@@ -565,14 +565,14 @@ def test_edit_opens_the_change_plates_new_line_and_cancel_leaves_it_as_it_was(pa
     assert box.is_visible() and box.input_value() == "Plan from /planning"
     assert go.text_content() == "Change to this"
     assert plate.get_by_role("button", name="Cancel").is_visible()
-    assert not plate.get_by_role("button", name="Drop").is_visible()
+    assert not plate.locator("summary", has_text="Drop…").is_visible()
     assert not plate.locator("q").is_visible()
     assert plate.locator(".old").is_visible()
     box.fill("something else")
     plate.get_by_role("button", name="Cancel").click()
     assert not box.is_visible() and go.text_content() == "Change" and go.is_enabled()
     assert plate.get_by_role("button", name="Edit").is_visible()
-    assert plate.get_by_role("button", name="Drop").is_visible()
+    assert plate.locator("summary", has_text="Drop…").is_visible()
     assert (
         plate.locator("q").is_visible()
         and not plate.get_by_role("button", name="Cancel").is_visible()
@@ -807,7 +807,8 @@ def test_after_sending_ask_the_lead_shows_asked_with_thread_link(page, memory_cl
     # Other buttons should stay
     assert ">Remember</button>" in plate_html.group(1)
     assert ">Edit</button>" in plate_html.group(1)
-    assert ">Drop</button>" in plate_html.group(1)
+    assert "<summary>Drop…</summary>" in plate_html.group(1)
+    assert ">Drop it</button>" in plate_html.group(1)
 
 
 def test_an_empty_question_sends_nothing(page, memory_client, db_path):
@@ -1055,9 +1056,142 @@ def test_a_line_kept_while_the_box_is_open_loses_no_words(page, memory_client, m
 def test_a_dropped_line_holds_nothing(page, memory_client, machine):
     open_page(page, memory_client, "/memory?project=softfield")
     plate = page.locator('.idea.memory[data-scope="engineering"]')
+    plate.locator("summary", has_text="Drop…").click()
     with page.expect_response("**/requests"):
-        plate.get_by_role("button", name="Drop").click()
+        plate.get_by_role("button", name="Drop it").click()
     assert page.locator('.mem-file[data-key="engineering"] [data-edit]').is_enabled()
+
+
+def _drop(page, key: str, why: str):
+    """Press "Drop…", type ``why``, press "Drop it"; the plate."""
+    plate = page.locator(f"#memory-{key}")
+    plate.locator("summary", has_text="Drop…").click()
+    plate.get_by_label("Why not? (optional)").fill(why)
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Drop it").click()
+    return plate
+
+
+SAID = 'too <b>narrow</b>, a "one-off"'
+DROPPING = "On its way · dropped at the runner's next pick"
+
+
+@pytest.mark.parametrize(
+    ("typed", "why"),
+    [(f"  {SAID}  ", SAID), ("", ""), ("   ", "")],
+    ids=["words", "empty", "spaces"],
+)
+def test_drop_it_posts_the_reason_and_the_plate_says_so_at_once_and_after_a_reload(
+    page, memory_client, db_path, typed, why
+):
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = _drop(page, "backfill-r1", typed)
+    way = f"{DROPPING} · “{why}”" if why else DROPPING
+    for _ in ("at the press", "after a reload"):
+        assert "on-its-way" in (plate.get_attribute("class") or "")
+        assert plate.locator(".actions").count() == 0
+        assert plate.locator(".way").inner_text() == way
+        assert plate.locator(".way b").count() == 0
+        page.reload()
+    assert _requests(db_path, "backfill/r1") == [
+        (
+            memory.REMEMBER,
+            {
+                "keep": False,
+                "verb": "change",
+                "scope": "you",
+                "text": "Plan from /planning",
+                "old": "Steering from the planning room",
+                "why": why,
+            },
+        )
+    ]
+
+
+def test_a_kept_lines_on_its_way_words_stay_after_a_reload(page, memory_client):
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-f290-r1")
+    with page.expect_response("**/requests"):
+        plate.locator(".actions .btn.go[data-press]").click()
+    for _ in ("at the press", "after a reload"):
+        assert plate.locator(".way").inner_text() == (
+            "On its way · written at the runner's next pick"
+        )
+        page.reload()
+
+
+def _looks(plate) -> dict[str, object]:
+    """What a dropped plate draws: its left edge and words, against the tokens."""
+    drawn: dict[str, object] = plate.evaluate(
+        """(el) => {
+            const token = (name) => {
+                const probe = el.appendChild(document.createElement('i'));
+                probe.style.color = `var(${name})`;
+                const colour = getComputedStyle(probe).color;
+                probe.remove();
+                return colour;
+            };
+            const words = [...el.querySelectorAll(':scope > q, :scope > .old')];
+            return {
+                grey: getComputedStyle(el).borderLeftColor === token('--rule'),
+                muted: words.every((w) => getComputedStyle(w).color === token('--muted')),
+                struck: words.every(
+                    (w) => getComputedStyle(w).textDecorationLine === 'line-through'),
+                words: words.length,
+            };
+        }"""
+    )
+    return drawn
+
+
+def test_a_dropped_line_leaves_the_memory_page_and_is_grey_on_the_report(
+    page, memory_client, db_path, repos
+):
+    _write(
+        repos["softfield"] / ".softfield/reports/2026-11-30.md",
+        "# Week\n\n## The whole factory\n\nQuiet.\n\n> Forget (you): CPU temperature\n",
+    )
+    open_page(page, memory_client, "/memory?project=softfield")
+    _drop(page, "report-2026-11-30-r1", SAID)
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute("SELECT id FROM owner_requests WHERE done IS NULL").fetchone()
+        metrics.finish_request(conn, row[0], "2026-12-25", memory.DROPPED)
+    finally:
+        conn.close()
+    page.reload()
+    assert page.locator("#memory-report-2026-11-30-r1").count() == 0
+    open_page(page, memory_client, "/reports/2026-11-30")
+    plate = page.locator("#memory-report-2026-11-30-r1")
+    assert plate.locator(".verdict").inner_text().lower().startswith("dropped")
+    assert plate.locator(".verdict q").inner_text() == f"“{SAID}”"
+    assert plate.locator("b b, .verdict b").count() == 0
+    assert plate.locator("button, summary").count() == 0
+    assert _looks(plate) == {"grey": True, "muted": True, "struck": True, "words": 1}
+
+
+def test_the_open_box_and_drop_it_fit_a_phones_plate(page, memory_client):
+    page.set_viewport_size({"width": 390, "height": 844})
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-backfill-r1")
+    plate.locator("summary", has_text="Drop…").click()
+    edge = plate.bounding_box()
+    for inside in (
+        plate.get_by_label("Why not? (optional)"),
+        plate.get_by_role("button", name="Drop it"),
+    ):
+        box = inside.bounding_box()
+        assert box["x"] >= edge["x"] and box["x"] + box["width"] <= edge["x"] + edge["width"]
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+    # a reason that is one long word wraps on the plate on its way
+    plate.get_by_label("Why not? (optional)").fill(LONG)
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Drop it").click()
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+    way = plate.locator(".way")
+    assert way.evaluate("(el) => el.scrollWidth <= el.parentElement.clientWidth")
+    box = way.bounding_box()
+    assert box["x"] + box["width"] <= edge["x"] + edge["width"]
 
 
 def test_a_refused_save_keeps_the_text_and_saves_against_the_file_now(

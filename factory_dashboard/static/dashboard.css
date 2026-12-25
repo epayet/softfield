@@ -2145,6 +2145,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .idea.declined > q { font-size: 13.5px; color: var(--muted); text-decoration: line-through; text-decoration-color: var(--rule); }
 .idea .verdict { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 .idea .verdict q { display: block; margin-top: 2px; font: italic 14px var(--body); letter-spacing: 0; text-transform: none; }
+.idea .verdict q, .idea .way { overflow-wrap: anywhere; }  /* a reason is the owner's words, of any length */
 
 /* The Memory page (F180 D7): what waits for the owner, then the files every job is told */
 .memory-page .mem-title { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }
@@ -2451,6 +2452,7 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .report-read .idea { border: 1px solid var(--rule); border-left: 3px solid var(--hazard); background: var(--plate);
   padding: 8px 10px; margin: 6px 0 10px; max-width: 72ch; }
 .report-read .idea q { display: block; quotes: none; }
+.report-read .idea.declined { border-left-color: var(--rule); }  /* grey, as on every other page */
 .report-read .report-none { color: var(--muted); }
 /* F59 D15: In short is open, a plate a bullet; the other sections fold */
 .report-read .short { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 10px; }

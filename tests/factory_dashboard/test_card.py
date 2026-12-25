@@ -1777,7 +1777,7 @@ def test_a_sheet_whose_lessons_hold_a_remember_shows_one_memory_plate(db_path):
             "Ask the lead",
             "Send",
             "Cancel",
-            "Drop",
+            "Drop it",
         ]
         # No idea plate for the memory line
         assert 'class="idea factory"' not in html
@@ -1815,7 +1815,12 @@ def test_a_memory_plates_buttons_read_exactly_its_verb(db_path, line, label, edi
         conn.close()
     main = f"{label} again" if refused else label
     edit = ["Edit", "Cancel"] if editable else []
-    assert _button_labels(plate) == [main, *edit, "Ask the lead", "Send", "Cancel", "Drop"]
+    assert _button_labels(plate) == [main, *edit, "Ask the lead", "Send", "Cancel", "Drop it"]
+    # F435 D5: "Drop…" is last, a fold holding the box and "Drop it"
+    fold = re.search(r'<details class="no" data-view>(.*?)</details>\s*</div>', plate, re.S)
+    assert fold, "no Drop… fold at the end of the buttons"
+    assert "<summary>Drop…</summary>" in fold[1]
+    assert 'placeholder="Why not? (optional)"' in fold[1]
 
 
 def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped(db_path):
@@ -1830,7 +1835,7 @@ def test_a_refused_plate_says_why_and_can_be_kept_again_or_dropped(db_path):
     try:
         plate = memory_plate(s, memory.REFUSED + 'no line starts with "**Planning"', PROJECT, conn)
         assert "refused: no line starts with" in plate
-        assert ">Change again</button>" in plate and ">Drop</button>" in plate
+        assert ">Change again</button>" in plate and ">Drop it</button>" in plate
         assert "<strong>Planning sessions</strong>" in plate and "<code>/planning</code>" in plate
         assert "**" not in plate.split('class="old"')[1].split("</span>")[0]
         kept = memory_plate(s, memory.KEPT, PROJECT, conn)
@@ -1894,7 +1899,7 @@ def test_drop_hx_vals_parses_as_remember_with_keep_false(db_path):
         )
         # Extract the Drop button's hx-vals
         drop_match = re.search(
-            r'<button[^>]*class="btn plain"[^>]*hx-vals=\'(.*?)\'[^>]*>Drop</button>',
+            r'<button[^>]*class="btn plain"[^>]*hx-vals=\'(.*?)\'[^>]*>Drop it</button>',
             page_html,
             re.S,
         )
@@ -1911,7 +1916,7 @@ def test_drop_hx_vals_parses_as_remember_with_keep_false(db_path):
     [
         (None, None, "On its way"),
         ("kept in ~/owner.md", "2026-01-01", "kept"),
-        ("dropped", "2026-01-01", "dropped"),
+        ("dropped", "2026-01-01", "Dropped"),
     ],
 )
 def test_a_memory_plate_shows_its_state_without_buttons(db_path, result, done, shown):
@@ -1941,6 +1946,44 @@ def test_a_memory_plate_shows_its_state_without_buttons(db_path, result, done, s
         assert ("on-its-way" in page) == (done is None)
     finally:
         conn.close()
+
+
+@pytest.mark.parametrize("why", ['only <b>one</b> "case"', ""], ids=["reason", "none"])
+def test_a_dropped_plate_on_the_review_is_grey_and_says_why(page, db_path, why):
+    client = _memory_client(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        pid = metrics.find_project(conn, PROJECT)
+        assert pid is not None
+        value = {"keep": False, "verb": "remember", "scope": "you", "text": "x", "why": why}
+        rid = metrics.add_request(conn, pid, "remember", "f180/r1", json.dumps(value), "2026-01-01")
+        metrics.finish_request(conn, rid, "2026-01-01", "dropped")
+    finally:
+        conn.close()
+    open_page(page, client, "/milestones/f180-mem")
+    page.locator("#lessons > summary").click()
+    plate = page.locator("#memory-f180-r1")
+    assert "declined" in (plate.get_attribute("class") or "")
+    said = plate.locator(".verdict").inner_text()
+    assert said.lower().split("\n")[0] == "dropped"
+    assert plate.locator(".verdict q").all_inner_texts() == ([f"“{why}”"] if why else [])
+    assert plate.locator(".verdict b").count() == 0
+    assert plate.locator("button, summary, .done-note").count() == 0
+    drawn = plate.evaluate(
+        """(el) => {
+            const token = (name) => {
+                const probe = el.appendChild(document.createElement('i'));
+                probe.style.color = `var(${name})`;
+                const colour = getComputedStyle(probe).color;
+                probe.remove();
+                return colour;
+            };
+            const words = getComputedStyle(el.querySelector(':scope > q'));
+            return [getComputedStyle(el).borderLeftColor === token('--rule'),
+                    words.color === token('--muted'), words.textDecorationLine];
+        }"""
+    )
+    assert drawn == [True, True, "line-through"]
 
 
 def test_an_engineering_remember_tag_names_engineering_md(db_path):
@@ -2019,7 +2062,8 @@ def test_a_remember_plate_on_the_review_page_shows_its_tag(db_path):
     to the factory's project."""
     response = _memory_client(db_path).get("/milestones/f180-mem")
     assert response.status_code == 200
-    lessons = re.search(r'<details id="lessons">(.*?)</details>', response.text, re.S)
+    # the plate holds a fold of its own ("Drop…"), so the lessons' fold ends after it
+    lessons = re.search(r'<details id="lessons">(.*)</details>', response.text, re.S)
     assert lessons, "no lessons fold on the page"
     plates = re.findall(
         r'<div class="idea memory"[^>]*>.*?<span class="done-note"', lessons[1], re.S
