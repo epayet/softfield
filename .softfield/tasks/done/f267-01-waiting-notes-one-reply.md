@@ -31,3 +31,10 @@ One planner job answers every owner message waiting on its thread, so notes the 
 - A failed job leaves one lead message saying to send again, and closes the joined rows as its own.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
