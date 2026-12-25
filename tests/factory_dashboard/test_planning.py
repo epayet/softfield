@@ -3808,23 +3808,56 @@ def test_over_pace_the_planning_week_bar_has_the_post_the_stripes_and_the_plate(
     assert 'class="pace"' not in five
     assert "developers first; the lead takes over when nothing else can run" in text
     assert "planning, reviews and the fast lane go on · today's pace 33%" in text
-    assert "on pace" not in text
+    assert "under pace ·" not in text and "under-pace" not in week
 
 
-def test_on_pace_the_planning_week_line_says_so_and_there_is_no_plate(db_path):
+def test_under_pace_the_planning_week_line_says_so_and_there_is_no_plate(db_path):
     from tests.factory_dashboard.test_overview import pace_client
 
     _, week, text = _lead_window(_page(pace_client(db_path, 0.30, timedelta(days=4, hours=16))))
     assert 'class="pace" style="left:33%"' in week and "over-pace" not in week
-    assert "· on pace · today's 33%" in text
+    assert 'class="under-pace" style="left:calc(30% + 1px);width:3%"' in week
+    assert "· under pace · today's 33%" in text
     assert "Over pace" not in text and "Last hours" not in text
+
+
+@pytest.mark.parametrize("lever", [False, True], ids=["lever-off", "lever-on"])
+def test_under_pace_the_planning_stripes_post_and_flag_are_green(page, db_path, tmp_path, lever):
+    from tests.factory_dashboard.test_overview import _room_client, assert_green_pace
+
+    switches = {"week": "2026-10-02T09:30:00+00:00"} if lever else {}
+    client = _room_client(db_path, tmp_path, 0.30, timedelta(days=4, hours=16), switches=switches)
+    _, week, text = _lead_window(_page(client))
+    assert 'class="under-pace" style="left:calc(30% + 1px);width:3%"' in week
+    assert 'class="pace" style="left:33%"' in week
+    assert "under pace · today's 33%" in text
+    open_page(page, client, "/planning")
+    assert_green_pace(page, "#lead-window .meter")
+
+
+def test_with_the_lever_on_planning_shows_the_stripes_and_the_room_plate(page, db_path, tmp_path):
+    """f437 D6: 11% used at a 47% pace line: both, and the plate's title is green."""
+    from tests.factory_dashboard.test_overview import _room_client, assert_green_pace, good_colour
+
+    client = _room_client(
+        db_path,
+        tmp_path,
+        0.11,
+        timedelta(days=3, hours=7, minutes=12),
+        switches={"week": "2026-10-02T09:30:00+00:00"},
+    )
+    open_page(page, client, "/planning")
+    assert_green_pace(page, "#lead-window .meter")
+    title = page.locator("#lead-window .stop-plate.room b")
+    assert title.inner_text().lower() == "room to spare"
+    assert title.evaluate("e => getComputedStyle(e).color") == good_colour(page)
 
 
 def test_in_the_last_hours_planning_shows_the_last_hours_plate_and_no_post(db_path):
     from tests.factory_dashboard.test_overview import pace_client
 
     _, week, text = _lead_window(_page(pace_client(db_path, 0.72, timedelta(hours=10))))
-    assert 'class="pace"' not in week and "over-pace" not in week
+    assert 'class="pace"' not in week and "over-pace" not in week and "under-pace" not in week
     assert "Last hours lead tickets may use the whole reserve, until" in text
     assert "what's left at the reset is lost" in text
 
@@ -3842,7 +3875,7 @@ def test_with_the_weeks_lever_on_planning_draws_neither_post_nor_plate(db_path, 
     client = allowance_client_with(db_path, tmp_path, {"week": "2026-10-02T09:30:00+00:00"})
     _, week, text = _lead_window(_page(client))
     assert 'class="pace"' not in week
-    assert "Over pace" not in text and "Last hours" not in text and "on pace" not in text
+    assert "Over pace" not in text and "Last hours" not in text
 
 
 # --- a setup job puts its card on the desk (F278 D1) ----------------------------------------

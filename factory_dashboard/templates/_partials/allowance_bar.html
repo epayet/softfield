@@ -13,6 +13,10 @@
    {% if wp and wp.state == "over" %}
    <span class="over-pace" style="left:calc({{ rpost }}% + 1px);width:{{ rfill - rpost }}%"></span>
    {% endif %}
+   {# Its mirror under the pace; CSS colours the post that follows it green (f437 D6). #}
+   {% if wp and wp.state == "on" %}
+   <span class="under-pace" style="left:calc({{ rfill }}% + 1px);width:{{ rpost - rfill }}%"></span>
+   {% endif %}
    {% if wp and wp.post is not none %}
    <span class="pace" style="left:{{ rpost }}%" title="today's pace: {{ wp.pace }}"></span>
    {% endif %}

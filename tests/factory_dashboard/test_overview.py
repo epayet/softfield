@@ -22,6 +22,7 @@ from tests.factory_dashboard.conftest import (
     PROJECT,
     SONNET,
     _at,
+    open_page,
     poll,
     write_allowance,
 )
@@ -712,7 +713,7 @@ def test_each_allowance_row_shows_its_own_reading_and_reset(allowance_client):
         "claude-seven_day": "Claude week: 20% resets on Oct 9 12:00 read at 12:00"
         " lead tickets go last from here",
         "copilot-month": "Copilot month: 2% resets on Nov 1 12:00 read at 12:00"
-        " on pace · today's 14%",
+        " under pace · today's 14%",
     }
     assert found["claude-seven_day"] != week
 
@@ -806,7 +807,7 @@ def test_copilots_month_says_ran_since_with_stale_reading(serve, db_path):
     row = allowance_rows(client.get("/").text)["copilot-month"]
     assert row == (
         "Copilot month: 50% Copilot ran 1 time since, but its usage couldn&#39;t be read"
-        " read on Oct 1 10:00 on pace · today's 68%"
+        " read on Oct 1 10:00 under pace · today's 68%"
         " at this rate: lasts to the reset, about 100% by then"
     )
 
@@ -1427,10 +1428,11 @@ def test_over_pace_the_week_shows_the_post_the_stripes_and_the_plate(db_path):
     meter = _meter(html)
     assert 'class="pace" style="left:33%"' in meter
     assert 'class="over-pace" style="left:calc(33% + 1px);width:32%"' in meter
+    assert "under-pace" not in meter
     plate = " ".join(re.sub(r"<[^>]+>", " ", meter).split())
     assert "developers first; the lead takes over when nothing else can run" in plate
     assert "lead tickets wait until" not in plate
-    assert "on pace" not in meter
+    assert "under pace ·" not in meter
 
 
 def test_over_pace_at_34_percent_shows_new_plate_words(db_path):
@@ -1470,19 +1472,78 @@ def test_over_pace_at_100_percent_shows_lead_tickets_wait(db_path):
     assert "developers first" not in plate
 
 
-def test_on_pace_the_week_shows_the_post_and_on_pace_but_no_plate(db_path):
+def test_under_pace_the_week_shows_the_post_and_stripes_but_no_plate(db_path):
     html = pace_client(db_path, 0.30, timedelta(days=4, hours=16)).get("/").text
     meter = _meter(html)
     assert 'class="pace" style="left:33%"' in meter
+    assert 'class="under-pace" style="left:calc(30% + 1px);width:3%"' in meter
     assert "over-pace" not in meter and "stop-plate" not in meter
-    assert "on pace · today's 33%" in " ".join(re.sub(r"<[^>]+>", " ", meter).split())
+    assert "under pace · today's 33%" in _words(meter)
+
+
+def good_colour(page) -> str:
+    """``var(--good)`` as the browser computes it."""
+    return str(
+        page.evaluate(
+            "() => { const e = document.createElement('i'); e.style.color = 'var(--good)';"
+            " document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; }"
+        )
+    )
+
+
+def assert_green_pace(page, meter: str) -> None:
+    """The meter at ``meter`` has green stripes, and a green post and flag after them."""
+    good = good_colour(page)
+    stripes = page.locator(f"{meter} > .under-pace")
+    assert good in stripes.evaluate("e => getComputedStyle(e).backgroundImage")
+    post = page.locator(f"{meter} > .under-pace + .pace")
+    assert post.evaluate("e => getComputedStyle(e).borderLeftColor") == good
+    assert post.evaluate("e => getComputedStyle(e, '::before').backgroundColor") == good
+
+
+@pytest.mark.parametrize("lever", [False, True], ids=["lever-off", "lever-on"])
+def test_under_pace_the_weeks_stripes_post_and_flag_are_green(page, db_path, tmp_path, lever):
+    """f437 D6: 30% used at a 33% pace line, with the week's lever either way."""
+    switches = {"week": "2026-10-02T09:30:00+00:00"} if lever else {}
+    client = _room_client(db_path, tmp_path, 0.30, timedelta(days=4, hours=16), switches=switches)
+    meter = _meter(client.get("/").text)
+    assert 'class="under-pace" style="left:calc(30% + 1px);width:3%"' in meter
+    assert 'class="pace" style="left:33%"' in meter
+    open_page(page, client, "/")
+    assert_green_pace(page, "#allow-claude-seven_day .meter")
+
+
+def test_over_pace_with_the_weeks_lever_on_draws_no_post_stripe_or_plate(db_path, tmp_path):
+    client = _room_client(
+        db_path,
+        tmp_path,
+        0.65,
+        timedelta(days=4, hours=16),
+        switches={"week": "2026-10-02T09:30:00+00:00"},
+    )
+    meter = _meter(client.get("/").text)
+    assert 'class="pace"' not in meter and "stop-plate" not in meter
+    assert "over-pace" not in meter and "under-pace" not in meter
+
+
+def test_under_pace_copilots_month_is_green(page, db_path):
+    client = copilot_pace_client(db_path, 0.30, timedelta(days=20))
+    bar = meter(client.get("/").text, "copilot-month")
+    assert 'class="under-pace" style="left:calc(30% + 1px);width:18%"' in bar
+    open_page(page, client, "/")
+    assert_green_pace(page, "#allow-copilot-month .meter")
+
+
+def test_copilots_month_with_no_reading_has_no_stripes_or_post(db_path):
+    html = copilot_pace_client(db_path, None, timedelta(days=20)).get("/").text
+    assert "under-pace" not in _copilot_row(html) and 'class="pace"' not in _copilot_row(html)
 
 
 def test_in_the_last_hours_the_plate_says_the_reserve_is_open_and_there_is_no_post(db_path):
     html = pace_client(db_path, 0.72, timedelta(hours=10)).get("/").text
     meter = _meter(html)
     text = " ".join(re.sub(r"<[^>]+>", " ", meter).split())
-    assert 'class="pace"' not in meter and "over-pace" not in meter
+    assert 'class="pace"' not in meter and "over-pace" not in meter and "under-pace" not in meter
     assert "Last hours lead tickets may use the whole reserve, until" in text
     assert "what's left at the reset is lost" in text
 
@@ -1607,7 +1668,7 @@ def test_on_pace_copilots_month_shows_its_post_and_on_pace(db_path):
     row = _copilot_row(html)
     assert 'class="pace" style="left:48%"' in meter(html, "copilot-month")
     assert "over-pace" not in row and "stop-plate" not in row
-    assert "on pace · today's 48%" in _words(row)
+    assert "under pace · today's 48%" in _words(row)
 
 
 def test_over_pace_copilots_month_is_striped_with_one_line_and_no_plate(db_path):
@@ -1633,8 +1694,8 @@ def test_over_pace_copilots_month_is_striped_with_one_line_and_no_plate(db_path)
         f"Over pace: no milestone reading until about {pace.until};"
         " it still stands in for Claude's checkpoints"
     )
-    assert "stop-plate" not in row
-    assert "on pace" not in _words(row)
+    assert "stop-plate" not in row and "under-pace" not in bar
+    assert "under pace" not in _words(row)
 
 
 def test_in_its_last_days_copilots_month_has_no_post_and_says_so(db_path):
@@ -3883,9 +3944,12 @@ def test_allowance_legend_names_bar_mark(allowance_client):
     assert mark_line in legend_text
     # ADR 50 item 2: the post and the stripes order lead tickets, they don't stop them
     assert (
-        "today's pace; on Claude's week, under it lead tickets keep the board's order"
-        in legend_text
-    )
+        "dashed post: today's pace, its flag green under it and yellow past it;"
+        " on Claude's week, under it lead tickets keep the board's order"
+    ) in legend_text
+    # f437 D6: the green stripes under the pace, the yellow ones over it
+    assert "thin green stripes: how far under today's pace" in legend_text
+    assert "striped yellow: used beyond today's pace" in legend_text
     assert "lead tickets go after developers until the post catches up" in legend_text
     # F314 D5: what the post and the stripe mean on Copilot's month
     assert (

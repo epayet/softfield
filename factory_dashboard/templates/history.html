@@ -72,7 +72,7 @@
           {% endfor %}
           </div>
           {% endif %}
-          {% if block.plate.paced %}<div class="key"><i class="k-pace"></i>pace that day: past it on Claude's week, lead tickets go after the developers'</div>{% endif %}
+          {% if block.plate.paced %}<div class="key"><i class="k-pace"></i>pace that day, its flag green under it and yellow past it; past it on Claude's week, lead tickets go after the developers'</div>{% endif %}
           {% if block.plate.kept %}<div class="key"><i class="k-mark"></i>kept back from here: {{ block.plate.kept }}</div>{% endif %}
           <div class="why"><b>Why then:</b> {{ block.plate.why or "not recorded then" }}</div>
           {% if block.plate.sentence %}<div class="why"><b>The order then:</b> {{ block.plate.sentence }}</div>{% endif %}

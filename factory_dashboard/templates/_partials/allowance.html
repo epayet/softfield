@@ -39,7 +39,7 @@
         <small>{{ a.mark_label }}</small>
         {% endif %}
         {% if wp and wp.state == "on" %}
-        <small>on pace · today's {{ wp.pace }}</small>
+        <small>under pace · today's {{ wp.pace }}</small>
         {% endif %}
         {% if wp and wp.state == "over" and a.label == "Copilot" %}
         <small class="held-line"><b>Over pace:</b> no milestone reading until about <span class="until">{{ wp.until }}</span>; it still stands in for Claude's checkpoints</small>
@@ -69,8 +69,9 @@
     <span><i class="swatch past-mark"></i>yellow: past the mark</span>
     <span><i class="swatch nearly-out"></i>red: above 95%</span>
     <span>the mark: past it, lead tickets go after developers, planning and reviews; only 100% makes them wait</span>
-    <span><i class="swatch pace"></i>dashed yellow post: today's pace; on Claude's week, under it lead tickets keep the board's order; on Copilot's month, under it Copilot may read a finished milestone while Claude is out</span>
-    <span><i class="swatch over-pace"></i>striped: used beyond today's pace; on Claude's week, lead tickets go after developers until the post catches up; on Copilot's month, no milestone reading until it does (standing in for a checkpoint goes on)</span>
+    <span><i class="swatch pace"></i>dashed post: today's pace, its flag green under it and yellow past it; on Claude's week, under it lead tickets keep the board's order; on Copilot's month, under it Copilot may read a finished milestone while Claude is out</span>
+    <span><i class="swatch under-pace"></i>thin green stripes: how far under today's pace</span>
+    <span><i class="swatch over-pace"></i>striped yellow: used beyond today's pace; on Claude's week, lead tickets go after developers until the post catches up; on Copilot's month, no milestone reading until it does (standing in for a checkpoint goes on)</span>
     <span>Room to spare: Claude's week is 15 points or more under today's pace, or has 15 or more left in its last hours; Claude takes developer tickets until it catches up</span>
     <span><i class="swatch ahead"></i>hatched: where the meter will be at the reset, at this rate</span>
     <span><span class="lever mini" aria-hidden="true" style="min-height:0"><span class="slot"><span class="knob"></span></span></span>

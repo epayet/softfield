@@ -873,10 +873,10 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPa
     """Claude's week pace as the runner decides it: the week from the latest readings and
     refusals with its reserve (the config's, else the mark above), the owner's lever from
     state.json, and ``allowance.lead_hold``, ``pace_line`` and ``lead_goes_at`` for every
-    answer, so the page can't disagree with the pick. None with the lever on, or at rest."""
+    answer, so the page can't disagree with the pick. None at rest; with the lever on, only
+    under the pace is answered, as over it and in the last hours it holds nothing (f437 D6)."""
     config, state = _runner_state(conn, project)
-    if state is not None and session.switch_on(state, session.WEEK, now):
-        return None
+    lever = state is not None and session.switch_on(state, session.WEEK, now)
     readings = metrics.latest_readings(conn, queries.LEAD_PREFIX)
     week = next((w for w in waits._windows_from(readings, now) if w.name == "seven_day"), None)
     if week is None:
@@ -887,7 +887,7 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPa
     if allowance.resting(week, now):
         return None
     pace = window_pace(week, now, waits.LEAD_COST)
-    if pace is None:
+    if pace is None or (lever and pace.state != "on"):
         return None
     if pace.state == "last":
         ends = week.resets_at
@@ -899,8 +899,8 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPa
 
 def claude_room(conn: sqlite3.Connection, project: str, now: datetime) -> waits.Room | None:
     """The room to spare in Claude's week as the runner answers it (ADR 66): the "Room to
-    spare" plate. A value of its own beside ``claude_pace``, which is None with the week's lever
-    on. None without the project's config."""
+    spare" plate. A value of its own beside ``claude_pace``, which says nothing of the last hours
+    with the week's lever on. None without the project's config."""
     config, state = _runner_state(conn, project)
     if config is None:
         return None

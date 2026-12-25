@@ -5,6 +5,7 @@ import sqlite3
 from datetime import UTC, datetime
 from html import unescape
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +18,10 @@ NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 TODAY = "2026-10-02T00:00:00+00:00"
 QWEN, OPUS, HAIKU = "local-qwen3.6-35b-a3b", "claude-opus", "claude-haiku"
 ORDER = "Your board's order, the lead and developers alike"
-PACE_KEY = "pace that day: past it on Claude's week, lead tickets go after the developers'"
+PACE_KEY = (
+    "pace that day, its flag green under it and yellow past it;"
+    " past it on Claude's week, lead tickets go after the developers'"
+)
 KEPT_5H = "kept back from here: the 5-hour's last 25% for you"
 KEPT_WEEK = "kept back from here: the week's last 30% for planning and reviews"
 KEPT_KEY = f"{KEPT_5H}, the week's last 30% for planning and reviews"
@@ -421,6 +425,24 @@ def test_each_pick_has_the_pace_of_its_own_time(tmp_path):
     assert "Claude week 20% · pace 25% " in found["f5-01"]
     assert 'class="pace" style="left:21%"' in html and 'class="pace" style="left:25%"' in html
     assert "over-pace" not in html and "Claude over pace" not in html
+    assert 'class="under-pace" style="left:calc(20% + 1px);width:1%"' in html
+    assert 'class="under-pace" style="left:calc(20% + 1px);width:5%"' in html
+
+
+def test_a_pick_under_the_weeks_pace_has_green_stripes_post_and_flag(page, tmp_path):
+    from tests.factory_dashboard.test_overview import assert_green_pace
+
+    path = tmp_path / "factory-metrics.sqlite"
+    picks(
+        tmp_path,
+        [("claude-opus", "seven_day", 0.11, "2026-10-08T00:00:00+00:00")],
+        ["2026-10-02T11:00:00+00:00"],
+    )
+    app = create_app(path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    open_page(page, client, f"/history?since={quote(TODAY)}")
+    assert_green_pace(page, ".history-page .start .meter")
 
 
 def test_a_pick_past_the_weeks_pace_is_striped_and_says_so_on_its_closed_fold(tmp_path):
@@ -461,7 +483,7 @@ def test_no_reset_or_the_last_10_percent_has_no_post(tmp_path, window, resets, w
     assert plates(html)["f5-00"] == (
         f"When it was picked · 02:00 {words}{kept} Why then: not recorded then"
     )
-    assert 'class="pace"' not in html and "over-pace" not in html
+    assert 'class="pace"' not in html and "over-pace" not in html and "under-pace" not in html
 
 
 def test_a_plate_with_no_reading_yet_still_says_why(tmp_path):
