@@ -164,6 +164,32 @@ def open_page(page, client, path, *, origin=ORIGIN) -> None:
     page.goto(f"{origin}{path}")
 
 
+def dropped_looks(plate) -> dict[str, object]:
+    """What a dropped memory plate draws (F435 D5): its edge, ground and words, against the
+    tokens."""
+    drawn: dict[str, object] = plate.evaluate(
+        """(el) => {
+            const token = (name) => {
+                const probe = el.appendChild(document.createElement('i'));
+                probe.style.color = `var(${name})`;
+                const colour = getComputedStyle(probe).color;
+                probe.remove();
+                return colour;
+            };
+            const words = [...el.querySelectorAll(':scope > q, :scope > .old')];
+            return {
+                grey: getComputedStyle(el).borderLeftColor === token('--rule'),
+                sunk: getComputedStyle(el).backgroundColor === token('--bay'),
+                muted: words.every((w) => getComputedStyle(w).color === token('--muted')),
+                struck: words.every(
+                    (w) => getComputedStyle(w).textDecorationLine === 'line-through'),
+                words: words.length,
+            };
+        }"""
+    )
+    return drawn
+
+
 PROJECT, OTHER = "coucou", "other"
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 LOCAL = "local-qwen3.6-35b-a3b"

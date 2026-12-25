@@ -1492,6 +1492,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the new question had no answer for Ctrl-C or Ctrl-D, and neither had `init`'s older ones; `softfield setup` already did.
 - **Decisions affected:** F121 D1: a branch other than `main` or `master` is taken only on a yes, or with `--main`.
 
+### F435 (2026-12-25): Drop a memory suggestion with a reason, which the next suggestions read ([review](../reviews/f435-when-i-drop-a-memory-update.md))
+
+- **Q1:** three lead tickets at difficulty 4, 4 and 3, all by Sonnet at the first attempt (4, 11 and under 3 minutes; $0.87, $1.06 and $0.32); no developer ticket and no checkpoint. Review round 1: two should-fix and two nits, all fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the list of drops left out whether each was a Remember, a Forget or a Change, as the plan's own example did. A dropped Forget, a line the owner wants kept, so read as a rule the owner disliked. The tests had a Forget and passed; the review saw it in its own prompt, the first real one.
+- **Decisions affected:** ADR 59 item 2 is tightened, not changed (F435 D7, D8): principles only, and an `engineering` line from a review names two cards. F435 D3's line format gains the verb.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

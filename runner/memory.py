@@ -284,19 +284,24 @@ def commit_message(suggestion: Suggestion) -> str:
     return f"Memory: {suggestion.verb} {suggestion.id}"
 
 
-def state(conn: sqlite3.Connection, suggestion: Suggestion) -> str:
-    """A suggestion's state from its latest ``remember`` request (D4): waiting with none, on its
-    way while it is open, else kept, dropped, or refused with the result's words."""
-    row = conn.execute(
-        "SELECT done, result FROM owner_requests WHERE kind = ? AND subject = ?"
+def _latest(conn: sqlite3.Connection, suggestion: Suggestion) -> Any:
+    """The value, done and result of a suggestion's latest ``remember`` request, or None."""
+    return conn.execute(
+        "SELECT value, done, result FROM owner_requests WHERE kind = ? AND subject = ?"
         " ORDER BY id DESC LIMIT 1",
         (REMEMBER, suggestion.id),
     ).fetchone()
+
+
+def state(conn: sqlite3.Connection, suggestion: Suggestion) -> str:
+    """A suggestion's state from its latest ``remember`` request (D4): waiting with none, on its
+    way while it is open, else kept, dropped, or refused with the result's words."""
+    row = _latest(conn, suggestion)
     if row is None:
         return WAITING
-    if row[0] is None:
+    if row[1] is None:
         return ON_ITS_WAY
-    result = str(row[1] or "")
+    result = str(row[2] or "")
     if result == DROPPED or result.startswith(KEPT):
         return result.split(" ", 1)[0]
     return REFUSED + result
@@ -347,11 +352,7 @@ def drops(conn: sqlite3.Connection, project: str | None = None, limit: int = 15)
 def drop_reason(conn: sqlite3.Connection, suggestion: Suggestion) -> str | None:
     """Why the suggestion was dropped, maybe ``""``; None when its latest ``remember`` request
     isn't a drop."""
-    row = conn.execute(
-        "SELECT value, done, result FROM owner_requests WHERE kind = ? AND subject = ?"
-        " ORDER BY id DESC LIMIT 1",
-        (REMEMBER, suggestion.id),
-    ).fetchone()
+    row = _latest(conn, suggestion)
     found = None if row is None else _drop(suggestion.id, row[0], row[1], row[2])
     return None if found is None else found.why
 

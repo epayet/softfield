@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from runner import config, memory, metrics
-from tests.factory_dashboard.conftest import MACHINE, STATIC, open_page
+from tests.factory_dashboard.conftest import MACHINE, STATIC, dropped_looks, open_page
 
 ROOT = Path(__file__).resolve().parents[2]
 LONG = "x" * 300  # one unbroken word, wider than a phone
@@ -1120,30 +1120,6 @@ def test_a_kept_lines_on_its_way_words_stay_after_a_reload(page, memory_client):
         page.reload()
 
 
-def _looks(plate) -> dict[str, object]:
-    """What a dropped plate draws: its left edge and words, against the tokens."""
-    drawn: dict[str, object] = plate.evaluate(
-        """(el) => {
-            const token = (name) => {
-                const probe = el.appendChild(document.createElement('i'));
-                probe.style.color = `var(${name})`;
-                const colour = getComputedStyle(probe).color;
-                probe.remove();
-                return colour;
-            };
-            const words = [...el.querySelectorAll(':scope > q, :scope > .old')];
-            return {
-                grey: getComputedStyle(el).borderLeftColor === token('--rule'),
-                muted: words.every((w) => getComputedStyle(w).color === token('--muted')),
-                struck: words.every(
-                    (w) => getComputedStyle(w).textDecorationLine === 'line-through'),
-                words: words.length,
-            };
-        }"""
-    )
-    return drawn
-
-
 def test_a_dropped_line_leaves_the_memory_page_and_is_grey_on_the_report(
     page, memory_client, db_path, repos
 ):
@@ -1167,7 +1143,13 @@ def test_a_dropped_line_leaves_the_memory_page_and_is_grey_on_the_report(
     assert plate.locator(".verdict q").inner_text() == f"“{SAID}”"
     assert plate.locator("b b, .verdict b").count() == 0
     assert plate.locator("button, summary").count() == 0
-    assert _looks(plate) == {"grey": True, "muted": True, "struck": True, "words": 1}
+    assert dropped_looks(plate) == {
+        "grey": True,
+        "sunk": True,
+        "muted": True,
+        "struck": True,
+        "words": 1,
+    }
 
 
 def test_the_open_box_and_drop_it_fit_a_phones_plate(page, memory_client):

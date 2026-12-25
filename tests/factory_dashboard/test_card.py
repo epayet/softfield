@@ -17,6 +17,7 @@ from tests.factory_dashboard.conftest import (
     PROJECT,
     _at,
     _job,
+    dropped_looks,
     open_page,
 )
 from tests.factory_dashboard.test_milestones import _list, _say_planted_to_build
@@ -1969,21 +1970,13 @@ def test_a_dropped_plate_on_the_review_is_grey_and_says_why(page, db_path, why):
     assert plate.locator(".verdict q").all_inner_texts() == ([f"“{why}”"] if why else [])
     assert plate.locator(".verdict b").count() == 0
     assert plate.locator("button, summary, .done-note").count() == 0
-    drawn = plate.evaluate(
-        """(el) => {
-            const token = (name) => {
-                const probe = el.appendChild(document.createElement('i'));
-                probe.style.color = `var(${name})`;
-                const colour = getComputedStyle(probe).color;
-                probe.remove();
-                return colour;
-            };
-            const words = getComputedStyle(el.querySelector(':scope > q'));
-            return [getComputedStyle(el).borderLeftColor === token('--rule'),
-                    words.color === token('--muted'), words.textDecorationLine];
-        }"""
-    )
-    assert drawn == [True, True, "line-through"]
+    assert dropped_looks(plate) == {
+        "grey": True,
+        "sunk": True,
+        "muted": True,
+        "struck": True,
+        "words": 1,
+    }
 
 
 def test_an_engineering_remember_tag_names_engineering_md(db_path):

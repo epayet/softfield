@@ -561,7 +561,8 @@ Read-only git (diff, log, show) is fine; don't commit: the runner does.
 DROPPED_HEAD = """
 ## Memory suggestions the owner dropped lately
 Don't suggest these again in other words. A reason applies to lines like it, not to a whole \
-subject. No suggestion is better than a weak one.
+subject. A dropped Forget or Change means the line in the file stays as it is. No suggestion is \
+better than a weak one.
 """
 # D4: the weekly report's alone; a lasting rule from reasons goes through the owner.
 DROPPED_REPEATED = """\
@@ -572,7 +573,8 @@ DROPPED_LINE, DROPPED_WHY = 160, 300  # characters of a dropped line and of its 
 
 
 def _one_line(text: str, most: int) -> str:
-    return " ".join(text.split())[:most]
+    said = " ".join(text.split())
+    return said if len(said) <= most else said[: most - 1] + "…"
 
 
 def dropped_lines(drops: Sequence[Drop]) -> str:
@@ -583,7 +585,8 @@ def dropped_lines(drops: Sequence[Drop]) -> str:
         s = drop.suggestion
         why = f"why: {_one_line(drop.why, DROPPED_WHY)}" if drop.why else "no reason given"
         said = _one_line(s.text or s.old, DROPPED_LINE)
-        lines.append(f'- {s.scope}, {source_words(s.source)}: "{said}" · {why}\n')
+        what = f"{s.verb.capitalize()} ({s.scope})"  # a dropped Forget keeps its line
+        lines.append(f'- {what}, {source_words(s.source)}: "{said}" · {why}\n')
     return DROPPED_HEAD + "".join(lines) if lines else ""
 
 

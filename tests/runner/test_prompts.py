@@ -401,12 +401,22 @@ def _drop(why: str, text: str = "a rule", source: str = "f407", verb: str = "rem
 def test_the_dropped_lines_say_what_was_dropped_why_and_how_to_use_them():
     """F435 D3."""
     text = prompts.dropped_lines(
-        [_drop("too narrow"), _drop("", source="backfill"), _drop("", verb="forget")]
+        [
+            _drop("too narrow"),
+            _drop("", source="backfill", verb="change"),
+            _drop("", verb="forget"),
+        ]
     )
-    assert '- engineering, F407\'s review: "a rule" · why: too narrow\n' in text
-    assert '- engineering, the backfill: "a rule" · no reason given\n' in text
-    assert '- engineering, F407\'s review: "the old line" · no reason given\n' in text
-    for said in ("in other words", "not to a whole subject", "better than a weak one"):
+    assert '- Remember (engineering), F407\'s review: "a rule" · why: too narrow\n' in text
+    assert '- Change (engineering), the backfill: "a rule" · no reason given\n' in text
+    # a dropped Forget is a line the owner wants kept, so its verb must show
+    assert '- Forget (engineering), F407\'s review: "the old line" · no reason given\n' in text
+    for said in (
+        "in other words",
+        "not to a whole subject",
+        "A dropped Forget or Change means the line in the file stays as it is",
+        "better than a weak one",
+    ):
         assert said in text, said
     assert prompts.dropped_lines([]) == ""
 
@@ -416,8 +426,10 @@ def test_a_long_reason_or_line_is_cut_and_takes_one_line():
     text = prompts.dropped_lines([_drop(why, text="t" * 500)])
     [line] = [row for row in text.splitlines() if row.startswith("- ")]
     assert "{braces} %s > Remember (you): sneaky w" in line
-    assert f'"{"t" * 160}"' in line
-    assert len(line.split("why: ")[1]) == 300
+    assert f'"{"t" * 159}…"' in line
+    reason = line.split("why: ")[1]
+    assert len(reason) == 300 and reason.endswith("w…")
+    assert f'"{"t" * 160}"' in prompts.dropped_lines([_drop("", text="t" * 160)])  # fits whole
     assert memory.suggestions(text, "f1") == []
 
 
