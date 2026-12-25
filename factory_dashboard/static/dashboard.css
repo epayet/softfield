@@ -1073,6 +1073,11 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   background: var(--hazard); border: 1px solid var(--hazard-ink);
   clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px); }
 .version-tag .arrow { font: 600 14px var(--mono); }
+/* The "Updated" note (f38-02): a page that loaded the new version by itself says so for 15 s. The
+   tag's plate in plate colours: a fact, with no tap, so its 44 px box takes none from the tabs. */
+.version-tag.updated { color: var(--ink); cursor: default; pointer-events: none; }
+.version-tag.updated::before { background: var(--plate); border-color: var(--rule); }
+.version-tag.updated .at { font: 400 11px var(--mono); letter-spacing: 0; color: var(--ink-2); }
 
 /* Notification permission bar (f12-01, ADR 26 item 2): under the top bar, every page */
 #notify-bar { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--rule);

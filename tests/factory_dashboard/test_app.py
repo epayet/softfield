@@ -5,7 +5,7 @@ import json
 import os
 import re
 import sqlite3
-from datetime import timedelta
+from datetime import datetime, timedelta
 from html import unescape
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -1143,6 +1143,161 @@ def test_a_page_coming_back_loads_the_new_version_at_once(page, client, monkeypa
         if len(loads) == 2:
             break
         page.wait_for_timeout(100)
+    assert len(loads) == 2
+
+
+UPDATED_NOTE = ".bar-stripe .version-tag.updated"
+HIDE_THE_PAGE = "() => Object.defineProperty(document, 'visibilityState', {get: () => 'hidden'})"
+# Not awaited: the swap reloads a hidden page, which would end an awaited evaluate.
+SWAP_THEN_RELOAD = f"() => {{ ({SWAP_IN_THE_TAG})(); }}"
+
+
+def _reload_a_hidden_page(page, client, size: dict[str, int], loads: list[str]) -> None:
+    """Open ``/`` on the page's clock at 14:09, and let the new version reload it while hidden."""
+    page.clock.install(time=datetime(2026, 11, 3, 14, 9))
+    _open_on_version_poll(page, client, size, loads)
+    assert page.locator(UPDATED_NOTE).count() == 0
+    page.evaluate(HIDE_THE_PAGE)
+    page.evaluate(SWAP_THEN_RELOAD)
+    page.locator(UPDATED_NOTE).wait_for(timeout=REFRESH)
+    assert len(loads) == 2
+
+
+def test_a_page_reloaded_while_hidden_says_so_for_15_seconds(page, client):
+    loads: list[str] = []
+    _reload_a_hidden_page(page, client, DISPLAY, loads)
+    note = page.locator(UPDATED_NOTE)
+    assert note.text_content() == "✓Updated 14:09"
+    assert note.get_attribute("role") == "status"
+    assert note.evaluate("el => el.tagName") == "SPAN"
+    page.clock.run_for(14_000)
+    assert note.count() == 1
+    page.clock.run_for(2_000)
+    assert note.count() == 0
+    assert len(loads) == 2
+
+
+def test_a_page_coming_back_to_a_new_version_says_it_updated(page, client, monkeypatch):
+    loads: list[str] = []
+    _open_on_version_poll(page, client, PHONE, loads)
+    monkeypatch.setattr(app_module, "code_version", lambda: "changed")
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    note = page.locator(UPDATED_NOTE)
+    note.wait_for(timeout=REFRESH)
+    assert re.fullmatch(r"✓Updated \d{2}:\d{2}", note.text_content() or "")
+    assert len(loads) == 2
+
+
+def test_a_page_loaded_by_hand_shows_no_updated_note(page, client):
+    loads: list[str] = []
+    _open_on_version_poll(page, client, DISPLAY, loads)
+    page.reload()
+    page.wait_for_function("window.htmx && document.querySelector('.bar-stripe')")
+    assert page.locator(".version-tag").count() == 0
+    assert len(loads) == 2
+
+
+def test_a_tap_on_the_new_version_tag_leaves_no_updated_note(page, client):
+    # the owner asked for that reload, so it needs no note
+    loads: list[str] = []
+    _open_on_version_poll(page, client, DISPLAY, loads)
+    page.evaluate(SWAP_IN_THE_TAG)
+    page.locator("a.version-tag").click()
+    page.wait_for_function("!document.querySelector('a.version-tag')")
+    page.wait_for_function("document.querySelector(\"span[hx-get^='/version']\")")
+    assert len(loads) == 2
+    assert page.locator(UPDATED_NOTE).count() == 0
+
+
+def test_a_reload_by_hand_with_the_tag_showing_leaves_no_updated_note(page, client):
+    # a page being left turns "hidden" with its tag still on it: that isn't a reload of its own
+    loads: list[str] = []
+    _open_on_version_poll(page, client, DISPLAY, loads)
+    page.evaluate(SWAP_IN_THE_TAG)
+    page.locator("a.version-tag").wait_for()
+    page.reload()
+    page.wait_for_function("window.htmx && document.querySelector('.bar-stripe')")
+    assert page.locator(UPDATED_NOTE).count() == 0
+    assert len(loads) == 2
+
+
+def test_an_old_stored_time_shows_no_updated_note(page, client):
+    loads: list[str] = []
+    _open_on_version_poll(page, client, DISPLAY, loads)
+    page.evaluate("() => sessionStorage.setItem('softfield-updated', String(Date.now() - 61000))")
+    page.reload()
+    page.wait_for_function("document.querySelector('.bar-stripe')")
+    assert page.locator(UPDATED_NOTE).count() == 0
+    assert page.evaluate("() => sessionStorage.getItem('softfield-updated')") is None
+
+
+def test_the_updated_note_is_used_up_by_the_next_reload(page, client):
+    loads: list[str] = []
+    _reload_a_hidden_page(page, client, DISPLAY, loads)
+    page.reload()
+    page.wait_for_function("document.querySelector('.bar-stripe')")
+    assert page.locator(UPDATED_NOTE).count() == 0
+
+
+@pytest.mark.parametrize("size", [DISPLAY, PHONE], ids=["wide", "phone"])
+def test_the_updated_note_moves_nothing_and_reads_as_a_fact(page, client, size):
+    loads: list[str] = []
+    _reload_a_hidden_page(page, client, size, loads)
+    boxes = """() => ['header.bar', 'main', '.bar-top', 'nav.tabs'].map(s => {
+      const b = document.querySelector(s).getBoundingClientRect();
+      return [s, b.top, b.height, b.width];
+    })"""
+    note = page.locator(UPDATED_NOTE)
+    with_note = page.evaluate(boxes)
+    # the tag's 24 px plate in the bay's colours, not hazard yellow, and no tap taken from the tabs
+    plate = note.evaluate(
+        """el => {
+          const before = getComputedStyle(el, '::before');
+          const token = (name) => {
+            const probe = document.createElement('i');
+            probe.style.color = `var(${name})`;
+            document.body.append(probe);
+            const value = getComputedStyle(probe).color;
+            probe.remove();
+            return value;
+          };
+          return {
+            height: parseFloat(before.height),
+            isPlate: before.backgroundColor === token('--plate'),
+            isRule: before.borderTopColor === token('--rule'),
+            isInk: getComputedStyle(el).color === token('--ink'),
+            events: getComputedStyle(el).pointerEvents,
+          };
+        }"""
+    )
+    assert plate == {
+        "height": 24,
+        "isPlate": True,
+        "isRule": True,
+        "isInk": True,
+        "events": "none",
+    }
+    page.clock.run_for(16_000)
+    assert note.count() == 0
+    assert page.evaluate(boxes) == with_note
+
+
+def test_the_new_version_tag_takes_the_updated_notes_place(page, client):
+    loads: list[str] = []
+    _reload_a_hidden_page(page, client, DISPLAY, loads)
+    page.evaluate(SWAP_IN_THE_TAG)
+    page.locator("a.version-tag").wait_for()
+    page.locator(UPDATED_NOTE).wait_for(state="detached")  # on htmx:load, just after the swap
+    assert len(loads) == 2  # visible again: the tag only shows
+
+
+def test_the_updated_note_alone_doesnt_reload_a_hidden_page(page, client):
+    loads: list[str] = []
+    _reload_a_hidden_page(page, client, DISPLAY, loads)
+    page.evaluate(HIDE_THE_PAGE)
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(300)
+    assert page.locator(UPDATED_NOTE).count() == 1
     assert len(loads) == 2
 
 
