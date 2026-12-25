@@ -1,5 +1,6 @@
 import json
 import re
+import shutil
 import subprocess
 import tomllib
 from datetime import date
@@ -1018,6 +1019,17 @@ def test_service_install_says_who_can_open_the_dashboard(
     assert ("dashboard --lan" in unit) is lan
     # one already running keeps its old address until restarted
     assert "systemctl --user restart softfield-dashboard" in out
+
+
+def test_service_install_writes_in_the_one_systemd_folder(tmp_path, monkeypatch, machine):
+    """F429: the folder the restart after a reinstall looks in is the one written here."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert setup.unit_dir() == tmp_path / ".config" / "systemd" / "user"
+    monkeypatch.setattr(setup, "unit_dir", lambda: tmp_path / "elsewhere")
+    monkeypatch.setattr(shutil, "which", lambda name, **kw: f"/bin/{name}")
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: None)
+    assert cli.main(["service", "install"]) == 0
+    assert (tmp_path / "elsewhere" / "softfield-dashboard.service").is_file()
 
 
 @pytest.mark.parametrize("flags", [[], ["--local"]])

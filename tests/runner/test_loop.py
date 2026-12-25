@@ -8686,6 +8686,152 @@ def test_live_reinstalls_only_when_a_merge_changes_its_dependencies(repo, tmp_pa
     assert reinstalled == [live]
 
 
+class _Machine:
+    """The computer a reinstall sees (F429): a `live` to move, a home folder of its own, and a
+    `uv` and a `systemctl` that only record what they are asked. Nothing real is run."""
+
+    def __init__(self, repo: Path, tmp_path: Path, monkeypatch) -> None:
+        self.repo, self.live = repo, tmp_path / "live"
+        git(repo, "worktree", "add", "-q", "--detach", str(self.live), "main")
+        monkeypatch.setattr("runner.config.HOME", self.live)
+        monkeypatch.setenv("HOME", str(tmp_path / "owner"))
+        self.units = tmp_path / "owner" / ".config" / "systemd" / "user"
+        self.missing: set[str] = set()
+        self.answers: dict[str, Any] = {}  # by command: (code, out, err), or what it raises
+        self.ran: list[list[str]] = []
+        self.pins: list[Path] = []
+        self.seen: list[str] = []  # the constraints file as the install read it
+        monkeypatch.setattr(
+            shutil, "which", lambda name, **kw: None if name in self.missing else f"/bin/{name}"
+        )
+        monkeypatch.setattr(loop, "run_bounded", self._run)
+
+    def _run(self, args, cwd, timeout, env=None):
+        self.ran.append(args)
+        name = {"export": "export", "tool": "install", "--user": "restart"}[args[1]]
+        answer = self.answers.get(name, (0, "", ""))
+        if isinstance(answer, BaseException):
+            raise answer
+        if name == "export" and answer[0] == 0:
+            self.pins.append(Path(args[args.index("-o") + 1]))
+            self.pins[-1].write_text("uvicorn==0.54.0\n")
+        if name == "install":
+            self.seen.append(Path(args[args.index("--constraints") + 1]).read_text())
+        return answer
+
+    def installed(self) -> None:
+        self.units.mkdir(parents=True)
+        (self.units / "softfield-dashboard.service").write_text("")
+
+    def merge(self, name: str = "uv.lock") -> bool:
+        (self.repo / name).write_text(f"# {len(self.ran)}\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", name)
+        return loop.update_live(self.repo)
+
+    def commands(self) -> list[str]:
+        return [" ".join(args[:3]) for args in self.ran]
+
+
+RESTART = ["systemctl", "--user", "try-restart", "softfield-dashboard"]
+
+
+@pytest.fixture
+def machine(repo, tmp_path, monkeypatch) -> _Machine:
+    return _Machine(repo, tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("changed", ["pyproject.toml", "uv.lock"])
+def test_a_reinstall_takes_the_locks_versions_then_restarts_the_dashboard(machine, changed, capsys):
+    machine.installed()
+    assert machine.merge(changed)
+    [pins] = machine.pins
+    export = ["uv", "export", "--frozen", "--no-dev", "--no-emit-project", "--no-hashes"]
+    install = ["uv", "tool", "install", "-e", str(machine.live), "--reinstall"]
+    assert machine.ran == [
+        [*export, "-o", str(pins)],
+        [*install, "--constraints", str(pins)],
+        RESTART,
+    ]
+    assert machine.seen == ["uvicorn==0.54.0\n"]
+    assert not pins.parent.exists() and not pins.is_relative_to(machine.live)
+    assert git(machine.live, "status", "--porcelain") == ""
+    assert "failed" not in capsys.readouterr().out
+
+
+def test_a_dashboard_that_isnt_a_service_isnt_restarted(machine):
+    assert machine.merge()
+    assert machine.commands() == ["uv export --frozen", "uv tool install"]
+
+
+def test_a_merge_that_leaves_the_dependencies_runs_nothing(machine):
+    machine.installed()
+    assert machine.merge("runner.py")
+    assert machine.ran == []
+
+
+def _one_failure_line(out: str, what: str, words: str) -> None:
+    [line] = [line for line in out.splitlines() if line]
+    assert re.match(rf"\[\d\d:\d\d:\d\d\] \[runner\] {what} failed: ", line)
+    assert words in line
+
+
+@pytest.mark.parametrize("failing", ["export", "install"])
+@pytest.mark.parametrize(
+    ("answer", "words"),
+    [
+        ((2, "", "error: no luck\n  Caused by: no network\n"), "no luck Caused by: no network"),
+        ((1, "uv said this\n", ""), "uv said this"),
+        ((None, "", ""), "took over"),
+        (FileNotFoundError("no such file: 'uv'"), "no such file"),
+    ],
+)
+def test_a_failed_export_or_reinstall_restarts_nothing(machine, capsys, failing, answer, words):
+    machine.installed()
+    machine.answers[failing] = answer
+    assert machine.merge()
+    ran = ["uv export --frozen", "uv tool install"]
+    assert machine.commands() == ran[: 1 + (failing == "install")]
+    assert all(not pins.parent.exists() for pins in machine.pins)
+    _one_failure_line(capsys.readouterr().out, "softfield's reinstall", words)
+
+
+def test_a_reinstall_without_uv_says_so(machine, capsys):
+    machine.installed()
+    machine.missing.add("uv")
+    assert machine.merge()
+    assert machine.ran == []
+    _one_failure_line(capsys.readouterr().out, "softfield's reinstall", "uv isn't on PATH")
+
+
+@pytest.mark.parametrize(
+    ("answer", "words"),
+    [
+        ((1, "", "Failed to connect to bus\n"), "Failed to connect to bus"),
+        ((None, "", ""), "took over"),
+        (PermissionError("not allowed"), "not allowed"),
+        (None, "systemctl isn't on PATH"),
+    ],
+)
+def test_a_failed_restart_is_one_line_and_live_has_moved(machine, capsys, answer, words):
+    machine.installed()
+    if answer is None:
+        machine.missing.add("systemctl")
+    else:
+        machine.answers["restart"] = answer
+    assert machine.merge()
+    assert machine.ran.count(RESTART) == (0 if answer is None else 1)
+    _one_failure_line(capsys.readouterr().out, "the dashboard's restart", words)
+
+
+@pytest.mark.parametrize("skipped", ["export", "install", "restart"])
+def test_a_skip_during_a_reinstall_is_not_a_failure(machine, skipped):
+    machine.installed()
+    machine.answers[skipped] = Skipped()
+    with pytest.raises(Skipped):
+        machine.merge()
+
+
 def _projects(*names, paused=()):
     from types import SimpleNamespace
 

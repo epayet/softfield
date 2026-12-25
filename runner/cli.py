@@ -263,7 +263,7 @@ def _upgrade(left: str) -> int:
         return 0
     print(f"Softfield moved from {left[:9]} to {now[:9] if now else 'a newer one'}.")
     print("If they are open, restart `softfield run` and `softfield dashboard`.")
-    units = Path.home() / ".config" / "systemd" / "user"
+    units = setup.unit_dir()
     services = [name for name in setup.UNITS if (units / f"{name}.service").is_file()]
     if services:
         print(f"The services: systemctl --user restart {' '.join(services)}")
@@ -507,8 +507,7 @@ def _machine_command(args: argparse.Namespace) -> int:
                 "`softfield run` and `softfield dashboard` in two terminals do the same work."
             )
             return 1
-        units = Path.home() / ".config" / "systemd" / "user"
-        for path in setup.install_units(units, Path.home(), local=args.local):
+        for path in setup.install_units(setup.unit_dir(), Path.home(), local=args.local):
             print(f"Wrote {path}")
         if args.local:
             print("Only this computer can open the dashboard.")

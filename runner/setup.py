@@ -1305,6 +1305,11 @@ UNITS = {
 }
 
 
+def unit_dir() -> Path:
+    """The user's systemd folder, where `service install` writes the units."""
+    return Path.home() / ".config" / "systemd" / "user"
+
+
 def unit(description: str, args: str, workdir: Path, path: str, ssh_agent: str = "") -> str:
     """A systemd user unit for one `softfield` command, with the PATH it was installed from:
     a service doesn't get the shell's, and the runner calls claude, opencode, uv and git. The
@@ -1339,7 +1344,7 @@ def install_units(
     ssh_agent: str | None = None,
     local: bool = False,
 ) -> list[Path]:
-    """The units in ``folder`` (``~/.config/systemd/user``); returns the files written. ``local``:
+    """The units in ``folder`` (`unit_dir`); returns the files written. ``local``:
     the dashboard, which has no login, listens on this computer only (F204 D9)."""
     folder.mkdir(parents=True, exist_ok=True)
     written = []

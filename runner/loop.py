@@ -2,8 +2,10 @@
 session's rounds and the dry run. Each job kind runs in its own ``runner/<kind>_job.py``."""
 
 import hashlib
+import shutil
 import sqlite3
 import statistics
+import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -25,6 +27,7 @@ from runner import (
     push,
     router,
     session,
+    setup,
     stacks,
     waits,
 )
@@ -846,14 +849,63 @@ def softfield_repo() -> Path | None:
 
 
 def _reinstall(home: Path) -> None:
-    """`uv tool install` of ``live`` again, for a merge that changed its dependencies. Best
-    effort: a failure shows on the console, and the restart tries the new code anyway."""
-    code, out, err = run_bounded(
-        ["uv", "tool", "install", "-e", str(home), "--reinstall"], home, 600
-    )
-    if code != 0:
-        stamp = f"{local_clock():%H:%M:%S}"
-        print(f"[{stamp}] [{RUNNER_AGENT}] softfield's reinstall failed: {err or out}")
+    """`uv tool install` of ``live`` again, for a merge that changed its dependencies, on the
+    versions in its ``uv.lock``; then the dashboard's restart (F429). Best effort: a failure is
+    one line on the console, and the runner's restart tries the new code anyway."""
+    what = "softfield's reinstall"
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            pins = str(Path(folder) / "constraints.txt")  # outside ``live``: nothing written there
+            export = ["uv", "export", "--frozen", "--no-dev", "--no-emit-project", "--no-hashes"]
+            install = ["uv", "tool", "install", "-e", str(home), "--reinstall"]
+            # an export that failed installs nothing: the old environment stays whole (D1)
+            installed = _step(what, [*export, "-o", pins], home, 600) and _step(
+                what, [*install, "--constraints", pins], home, 600
+            )
+    except OSError as exc:  # no temporary folder to be had
+        _say_failed(what, str(exc))
+        return
+    if installed:
+        _restart_dashboard(home)
+
+
+def _restart_dashboard(home: Path) -> None:
+    """The dashboard's service, restarted when it is installed: its main process still has the
+    old dependencies, and its next reload would kill every page (F429). ``try-restart`` leaves a
+    service the owner stopped as it is."""
+    what = "the dashboard's restart"
+    name = "softfield-dashboard"
+    try:
+        if not (setup.unit_dir() / f"{name}.service").is_file():
+            return
+    except OSError as exc:
+        _say_failed(what, str(exc))
+        return
+    _step(what, ["systemctl", "--user", "try-restart", name], home, 120)
+
+
+def _step(what: str, command: list[str], cwd: Path, timeout: int) -> bool:
+    """Run one of the reinstall's commands: whether it worked, and one line saying why not."""
+    # looked up first: `run_bounded` answers a missing command with its watcher's traceback
+    if shutil.which(command[0]) is None:
+        why = f"{command[0]} isn't on PATH"
+    else:
+        try:
+            code, out, err = run_bounded(command, cwd, timeout)
+        except OSError as exc:
+            why = str(exc)
+        else:
+            if code == 0:
+                return True
+            slow = f"{command[0]} took over {timeout} seconds"
+            why = slow if code is None else err or out or f"{command[0]} exited with {code}"
+    _say_failed(what, why)
+    return False
+
+
+def _say_failed(what: str, why: str) -> None:
+    stamp = f"{local_clock():%H:%M:%S}"
+    print(f"[{stamp}] [{RUNNER_AGENT}] {what} failed: {' '.join(why.split())}")
 
 
 RESTART_NOTE = (
