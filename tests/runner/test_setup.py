@@ -205,9 +205,7 @@ def test_without_a_terminal_another_branch_is_refused_until_main_names_it(
     tmp_path, monkeypatch, capsys
 ):
     """F426 D3, D5."""
-    machine = tmp_path / "factory.toml"
-    machine.write_text(f'[metrics]\ndb = "{tmp_path / "m.sqlite"}"\n')
-    monkeypatch.setenv("SOFTFIELD_CONFIG", str(machine))
+    _init_env(tmp_path, monkeypatch)
     folder = _existing(tmp_path, "my-feature")
     monkeypatch.chdir(folder)
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
@@ -238,6 +236,26 @@ def test_in_a_terminal_the_command_asks_and_the_flag_answers(tmp_path, monkeypat
     assert not (busy / ".softfield").exists()
     monkeypatch.setattr("builtins.input", _no_question)
     assert cli.main(["init", "--no-claude", "--main", "my-feature"]) == 0
+
+
+@pytest.mark.parametrize("stop", [EOFError, KeyboardInterrupt])
+def test_stopping_at_the_branch_question_leaves_the_repo_as_it_was(
+    tmp_path, monkeypatch, capsys, stop
+):
+    """Ctrl-D and Ctrl-C are a No too, in a line rather than a traceback."""
+    _init_env(tmp_path, monkeypatch)
+    folder = _existing(tmp_path, "my-feature")
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+
+    def stopped(question: str) -> str:
+        raise stop
+
+    monkeypatch.setattr("builtins.input", stopped)
+    before = _as_it_was(folder)
+    assert cli.main(["init", "--no-claude"]) == 1
+    assert "softfield: stopped" in capsys.readouterr().out
+    assert _as_it_was(folder) == before
 
 
 @pytest.mark.parametrize(

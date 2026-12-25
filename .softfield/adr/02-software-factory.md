@@ -1484,6 +1484,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** f434-02 told the review that corrected taps are pictured again, which holds only when another round follows until f85-07 is built. The plan had said so; the ticket didn't carry it over.
 - **Decisions affected:** ADR 40 item 5, by its amendment of 2026-12-25.
 
+### F426 (2026-12-25): softfield init asks before taking a branch that isn't main or master ([review](../reviews/f426-when-softfield-init-sets-up-an.md))
+
+- **Q1:** one lead ticket at difficulty 2 by Sonnet at the first attempt ($0.74, 7 minutes); no developer ticket and no checkpoint. Review round 1: two nits, both fixed by the review. Score 9.
+- **Q3:** no developer work: `runner/` is protected.
+- **Q5:** see the review's numbers.
+- **Anything else:** the new question had no answer for Ctrl-C or Ctrl-D, and neither had `init`'s older ones; `softfield setup` already did.
+- **Decisions affected:** F121 D1: a branch other than `main` or `master` is taken only on a yes, or with `--main`.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

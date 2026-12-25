@@ -461,6 +461,9 @@ def _machine_command(args: argparse.Namespace) -> int:
                 origin, written = setup.init(
                     folder, db, args.previous, ask, args.yes, input if ask else None, args.main
                 )
+            except (EOFError, KeyboardInterrupt):  # Ctrl-D or Ctrl-C at a question
+                print("\nsoftfield: stopped before the setup was done")
+                return 1
             except (setup.SetupError, GitError) as exc:
                 print(f"softfield: {exc}")
                 return 1
