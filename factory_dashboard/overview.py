@@ -28,7 +28,7 @@ from factory_dashboard.app import (
     render,
 )
 from factory_dashboard.reports import unread_reports
-from runner import allowance, developer_job, metrics, session, waits
+from runner import allowance, developer_job, dispatch, metrics, session, waits
 from runner.requests import CHANGE, PLANT, RESERVE, owners_words
 from runner.state import State, load_state
 from runner.tasks import milestone_order, short_key
@@ -900,14 +900,17 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPa
 def claude_room(conn: sqlite3.Connection, project: str, now: datetime) -> waits.Room | None:
     """The room to spare in Claude's week as the runner answers it (ADR 66): the "Room to
     spare" plate. A value of its own beside ``claude_pace``, which says nothing of the last hours
-    with the week's lever on. None without the project's config."""
+    with the week's lever on. The queued jobs count, as for the runner: one parked for Claude's
+    limit or its login leaves no room. None without the project's config."""
     config, state = _runner_state(conn, project)
-    if config is None:
+    project_id = metrics.find_project(conn, project)
+    if config is None or project_id is None:
         return None
     readings = metrics.latest_readings(conn, queries.LEAD_PREFIX)
     refusals = metrics.refusals(conn, queries.LEAD_PREFIX)
     claude = waits._claude_windows_from(config, readings, refusals, now)
-    windows = waits._pick_windows(state or State(), claude, [], now)
+    queued = [dispatch.Queued.from_row(row) for row in metrics.open_jobs(conn, project_id)]
+    windows = waits._pick_windows(state or State(), claude, queued, now)
     return waits.claude_room(config, windows, now)
 
 

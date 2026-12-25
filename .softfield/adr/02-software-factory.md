@@ -1462,6 +1462,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** `create` refused a forgotten project whose folder had moved, which `init` had just offered to continue. F124 and F273, merged five days after `create`, still wrote that `doctor` or `init` adds a project.
 - **Decisions affected:** F273 D1's result and question name `softfield create`; F236 D6's carrying on covers a forgotten project set up in the folder too.
 
+### F437 (2026-12-25): Claude takes developer tickets while its week has room to spare ([review](../reviews/f437-i-think-we-already-have-logic.md))
+
+- **Q1:** one lead ticket by Opus at the first attempt ($2.90) and two developer tickets at difficulty 3. Sonnet passed f437-03 at the first attempt ($0.82, 9 minutes); f437-02 was refused by Claude's 5-hour limit, failed twice on Qwen and landed on Sonnet's last attempt ($0.41, 11 minutes). One checkpoint, one nit, confirmed and fixed by f437-03. Review round 1: two should-fix, both fixed by the review. Score 8.
+- **Q3:** Qwen 0/1 in about 92 minutes.
+- **Q5:** see the review's numbers.
+- **Anything else:** the ticket told the developer to leave the queued jobs out of the page's question, so the plate could say Claude takes developer tickets while the runner, with a job parked for Claude's limit, sent them to Qwen. A page that repeats the runner's answer gives it all of the runner's inputs.
+- **Decisions affected:** ADR 58 item 1 and ADR 16 item 2, both only while there is room (ADR 66).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

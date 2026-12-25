@@ -1129,9 +1129,9 @@ def test_legend_has_ghost_line(allowance_ghost):
     assert "hatched: where the meter will be at the reset, at this rate" in panel
 
 
-def allowance_client_with(db_path: Path, tmp_path: Path, switches: dict[str, str]):
-    """``allowance_client`` with the project's repo in ``tmp_path``: this repo's runner.toml
-    and a state.json holding ``switches``."""
+def allowance_client_with(db_path: Path, tmp_path: Path, switches: dict[str, str], roles: str = ""):
+    """``allowance_client`` with the project's repo in ``tmp_path``: this repo's project.toml,
+    with ``roles`` after it, and a state.json holding ``switches``."""
     from fastapi.testclient import TestClient
 
     from factory_dashboard.app import create_app, get_now
@@ -1140,7 +1140,7 @@ def allowance_client_with(db_path: Path, tmp_path: Path, switches: dict[str, str
     repo = tmp_path / "repo"
     (repo / ".softfield").mkdir(parents=True)
     toml = Path(__file__).resolve().parents[2] / ".softfield" / "project.toml"
-    (repo / ".softfield" / "project.toml").write_text(toml.read_text(encoding="utf-8"))
+    (repo / ".softfield" / "project.toml").write_text(toml.read_text(encoding="utf-8") + roles)
     (repo / ".softfield" / "var" / "runs").mkdir(parents=True)
     (repo / ".softfield" / "var" / "runs" / "state.json").write_text(
         json.dumps({"switches": switches})
@@ -6367,24 +6367,10 @@ def _room_client(
     """A client over the fixture with a repo where Claude takes the last attempt and a local
     model develops too, Claude's seven_day at ``used`` resetting in ``resets_in``, its
     five_hour at ``five_hour``, and a state.json holding ``switches``."""
-    from fastapi.testclient import TestClient
-
-    from factory_dashboard.app import create_app, get_now
-    from tests.factory_dashboard.conftest import write_allowance
-
-    repo = tmp_path / "repo"
-    (repo / ".softfield").mkdir(parents=True)
-    (repo / ".softfield" / "var" / "runs").mkdir(parents=True)
-    toml = Path(__file__).resolve().parents[2] / ".softfield" / "project.toml"
     roles = '\n[roles]\nlast-attempt = ["claude-opus"]\n'
-    (repo / ".softfield" / "project.toml").write_text(toml.read_text(encoding="utf-8") + roles)
-    (repo / ".softfield" / "var" / "runs" / "state.json").write_text(
-        json.dumps({"switches": switches or {}})
-    )
+    client = allowance_client_with(db_path, tmp_path, switches or {}, roles)
     conn = metrics.open_db(db_path)
-    try:
-        write_allowance(conn)
-        metrics.upsert_project(conn, PROJECT, repo=str(repo))
+    try:  # after its readings, so these are the latest
         metrics.add_usage_event(
             conn,
             OPUS,
@@ -6405,9 +6391,7 @@ def _room_client(
         )
     finally:
         conn.close()
-    app = create_app(db_path, PROJECT)
-    app.dependency_overrides[get_now] = lambda: NOW
-    return TestClient(app, base_url="http://127.0.0.1:8765")
+    return client
 
 
 def test_the_room_plate_shows_when_week_has_enough_room(db_path, tmp_path):
@@ -6436,7 +6420,7 @@ def test_the_room_plate_shows_when_week_has_enough_room(db_path, tmp_path):
 
 def test_the_room_plate_shows_with_the_week_lever_on(db_path, tmp_path):
     """f437-02: with the week's keep board order lever on, the room plate still shows
-    because claude_pace is None but claude_room is not."""
+    because the lever orders lead tickets and says nothing of the room."""
     client = _room_client(
         db_path,
         tmp_path,
@@ -6452,6 +6436,26 @@ def test_the_room_plate_shows_with_the_week_lever_on(db_path, tmp_path):
     plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
     assert "Room to spare" in plate
     assert "Claude takes developer tickets too" in plate
+
+
+@pytest.mark.parametrize(("minutes", "shown"), [(30, False), (-30, True)])
+def test_a_queued_job_parked_for_claudes_limit_takes_the_room_plate_away(
+    db_path, tmp_path, minutes, shown
+):
+    """The runner sends developer tickets to Qwen until its reset, so the plate can't say
+    otherwise; once the reset has passed, the plate is back."""
+    client = _room_client(db_path, tmp_path, 0.11, timedelta(days=3, hours=7, minutes=12))
+    conn = metrics.open_db(db_path)
+    try:
+        project_id = metrics.find_project(conn, PROJECT)
+        assert project_id is not None
+        until = (NOW + timedelta(minutes=minutes)).isoformat()
+        metrics.queue_job(conn, project_id, "review", "f9", "due", NOW.isoformat(), until)
+        conn.commit()
+    finally:
+        conn.close()
+    for page in ("/", "/planning"):
+        assert ('class="stop-plate room"' in client.get(page).text) is shown
 
 
 def test_no_room_plate_when_less_than_fifteen_points(db_path, tmp_path):
