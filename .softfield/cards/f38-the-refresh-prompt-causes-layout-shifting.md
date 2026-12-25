@@ -1,6 +1,7 @@
 # Milestone F38: The new-version notice becomes a tag on the top bar, so no page moves
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f38-the-refresh-prompt-causes-layout-shifting-start`. Report: [`.softfield/reviews/f38-the-refresh-prompt-causes-layout-shifting.md`](../reviews/f38-the-refresh-prompt-causes-layout-shifting.md).
 > Planted by the owner on 2026-10-08.
 
 ## Notes

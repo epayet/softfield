@@ -1,5 +1,7 @@
 # Review: F38, the new-version notice becomes a tag on the top bar
 
+- **Status:** done, signed off by the owner on 2026-12-25.
+
 **Status:** the two tickets added since the first review are reviewed (round 1), ready for sign-off.
 
 ### In short
