@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F422 mock-up: an app row that keeps its height</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --fail: #ec5458; --good: #5fd17a; --sonnet: #ffc48a;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1.top { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3.cap { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  h3.cap b { color: var(--fg); font: 600 13px var(--mono); letter-spacing: 0; text-transform: none; }
+  p.lede { color: var(--ink-2); max-width: 860px; margin: 0 0 8px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  [hidden] { display: none !important; }
+  .ctl { display: flex; flex-wrap: wrap; margin: 10px 0 0; gap: 1px; background: var(--rule); border: 1px solid var(--rule); width: fit-content; max-width: 100%; }
+  .ctl button { font: 600 13px var(--display); letter-spacing: .05em; text-transform: uppercase; padding: 8px 14px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; min-height: 44px; flex: 1 0 auto; }
+  .ctl button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); margin-top: 14px; }
+  .size { display: none; }
+  @media (min-width: 900px) {
+    .versions { grid-template-columns: 390px 390px; }
+    .versions.desk { grid-template-columns: minmax(0, 1fr); }
+    .versions > [hidden] { display: block !important; }
+    .which { display: none; } .size { display: flex; }
+  }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .notes { color: var(--good); font: 600 12px/1.5 var(--mono); margin: 10px 0 0; padding-left: 18px; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 14px 0 0; max-width: 860px; }
+
+  /* ---- copied from dashboard.css: the panel, the plates, the app row, the logs box ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; min-width: 0; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px;
+    background: var(--plate); border-bottom: 1px solid var(--rule); font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; order: 1; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .proj { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; margin: 0 0 8px; }
+  .side { display: grid; place-items: center; background: var(--plate); color: var(--muted); border: 1px solid var(--rule); }
+  .side:first-child { border-right: 0; } .side:last-child { border-left: 0; }
+  .plate { display: grid; gap: 3px; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--hazard); padding: 8px 10px 9px; min-width: 0; }
+  .head { display: flex; align-items: baseline; gap: 10px; }
+  .rankno { font: 700 20px var(--display); color: var(--hazard); min-width: 30px; }
+  .name { font: 700 17px var(--display); letter-spacing: .03em; }
+  .what { color: var(--ink-2); font-size: 13.5px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; }
+  .facts b { font-family: var(--display); }
+  .muted { color: var(--muted); }
+  .links { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 600 13px var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--sonnet); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; white-space: nowrap; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .btn:disabled, .btn:is(.go, .plain):disabled { color: var(--muted); background: transparent; border: 1px dashed var(--muted); }
+  .app-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 6px;
+    padding: 6px 8px 6px 12px; background: var(--plate); border: 1px solid var(--rule); position: relative; }
+  .app-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--stripe); }
+  .app-tag { font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .app-state { display: inline-flex; align-items: center; gap: 7px; font: 700 13px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .app-lamp { width: 10px; height: 10px; border: 1px solid var(--rule); background: var(--floor); }
+  .running .app-lamp { background: var(--good); box-shadow: 0 0 6px var(--good); }
+  .app-acts { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; align-items: center; }
+  .app-wait { font: 600 11.5px/1.35 var(--mono); color: var(--hazard); }
+  .app-row.pressed, .app-row.busy { border: 1px dashed var(--hazard); }
+  .today .pressed .app-acts > .btn { visibility: hidden; }
+  .busy .app-state { color: var(--hazard); }
+  .busy .app-lamp { background: var(--hazard); box-shadow: 0 0 8px var(--hazard); }
+  .btn.open { border-color: var(--hazard); color: var(--hazard); }
+  .doing { font: 600 12.5px var(--display); letter-spacing: .04em; color: var(--fg); flex-basis: 100%; }
+  .doing b { font-family: var(--mono); font-weight: 600; color: var(--hazard); }
+  .lastline { font: 12px var(--mono); color: var(--muted); flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-detail { font: 12px var(--mono); color: var(--ink-2); flex-basis: 100%; overflow-wrap: anywhere; }
+  .broken { border-color: var(--fail); } .broken .app-state { color: var(--fail); }
+  .broken .app-lamp { background: var(--fail); box-shadow: 0 0 6px var(--fail); }
+  .tail { margin-top: -1px; background: var(--floor); border: 1px solid var(--rule); border-top: 0; }
+  .tail .bar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 4px 10px; background: var(--plate);
+    border-bottom: 1px solid var(--grid); font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .tail .bar span:last-child { margin-left: auto; font: 600 12px var(--display); letter-spacing: .06em; color: var(--sonnet); }
+  .tail pre { margin: 0; padding: 8px 10px; font: 12px/1.5 var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
+    max-height: calc(12 * 1.5em + 16px); overflow: auto; }
+  .part { display: block; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hazard); margin: 2px 0; }
+  .part.app { color: var(--muted); margin-top: 8px; }
+
+  /* ---- proposed: one line for the words, three fixed places for the buttons, a full-height box ---- */
+  /* the plate is a grid: without this, a long uncut line makes the row wider than its plate (Today) */
+  .proposed .app-row { min-width: 0; }
+  .app-status { flex: 1 1 100%; min-width: 0; height: 18px; font: 12px/18px var(--mono); color: var(--ink-2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-status b { font-weight: 600; color: var(--hazard); }
+  .app-status .last { color: var(--muted); }
+  .app-status.wait { color: var(--hazard); font-weight: 600; }
+  .app-keys { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .app-keys > .btn { padding: 0 8px; }
+  .app-keys > :first-child { grid-column: 1 / -1; }
+  .proposed .tail pre { height: calc(12 * 1.5em + 16px); }
+  @media (min-width: 900px) {
+    .desk .proposed .app-state { min-width: 112px; }
+    .desk .proposed .app-status { flex: 1 1 0; }
+    .desk .proposed .app-keys { flex: none; grid-template-columns: 150px 76px 96px; }
+    .desk .proposed .app-keys > :first-child { grid-column: auto; }
+  }
+</style>
+</head>
+<body>
+<h1 class="top">F422: an app row that keeps its height</h1>
+<p class="lede">travel-companion's plate on the Projects page. Step through a Run and a Stop and watch coaster-ranker's plate under it: Today it moves at most steps; Proposed, once, when Run opens the Logs box, and when an app crashes. The numbers beside each title are the app row's height and the Logs box's, measured apart on your screen; "sticks out" says how far the row passes its plate's right edge, as Today's does at 3 Building on a phone. The last switch shows Proposed if Run left the box closed.</p>
+<div class="ctl steps" role="group" aria-label="Which moment">
+  <button type="button" data-step="stopped" aria-pressed="false">1 Stopped</button>
+  <button type="button" data-step="pressed" aria-pressed="false">2 Run pressed</button>
+  <button type="button" data-step="building" aria-pressed="true">3 Building</button>
+  <button type="button" data-step="running" aria-pressed="false">4 Running</button>
+  <button type="button" data-step="stopping" aria-pressed="false">5 Stopping</button>
+  <button type="button" data-step="crashed" aria-pressed="false">Crashed</button>
+</div>
+<div class="ctl which" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+<div class="ctl size" role="group" aria-label="Which width">
+  <button type="button" data-size="phone" aria-pressed="true">Phone width</button>
+  <button type="button" data-size="desk" aria-pressed="false">Desktop width</button>
+</div>
+<div class="ctl" role="group" aria-label="Proposed: whether Run opens the Logs box">
+  <button type="button" data-logs="open" aria-pressed="true">Run opens Logs</button>
+  <button type="button" data-logs="closed" aria-pressed="false">Run leaves Logs closed</button>
+</div>
+
+<div class="versions">
+
+<div class="today" data-version="today" hidden>
+  <h3 class="cap">Today <b data-height></b></h3>
+  <section class="panel"><h2>Projects</h2>
+    <div class="proj"><span class="side">⠿</span><div class="plate">
+      <div class="head"><span class="rankno">#2</span><span class="name">travel-companion</span></div>
+      <div class="what">Stampu: trip ideas from a prompt, shown visually, remembering what you like and where you've been.</div>
+      <div class="facts"><span><b>5</b> ready</span><span><b>6</b> ideas</span><span><b>63</b> done</span><span class="muted">nothing for you</span></div>
+      <div class="links"><span>Planning</span><span>Board</span><span>Overview</span></div>
+
+      <div class="app-row" data-at="stopped" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Stopped</span>
+        <div class="app-acts"><span class="btn go">Run</span><span class="btn plain">Logs ▸</span></div>
+      </div>
+      <div class="app-row pressed" data-at="pressed" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Stopped</span>
+        <div class="app-acts"><span class="btn go">Run</span><span class="btn plain">Logs ▾</span></div>
+        <span class="app-wait">starting…</span>
+      </div>
+      <div class="app-row busy" data-at="building">
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Starting</span>
+        <div class="app-acts"><span class="btn plain open">Logs ▾</span></div>
+        <span class="doing">Building the image · <b>40 s</b> · main a1b2c3d</span>
+        <span class="lastline">#7 [web 4/5] RUN pip install --no-cache-dir -r requirements.txt</span>
+      </div>
+      <div class="app-row running" data-at="running" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Running</span>
+        <div class="app-acts"><span class="btn go">Open ↗ :8110</span><span class="btn plain">Stop</span><span class="btn plain open">Logs ▾</span></div>
+      </div>
+      <div class="app-row busy" data-at="stopping" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Stopping</span>
+        <div class="app-acts"><span class="btn plain open">Logs ▾</span></div>
+        <span class="doing">Stopping · <b>4 s</b></span>
+      </div>
+      <div class="app-row broken" data-at="crashed" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Crashed</span>
+        <div class="app-acts"><span class="btn go">Run</span><span class="btn plain open">Logs ▾</span><span class="btn plain" style="white-space:normal">Plant and ask the lead to fix it</span></div>
+        <span class="app-detail">travel-companion-web-1: Exited (1) 3 minutes ago</span>
+      </div>
+      <div class="tail" data-at="pressed" hidden><div class="bar"><span>Logs · live every 5 s</span><span>All lines →</span></div><pre>No lines yet: the app hasn't started.</pre></div>
+      <div class="tail" data-at="building"><div class="bar"><span>Logs · live every 5 s</span><span>All lines →</span></div><pre><span class="part">Build</span>#5 [web 2/5] WORKDIR /app
+#6 [web 3/5] COPY requirements.txt .
+#7 [web 4/5] RUN pip install
+<span class="part app">App</span>No lines yet: the app hasn't started.</pre></div>
+      <div class="tail" data-at="running stopping crashed" hidden><div class="bar"><span>Logs · live every 5 s</span><span>All lines →</span></div><pre>web-1 | Starting the server
+web-1 | Listening on port 8000</pre></div>
+    </div><span class="side">⋮</span></div>
+    <div class="proj"><span class="side">⠿</span><div class="plate">
+      <div class="head"><span class="rankno">#3</span><span class="name">coaster-ranker</span></div>
+      <div class="what">Rank the Universal Orlando coasters you've ridden by dragging them into order.</div>
+    </div><span class="side">⋮</span></div>
+  </section>
+</div>
+
+<div class="proposed" data-version="proposed">
+  <h3 class="cap">Proposed <b data-height></b></h3>
+  <section class="panel"><h2>Projects</h2>
+    <div class="proj"><span class="side">⠿</span><div class="plate">
+      <div class="head"><span class="rankno">#2</span><span class="name">travel-companion</span></div>
+      <div class="what">Stampu: trip ideas from a prompt, shown visually, remembering what you like and where you've been.</div>
+      <div class="facts"><span><b>5</b> ready</span><span><b>6</b> ideas</span><span><b>63</b> done</span><span class="muted">nothing for you</span></div>
+      <div class="links"><span>Planning</span><span>Board</span><span>Overview</span></div>
+
+      <div class="app-row new" data-at="stopped" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Stopped</span>
+        <span class="app-status"></span>
+        <div class="app-keys"><button type="button" class="btn go">Run</button><button type="button" class="btn plain" disabled>Stop</button><button type="button" class="btn plain">Logs ▸</button></div>
+      </div>
+      <div class="app-row pressed new" data-at="pressed" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Stopped</span>
+        <span class="app-status wait">starting…</span>
+        <div class="app-keys"><button type="button" class="btn go" disabled>Run</button><button type="button" class="btn plain" disabled>Stop</button><button type="button" class="btn plain open">Logs ▾</button></div>
+      </div>
+      <div class="app-row busy new" data-at="building">
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Starting</span>
+        <span class="app-status">Building the image · <b>40 s</b> · main a1b2c3d <span class="last">· #7 [web 4/5] RUN pip install --no-cache-dir -r requirements.txt</span></span>
+        <div class="app-keys"><button type="button" class="btn go" disabled>Run</button><button type="button" class="btn plain" disabled>Stop</button><button type="button" class="btn plain open">Logs ▾</button></div>
+      </div>
+      <div class="app-row running new" data-at="running" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Running</span>
+        <span class="app-status"></span>
+        <div class="app-keys"><button type="button" class="btn go">Open ↗ :8110</button><button type="button" class="btn plain">Stop</button><button type="button" class="btn plain open">Logs ▾</button></div>
+      </div>
+      <div class="app-row busy new" data-at="stopping" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Stopping</span>
+        <span class="app-status">Stopping · <b>4 s</b></span>
+        <div class="app-keys"><button type="button" class="btn go" disabled>Run</button><button type="button" class="btn plain" disabled>Stop</button><button type="button" class="btn plain open">Logs ▾</button></div>
+      </div>
+      <div class="app-row broken new" data-at="crashed" hidden>
+        <span class="app-tag">App</span><span class="app-state"><span class="app-lamp"></span>Crashed</span>
+        <span class="app-status"></span>
+        <div class="app-keys"><button type="button" class="btn go">Run</button><button type="button" class="btn plain" disabled>Stop</button><button type="button" class="btn plain open">Logs ▾</button></div>
+        <span class="app-detail">travel-companion-web-1: Exited (1) 3 minutes ago</span>
+        <div class="app-acts"><button type="button" class="btn plain" style="white-space:normal">Plant and ask the lead to fix it</button></div>
+      </div>
+      <div class="tail new" data-at="pressed" hidden><div class="bar"><span>Logs · live every 5 s</span><span>All lines →</span></div><pre>No lines yet: the app hasn't started.</pre></div>
+      <div class="tail new" data-at="building"><div class="bar"><span>Logs · live every 5 s</span><span>All lines →</span></div><pre><span class="part">Build</span>#5 [web 2/5] WORKDIR /app
+#6 [web 3/5] COPY requirements.txt .
+#7 [web 4/5] RUN pip install
+<span class="part app">App</span>No lines yet: the app hasn't started.</pre></div>
+      <div class="tail new" data-at="running stopping crashed" hidden><div class="bar"><span>Logs · live every 5 s</span><span>All lines →</span></div><pre>web-1 | Starting the server
+web-1 | Listening on port 8000</pre></div>
+    </div><span class="side">⋮</span></div>
+    <div class="proj"><span class="side">⠿</span><div class="plate">
+      <div class="head"><span class="rankno">#3</span><span class="name">coaster-ranker</span></div>
+      <div class="what">Rank the Universal Orlando coasters you've ridden by dragging them into order.</div>
+    </div><span class="side">⋮</span></div>
+  </section>
+  <ul class="notes">
+    <li>three buttons, always in the same places; one that can't be pressed is switched off, not removed</li>
+    <li>one line for what the app is doing, kept when there is nothing to say</li>
+    <li>a long build line is cut with "…" at the row's edge: the row never sticks out of its plate</li>
+    <li>the Logs box is 12 lines tall from the moment it opens: Run opening it is the one move left</li>
+    <li>a crash still adds its reason and its fix button: something new to read</li>
+  </ul>
+</div>
+
+</div>
+<p class="legend">The project names, descriptions, counts and port are the real ones of 2026-12-24; the build lines, times, commit and the crash are examples. The buttons inside the plates do nothing here.</p>
+
+<script>
+(() => {
+  const all = (selector, root) => Array.from((root || document).querySelectorAll(selector));
+  let step = "building";
+  let logsOpen = true; // Proposed only: whether Run opens the Logs box
+  const measure = () => {
+    for (const version of all("[data-version]")) {
+      const shown = version.querySelector(".app-row:not([hidden])");
+      const row = shown.offsetHeight;
+      const box = version.querySelector(".tail:not([hidden])")?.offsetHeight || 0;
+      // how far the row's right edge passes its plate's
+      const past = Math.round(shown.getBoundingClientRect().right - shown.closest(".plate").getBoundingClientRect().right);
+      version.querySelector("[data-height]").textContent =
+        row ? "app row " + row + " px" + (box ? " + Logs box " + box + " px" : "")
+          + (past > 0 ? " · sticks out " + past + " px" : "") : "";
+    }
+  };
+  const draw = () => {
+    for (const part of all("[data-at]")) part.hidden = !part.dataset.at.split(" ").includes(step);
+    if (!logsOpen) for (const box of all(".proposed .tail")) box.hidden = true;
+    for (const row of all(".proposed .app-row:not([data-at='stopped'])")) {
+      const logs = row.querySelector(".app-keys > :last-child");
+      logs.textContent = logsOpen ? "Logs ▾" : "Logs ▸";
+      logs.classList.toggle("open", logsOpen);
+    }
+  };
+  const press = (button) => {
+    for (const other of all("button", button.parentElement)) other.setAttribute("aria-pressed", String(other === button));
+  };
+  const wire = (name, act) => {
+    for (const button of all("[data-" + name + "]")) {
+      button.addEventListener("click", () => { press(button); act(button.dataset[name]); measure(); });
+    }
+  };
+  wire("step", (chosen) => { step = chosen; draw(); });
+  wire("logs", (chosen) => { logsOpen = chosen === "open"; draw(); });
+  wire("show", (version) => {
+    for (const part of all("[data-version]")) part.hidden = part.dataset.version !== version;
+  });
+  wire("size", (size) => {
+    document.querySelector(".versions").classList.toggle("desk", size === "desk");
+  });
+  window.addEventListener("resize", measure);
+  measure();
+})();
+</script>
+</body>
+</html>
