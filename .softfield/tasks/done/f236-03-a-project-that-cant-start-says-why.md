@@ -27,3 +27,10 @@ Read D7 in `.softfield/cards/f236-softfield-init-adds-a-project-to.md`, then `ru
 - once the folder is clean on main, the next round opens its session and resolves the item
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
