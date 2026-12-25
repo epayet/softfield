@@ -102,9 +102,9 @@ def charts(html: str) -> dict[str, object]:
 def test_the_overview_shows_every_panel_in_order(client):
     html = client.get("/").text
     ids = re.findall(r'<section[^>]*\bid="([a-z-]+)"', html)
-    # F394: Needs you first, then the rest
+    # F394: Needs you first; F199 D6: the floor's strip under Now and the Queue
     assert ids == [
-        "needs-you", "now", "queue", "allowance", "line-live", "away",
+        "needs-you", "now", "queue", "floor-strip", "allowance", "line-live", "away",
     ]  # fmt: skip
     replay_html = re.search(r'<div class="panel replay" id="replay">', html)
     assert replay_html, "no #replay div"
@@ -306,14 +306,18 @@ def test_live_poller_has_no_hx_swap_oob(client):
 
 
 def test_only_the_overviews_poller_picks_now_queue_and_allowance(client):
-    """F19 review: the Overview's poller picks the three sections out of band; /live's sections
-    don't swap themselves, so every other page's poll of /live finds no missing target."""
+    """F19 review: the Overview's poller picks the sections out of band (the floor's strip too,
+    F199 D6); /live's sections don't swap themselves, so every other page's poll of /live finds
+    no missing target."""
     html = client.get("/").text
     poll = re.search(r'<div id="live-needs-you"[^>]*>', html)
-    picked = 'hx-select-oob="#now:innerHTML,#queue:innerHTML,#allowance:innerHTML"'
+    picked = (
+        'hx-select-oob="#now:innerHTML,#queue:innerHTML,#allowance:innerHTML,'
+        '#floor-strip:innerHTML"'
+    )
     assert poll and picked in poll[0]
     live = client.get("/live?project=coucou").text
-    for part in ("now", "queue", "allowance"):
+    for part in ("now", "queue", "allowance", "floor-strip"):
         opening = re.search(rf'<section id="{part}"[^>]*>', live)
         assert opening and "hx-swap-oob" not in opening[0], part
 

@@ -21,7 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard.board import HARVESTED, board
-from factory_dashboard.line import BELTS, STATIONS, live_line, overnight, replay, trips
+from factory_dashboard.line import BELTS, STATIONS, glance, live_line, overnight, replay, trips
 from factory_dashboard.queries import connect
 from runner import dispatch, loop, metrics, session
 from tests.factory_dashboard.conftest import LINE_NOW, LOCAL, NOW, OPUS, PROJECT, SONNET, _set_zone
@@ -414,6 +414,86 @@ def test_a_past_moment_has_no_wait(line_db):
     finally:
         conn.close()
     assert doc["wait"] is None
+
+
+# --- the strip's glance (F199 D6) -----------------------------------------------------------
+
+
+def planner_job(db: Path, minutes: int = 12) -> None:
+    """Opus starts a planner job (no ticket) on the live run, ``minutes`` before ``NOW``."""
+    conn = metrics.open_db(db)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run = metrics.upsert_run(conn, project, "20261002-090000")
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=None,
+            role=dispatch.PLANNER,
+            agent=OPUS,
+            attempt=1,
+            started=(NOW - timedelta(minutes=minutes)).isoformat(),
+        )
+    finally:
+        conn.close()
+
+
+def test_glance_names_opus_and_its_planner_job_ahead_of_the_developer(line_db):
+    planner_job(line_db)
+    found = glance(document(line_db))
+    assert found["status"] == {"words": "Opus · planner job · 12 min", "kind": "work"}
+    assert found["working"] == "Opus"
+
+
+def test_glance_names_the_developer_and_its_ticket_with_no_title(line_db):
+    found = glance(document(line_db))
+    assert found["status"] == {"words": "qwen3.6-35b-a3b · f9-01 · 12 min", "kind": "dev"}
+
+
+def test_glance_with_a_wait_says_the_waits_words_as_a_clog(line_db):
+    waiting(line_db, dispatch.PAUSED)
+    found = glance(document(line_db))
+    assert found["status"] == {"words": "waiting for you: the factory is paused", "kind": "clog"}
+
+
+def test_glance_with_nothing_running_says_so(line_db):
+    later = datetime.fromisoformat("2026-10-03T09:00:00+02:00")  # the run's heartbeat is gone
+    found = glance(document(line_db, later))
+    assert found["status"] == {"words": "nothing is running", "kind": "idle"}
+    assert found["working"] is None
+    assert {m["state"] for m in found["machines"]} <= {"idle", "off", "waiting"}
+
+
+def test_glance_counts_its_six_stops_from_the_documents_stations(line_db):
+    doc = document(line_db)
+    count = {s["id"]: s["count"] for s in doc["stations"]}
+    found = glance(doc)
+    assert (found["planted"], found["queue"], found["merged"], found["ripe"]) == (
+        count["rows"],
+        count["queue"],
+        count["merged"],
+        count["ripe"],
+    )
+    assert [m["name"] for m in found["machines"]] == [m["name"] for m in doc["machines"]]
+    assert set(found["machines"][0]) == {"name", "station", "state"}
+    assert found["moving"] is True  # queue→developers carries f9-01
+    assert found["checking"] is False  # nothing rides into the checks
+
+
+def test_glance_holds_no_card_or_ticket_title(line_db):
+    planner_job(line_db)
+    doc = document(line_db)
+    titles = {
+        t["title"]
+        for t in [*doc["queue"], *doc["merged"], *doc["field"]["planted"], *doc["now"]["working"]]
+        if t.get("title")
+    }
+    titles |= {m["title"] for stage in ("rows", "ripe", "stash") for m in doc["field"][stage]}
+    titles.discard(None)
+    assert len(titles) > 5  # the document itself holds plenty
+    said = json.dumps(glance(doc))
+    assert [t for t in titles if t in said] == []
 
 
 def test_machines_say_how_many_trips_they_merged_today(line_db):
@@ -3559,6 +3639,139 @@ def test_the_map_page_has_a_map_card_element(line_db):
     html = _map_html(line_db)
     assert 'id="map-card"' in html
     assert 'id="crate-card"' in html
+
+
+def open_overview(page, client: TestClient, size: dict[str, int]) -> None:
+    """The Overview in Chromium, every request answered by ``client`` as it is at that moment
+    (so ``/live`` sees what a test writes after the load), ``/static/`` from disk."""
+
+    def serve(route) -> None:
+        url = route.request.url.removeprefix(ORIGIN)
+        if url.startswith("/static/"):
+            route.fulfill(path=str(STATIC / url.split("?", 1)[0].removeprefix("/static/")))
+            return
+        headers = {k: v for k, v in route.request.headers.items() if k in ("accept", "hx-request")}
+        found = client.get(url, headers=headers)
+        route.fulfill(
+            status=found.status_code,
+            body=found.content,
+            content_type=found.headers.get("content-type", "text/html"),
+        )
+
+    page.set_default_timeout(5000)
+    page.set_viewport_size(size)
+    page.route(f"{ORIGIN}/**", serve)
+    page.goto(ORIGIN + "/")
+    page.wait_for_selector("#floor-strip .strip li")
+
+
+STRIP = "#floor-strip"
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_the_strip_holds_its_six_stops_in_one_row_none_cut_off(page, line_client, width):
+    open_overview(page, line_client, {"width": width, "height": 900})
+    strip = page.locator(STRIP).bounding_box()
+    assert strip is not None
+    if width == 390:
+        assert strip["height"] <= 200, strip
+    stops = page.locator(f"{STRIP} .strip > li")
+    labels = [t.strip() for t in stops.locator(".lbl").all_text_contents()]
+    assert labels == ["Planted", "Queue", "qwen3.6-", "Checks", "Merged today", "Ripe"]
+    boxes = [stops.nth(n).bounding_box() for n in range(6)]
+    assert all(b is not None for b in boxes)
+    assert len({round(b["y"]) for b in boxes if b}) == 1  # one row
+    for b in boxes:
+        assert b is not None and b["width"] >= 44, b
+        assert strip["x"] <= b["x"] and b["x"] + b["width"] <= strip["x"] + strip["width"], b
+    clipped = page.eval_on_selector_all(
+        f"{STRIP}, {STRIP} .strip, {STRIP} .lbl, {STRIP} .box",
+        "els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className)",
+    )
+    assert clipped == []
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= width
+
+
+def test_the_strip_sits_between_now_and_the_queue_and_the_allowance(page, line_client):
+    open_overview(page, line_client, {"width": 390, "height": 900})
+    order = page.evaluate(
+        """() => ['#live-queue', '#floor-strip', '#live-allowance', '#line-live']
+            .map(s => document.querySelector(s).getBoundingClientRect().top)"""
+    )
+    assert order == sorted(order)
+
+
+def test_every_stop_and_open_the_map_go_to_the_map(page, line_client):
+    open_overview(page, line_client, {"width": 390, "height": 900})
+    hrefs = page.eval_on_selector_all(f"{STRIP} a", "els => els.map(e => e.getAttribute('href'))")
+    assert len(hrefs) == 8  # the button, the status line, six stops
+    assert {urlsplit(h).path for h in hrefs} == {"/floor"}
+    with page.expect_navigation():
+        page.locator(f"{STRIP} .strip > li").nth(5).click()
+    assert urlsplit(page.url).path == "/floor"
+    page.go_back()
+    page.wait_for_selector(f"{STRIP} .open-map")
+    with page.expect_navigation():
+        page.get_by_role("link", name="Open the map").click()
+    assert urlsplit(page.url).path == "/floor"
+
+
+def test_the_strips_status_changes_without_a_reload_when_live_brings_a_job(
+    page, line_db, line_client
+):
+    page.clock.install()
+    open_overview(page, line_client, {"width": 390, "height": 900})
+    status = page.locator(f"{STRIP} .strip-status")
+    assert status.text_content() == "qwen3.6-35b-a3b · f9-01 · 12 min"
+    page.evaluate("() => { window.notReloaded = true; }")
+    planner_job(line_db)
+    page.clock.run_for(5100)
+    page.wait_for_function(
+        "() => document.querySelector('#floor-strip .strip-status').textContent.startsWith('Opus')"
+    )
+    assert status.text_content() == "Opus · planner job · 12 min"
+    assert "work" in (status.get_attribute("class") or "")
+    assert page.locator(f"{STRIP} .strip > li").nth(2).locator(".lbl").text_content() == "Opus"
+    assert page.evaluate("() => window.notReloaded") is True
+    assert page.locator(STRIP).count() == 1  # swapped inside, not nested
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_strip_reads_in_light_and_dark(page, line_client, scheme):
+    open_overview(page, line_client, {"width": 390, "height": 900})
+    page.evaluate(f'document.documentElement.setAttribute("data-theme", "{scheme}")')
+    pairs = page.evaluate(
+        """() => {
+            const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 3).map(Number);
+            const lum = (c) => {
+                const [r, g, b] = rgb(c).map(v => v / 255)
+                    .map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            };
+            const behind = (e) => {  // the first opaque background at or above e
+                for (; e; e = e.parentElement) {
+                    const c = getComputedStyle(e).backgroundColor;
+                    if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
+                }
+                return 'rgb(255, 255, 255)';
+            };
+            const ratio = (e) => {
+                const a = lum(getComputedStyle(e).color), b = lum(behind(e));
+                return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            };
+            const sel = [
+                '.strip-status', '.strip .box', '.strip .lbl', '.strip-head h2', '.open-map',
+            ];
+            return sel.flatMap(s => [...document.querySelectorAll('#floor-strip ' + s)]
+                .filter(e => e.textContent.trim())
+                .map(e => [s, getComputedStyle(e).color, behind(e), ratio(e)]));
+        }"""
+    )
+    assert len(pairs) >= 10
+    assert [p for p in pairs if p[3] < 4.5] == [], scheme
+    # the theme took: the status line's ink is the theme's own
+    ink = {"light": "rgb(22, 25, 29)", "dark": "rgb(223, 228, 232)"}[scheme]
+    assert pairs[0][1] == ink
 
 
 def test_the_map_card_shows_what_when_a_station_is_tapped(page, line_client):

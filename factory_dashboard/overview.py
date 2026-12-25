@@ -952,7 +952,7 @@ def _live_context(
     project is picked. ``cards`` are the projects' boards by name and ``line`` the floor
     (every project's, F132 D9), when handed in; else each is built once here (F228)."""
     from factory_dashboard.board import board  # board.py imports from here
-    from factory_dashboard.line import _config, live_line  # line.py imports LIVE from here
+    from factory_dashboard.line import _config, glance, live_line  # line.py imports from here
 
     names = every_project(conn, project)
     # F262 D4: an archived project's needs and its running job still show; its lanes don't
@@ -1016,6 +1016,7 @@ def _live_context(
         "copilot_pace": copilot_pace(conn, now),
         "room": claude_room(conn, project, now),  # the "Room to spare" plate (ADR 66)
         "plan": lit_plan(conn, now),
+        "glance": glance(line),  # the floor's strip, under Now (F199 D6)
     }
 
 

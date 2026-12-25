@@ -1,0 +1,22 @@
+{# The floor as a strip (F199 D6, the mock-up's Proposed): one belt, six stops, one status line, from `glance` alone (counts and states, no titles). The Overview draws it under Now and the Queue; /live draws it too, and the Overview's poller swaps its inside in (hx-select-oob), so the section's own attributes never change. Every stop and the button open the map. #}
+{% set g = glance %}
+{% set floor = "/floor" ~ q %}
+<section id="floor-strip" class="panel strip-panel">
+  <div class="strip-head">
+    <h2>The floor <span class="src">live</span></h2>
+    <a class="open-map" href="{{ floor }}">Open the map ›</a>
+  </div>
+  <a class="strip-status {{ g.status.kind }}" href="{{ floor }}">{% if g.status.kind == "clog" %}<span class="sign">! </span>{% endif %}{{ g.status.words }}</a>
+  <ol class="strip{% if g.moving %} moving{% endif %}">
+    <li><a href="{{ floor }}"><span class="box">{{ g.planted }}</span><span class="lbl">Planted</span></a></li>
+    <li><a href="{{ floor }}"><span class="box">{{ g.queue }}</span><span class="lbl">Queue</span></a></li>
+    {% set on = g.machines | selectattr("state", "equalto", "working") | first %}
+    <li class="machines{% if g.status.kind == 'clog' %} clogged{% elif on %} on {{ on.station }}{% endif %}"><a href="{{ floor }}" aria-label="{{ g.machines | length }} machines">
+      <span class="box"><span class="dots{% if g.machines | length > 4 %} many{% endif %}">{% for m in g.machines %}<i class="{{ m.station }} {{ m.state }}" title="{{ m.name }}: {{ m.state }}"></i>{% endfor %}</span></span>
+      <span class="lbl">{% if g.status.kind == "clog" %}Waiting{% elif g.working %}{{ g.working[:8] }}{% else %}Machines{% endif %}</span>
+    </a></li>
+    <li><a href="{{ floor }}" aria-label="Checks{% if g.checking %}: work going in{% endif %}"><span class="box"><span class="bulb{% if g.checking %} lit{% endif %}"></span></span><span class="lbl">Checks</span></a></li>
+    <li><a href="{{ floor }}"><span class="box">{{ g.merged }}</span><span class="lbl">Merged today</span></a></li>
+    <li class="{% if g.ripe %}ripe{% endif %}"><a href="{{ floor }}"><span class="box">{{ g.ripe }}</span><span class="lbl">Ripe</span></a></li>
+  </ol>
+</section>

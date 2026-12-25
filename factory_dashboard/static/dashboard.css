@@ -839,6 +839,49 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   @keyframes map-spin { to { transform: rotate(360deg); } }
 }
 
+/* The strip (F199 D6, the mock-up's Proposed): the floor on the Overview, plain HTML, about
+   170 px tall on any screen; one belt under six stops, each a link to the map */
+.strip-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; }
+.strip-head h2 { margin: 0; }
+.open-map { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; flex: 0 0 auto;
+  font: 600 12px var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--hazard-ink);
+  background: var(--hazard); text-decoration: none; clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%); }
+.open-map:hover { text-decoration: none; }
+.strip-status { display: block; font: 12.5px var(--mono); color: var(--fg); background: var(--floor); border-left: 3px solid var(--rule);
+  padding: 4px 8px; margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+.strip-status:hover { text-decoration: none; }
+.strip-status.work { border-left-color: var(--opus); } .strip-status.dev { border-left-color: var(--dev); }
+.strip-status.clog { border-left-color: var(--clog); }
+.strip-status .sign { color: var(--clog); font-weight: 700; }
+.strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
+.strip::before { content: ""; position: absolute; left: 0; right: 0; top: 19px; height: 8px; background: var(--grid);
+  background-image: repeating-linear-gradient(90deg, var(--rule) 0 2px, transparent 2px 9px); }
+.strip.moving::before { background-image: repeating-linear-gradient(90deg, var(--roller) 0 2px, transparent 2px 9px); }
+.strip li { position: relative; text-align: center; min-width: 0; }
+.strip li > a { display: block; min-width: 44px; min-height: 44px; padding: 0 1px; color: inherit; text-decoration: none; }
+.strip .box { width: 44px; height: 46px; margin: 0 auto; background: var(--plate); border: 1.5px solid var(--rule); display: grid; place-items: center;
+  font: 700 19px/1 var(--display); color: var(--fg); clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); }
+.strip .lbl { display: block; font: 600 9.5px/1.2 var(--mono); letter-spacing: .02em; text-transform: uppercase; color: var(--ink-2); margin-top: 5px; overflow-wrap: anywhere; }
+.strip li.on { --c: var(--hazard); }
+.strip li.on.lead { --c: var(--opus); } .strip li.on.developers { --c: var(--dev); } .strip li.on.reviewers { --c: var(--sonnet); }
+.strip li.on .box { border-color: var(--c); }
+.strip li.ripe .box { border-color: var(--warn-ink); color: var(--warn-ink); }
+.strip li.clogged .box { border-color: var(--clog); }
+.strip .dots { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.strip .dots.many { grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.strip .dots i { width: 11px; height: 11px; background: var(--grid); border: 1px solid var(--rule); display: block; }
+.strip .dots.many i { width: 9px; height: 9px; }
+.strip .dots i.working.lead { background: var(--opus); border-color: var(--opus); }
+.strip .dots i.working.developers { background: var(--dev); border-color: var(--dev); }
+.strip .dots i.working.reviewers { background: var(--sonnet); border-color: var(--sonnet); }
+.strip .bulb { width: 16px; height: 16px; background: var(--grid); border: 1px solid var(--rule); }
+.strip .bulb.lit { background: var(--roller); border-color: var(--roller); }
+@media (min-width: 700px) { .strip .box { width: 64px; height: 52px; font-size: 24px; } .strip .lbl { font-size: 11px; } .strip::before { top: 22px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .strip.moving::before { animation: strip-roll .4s linear infinite; }
+  @keyframes strip-roll { to { background-position-x: 9px; } }
+}
+
 /* The replay bar (f3-07, after f1-factory-mockup's .replay): every control at least 44 px */
 .replay, .replay-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .replay-controls[hidden] { display: none; }

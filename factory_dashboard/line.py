@@ -1126,6 +1126,43 @@ def _clog(
     }
 
 
+def glance(doc: dict[str, Any]) -> dict[str, Any]:
+    """The Overview's strip (F199 D6), from ``live_line``'s document alone: one status line,
+    the counts at its six stops and each machine's state. No card or ticket title, so a widget
+    or a website can show it as it is. ``status.kind``: ``clog`` (a wait), ``dev`` (a developer
+    working), ``work`` (another machine working) or ``idle``."""
+    count = {s["id"]: s["count"] for s in doc["stations"]}
+    machines = [
+        {"name": m["name"], "station": m["station"], "state": m["state"]} for m in doc["machines"]
+    ]
+    working = next((m for m in doc["machines"] if m["state"] == "working"), None)
+    wait = doc.get("wait")
+    if wait:
+        status = {"words": wait["words"], "kind": "clog"}
+    elif working is not None:
+        crate = working["crate"] or {}
+        what = _short(crate["ticket"]) if crate.get("ticket") else f"{crate.get('role')} job"
+        words = f"{working['name']} · {what}"
+        if crate.get("minutes") is not None:
+            words += f" · {crate['minutes']} min"
+        kind = "dev" if working["station"] == "developers" else "work"
+        status = {"words": words, "kind": kind}
+    else:
+        status = {"words": "nothing is running", "kind": "idle"}
+    return {
+        "status": status,
+        "planted": count["rows"],
+        "queue": count["queue"],
+        "machines": machines,
+        "working": working["name"] if working else None,
+        "merged": count["merged"],
+        "ripe": count["ripe"],
+        "moving": any(b["carrying"] for b in doc["belts"]),
+        # the Checks light: lit while a crate rides a belt into the checks
+        "checking": any(b["carrying"] and b["to"] == "checks" for b in doc["belts"]),
+    }
+
+
 # --- replay (f3-06) -------------------------------------------------------------------------
 
 
