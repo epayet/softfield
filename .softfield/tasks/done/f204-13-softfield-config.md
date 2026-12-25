@@ -39,3 +39,10 @@ Read D12 and "Fifth replan of 2026-12-24" in `.softfield/cards/f204-publish-soft
 - README, "Make it yours" opens with the two commands
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
