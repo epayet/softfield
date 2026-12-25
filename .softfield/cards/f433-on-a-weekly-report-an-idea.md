@@ -1,4 +1,4 @@
-# Milestone F433: On a weekly report, an idea's plate doesn't show its…
+# Milestone F433: A weekly report's plates show the same edges as a review's
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-25.
