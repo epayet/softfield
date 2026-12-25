@@ -29,3 +29,10 @@ Read D1 and D2 in `.softfield/cards/f133-each-project-has-its-own-series.md`, th
 - a plant carrying `"area": "factory"` in an `m` project gets an `m` key
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
