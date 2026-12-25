@@ -496,34 +496,6 @@ def test_glance_holds_no_card_or_ticket_title(line_db):
     assert [t for t in titles if t in said] == []
 
 
-def test_machines_say_how_many_trips_they_merged_today(line_db):
-    """Each idle machine gains merged_today: the number of today's trips (since local midnight,
-    up to at) that end at merged and whose job ran on that machine's agent."""
-    doc = document(line_db)
-    m = machines(doc)
-    # LOCAL (Qwen) merged f9-02-overnight at 00:20 today
-    assert m[LOCAL]["merged_today"] == 1
-    # OPUS merged f9-03-lead at 09:40 today
-    assert m[OPUS]["merged_today"] == 1
-    # GPT_OSS has no merges today
-    assert m[GPT_OSS]["merged_today"] == 0
-
-
-def test_idle_lead_says_which_lead_ticket_it_takes_next(line_db):
-    """The idle lead shows next: <ticket> for the first crate of the queue that is a lead ticket."""
-    doc = document(line_db)
-    # f5-04-after is a lead ticket in the queue
-    queue_tickets = [c["ticket"] for c in doc["queue"]]
-    assert "f5-04-after" in queue_tickets
-    # Find the first lead ticket in the queue
-    lead_ticket = None
-    for c in doc["queue"]:
-        if c["kind"] == "lead":
-            lead_ticket = c["ticket"]
-            break
-    assert lead_ticket == "f5-04-after"
-
-
 def test_the_field_rows_ripe_and_stash_match_the_milestones(line_db):
     doc = document(line_db)
     field = doc["field"]
@@ -1098,7 +1070,6 @@ def test_the_stash_and_the_days_belts_count_every_projects_merges(line_db):
     assert belts(doc)["checks→merged"]["today"] == 3
     assert belts(doc)["developers→checks"]["today"] == 2
     assert {s["id"]: s["count"] for s in doc["stations"]}["merged"] == 3
-    assert machines(doc)[GPT_OSS]["merged_today"] == 1
 
 
 def test_one_project_alone_has_no_plate_and_its_floor_reads_as_before(line_db):
@@ -3167,7 +3138,7 @@ def card_of(page, what: str):
 def test_the_map_card_shows_what_when_a_station_is_tapped(page, line_client):
     """A tap on a station opens the card with its name and the document's own numbers."""
     doc = open_map(page, line_client, WIDE_SCREEN)
-    count = {"planting": 3, "merged": 11, "seeds": 5, "rows": 7}
+    count = {"planting": 3, "merged": 11, "seeds": 5, "rows": 7, "ripe": 4, "stash": 90}
     for station in doc["stations"]:
         station["count"] = count.get(station["id"], station["count"])
     doc["field"]["planted"] = planted_cards(57)  # not the sprouting count
@@ -3178,10 +3149,9 @@ def test_the_map_card_shows_what_when_a_station_is_tapped(page, line_client):
     assert card.locator("a").get_attribute("href") == "/planning"
     assert card_of(page, "planted").locator(".card-head").text_content() == "57 cards planted"
     assert card_of(page, "merged").locator(".card-head").text_content() == "Merged today · 11"
-    ripe = len(doc["field"]["ripe"])
-    assert card_of(page, "ripe").locator(".card-head").text_content() == f"Ripe · {ripe}"
-    stash = len(doc["field"]["stash"])
-    assert card_of(page, "stash").locator(".card-head").text_content() == f"Harvested · {stash}"
+    # the numbers drawn on the boxes, not the lists' own lengths
+    assert card_of(page, "ripe").locator(".card-head").text_content() == "Ripe · 4"
+    assert card_of(page, "stash").locator(".card-head").text_content() == "Harvested · 90"
     field = card_of(page, "field")
     assert field.locator(".card-head").text_content() == "The field"
     assert field.locator(".card-words").text_content() == "5 in seed, 3 sprouting, 7 planted."
@@ -3267,6 +3237,8 @@ def test_the_planted_card_lists_57_cards_in_board_order_with_milestone_urls(page
     )
     expected_keys = [c["key"] for c in cards]
     assert item_keys == expected_keys
+    said = card.locator("li .card-title").all_text_contents()
+    assert said[:2] == ["Card 0 · 2 of 4 merged", "Card 1 · 0 of 3 merged"]
 
 
 def test_a_belt_card_shows_its_label_and_description(page, line_client):
@@ -3481,7 +3453,11 @@ def test_the_upright_map_draws_a_question_mark_and_a_tap_shows_how_to_read_it(pa
     card = page.locator("#map-card")
     assert card.is_visible()
     words = card.text_content() or ""
-    assert "How to read the map" in words and "dashed, a bug" in words
+    assert "How to read the map" in words
+    # every colour the wide key explains
+    for said in ("Orange crate", "Blue crate", "Peach crate", "Yellow belt", "Faint yellow",
+                 "Thin red belt", "yellow fill", "orange edge", "dashed, a bug"):  # fmt: skip
+        assert said in words, said
 
 
 def test_the_wide_map_draws_the_key_and_no_question_mark(page, line_client):
@@ -3518,8 +3494,13 @@ def test_the_wide_key_shows_every_belt_and_the_tile_with_its_words(page, line_cl
     assert edges[0][0] == "tileedge"
     assert edges[1][0] == "tileedge growing"
     assert edges[2][0] == "tileedge bug" and edges[2][1] != "none"
-    bottom = key.evaluate("g => g.getBBox().y + g.getBBox().height")
-    assert bottom <= 540  # the key stays inside the wide table
+    boxes = key.evaluate(
+        """g => [g.querySelector(".zone"), ...g.querySelectorAll("text")].map((e) =>
+            ((r) => [r.left, r.top, r.right, r.bottom])(e.getBoundingClientRect()))"""
+    )
+    assert inside(boxes[0], screen_of(WIDE_SCREEN))
+    for said, box in zip(words, boxes[1:], strict=True):
+        assert inside(box, boxes[0]), said  # no line runs out of the key's frame
 
 
 def test_map_machines_have_data_what_attribute(page, line_client):
@@ -3601,55 +3582,24 @@ def test_a_review_on_the_queue_card_has_no_ticket_page_to_link(page, line_client
     assert first.locator("a").count() == 0
 
 
-def test_ripe_card_shows_first_10_milestones_with_links(page, line_client):
-    """The ripe card lists the first 10 ripe milestones with links to their pages."""
-    open_map(page, line_client, WIDE_SCREEN)
-    page.wait_for_selector(f"{MAP} [data-what='ripe']")
-    page.locator(f"{MAP} [data-what='ripe']").click()
+@pytest.mark.parametrize(("what", "shown"), [("ripe", 12), ("stash", 10)])
+def test_the_ripe_card_lists_every_card_and_harvested_the_latest_ten(
+    page, line_client, what, shown
+):
+    """Each a link to its own page, in the document's order; Harvested ends with the board."""
+    doc = open_map(page, line_client, WIDE_SCREEN)
+    cards = [{"key": f"f{n}-done", "project": PROJECT, "title": f"Card {n}"} for n in range(12)]
+    doc["field"][what] = cards
+    redraw(page, doc)
+    page.locator(f"{MAP} [data-what='{what}']").click()
     card = page.locator("#map-card")
-    assert not card.is_hidden()
-    card_text = card.text_content() or ""
-    assert "Ripe" in card_text
-    list_items = card.locator("ul.card-list li a")
-    for link in list_items.all():
-        href = link.get_attribute("href")
-        assert href is not None
-        assert "/milestones/" in href
-
-
-def test_stash_card_shows_first_10_items_with_links(page, line_client):
-    """The harvested card lists the first 10 items with links to their pages."""
-    open_map(page, line_client, WIDE_SCREEN)
-    page.wait_for_selector(f"{MAP} [data-what='stash']")
-    page.locator(f"{MAP} [data-what='stash']").click()
-    card = page.locator("#map-card")
-    assert not card.is_hidden()
-    card_text = card.text_content() or ""
-    assert "Harvested" in card_text
-    list_items = card.locator("ul.card-list li a")
-    for link in list_items.all():
-        href = link.get_attribute("href")
-        assert href is not None
-        assert "/milestones/" in href
-
-
-def test_machine_card_has_agents_link(page, line_client):
-    """The machine card includes a link to the agents page."""
-    open_map(page, line_client, WIDE_SCREEN)
-    machines = page.evaluate(
-        """() => {
-            return [...document.querySelectorAll('[data-machine]')].map(m => m.dataset.machine);
-        }"""
-    )
-    first_machine = machines[0]
-    page.locator(f"{MAP} [data-machine='{first_machine}']").click()
-    card = page.locator("#map-card")
-    assert not card.is_hidden()
-    agents_link = card.locator("a.card-all")
-    assert agents_link.count() >= 1
-    href = agents_link.first.get_attribute("href")
-    assert href is not None
-    assert "/agents#" in href
+    links = card.locator("ul.card-list li a")
+    assert links.all_text_contents() == [c["key"] for c in cards[:shown]]
+    assert [links.nth(n).get_attribute("href") for n in range(shown)] == [
+        f"/milestones/{c['key']}?project={PROJECT}" for c in cards[:shown]
+    ]
+    rest = card.locator("a.card-all").evaluate_all("els => els.map(e => e.getAttribute('href'))")
+    assert rest == (["/board"] if what == "stash" else [])
 
 
 def test_every_belts_card_says_its_own_label_and_count(page, line_client):

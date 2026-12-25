@@ -386,7 +386,7 @@
     text(g, x + 28, row(7), "started");
     tile(x + 90, row(7) - 8, " bug", false);
     text(g, x + 108, row(7), "dashed: a bug");
-    text(g, x + 8, row(8), "numbers: how many went that way today", "dim");
+    text(g, x + 8, row(8), "numbers: how many went by today", "dim");
   }
 
   // What runs now, always at the top: the working machine, its crate and minutes; or the wait's
@@ -733,22 +733,33 @@
     const card = document.getElementById("crate-card");
     if (!card || !shownDoc) return;
     cardCrate = SEEDS;
-    const query = project_query();
+    const query = project_query(), seeds = shownDoc.field.later || [];
+    fillCard(card, [el("div", "card-head", `${plural(seeds.length, "ticket", "tickets")} set aside`), cardList(seeds, "tickets"),
+      cardLink("The board ›", `/board${query}`), cardLink("All set-aside tickets", `/tickets${query}#later`)]);
+  }
+
+  // A card's list: each item's project where several show, its id as a link to its own page under
+  // `page` ("tickets" or "milestones"), then its title and what `note` adds
+  function cardList(items, page, note = () => "") {
     const list = el("ul", "card-list");
-    for (const seed of shownDoc.field.later || []) {
-      const item = el("li");
-      if (plate(seed)) item.append(el("span", "proj", seed.project));
-      const link = el("a", "card-ticket", seed.ticket);
-      link.setAttribute("href", `/tickets/${encodeURIComponent(seed.ticket)}${own_query(seed.project)}`);
-      item.append(link);
-      if (seed.title) item.append(el("span", "card-title", seed.title));
+    for (const one of items) {
+      const item = el("li"), id = page === "tickets" ? one.ticket : one.key;
+      if (plate(one)) item.append(el("span", "proj", one.project));
+      const name = el(id ? "a" : "span", "card-ticket", id || one.role);  // a review has no ticket page
+      if (id) name.setAttribute("href", `/${page}/${encodeURIComponent(id)}${own_query(one.project)}`);
+      item.append(name);
+      const words = [one.title, note(one)].filter(Boolean).join(" · ");
+      if (words) item.append(el("span", "card-title", words));
       list.append(item);
     }
-    const board = el("a", "card-all", "The board ›");
-    board.setAttribute("href", `/board${query}`);
-    const all = el("a", "card-all", "All set-aside tickets");
-    all.setAttribute("href", `/tickets${query}#later`);
-    fillCard(card, [el("div", "card-head", `${plural(list.children.length, "ticket", "tickets")} set aside`), list, board, all]);
+    return list;
+  }
+
+  // A card's last line: the page that holds the rest
+  function cardLink(words, href) {
+    const link = el("a", "card-all", words);
+    link.setAttribute("href", href);
+    return link;
   }
 
   function hideCard() {
@@ -767,46 +778,12 @@
     const belt = doc.belts.find((b) => b.id === key);
     if (key === "queue") {
       const words = `${plural(doc.queue.length, "ticket", "tickets")} in run order. Faded, dashed crates wait for another ticket.`;
-      const head = el("div", "card-head", `Queue · ${doc.queue.length}`);
-      parts.push(head, el("div", "card-words", words));
-      const first10 = doc.queue.slice(0, 10);
-      if (first10.length) {
-        const list = el("ul", "card-list");
-        for (const crate of first10) {
-          const item = el("li");
-          if (plate(crate)) item.append(el("span", "proj", crate.project));
-          if (crate.ticket) {
-            const link = el("a", "card-ticket", crate.ticket);
-            link.setAttribute("href", `/tickets/${encodeURIComponent(crate.ticket)}${own_query(crate.project)}`);
-            item.append(link);
-          } else {
-            item.append(el("span", "card-ticket", crate.role));  // a review has no ticket page
-          }
-          if (crate.title) item.append(el("span", "card-title", crate.title));
-          list.append(item);
-        }
-        parts.push(list);
-      }
-      const a = document.createElement("a");
-      a.className = "card-all";
-      a.href = `/tickets${project_query()}`;
-      a.textContent = "The whole queue ›";
-      parts.push(a);
+      parts.push(el("div", "card-head", `Queue · ${doc.queue.length}`), el("div", "card-words", words),
+        cardList(doc.queue.slice(0, 10), "tickets"), cardLink("The whole queue ›", `/tickets${project_query()}`));
     } else if (key === "planted") {
       const cards = plantedCards(doc);
-      const head = el("div", "card-head", `${plural(cards.length, "card", "cards")} planted`);
-      parts.push(head);
-      const list = el("ul", "card-list");
-      for (const card of cards) {
-        const item = el("li");
-        if (plate(card)) item.append(el("span", "proj", card.project));
-        const link = el("a", "card-ticket", card.key);
-        link.setAttribute("href", `/milestones/${encodeURIComponent(card.key)}${own_query(card.project)}`);
-        item.append(link);
-        if (card.title) item.append(el("span", "card-title", card.title));
-        list.append(item);
-      }
-      parts.push(list);
+      parts.push(el("div", "card-head", `${plural(cards.length, "card", "cards")} planted`),
+        cardList(cards, "milestones", (c) => `${c.done} of ${c.total} merged`));
     } else if (belt) {
       // today is null where the document doesn't count the belt's moves
       const words = belt.today === null ? "Moves on this belt aren't counted." : `${belt.today} went this way today`;
@@ -831,61 +808,26 @@
       const [title, words] = [`Merged today · ${count.merged}`, "Tickets whose work reached main today."];
       parts.push(el("div", "card-head", title), el("div", "card-words", words));
     } else if (key === "ripe") {
-      const items = doc.field.ripe || [];
-      const head = el("div", "card-head", `Ripe · ${items.length}`);
-      parts.push(head, el("div", "card-words", "Every ticket done and the review written: yours to sign off."));
-      const first10 = items.slice(0, 10);
-      if (first10.length) {
-        const list = el("ul", "card-list");
-        for (const m of first10) {
-          const item = el("li");
-          if (plate(m)) item.append(el("span", "proj", m.project));
-          const link = el("a", "card-ticket", m.key);
-          link.setAttribute("href", `/milestones/${encodeURIComponent(m.key)}${own_query(m.project)}`);
-          item.append(link);
-          if (m.title) item.append(el("span", "card-title", m.title));
-          list.append(item);
-        }
-        parts.push(list);
-      }
+      parts.push(el("div", "card-head", `Ripe · ${count.ripe}`),
+        el("div", "card-words", "Every ticket done and the review written: yours to sign off."),
+        cardList(doc.field.ripe, "milestones"));
     } else if (key === "stash") {
-      const items = doc.field.stash || [];
-      const head = el("div", "card-head", `Harvested · ${items.length}`);
-      parts.push(head, el("div", "card-words", "Cards signed off, the latest first."));
-      const first10 = items.slice(0, 10);
-      if (first10.length) {
-        const list = el("ul", "card-list");
-        for (const m of first10) {
-          const item = el("li");
-          if (plate(m)) item.append(el("span", "proj", m.project));
-          const link = el("a", "card-ticket", m.key);
-          link.setAttribute("href", `/milestones/${encodeURIComponent(m.key)}${own_query(m.project)}`);
-          item.append(link);
-          if (m.title) item.append(el("span", "card-title", m.title));
-          list.append(item);
-        }
-        parts.push(list);
-      }
+      parts.push(el("div", "card-head", `Harvested · ${count.stash}`), el("div", "card-words", "Cards signed off, the latest first."),
+        cardList(doc.field.stash.slice(0, 10), "milestones"), cardLink("The board ›", `/board${project_query()}`));
     } else if (key === "legend") {
-      const words = "Orange crate: a lead ticket. Blue crate: a developer ticket.\nA tile is a planted card: yellow fill its merged tickets; orange edge a ticket started; dashed, a bug.";
+      const words = "Orange crate: a lead ticket. Blue crate: a developer ticket. Peach crate: a review or a planner job.\nYellow belt: carrying now. Faint yellow: work went this way today, and its number says how many. Thin red belt: failed work coming back.\nA tile is a planted card: yellow fill, its merged tickets; orange edge, a ticket started; dashed, a bug.";
       parts.push(el("div", "card-head", "How to read the map"), el("div", "card-words", words));
     } else if (key === "planting") {
       const words = `${plural(count.planting, "card", "cards")} being planned with the lead.`;
-      const a = document.createElement("a");
-      a.className = "card-all";
-      a.href = `/planning${project_query()}`;
-      a.textContent = "Planning ›";
-      parts.push(el("div", "card-head", "Sprouting"), el("div", "card-words", words), a);
+      parts.push(el("div", "card-head", "Sprouting"), el("div", "card-words", words), cardLink("Planning ›", `/planning${project_query()}`));
     } else {
       const m = doc.machines.find((one) => one.id === key);
       if (!m) return;
       const rating = m.rating !== "" ? `rated ${m.rating}` : "not rated yet";
       const station = { lead: "the lead", reviewers: "the reviewers", developers: "the developer bay" }[m.station];
       const now = machineNow(doc, m);
-      const link = el("a", "card-all", "Agents ›");
-      link.setAttribute("href", `/agents${project_query()}#${m.station}`);
       parts.push(el("div", "card-head", m.name), el("div", "card-words", `${m.where}, ${rating}. Station: ${station}.`),
-        meta([[now.term, now.words]]), link);
+        meta([[now.term, now.words]]), cardLink("Agents ›", `/agents${project_query()}#${m.station}`));
     }
     hideCard();
     mapCardKey = key;
