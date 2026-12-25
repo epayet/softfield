@@ -198,7 +198,8 @@ class Session:
     activity: str | None = None
     waiting_until: datetime | None = None
     pre_review_failed: dict[str, datetime] = field(default_factory=dict)  # when one didn't run
-    probed: bool = False  # a fresh reading of Claude's windows was taken (f4-07)
+    # When `waits.fresh_reading`'s last probe read nothing: the next one waits (F89 D2)
+    probe_failed_at: datetime | None = None
     login_checked: datetime | None = None  # when Claude's login last answered (`check_login`)
     # Queue rows the metrics database couldn't take (f8 D1): this session runs them still.
     unqueued: dict[int, dispatch.Queued] = field(default_factory=dict)

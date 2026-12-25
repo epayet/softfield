@@ -238,13 +238,19 @@ PROBE_ROLE = "probe"
 STALE_READING = timedelta(minutes=10)
 
 
+def _claude_work_waits(s: Session) -> bool:
+    """Lead work (`lead_work_ready`), or any queued job: a planner reply, a project's setup, the
+    weekly report or a review is a Claude job too (F89 D2)."""
+    return any(row.kind in dispatch.KINDS for row in open_rows(s)) or lead_work_ready(s)
+
+
 def fresh_reading(s: Session) -> None:
     """Before Claude work, a fresh reading of its windows when the latest is over
-    ``STALE_READING`` old (f4-07): readings are only taken while a Claude job runs, so a new
-    session went by the last one's and once parked a lead ticket at the owner's share of the
-    5-hour window when it had room (the owner, 2026-10-02). At most once per session; a probe
-    that reads nothing leaves the stored reading to decide, and says so."""
-    if s.probed or not lead_work_ready(s):
+    ``STALE_READING`` old (f4-07, F89 D2): readings are only taken while a Claude job runs, so a
+    new session went by the last one's and once parked a lead ticket at the owner's share of
+    the 5-hour window when it had room (the owner, 2026-10-02). A probe that reads nothing
+    leaves the stored reading to decide, and says so; the next one waits ``STALE_READING``."""
+    if not _claude_work_waits(s):
         return
     rows = (_record(s, metrics.latest_readings, f"{CLAUDE}-") or {}).values()
     if not rows:
@@ -253,7 +259,8 @@ def fresh_reading(s: Session) -> None:
     at = session.now()
     if at - stored < STALE_READING:
         return
-    s.probed = True
+    if s.probe_failed_at is not None and at - s.probe_failed_at < STALE_READING:
+        return
     log = s.run_dir / f"claude-{PROBE_ROLE}.log"
     job_id = None
     if s.run_id is not None:
@@ -272,6 +279,7 @@ def fresh_reading(s: Session) -> None:
     with doing(s, "reading Claude's windows"):
         result = probe(s.repo, log, at)
     _record_readings(s, PROBE_AGENT, result.readings)
+    s.probe_failed_at = None if result.readings else at
     error = "" if result.ok else result.text.strip()[:200]
     why = "" if result.readings else error or "no rate_limit_event"
     if job_id is not None:

@@ -7651,9 +7651,9 @@ def test_a_fresh_reading_under_the_owners_share_runs_the_lead_ticket_without_wai
         ("m1-02-lead", "done"),
     ]
     assert _rows(repo, "owner_items") == [] and _state(repo).parked == {}
-    # Once per session: the second lead ticket, 20 minutes on, goes by the probe's reading.
-    assert [j.kind for j in jobs] == ["probe", "lead-ticket", "lead-ticket"]
-    assert probed == [THURSDAY]
+    # The second lead ticket, 20 minutes on, gets a reading of its own (F89 D2).
+    assert [j.kind for j in jobs] == ["probe", "lead-ticket", "probe", "lead-ticket"]
+    assert probed == [THURSDAY, THURSDAY + timedelta(minutes=20)]
     assert (jobs[0].model, jobs[0].allowed_tools) == ("haiku", ())
     probe = next(j for j in _rows(repo, "jobs") if j["role"] == "probe")
     assert (probe["agent"], probe["outcome"], probe["ticket_id"]) == (
@@ -7664,6 +7664,68 @@ def test_a_fresh_reading_under_the_owners_share_runs_the_lead_ticket_without_wai
     assert (probe["cost_usd"], probe["model"]) == (0.018, "claude-haiku-4-5-20251001")
     fresh = [e for e in _rows(repo, "usage_events") if e["agent"] == "claude-haiku"]
     assert {(e["window"], e["value"]) for e in fresh} == {("five_hour", 0.2), ("seven_day", 0.1)}
+
+
+def _probe_session(
+    repo: Path,
+    monkeypatch,
+    probe: Callable[[], JobResult],
+    *,
+    kind: str = dispatch.PLANNER,
+    age: timedelta = timedelta(minutes=11),
+) -> tuple[session.Session, list[datetime]]:
+    """A session with one queued ``kind`` row and nothing else, a reading ``age`` old, and the
+    probe answering with ``probe()``. Returns the session, and when the probes ran."""
+    _claude_at(repo, 0.80, age=age)
+    probed: list[datetime] = []
+
+    def answer(*args: object) -> JobResult:
+        probed.append(session.now())
+        return probe()
+
+    monkeypatch.setattr(waits, "probe", answer)
+    s = session.open_session(_config(repo))
+    session.enqueue(s, kind, "general#1", "a message")
+    return s, probed
+
+
+@pytest.mark.parametrize("kind", [dispatch.PLANNER, dispatch.SETUP, dispatch.REPORT, "review"])
+def test_a_queued_claude_job_alone_gets_a_fresh_reading(repo, fake_clock, monkeypatch, kind):
+    s, probed = _probe_session(repo, monkeypatch, lambda: _probe_reads(0.20), kind=kind)
+    REAL_FRESH_READING(s)
+    assert probed == [THURSDAY]
+    session.close_session(s)
+
+
+def test_a_planner_reply_goes_by_a_reading_five_minutes_old(repo, fake_clock, monkeypatch):
+    s, probed = _probe_session(
+        repo, monkeypatch, lambda: _probe_reads(0.20), age=timedelta(minutes=5)
+    )
+    REAL_FRESH_READING(s)
+    assert probed == []
+    session.close_session(s)
+
+
+def test_each_old_reading_in_one_session_gets_a_probe(repo, fake_clock, monkeypatch):
+    s, probed = _probe_session(repo, monkeypatch, lambda: _probe_reads(0.20))
+    REAL_FRESH_READING(s)
+    fake_clock[0] += timedelta(hours=1)
+    REAL_FRESH_READING(s)
+    assert probed == [THURSDAY, THURSDAY + timedelta(hours=1)]
+    session.close_session(s)
+
+
+def test_a_failed_probe_is_not_repeated_for_ten_minutes(repo, fake_clock, monkeypatch):
+    failed = JobResult(ok=False, text="Connection error.", duration_s=0.0, transient=True)
+    s, probed = _probe_session(repo, monkeypatch, lambda: failed)
+    REAL_FRESH_READING(s)
+    fake_clock[0] += timedelta(minutes=9)
+    REAL_FRESH_READING(s)
+    assert probed == [THURSDAY]
+    fake_clock[0] += timedelta(minutes=1)
+    REAL_FRESH_READING(s)
+    assert probed == [THURSDAY, THURSDAY + timedelta(minutes=10)]
+    session.close_session(s)
 
 
 def test_no_probe_without_claude_work(repo, fake_model, fake_clock, monkeypatch):
