@@ -25,3 +25,12 @@ Read `.softfield/cards/f65-what-happens-if-i-comment-on.md` (D3) and the picture
 - without a `round`, the section is unchanged
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2387
+gate_failures: []
+tokens: 4147715
+```
