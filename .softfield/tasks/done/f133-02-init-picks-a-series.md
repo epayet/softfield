@@ -28,3 +28,10 @@ Read D3 in `.softfield/cards/f133-each-project-has-its-own-series.md`, then `ini
 - a folder whose first letter is `f` or `m` (`maps`) never gets `f` or `m`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
