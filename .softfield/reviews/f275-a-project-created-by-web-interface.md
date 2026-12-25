@@ -1,6 +1,6 @@
 # Review: F275, A project started from the Projects page goes first, not last
 
-- **Status:** reviewed in one round on 2026-12-24; nothing open, ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-25.
 
 ## Sign-off sheet
 

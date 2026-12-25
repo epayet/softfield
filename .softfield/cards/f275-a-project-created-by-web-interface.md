@@ -1,6 +1,7 @@
 # Milestone F275: A project started from the Projects page goes first, not last
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f275-a-project-created-by-web-interface-start`. Report: [`.softfield/reviews/f275-a-project-created-by-web-interface.md`](../reviews/f275-a-project-created-by-web-interface.md).
 > Planted by the owner on 2026-11-19.
 
 ## Notes
