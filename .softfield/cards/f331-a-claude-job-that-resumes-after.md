@@ -1,6 +1,7 @@
 # Milestone F331: Resumed Claude jobs write their files where their first prompt said
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f331-a-claude-job-that-resumes-after-start`. Report: [`.softfield/reviews/f331-a-claude-job-that-resumes-after.md`](../reviews/f331-a-claude-job-that-resumes-after.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes
