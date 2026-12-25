@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F424 mock-up: a project's README on the Memory page</title>
+<style>
+  /* dashboard.css tokens, dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --tick: var(--ink-2);
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --opus: #ff9640; --good: #5fd17a; --fail: #ec5458; --memory: #b99cff;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 20px 14px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px; min-height: 44px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+  .versions > [data-version] { min-width: 0; }
+  [hidden] { display: none; }
+  @media (min-width: 1100px) { .versions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .versions > [data-version] { display: block; } .switch { display: none; } }
+  .vh { font: 600 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .mark { font: 600 11px/1.4 var(--mono); color: var(--good); margin: 8px 0 12px; }
+
+  /* copied: .card-plate */
+  .card-plate { background: var(--bay); border: 1px solid var(--rule); position: relative; margin: 0 0 14px; }
+  .card-plate::before, .card-plate::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .card-plate::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .card-plate::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .card-plate > header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); }
+  .card-plate > header h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; margin: 0; }
+  .card-plate > header .stripe { flex: 1; min-width: 12px; height: 8px; background: var(--stripe); opacity: .55; }
+  .card-plate > header .src { font: 11px var(--mono); color: var(--muted); }
+  .scope { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 2px 8px; border: 1px solid var(--memory); color: var(--memory); }
+  .card-plate .body { padding: 10px 14px 12px; overflow-wrap: anywhere; }
+
+  /* copied: a file on the page (.mem-file) */
+  .mem-file { border-top: 1px solid var(--grid); padding: 10px 0; min-width: 0; }
+  .mem-file:first-child { border-top: 0; padding-top: 2px; }
+  .mem-file .name { font: 600 13px var(--mono); color: var(--fg); }
+  .mem-file .what { color: var(--ink-2); font-size: 14px; }
+  .mem-file .facts { font: 11.5px var(--mono); color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; }
+  .mem-file .facts .who { color: var(--ink-2); }
+  .mem-file summary { cursor: pointer; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--sonnet); min-height: 44px; display: flex; align-items: center; }
+  .mem-file .view-tabs { display: inline-flex; border: 1px solid var(--rule); margin: 0 0 6px; }
+  .mem-file .view-tabs button { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; min-height: 44px; padding: 0 14px; color: var(--muted); background: transparent; border: 0; cursor: pointer; }
+  .mem-file .view-tabs button.on { background: var(--plate); color: var(--fg); box-shadow: inset 0 -2px 0 var(--memory); }
+  .mem-file .text { overflow-wrap: anywhere; color: var(--ink-2); background: var(--floor); border: 1px solid var(--grid); padding: 8px 10px; max-height: 320px; overflow: auto; }
+  .mem-file .text.raw { display: none; white-space: pre-wrap; font: 12.5px/1.5 var(--mono); }
+  .mem-file.raw .text.raw { display: block; }
+  .mem-file.raw .text.formatted { display: none; }
+  .mem-file .text.formatted { font: 14px/1.45 var(--body); }
+  .formatted h4 { font: 600 15px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); margin: 4px 0 8px; }
+  .formatted h5 { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); margin: 12px 0 6px; }
+  .formatted p { margin: 0 0 8px; }
+  .formatted strong { color: var(--fg); }
+  .formatted code { font: 12px var(--mono); background: var(--plate); padding: 0 4px; }
+  .mem-file .mine { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; }
+
+  /* copied: Edit beside Read it */
+  .mem-file .file-bar { position: relative; }
+  .mem-file .file-bar summary { width: 220px; }
+  .mem-file .file-bar > .btn { position: absolute; top: 0; left: 228px; }
+  .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; padding: 0 16px; min-height: 44px; cursor: pointer; }
+  .btn.plain { color: var(--hazard); background: transparent; border: 1px solid var(--hazard); }
+
+  /* proposed: the people heading, code blocks, tables */
+  .mem-people { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  .mem-people h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0; }
+  .mem-people .note { font: 11px var(--mono); color: var(--muted); }
+  .mem-people .stripe { flex: 1; min-width: 12px; height: 6px; background: var(--stripe); opacity: .4; }
+  .mem-people + .mem-file { border-top: 0; }
+  .formatted pre { margin: 0 0 10px; padding: 8px 10px; background: var(--bay); border: 1px solid var(--rule); border-left: 3px solid var(--rule); overflow-x: auto; overflow-wrap: normal; font: 12px/1.5 var(--mono); color: var(--fg); white-space: pre; }
+  .formatted table { display: block; overflow-x: auto; border-collapse: collapse; margin: 0 0 10px; overflow-wrap: normal; }
+  .formatted th, .formatted td { border: 1px solid var(--rule); padding: 5px 8px; text-align: left; vertical-align: top; min-width: 120px; }
+  .formatted th { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); background: var(--plate); }
+  .state-label { font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 4px; border-top: 1px solid var(--rule); padding-top: 10px; }
+</style>
+</head>
+<body>
+<h1>F424: a project's README on the Memory page</h1>
+<p class="lede">The end of the Memory page, softfield picked, on 25 Dec. The two versions show the "This project" part only. The README's text is a few lines of the real one. Nothing checks what you write in it.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- ============ TODAY (from templates/memory.html) ============ -->
+<div data-version="today" hidden>
+  <p class="vh">Today</p>
+  <section class="card-plate">
+    <header><h2>This project</h2><span class="scope">softfield</span><span class="stripe"></span><span class="src">changes with the picker</span></header>
+    <div class="body">
+      <div class="mem-file">
+        <div class="name">.softfield/project.md</div>
+        <div class="what">The rules that hold here only</div>
+        <div class="facts"><span class="who">read by every job in this project</span></div>
+        <div class="file-bar"><details><summary>Read it · as it is now</summary></details>
+        <button class="btn plain" type="button">Edit</button></div>
+        <p class="mine">Saved on softfield's main, as a kept line is.</p>
+      </div>
+      <div class="mem-file">
+        <div class="name">.softfield/developer.md</div>
+        <div class="what">Worked examples and notes for developers here</div>
+        <div class="facts"><span class="who">read by every developer in this project</span></div>
+        <details><summary>Read it · as it is now</summary></details>
+      </div>
+      <div class="mem-file">
+        <div class="name">AGENTS.md</div>
+        <div class="what">The repo's own code rules, for anyone working here</div>
+        <div class="facts"><span class="who">read by every developer and terminal session here</span></div>
+        <details><summary>Read it · as it is now</summary></details>
+      </div>
+    </div>
+  </section>
+  <p class="mark" style="color:var(--ink-2)">The README is nowhere on the dashboard: you read it on GitHub or in an editor.</p>
+</div>
+
+<!-- ============ PROPOSED ============ -->
+<div data-version="proposed">
+  <p class="vh">Proposed</p>
+  <section class="card-plate">
+    <header><h2>This project</h2><span class="scope">softfield</span><span class="stripe"></span><span class="src">changes with the picker</span></header>
+    <div class="body">
+      <div class="mem-file">
+        <div class="name">.softfield/project.md</div>
+        <div class="what">The rules that hold here only</div>
+        <div class="facts"><span class="who">read by every job in this project</span></div>
+        <div class="file-bar"><details><summary>Read it · as it is now</summary></details>
+        <button class="btn plain" type="button">Edit</button></div>
+        <p class="mine">Saved on softfield's main, as a kept line is.</p>
+      </div>
+      <div class="mem-file">
+        <div class="name">.softfield/developer.md</div>
+        <div class="what">Worked examples and notes for developers here</div>
+        <div class="facts"><span class="who">read by every developer in this project</span></div>
+        <details><summary>Read it · as it is now</summary></details>
+      </div>
+      <div class="mem-file">
+        <div class="name">AGENTS.md</div>
+        <div class="what">The repo's own code rules, for anyone working here</div>
+        <div class="facts"><span class="who">read by every developer and terminal session here</span></div>
+        <details><summary>Read it · as it is now</summary></details>
+      </div>
+
+      <div class="mem-people new"><h3>For people</h3><span class="note">no job is told this</span><span class="stripe"></span></div>
+      <div class="mem-file new">
+        <div class="name">README.md</div>
+        <div class="what">What this project is and how to use it</div>
+        <div class="facts"><span class="who">read by people who open the repo</span><span>changed 24 Dec 2026</span></div>
+        <div class="file-bar"><details open><summary>Read it · as it is now</summary>
+          <div class="view-tabs"><button type="button" class="on" data-view="formatted" aria-pressed="true">Formatted</button><button type="button" data-view="raw" aria-pressed="false">Raw</button></div>
+          <div class="text formatted"><h4>Softfield</h4><p>Softfield aims to let one person run a software factory on their own computer: you decide what gets built, agents build it, and a program with no AI in it decides what reaches main.</p><h5>Install</h5><pre>uv tool install git+https://github.com/epayet/softfield
+softfield setup
+softfield init      # run this one in your project's folder, or in an empty one for a new project</pre><h5>Every day</h5><table><tr><th>To</th><th>Do</th></tr><tr><td>Run the factory</td><td><code>softfield run</code>, from any folder: every project, in the order of the Projects page</td></tr><tr><td>See what would run next</td><td><code>softfield run --dry-run</code></td></tr></table></div>
+          <div class="text raw"># Softfield
+
+Softfield aims to let one person run a software factory on their own computer: you decide what
+gets built, agents build it, and a program with no AI in it decides what reaches main.
+
+## Install
+
+```sh
+uv tool install git+https://github.com/epayet/softfield
+softfield setup
+softfield init      # run this one in your project's folder, or in an empty one for a new project
+```
+
+## Every day
+
+| To | Do |
+|---|---|
+| Run the factory | `softfield run`, from any folder: every project, in the order of the Projects page |
+| See what would run next | `softfield run --dry-run` |</div>
+        </details>
+        <button class="btn plain" type="button">Edit</button></div>
+        <p class="mine">Saved on softfield's main. It reaches GitHub with the project's next sign-off.</p>
+      </div>
+      <p class="mark">▲ The README, last and apart: it is for people, so its heading says no job is told it. Code blocks and tables are drawn, here and in every other file on the page. Try Formatted and Raw.</p>
+
+      <p class="state-label">A project with no README</p>
+      <div class="mem-file new">
+        <div class="name">README.md</div>
+        <div class="what">No README yet: press Edit to write one</div>
+        <button class="btn plain" type="button">Edit</button>
+      </div>
+    </div>
+  </section>
+</div>
+</div>
+
+<script>
+(function () {
+  var buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+  document.querySelectorAll(".view-tabs button").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      var file = tab.closest(".mem-file");
+      file.classList.toggle("raw", tab.dataset.view === "raw");
+      file.querySelectorAll(".view-tabs button").forEach(function (b) {
+        b.classList.toggle("on", b === tab);
+        b.setAttribute("aria-pressed", String(b === tab));
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
