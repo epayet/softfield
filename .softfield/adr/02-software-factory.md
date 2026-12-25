@@ -1407,6 +1407,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** f89-01 dropped a "once per session" limit that other code relied on: probes had one row and one log per run, so a second one would have replaced the first. When a limit goes, look for what counted on it.
 - **Decisions affected:** none; F89 D2 holds, and a project the owner paused or archived now asks for a reading only for its planning.
 
+### F38 (2026-12-25): A page that updated itself says so ([review](../reviews/f38-the-refresh-prompt-causes-layout-shifting.md))
+
+- **Q1:** since the first review (2026-10-28), one developer ticket at difficulty 2 (f38-03) at the first attempt, and f38-02 (difficulty 2), finished by an Opus escalation ($1.62), blocked by a test outside it, then copied over by Sonnet as a lead ticket (7 minutes, $0.52). One checkpoint, shared with F192, no finding on F38. Review round 1: two should-fix, both fixed by the review. Score 7.
+- **Q3:** Qwen 0/3 on f38-02 in under 3 hours, the third under a direction ($0.93); 1/1 on f38-03 in 30 minutes.
+- **Q5:** see the review's numbers.
+- **Anything else:** the tests hid a page before its reload, but the page it loaded came back visible, so they missed that a tab in the back lost its note. The mended test clock covered one fixture; F399 had to mend the same fault for every test.
+- **Decisions affected:** F38 D4: the note's 15 seconds count from when the page is first seen.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

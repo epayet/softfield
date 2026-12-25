@@ -1,63 +1,44 @@
 # Review: F38, the new-version notice becomes a tag on the top bar
 
-- **Status:** review round 1 done, waiting for the owner's sign-off.
+**Status:** the two tickets added since the first review are reviewed (round 1), ready for sign-off.
 
-## Sign-off sheet
+### In short
+A new version no longer moves the page: a small tag shows on the stripe, or the page updates itself and says so.
+It does what the plan and both mock-ups ask, after one fix by this review.
 
 ### 1. What changed
-When the dashboard's code changes, the "New version of the dashboard: refresh" bar no longer appears above the page and pushes everything down. Instead a small yellow "↻ New version" tag hangs on the right end of the top bar's hazard stripe; nothing under it moves, and tapping it loads the new version. A page you aren't looking at (another tab, a locked phone) loads the new version by itself, unless you had text half typed: then it waits and shows the tag.
+- **New: a page that updated itself says so.** "✓ Updated 14:09" shows for 15 seconds where the tag hangs, in plate colours, with nothing to press. You had never seen the tag because pages were updating without a word.
+- **It waits for you.** If the page updated in a tab at the back, the 15 seconds start when you come back to it.
+- **From the first review:** the bar that pushed the page down is a yellow "↻ New version" tag on the stripe. A page you aren't looking at loads the new version by itself, unless you had something half typed.
 
 ### 2. How to test it yourself
-1. On the laptop, open the Planning page and leave it in front. After the next merge that touches the dashboard, within about 10 s a yellow "↻ New version" tag shows on the right of the striped line under the top bar. The page under it doesn't jump.
-2. Tap the tag: the page reloads and the tag is gone.
-3. On the phone, open the Overview, lock the phone, and wait for a dashboard merge. Unlock: the page loads the new version straight away (a short reload), with no tag left to tap.
-4. Repeat 3 with a few words typed in a plant or reply box before locking: on unlock, nothing reloads, your words are still there, and the tag shows within 10 s.
+1. On the laptop, open the Planning page and switch to another tab. After the next merge that touches the dashboard, wait a minute and switch back: "✓ Updated" and the time show on the right of the striped line, then go after 15 seconds. Nothing moves.
+2. On the phone, open the Overview and lock it until such a merge. Unlock: the page reloads and shows the same note.
+3. Keep the Planning page in front during a merge: within about 10 seconds the yellow "↻ New version" tag shows instead. Tap it: the page reloads, with no "Updated" note.
+4. Type a few words in a reply box and switch tabs during a merge. When you come back, your words are still there and the yellow tag shows.
 
-### 3. Left for later
-Nothing from this card. One small point, accepted as is: while the tag shows, its tap area (44 px, for a finger) overlaps the bottom edge of the Light/Night button and the top of the last tab on the phone. A tap there loads the new version, which is what the tag offers anyway.
+### 3. Done when, as of now
+- **Met:** a page in front shows the yellow tag on the stripe, the page under it doesn't move, and a tap loads the new version (browser tests, wide and phone).
+- **Met:** a tab at the back already shows the new version when you come back, unless a reply was half typed (browser tests).
+- **Your check:** the "Updated" note on your real laptop and phone, steps 1 and 2. The tests only pretend that a tab is hidden.
 
-### 4. Decisions waiting for you
-None.
-
-### 5. How the work went
-- 2026-10-26 22:52 ([session](../sessions/2026-10-26-2252.md)): the local model tried twice (about an hour) and stopped blocked. Its work was fine; every ticket's tests were red because another ticket (bug-03) named a card you had removed (F113) as an example.
-- 2026-10-27 19:02: the escalation, parked about 18 hours for Claude's usage limit, built the ticket in 6 minutes for $1.40, pointed bug-03 at a card that stays, and added the lesson to `docs/task-writing.md` (a ticket never names a planted card as an example).
-- Review, 2026-10-28: one gap found and fixed (step 3 above: a locked phone didn't reload on unlock).
-- Lessons: a ticket naming a removable card turned every gate red for an unrelated developer; reloading "while hidden" doesn't happen on a phone, because a phone runs nothing while hidden.
+### 5. Decisions made along the way
+- **The 15 seconds count from when you first see the note.** The plan said 15 seconds after the reload; in a tab at the back, the note was gone before you returned. *The review.*
+- **A reload you ask for leaves no note, even with the yellow tag showing.** A page being left also counts as hidden for a moment, which would have set the note off. *The lead on f38-02.*
 
 ### 6. What next
-- **Product:** on hold, as you asked (factory first).
-- **Factory:** when you remove or merge a card, the runner could look for tickets that name its file and send them to the lead at once, instead of letting every developer's tests go red (it cost f38 an hour and two attempts). It's worth a planted card if it happens again; for now the rule in `docs/task-writing.md` covers it.
+- **Factory:**
+  > When a replan only brings finished work over from a kept branch, run its ticket before the other tickets, so work that is already done doesn't wait for weeks at its card's place on the board.
+  > Simpler: in factory_dashboard/templates/base.html, let the theme button's update() listen to themechange and remove the copy of it in the system-theme listener at the top; it saves about 8 lines.
+  > The "Updated" note names the last card that changed the dashboard, like "✓ Updated 14:09 · F65", so I know what to look at when I come back to a page.
 
-### 7. What clogged the factory line
-- **Claude's usage limit: about 18 hours.** The escalation waited from 00:53 to 19:02 on 2026-10-27, with 30 planner jobs parked beside it in the same run. To unclog it: nothing new; the reserve rules (ADR 20) already put escalations ahead of planners once the window resets.
-- **Failed attempts: about 1 hour.** Two local attempts (42 and 19 minutes) failed on a test that wasn't theirs (bug-03 naming the removed F113). To unclog it: the task-writing rule added by the escalation; a check at card removal if it recurs (see 6).
+### 8. How the work went
+- The browser tests hid the page before its reload, but the page it loaded counted as visible, so they passed while a real tab at the back lost its note. The new test keeps the page hidden through the reload, and failed before the fix. The note for developers now says so.
+- The 1-millisecond test failure that blocked the "Updated" note was mended in one fixture only. The same fault came back in another test file, and F399 then mended it for every test.
 
-## What was built
-- `factory_dashboard/app.py`: `/version` now returns `NEW_VERSION` as a link with class `version-tag` and `href=""` (reloads the page it is on), "↻ New version", with a title explaining it. The poll and its 10 s rhythm are unchanged (D3).
-- `factory_dashboard/templates/base.html`: the poller moved from `<main>` into a `.bar-stripe` wrapper around the hazard stripe (D1). A hidden page reloads when the tag arrives or on a later `visibilitychange`, only if `liveIdle()` is true (D2). Review addition: coming back to a page asks `/version` at once and reloads if there is a new version and nothing would be lost.
-- `factory_dashboard/static/dashboard.css`: `.new-version` is gone; `.version-tag` is absolute over the stripe's right end, a 44 px tap with a 24 px hazard-yellow plate with a cut corner drawn by `::before` (so the clip-path doesn't shrink the tap). Themed from the tokens (`--hazard`, `--hazard-ink`, `--display`, `--mono`), no animation.
-
-Tests (`tests/factory_dashboard/test_app.py`): the existing `test_a_page_says_when_a_new_version_is_available` was edited and is stricter than before (the exact poller back, then the exact tag shape and no `hx-get`). New: the poller sits on the stripe and not in `<main>`; `.new-version` gone from the CSS; at 1024 px and on the phone, swapping the tag in leaves the header, `<main>`, the top row and the tabs exactly where they were, with the tag at the stripe's right end, a 44 px tap and a 24 px plate; a hidden page doesn't reload over unsent text, and does once the text is gone. Review addition: `test_a_page_coming_back_loads_the_new_version_at_once`, which fails without the fix.
-
-## Findings and resolutions
-| id | severity | route | summary | resolution |
-|---|---|---|---|---|
-| F1 | should-fix | claude | A page left on a locked phone didn't load the new version on return: phones run no timers for a hidden page, so the "reload while hidden" never ran, and the card's second Done when held on a desktop browser only | Fixed: on `visibilitychange` to visible, the page fetches `/version` once and reloads if a new version is out and `liveIdle()` allows; else the next poll shows the tag. New test, checked to fail without the change |
-
-No checkpoint read this ticket (it was built by the escalation), so there are no checkpoint verdicts. Score: 8/10: a clean change that matches the mock-up and every decision, with tests that measure the layout rather than guess at it; one Done when didn't hold on the phone, the device the owner uses most.
-
-Checked and fine: the edited existing test is stricter, not looser; `liveIdle()` guards both reload paths, so unsent words are never lost; the bug-03 and `docs/task-writing.md` edits in the escalation are right. After the fix, all 1700 runner tests and 1021 dashboard tests pass, and ruff passes. The rest of this diff range (F59, F80, F81, F82, F84, F142, F164, F173 and the F136/F139/F143 plans) belongs to other milestones and their own reviews.
-
-The French: no `coucou/locale/fr/` change in this milestone.
-
-## Backlog
-Nothing new.
-
-## Factory
-- Flow: one ticket; the local model failed twice on someone else's red test and blocked with `needs-file`, which was the right call; the escalation sat parked for Claude's limit about 18 hours, then passed first time. No stops for the owner.
-- Models: the local Qwen3.6 35B used 6.6M input tokens over two attempts for nothing merged; Claude Opus built it for $1.40 and fixed the cause.
-- What to change: the root cause (a ticket naming a planted card as its example) is now a line in `docs/task-writing.md`. If it recurs, make it a check: removing a card lists the tickets that name its path, for the lead.
+### 9. What clogged the factory line
+- **The finished "Updated" note waited about 7 weeks,** from 5 November, when the test's clock was mended, to 25 December: its ticket kept the card's place on the board. The first suggestion above is the fix.
+- **Failed attempts: about 3 hours.** The local model tried the "Updated" note three times on 3 November before Opus finished it.
 
 <!-- runner report -->
 <!-- /runner report -->

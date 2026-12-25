@@ -101,60 +101,57 @@
   // A new version (f38): a page nobody is looking at loads it by itself, unless something would
   // be lost (nothingToLose); a visible page only shows the tag. htmx:load fires on the
   // swapped-in tag.
-  // Store the reload time so the page can say it updated itself (f38-02).
+  // Such a reload stores its time first, so the page it loads can say it updated itself (f38-02).
+  const updatedKey = "softfield-updated";
+  const loadItself = () => {
+    try { sessionStorage.setItem(updatedKey, String(Date.now())); } catch(e) {}
+    location.reload();
+  };
   // A page being left also turns hidden, after its pagehide: that reload was asked for, not ours.
   let leaving = false;
   addEventListener("pagehide", () => { leaving = true; });
   addEventListener("pageshow", () => { leaving = false; });
   const loadNewVersion = () => {
     if (!leaving && document.visibilityState === "hidden"
-        && document.querySelector(".version-tag:not(.updated)")
-        && window.nothingToLose()) {
-      try { sessionStorage.setItem("softfield-updated", String(Date.now())); } catch(e) {}
-      location.reload();
-    }
+        && document.querySelector("a.version-tag") && window.nothingToLose()) loadItself();
   };
   document.addEventListener("htmx:load", loadNewVersion);
   document.addEventListener("visibilitychange", loadNewVersion);
-  // A page that loaded the new version by itself says so for 15 seconds (f38-02).
-  // Runs on DOMContentLoaded so .bar-stripe exists in the DOM.
-  document.addEventListener("DOMContentLoaded", function() {
-    var stored = null;
-    try { stored = sessionStorage.getItem("softfield-updated"); } catch(e) {}
-    if (!stored) return;
-    var age = Date.now() - Number(stored);
-    if (age > 60000) { try { sessionStorage.removeItem("softfield-updated"); } catch(e) {} return; }
-    var note = document.createElement("span");
+  // The "Updated" note (f38-02): after a reload the page started itself, for 15 s from when it is
+  // first seen, since a tab in the back is still hidden after its reload (F38 review).
+  document.addEventListener("DOMContentLoaded", () => {
+    let stored = null;
+    try {
+      stored = sessionStorage.getItem(updatedKey);
+      sessionStorage.removeItem(updatedKey);
+    } catch(e) {}
+    if (!stored || Date.now() - Number(stored) > 60000) return;
+    const at = new Date(Number(stored));
+    const time = [at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+    const note = document.createElement("span");
     note.className = "version-tag updated";
     note.setAttribute("role", "status");
-    // HH:MM is the stored reload time (not the current time).
-    var d = new Date(Number(stored));
-    var h = String(d.getHours()).padStart(2, "0");
-    var m = String(d.getMinutes()).padStart(2, "0");
-    note.innerHTML = '<span class="arrow">&#10003;</span>Updated <span class="at">' + h + ':' + m + '</span>';
-    var stripe = document.querySelector(".bar-stripe");
-    if (stripe) stripe.appendChild(note);
-    try { sessionStorage.removeItem("softfield-updated"); } catch(e) {}
-    setTimeout(function() { if (note.parentNode) note.parentNode.removeChild(note); }, 15000);
-    // If a "New version" tag arrives first, remove the note.
-    document.addEventListener("htmx:load", function check() {
-      if (document.querySelector(".version-tag:not(.updated)")) {
-        if (note.parentNode) note.parentNode.removeChild(note);
-        document.removeEventListener("htmx:load", check);
-      }
+    note.innerHTML = '<span class="arrow" aria-hidden="true">✓</span>Updated <span class="at">' + time + '</span>';
+    document.querySelector(".bar-stripe").append(note);
+    const countDown = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", countDown);
+      setTimeout(() => note.remove(), 15000);
+    };
+    document.addEventListener("visibilitychange", countDown);
+    countDown();
+    // a newer version's tag takes its place
+    document.addEventListener("htmx:load", () => {
+      if (document.querySelector("a.version-tag")) note.remove();
     });
   });
   // A phone suspends a hidden page's polls (f38 review): coming back, ask at once and load a new
   // version before anything is read, unless something would be lost; else the poll shows the tag.
-  // Store the reload time so the page can say it updated itself (f38-02).
   document.addEventListener("visibilitychange", () => {
     const poller = document.querySelector("span[hx-get^='/version']");
     if (document.visibilityState !== "visible" || !poller) return;
     fetch(poller.getAttribute("hx-get")).then((r) => r.text()).then((html) => {
-      if (html.includes("version-tag") && window.nothingToLose()) {
-        try { sessionStorage.setItem("softfield-updated", String(Date.now())); } catch(e) {}
-        location.reload();
-      }
+      if (html.includes("version-tag") && window.nothingToLose()) loadItself();
     }).catch(() => {});
   });
   // Theme switch button (f69-01): sets data-theme, stores the choice, dispatches themechange.

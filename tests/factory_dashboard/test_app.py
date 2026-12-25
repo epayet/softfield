@@ -1105,21 +1105,22 @@ def _open_on_version_poll(page, client, size: dict[str, int], loads: list[str]) 
 # htmx's own swap of the poller, as its 10 s poll does it (with an old ``seen``: the tag comes back)
 SWAP_IN_THE_TAG = """() => htmx.ajax('GET', '/version?seen=old',
   {target: document.querySelector("span[hx-get^='/version']"), swap: 'outerHTML'})"""
+# Where the page's parts sit: the same before and after means nothing moved
+PAGE_BOXES = """() => ['header.bar', 'main', '.bar-top', 'nav.tabs'].map(s => {
+  const b = document.querySelector(s).getBoundingClientRect();
+  return [s, b.top, b.height, b.width];
+})"""
 
 
 @pytest.mark.parametrize("size", [{"width": 1024, "height": 768}, PHONE], ids=["wide", "phone"])
 def test_the_new_version_tag_moves_nothing_on_the_page(page, client, size):
     loads: list[str] = []
     _open_on_version_poll(page, client, size, loads)
-    boxes = """() => ['header.bar', 'main', '.bar-top', 'nav.tabs'].map(s => {
-      const b = document.querySelector(s).getBoundingClientRect();
-      return [s, b.top, b.height, b.width];
-    })"""
-    before = page.evaluate(boxes)
+    before = page.evaluate(PAGE_BOXES)
     page.evaluate(SWAP_IN_THE_TAG)
     tag = page.locator("header.bar .bar-stripe a.version-tag")
     tag.wait_for()
-    assert page.evaluate(boxes) == before
+    assert page.evaluate(PAGE_BOXES) == before
     # on the stripe's right end, a 24 px plate with a 44 px tap, and the page stays as it was
     stripe = page.locator(".bar-stripe").bounding_box()
     box = tag.bounding_box()
@@ -1219,6 +1220,26 @@ def test_a_page_reloaded_while_hidden_says_so_for_15_seconds(page, client):
     assert len(loads) == 2
 
 
+def test_a_page_reloaded_in_the_back_keeps_its_note_until_it_is_seen(page, client):
+    # F38 review: a real hidden tab is still hidden after its reload, and its timers run
+    loads: list[str] = []
+    page.clock.install(time=datetime(2026, 11, 3, 14, 9))
+    _open_on_version_poll(page, client, DISPLAY, loads)
+    page.add_init_script(f"({SET_HIDDEN})(true)")  # the page it loads starts hidden too
+    page.evaluate(SET_HIDDEN, True)
+    page.evaluate(SWAP_THEN_RELOAD)
+    note = page.locator(UPDATED_NOTE)
+    note.wait_for(timeout=REFRESH)
+    page.clock.run_for(60_000)
+    assert note.count() == 1, "gone before anyone saw it"
+    page.evaluate(SET_HIDDEN, False)
+    page.clock.run_for(14_000)
+    assert note.text_content() == "✓Updated 14:09"
+    page.clock.run_for(2_000)
+    assert note.count() == 0
+    assert len(loads) == 2
+
+
 def test_a_page_coming_back_to_a_new_version_says_it_updated(page, client, monkeypatch):
     loads: list[str] = []
     _open_on_version_poll(page, client, PHONE, loads)
@@ -1285,12 +1306,8 @@ def test_the_updated_note_is_used_up_by_the_next_reload(page, client):
 def test_the_updated_note_moves_nothing_and_reads_as_a_fact(page, client, size):
     loads: list[str] = []
     _reload_a_hidden_page(page, client, size, loads)
-    boxes = """() => ['header.bar', 'main', '.bar-top', 'nav.tabs'].map(s => {
-      const b = document.querySelector(s).getBoundingClientRect();
-      return [s, b.top, b.height, b.width];
-    })"""
     note = page.locator(UPDATED_NOTE)
-    with_note = page.evaluate(boxes)
+    with_note = page.evaluate(PAGE_BOXES)
     # the tag's 24 px plate in the bay's colours, not hazard yellow, and no tap taken from the tabs
     plate = note.evaluate(
         """el => {
@@ -1321,7 +1338,7 @@ def test_the_updated_note_moves_nothing_and_reads_as_a_fact(page, client, size):
     }
     page.clock.run_for(16_000)
     assert note.count() == 0
-    assert page.evaluate(boxes) == with_note
+    assert page.evaluate(PAGE_BOXES) == with_note
 
 
 def test_the_new_version_tag_takes_the_updated_notes_place(page, client):
