@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F437 mock-up: Room to spare</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --good: #5fd17a; --sonnet: #ffc48a;
+    --ink: var(--fg); --surface: var(--bay); --warn-ink: var(--hazard);
+    --ghost: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255,255,255,.07) 5px 7px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 800px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 10px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; }
+  [hidden] { display: none; }
+  @media (min-width: 860px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: repeat(2, 390px); align-items: start; }
+    .versions > [hidden] { display: block; }
+  }
+  .phone { width: 390px; max-width: 100%; }
+  .new { outline: 1px dashed var(--sonnet); outline-offset: 3px; }   /* what this card changes */
+  .note { display: block; color: var(--sonnet); font: 11px/1.4 var(--mono); margin: 8px 0 0; }
+  .where { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2);
+    margin: 16px 0 4px; padding: 3px 8px; background: var(--plate); border: 1px solid var(--rule); display: inline-block; }
+
+  /* ---- copied from dashboard.css: the panel, the meter, the post, the plate, the lever ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; }
+  .panel h2 { font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; margin: 0 0 8px; }
+  .panel h2 .src { font: 11px var(--mono); color: var(--muted); text-transform: none; letter-spacing: 0; }
+  .tile-small { color: var(--muted); font-size: 12.5px; margin: 0 0 8px; }
+  .meter { height: 12px; background: var(--floor); border: 1px solid var(--rule); position: relative; margin-bottom: 6px; }
+  .meter > span { position: absolute; inset: 1px auto 1px 1px; max-width: 100%; }
+  .meter > .mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); outline: 1px solid var(--surface); z-index: 1; }
+  .meter > .ahead { background: var(--ghost), var(--plate); box-shadow: inset 0 0 0 1px var(--rule); }
+  .meter > .under-mark { background: var(--good); }
+  .meter > .pace { inset: -6px auto -6px 1px; width: 0; border-left: 2px dashed var(--hazard); background: none; z-index: 2; }
+  .meter > .pace::before { content: ""; position: absolute; top: -1px; left: -2px; width: 8px; height: 6px;
+    background: var(--hazard); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  .stop-plate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 6px;
+    padding: 5px 10px 6px 16px; background: var(--plate); border: 1px solid var(--rule); position: relative; font-size: 13px; }
+  .stop-plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+    background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
+  .stop-plate b { font: 700 12px var(--display); text-transform: uppercase; letter-spacing: .1em; color: var(--hazard); }
+  .stop-plate small { color: var(--ink-2); flex-basis: 100%; }
+  .until { color: var(--hazard); font-family: var(--mono); }
+  .lever { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px 0 6px;
+    border: 1px solid transparent; background: none; color: var(--ink-2);
+    font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+  .lever .lamp { width: 7px; height: 7px; background: var(--grid); box-shadow: inset 0 0 0 1px var(--rule); }
+  .lever .slot { position: relative; width: 44px; height: 22px; background: var(--plate); border: 1px solid var(--rule); box-shadow: inset 0 2px 3px rgba(0,0,0,.35); }
+  .lever .knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: linear-gradient(var(--ink-2), var(--muted)); border: 1px solid var(--rule); }
+  .lever[aria-checked="true"] { color: var(--fg); }
+  .lever[aria-checked="true"] .slot { background: repeating-linear-gradient(135deg, var(--hazard) 0 5px, var(--hazard-ink) 5px 10px); }
+  .lever[aria-checked="true"] .knob { left: 24px; background: linear-gradient(#fff, var(--ink-2)); }
+  .lever[aria-checked="true"] .lamp { background: var(--hazard); box-shadow: 0 0 6px var(--hazard); }
+  .agent { font-weight: 600; }
+
+  /* ---- the phone rules (dashboard.css, @media (max-width: 639px), F254) ---- */
+  .allowance { padding: 4px 14px; }
+  .allow { display: flex; flex-direction: column; margin-bottom: 8px; }
+  .win { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center;
+    padding: 6px 0; border-bottom: 1px solid var(--grid); }
+  .win:last-child { border-bottom: 0; }
+  .win > * { grid-column: 1 / -1; }
+  .win > .head { display: contents; }
+  .win .reading { grid-column: 1; grid-row: 1; display: flex; justify-content: space-between; gap: 0 6px;
+    font-size: 12px; white-space: nowrap; align-self: flex-start; }
+  .win > .meter { grid-column: 1; grid-row: 2; height: 8px; margin: 3px 0 0; }
+  .win .lever { grid-column: 2; grid-row: 1 / 3; line-height: 1.15; }
+  .win > .small { margin: 3px 0 0; line-height: 1.4; font-size: 12px; }
+  .small small { color: var(--muted); font-size: 12px; }
+  .small small + small::before { content: " · "; color: var(--rule); }
+  .small .rate { display: block; font: 12px var(--mono); }
+  .small small + .rate::before { content: none; }
+  .small .rate.out { color: var(--warn-ink); }
+  .small .until { color: var(--hazard); }
+  .legend { font: 12px/1.5 var(--mono); color: var(--ink-2); margin: 6px 0; }
+  .queue-line { font-size: 14px; margin: 0; }
+
+  /* ---- new in Proposed: the plate's calm edge and title ---- */
+  .stop-plate.room::before { background: var(--good); }
+  .stop-plate.room b { color: var(--good); }
+</style>
+</head>
+<body>
+<h1>F437: Room to spare</h1>
+<p class="lede">The Overview's Agent allowance and the Planning page's window tile at phone width, with the readings of 25 Dec at 09:35: Claude's week at 11%, today's pace at 47%. Both "keep board order" levers are on, as they were then. The dashed orange outline marks what this card adds.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- Today: from _partials/allowance.html and planning.html -->
+<div data-version="today" hidden>
+  <h3>Today</h3>
+  <div class="where">Overview · Queue</div>
+  <section class="panel phone"><p class="queue-line">Your board's order, the lead and developers alike</p></section>
+
+  <div class="where">Overview · Agent allowance</div>
+  <section class="panel phone allowance">
+    <div class="allow">
+      <div class="win">
+        <div class="head"><span class="reading"><span class="agent">Claude</span><span>5-hour window: 59%</span></span>
+          <span class="lever" role="switch" aria-checked="true">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></span></div>
+        <div class="meter"><span class="ahead" style="width:100%"></span><span class="under-mark" style="width:59%"></span><span class="mark" style="left:75%"></span></div>
+        <div class="small"><small>resets at 12:50</small><small>read at 09:35</small><small>lead tickets go last from here</small><small class="until">on until Fri 13:11</small><small class="rate out">at this rate: out 10:48, 2 h before the reset</small></div>
+      </div>
+      <div class="win">
+        <div class="head"><span class="reading"><span class="agent">Claude</span><span>week: 11%</span></span>
+          <span class="lever" role="switch" aria-checked="true">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></span></div>
+        <div class="meter"><span class="ahead" style="width:21%"></span><span class="under-mark" style="width:11%"></span><span class="mark" style="left:70%"></span></div>
+        <div class="small"><small>resets on Dec 28 16:00</small><small>read at 09:35</small><small>lead tickets go last from here</small><small class="until">on until Fri 13:11</small><small class="rate">at this rate: lasts to the reset, about 21% by then</small></div>
+      </div>
+      <div class="win">
+        <div class="head"><span class="reading"><span class="agent">Copilot</span><span>month: 40%</span></span></div>
+        <div class="meter"><span class="ahead" style="width:70%"></span><span class="under-mark" style="width:40%"></span><span class="pace" style="left:92%"></span></div>
+        <div class="small"><small>resets on Jan 1 00:00</small><small>read on Dec 19 10:05</small><small>on pace · today's 92%</small><small class="rate">at this rate: lasts to the reset, about 70% by then</small></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="where">Planning · The lead's window</div>
+  <section class="panel phone">
+    <h2>The lead's window <span class="src">read at 09:35</span></h2>
+    <div class="meter"><span class="under-mark" style="width:59%"></span><span class="mark" style="left:75%"></span></div>
+    <p class="tile-small">5-hour window 59% · resets at 12:50 · planning may go past the 75% line, the factory stops there</p>
+    <div class="meter"><span class="under-mark" style="width:11%"></span><span class="mark" style="left:70%"></span></div>
+    <p class="tile-small">week 11% · resets on Dec 28 16:00</p>
+  </section>
+
+  <div class="where">Overview · the last hours · example numbers</div>
+  <section class="panel phone allowance">
+    <div class="allow"><div class="win">
+      <div class="head"><span class="reading"><span class="agent">Claude</span><span>week: 68%</span></span>
+        <span class="lever" role="switch" aria-checked="false">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></span></div>
+      <div class="meter"><span class="under-mark" style="width:68%"></span><span class="mark" style="left:70%"></span></div>
+      <div class="small"><small>resets on Dec 28 16:00</small><small>lead tickets go last from here</small></div>
+      <div class="stop-plate"><b>Last hours</b><span>lead tickets may use the whole reserve, until <span class="until">Mon 28 Dec 16:00</span></span><small>what's left at the reset is lost</small></div>
+    </div></div>
+  </section>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <h3>Proposed</h3>
+  <div class="where">Overview · Queue</div>
+  <section class="panel phone"><p class="queue-line new">Your board's order; Claude has room, so it takes developer tickets too</p></section>
+
+  <div class="where">Overview · Agent allowance</div>
+  <section class="panel phone allowance">
+    <div class="allow">
+      <div class="win">
+        <div class="head"><span class="reading"><span class="agent">Claude</span><span>5-hour window: 59%</span></span>
+          <span class="lever" role="switch" aria-checked="true">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></span></div>
+        <div class="meter"><span class="ahead" style="width:100%"></span><span class="under-mark" style="width:59%"></span><span class="mark" style="left:75%"></span></div>
+        <div class="small"><small>resets at 12:50</small><small>read at 09:35</small><small>lead tickets go last from here</small><small class="until">on until Fri 13:11</small><small class="rate out">at this rate: out 10:48, 2 h before the reset</small></div>
+      </div>
+      <div class="win">
+        <div class="head"><span class="reading"><span class="agent">Claude</span><span>week: 11%</span></span>
+          <span class="lever" role="switch" aria-checked="true">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></span></div>
+        <div class="meter"><span class="ahead" style="width:21%"></span><span class="under-mark" style="width:11%"></span><span class="mark" style="left:70%"></span></div>
+        <div class="small"><small>resets on Dec 28 16:00</small><small>read at 09:35</small><small>lead tickets go last from here</small><small class="until">on until Fri 13:11</small><small class="rate">at this rate: lasts to the reset, about 21% by then</small></div>
+        <div class="stop-plate room new"><b>Room to spare</b><span>Claude takes developer tickets too</span><small>36 points under today's pace</small></div>
+        <span class="note">goes away by itself once the week is within 15 points of its pace, or while the 5-hour window is past its mark</span>
+      </div>
+      <div class="win">
+        <div class="head"><span class="reading"><span class="agent">Copilot</span><span>month: 40%</span></span></div>
+        <div class="meter"><span class="ahead" style="width:70%"></span><span class="under-mark" style="width:40%"></span><span class="pace" style="left:92%"></span></div>
+        <div class="small"><small>resets on Jan 1 00:00</small><small>read on Dec 19 10:05</small><small>on pace · today's 92%</small><small class="rate">at this rate: lasts to the reset, about 70% by then</small></div>
+      </div>
+    </div>
+    <p class="legend"><span class="new">Room to spare: Claude's week is 15 points or more under today's pace, or has 15 or more left in its last hours; Claude takes developer tickets until it catches up</span></p>
+    <span class="note">one new line in "How to read the allowance"</span>
+  </section>
+
+  <div class="where">Planning · The lead's window</div>
+  <section class="panel phone">
+    <h2>The lead's window <span class="src">read at 09:35</span></h2>
+    <div class="meter"><span class="under-mark" style="width:59%"></span><span class="mark" style="left:75%"></span></div>
+    <p class="tile-small">5-hour window 59% · resets at 12:50 · planning may go past the 75% line, the factory stops there</p>
+    <div class="meter"><span class="under-mark" style="width:11%"></span><span class="mark" style="left:70%"></span></div>
+    <p class="tile-small">week 11% · resets on Dec 28 16:00</p>
+    <div class="stop-plate room new"><b>Room to spare</b><span>Claude takes developer tickets too</span><small>36 points under today's pace</small></div>
+  </section>
+
+  <div class="where">Overview · the last hours · example numbers</div>
+  <section class="panel phone allowance">
+    <div class="allow"><div class="win">
+      <div class="head"><span class="reading"><span class="agent">Claude</span><span>week: 68%</span></span>
+        <span class="lever" role="switch" aria-checked="false">keep board order <i class="lamp"></i><span class="slot"><span class="knob"></span></span></span></div>
+      <div class="meter"><span class="under-mark" style="width:68%"></span><span class="mark" style="left:70%"></span></div>
+      <div class="small"><small>resets on Dec 28 16:00</small><small>lead tickets go last from here</small></div>
+      <div class="stop-plate"><b>Last hours</b><span>lead tickets may use the whole reserve, until <span class="until">Mon 28 Dec 16:00</span></span><small><span class="new">Claude takes developer tickets too</span> · what's left at the reset is lost</small></div>
+      <span class="note">the plate that's there today gains a few words; no second plate</span>
+    </div></div>
+  </section>
+</div>
+</div>
+
+<script>
+  function wireSwitch() {
+    document.querySelectorAll(".switch button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".switch button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+      });
+    });
+  }
+  wireSwitch();
+</script>
+</body>
+</html>
