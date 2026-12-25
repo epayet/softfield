@@ -446,6 +446,8 @@ The card's after pictures and its mock-up (ADR 40 item 6): {pictures}
 With pictures, open them with Read and end "What changed" in the review report with one line:
 "Matches the mock-up", or what differs. A clear difference is a should-fix finding; an empty
 page because the sample data lacks something is said as such. With "none", nothing changes.
+A picture that failed because nothing had the words to tap is either a wrong word in the card's
+list (correct it there; the pictures are taken again) or a control the work left out (a finding).
 
 The hours, jobs and counts the report quotes come from the metrics database: read it with
 `softfield look sql "<one SELECT>"` (read-only; `PRAGMA table_list` shows the tables; and
@@ -713,7 +715,11 @@ the same reply: each UI ticket names the mock-up file in its Context as the pict
 when the owner's comments change the mock-up, revise the tickets in the same turn. \
 Whenever you draw one, the card doc also gets a `## Before and after` section listing the \
 addresses of the app's pages the card changes, one backticked bullet each (on Softfield, a \
-card's own page is `/milestones/<full key>`): the review takes pictures of them. In a project \
+card's own page is `/milestones/<full key>`): the review takes pictures of them. When the \
+mock-up draws a state the page doesn't open in (a switch on, a fold open), list the page with \
+its taps, the words on the control in double quotes: `/planning`, tap "Build", then "Fast lane". \
+List the page plain too only when the card also changes how it opens. A link isn't a tap: list \
+its address. In a project \
 without `[shots]` you still write the list, and say in a point that the project can't take \
 pictures yet.
 - To redirect {card} while it runs, propose a `replan` (f6-13): on the branch it may also \

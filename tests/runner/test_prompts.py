@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from factory_dashboard.reports import LastAttempts, Week
-from runner import memory, milestone, prompts
+from runner import memory, milestone, prompts, shots
 from runner.config import Checks
 from runner.prompts import local_prompt
 from runner.tasks import parse_task
@@ -677,6 +677,29 @@ def test_a_mockup_comes_with_a_before_and_after_list_of_pages():
     assert "`[shots]`" in setup and "`prepare`" in setup and "`ready`" not in setup
     assert "never on live data" in setup.lower() and "no call to a model" in setup
     assert "$SOFTFIELD_SHOTS_DATA" in setup and "`live`" in setup
+
+
+def test_the_planner_and_lead_md_say_how_to_list_a_tap():
+    """F434 D6: the form of a tap, when to list one, and an example ``shots.pages`` reads."""
+    lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
+    bullet = lead[lead.index("- **A mock-up comes with its pages**") :].split("\n", 1)[0]
+    start = prompts.PLANNER.index("- A card that changes what a page shows or how it is laid out")
+    paragraph = prompts.PLANNER[start : prompts.PLANNER.index("\n- ", start)]
+    example = '`/planning`, tap "Build", then "Fast lane"'
+    for text in (paragraph, bullet):
+        assert example in text
+        assert "a state the page doesn't open in" in text and "double quotes" in text
+        assert "only when the card also changes how it opens" in text
+        assert "A link isn't a tap" in text
+    entries = shots.pages(f"## Before and after\n- {example}\n")
+    assert [shots.steps(e) for e in entries] == [("/planning", ["Build", "Fast lane"])]
+
+
+def test_the_review_says_what_to_do_when_a_tap_was_not_found():
+    text = " ".join(prompts.REVIEW.split())
+    assert "nothing had the words to tap" in text
+    assert "correct it there; the pictures are taken again" in text
+    assert "a control the work left out (a finding)" in text
 
 
 def test_the_review_names_the_after_pictures_and_the_mockup_or_none(tmp_path: Path):

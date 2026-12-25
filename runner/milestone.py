@@ -856,25 +856,36 @@ def _fix_scope(s: Session, milestone: str, since: str) -> str:
 
 
 def review_pictures(repo: Path, milestone: str) -> str:
-    """The review's line on the card's after pictures and mock-up, or "none" (ADR 40 item 6)."""
+    """The review's line on the card's after pictures, the failed ones with their reason, and
+    its mock-up, or "none" (ADR 40 item 6, F434 D6)."""
     folder = repo / shots.SHOTS_DIR / milestone
     listed_pictures = shots.read_list(folder).get("pictures")
-    taken = {
-        name
+    pictures = {
+        name: picture
         for name, picture in (listed_pictures if isinstance(listed_pictures, dict) else {}).items()
-        if isinstance(picture, dict) and picture.get("state") == shots.TAKEN
+        if name.startswith("after-") and isinstance(picture, dict)
     }
-    after = [p for p in sorted(folder.glob("after-*.png")) if p.name in taken]
-    if not after:
+    after = [
+        p
+        for p in sorted(folder.glob("after-*.png"))
+        if pictures.get(p.name, {}).get("state") == shots.TAKEN
+    ]
+    failed = [
+        f"{name} ({' '.join(str(picture.get('reason', '')).split())})"
+        for name, picture in sorted(pictures.items())
+        if picture.get("state") == shots.FAILED
+    ]
+    if not after and not failed:
         return "none"
     # a mock-up's folder goes by the short key, `f85-mockup` (lead.md)
     mockups = sorted(
         (repo / ".softfield" / "cards" / f"{short_key(milestone)}-mockup").glob("*.html")
     )
-    paths = ", ".join(p.relative_to(repo).as_posix() for p in after)
+    paths = ", ".join(p.relative_to(repo).as_posix() for p in after) or "none taken"
     mockup = ", ".join(p.relative_to(repo).as_posix() for p in mockups) or "none"
     listed = (folder / shots.LIST_FILE).relative_to(repo).as_posix()
-    return f"after pictures: {paths} (what each is: {listed}); mock-up: {mockup}"
+    lost = f"; failed: {', '.join(failed)}" if failed else ""
+    return f"after pictures: {paths} (what each is: {listed}){lost}; mock-up: {mockup}"
 
 
 def _first_scope(s: Session, milestone: str, base: str) -> str:
