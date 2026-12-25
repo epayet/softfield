@@ -30,3 +30,10 @@ Read `.softfield/cards/f65-what-happens-if-i-comment-on.md` (D6), then the `SET_
 - a `set_aside` naming a blocked ticket works as before
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
