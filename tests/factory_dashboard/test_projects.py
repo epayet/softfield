@@ -533,6 +533,12 @@ def _setting_up(db_path, tmp_path, name="ducks") -> int:
     return project_id
 
 
+def _series_b(tmp_path, name="ducks") -> None:
+    """The project's own card letters, as `init` writes them (F133 D3)."""
+    (tmp_path / name / ".softfield").mkdir()
+    (tmp_path / name / ".softfield/project.toml").write_text('[project]\nseries = "b"\n')
+
+
 def lit(row: str) -> list[str]:
     """The stations lit (``here``) in a plate's line of four."""
     return re.findall(r'<span class="st here">([^<]*)</span>', row)
@@ -657,6 +663,26 @@ def test_a_project_set_up_by_the_lead_lights_that_station_and_links_to_m1(
     assert '<span class="st past">Asked</span>' in row
     assert 'href="/planning/m1?project=ducks">Answer on its first card →</a>' in row
     assert "/board?project=ducks" not in row and 'href="/?project=ducks"' not in row
+
+
+def test_a_setting_up_projects_pages_name_and_link_its_first_card_in_its_series(
+    projects_client, db_path, tmp_path
+):
+    """F133 D3: the plate and the strip say B1 for a project whose series is b."""
+    project_id = _setting_up(db_path, tmp_path)
+    _series_b(tmp_path)
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.queue_job(conn, project_id, "setup", "b1", "new project", NOW.isoformat())
+        conn.commit()
+    finally:
+        conn.close()
+    row = plate(projects_client.get("/projects").text, "ducks")
+    assert 'href="/planning/b1?project=ducks">Answer on its first card →</a>' in row
+    strip = _strip(projects_client.get("/planning?project=ducks").text)
+    assert 'href="/planning/b1?project=ducks">B1 →</a>' in strip
+    assert "The lead is setting it up. Its answer comes on B1" in words(strip)
+    assert "M1" not in words(strip)
 
 
 def test_a_project_whose_adr_00_waits_lights_adr_00_for_you(
@@ -856,7 +882,8 @@ def _new_project_takes(db_path, tmp_path, *, started: bool) -> None:
     up" and answer with its real words (request 2153's), or refuse as a taken folder does."""
     if started:
         _setting_up(db_path, tmp_path, "bird-log")
-        result = "set up in ~/projects/bird-log; its setup comes on M1's thread"
+        _series_b(tmp_path, "bird-log")
+        result = "set up in ~/projects/bird-log; its setup comes on B1's thread"
     else:
         result = f"{tmp_path}/bird-log is a project already: `softfield doctor` says what"
     conn = metrics.open_db(db_path)
@@ -886,7 +913,7 @@ def test_a_start_the_runner_takes_reads_started_redraws_the_list_and_empties_the
     expect(slip.locator(".st.here")).to_have_text(re.compile("Set up by the lead", re.I))
     expect(slip).to_contain_text("set up in ~/projects/bird-log")
     expect(slip.get_by_role("link", name="Answer on its first card →")).to_have_attribute(
-        "href", "/planning/m1?project=bird-log"
+        "href", "/planning/b1?project=bird-log"
     )
     expect(page.locator('#projects-order li.proj[data-key="bird-log"]')).to_have_count(1)
     expect(page.locator("#projects-order .proj-asked")).to_have_count(0)

@@ -26,8 +26,9 @@ from factory_dashboard.stacks_routes import (
     row_of,
     stack_of,
 )
-from runner import config, metrics, stacks
+from runner import config, metrics, planner, stacks
 from runner.requests import FORGET_PROJECT, NEW_PROJECT, PROJECT_ORDER, home_path
+from runner.setup import setup_thread
 
 router = APIRouter()
 
@@ -140,6 +141,7 @@ class ProjectCard:
     stack_plant: str = ""  # the "Plant and ask the lead for a stack" value, when it has none
     stack_asked: AskedCard | None = None  # the card from a plant the owner already sent
     setup_job: bool = False  # an open `setup` job: "Set up by the lead" is lit (F122 D6)
+    first_card: str | None = None  # its setup's thread, while it is being set up
     archived: bool = False  # `metrics.is_archived` says the project is archived
     forget_on_its_way: bool = False  # a `forget_project` waits for the runner (F273 D5)
     folder: str = ""  # its repo as `home_path` writes it, for the Forget question (F273 D5)
@@ -217,6 +219,7 @@ def project_cards(conn: sqlite3.Connection, now: datetime) -> list[ProjectCard]:
                 stack_plant=stack_plant_val,
                 stack_asked=stack_asked,
                 setup_job=row.paused == metrics.SETTING_UP and _setup_job(conn, row.name),
+                first_card=setup_thread(row.repo, row.paused),
                 archived=metrics.is_archived(row),
                 forget_on_its_way=project_id is not None and forget_on_its_way(conn, project_id),
                 folder=home_path(Path(row.repo)) if row.repo else "",
@@ -272,13 +275,14 @@ class SetupStrip:
 
     here: int  # the lit station, by its index in STATIONS
     next: str  # what happens next, in a line
+    card: str  # the first card's thread, where the setup answers
     stations: tuple[str, ...] = STATIONS
 
 
 _SETUP_NEXT = (
-    "The lead's setup is next in line. Its answer comes on M1.",
-    "The lead is setting it up. Its answer comes on M1: wait for it there.",
-    "Next: read ADR 00 on M1 and approve it. Then the lead plans M1 for your yes,"
+    "The lead's setup is next in line. Its answer comes on {card}.",
+    "The lead is setting it up. Its answer comes on {card}: wait for it there.",
+    "Next: read ADR 00 on {card} and approve it. Then the lead plans {card} for your yes,"
     " and the project is in the factory.",
 )
 
@@ -290,11 +294,12 @@ def setup_strip(conn: sqlite3.Connection, project: str, now: datetime) -> SetupS
     from factory_dashboard.planning import desk, waiting_for_you  # planning imports app
 
     state = metrics.project_state(conn, project)
-    if state is None or state[1] != metrics.SETTING_UP:
+    card = None if state is None else setup_thread(*state)
+    if card is None:
         return None
     lead = _setup_job(conn, project)
     here = 1 if lead else (2 if waiting_for_you(desk(conn, project, now)) else 0)
-    return SetupStrip(here, _SETUP_NEXT[here])
+    return SetupStrip(here, _SETUP_NEXT[here].format(card=planner.thread_name(card)), card)
 
 
 def projects_on_their_way(conn: sqlite3.Connection) -> list[NewProject]:

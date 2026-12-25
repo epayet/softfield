@@ -97,7 +97,7 @@
           <div class="links">
             <a href="/planning?project={{ card.name | urlencode }}">Planning</a>
             {% if setting_up %}
-            <a href="/planning/m1?project={{ card.name | urlencode }}">Answer on its first card →</a>
+            <a class="first-card" href="/planning/{{ card.first_card }}?project={{ card.name | urlencode }}">Answer on its first card →</a>
             {% else %}
             <a href="/board?project={{ card.name | urlencode }}">Board</a>
             <a href="/?project={{ card.name | urlencode }}">Overview</a>

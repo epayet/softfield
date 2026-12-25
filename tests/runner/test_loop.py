@@ -6685,7 +6685,8 @@ def _started_from_the_page(repo: Path, *, paused: str | None = metrics.SETTING_U
         "Started by the owner from the Projects page on 2026-11-19.",
     )
     (repo / ".softfield/cards").mkdir(exist_ok=True)
-    (repo / ".softfield/cards" / f"{setup.FIRST_CARD}.md").write_text(card, encoding="utf-8")
+    name = setup.first_card_name(repo)  # no series: m1
+    (repo / ".softfield/cards" / f"{name}.md").write_text(card, encoding="utf-8")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "softfield init")
     conn = metrics.open_db(_config(repo).metrics_db)
@@ -6739,7 +6740,7 @@ def test_a_queued_setup_runs_the_lead_in_the_projects_folder_and_replies_on_m1(
     assert "- Name: Bird log\n" in job.prompt and "- What it's built with: Flask\n" in job.prompt
     assert "- An app opened in a browser: yes\n" in job.prompt and IDEA in job.prompt
     assert "## From the Projects page" in job.prompt  # bootstrap.md, pasted in
-    assert "on M1's thread, this round" not in job.prompt  # the first round: no message
+    assert "first card's thread, this round" not in job.prompt  # the first round: no message
     assert "## ADRs" in job.system and "## Authority" in job.system
     [thread] = _rows(repo, "planner_threads")
     assert (thread["project_id"], thread["card"], thread["session_id"]) == (project, "m1", "s9")
@@ -6775,7 +6776,8 @@ def test_the_owners_message_on_a_setting_up_project_runs_the_setup_again_with_it
     _run(repo)
     [_, (job, _, resume)] = jobs
     assert job.kind == "setup" and resume == "s9"
-    assert "The owner's message on M1's thread, this round:\n\nUse SQLite." in job.prompt
+    said = "The owner's message on the first card's thread, this round:\n\nUse SQLite."
+    assert said in job.prompt
     assert "- On your point 1: ok" in job.prompt
     kinds = [(r["kind"], r["reason"]) for r in _rows(repo, "work_queue")]
     assert kinds == [("setup", "its setup"), ("setup", "your message on M1")]

@@ -126,12 +126,14 @@ uses. Make the first ticket in that language the lead's (`agent: lead`).
 ## From the Projects page
 The owner started this project from the Projects page (ADR 48): the runner made the folder, ran
 `softfield init`, kept their idea word for word in `.softfield/seed.md` and wrote the first card,
-`.softfield/cards/m1-first-version.md`, in one commit on `main`. You run headless, on `main` in
-the project's folder, and your reply lands on M1's thread on the dashboard. The rules for this
-session above hold, but for the chat:
+`.softfield/cards/<series>1-first-version.md`, in one commit on `main`. Keep `series` in
+`.softfield/project.toml` as it is: the first card is written already. You run headless, on `main`
+in the project's folder, and your reply lands on the first card's thread on the dashboard. The
+rules for this session above hold, but for the chat:
 1. **No chat.** The owner's form gave what the terminal asks one by one: the name, the idea, what
    it's built with if they have a view, and whether it's an app opened in a browser. Their answers
-   arrive later, as a new message on M1's thread, and each one starts another round like this one.
+   arrive later, as a new message on the first card's thread, and each one starts another round
+   like this one.
 2. **Decide what the form doesn't say**, with one line of why each (the stack when "built with"
    is empty, the layout, what stays out), and write the decision into ADR 00.
 3. **The page can set up Python and JavaScript** (ADR 65), and this holds over "Any language
@@ -156,7 +158,7 @@ session above hold, but for the chat:
    commit. Commit your work on `main` yourself, through the hook; `softfield check-all` passes
    first.
 5. **Never** run `docker`, `softfield accept` or `softfield create`: the owner approves ADR 00
-   on M1's thread, and the runner then adds the project.
+   on the first card's thread, and the runner then adds the project.
 6. **End with the JSON reply**, the planning room's own: one fenced `json` block, nothing after
    it, with your `points` (each a title, an answer, an action and an `outcome`) and one
    `proposals` entry of kind `adr` for ADR 00, `path` `.softfield/adr/00-initial.md`, whose
@@ -166,7 +168,8 @@ session above hold, but for the chat:
 7. **Ask only what you truly can't decide**, as a point whose `outcome` is `question`, with your
    recommendation and the alternatives. Everything else counts as agreed when they approve.
 8. **Say what approving does,** in your last point: the runner checks the project, adds it to the
-   factory, and asks the lead to plan M1 on this thread; that plan comes back for the owner's yes,
+   factory, and asks the lead to plan the first card on this thread; that plan comes back for the
+   owner's yes,
    and only then is anything built. Pressing Run only shows the empty skeleton's page.
 
 ```json

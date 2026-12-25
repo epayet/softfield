@@ -22,6 +22,7 @@ from runner.planner import (
     lanes,
     plant_words,
     thread_key,
+    thread_name,
 )
 from runner.requests import (
     CHANGE,
@@ -36,7 +37,7 @@ from runner.requests import (
     owners_words,
     refused,
 )
-from runner.setup import FIRST_CARD
+from runner.setup import setup_thread
 from runner.tasks import short_key
 
 # the queued jobs that answer the owner on a thread: a planner's, or a new project's setup
@@ -502,12 +503,16 @@ def _being_set_up(conn: sqlite3.Connection, project_id: int) -> str | None:
 
 
 def _waits_for_setup(conn: sqlite3.Connection, project_id: int, thread: str) -> str | None:
-    """Why a message on a card other than M1 waits while its project is set up (bug-66): the
-    runner gives it a planner only once ADR 00 is accepted and the project is in the factory."""
-    name = _being_set_up(conn, project_id)
-    if name is None or thread == thread_key(FIRST_CARD):
+    """Why a message on a card other than the first waits while its project is set up (bug-66):
+    the runner gives it a planner only once ADR 00 is accepted and the project is in the
+    factory."""
+    row = conn.execute(
+        "SELECT name, repo, paused FROM projects WHERE id = ?", (project_id,)
+    ).fetchone()
+    first = None if row is None else setup_thread(row["repo"], row["paused"])
+    if first is None or thread == first:
         return None
-    return f"waits until {name} is set up: ADR 00 on M1 first"
+    return f"waits until {row['name']} is set up: ADR 00 on {thread_name(first)} first"
 
 
 def _next_reply(

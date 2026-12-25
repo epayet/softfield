@@ -875,6 +875,26 @@ def test_a_message_on_another_card_of_a_project_being_set_up_waits_for_a_planner
     ]
 
 
+def test_a_setting_up_projects_own_series_is_the_card_that_talks_to_its_setup(repo):
+    """F133 D3: with `series = "b"` the setup listens on B1, and M1 is a card like another."""
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text('[project]\nseries = "b"\n\n' + toml.read_text())
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "series b")
+    other = _ask(repo, "plan_message", "m1", _message("Also a dark mode."))
+    first = _ask(repo, "plan_message", "b1", _message("Use SQLite."))
+    conn = metrics.open_db(_db(repo))
+    try:
+        metrics.set_project_paused(conn, repo.name, metrics.SETTING_UP)
+    finally:
+        conn.close()
+    _apply(repo)
+    assert _queued(repo) == [
+        ("planner", f"m1#{other}", "your message on M1", None),
+        (dispatch.SETUP, f"b1#{first}", "your message on B1", None),
+    ]
+
+
 def test_a_messages_comments_are_kept_with_it_by_point(repo):
     _ask(repo, "plan_message", "f7", _message("Agreed otherwise.", p2="Why first?"))
     _apply(repo)
@@ -2009,6 +2029,48 @@ def test_approving_adr_00_of_a_project_being_set_up_adds_it_once_its_checks_pass
     assert len(planners) == 1 and str(planners[0][1]).startswith("m1#")
     # only the setup the owner's "Use SQLite." queued before the approval
     assert len([k for k, *_ in _queued(repo) if k == dispatch.SETUP]) == 1
+
+
+def test_approving_adr_00_from_b1s_thread_asks_for_b1s_plan(repo, monkeypatch):
+    """F133 D3: the first card is in the project's series."""
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text('[project]\nseries = "b"\n\n' + toml.read_text())
+    (repo / ".softfield" / "cards").mkdir()
+    (repo / ".softfield" / "cards" / "b1-first-version.md").write_text(M1.replace("M1", "B1"))
+    _main_adr(repo, "00-initial.md", ADR_00)
+    conn = metrics.open_db(_db(repo))
+    try:
+        metrics.upsert_project(conn, repo.name, repo=str(repo))
+        metrics.set_project_paused(conn, repo.name, metrics.SETTING_UP)
+    finally:
+        conn.close()
+    monkeypatch.setattr(setup, "doctor", lambda *a, **k: [])
+    _ask(repo, "accept_adr", "b1", "0")
+    _apply(repo)
+    assert _projects_pause(repo) is None
+    _apply(repo)  # the runner's next round takes the message
+    planners = [str(s) for k, s, _, _ in _queued(repo) if k == planner.PLANNER]
+    assert len(planners) == 1 and planners[0].startswith("b1#")
+
+
+def test_a_failed_check_after_adr_00_accepted_off_a_card_is_said_on_the_first_card(
+    repo, monkeypatch
+):
+    """F133 D3: accepted from the general thread, the failure goes to B1, not M1."""
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text('[project]\nseries = "b"\n\n' + toml.read_text())
+    _main_adr(repo, "00-initial.md", ADR_00)
+    conn = metrics.open_db(_db(repo))
+    try:
+        metrics.upsert_project(conn, repo.name, repo=str(repo))
+        metrics.set_project_paused(conn, repo.name, metrics.SETTING_UP)
+    finally:
+        conn.close()
+    monkeypatch.setattr(setup, "doctor", lambda *a, **k: [setup.Finding(False, "tests")])
+    _ask(repo, "accept_adr", "general", "0")
+    _apply(repo)
+    assert [m["author"] for m in _thread(repo, "b1")] == [planner.RUNNER]
+    assert str(_queued(repo)[-1][1]).startswith("b1#m")
 
 
 def test_a_failed_check_after_adr_00_sends_the_setup_back_with_the_findings(repo, monkeypatch):
@@ -4966,20 +5028,20 @@ def _new_project(name: str, idea: str) -> str:
     return json.dumps({"name": name, "idea": idea, "built_with": "", "app": False})
 
 
-def test_a_new_project_request_makes_the_project_and_queues_its_setup_on_m1(
+def test_a_new_project_request_makes_the_project_and_queues_its_setup_on_its_first_card(
     repo, tmp_path_factory, monkeypatch
 ):
     """F122 D2, ADR 48 items 1 to 3: on Softfield's own row, as the Projects page's order is; the
-    runner makes the folder and the card, and a `setup` job waits on M1's thread. Nothing in
-    Softfield's own repo changes, so another branch doesn't hold it."""
+    runner makes the folder and the card, and a `setup` job waits on B1's thread (F133 D3).
+    Nothing in Softfield's own repo changes, so another branch doesn't hold it."""
     root = _projects_root(tmp_path_factory, monkeypatch)
     git(repo, "checkout", "-q", "-b", "elsewhere")
     head = git(repo, "rev-parse", "HEAD")
     asked = _ask(repo, "new_project", value=_new_project("Bird log", "Birds I see."))
-    said = "set up in ~/code/bird-log; its setup comes on M1's thread"
+    said = "set up in ~/code/bird-log; its setup comes on B1's thread"
     assert _apply(repo) == [f"new_project: {said}"]
     assert _request(repo, asked) == (NOW.isoformat(), said)
-    assert (root / "bird-log" / ".softfield/cards/m1-first-version.md").is_file()
+    assert (root / "bird-log" / ".softfield/cards/b1-first-version.md").is_file()
     assert git(repo, "rev-parse", "HEAD") == head
     conn = metrics.open_db(_db(repo))
     try:
@@ -4992,7 +5054,7 @@ def test_a_new_project_request_makes_the_project_and_queues_its_setup_on_m1(
         jobs = [(j["kind"], j["subject"]) for j in metrics.open_jobs(conn, project)]
     finally:
         conn.close()
-    assert jobs == [(dispatch.SETUP, "m1")]
+    assert jobs == [(dispatch.SETUP, "b1")]
 
 
 def test_a_new_project_without_its_idea_is_refused_and_nothing_is_made(

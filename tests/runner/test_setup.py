@@ -1535,8 +1535,8 @@ def test_a_project_from_the_page_is_made_committed_and_registered_setting_up(tmp
     seed = (folder / ".softfield/seed.md").read_bytes()
     assert seed.startswith(b"# Seed\n\n2026-11-19\n\n")
     assert IDEA.encode() in seed
-    card = (folder / ".softfield/cards/m1-first-version.md").read_text(encoding="utf-8")
-    assert card.startswith("# Milestone M1: First version of Bird log\n")
+    card = (folder / ".softfield/cards/b1-first-version.md").read_text(encoding="utf-8")
+    assert card.startswith("# Milestone B1: First version of Bird log\n")
     assert "**State:** idea" in card and "**Area:**" not in card
     notes = card.split("## Notes\n", 1)[1]
     assert "A log of the birds I see." in notes and "Built with: Django" in notes
@@ -1555,7 +1555,29 @@ def test_a_project_from_the_page_is_made_committed_and_registered_setting_up(tmp
         ).fetchall()
     finally:
         conn.close()
-    assert [tuple(k) for k in keys] == [("m1-first-version", "idea")]
+    assert [tuple(k) for k in keys] == [("b1-first-version", "idea")]
+
+
+def test_a_project_being_set_up_answers_on_its_first_card_in_its_series(tmp_path):
+    """F133 D3: the thread of the setup is the first card's, from the row's repo and paused; a
+    project with no series, or a row with no repo, reads as M1."""
+    folder, _ = _start(tmp_path)
+    assert setup.first_card_name(folder) == "b1-first-version"
+    assert setup.setup_thread(str(folder), metrics.SETTING_UP) == "b1"
+    assert setup.setup_thread(str(folder), None) is None
+    assert setup.setup_thread(str(folder), metrics.FORGOTTEN) is None
+    (tmp_path / "old" / ".softfield").mkdir(parents=True)
+    (tmp_path / "old" / ".softfield/project.toml").write_text('[project]\nname = "old"\n')
+    assert setup.setup_thread(str(tmp_path / "old"), metrics.SETTING_UP) == "m1"
+    assert setup.setup_thread(None, metrics.SETTING_UP) == "m1"
+
+
+def test_a_row_with_no_repo_never_reads_the_current_folder(tmp_path, monkeypatch):
+    (tmp_path / ".softfield").mkdir()
+    (tmp_path / ".softfield/project.toml").write_text('[project]\nseries = "z"\n')
+    monkeypatch.chdir(tmp_path)
+    assert setup.setup_thread(None, metrics.SETTING_UP) == "m1"
+    assert setup.setup_thread("", metrics.SETTING_UP) == "m1"
 
 
 def test_a_project_from_the_page_goes_first_and_the_others_move_down(tmp_path):
@@ -1605,8 +1627,19 @@ def test_the_setup_reads_the_form_back_from_the_projects_files(tmp_path):
         "built-with-rust-an", "Built with: Rust · an app, opened in a browser\n", "", False
     )
     (folder / ".softfield/seed.md").unlink()
-    (folder / ".softfield/cards/m1-first-version.md").unlink()
+    (folder / ".softfield/cards/b1-first-version.md").unlink()
     assert setup.form(folder, name) == setup.Form(name, "", "", False)
+
+
+def test_the_form_of_a_project_with_no_series_is_read_from_its_m1_card(tmp_path):
+    cards = tmp_path / ".softfield" / "cards"
+    cards.mkdir(parents=True)
+    (tmp_path / ".softfield/project.toml").write_text('[project]\nname = "old"\n')
+    (cards / "m1-first-version.md").write_text(
+        "# Milestone M1: First version of Old one\n\n## Notes\nx\n\nBuilt with: Go · an app,"
+        " opened in a browser\n"
+    )
+    assert setup.form(tmp_path, "old") == setup.Form("Old one", "", "Go", True)
 
 
 def test_a_taken_folder_or_live_name_takes_the_first_free_number(tmp_path):

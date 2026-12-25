@@ -263,6 +263,24 @@ def test_a_message_on_another_card_says_it_waits_for_the_setup(planning, db_path
     assert "in line" not in text
 
 
+def test_a_waiting_message_names_the_projects_first_card(planning, db_path, serve, tmp_path):
+    """F133 D3: with `series = "b"` the line says B1, and B1's own message doesn't wait."""
+    (tmp_path / "birds" / ".softfield").mkdir(parents=True)
+    (tmp_path / "birds" / ".softfield/project.toml").write_text('[project]\nseries = "b"\n')
+
+    def held(conn: sqlite3.Connection) -> None:
+        _seven_points(conn, planning)
+        conn.execute(
+            "UPDATE projects SET repo = ? WHERE id = ?", (str(tmp_path / "birds"), planning)
+        )
+        name = conn.execute("SELECT name FROM projects WHERE id = ?", (planning,)).fetchone()[0]
+        metrics.set_project_paused(conn, name, metrics.SETTING_UP)
+        metrics.queue_job(conn, planning, "planner", "f6#2", "a message", _at(timedelta(minutes=4)))
+
+    _write(db_path, held)
+    assert "is set up: ADR 00 on B1 first" in _text(_thread(serve(), "f6"))
+
+
 def test_only_a_seeds_thread_has_remove_seed(planning, serve):
     """f6-17: F9 is an idea card; F6 isn't, and the general thread is no card."""
     client = serve()

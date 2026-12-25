@@ -536,7 +536,8 @@ def test_the_setup_prompt_is_the_guide_under_the_forms_values(tmp_path: Path):
     assert "- Name: Bird log\n" in text and "- What it's built with: not said" in text
     assert "- An app opened in a browser: yes\n" in text and f"\n\n{idea}\n" in text
     assert text.endswith("---\n\n# Setting up\n\n## From the Projects page\nGo.")
-    assert f"under {tmp_path}" in text and "M1's thread, this round" not in text
+    assert f"under {tmp_path}" in text and "first card's thread, this round" not in text
+    assert "M1" not in text and "lands on its first card's thread." in text
     assert "- An app opened in a browser: no\n" in prompts.setup_prompt(
         tmp_path, "Bird log", idea, "Flask", False
     )
@@ -546,11 +547,14 @@ def test_a_later_setup_round_carries_the_owners_message_or_the_runners(tmp_path:
     """F122 D3: their message with their comments by point; or what failed, said as such."""
     _guide(tmp_path)
     text = prompts.setup_prompt(tmp_path, "B", "i", "uv", False, "Use SQLite.", {2: "Why?"})
-    said = "The owner's message on M1's thread, this round:\n\nUse SQLite.\n"
+    said = "The owner's message on the first card's thread, this round:\n\nUse SQLite.\n"
     assert said in text and "- On your point 2: Why?\n" in text
     assert text.index(said) < text.index("# Setting up")
     failed = prompts.setup_prompt(tmp_path, "B", "i", "", False, "doctor: no tests", runner=True)
-    assert "The runner's message (what failed) on M1's thread, this round:\n\ndoctor" in failed
+    assert (
+        "The runner's message (what failed) on the first card's thread, this round:\n\ndoctor"
+        in failed
+    )
     assert "owner's message" not in failed
 
 
@@ -562,6 +566,8 @@ def test_bootstrap_has_the_projects_page_section_and_the_stack_step():
     assert "No chat." in page and "one line of why" in page
     assert '"A new project" and of "Both" but the review in the chat' in page
     assert ".softfield/adr/00-initial.md" in page and "Reviewing an ADR with the owner" in page
+    assert "M1" not in page and "m1-first-version" not in page
+    assert "Keep `series`" in page and "<series>1-first-version.md" in page
     assert (
         "`question`" in page
         and "Never** run `docker`, `softfield accept` or `softfield create`" in page

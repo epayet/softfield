@@ -835,7 +835,7 @@ Never write to .softfield/tasks/: a card's own thread redirects its tickets.
 BOOTSTRAP_DOC = "runner/instructions/bootstrap.md"
 SETUP = """\
 You are the lead, setting up {name}, a new project the owner started from the Projects page. \
-You are headless, on main in its folder, and your reply lands on its first card's thread (M1). \
+You are headless, on main in its folder, and your reply lands on its first card's thread. \
 Follow the guide below, its section "From the Projects page" first. The Softfield files it \
 names (runner/instructions/…) are under {home}.
 
@@ -851,7 +851,7 @@ The owner's form:
 
 {guide}"""
 SETUP_SAID = """
-{who} on M1's thread, this round:
+{who} on the first card's thread, this round:
 
 {text}
 {comments}"""
@@ -869,8 +869,8 @@ def setup_prompt(
     runner: bool = False,
 ) -> str:
     """A setup job's prompt (``SETUP``): bootstrap.md under the form's values, and on a later
-    round what was said on M1's thread: the owner's message with their comments by point, or
-    the runner's (``runner``: what failed when ADR 00 was approved)."""
+    round what was said on the first card's thread: the owner's message with their comments by
+    point, or the runner's (``runner``: what failed when ADR 00 was approved)."""
     guide = home / BOOTSTRAP_DOC
     lines = "".join(f"- On your point {n}: {c}\n" for n, c in (comments or {}).items())
     told = ""

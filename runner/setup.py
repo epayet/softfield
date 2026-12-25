@@ -370,7 +370,7 @@ def register(folder: Path, db: Path, name: str | None = None, paused: str | None
 
 # --- a project started from the Projects page (F122 D2, ADR 48 items 1 to 3) ------------------
 
-FIRST_CARD = "m1-first-version"
+_FIRST_SLUG = "first-version"
 _MAX_SLUG = 40
 _MAX_TITLE = 120  # the card's title, as a planted one's
 _IDEA_WORDS = 4  # an unnamed project's folder: its idea's first words
@@ -395,13 +395,29 @@ class Form:
     app: bool
 
 
+def first_card_name(folder: Path) -> str:
+    """The card of a project started from the Projects page, the first of its series (F133 D3);
+    a project that names none reads as M1."""
+    return f"{planner.project_series(folder)}1-{_FIRST_SLUG}"
+
+
+def setup_thread(repo: str | None, paused: str | None) -> str | None:
+    """The thread a project's setup answers on while it is being set up, from its ``projects``
+    row; None otherwise. A row with no repo reads as ``m1``."""
+    if paused != metrics.SETTING_UP:
+        return None
+    return planner.thread_key(first_card_name(Path(repo))) if repo else "m1"
+
+
 def form(folder: Path, project: str) -> Form:
     """The form a project started from the Projects page was made from, read back from its
     files (`start_project`): the idea word for word from `.softfield/seed.md`, the name, what
     it's built with and whether it's an app from its first card. What's missing (a seed or card
     the setup changed) is left empty, and the name is ``project``'s."""
     seed = folder / ".softfield/seed.md"
-    card = folder / ".softfield/cards" / f"{FIRST_CARD}.md"
+    name = first_card_name(folder)
+    card = folder / ".softfield/cards" / f"{name}.md"
+    key = planner.thread_key(name).upper()
     try:
         found = _SEED_RE.match(seed.read_bytes().decode("utf-8"))  # its line ends as written
     except (OSError, UnicodeDecodeError):
@@ -411,7 +427,8 @@ def form(folder: Path, project: str) -> Form:
         text = card.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         text = ""
-    heading = re.search(rf"^# Milestone M1: {re.escape(_FIRST_VERSION)}(.+)$", text, re.MULTILINE)
+    pattern = rf"^# Milestone {key}: {re.escape(_FIRST_VERSION)}(.+)$"
+    heading = re.search(pattern, text, re.MULTILINE)
     # the last such line: the idea above it is the owner's, and may hold one of its own
     lines = re.findall(rf"^{re.escape(_BUILT_WITH)}(.*){re.escape(_AND)} (.+)$", text, re.MULTILINE)
     stack = lines[-1] if lines else None
@@ -454,10 +471,10 @@ def start_project(
     today: date,
 ) -> tuple[Path, str]:
     """What `init` and the setup's first steps do, without Claude: ``<root>/<slug>`` with the
-    factory's files, the idea byte for byte in `.softfield/seed.md`, the first card M1, in one
-    commit on main; then the project registered paused "setting up", its card on its board.
-    The name is never refused (taken: ``-2``; empty: the idea's first words); only an empty idea
-    is, before anything is written. Returns (the folder, the project's name)."""
+    factory's files, the idea byte for byte in `.softfield/seed.md`, the first card of its
+    series, in one commit on main; then the project registered paused "setting up", its card on
+    its board. The name is never refused (taken: ``-2``; empty: the idea's first words); only
+    an empty idea is, before anything is written. Returns (the folder, the project's name)."""
     if not idea.strip():
         raise SetupError(NO_IDEA)
     base = _slug(name) or _slug(idea, _IDEA_WORDS) or "project"
@@ -473,8 +490,10 @@ def start_project(
         kind = _AN_APP if app else _NOT_AN_APP
         notes = f"{idea.strip()}\n\n{stack}{_AND} {kind}"
         note = f"Started by the owner from the Projects page on {today.isoformat()}."
-        card = planner.seed_card("m1", f"{_FIRST_VERSION}{title}", notes, note)
-        (folder / ".softfield/cards" / f"{FIRST_CARD}.md").write_text(card, encoding="utf-8")
+        first = first_card_name(folder)
+        key = planner.thread_key(first)
+        card = planner.seed_card(key, f"{_FIRST_VERSION}{title}", notes, note)
+        (folder / ".softfield/cards" / f"{first}.md").write_text(card, encoding="utf-8")
         git = Git(folder)
         git.run("add", "-A")
         git.run(

@@ -282,10 +282,10 @@ def _plan_message(
     metrics.add_planner_message(conn, thread_id, "owner", at, text, points=said or None)
     subject = planner.row_subject(thread, row["id"])
     reason = f"your message on {planner.thread_name(thread)}"
-    # a project being set up answers through its setup, not a planner (ADR 48 item 5), on M1's
-    # thread only: another card's message is a planner's, held until the project joins (bug-66)
-    first = thread == planner.thread_key(setup.FIRST_CARD)
-    kind = dispatch.SETUP if first and _setting_up(conn, project_id) else planner.PLANNER
+    # a project being set up answers through its setup, not a planner (ADR 48 item 5), on its
+    # first card's thread only: another card's message is a planner's, held until it joins (bug-66)
+    first = thread == _setup_thread(conn, project_id)
+    kind = dispatch.SETUP if first else planner.PLANNER
     metrics.queue_job(conn, project_id, kind, subject, reason, at)
     for item in metrics.open_owner_items(conn, project_id):
         if item["kind"] == planner.PLANNING and item["subject"] == thread:
@@ -293,10 +293,11 @@ def _plan_message(
     return QUEUED_FOR_THE_LEAD + sent_on
 
 
-def _setting_up(conn: sqlite3.Connection, project_id: int) -> bool:
-    """Whether the project was started from the Projects page and its setup hasn't ended."""
-    row = conn.execute("SELECT paused FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return row is not None and row[0] == metrics.SETTING_UP
+def _setup_thread(conn: sqlite3.Connection, project_id: int) -> str | None:
+    """The thread the project's setup answers on, while one started from the Projects page
+    hasn't ended; None otherwise (``setup.setup_thread``)."""
+    row = conn.execute("SELECT repo, paused FROM projects WHERE id = ?", (project_id,)).fetchone()
+    return None if row is None else setup.setup_thread(row[0], row[1])
 
 
 def _first_words(
@@ -1317,8 +1318,8 @@ def _accept_adr(
         result = f"accepted {target}"
         if target != draft:
             result += f" (number {number} was taken, so it is ADR {new})"
-    if number == 0 and _setting_up(conn, project_id):  # its setup's end (F122 D4)
-        where = thread if thread != planner.GENERAL else planner.thread_key(setup.FIRST_CARD)
+    if number == 0 and (first := _setup_thread(conn, project_id)):  # its setup's end (F122 D4)
+        where = thread if thread != planner.GENERAL else first
         return f"{result}; {_setup_checked(repo, db, conn, project_id, now, where)}"
     if thread != planner.GENERAL and not _has_tickets(git, branch, thread):
         _ask_for_the_plan(conn, project_id, now, thread, f"ADR {number}")
@@ -2738,9 +2739,9 @@ def home_path(path: Path) -> str:
 def _new_project(db: Path, now: datetime, value: str | None) -> str:
     """A project started from the Projects page (F122 D2, ADR 48 items 1 to 3): its folder under
     the machine's projects root, the owner's words kept, registered "setting up", and its
-    ``setup`` job queued on M1's thread. Nothing in this repo changes, so it never waits for a
-    clean main. A value not as the page writes it is the idea itself: the owner's words are
-    never refused for their form, only an empty idea is."""
+    ``setup`` job queued on its first card's thread. Nothing in this repo changes, so it never
+    waits for a clean main. A value not as the page writes it is the idea itself: the owner's
+    words are never refused for their form, only an empty idea is."""
     try:
         data = json.loads(value or "")
     except ValueError:
@@ -2762,9 +2763,9 @@ def _new_project(db: Path, now: datetime, value: str | None) -> str:
     conn = metrics.open_db(db)
     try:
         project_id = metrics.find_project(conn, project)
-        if project_id is None:  # just registered
+        thread = None if project_id is None else _setup_thread(conn, project_id)
+        if project_id is None or thread is None:  # just registered
             raise setup.SetupError(f"{project} is not in the factory's list")
-        thread = planner.thread_key(setup.FIRST_CARD)
         reason = f"{project}'s setup, from the Projects page"
         metrics.queue_job(conn, project_id, dispatch.SETUP, thread, reason, now.isoformat())
     finally:

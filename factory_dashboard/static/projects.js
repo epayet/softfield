@@ -119,8 +119,10 @@ async function handle_start_done() {
     return;
   }
   const name = plate.dataset.key;
-  const card = `/planning/m1?project=${encodeURIComponent(name)}`;
-  showSlip("started", `Started · ${name}`, 1, `<a href="${card}">Answer on its first card →</a><a href="#projects-order">See its plate ↑</a>`);
+  // the new plate's own link; none once it has already joined the factory
+  const card = plate.querySelector("a.first-card")?.getAttribute("href");
+  const answer = card ? `<a href="${card}">Answer on its first card →</a>` : "";
+  showSlip("started", `Started · ${name}`, 1, `${answer}<a href="#projects-order">See its plate ↑</a>`);
   form.reset(); // the app box goes back to checked, as the page drew it
   form.dispatchEvent(new Event("input")); // "Goes in" back to the bare root
 }
