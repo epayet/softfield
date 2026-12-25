@@ -33,3 +33,12 @@ D3 in `.softfield/cards/f436-a-memory-change-suggestion-strikes-only.md`. The pi
 - with the tags taken out, each result reads as its line's words
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 4611
+gate_failures: ['lint']
+tokens: 2481962
+```
