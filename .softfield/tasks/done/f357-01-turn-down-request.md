@@ -29,3 +29,10 @@ Read `.softfield/cards/f357-i-currently-just-ignore-the-ideas.md` (Done when, D1
 - an idea with no request stays `"plant"`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
