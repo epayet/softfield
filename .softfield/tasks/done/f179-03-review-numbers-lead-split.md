@@ -25,3 +25,10 @@ Read `.softfield/cards/f179-how-is-sonnet-doing-as-an.md`, D6. Write the test fi
 - a milestone with no lead ticket shows "No lead tickets." under the heading
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
