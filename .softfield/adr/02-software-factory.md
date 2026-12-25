@@ -1499,6 +1499,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the list of drops left out whether each was a Remember, a Forget or a Change, as the plan's own example did. A dropped Forget, a line the owner wants kept, so read as a rule the owner disliked. The tests had a Forget and passed; the review saw it in its own prompt, the first real one.
 - **Decisions affected:** ADR 59 item 2 is tightened, not changed (F435 D7, D8): principles only, and an `engineering` line from a review names two cards. F435 D3's line format gains the verb.
 
+### F423 (2026-12-25): starred rows on the queue page take their full width ([review](../reviews/f423-the-starred-jobs-in-queue-page.md))
+
+- **Q1:** one developer ticket at difficulty 1, by Qwen at the first attempt (16 minutes); no checkpoint. Review round 1: one should-fix, in the test, fixed by the review. Score 9.
+- **Q3:** Qwen 1/1.
+- **Q5:** see the review's numbers.
+- **Anything else:** the test for a layout bug read the markup and measured nothing, and skipped two of the three places the card names. The ticket asked for "two direct children", not for a measured row.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

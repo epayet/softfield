@@ -4,6 +4,7 @@ import inspect
 import json
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
@@ -1026,27 +1027,48 @@ def test_only_a_starred_threads_reply_rows_wear_the_star_in_its_own_project(
     assert "f199#1602" in row(html, 1) and "f199-01-a" in row(html, 5)
     assert stars == [True, False, False, False, False]
 
-    # F423 D1: every summary has exactly two direct children (number + words); the star sits
-    # inside the words span, after any tag and before the project plate.
-    starred_row = row(html, 1)
-    summary_match = re.search(r"<summary>(.*?)</summary>", starred_row, re.S)
-    assert summary_match
-    summary_inner = summary_match.group(1)
-    # the star is inside the words span (the second span), not between number and words
-    star_pos = summary_inner.find("q-star")
-    first_close = summary_inner.find("</span>")
-    assert star_pos > first_close, (
-        "the ★ must be inside the words span, not between number and words"
+
+@pytest.mark.parametrize("width", [390, 1200])
+def test_a_star_leaves_its_rows_as_wide_and_as_short_as_before(
+    page, db_path: Path, serve: Callable[..., TestClient], width: int
+) -> None:
+    """F423: the same rows measured without and with the star: at work (on the plate and in the
+    list), waiting its turn, and inside a fold."""
+    lines = (
+        *(planner_line(f"f343#{n}", "f343") for n in (2050, 2051)),
+        replace(planner_line("f343#2052", "f343"), group="waits", waits="waits for Claude"),
     )
-    # the words span (everything after the first </span>) is the last direct child and holds
-    # the star
-    rest = summary_inner[first_close + 7 :]
-    assert rest.startswith("<span"), "the words span must be the last direct child of summary"
-    assert "q-star" in rest
-    # the q-star must NOT be the first direct child after the number (old bug: it was)
-    assert not rest.startswith('<span class="q-star">'), (
-        "the ★ must be inside the words span, not a direct child of summary"
-    )
+    store(db_path, lines)
+    at_work(db_path, "planner", card="f343")
+    page.set_viewport_size({"width": width, "height": 800})
+    client = serve(live=False)
+
+    def drawn() -> list[dict[str, float]]:
+        open_page(page, client, "/queue")
+        boxes: list[dict[str, float]] = page.evaluate(
+            """() => {
+                document.querySelectorAll("li.group > details").forEach((d) => { d.open = true; });
+                return Array.from(document.querySelectorAll("li:not(.group) > details > summary"),
+                    (s) => ({ height: s.offsetHeight, words: s.lastElementChild.offsetWidth }));
+            }"""
+        )
+        return boxes
+
+    before = drawn()
+    assert len(before) == 4 and all(box["words"] > 200 for box in before)
+    conn = metrics.open_db(db_path)
+    try:
+        thread = metrics.planner_thread(
+            conn, metrics.upsert_project(conn, PROJECT), "f343", NOW.isoformat()
+        )
+        metrics.set_thread_starred(conn, thread["id"], NOW.isoformat())
+    finally:
+        conn.close()
+    assert drawn() == before
+    assert page.locator(".q-star:visible").count() == 4
+    html = client.get("/queue").text
+    assert text(row(html, 1)).startswith("1 Working now · 4 min ★ ")  # the tag, then the star
+    assert text(row(html, 2)).startswith("2 ★ ")
 
 
 def test_a_ticket_request_names_its_ticket_and_links_to_it_with_its_project(db_path: Path) -> None:
