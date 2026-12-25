@@ -402,9 +402,9 @@ def test_an_idea_plate_puts_plant_and_ask_before_plant_with_the_right_classes(
     assert labels.index("Plant and ask the lead") < labels.index("Plant and build")
     assert labels.index("Plant and build") < labels.index("Plant")
     classes = {b[1]: b[0] for b in actions}
-    assert "btn go" in classes["Plant and ask the lead"]
-    assert "btn build" in classes["Plant and build"]
-    assert "btn plain" in classes["Plant"]
+    assert classes["Plant and ask the lead"] == "btn go"
+    assert classes["Plant and build"] == "btn build"
+    assert classes["Plant"] == "btn plain"
 
 
 def test_a_planted_idea_links_to_its_card_with_no_buttons(planning, db_path, serve):

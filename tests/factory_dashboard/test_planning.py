@@ -2513,26 +2513,15 @@ def test_a_held_reply_and_a_message_with_no_row_read_as_today(planning, db_path,
 # --- one button set (f81-03) --------------------------------------------------------------------
 
 
-def test_the_plant_box_has_a_then_selector(planning, serve, db_path):
-    """D5: #plant has a Then selector with three segments: Ask the lead, Build, Just plant."""
-    client = _line(serve, db_path, planning)
-    html = _page(client)
-    assert 'class="ways"' in html
-    assert re.search(r'data-way="ask"[^>]*>Ask the lead</button>', html)
-    assert re.search(r'data-way="build"[^>]*>Build</button>', html)
-    assert re.search(r'data-way="plant"[^>]*>Just plant</button>', html)
-
-
-def test_ask_the_lead_is_chosen_when_the_box_opens(planning, serve, db_path):
-    """D5: Ask the lead is chosen each time the box is drawn."""
-    client = _line(serve, db_path, planning)
-    html = _page(client)
-    ask_btn = re.search(r'<button[^>]*data-way="ask"[^>]*aria-pressed="([^"]*)"', html)
-    build_btn = re.search(r'<button[^>]*data-way="build"[^>]*aria-pressed="([^"]*)"', html)
-    plant_btn = re.search(r'<button[^>]*data-way="plant"[^>]*aria-pressed="([^"]*)"', html)
-    assert ask_btn and ask_btn[1] == "true"
-    assert build_btn and build_btn[1] == "false"
-    assert plant_btn and plant_btn[1] == "false"
+def test_the_plant_box_opens_on_ask_the_lead_first_and_just_plant_last(planning, serve, db_path):
+    """F380 D5, F197: the Then selector's three segments in their order, Ask the lead chosen."""
+    html = _page(_line(serve, db_path, planning))
+    ways = re.findall(r'data-way="(\w+)"[^>]*aria-pressed="(\w+)">([^<]*)</button>', html)
+    assert ways == [
+        ("ask", "true", "Ask the lead"),
+        ("build", "false", "Build"),
+        ("plant", "false", "Just plant"),
+    ]
 
 
 def test_the_send_button_says_what_it_will_do(planning, serve, db_path):

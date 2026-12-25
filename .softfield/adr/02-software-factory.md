@@ -1447,6 +1447,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the checkpoint found Markdown printed raw, and its fix ticket then printed HTML escaped: both tests used one plain sentence, which reads the same either way. The fix ticket also styled class names the template never drew.
 - **Decisions affected:** F65 D6 and D7: a round with only a blocked ticket left keeps its plate, and Drop this round goes once only the review is left.
 
+### F197 (2026-12-25): Plant and ask the lead first and yellow, Plant plain ([review](../reviews/f197-reverse-plant-and-plant-and-ask.md))
+
+- **Q1:** three developer tickets at difficulty 1 (one a checkpoint's fix), each at the first attempt, and one lead ticket from a second checkpoint (f197-04), blocked with nothing to change and set aside. Two Copilot checkpoint findings, both confirmed; one miss by the Sonnet checkpoint. Review round 1: two should-fix, both on tests and fixed by the review; one nit left as a plant. Score 8.
+- **Q3:** Qwen 3/3 in about 57 minutes.
+- **Q5:** see the review's numbers.
+- **Anything else:** f197-04 waited seven weeks, and F380 replaced the buttons it was about meanwhile. F380's rewrite of the tests also dropped the one that held the order the owner had asked for: when a card redraws something, what an earlier card's Done when asked of it needs a test in the new shape.
+- **Decisions affected:** F197 D1's two buttons are replaced by F380's choice and one send button; the order and the colours hold.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
