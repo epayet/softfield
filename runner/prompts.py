@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 
+from factory_dashboard.queries import LeadRow
 from factory_dashboard.reports import Week
 from runner import config
 from runner.memory import Drop, MemoryFile, source_words
@@ -945,6 +946,11 @@ Under What changed, in one or two bullets, compare each one's dollars per ticket
 escalations that followed, against the $1.59 per ticket they cost before ADR 58, and say \
 whether Sonnet is worth it.
 """
+# F179 D7: only in a week with a lead ticket that Opus didn't take.
+LEAD_SPLIT = """
+The week's lead tickets are below by agent and difficulty. Under What changed, in one or two \
+bullets, say how Sonnet did on them beside Opus, and the dollars it saved.
+"""
 
 
 def _short_day(day: date) -> str:
@@ -1006,7 +1012,31 @@ def week_numbers(week: Week) -> str:
                 for r in week.last_attempts
             )
         )
+    lines += [_lead_line(row, then.lead) for row in week.lead]  # F179 D7
     return "\n".join(lines)
+
+
+def _lead_line(row: LeadRow, then: Sequence[LeadRow]) -> str:
+    """One agent's lead tickets of one band, beside the week before's."""
+    # Opus is what the others are compared with: it has no would-have of its own.
+    opus = row.agent == "claude-opus"
+    old = next((r for r in then if (r.agent, r.band) == (row.agent, row.band)), None)
+    before = "none"
+    if old is not None:
+        before = f"{old.tickets} tickets, {_dollars(old.dollars)}"
+        before += "" if opus else f", saved {_dollars(old.saved)}"
+    would = (
+        ""
+        if opus
+        else f"; Opus would have spent {_dollars(row.would_have)} on the merged ones,"
+        f" saved {_dollars(row.saved)}"
+    )
+    return (
+        f"- Lead tickets, {row.agent}, {row.band}: {row.tickets} tickets, {row.merged} merged,"
+        f" {row.first_time} first time, {row.step_ups} step-ups, {_dollars(row.dollars)}{would};"
+        f" {row.reviewed} reviewed, {row.should_fix} should-fix, {row.blocking} blocking"
+        f" (the week before: {before})"
+    )
 
 
 def _memory_line(scope: str, file: MemoryFile) -> str:
@@ -1035,6 +1065,8 @@ def report_prompt(
     )
     if any(week.last_attempts for _, week in scopes):
         head += LAST_ATTEMPTS
+    if any(row.agent != "claude-opus" for _, week in scopes for row in week.lead):
+        head += LEAD_SPLIT
     numbers = [f"### Numbers: {name}\n\n{week_numbers(week)}\n" for name, week in scopes]
     return head + "\n" + "\n".join(numbers)
 

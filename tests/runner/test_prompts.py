@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from factory_dashboard.queries import LeadRow
 from factory_dashboard.reports import LastAttempts, Week
 from runner import memory, milestone, prompts, shots
 from runner.config import Checks
@@ -383,6 +384,50 @@ def test_the_report_prompt_compares_the_last_attempts_with_before_adr_58():
     assert "$1.59 per ticket" in text and "ADR 58" in text
     quiet = prompts.report_prompt(monday, "r.md", [("x", _a_week(monday, 80, 4))])
     assert "last attempt" not in quiet.lower() and "$1.59" not in quiet
+
+
+def test_the_report_prompt_says_how_the_weeks_lead_tickets_went_by_model():
+    """F179 D7: one line per agent and band, with Sonnet's dollars, what Opus would have spent
+    and the saving, beside the week before's."""
+    monday = date(2026, 11, 2)
+    easy, hard = "difficulty 4 or below", "difficulty 5 and up"
+    sonnet = LeadRow(
+        easy,
+        "claude-sonnet",
+        tickets=3,
+        merged=2,
+        first_time=1,
+        step_ups=1,
+        dollars=1.25,
+        would_have=3.4,
+        saved=2.4,
+        reviewed=2,
+        should_fix=1,
+    )
+    opus = LeadRow(hard, "claude-opus", tickets=1, merged=1, first_time=1, dollars=2.5)
+    week = _a_week(monday, 80, 4)
+    assert week.previous is not None
+    before = replace(week.previous, lead=[replace(sonnet, tickets=5, dollars=2.0, saved=4.0)])
+    week = replace(week, lead=[sonnet, opus], previous=before)
+    text = prompts.report_prompt(monday, "r.md", [("x", week)])
+    lines = [line for line in text.splitlines() if line.startswith("- Lead tickets, ")]
+    assert lines == [
+        f"- Lead tickets, claude-sonnet, {easy}: 3 tickets, 2 merged, 1 first time, 1 step-ups,"
+        " $1.25; Opus would have spent $3.40 on the merged ones, saved $2.40; 2 reviewed,"
+        " 1 should-fix, 0 blocking (the week before: 5 tickets, $2.00, saved $4.00)",
+        f"- Lead tickets, claude-opus, {hard}: 1 tickets, 1 merged, 1 first time, 0 step-ups,"
+        " $2.50; 0 reviewed, 0 should-fix, 0 blocking (the week before: none)",
+    ]
+    assert "how Sonnet did" in " ".join(text.split())
+
+
+def test_the_report_prompt_says_nothing_of_a_split_in_a_week_with_no_lead_ticket():
+    monday = date(2026, 11, 2)
+    week = _a_week(monday, 80, 4)
+    assert week.previous is not None
+    before = replace(week.previous, lead=[LeadRow("difficulty 4 or below", "claude-sonnet", 2)])
+    text = prompts.report_prompt(monday, "r.md", [("x", replace(week, previous=before))])
+    assert "lead tickets," not in text.lower() and "how Sonnet did" not in text
 
 
 def _memory_file(path: str, words: int) -> memory.MemoryFile:

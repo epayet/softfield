@@ -4,6 +4,7 @@ Reports page (f59-02)."""
 import json
 import re
 import sqlite3
+import time
 from datetime import UTC, date, datetime, timedelta
 from html import unescape
 from pathlib import Path
@@ -2897,3 +2898,75 @@ def test_archived_first_in_owner_order_still_groups_correctly(client, tmp_path):
     assert values == ["", FACTORY, TRAVEL]
     assert texts == ["Whole factory", FACTORY, f"{TRAVEL} · archived"]
     assert group.count('<optgroup label="Archived">') == 1
+
+
+# --- the lead tickets by model (f179-04, F179 D7) ----------------------------------------
+
+
+@pytest.fixture
+def london(monkeypatch):
+    """A zone with a summer time, whatever the machine's own is."""
+    monkeypatch.setenv("TZ", "Europe/London")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def _lead_weeks(tmp_path):
+    """Lead tickets of difficulty 3, all merged. softfield: o-01 Opus $3 (week of 5 Oct),
+    s-01 Sonnet $1 (12 Oct), s-02 Sonnet $0.50 (Monday 19 Oct 00:10). travel-companion: o-02
+    Opus $2 (5 Oct), s-03 Sonnet $0.25 (Sunday 25 Oct 23:30, after summer time ended)."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        for project, key, agent, start, cost in (
+            (FACTORY, "o-01", OPUS, _at(10, 6, 10), 3.0),
+            (FACTORY, "s-01", SONNET, _at(10, 13, 10), 1.0),
+            (FACTORY, "s-02", SONNET, _at(10, 19, 0, 10), 0.5),
+            (TRAVEL, "o-02", OPUS, _at(10, 6, 11), 2.0),
+            (TRAVEL, "s-03", SONNET, _at(10, 25, 23, 30), 0.25),
+        ):
+            found = metrics.upsert_project(conn, project)
+            milestone = metrics.upsert_milestone(conn, found, "m1")
+            run = metrics.upsert_run(conn, found, "20261005-090000")
+            ticket = metrics.upsert_ticket(
+                conn,
+                found,
+                key,
+                milestone_id=milestone,
+                kind="lead",
+                merged_by=agent,
+                commit="a" * 40,
+                difficulty=3,
+            )
+            _job(conn, run, ticket, "lead-ticket", agent, start, 20, cost=cost)
+    finally:
+        conn.close()
+    return queries.connect(path)
+
+
+def _split(rows):
+    return [(r.agent, r.tickets, r.dollars, r.would_have, r.saved) for r in rows]
+
+
+def test_a_week_has_its_lead_tickets_by_model_and_the_week_before_its_own(london, tmp_path):
+    found = week(_lead_weeks(tmp_path), [FACTORY], date(2026, 10, 19))
+    assert _split(found.lead) == [(SONNET, 1, 0.5, 3.0, 2.5)]
+    assert found.previous is not None
+    assert _split(found.previous.lead) == [(SONNET, 1, 1.0, 3.0, 2.0)]
+
+
+def test_a_week_of_two_projects_adds_their_lead_rows_by_agent_and_band(london, tmp_path):
+    conn = _lead_weeks(tmp_path)
+    [row] = week(conn, BOTH, date(2026, 10, 19)).lead
+    assert (row.agent, row.band) == (SONNET, "difficulty 4 or below")
+    assert (row.tickets, row.merged, row.first_time) == (2, 2, 2)
+    # each project's would-have is its own Opus mean: $3 and $2
+    assert (row.dollars, row.would_have, row.saved) == (0.75, 5.0, 4.25)
+    # Sunday 25 Oct 23:30 is this week's, not the next one's
+    assert week(conn, BOTH, date(2026, 10, 26)).lead == []
+
+
+def test_a_week_with_no_lead_ticket_has_no_lead_rows(db):
+    assert week(db, BOTH, date(2026, 10, 5)).lead == []

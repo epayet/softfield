@@ -13,7 +13,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from statistics import median
 from typing import TYPE_CHECKING, Any
@@ -115,6 +115,10 @@ class Week:
     last_attempts: list[LastAttempts] = field(default_factory=list)  # by label
     previous: Week | None = None
     owner: OwnerTime | None = None  # None before the first owner_requests row's week (F86)
+    # The lead tickets first started in the week, by agent and band (F179 D7). Only ``week``
+    # fills it, for the report's brief: the page shows none, and ``lead_split`` reads the jobs
+    # for each ticket, which the page may not (F59 D10).
+    lead: list[queries.LeadRow] = field(default_factory=list)
 
     @property
     def rate(self) -> float | None:
@@ -400,10 +404,42 @@ def _owner_time(book: _Book, monday: date) -> OwnerTime:
     return replace(now, hours_before=then.hours, waited_hours_before=then.waited_hours)
 
 
+def _lead(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> list[queries.LeadRow]:
+    """``queries.lead_split`` over the week of ``monday``, the projects' rows added up by band
+    and agent; each project's would-have is at its own Opus's price (F179 D2)."""
+    start, after = (
+        datetime.combine(day, time()).astimezone() for day in (monday, monday + timedelta(days=7))
+    )
+    end = after - timedelta(microseconds=1)  # lead_split's end is part of its span
+    found: dict[tuple[str, str], queries.LeadRow] = {}
+    for project in projects:
+        for row in queries.lead_split(conn, project, start=start.isoformat(), end=end.isoformat()):
+            key = (row.band, row.agent)
+            sums = found.get(key, queries.LeadRow(*key))
+            found[key] = replace(
+                sums,
+                tickets=sums.tickets + row.tickets,
+                merged=sums.merged + row.merged,
+                first_time=sums.first_time + row.first_time,
+                step_ups=sums.step_ups + row.step_ups,
+                dollars=round(sums.dollars + row.dollars, 2),
+                would_have=round(sums.would_have + row.would_have, 2),
+                saved=round(sums.saved + row.saved, 2),
+                reviewed=sums.reviewed + row.reviewed,
+                should_fix=sums.should_fix + row.should_fix,
+                blocking=sums.blocking + row.blocking,
+            )
+    return [found[key] for key in sorted(found)]
+
+
 def week(conn: sqlite3.Connection, projects: list[str], monday: date) -> Week:
     """The week starting on ``monday`` for ``projects``, with the week before; ``owner`` is
     None for a week before the owner's actions were first recorded."""
-    return _week(_book(conn, projects, _every_job(conn)), monday)
+    found = _week(_book(conn, projects, _every_job(conn)), monday)
+    before = found.previous
+    if before is not None:
+        before = replace(before, lead=_lead(conn, projects, before.monday))
+    return replace(found, lead=_lead(conn, projects, monday), previous=before)
 
 
 def _week(book: _Book, monday: date) -> Week:
@@ -433,7 +469,7 @@ def _mondays(jobs: Sequence[sqlite3.Row]) -> list[date]:
 
 def series(conn: sqlite3.Connection, projects: list[str]) -> list[Week]:
     """``weeks``' weeks with their numbers, oldest first, from one read of each table (F59
-    D10): the same ``Week``s as ``week`` gives one by one."""
+    D10): the same ``Week``s as ``week`` gives one by one, but for ``lead``, left empty."""
     every = _every_job(conn)
     return _series(_book(conn, projects, every), _started(every, projects))
 
