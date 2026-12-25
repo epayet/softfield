@@ -399,6 +399,51 @@ def test_a_plain_message_with_a_plan_adds_no_approval(repo, monkeypatch):
     assert "held for you" not in str(item["text"])
 
 
+@pytest.mark.usefixtures("fake_model")
+@pytest.mark.parametrize(
+    ("states", "status", "sheet", "waits"),
+    [
+        (("done", "done"), "in progress", {"changed": "- Photos show."}, True),
+        (("done", "later", metrics.REMOVED), "in progress", {"changed": "- Photos show."}, True),
+        (("done", "ready"), "in progress", {"changed": "- Photos show."}, False),
+        (("done", "blocked"), "in progress", {"changed": "- Photos show."}, False),
+        (("done", "done"), "in progress", None, False),  # no review yet
+        (("done", "done"), "done", {"changed": "- Photos show."}, False),  # signed off
+        ((), "in progress", {"changed": "- Photos show."}, False),
+    ],
+)
+def test_a_message_on_a_card_waiting_for_sign_off_reaches_the_lead_as_feedback(
+    repo, monkeypatch, states, status, sheet, waits
+):
+    """F65 D4: waiting for sign-off is what the dashboard's field calls ripe."""
+    _build_card(repo)
+    for n, state in enumerate(states, 1):
+        if state in ("ready", "blocked"):  # the run reads an unfinished ticket from its file
+            folder = repo / ".softfield" / "tasks" / state
+            path = write_task(folder, f"f7-{n:02}-a", "[f7-99-never]")  # nothing runs it
+            own = path.read_text().replace("milestone: 1\n", "milestone: f7-one-queue\n")
+            path.write_text(own)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "the tickets")
+    _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps({"text": "Bigger."}))
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, _config(repo).project_name, repo=str(repo))
+    card = metrics.upsert_milestone(conn, project, "f7-one-queue", status=status, signoff=sheet)
+    for n, state in enumerate(states, 1):
+        metrics.upsert_ticket(conn, project, f"f7-{n:02}-a", milestone_id=card, state=state)
+    conn.close()
+    prompts: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        prompts.append(job.prompt)
+        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _run(repo, once=True)  # the planner's job only, not the ready ticket after it
+    assert ("waits for the owner's sign-off" in " ".join(prompts[0].split())) is waits
+    assert ("> - Photos show." in prompts[0]) is waits
+
+
 def test_both_added_keeps_each_sides_added_lines_ours_first():
     text = "a\n<<<<<<< ours\nnote\n||||||| base\n=======\nplan\n>>>>>>> theirs\nb\n"
     assert planner_job.both_added(text) == "a\nnote\nplan\nb\n"

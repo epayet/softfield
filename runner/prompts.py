@@ -740,6 +740,17 @@ for (security, privacy, data loss, architecture) is an ADR draft, and the plan t
 them.
 """
 
+# F65 D4: a message on a card that waits for sign-off is feedback on what was built
+PLANNER_BUILT = """
+This card is built and waits for the owner's sign-off: their message is feedback on built work. \
+Answer a question on the thread. Draft follow-up tickets in .softfield/tasks/later/ only for a \
+change; small, unprotected ones follow an example and go to a developer.
+
+{heading} on its sign-off sheet now:
+
+{quoted}
+"""
+
 # The general thread has no card, so no branch: an idea worth a card is proposed as a seed.
 PLANNER_GENERAL = (
     _PLANNER_HEAD

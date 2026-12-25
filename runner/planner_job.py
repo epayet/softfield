@@ -2,6 +2,7 @@
 drafts, the merges a reply applies, where the work stands, a card's name, setting a project
 up, and the weekly report (F59). `runner/loop.py` schedules them."""
 
+import json
 import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -254,6 +255,29 @@ def _auto_merge(s: Session, reply: planner.Reply, thread: str) -> planner.Reply:
     lines = [f"{title}: {refused}. It waits for your Approve." for title, refused in why]
     text = "\n\n".join([reply.text.rstrip(), *lines]) if why else reply.text
     return replace(reply, text=text, proposals=tuple(proposals))
+
+
+def waiting_sheet(
+    conn: sqlite3.Connection, project_id: int, thread: str, at: datetime
+) -> dict[str, str] | None:
+    """The sign-off sheet of the thread's card while it waits for sign-off (F65 D4), else None.
+    Which cards wait is the dashboard's own rule, its field's ripe ones."""
+    from factory_dashboard.line import _project_field  # it imports runner.loop, which imports this
+
+    (name,) = conn.execute("SELECT name FROM projects WHERE id = ?", (project_id,)).fetchone()
+    tickets = conn.execute(
+        "SELECT ticket, state FROM tickets WHERE project_id = ?", (project_id,)
+    ).fetchall()
+    states = {str(r["ticket"]): str(r["state"]) for r in tickets}
+    for card in _project_field(conn, name, states, at)["ripe"]:
+        if short_key(card["key"]) == thread:
+            (sheet,) = conn.execute(
+                "SELECT signoff FROM milestones WHERE project_id = ? AND key = ?",
+                (project_id, card["key"]),
+            ).fetchone()
+            found: dict[str, str] = json.loads(sheet)
+            return found
+    return None
 
 
 MERGED_LATELY = 20  # the merged tickets whose durations give the planner its median (F21 D1)
@@ -546,6 +570,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     # "Plant and build" (ADR 57) and the fast lane (ADR 62): a plant's first message asks them
     build = any(m.build for m in messages)
     lane = any(m.lane for m in messages)
+    sheet = _record(s, waiting_sheet, s.project_id, thread, session.now())
     job = JobSpec(
         role=PLANNER,
         prompt=planner.prompt(
@@ -558,6 +583,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             blocked=looked is not None,
             build=build,
             later=[(m.text, m.comments) for m in messages[1:]],
+            sheet=sheet,
         ),
         timeout=s.cfg.claude_timeout,
         # A card's drafts, on its plan branch only; the general thread only talks (f6 D4)

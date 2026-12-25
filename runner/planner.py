@@ -970,6 +970,16 @@ def _several(messages: Sequence[tuple[str, Mapping[int, str]]]) -> str:
     return "\n\n".join(parts)
 
 
+def _built(sheet: Mapping[str, str]) -> str:
+    """What the prompt of a card waiting for sign-off adds (F65 D4): its sheet's latest round,
+    or what changed."""
+    heading, said = "This round", sheet.get("round")
+    if not said:
+        heading, said = "What changed", sheet.get("changed") or "(none)"
+    quoted = "\n".join(f"> {line}".rstrip() for line in said.splitlines())
+    return prompts.PLANNER_BUILT.format(heading=heading, quoted=quoted)
+
+
 def prompt(
     thread: str,
     text: str,
@@ -981,6 +991,7 @@ def prompt(
     blocked: bool = False,
     build: bool = False,
     later: Sequence[tuple[str, Mapping[int, str]]] = (),
+    sheet: Mapping[str, str] | None = None,
 ) -> str:
     """The planner job's prompt for the owner's message, and for the ones sent after it and
     waiting with it (``later``, F267 D2), in order: a card's drafts on its plan branch, none on
@@ -989,9 +1000,11 @@ def prompt(
     histories of the threads merged into it not yet read (F49 D4); ``stands`` where the work
     stands now (``where_it_stands``). ``blocked``: the message is the runner's look at a
     ticket it blocked (ADR 29). ``build``: the owner planted it to build, so the lead decides
-    alone (ADR 57 item 5)."""
+    alone (ADR 57 item 5). ``sheet``: the sign-off sheet of a card that waits for sign-off,
+    whose message is feedback on built work (F65 D4)."""
     said = _LOOK + _WEB + stands + earlier + (_BLOCKED if blocked else "")
     said += prompts.PLANNER_BUILD if build else ""
+    said += _built(sheet) if sheet is not None else ""
     if later:  # each message keeps its own comments
         text = _several([(text, comments), *later])
     else:

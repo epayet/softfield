@@ -1940,3 +1940,34 @@ def test_the_prompt_says_how_a_clean_up_card_is_planned():
     assert f'"{planner.CLEAN_UPS}" card' in said
     for words in ("one developer ticket per line", "share one", "`refactor: true`", "no mock-up"):
         assert words in said
+
+
+# --- A message on a card that waits for sign-off is feedback on built work (F65 D4) -------------
+
+
+def test_on_a_card_waiting_for_sign_off_the_prompt_says_so_and_quotes_its_what_changed():
+    sheet = {"changed": "- Photos show.\n- A {brace} stays.", "what_next": "Nothing."}
+    said = planner.prompt("f7", "Make them bigger.", {}, sheet=sheet)
+    words = " ".join(said.split())
+    assert "built and waits for the owner's sign-off" in words
+    assert "feedback on built work" in words
+    assert "Answer a question on the thread" in words
+    assert ".softfield/tasks/later/ only for a change" in words
+    assert "small, unprotected ones follow an example and go to a developer" in words
+    assert "What changed" in said and "> - Photos show.\n> - A {brace} stays.\n" in said
+    assert "Nothing." not in said
+    assert said.index("> - Photos show.") < said.index("Make them bigger.")
+
+
+def test_the_prompt_quotes_this_round_when_the_sheet_has_one():
+    sheet = {"changed": "- The first build.", "round": "- Photos are bigger."}
+    said = planner.prompt("f7", "Go on.", {}, sheet=sheet)
+    assert "This round" in said and "> - Photos are bigger." in said
+    assert "The first build." not in said
+
+
+@pytest.mark.parametrize("thread", ["f7", planner.GENERAL])
+def test_the_prompt_is_unchanged_without_a_sheet_waiting_for_sign_off(thread):
+    plain = planner.prompt(thread, "Go on.", {})
+    assert planner.prompt(thread, "Go on.", {}, sheet=None) == plain
+    assert "waits for the owner's sign-off" not in " ".join(plain.split())

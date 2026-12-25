@@ -4,6 +4,7 @@ with Sign off."""
 
 import json
 import re
+from collections.abc import Mapping
 from html import unescape
 from typing import Any
 
@@ -324,7 +325,7 @@ def _project_id(conn) -> int:
     return pid
 
 
-def _plant(db_path, value: dict[str, str], done=None, result=None) -> None:
+def _plant(db_path, value: Mapping[str, object], done=None, result=None) -> None:
     def write(conn):
         metrics.add_request(
             conn, _project_id(conn), "plant", "", json.dumps(value), NOW.isoformat()
