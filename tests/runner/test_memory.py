@@ -141,6 +141,69 @@ def test_forget_or_change_with_no_line_or_several_is_refused_and_says_which():
     assert str(two.value) == '2 lines start with "Low ceremony"'
 
 
+def test_a_start_without_bold_or_code_marks_finds_the_line_that_has_them():
+    text = "# Owner\n  - **Show what was asked** at once, on `the desk`.\n"
+    line = "> Change (you): Show what was asked at once, on the desk → Show it at once."
+    assert memory.edit(text, _one(line), TODAY) == "# Owner\n  - Show it at once.\n"
+    assert memory.edit(text, _one("> Forget (you): Show what was"), TODAY) == "# Owner\n"
+    marked = _one("> Forget (you): **Low** `ceremony`")  # the marks are the suggestion's
+    assert memory.edit("- Low ceremony\n", marked, TODAY) == ""
+
+
+def test_the_line_as_written_wins_over_one_that_matches_only_without_its_marks():
+    text = "- **Low** ceremony, bold\n- Low ceremony, plain\n"
+    found = memory.edit(text, _one("> Forget (you): Low ceremony"), TODAY)
+    assert found == "- **Low** ceremony, bold\n"
+
+
+def test_lines_that_match_only_without_their_marks_are_refused_as_several():
+    text = "- **Low** ceremony\n- `Low` ceremony\n"
+    with pytest.raises(memory.Refused) as two:
+        memory.edit(text, _one("> Forget (you): Low ceremony"), TODAY)
+    assert str(two.value) == '2 lines start with "Low ceremony"'
+    with pytest.raises(memory.Refused, match="no line starts with"):
+        memory.edit("- plain\n", _one("> Forget (you): **"), TODAY)  # marks alone find none
+
+
+def test_the_current_line_is_the_whole_line_from_the_owners_file_or_the_default(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv(config.MACHINE_ENV, str(tmp_path / "machine" / "factory.toml"))
+    monkeypatch.setattr(config, "HOME", tmp_path / "home")
+    _write(memory.default("you"), "# The author's\n  - **Low** ceremony, the default.\n")
+    change = _one("> Change (you): Low ceremony → x")
+    forget = _one("> Forget (you): Low ceremony")
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        for suggestion in (change, forget):
+            assert memory.current_line(conn, suggestion) == "**Low** ceremony, the default."
+        mine = _write(tmp_path / "machine" / "owner.md", "- Low ceremony, mine, all of it.\n")
+        assert memory.current_line(conn, change) == "Low ceremony, mine, all of it."
+        assert mine.read_text() == "- Low ceremony, mine, all of it.\n"  # only read
+    finally:
+        conn.close()
+
+
+def test_the_current_line_of_a_project_is_from_its_project_md_or_refused(tmp_path):
+    repo = tmp_path / "bird-log"
+    _write(repo / ".softfield/project.md", "- The app is blue, all over.\n- Twice a\n- Twice b\n")
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        metrics.upsert_project(conn, "bird-log", repo=str(repo))
+        blue = _one("> Change (bird-log): The app is blue → The app is green")
+        assert memory.current_line(conn, blue) == "The app is blue, all over."
+        for line, why in (
+            ("> Forget (bird-log): Red", 'no line starts with "Red"'),
+            ("> Forget (bird-log): Twice", '2 lines start with "Twice"'),
+            ("> Forget (no-such-app): Red", "no project named no-such-app is registered"),
+        ):
+            with pytest.raises(memory.Refused) as refused:
+                memory.current_line(conn, _one(line))
+            assert str(refused.value) == why
+    finally:
+        conn.close()
+
+
 def test_apply_starts_from_the_default_and_never_writes_it(tmp_path):
     default = tmp_path / "package" / "owner.md"
     default.parent.mkdir()

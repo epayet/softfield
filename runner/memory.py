@@ -196,12 +196,21 @@ def _key(line: str) -> str:
     return line.strip().removeprefix("- ").strip()
 
 
+def _unmarked(text: str) -> str:
+    """``text`` without its bold and code marks."""
+    return text.replace("**", "").replace("`", "")
+
+
 def _the_line(lines: list[str], old: str) -> int:
-    """The index of the one line starting with ``old``, whitespace and a leading ``- `` aside."""
+    """The index of the one line starting with ``old``, whitespace and a leading ``- `` aside.
+    Only when no line does as written are bold and code marks taken out of both (F436 D2)."""
     start = _key(old)
     if not start:
         raise Refused("a forget or a change names the start of a line")
     found = [n for n, line in enumerate(lines) if _key(line).startswith(start)]
+    plain = _unmarked(start).strip()
+    if not found and plain:
+        found = [n for n, line in enumerate(lines) if _unmarked(_key(line)).startswith(plain)]
     if not found:
         raise Refused(f'no line starts with "{start}"')
     if len(found) > 1:
@@ -255,6 +264,15 @@ def _text_now(path: Path, default: Path | None) -> str:
     if default is not None and default.is_file():
         return default.read_text(encoding="utf-8")
     return ""
+
+
+def current_line(conn: sqlite3.Connection, suggestion: Suggestion) -> str:
+    """The whole line a Change or a Forget acts on as it is now, without its indent and bullet
+    (F436 D1): the one ``edit`` would replace or remove. Else ``Refused``."""
+    path = target(suggestion.scope, conn)
+    fallback = default(suggestion.scope) if is_own(suggestion.scope) else None
+    lines = _text_now(path, fallback).splitlines()
+    return _key(lines[_the_line(lines, suggestion.old)])
 
 
 def save(path: Path, text: str, base: str, default: Path | None = None) -> str:
