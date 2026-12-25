@@ -28,3 +28,12 @@ The panel is built by `shots_panel`, `_shot_pictures` and `_shot_href` in `facto
 - at 390 px, a long entry wraps inside its plate and the page doesn't scroll sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 432
+gate_failures: []
+tokens: 6912
+```
