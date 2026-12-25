@@ -28,3 +28,10 @@ Read `.softfield/cards/f179-how-is-sonnet-doing-as-an.md`, D7, and `.softfield/c
 - a week with no lead ticket says nothing about the split
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
