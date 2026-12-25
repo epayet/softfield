@@ -1522,6 +1522,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the tests stand in for `uv`, so they couldn't show that the installed tool was on Python 3.14 while the lock is for 3.13; the files installed on the computer did.
 - **Decisions affected:** none; F429 D1 gains the Python version, from `.python-version`.
 
+### F274 (2026-12-25): pre-flight refuses a `commands:` entry that can only match itself ([review](../reviews/f274-pre-flight-refuses-a-command-prefix.md))
+
+- **Q1:** one lead ticket at difficulty 2, by Sonnet at the first attempt (5 minutes, $0.26); no developer ticket and no checkpoint. Review round 1: one nit, left as it is. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan looked for the fault in the waiting tickets and found F231's, so the new rule repaired a ticket instead of setting it aside.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
