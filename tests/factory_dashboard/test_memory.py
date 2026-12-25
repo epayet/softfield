@@ -422,7 +422,7 @@ def test_read_it_opens_on_formatted_and_raw_shows_the_text_as_typed(memory_clien
     assert unescape(lede) == (
         "What every job is told, as it is now: yours, Softfield's, and this project's. You can"
         " edit your own files and this project's rules here or by hand; for the rest, say so on"
-        " any card's thread, or press a suggestion's verb below."
+        " any card's thread, or press a suggestion's yellow button below."
     )
 
 

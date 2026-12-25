@@ -1883,6 +1883,26 @@ def test_a_change_shows_the_whole_line_now_and_the_one_it_would_become(db_path, 
     assert 'class="words old"' in plate
 
 
+@pytest.mark.parametrize("found", [True, False], ids=["found", "lost"])
+def test_a_bullet_in_the_suggestion_is_not_a_new_word(db_path, owned, found):
+    """As the report of 2026-12-14 wrote its Change: the runner drops the bullets (F436's
+    review)."""
+    if not found:
+        owned.write_text("", encoding="utf-8")
+    line = "> Change (you): - the old words → - the old words, and less after them"
+    assert _boxes(_plate(db_path, line, "waiting")) == (
+        {
+            "Now": "the old words, and <del>more</del> after them",
+            "Would become": "the old words, and <ins>less</ins> after them",
+        }
+        if found
+        else {
+            "Now": "<del>the old words …</del>",
+            "Would become": "the old words, and less after them",
+        }
+    )
+
+
 def test_a_forget_strikes_the_whole_line_that_goes(db_path, owned):
     plate = _plate(db_path, "> Forget (you): the old words", "waiting")
     assert _boxes(plate) == {"Now": "<del>the old words, and more after them</del>"}

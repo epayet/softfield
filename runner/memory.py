@@ -192,11 +192,12 @@ def held(conn: sqlite3.Connection, key: str) -> str | None:
     return None
 
 
-def _key(line: str) -> str:
+def bare(line: str) -> str:
+    """A line's words: no indent, no bullet. A suggestion's own words may open with one too."""
     return line.strip().removeprefix("- ").strip()
 
 
-def _unmarked(text: str) -> str:
+def unmarked(text: str) -> str:
     """``text`` without its bold and code marks."""
     return text.replace("**", "").replace("`", "")
 
@@ -204,13 +205,13 @@ def _unmarked(text: str) -> str:
 def _the_line(lines: list[str], old: str) -> int:
     """The index of the one line starting with ``old``, whitespace and a leading ``- `` aside.
     Only when no line does as written are bold and code marks taken out of both (F436 D2)."""
-    start = _key(old)
+    start = bare(old)
     if not start:
         raise Refused("a forget or a change names the start of a line")
-    found = [n for n, line in enumerate(lines) if _key(line).startswith(start)]
-    plain = _unmarked(start).strip()
+    found = [n for n, line in enumerate(lines) if bare(line).startswith(start)]
+    plain = unmarked(start).strip()
     if not found and plain:
-        found = [n for n, line in enumerate(lines) if _unmarked(_key(line)).startswith(plain)]
+        found = [n for n, line in enumerate(lines) if unmarked(bare(line)).startswith(plain)]
     if not found:
         raise Refused(f'no line starts with "{start}"')
     if len(found) > 1:
@@ -246,7 +247,7 @@ def edit(text: str, suggestion: Suggestion, today: date) -> str:
             line = lines[n]
             indent = line[: len(line) - len(line.lstrip())]
             bullet = "- " if line.lstrip().startswith("- ") else ""
-            lines[n] = indent + bullet + _key(suggestion.text)
+            lines[n] = indent + bullet + bare(suggestion.text)
     return "\n".join(lines) + "\n" if lines else ""
 
 
@@ -272,7 +273,7 @@ def current_line(conn: sqlite3.Connection, suggestion: Suggestion) -> str:
     path = target(suggestion.scope, conn)
     fallback = default(suggestion.scope) if is_own(suggestion.scope) else None
     lines = _text_now(path, fallback).splitlines()
-    return _key(lines[_the_line(lines, suggestion.old)])
+    return bare(lines[_the_line(lines, suggestion.old)])
 
 
 def save(path: Path, text: str, base: str, default: Path | None = None) -> str:

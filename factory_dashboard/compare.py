@@ -2,6 +2,8 @@ from difflib import SequenceMatcher
 
 from markupsafe import Markup, escape
 
+from runner.memory import unmarked
+
 
 def compare(old: str, new: str) -> tuple[Markup, Markup]:
     """The old and the new line as HTML, the changed words in ``<del>`` and ``<ins>``.
@@ -31,7 +33,7 @@ def compare(old: str, new: str) -> tuple[Markup, Markup]:
 
 
 def _words(line: str) -> list[str]:
-    return line.replace("**", "").replace("`", "").split()
+    return unmarked(line).split()
 
 
 def _marked(words: list[str], runs: list[tuple[int, int]], mark: Markup) -> Markup:

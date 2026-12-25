@@ -246,12 +246,13 @@ def _plate_lines(
     if suggestion.verb == "remember" or state in (memory.KEPT, memory.DROPPED):
         return None, None, ""
     change = suggestion.verb == "change"
+    new = memory.bare(suggestion.text)  # as the runner writes it
     try:
         line = memory.current_line(conn, suggestion)
     except memory.Refused as exc:
-        start = Markup("<del>{} …</del>").format(inline_html(suggestion.old))
-        return start, inline_html(suggestion.text) if change else None, str(exc)
-    now, becomes = compare(line, suggestion.text if change else "")
+        start = Markup("<del>{} …</del>").format(inline_html(memory.bare(suggestion.old)))
+        return start, inline_html(new) if change else None, str(exc)
+    now, becomes = compare(line, new)  # a Forget's new line is empty
     return now, becomes if change else None, ""
 
 

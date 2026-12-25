@@ -89,11 +89,11 @@ function ideaEdit(button) {
   box.focus();
 }
 
-// Memory plate handlers (F180-19 D15): Edit opens the line's words in a box, and the verb
-// button, relabelled "Remember this" / "Change to this", sends them through ideaSendWords.
+// Memory plate handlers (F180-19 D15): Edit opens the line's words in a box, and the main
+// button, relabelled "Remember this" / "Use my words", sends them through ideaSendWords.
 
 function memoryWordsChanged(box) {
-  // An empty box, or only spaces, greys out the verb button: it can't be sent.
+  // An empty box, or only spaces, greys out the main button: it can't be sent.
   box.closest('.idea').querySelector('.actions .go').disabled = !box.value.trim();
 }
 
@@ -112,7 +112,7 @@ function memoryEditing(plate, on) {
 }
 
 function memoryEdit(button) {
-  // The box starts from the words the verb button would send (a Change's new line).
+  // The box starts from the words the main button would send (a Change's new line).
   const plate = button.closest('.idea');
   const box = plate.querySelector('textarea');
   const keep = plate.querySelector('.actions .go');
