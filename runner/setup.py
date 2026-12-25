@@ -203,6 +203,43 @@ def _main_here(folder: Path, git: Git, named: str) -> str:
     return branch
 
 
+USUAL_MAINS = ("main", "master")  # taken without a question (F426 D1)
+
+
+def same_main(flag: str | None, branch: str) -> None:
+    """Refuses a `--main` that names another branch than the one the project gets (F426 D3)."""
+    if flag is not None and flag != branch:
+        raise SetupError(
+            f"nothing was changed: --main names {flag!r}, and the project's main would be {branch}."
+            " `init` never switches branches: check out the one you want, or leave --main out"
+        )
+
+
+def _agree_to(git: Git, branch: str, confirm: Callable[[str], str] | None) -> None:
+    """The owner's yes before a branch that isn't a usual main becomes the project's (F426 D1,
+    D2). ``confirm`` is None without a terminal: no guess (D3)."""
+    if confirm is None:
+        raise SetupError(
+            f"this repo is on {branch}, not main or master: check your main branch out and run"
+            f" `softfield init` again, or `softfield init --main {branch}` to make {branch} the"
+            " project's main"
+        )
+    also = [
+        name
+        for name in USUAL_MAINS
+        if git.run("rev-parse", "--verify", "-q", f"refs/heads/{name}", check=False).strip()
+    ]
+    known = f", and has {' and '.join(also)} too" if also else ""
+    answer = confirm(
+        f"The repo is on {branch}{known}. The factory's commits would land on {branch}.\n"
+        f"Make {branch} the project's main? [y/N] "
+    )
+    if answer.strip().lower() not in ("y", "yes"):
+        raise SetupError(
+            "nothing was changed: check your main branch out, then run `softfield init` again"
+        )
+
+
 def init(
     folder: Path,
     db: Path,
@@ -210,27 +247,37 @@ def init(
     ask: Callable[[str, list[str]], str] | None = None,
     yes: bool = False,
     confirm: Callable[[str], str] | None = None,
+    main: str | None = None,
 ) -> tuple[str, list[str]]:
     """The factory's files in ``folder`` (``git init`` first if needed), committed. The project
     is not registered: `softfield create` does that once `doctor` passes. Returns ("new" or
     "existing", the paths written). The branch an existing repo is on becomes the project's main
-    (F121 D1). Refuses a folder that is a project already, or a dirty repo. A project of the
-    same name in the database means a choice first (``previous``, or ``ask``)."""
+    (F121 D1): one that isn't ``USUAL_MAINS`` only on ``confirm``'s yes, or when ``main``
+    (`--main`) or a kept project.toml names it (F426). Refuses a folder that is a project
+    already, or a dirty repo. A project of the same name in the database means a choice first
+    (``previous``, or ``ask``)."""
     name, action, old = _decide(folder, db, previous, ask, yes, confirm)
     if action == "continue":  # nothing written or committed; `create` brings the old entry back
+        same_main(main, config.project_main(folder))
         origin = tomllib.loads((folder / PROJECT_TOML).read_text(encoding="utf-8"))["project"].get(
             "origin", "existing"
         )
         return str(origin), []
     origin = "new" if is_new(folder) else "existing"
     git = Git(folder)
-    main = config.project_main(folder)  # a project.toml kept from before may name another
-    if not (folder / ".git").exists():
-        git.run("init", "-q", "-b", main)
-    elif not git.run("rev-parse", "--verify", "-q", "HEAD", check=False).strip():
-        git.run("symbolic-ref", "HEAD", f"refs/heads/{main}")  # a fresh `git init`: no commit yet
-    else:
-        main = _main_here(folder, git, main)
+    branch = config.project_main(folder)  # a project.toml kept from before may name another
+    repo = (folder / ".git").exists()
+    born = repo and bool(git.run("rev-parse", "--verify", "-q", "HEAD", check=False).strip())
+    if born:
+        branch = _main_here(folder, git, branch)
+    same_main(main, branch)
+    settled = main is not None or (folder / PROJECT_TOML).is_file()  # F426 D3, D4
+    if born and not settled and branch not in USUAL_MAINS:
+        _agree_to(git, branch, confirm)
+    if not repo:
+        git.run("init", "-q", "-b", branch)
+    elif not born:
+        git.run("symbolic-ref", "HEAD", f"refs/heads/{branch}")  # a fresh `git init`: no commit
     written = []
     for directory in FACTORY_DIRS:
         (folder / ".softfield" / directory).mkdir(parents=True, exist_ok=True)
@@ -243,8 +290,8 @@ def init(
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         text = (TEMPLATES / template).read_text(encoding="utf-8")
-        if path == folder / PROJECT_TOML and main != config.DEFAULT_MAIN:
-            text = text.replace(_MAIN_LINE, f"main = {json.dumps(main, ensure_ascii=False)} ")
+        if path == folder / PROJECT_TOML and branch != config.DEFAULT_MAIN:
+            text = text.replace(_MAIN_LINE, f"main = {json.dumps(branch, ensure_ascii=False)} ")
         path.write_text(text.replace("{name}", name).replace("{origin}", origin), encoding="utf-8")
         written.append(rel)
     (folder / ".softfield/hooks/pre-commit").chmod(0o755)

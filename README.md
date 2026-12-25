@@ -105,7 +105,10 @@ softfield dashboard --lan  # on your home network, so your phone can open it
 With `--lan`, anyone on the same network can open it and approve plans.
 
 A project's commits land on its main branch. For an existing repo, that is the branch you are on
-when you run `softfield init`, and your changes must be committed first.
+when you run `softfield init`, and your changes must be committed first. `init` says which branch
+it is. On one not named `main` or `master` it asks first, and Enter means no: nothing is written,
+so check your main branch out and run it again. `softfield init --main <branch>` answers without
+the question (needed without a terminal); it must name the branch you are on.
 
 ## Every day
 

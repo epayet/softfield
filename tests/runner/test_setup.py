@@ -140,6 +140,172 @@ def test_init_on_main_leaves_the_key_commented(tmp_path):
     assert '# main = "main"' in text and "main" not in tomllib.loads(text)["project"]
 
 
+def _no_question(question: str) -> str:
+    raise AssertionError(f"no question expected: {question}")
+
+
+def _as_it_was(folder: Path) -> tuple[object, ...]:
+    """What a refused `init` must leave: the commit, the branches, git's status, its settings and
+    exclude file, and no `.softfield` folder."""
+    assert not (folder / ".softfield").exists()
+    exclude = folder / ".git/info/exclude"
+    return (
+        git(folder, "rev-parse", "HEAD"),
+        git(folder, "branch", "--format=%(refname:short)"),
+        git(folder, "status", "--porcelain"),
+        (folder / ".git/config").read_text(),
+        exclude.read_text() if exclude.is_file() else None,
+    )
+
+
+@pytest.mark.parametrize("other", [None, "main", "master"])
+@pytest.mark.parametrize("answer", ["y", "yes", " Y "])
+def test_init_asks_before_it_takes_another_branch_and_yes_takes_it(tmp_path, other, answer):
+    """F426 D1, D2: the question names the branch, where the commits land, and main or master
+    when the repo has one too."""
+    folder = _existing(tmp_path, "my-feature")
+    if other:
+        git(folder, "branch", other)
+    asked: list[str] = []
+
+    def confirm(question: str) -> str:
+        assert not (folder / ".softfield").exists()  # asked before anything is written
+        asked.append(question)
+        return str(answer)
+
+    setup.init(folder, tmp_path / "m.sqlite", confirm=confirm)
+    [question] = asked
+    assert "my-feature" in question and "factory's commits" in question
+    assert question.rstrip().endswith("[y/N]")
+    assert set(re.findall(r"\b(?:main|master)\b(?=\s+too)", question)) == ({other} - {None})
+    text = (folder / ".softfield/project.toml").read_text()
+    assert tomllib.loads(text)["project"]["main"] == "my-feature"
+    assert git(folder, "branch", "--show-current").strip() == "my-feature"
+
+
+@pytest.mark.parametrize("answer", ["", "n", "no", "yess", "my-feature"])
+def test_anything_but_yes_refuses_and_leaves_the_repo_and_database_as_they_were(tmp_path, answer):
+    """F426 D1, isolation: an old entry answered "fresh" is not deleted either."""
+    db = tmp_path / "m.sqlite"
+    old = _old_hello(db, metrics.FORGOTTEN)
+    folder = _existing(tmp_path, "my-feature").rename(tmp_path / "hello")
+    before = _as_it_was(folder)
+    with pytest.raises(setup.SetupError, match=r"check your main branch out.*`softfield init`"):
+        setup.init(folder, db, previous="fresh", yes=True, confirm=lambda question: answer)
+    assert _as_it_was(folder) == before
+    assert _row(db, "hello") == ("/r/hello", metrics.FORGOTTEN) and _row(db, "hello-1") is None
+    conn = metrics.open_db(db)
+    try:
+        assert metrics.find_project(conn, "hello") == old
+    finally:
+        conn.close()
+
+
+def test_without_a_terminal_another_branch_is_refused_until_main_names_it(
+    tmp_path, monkeypatch, capsys
+):
+    """F426 D3, D5."""
+    machine = tmp_path / "factory.toml"
+    machine.write_text(f'[metrics]\ndb = "{tmp_path / "m.sqlite"}"\n')
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(machine))
+    folder = _existing(tmp_path, "my-feature")
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    monkeypatch.setattr("builtins.input", _no_question)
+    before = _as_it_was(folder)
+    assert cli.main(["init", "--no-claude"]) == 1
+    assert "`softfield init --main my-feature`" in capsys.readouterr().out
+    assert _as_it_was(folder) == before
+    assert cli.main(["init", "--no-claude", "--main", "my-feature"]) == 0
+    assert "The factory works on my-feature." in capsys.readouterr().out
+    assert config.project_main(folder) == "my-feature"
+
+
+def test_in_a_terminal_the_command_asks_and_the_flag_answers(tmp_path, monkeypatch, capsys):
+    _init_env(tmp_path, monkeypatch)
+    busy = _existing(tmp_path, "my-feature")
+    monkeypatch.chdir(busy)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    asked: list[str] = []
+
+    def enter(question: str) -> str:
+        asked.append(question)
+        return ""
+
+    monkeypatch.setattr("builtins.input", enter)
+    assert cli.main(["init", "--no-claude"]) == 1
+    assert len(asked) == 1 and "my-feature" in asked[0]
+    assert not (busy / ".softfield").exists()
+    monkeypatch.setattr("builtins.input", _no_question)
+    assert cli.main(["init", "--no-claude", "--main", "my-feature"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("start", "named"),
+    [
+        ("new folder", "my-feature"),
+        ("no commit yet", "my-feature"),
+        ("main", "master"),
+        ("my-feature", "main"),
+        ("my-feature", ""),
+    ],
+)
+def test_main_naming_another_branch_is_refused_before_anything_is_written(tmp_path, start, named):
+    """F426 D3, isolation."""
+    if start in ("new folder", "no commit yet"):
+        folder = _hello_folder(tmp_path)
+        if start == "no commit yet":
+            git(folder, "init", "-q", "-b", "my-feature")
+    else:
+        folder = _existing(tmp_path, start)
+
+    def state() -> list[tuple[str, bytes]]:
+        return sorted(
+            (str(p.relative_to(folder)), p.read_bytes() if p.is_file() else b"")
+            for p in folder.rglob("*")
+        )
+
+    before = state()
+    with pytest.raises(setup.SetupError, match="--main"):
+        setup.init(folder, tmp_path / "m.sqlite", main=named, confirm=_no_question)
+    assert state() == before
+
+
+@pytest.mark.parametrize("start", ["new folder", "no commit yet", "main", "master"])
+def test_init_asks_nothing_where_it_was_settled(tmp_path, start):
+    """F426 D4."""
+    if start in ("new folder", "no commit yet"):
+        folder = _hello_folder(tmp_path)
+        if start == "no commit yet":
+            git(folder, "init", "-q", "-b", "my-feature")
+    else:
+        folder = _existing(tmp_path, start)
+    setup.init(folder, tmp_path / "m.sqlite", confirm=_no_question)
+    assert config.project_main(folder) == ("master" if start == "master" else "main")
+
+
+def test_a_kept_project_toml_that_names_the_branch_is_not_asked_about(tmp_path):
+    """F426 D4."""
+    db = tmp_path / "m.sqlite"
+    folder = _existing(tmp_path, "my-feature")
+    setup.init(folder, db, main="my-feature")
+    setup.register(folder, db, "busy", paused=metrics.FORGOTTEN)
+    with pytest.raises(setup.SetupError, match="--main"):
+        setup.init(folder, db, previous="continue", main="main")
+    assert setup.init(folder, db, previous="keep", confirm=_no_question) == ("existing", [])
+
+
+@pytest.mark.parametrize("branch", ["main", "master"])
+def test_the_command_says_which_branch_the_factory_works_on(tmp_path, monkeypatch, capsys, branch):
+    """F426 D5."""
+    _init_env(tmp_path, monkeypatch)
+    monkeypatch.chdir(_existing(tmp_path, branch))
+    assert cli.main(["init", "--no-claude"]) == 0
+    assert f"The factory works on {branch}." in capsys.readouterr().out
+    assert cli.main(["init", "--no-claude", "--main", "other"]) == 1  # set up already (F236 D6)
+    assert "--main names 'other'" in capsys.readouterr().out
+
+
 def test_init_refuses_a_project_toml_kept_from_before_that_names_another_main(tmp_path):
     """A forgotten project's file stays as it is, so it must name the branch the repo is on."""
     db = tmp_path / "m.sqlite"

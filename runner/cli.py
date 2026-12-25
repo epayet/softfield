@@ -444,6 +444,11 @@ def _machine_command(args: argparse.Namespace) -> int:
         carry = setup.carrying_on(folder, db)
         carry_on = carry is not None
         if carry is not None:  # set up, not in the factory: nothing written (F236 D6)
+            try:
+                setup.same_main(args.main, config.project_main(folder))
+            except setup.SetupError as exc:
+                print(f"softfield: {exc}")
+                return 1
             origin = carry
             print(f"{name} is set up but not in the factory yet: nothing written.")
             if args.no_claude:
@@ -454,7 +459,7 @@ def _machine_command(args: argparse.Namespace) -> int:
         else:
             try:
                 origin, written = setup.init(
-                    folder, db, args.previous, ask, args.yes, input if ask else None
+                    folder, db, args.previous, ask, args.yes, input if ask else None, args.main
                 )
             except (setup.SetupError, GitError) as exc:
                 print(f"softfield: {exc}")
@@ -467,6 +472,7 @@ def _machine_command(args: argparse.Namespace) -> int:
             else:  # the files were here already, whatever the answer about the old entry
                 carry_on = True
                 print(f"{name}: set up here already, nothing written.")
+            print(f"The factory works on {config.project_main(folder)}.")
             print(f"`softfield create` adds {name} to the factory when the setup is done.")
             if args.no_claude:
                 print(f"Next: open Claude here and follow {setup.bootstrap()}.")
@@ -797,6 +803,12 @@ def main(argv: list[str] | None = None) -> int:
         " (fresh deletes it: needs --yes)",
     )
     init.add_argument("--yes", action="store_true", help="confirm `--previous fresh`")
+    init.add_argument(
+        "--main",
+        metavar="BRANCH",
+        help="the branch you are on is the project's main, without asking (one not named main"
+        " or master needs it without a terminal)",
+    )
     doctor = sub.add_parser("doctor", help="whether this project is ready for the web (ADR 30)")
     doctor.add_argument("--quick", action="store_true", help="skip running check-all")
     create = sub.add_parser(
