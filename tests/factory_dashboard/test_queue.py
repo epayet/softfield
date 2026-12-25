@@ -1026,6 +1026,28 @@ def test_only_a_starred_threads_reply_rows_wear_the_star_in_its_own_project(
     assert "f199#1602" in row(html, 1) and "f199-01-a" in row(html, 5)
     assert stars == [True, False, False, False, False]
 
+    # F423 D1: every summary has exactly two direct children (number + words); the star sits
+    # inside the words span, after any tag and before the project plate.
+    starred_row = row(html, 1)
+    summary_match = re.search(r"<summary>(.*?)</summary>", starred_row, re.S)
+    assert summary_match
+    summary_inner = summary_match.group(1)
+    # the star is inside the words span (the second span), not between number and words
+    star_pos = summary_inner.find("q-star")
+    first_close = summary_inner.find("</span>")
+    assert star_pos > first_close, (
+        "the ★ must be inside the words span, not between number and words"
+    )
+    # the words span (everything after the first </span>) is the last direct child and holds
+    # the star
+    rest = summary_inner[first_close + 7 :]
+    assert rest.startswith("<span"), "the words span must be the last direct child of summary"
+    assert "q-star" in rest
+    # the q-star must NOT be the first direct child after the number (old bug: it was)
+    assert not rest.startswith('<span class="q-star">'), (
+        "the ★ must be inside the words span, not a direct child of summary"
+    )
+
 
 def test_a_ticket_request_names_its_ticket_and_links_to_it_with_its_project(db_path: Path) -> None:
     """A Try again or a Set aside names a ticket, which is no card's key."""

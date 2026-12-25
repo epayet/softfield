@@ -36,7 +36,7 @@
 {% endmacro %}
 {# `now`: the row's copy on the Working now plate, with ids of its own and a link down to the row #}
 {% macro row(r, now=False) %}
-<li class="{{ r.classes }}"{% if not now %} id="row-{{ r.n }}"{% endif %}><details id="{{ "now" if now else "q" }}-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"><summary><span class="n">{{ r.n }}</span>{% if r.starred %}<span class="q-star">★</span>{% endif %}<span>{% if r.at_work %}<span class="now-tag">{% if not r.at_work.waiting_clock %}<i class="lamp lit"></i>{% endif %}{{ r.now_words }}</span>{% elif r.asked %}<span class="run-tag">Runs next…</span>{% endif %}{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
+<li class="{{ r.classes }}"{% if not now %} id="row-{{ r.n }}"{% endif %}><details id="{{ "now" if now else "q" }}-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"><summary><span class="n">{{ r.n }}</span><span>{% if r.at_work %}<span class="now-tag">{% if not r.at_work.waiting_clock %}<i class="lamp lit"></i>{% endif %}{{ r.now_words }}</span>{% elif r.asked %}<span class="run-tag">Runs next…</span>{% endif %}{% if r.starred %} <span class="q-star">★</span>{% endif %}{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
   {% if r.title and r.title != r.reason %}<span class="t">{{ r.title }}</span>{% endif %}
   <span class="why"><span class="who-{{ r.who_css }}">{{ r.who_words }}</span>{% if r.card %} · {{ r.card | upper }}{% endif %} · {{ r.reason }}{% if r.waits %} · {{ r.waits }}{% endif %}</span></span></summary>
   <div class="more-row">

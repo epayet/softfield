@@ -2190,7 +2190,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }
 .queue-page .q-head .src { font: 11px var(--mono); color: var(--muted); }
 /* F333: the ★ on a starred row in the queue */
-.q-star { color: var(--star); margin-left: 4px; }
+.q-star { color: var(--star); margin-right: 4px; }
 .queue-page .mode { position: relative; margin: 10px 0 12px; padding: 12px 14px 12px 22px; background: var(--plate);
   border: 1px solid var(--rule); clip-path: var(--notch); }
 .queue-page .mode::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
