@@ -36,3 +36,10 @@ A trap: match a control on its text as written in the page, not as drawn, since 
 - a card listing only plain addresses gets the same files and the same list as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
