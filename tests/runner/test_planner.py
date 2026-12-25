@@ -461,6 +461,27 @@ def test_the_prompt_carries_the_message_and_the_comments_by_point():
     assert "point 2" in prompt
 
 
+@pytest.mark.parametrize("thread", ["f7", "general"])
+def test_messages_waiting_together_are_given_in_order_each_with_its_comments(thread):
+    """F267 D2: one job's prompt for several messages; a single one's is as it was."""
+    alone = planner.prompt(thread, "Go on.", {2: "Why first?"})
+    assert planner.prompt(thread, "Go on.", {2: "Why first?"}, later=[]) == alone
+    assert "Their comments on your last points:\n- On your point 2: Why first?\n" in alone
+    assert "The owner's message:\n\nGo on.\n" in alone and "Message 1" not in alone
+    both = planner.prompt(
+        thread, "Go on.", {2: "Why first?"}, later=[("And this.", {}), ("", {3: "No."})]
+    )
+    said = both.split("The owner's message:\n\n")[1]
+    assert said.startswith(
+        "3 messages, in the order sent: answer them all in this one reply.\n\n"
+        "Message 1:\nGo on.\n\nTheir comments on your last points:\n"
+        "- On your point 2: Why first?\n\n"
+        "Message 2:\nAnd this.\n\n"
+        "Message 3:\n(none)\n\nTheir comments on your last points:\n- On your point 3: No.\n"
+    )
+    assert both.count("Why first?") == 1
+
+
 def test_a_job_with_no_session_reads_what_was_said_on_its_thread_before():
     """Lead replies written outside a job (2026-10-07) have no session to resume: the next
     job's prompt carries them, the lead's points with them."""

@@ -4,7 +4,7 @@ up, and the weekly report (F59). `runner/loop.py` schedules them."""
 
 import sqlite3
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -44,10 +44,13 @@ from runner.session import (
     _record,
     _rel,
     claude_commit,
+    finish_row,
     first_agent,
+    job_key,
+    row_key,
     waiting_rows,
 )
-from runner.state import State
+from runner.state import State, save_state
 from runner.tasks import (
     BUGS,
     TaskError,
@@ -421,31 +424,82 @@ def build_hold(repo: Path, thread: str, reply: planner.Reply) -> str | None:
     return None
 
 
+JOINED = "joined"  # in ``State.queued``: the rows a planner job answers with its own
+
+
+@dataclass(frozen=True)
+class _Said:
+    """One of the owner's waiting messages: its row, and what its request holds."""
+
+    row: dispatch.Queued
+    text: str
+    comments: Mapping[int, str]
+    build: bool
+    lane: bool
+
+
+def _said(s: Session, row: dispatch.Queued) -> tuple[str, _Said]:
+    """An owner's row's thread and message; PlannerError when it can't be read."""
+    thread, request_id = planner.request_of(row.subject)
+    request = _record(s, metrics.find_request, request_id)
+    value = request["value"] if request else None
+    text, comments = planner.message(value)
+    card = thread != planner.GENERAL
+    build, lane = card and planner.builds(value), card and planner.lanes(value)
+    return thread, _Said(row, text, comments, build, lane)
+
+
+def _waiting(s: Session, own: _Said, thread: str) -> list[_Said]:
+    """The messages ``own``'s job answers (F267 D2), in the order sent: its own, and every other
+    owner's message waiting on the thread, not started and not held for a Claude limit. A job
+    that resumes its session takes only the rows it first joined: the session never saw a later
+    one, which waits for the next job."""
+    if s.project_id is None:
+        return [own]
+    earlier = s.state.interrupted.get(job_key(PLANNER, own.row.subject))
+    resumes = bool(earlier and earlier.get("session_id"))
+    before = set(s.state.queued.get(row_key(own.row), {}).get(JOINED, ()))
+    at = session.now()
+    found: list[_Said] = []
+    for other in _record(s, metrics.open_jobs, s.project_id) or []:
+        if other["id"] == own.row.id:
+            found.append(own)
+            continue
+        if other["kind"] != PLANNER or planner.look_of(other["subject"] or "") is not None:
+            continue
+        if other["id"] not in before:
+            held = other["not_before"] is not None and _at(other["not_before"]) > at
+            if resumes or held or other["started_job"] is not None:
+                continue
+        try:
+            theirs, said = _said(s, dispatch.Queued.from_row(other))
+        except planner.PlannerError:
+            continue  # its own job says why it can't run
+        if theirs == thread:
+            found.append(said)
+    return found if own in found else [own]
+
+
 def run_planner(s: Session, row: dispatch.Queued) -> None:
-    """Answer one of the owner's messages (ADR 20 items 1–4, f6 D1–D3): a planner job in a
-    fresh Claude session holding the thread's history (F177 D2), its reply's points and proposals
-    recorded, and a Needs-you item until the owner answers. A card's job drafts on its plan
-    branch, which the runner commits (f6 D4). It may use the owner's 25% of the 5-hour
-    window; at a limit its row parks and the message waits. A message whose request or
-    project is gone is done."""
+    """Answer the owner's messages waiting on one thread (ADR 20 items 1–4, f6 D1–D3, F267 D2):
+    a planner job in a fresh Claude session holding the thread's history (F177 D2), its reply's
+    points and proposals
+    recorded, and a Needs-you item until the owner answers. The rows it answers with its own
+    are done with it; the caller finishes its own. A card's job drafts on its plan branch,
+    which the runner commits (f6 D4). It may use the owner's 25% of the 5-hour window; at a
+    limit its row parks and the messages wait. A message whose request or project is gone is
+    done."""
     if s.project_id is None:
         return
     try:
-        build = False  # "Plant and build" (ADR 57): a plant's first message only
-        lane = False  # a plant's in the fast lane (ADR 62): its first message only too
         if (looked := planner.look_of(row.subject)) is not None:  # the runner's (ADR 29)
             thread, message_id = looked
             runners = _record(s, metrics.find_planner_message, message_id)
             if runners is None or runners["author"] != planner.RUNNER:
                 raise planner.PlannerError(f"the runner's message {message_id} is gone")
-            text, comments = str(runners["text"]), dict[int, str]()
+            own = _Said(row, str(runners["text"]), {}, build=False, lane=False)
         else:
-            thread, request_id = planner.request_of(row.subject)
-            request = _record(s, metrics.find_request, request_id)
-            value = request["value"] if request else None
-            text, comments = planner.message(value)
-            build = thread != planner.GENERAL and planner.builds(value)
-            lane = thread != planner.GENERAL and planner.lanes(value)
+            thread, own = _said(s, row)
     except planner.PlannerError as exc:
         s.report.notes.append(f"The planner's {row.subject} can't run: {exc}.")
         return
@@ -484,17 +538,27 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             f"The planner's {row.subject} ran without where the work stands: {exc}."
         )
         stands = ""
+    messages = [own] if looked is not None else _waiting(s, own, thread)
+    joined = [m.row for m in messages if m is not own]
+    if joined:  # kept for a job stopped mid-way, which resumes with these alone
+        entry = s.state.queued.setdefault(row_key(row), {})
+        entry[JOINED] = [other.id for other in joined]
+        save_state(s.state, s.state_path)
+    # "Plant and build" (ADR 57) and the fast lane (ADR 62): a plant's first message asks them
+    build = any(m.build for m in messages)
+    lane = any(m.lane for m in messages)
     job = JobSpec(
         role=PLANNER,
         prompt=planner.prompt(
             thread,
-            text,
-            comments,
+            messages[0].text,
+            messages[0].comments,
             threads,
             earlier,
             stands,
             blocked=looked is not None,
             build=build,
+            later=[(m.text, m.comments) for m in messages[1:]],
         ),
         timeout=s.cfg.claude_timeout,
         # A card's drafts, on its plan branch only; the general thread only talks (f6 D4)
@@ -546,6 +610,8 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
         proposals=None if reply.note and not reply.proposals else reply.proposals,
         job_id=s.last_job_id,
     )
+    for other in joined:  # answered, or told to send again: done as its own row is (F267 D2)
+        finish_row(s, other)
     name = planner.thread_name(thread)
     held = build_hold(s.repo, thread, reply) if build and result.ok else None
     if build and result.ok and held is None:  # ADR 57 item 1: the runner approves, nothing asked

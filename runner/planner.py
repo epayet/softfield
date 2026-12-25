@@ -956,6 +956,20 @@ _BLOCKED = (
 )
 
 
+def _commented(comments: Mapping[int, str]) -> str:
+    lines = "".join(f"- On your point {n}: {comment}\n" for n, comment in comments.items())
+    return f"\nTheir comments on your last points:\n{lines}" if lines else ""
+
+
+def _several(messages: Sequence[tuple[str, Mapping[int, str]]]) -> str:
+    """Several waiting messages as one (F267 D2): numbered in the order sent, each with its
+    comments."""
+    parts = [f"{len(messages)} messages, in the order sent: answer them all in this one reply."]
+    for n, (text, comments) in enumerate(messages, 1):
+        parts.append(f"Message {n}:\n{text or '(none)'}\n{_commented(comments)}".rstrip())
+    return "\n\n".join(parts)
+
+
 def prompt(
     thread: str,
     text: str,
@@ -966,18 +980,22 @@ def prompt(
     *,
     blocked: bool = False,
     build: bool = False,
+    later: Sequence[tuple[str, Mapping[int, str]]] = (),
 ) -> str:
-    """The planner job's prompt for one message: a card's drafts on its plan branch, none on
+    """The planner job's prompt for the owner's message, and for the ones sent after it and
+    waiting with it (``later``, F267 D2), in order: a card's drafts on its plan branch, none on
     the general thread (``prompts.PLANNER``); the other threads named, to spot a repeat;
     ``earlier`` the thread's ``history`` when the job has no session to resume, then the
     histories of the threads merged into it not yet read (F49 D4); ``stands`` where the work
     stands now (``where_it_stands``). ``blocked``: the message is the runner's look at a
     ticket it blocked (ADR 29). ``build``: the owner planted it to build, so the lead decides
     alone (ADR 57 item 5)."""
-    lines = "".join(f"- On your point {n}: {comment}\n" for n, comment in comments.items())
     said = _LOOK + _WEB + stands + earlier + (_BLOCKED if blocked else "")
     said += prompts.PLANNER_BUILD if build else ""
-    said += f"\nTheir comments on your last points:\n{lines}" if lines else ""
+    if later:  # each message keeps its own comments
+        text = _several([(text, comments), *later])
+    else:
+        said += _commented(comments)
     others = [t for t in threads if t not in (thread, GENERAL)]
     others += [GENERAL] if GENERAL in threads and thread != GENERAL else []
     template = prompts.PLANNER_GENERAL if thread == GENERAL else prompts.PLANNER

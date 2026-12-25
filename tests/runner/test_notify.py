@@ -24,6 +24,7 @@ from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     _passes,
     _plan_message,
     _run,
+    _sent_while_writing,
     _writes_the_report,
     fake_model,
 )
@@ -136,10 +137,10 @@ def test_a_ticket_blocked_again_while_its_item_is_open_sends_no_second_decision(
 @pytest.mark.usefixtures("fake_model")
 def test_each_reply_sends_though_its_item_is_still_open(repo, sent, monkeypatch):
     _plan_message(repo, "f7", "One?")
-    _plan_message(repo, "f7", "Two?")
     monkeypatch.setattr(
         claude, "run_claude", lambda *a, **k: JobResult(ok=True, text="Yes.", duration_s=1.0)
     )
+    _sent_while_writing(monkeypatch, repo, ("f7", "Two?"))
     _run(repo)
     assert [s["body"] for s in sent] == [f"{repo.name} · The lead answered you"] * 2
 

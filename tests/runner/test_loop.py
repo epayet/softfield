@@ -2815,7 +2815,6 @@ def test_a_planners_jobs_carry_the_sections_as_their_system_prompt(repo, fake_mo
     run of the session, never in its messages (ADR 41 item 2)."""
     _lead_docs(repo, monkeypatch)
     _plan_message(repo, "f7", "Why one queue?")
-    _plan_message(repo, "f7", "And the switches?")
     seen: list[tuple[str | None, str, str]] = []
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
@@ -2823,6 +2822,7 @@ def test_a_planners_jobs_carry_the_sections_as_their_system_prompt(repo, fake_mo
         return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+    _sent_while_writing(monkeypatch, repo, ("f7", "And the switches?"))
     _run(repo)
     [(new, system, first), (resumed, again, second)] = seen
     assert new is None and system.startswith(OWNER_MD) and again == system
@@ -5524,6 +5524,21 @@ def _plan_message(repo: Path, thread: str, text: str) -> int:
     )
 
 
+def _sent_while_writing(monkeypatch, repo: Path, *messages: tuple[str, str]) -> None:
+    """Messages, each (thread, text), the owner sends while the lead writes its first reply:
+    they wait for a later job, where ones queued before it starts share its reply (F267 D2).
+    Call it after the fake Claude is in place."""
+    inner = claude.run_claude
+    waiting = list(messages)
+
+    def run_claude(job, *args, **kwargs):
+        while waiting and job.kind == "planner":
+            _plan_message(repo, *waiting.pop(0))
+        return inner(job, *args, **kwargs)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+
+
 def _planner_replies(
     monkeypatch,
     replies: list[str],
@@ -5564,7 +5579,6 @@ def test_a_thread_with_replies_but_no_session_gives_the_lead_its_history(
     conn.commit()
     conn.close()
     _plan_message(repo, "f7", "Why so late?")
-    _plan_message(repo, "f7", "And then?")
     prompts: list[tuple[str | None, str]] = []
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
@@ -5572,6 +5586,7 @@ def test_a_thread_with_replies_but_no_session_gives_the_lead_its_history(
         return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+    _sent_while_writing(monkeypatch, repo, ("f7", "And then?"))
     _run(repo)
     [(resume, first), (again, second)] = prompts
     assert resume is None and "When is it?" in first and "1. One queue: Yes, visible." in first
@@ -5587,7 +5602,6 @@ def test_a_planner_jobs_prompt_says_where_the_work_stands(repo, fake_model, monk
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "a card")
     _plan_message(repo, "f7", "When will the board be done?")
-    _plan_message(repo, "f7", "And then?")
     prompts: list[str] = []
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
@@ -5595,6 +5609,7 @@ def test_a_planner_jobs_prompt_says_where_the_work_stands(repo, fake_model, monk
         return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+    _sent_while_writing(monkeypatch, repo, ("f7", "And then?"))
     _run(repo)
     assert len(prompts) == 2
     for prompt in prompts:
@@ -5607,15 +5622,15 @@ def test_a_planner_jobs_prompt_says_where_the_work_stands(repo, fake_model, monk
 def test_the_owners_messages_go_before_a_lead_ticket_and_continue_one_session(
     repo, fake_model, monkeypatch
 ):
-    """f6-01's Done when: two queued messages and a ready lead ticket; the second message's
-    job resumes the first's session, and each reply is stored for the dashboard."""
+    """f6-01's Done when: two messages, the second sent while the first is answered, and a
+    ready lead ticket; each message has its job, and each reply is stored for the dashboard."""
     _lead_task(repo, "m1-01-lead")
     _passes(monkeypatch)
     _plan_message(repo, "f7", "Why one queue?")
-    _plan_message(repo, "f7", "And the switches?")
     events: list[tuple[str, str | None, datetime]] = []
     good = f'My answer.\n\n```json\n{{"points": {json.dumps(POINTS)}}}\n```'
     _planner_replies(monkeypatch, [good, "Sorry, no block."], events)
+    _sent_while_writing(monkeypatch, repo, ("f7", "And the switches?"))
     report = _run(repo)
     assert [(kind, resume) for kind, resume, _ in events] == [
         ("planner", None),  # a new thread starts a session
@@ -5625,11 +5640,11 @@ def test_the_owners_messages_go_before_a_lead_ticket_and_continue_one_session(
     assert [(t.id, t.result) for t in report.tasks] == [("m1-01-lead", "done")]
     [thread] = _rows(repo, "planner_threads")
     assert (thread["card"], thread["session_id"]) == ("f7", "s1")
-    owner_1, owner_2, reply, broken = _messages(repo)
-    assert [m["author"] for m in (owner_1, owner_2, reply, broken)] == [
-        "owner",
+    owner_1, reply, owner_2, broken = _messages(repo)
+    assert [m["author"] for m in (owner_1, reply, owner_2, broken)] == [
         "owner",
         "lead",
+        "owner",
         "lead",
     ]
     assert reply["text"] == "My answer." and json.loads(str(reply["points"])) == POINTS
@@ -5698,8 +5713,6 @@ def test_a_planner_jobs_drafts_land_on_the_cards_plan_branch_never_on_main(
     and goes back to main; what it wrote outside the drafts' folders is dropped. The next job
     finds its drafts there; the general thread gets no branch."""
     _plan_message(repo, "f7", "Draft the room.")
-    _plan_message(repo, "f7", "Now the tickets.")
-    _plan_message(repo, "general", "An idea.")
     main_before = git(repo, "rev-parse", "main").strip()
     seen: list[tuple[str, tuple[str, ...]]] = []
     proposal = {
@@ -5734,6 +5747,7 @@ def test_a_planner_jobs_drafts_land_on_the_cards_plan_branch_never_on_main(
         return JobResult(ok=True, text=reply, duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+    _sent_while_writing(monkeypatch, repo, ("f7", "Now the tickets."), ("general", "An idea."))
     report = _run(repo)
     # ADR 33: no `git diff`, whose --no-index reads any file, beside the web
     reads = ("Bash(git log:*)", "Bash(git show:*)")
@@ -5906,8 +5920,6 @@ def test_a_lead_ticket_and_an_escalation_land_on_master(
 def test_a_project_on_master_has_its_plans_drafted_from_it(on_master, fake_model, monkeypatch):
     repo = on_master
     _plan_message(repo, "f7", "Draft the room.")
-    _plan_message(repo, "f7", "Now again.")
-    _plan_message(repo, "f8", "Only a question.")
     seen: list[str] = []
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
@@ -5922,6 +5934,7 @@ def test_a_project_on_master_has_its_plans_drafted_from_it(on_master, fake_model
         return JobResult(ok=True, text=text, duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+    _sent_while_writing(monkeypatch, repo, ("f7", "Now again."), ("f8", "Only a question."))
     _run(repo)
     assert seen == ["plan/f7", "plan/f7", "plan/f8"]
     drafts = [".softfield/adr/21-room.md", ".softfield/adr/22-room.md"]
@@ -5977,7 +5990,6 @@ def test_a_mockup_a_planner_job_drew_without_listing_it_reaches_the_reply(
     """F152: the runner lists each mock-up page the job's drafts commit added or changed and
     no proposal names; not one it removed, nor a .css beside it, nor one already listed."""
     _plan_message(repo, "f7", "Draw it.")
-    _plan_message(repo, "f7", "Again.")
     folder = repo / ".softfield" / "cards" / "f7-mockup"
     named = {
         "id": "b",
@@ -6002,6 +6014,7 @@ def test_a_mockup_a_planner_job_drew_without_listing_it_reaches_the_reply(
         return JobResult(ok=True, text=reply, duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
+    _sent_while_writing(monkeypatch, repo, ("f7", "Again."))
     _run(repo)
     first, second = [
         json.loads(str(m["proposals"])) for m in _messages(repo) if m["author"] == "lead"
@@ -6251,6 +6264,155 @@ def test_a_reply_that_merges_its_card_away_names_nothing(repo, fake_model, monke
         "# Milestone F10: one queue\n"
         in (repo / ".softfield" / "cards" / "f10-one-queue.md").read_text()
     )
+
+
+# --- one job answers every message waiting on its thread (F267 D2) ------------------------
+
+
+def _commented_message(repo: Path, thread: str, text: str, comment: str) -> None:
+    value = json.dumps({"text": text, "comments": {"1": comment}})
+    _ask_from_the_dashboard(repo, "plan_message", thread, value)
+
+
+def _planner_rows(repo: Path) -> dict[str, dict[str, object]]:
+    """The planner rows by thread and request number, ``f7#1``."""
+    return {str(r["subject"]): r for r in _rows(repo, "work_queue") if r["kind"] == "planner"}
+
+
+def _prompts(monkeypatch, *, ok: bool = True) -> list[str]:
+    """A headless Claude that keeps each planner job's prompt."""
+    said: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        said.append(job.prompt)
+        text = 'Yes.\n```json\n{"points": []}\n```' if ok else "timed out"
+        return JobResult(ok=ok, text=text, duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    return said
+
+
+def test_every_message_waiting_on_a_thread_gets_one_reply(repo, fake_model, monkeypatch):
+    for n, word in enumerate(("first", "second", "third"), 1):
+        _commented_message(repo, "f7", f"The {word} note.", f"comment {n}")
+    said = _prompts(monkeypatch)
+    _run(repo)
+    [prompt] = said
+    wanted = [
+        "3 messages, in the order sent",
+        "The first note.",
+        "On your point 1: comment 1",
+        "The second note.",
+        "On your point 1: comment 2",
+        "The third note.",
+        "On your point 1: comment 3",
+    ]
+    places = [prompt.index(words) for words in wanted]
+    assert places == sorted(places)
+    assert [m["author"] for m in _messages(repo)] == ["owner"] * 3 + ["lead"]
+    rows = _planner_rows(repo)
+    assert len(rows) == 3 and all(r["done"] is not None for r in rows.values())
+    assert _state(repo).queued == {}
+
+
+def test_a_look_and_another_threads_message_stay_queued(repo, fake_model, monkeypatch):
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+    thread = metrics.planner_thread(conn, project, "f7", THURSDAY.isoformat())["id"]
+    message = metrics.add_planner_message(
+        conn, thread, "runner", THURSDAY.isoformat(), "f7-01-x blocked."
+    )
+    look = planner.look_subject("f7", message)
+    _plan_message(repo, "f7", "Mine.")
+    _plan_message(repo, "f8", "Elsewhere-9.")
+    metrics.queue_job(conn, project, "planner", look, "a look", session.now().isoformat())
+    conn.commit()
+    conn.close()
+    said = _prompts(monkeypatch)
+    _run(repo)
+    assert len(said) == 3  # a job each
+    assert not [p for p in said if "messages, in the order sent" in p]
+    asked = [p.split("The owner's message:")[1] for p in said]
+    [mine] = [words for words in asked if "Mine." in words]
+    assert "Elsewhere-9." not in mine and "f7-01-x blocked." not in mine
+
+
+@pytest.mark.parametrize("how", ["started", "held"])
+def test_a_row_already_started_or_held_for_a_limit_isnt_joined(
+    repo, fake_model, fake_clock, monkeypatch, how
+):
+    _plan_message(repo, "f7", "The first.")
+    said = _prompts(monkeypatch)
+    _run(repo)
+    [first_job] = [j for j in _rows(repo, "jobs") if j["role"] == "planner"]
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+    held_until = session.now() + timedelta(hours=1)
+    for text in ("Fresh.", "Set aside."):  # the newer one is the one set aside
+        value = json.dumps({"text": text, "comments": {}})
+        asked = metrics.add_request(
+            conn, project, "plan_message", "f7", value, session.now().isoformat()
+        )
+        metrics.finish_request(conn, asked, session.now().isoformat(), "queued for the lead")
+        subject = planner.row_subject("f7", asked)
+        row = metrics.queue_job(conn, project, "planner", subject, text, session.now().isoformat())
+    if how == "started":  # ``row`` is the set-aside one's
+        conn.execute("UPDATE work_queue SET started_job = ? WHERE id = ?", (first_job["id"], row))
+    else:
+        until = held_until.isoformat()
+        conn.execute("UPDATE work_queue SET not_before = ? WHERE id = ?", (until, row))
+    conn.commit()
+    conn.close()
+    del said[:]
+    # a restart tries every parked row again at once: keep the held one held; and a parked row
+    # holds every job for Claude, so the hold is off here for the other one to run beside it
+    monkeypatch.setattr(session, "_queue_parked", lambda s, at: None)
+    monkeypatch.setattr(planner_job, "claude_hold", lambda s, at: None)
+    _run(repo)
+    fresh = said[0].split("The owner's message:")[1]
+    assert "Fresh." in fresh and "Set aside." not in fresh
+
+
+def test_a_failed_job_says_send_again_once_and_closes_the_joined_rows(
+    repo, fake_model, monkeypatch
+):
+    _plan_message(repo, "f7", "One?")
+    _plan_message(repo, "f7", "Two?")
+    said = _prompts(monkeypatch, ok=False)
+    _run(repo)
+    assert len(said) == 1
+    [reply] = [m for m in _messages(repo) if m["author"] == "lead"]
+    assert "send the message again" in str(reply["text"])
+    assert all(r["done"] is not None for r in _planner_rows(repo).values())
+
+
+def test_a_resumed_job_closes_only_the_messages_its_session_saw(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """A limit stops the job mid-way: its session resumes with another prompt, so a note added
+    meanwhile is answered by a job of its own."""
+    resets = THURSDAY + timedelta(hours=1)
+    _plan_message(repo, "f7", "One?")
+    _plan_message(repo, "f7", "Two?")
+    runs: list[tuple[str | None, str]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        runs.append((resume, job.prompt))
+        if len(runs) == 1:
+            _plan_message(repo, "f7", "Late?")
+            raise UsageLimited(resets, session_id="s1")
+        return JobResult(ok=True, text='Yes.\n```json\n{"points": []}\n```', duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _run(repo)
+    [(_, first), (resumed, _), (fresh, late)] = runs
+    assert "One?" in first and "Two?" in first and "Late?" not in first
+    assert resumed == "s1" and fresh is None
+    assert "Late?" in late.split("The owner's message:")[1]
+    assert "Two?" not in late.split("The owner's message:")[1]
+    assert [m["author"] for m in _messages(repo)].count("lead") == 2
+    assert all(r["done"] is not None for r in _planner_rows(repo).values())
+    assert _state(repo).queued == {}
 
 
 def test_a_failed_planner_job_says_so_on_the_thread(repo, fake_model, monkeypatch):
