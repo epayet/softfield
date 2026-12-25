@@ -1423,6 +1423,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** f68-01 redrew the chosen logo instead of copying it. The checkpoint and the first review both passed it, and the review said it matched the mock-up; the owner noticed. A drawing the owner chose is copied, and a test holds its shapes. The review prompt names no mock-up when no after pictures were taken.
 - **Decisions affected:** none.
 
+### F256 (2026-12-25): the top bar's words on one line ([review](../reviews/f256-the-alignments-of-the-top-bar.md))
+
+- **Q1:** since the first review (2026-11-24), one ticket, f256-02: finished by an Opus escalation ($2.82), blocked because its answer was read from the wrong run's folder (F331 fixed that), then landed by Sonnet as a lead ticket at difficulty 1 (4 minutes, $0.49). Review round 1: two should-fix and one nit, all fixed by the review; one should-fix on older code left as a plant. Score 7.
+- **Q3:** Qwen 0/3 in about 2 hours 20 minutes, the third under a direction ($0.75) and stopped for repeating a refused command.
+- **Q5:** see the review's numbers.
+- **Anything else:** the mock-up drew a focus ring outside a plate cut by `clip-path`, which hides it; the build copied it and the test read the computed style, so both passed. A test of something visible compares pictures or measures boxes.
+- **Decisions affected:** F256 D8: the focus ring is inside the plate, and the caret is hidden on a phone.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

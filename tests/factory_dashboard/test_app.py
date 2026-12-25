@@ -4582,9 +4582,37 @@ def test_the_project_plate_opens_the_list_anywhere_and_rings_on_focus(page, clie
             [spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2],
         )
         assert hit, part
-    assert plate.evaluate("el => getComputedStyle(el).outlineStyle") == "none"
+    # the ring as drawn, not as styled: the plate's cut corner clips whatever lies outside it
+    around = {
+        "x": box["x"] - 6,
+        "y": box["y"] - 6,
+        "width": box["width"] + 12,
+        "height": box["height"] + 12,
+    }
+    page.mouse.move(0, 790)
+    plain = page.screenshot(clip=around)
+    assert page.screenshot(clip=around) == plain  # nothing else there moves
     select.focus()
-    assert plate.evaluate("el => getComputedStyle(el).outlineStyle") == "solid"
+    assert page.screenshot(clip=around) != plain, "the focus ring is not drawn"
+
+
+def test_on_a_phone_a_long_project_name_ends_in_an_ellipsis_with_its_tails_whole(page, client):
+    """f256 review: the phone's plate has room for about nine letters: a longer name ends in "…",
+    and nothing cuts the tails of its p, y and g."""
+    _open_tickets(page, client, PHONE)
+    value = page.locator(".bar-top .filters .val")
+    name = value.locator("span")
+    cut = "el => [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow]"
+    name.evaluate("el => { el.textContent = 'softfield'; }")
+    assert name.evaluate(cut) == [False, "ellipsis"]  # nine letters fit whole
+    name.evaluate("el => { el.textContent = 'epayet.github.io'; }")
+    assert name.evaluate(cut) == [True, "ellipsis"]
+    for part in (value, name):
+        assert part.evaluate(
+            "el => getComputedStyle(el).overflowY === 'visible'"
+            " || el.scrollHeight <= el.clientHeight"
+        ), "the tails are cut"
+    assert layout_problems(page) == []
 
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
