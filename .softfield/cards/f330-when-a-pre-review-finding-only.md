@@ -1,6 +1,7 @@
 # Milestone F330: Fix tickets that only change tests are always marked tests-only
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f330-when-a-pre-review-finding-only-start`. Report: [`.softfield/reviews/f330-when-a-pre-review-finding-only.md`](../reviews/f330-when-a-pre-review-finding-only.md).
 > Planted by the owner on 2026-12-01.
 
 ## Notes
