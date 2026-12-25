@@ -36,7 +36,9 @@ PREPARE_LIMIT = 300.0  # seconds
 READY_LIMIT = 180.0  # `uv run` in a new worktree builds its .venv first
 PAGE_LIMIT = 30_000  # ms, for a page to load
 SETTLE_LIMIT = 5_000  # ms, for what a loaded page still fetches; a page that polls may never rest
+QUIET = 0.5  # seconds without a request after a tap, as Playwright's "networkidle" after loading
 PICTURE_LIMIT = 60.0  # seconds per picture, for the browser process as a whole
+TAP_LIMIT = 10.0  # seconds more per tap
 TAIL = 400  # characters of a command's output kept as the reason
 
 TAKEN, NEW, FAILED = "taken", "new", "failed"  # new: the old code answers 404
@@ -45,6 +47,57 @@ _SOFTFIELD = Path(__file__).resolve().parents[1]
 _BROWSER = ["uv", "run", "--frozen", "python", "-m", "runner.shots"]
 _PAGE_RE = re.compile(r"^\s*[-*]\s+`(/[^`]*)`", re.MULTILINE)
 _SECTION_RE = re.compile(r"^## Before and after[ \t]*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+_WORDS = r'"\s*[^"`\s][^"`]*"'  # a control's words; no backtick, so never into the next bullet
+_TAPS_RE = re.compile(rf",\s*tap\s+{_WORDS}(?:,?\s*then\s+{_WORDS})*")
+_ENTRY_RE = re.compile(r'(.*?), tap ("[^"]+"(?:, then "[^"]+")*)')  # what ``pages`` writes
+
+# Taps the control a list's words name (F434 D3); false when there is none. Texts are compared as
+# written in the page, not as the stylesheet draws them, without case or spacing. The click is the
+# control's own, not one at its place on the screen: it can't land on a link inside it, and it
+# doesn't scroll the page being pictured.
+_TAP_JS = """(words) => {
+  const plain = (text) => (text || "").replace(/\\s+/g, "").toLowerCase();
+  const visible = (el) => {
+    const box = el.getBoundingClientRect();
+    return el.checkVisibility({visibilityProperty: true, opacityProperty: true})
+      && box.width > 0 && box.height > 0
+      && box.right + scrollX > 0 && box.bottom + scrollY > 0;
+  };
+  const written = (el) => {
+    if (el.matches("input")) {
+      return /^(button|submit|reset)$/.test(el.type)
+        ? el.value : [...(el.labels || [])].map(written).join("");
+    }
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let text = "";
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.parentElement.checkVisibility({visibilityProperty: true})) text += node.data;
+    }
+    return text;
+  };
+  const names = (el) => [
+    el.getAttribute("aria-label"),
+    (el.getAttribute("aria-labelledby") || "").split(/\\s+/).filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent || "").join(""),
+    [...el.querySelectorAll("img[alt]")].map((img) => img.alt).join(""),
+    el.getAttribute("alt"),
+    el.getAttribute("title"),
+    ...(el.control ? names(el.control) : []),
+  ];
+  const kinds = "button, summary, label, "
+    + ["button", "submit", "reset", "image", "checkbox", "radio"]
+      .map((type) => `input[type=${type}]`).join(", ")
+    + ["button", "checkbox", "radio", "tab", "switch"]
+      .map((role) => `, [role=${role}]`).join("");
+  const controls = [...document.querySelectorAll(kinds)].filter((el) =>
+    !el.closest("a[href], [inert]") && !(el.control || el).matches(":disabled") && visible(el));
+  const wanted = plain(words);
+  const found = controls.find((el) => [written(el), ...names(el)].some((n) => plain(n) === wanted))
+    || controls.find((el) => plain(written(el)).startsWith(wanted));
+  if (found) found.click();
+  return Boolean(found);
+}"""
 
 
 @dataclass(frozen=True)
@@ -57,6 +110,7 @@ class Picture:
 class Wanted:
     file: str
     address: str
+    taps: tuple[str, ...] = ()  # the words on each control, tapped in order before the picture
 
 
 class _Failed(Exception):
@@ -64,9 +118,28 @@ class _Failed(Exception):
 
 
 def pages(doc_text: str) -> list[str]:
-    """The backticked addresses under ``## Before and after``, in order; none without it."""
+    """The entries under ``## Before and after``, in order; none without it. An entry is a
+    bullet's backticked address, with its taps when it names some, in the one form ``steps``
+    reads: ``/planning, tap "Build", then "Fast lane"``."""
     section = _SECTION_RE.search(doc_text)
-    return _PAGE_RE.findall(section[1]) if section else []
+    if not section:
+        return []
+    entries = []
+    for bullet in _PAGE_RE.finditer(section[1]):
+        taps = _TAPS_RE.match(section[1], bullet.end())
+        words = [f'"{" ".join(w.split())}"' for w in _quoted(taps[0])] if taps else []
+        entries.append(bullet[1] + (f", tap {', then '.join(words)}" if words else ""))
+    return entries
+
+
+def _quoted(text: str) -> list[str]:
+    return re.findall(r'"([^"]+)"', text)
+
+
+def steps(entry: str) -> tuple[str, list[str]]:
+    """An entry of ``pages`` as its address and the words to tap, in order."""
+    found = _ENTRY_RE.fullmatch(entry)
+    return (found[1], _quoted(found[2])) if found else (entry, [])
 
 
 def allowed(method: str, url: str, origin: str) -> bool:
@@ -79,10 +152,10 @@ def picture_file(when: str, width: str, n: int) -> str:
     return f"{when}-{width}-{n}.png"
 
 
-def _wanted(when: str, addresses: Sequence[str]) -> list[Wanted]:
+def _wanted(when: str, entries: Sequence[str]) -> list[Wanted]:
     return [
-        Wanted(picture_file(when, width, n), address)
-        for n, address in enumerate(addresses, start=1)
+        Wanted(picture_file(when, width, n), address, tuple(taps))
+        for n, (address, taps) in enumerate(map(steps, entries), start=1)
         for width in WIDTHS
     ]
 
@@ -104,11 +177,10 @@ def _shoot(origin: str, wanted: Sequence[Wanted], folder: Path) -> dict[str, Pic
     spec = {
         "origin": origin,
         "folder": str(folder),
-        "wanted": [[w.file, w.address] for w in wanted],
+        "wanted": [[w.file, w.address, w.taps] for w in wanted],
     }
-    code, out, err = procs.run_bounded(
-        [*_BROWSER, json.dumps(spec)], _SOFTFIELD, PICTURE_LIMIT * len(wanted)
-    )
+    limit = PICTURE_LIMIT * len(wanted) + TAP_LIMIT * sum(len(w.taps) for w in wanted)
+    code, out, err = procs.run_bounded([*_BROWSER, json.dumps(spec)], _SOFTFIELD, limit)
     if code is None:
         return _failed(wanted, "the browser ran out of time")
     if code != 0:
@@ -138,6 +210,49 @@ def _browse(origin: str, wanted: Sequence[Wanted], folder: Path) -> dict[str, Pi
     def refuse_socket(socket: WebSocketRoute) -> None:
         socket.close()
 
+    def tap(page: Page, words: str) -> bool:
+        """Whether something was tapped; the page has settled again after it. Playwright's own
+        "networkidle" is over once per page, so what the tap asks for is watched here."""
+        asked: set[Request] = set()
+        last = time.monotonic()
+
+        def begun(request: Request) -> None:
+            asked.add(request)
+
+        def ended(request: Request) -> None:
+            nonlocal last
+            asked.discard(request)
+            last = time.monotonic()
+
+        page.on("request", begun)
+        page.on("requestfinished", ended)
+        page.on("requestfailed", ended)
+        found = bool(page.evaluate(_TAP_JS, words))
+        last = time.monotonic()
+        deadline = last + SETTLE_LIMIT / 1000
+        while found and time.monotonic() < deadline and (asked or time.monotonic() - last < QUIET):
+            page.wait_for_timeout(50)
+        page.remove_listener("request", begun)
+        page.remove_listener("requestfinished", ended)
+        page.remove_listener("requestfailed", ended)
+        return found
+
+    def make_taps(page: Page, want: Wanted) -> Picture:
+        """TAKEN when the page can be pictured, with a reason if the old code lacks a control."""
+        opened = urlsplit(page.url)[:3]
+        for n, words in enumerate(want.taps, start=1):
+            if not tap(page, words):
+                missing = f'nothing says "{words}" to tap'
+                if not want.file.startswith("before-"):
+                    return Picture(FAILED, missing)
+                rest = " and the taps after it" if n < len(want.taps) else ""
+                return Picture(TAKEN, f"{missing}: pictured without it{rest}")
+            now = urlsplit(page.url)
+            if now[:3] != opened:
+                where = now.path if now.scheme == "http" else "a page that is refused"
+                return Picture(FAILED, f'the tap on "{words}" left the page for {where}')
+        return Picture(TAKEN)
+
     def draw(page: Page, want: Wanted) -> Picture:
         unstyled: list[str] = []
 
@@ -166,10 +281,13 @@ def _browse(origin: str, wanted: Sequence[Wanted], folder: Path) -> dict[str, Pi
             return Picture(FAILED, f"it answered {response.status}")
         with contextlib.suppress(Error):
             page.wait_for_load_state("networkidle", timeout=SETTLE_LIMIT)
+        picture = make_taps(page, want)
+        if picture.state == FAILED:
+            return picture
         page.screenshot(path=folder / want.file, full_page=True, animations="disabled")
         if unstyled:
             return Picture(FAILED, f"drawn without its stylesheet: {unstyled[0]}")
-        return Picture(TAKEN)
+        return picture
 
     results: dict[str, Picture] = {}
     with sync_playwright() as playwright:
@@ -294,7 +412,7 @@ def _kept_before(listed: Mapping[str, object], folder: Path) -> dict[str, Pictur
         if file.startswith("before-") and (
             state == NEW or (state == TAKEN and (folder / file).is_file())
         ):
-            kept[file] = Picture(state)
+            kept[file] = Picture(state, picture.get("reason", ""))
     return kept
 
 
@@ -354,7 +472,7 @@ def take(repo: Path, key: str, base: str, log: Callable[[str], None]) -> None:
 def _main(spec_text: str) -> int:
     """`python -m runner.shots <spec>`: the browser's process (see ``_shoot``)."""
     spec = json.loads(spec_text)
-    wanted = [Wanted(file, address) for file, address in spec["wanted"]]
+    wanted = [Wanted(file, address, tuple(taps)) for file, address, taps in spec["wanted"]]
     results = _browse(spec["origin"], wanted, Path(spec["folder"]))
     print(json.dumps({file: asdict(picture) for file, picture in results.items()}))
     return 0

@@ -166,6 +166,44 @@ def test_pages_without_the_section_is_none():
     assert shots.pages("# A card\n\n## Plan\n- `/first`\n") == []
 
 
+TAPPED = '/planning, tap "Build", then "Fast lane"'
+
+
+@pytest.mark.parametrize(
+    ("bullet", "entry"),
+    [
+        ('- `/planning`, tap "Build", then "Fast lane"', TAPPED),
+        ('- `/planning`,  tap  "Build" then " Fast\n  lane "', TAPPED),
+        ('- `/planning`, tap "Build"', '/planning, tap "Build"'),
+        ("- `/planning`, tap Build", "/planning"),
+        ('- `/planning`: the "Build" side', "/planning"),
+        ('- `/planning`, then tap "Build"', "/planning"),
+        ('- `/planning`, tap " "', "/planning"),
+        ('- `/planning`, tap "Build\n- `/other`, "x"', "/planning"),
+    ],
+)
+def test_pages_reads_the_taps_after_an_address(bullet, entry):
+    assert shots.pages(f"## Before and after\n{bullet}\n")[0] == entry
+
+
+def test_the_same_address_plain_and_with_taps_is_two_entries():
+    doc = '## Before and after\n- `/planning`\n- `/planning`, tap "Build", then "Fast lane"\n'
+    assert shots.pages(doc) == ["/planning", TAPPED]
+    wanted = shots._wanted("after", shots.pages(doc))
+    assert [(w.file, w.address, w.taps) for w in wanted] == [
+        ("after-phone-1.png", "/planning", ()),
+        ("after-wide-1.png", "/planning", ()),
+        ("after-phone-2.png", "/planning", ("Build", "Fast lane")),
+        ("after-wide-2.png", "/planning", ("Build", "Fast lane")),
+    ]
+
+
+def test_steps_splits_an_entry():
+    assert shots.steps(TAPPED) == ("/planning", ["Build", "Fast lane"])
+    assert shots.steps("/planning") == ("/planning", [])
+    assert shots.steps('/find?q="a, b"') == ('/find?q="a, b"', [])
+
+
 def test_only_a_get_to_the_app_itself_is_allowed():
     origin = "http://127.0.0.1:5000"
     assert shots.allowed("GET", origin + "/board?x=1", origin)
@@ -273,6 +311,17 @@ def test_a_changed_list_of_pages_starts_the_pictures_again(app, shoot):
     assert _list(app)["pages"] == ["/second"]
     assert _pngs(app) == ["after-phone-1.png", "after-wide-1.png"]
     assert _list(app)["pictures"]["before-wide-1.png"]["state"] == shots.NEW
+
+
+def test_a_changed_tap_starts_the_pictures_again(app, shoot):
+    card = app / ".softfield" / "cards" / f"{KEY}.md"
+    card.write_text('## Before and after\n- `/first`, tap "Build"\n')
+    _take(app)
+    (_folder(app) / "before-wide-1.png").write_bytes(b"with the old tap")
+    card.write_text('## Before and after\n- `/first`, tap "Fast lane"\n')
+    _take(app)
+    assert _list(app)["pages"] == ['/first, tap "Fast lane"']
+    assert (_folder(app) / "before-wide-1.png").read_bytes() == b"png"
 
 
 def test_an_after_that_fails_leaves_no_old_picture(app, shoot, monkeypatch):
@@ -492,6 +541,147 @@ def test_real_pictures_and_a_page_that_tries_everything(app, other_host, monkeyp
     assert "GET /dark-theme" in requests  # D3
     assert not [r for r in requests if not r.startswith("GET ")]
     assert other_hits == []
+
+
+def _png_height(path: Path) -> int:
+    return int(struct.unpack(">I", path.read_bytes()[20:24])[0])
+
+
+def _card(app, *bullets):
+    text = "## Before and after\n" + "".join(f"- {bullet}\n" for bullet in bullets)
+    (app / ".softfield" / "cards" / f"{KEY}.md").write_text(text)
+
+
+def _after(app, tmp_path_factory, *entries):
+    """The phone's after pictures alone, one per entry, and the requests the app got."""
+    found = project_shots(app)
+    assert found is not None
+    wanted = [w for w in shots._wanted("after", entries) if "-phone-" in w.file]
+    results = shots._round(app, found, BASE, wanted, [], tmp_path_factory.mktemp("after"))
+    return [results[w.file] for w in wanted], Path(os.environ["APP_LOG"]).read_text().splitlines()
+
+
+# What a tap changed is read off the picture's height: each state shows a block of its own.
+SWITCHES = """
+<style>button { text-transform: uppercase } [hidden] { display: none }</style>
+<button role="switch" aria-checked="false" onclick="
+  this.setAttribute('aria-checked', 'true');
+  setTimeout(() => fetch('/first').then(() => { on.hidden = false }), 100)">Fast lane</button>
+<div id="on" hidden style="height: 3000px">on</div>
+<details><summary>Notes <b>3</b></summary><div style="height: 5000px">open</div></details>
+"""
+
+
+def test_a_picture_is_taken_after_the_taps(app):
+    """A switch whose state comes back from the app, then a closed fold, at both widths; and the
+    old code, which has neither: pictured, with its reason kept from round to round."""
+    (app / "pages" / "first.html").write_text(SWITCHES)
+    _card(app, "`/first`", '`/first`, tap "fast  LANE"', '`/first`, tap "Fast lane", then "Notes"')
+    _take(app)
+    folder = _folder(app)
+    for width in ("phone", "wide"):
+        heights = [_png_height(folder / f"after-{width}-{n}.png") for n in (1, 2, 3)]
+        assert heights[0] < 1000
+        assert 3000 < heights[1] < 4000
+        assert heights[2] > 8000
+    first = _list(app)
+    for n in (2, 3):
+        assert first["pictures"][f"after-wide-{n}.png"] == {"state": "taken", "reason": ""}
+    assert first["pictures"]["before-wide-1.png"] == {"state": "taken", "reason": ""}
+    assert first["pictures"]["before-wide-2.png"] == {
+        "state": "taken",
+        "reason": 'nothing says "fast LANE" to tap: pictured without it',
+    }
+    reason = first["pictures"]["before-phone-3.png"]["reason"]
+    assert '"Fast lane"' in reason and "after it" in reason
+    assert (folder / "before-phone-3.png").is_file()
+    _take(app)
+    assert _list(app) == first
+
+
+CONTROLS = """
+<a href="/link" onclick="fetch('/hit-link')">Open</a>
+<a href="/link"><button onclick="fetch('/hit-in-link')">Open</button></a>
+<button hidden onclick="fetch('/hit-hidden')">Open</button>
+<button style="visibility: hidden" onclick="fetch('/hit-invisible')">Open</button>
+<details><summary>Fold</summary><button onclick="fetch('/hit-folded')">Open</button></details>
+<button disabled onclick="fetch('/hit-disabled')">Open</button>
+<div onclick="fetch('/hit-words')">Open</div>
+<button onclick="fetch('/hit-longer')">Open all</button>
+<button onclick="fetch('/hit-exact')"><span hidden>x</span><i>O</i>pen</button>
+<button onclick="fetch('/hit-second')">Open</button>
+<button aria-label="Close panel" onclick="fetch('/hit-named')">x</button>
+<label><input type="checkbox" onchange="fetch('/hit-checkbox')"> Loud <a href="/link">?</a></label>
+<input type="radio" id="r" onchange="fetch('/hit-radio')"><label for="r">Quiet</label>
+<div role="tab" onclick="fetch('/hit-tab')">Week</div>
+<input type="submit" value="Go" onclick="fetch('/hit-value'); return false">
+"""
+
+
+def test_what_a_tap_finds(app, tmp_path_factory):
+    (app / "pages" / "first.html").write_text(CONTROLS)
+    found = {
+        "open": "exact",
+        "Open a": "longer",
+        "Close panel": "named",
+        "Loud": "checkbox",
+        "Quiet": "radio",
+        "Week": "tab",
+        "Go": "value",
+    }
+    entries = [f'/first, tap "{words}"' for words in found]
+    results, requests = _after(app, tmp_path_factory, *entries)
+    assert results == [shots.Picture(shots.TAKEN)] * len(found)
+    assert [r for r in requests if "hit" in r] == [f"GET /hit-{hit}" for hit in found.values()]
+
+
+def test_an_after_with_no_such_control_or_on_another_page_fails(app, tmp_path_factory):
+    (app / "pages" / "first.html").write_text(
+        """<a href="/second">Second</a>
+        <button onclick="location.href = '/second'">Leave</button>
+        <button onclick="location.href = '/first'">Again</button>"""
+    )
+    (missing, left, stayed), _ = _after(
+        app,
+        tmp_path_factory,
+        '/first, tap "Second"',
+        '/first, tap "Leave"',
+        '/first, tap "Again"',
+    )
+    assert missing == shots.Picture(shots.FAILED, 'nothing says "Second" to tap')
+    assert left.state == shots.FAILED
+    assert '"Leave"' in left.reason and "/second" in left.reason
+    assert stayed == shots.Picture(shots.TAKEN)
+
+
+def test_a_tapped_button_sends_nothing(app, other_host, tmp_path_factory, monkeypatch):
+    """Isolation (ADR 40 item 3): the guard holds for what a tap sets off, in the page, in a new
+    window, and towards another host, directly and through a redirect."""
+    other, other_hits = other_host
+    (app / "pages" / "first.html").write_text(
+        f"""<form method="post" action="/form"><button>Send</button></form>
+        <form method="post" action="/form" target="_blank"><button>Send apart</button></form>
+        <button onclick="fetch('/tried'); fetch('/script', {{method: 'POST'}}).catch(() => 0);
+          navigator.sendBeacon('/beacon', 'x')">Approve</button>
+        <button onclick="fetch('/tried'); fetch('{other}/fetch').catch(() => 0);
+          new Image().src = '{other}/image'; new Image().src = '/redirect';
+          window.open('{other}/window')">Reach</button>
+        <button onclick="location.href = '{other}/page'">Go there</button>"""
+    )
+    monkeypatch.setenv("APP_OTHER", other)
+    results, requests = _after(
+        app,
+        tmp_path_factory,
+        *(f'/first, tap "{w}"' for w in ("Send", "Send apart", "Approve", "Reach", "Go there")),
+    )
+    assert requests.count("GET /tried") == 2  # the taps were made
+    assert "GET /redirect" in requests
+    assert not [r for r in requests if not r.startswith("GET ")]
+    assert other_hits == []
+    assert [r.state for r in results[1:4]] == [shots.TAKEN] * 3
+    for refused, words in ((results[0], "Send"), (results[4], "Go there")):
+        assert refused.state == shots.FAILED  # never the browser's error page as the product
+        assert f'"{words}"' in refused.reason and "chrome-error" not in refused.reason
 
 
 def test_a_500_is_recorded_by_the_browser(app):
