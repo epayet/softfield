@@ -664,16 +664,19 @@ def lead_split(
         first_time = 0
         step_ups = 0
         dollars_total = 0.0
+        would_have = 0.0
+        saved = 0.0
         reviewed = 0
         should_fix = 0
         blocking = 0
 
         for t in tickets:
             # Check if ticket is merged (has a passed job)
-            if conn.execute(
+            is_merged = conn.execute(
                 "SELECT 1 FROM jobs WHERE ticket_id = ? AND outcome = 'passed' LIMIT 1",
                 (t["id"],),
-            ).fetchone():
+            ).fetchone()
+            if is_merged:
                 merged += 1
 
             # Get all jobs for first attempt analysis
@@ -705,8 +708,14 @@ def lead_split(
                 "FROM jobs WHERE ticket_id = ?",
                 (t["id"],),
             ).fetchall()
-            for j in job_rows:
-                dollars_total += dollars(j)
+            cost = sum(dollars(j) for j in job_rows)
+            dollars_total += cost
+
+            # Would-have and saved: each merged ticket, at its own difficulty (not Opus's rows)
+            rate = opus_mean.get(t["difficulty"], overall_mean)
+            if is_merged and agent != "claude-opus" and rate is not None:
+                would_have += rate
+                saved += rate - cost
 
             # Review and findings
             if _ticket_is_reviewed(conn, t["milestone_id"], t["id"]):
@@ -714,16 +723,6 @@ def lead_split(
             sf, bl = _ticket_findings(conn, t["milestone_id"], t["id"])
             should_fix += sf
             blocking += bl
-
-        # Would-have and saved (not for Opus rows)
-        diff = tickets[0]["difficulty"]
-        would_have = 0.0
-        saved = 0.0
-        if agent != "claude-opus":
-            rate = opus_mean.get(diff, overall_mean)
-            if rate is not None:
-                would_have = rate
-                saved = would_have - dollars_total
 
         rows_out.append(
             LeadRow(

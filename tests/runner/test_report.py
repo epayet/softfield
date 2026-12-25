@@ -26,8 +26,8 @@ from runner.report import (
     with_report,
 )
 from runner.usage import ClaudeUsage
-from tests.factory_dashboard.conftest import PROJECT, write_fixture
-from tests.factory_dashboard.test_queries import write_sonnet_ticket
+from tests.factory_dashboard.conftest import OPUS, PROJECT, SONNET, _job, write_fixture
+from tests.factory_dashboard.test_queries import _make_lead_db, write_sonnet_ticket
 from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     REPORT_FILE,
     _on_wednesday,
@@ -172,6 +172,71 @@ def test_the_report_has_the_trend_across_milestones(db_path):
     trend = text[text.index("### Trends") :]
     assert trend.index("| m4 |") < trend.index("| f1 |")
     assert "| f1 | 3 | 1/2 (50%) | 4 | $7.80 | -$2.70 | +0 |" in trend
+
+
+@pytest.fixture
+def lead_db(tmp_path: Path) -> Path:
+    """f1: Opus merged two difficulty-3 lead tickets ($1.60, $1.80) and Sonnet one ($0.50),
+    which drew two should-fix findings and a blocking one. f2: Sonnet failed one ($0.10) and
+    Opus stepped up ($0.30). f3: no lead ticket."""
+    _make_lead_db(tmp_path).close()
+    path = tmp_path / "lead.sqlite"
+    conn = metrics.open_db(path)
+    project = metrics.upsert_project(conn, PROJECT)
+    f1 = metrics.upsert_milestone(conn, project, "f1")
+    sonnets = metrics.upsert_ticket(conn, project, "f1-03-lead")
+    for n, severity in enumerate(["should-fix", "should-fix", "blocking"]):
+        metrics.add_finding(conn, f1, f"f1-{n}", ticket_id=sonnets, severity=severity)
+    f2 = metrics.upsert_milestone(conn, project, "f2", started="2026-10-02T09:00:00+02:00")
+    run = metrics.upsert_run(conn, project, "20261002-100000")
+    stepped = metrics.upsert_ticket(
+        conn, project, "f2-01-lead", milestone_id=f2, kind="lead", difficulty=3, commit="d" * 40
+    )
+    for attempt, agent, outcome, cost in [(1, SONNET, "failed", 0.1), (2, OPUS, "passed", 0.3)]:
+        _job(conn, run, f2, stepped, "lead-ticket", agent, attempt, outcome, cost_usd=cost)
+    f3 = metrics.upsert_milestone(conn, project, "f3", started="2026-10-03T09:00:00+02:00")
+    metrics.upsert_ticket(conn, project, "f3-01", milestone_id=f3, kind="developer")
+    conn.close()
+    return path
+
+
+def _lead_section(db_path: Path, key: str) -> str:
+    text = _numbers(db_path, key)
+    start = text.index("### Lead tickets by model")
+    assert text.index("### Savings from delegating") < start < text.index("### By agent")
+    return text[start : text.index("### By agent")]
+
+
+def test_the_report_splits_the_milestones_lead_tickets_by_model(lead_db):
+    section = _lead_section(lead_db, "f1")
+    assert (
+        "| Agent | Band | Merged | First time | Step-ups | Dollars | Would-have | Saved |"
+        " Should-fix | Blocking |" in section
+    )
+    assert (
+        "| claude-sonnet | difficulty 4 or below | 1 of 1 | 1/1 (100%) | 0 | $0.50 | $1.70"
+        " | $1.20 | 2 | 1 |" in section
+    )
+    assert (
+        "| claude-opus | difficulty 4 or below | 2 of 2 | 2/2 (100%) | 0 | $3.40 | - | -"
+        " | 0 | 0 |" in section
+    )
+    assert (
+        "| claude-sonnet | difficulty 4 or below | 1 of 1 | 0/1 (0%) | 1 | $0.40 | $1.70"
+        " | $1.30 | 0 | 0 |" in _lead_section(lead_db, "f2")
+    )
+
+
+def test_the_report_gives_the_projects_lead_saving_to_date(lead_db):
+    # f1's $1.20 and f2's $1.30, whichever milestone is reported
+    for key in ("f1", "f2", "f3"):
+        assert "**All milestones:** $2.50 saved to date." in _lead_section(lead_db, key), key
+
+
+def test_the_report_says_when_a_milestone_has_no_lead_ticket(lead_db):
+    section = _lead_section(lead_db, "f3")
+    assert section.startswith("### Lead tickets by model\n\nNo lead tickets.\n")
+    assert "| Agent |" not in section
 
 
 def _commit(git: Git, files: dict[str, str], message: str) -> str:

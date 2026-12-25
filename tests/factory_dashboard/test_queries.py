@@ -734,6 +734,50 @@ def test_sonnet_row_says_how_many_tickets_would_have_and_saved(tmp_path):
     assert s.blocking == 0
 
 
+def test_a_rows_would_have_is_the_sum_over_its_merged_tickets(tmp_path):
+    """F179 D2: each merged ticket adds Opus's mean at its own difficulty; an unmerged one adds
+    its cost to the row's dollars, and nothing to would-have or saved."""
+    _make_lead_db(tmp_path).close()
+    writer = metrics.open_db(tmp_path / "lead.sqlite")
+    project = metrics.upsert_project(writer, PROJECT)
+    f1 = metrics.upsert_milestone(writer, project, "f1")
+    run = metrics.upsert_run(writer, project, "20261001-100000")
+    for name, agent, difficulty, cost, outcome in [
+        ("f1-04-lead", OPUS, 4, 2.0, "passed"),
+        ("f1-05-lead", SONNET, 4, 0.4, "passed"),
+        ("f1-06-lead", SONNET, 3, 0.25, "failed"),
+    ]:
+        ticket = metrics.upsert_ticket(
+            writer,
+            project,
+            name,
+            milestone_id=f1,
+            kind="lead",
+            difficulty=difficulty,
+            commit="d" * 40 if outcome == "passed" else None,
+        )
+        _job(
+            writer,
+            run,
+            f1,
+            ticket,
+            "lead-ticket",
+            agent,
+            1,
+            outcome,
+            cost_usd=cost,
+            **CLAUDE_TOKENS,
+        )
+    writer.close()
+    reading = connect(tmp_path / "lead.sqlite")
+    [s] = [r for r in lead_split(reading, PROJECT) if r.agent == SONNET]
+    reading.close()
+    assert (s.tickets, s.merged) == (3, 2)
+    assert s.dollars == pytest.approx(0.50 + 0.40 + 0.25)
+    assert s.would_have == pytest.approx(1.70 + 2.00)
+    assert s.saved == pytest.approx(3.70 - 0.90)
+
+
 def test_parked_first_job_then_passed_counts_first_time(tmp_path):
     """F179 D1: a Sonnet ticket whose first job is parked, then a passed
     Sonnet job, counts first time."""

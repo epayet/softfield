@@ -11,6 +11,7 @@ from factory_dashboard.queries import (
     Savings,
     connect,
     is_claude,
+    lead_split,
     milestone_results,
     savings,
     trends,
@@ -209,6 +210,31 @@ def _savings_row(label: str, s: Savings) -> str:
     )
 
 
+def _lead_lines(conn: sqlite3.Connection, project: str, key: str) -> list[str]:
+    """The milestone's lead tickets by model, and the project's saving to date (F179 D6)."""
+    lines = ["### Lead tickets by model", ""]
+    rows = lead_split(conn, project, key)
+    if not rows:
+        lines.append("No lead tickets.")
+    else:
+        lines += [
+            "| Agent | Band | Merged | First time | Step-ups | Dollars | Would-have | Saved |"
+            " Should-fix | Blocking |",
+            "|---|---|---|---|---|---|---|---|---|---|",
+        ]
+    for row in rows:
+        # Opus is what the others are compared with: it has no would-have of its own.
+        opus = row.agent == "claude-opus"
+        lines.append(
+            f"| {row.agent} | {row.band} | {row.merged} of {row.tickets}"
+            f" | {_pass_rate(row.first_time, row.tickets)} | {row.step_ups} | {_usd(row.dollars)}"
+            f" | {'-' if opus else _usd(row.would_have)} | {'-' if opus else _usd(row.saved)}"
+            f" | {row.should_fix} | {row.blocking} |"
+        )
+    saved = sum(row.saved for row in lead_split(conn, project))
+    return [*lines, "", f"**All milestones:** {_usd(saved)} saved to date.", ""]
+
+
 def _results_lines(r: MilestoneResults) -> list[str]:
     findings = ", ".join(f"{n} {severity}" for severity, n in r.findings.items()) or "none"
     return [
@@ -286,6 +312,7 @@ def milestone_report(
         f"Tokens underneath: doing it itself ≈{short(s.doing_itself_tokens)} token-equivalents,"
         f" supporting ≈{short(s.supporting_tokens)}.",
         "",
+        *_lead_lines(conn, project, key),
         "### By agent",
         "",
         "| Agent | Jobs | Tokens (Claude: token-equivalents) | Dollars |",
