@@ -1,4 +1,4 @@
-# Milestone F434: Let a card's before and after pictures include a tap first…
+# Milestone F434: Before and after pictures can make a tap first: a switch on, a fold open
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-25.
