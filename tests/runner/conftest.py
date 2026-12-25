@@ -278,3 +278,15 @@ def _no_claude_update(monkeypatch):
 
     monkeypatch.setattr("runner.loop.check_update", lambda s: None)
     monkeypatch.setattr("runner.claude_update.run_bounded", refused)
+
+
+@pytest.fixture(autouse=True)
+def _no_newer_softfield(monkeypatch):
+    """No pick asks GitHub for a newer Softfield (F204 D11), and no test ever runs the real
+    `git ls-remote` or `uv tool upgrade` through it: a test of it stands in for the command."""
+
+    def refused(*args, **kwargs):
+        raise OSError("a test reached the real network command of `softfield update`")
+
+    monkeypatch.setattr("runner.loop.check_newer", lambda s: None)
+    monkeypatch.setattr("runner.self_update.run_bounded", refused)

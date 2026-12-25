@@ -792,6 +792,116 @@ def test_a_package_with_no_record_at_all_still_answers(tmp_path, monkeypatch, ca
     assert _said(capsys, tmp_path, ["--version"]) == "Softfield"
 
 
+NEWER = "fedcba9876543210fedcba9876543210fedcba98"
+UPGRADE = ["uv", "tool", "upgrade", "softfield"]
+
+
+def _uv(tmp_path, monkeypatch, moves_to=None, result=(0, "", "")):
+    """`softfield update` on an install from GitHub: uv answers ``result``, and the package's
+    record then names ``moves_to``. The commands it ran, and a home folder with no services."""
+    home = tmp_path / "site-packages"
+    home.mkdir()
+    vcs = {"vcs": "git", "commit_id": COMMIT}
+    record = {"url": FROM_GITHUB["url"], "vcs_info": vcs}
+    _installed(tmp_path, monkeypatch, home, record)
+    package = SimpleNamespace(version="0.1.0", read_text=lambda name: json.dumps(record))
+    monkeypatch.setattr("importlib.metadata.distribution", lambda name: package)
+    monkeypatch.setenv("HOME", str(tmp_path / "owner"))
+    calls = []
+
+    def run(args, cwd, timeout, env=None):
+        calls.append(args)
+        if moves_to:
+            vcs["commit_id"] = moves_to
+        return result
+
+    monkeypatch.setattr("runner.self_update.run_bounded", run)
+    return calls
+
+
+def test_update_moves_an_install_and_says_to_restart(tmp_path, monkeypatch, capsys):
+    calls = _uv(tmp_path, monkeypatch, moves_to=NEWER)
+    assert cli.main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert calls == [UPGRADE]
+    assert f"from {COMMIT[:9]} to {NEWER[:9]}" in out
+    assert "restart `softfield run` and `softfield dashboard`" in out
+    assert "systemctl" not in out
+
+
+def test_update_gives_the_systemctl_line_with_the_services(tmp_path, monkeypatch, capsys):
+    _uv(tmp_path, monkeypatch, moves_to=NEWER)
+    units = tmp_path / "owner" / ".config" / "systemd" / "user"
+    units.mkdir(parents=True)
+    for name in ("softfield-runner", "softfield-dashboard"):
+        (units / f"{name}.service").write_text("")
+    assert cli.main(["update"]) == 0
+    line = "systemctl --user restart softfield-runner softfield-dashboard"
+    assert line in capsys.readouterr().out
+
+
+def test_update_says_when_it_was_the_newest(tmp_path, monkeypatch, capsys):
+    _uv(tmp_path, monkeypatch)
+    assert cli.main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert f"was the newest already ({COMMIT[:9]})" in out and "restart" not in out
+
+
+@pytest.mark.parametrize(
+    ("result", "words"),
+    [
+        ((2, "", "error: no network here\n"), "error: no network here"),
+        ((1, "uv said this\n", ""), "uv said this"),
+        ((None, "", ""), "took over 10 minutes"),
+    ],
+)
+def test_a_failed_update_shows_uvs_words(tmp_path, monkeypatch, capsys, result, words):
+    _uv(tmp_path, monkeypatch, result=result)
+    assert cli.main(["update"]) == 1
+    assert words in capsys.readouterr().out
+
+
+def test_update_without_uv_says_so(tmp_path, monkeypatch, capsys):
+    _uv(tmp_path, monkeypatch)
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("No such file or directory: 'uv'")
+
+    monkeypatch.setattr("runner.self_update.run_bounded", missing)
+    assert cli.main(["update"]) == 1
+    assert "'uv'" in capsys.readouterr().out
+
+
+def test_update_on_the_authors_checkout_moves_live(repo, tmp_path, monkeypatch, capsys):
+    live = tmp_path / "live"
+    git(repo, "worktree", "add", "-q", "--detach", str(live))
+    _installed(tmp_path, monkeypatch, live, EDITABLE)
+    assert cli.main(["update"]) == 0
+    assert "on Softfield's main already" in capsys.readouterr().out
+    git(repo, "commit", "-q", "--allow-empty", "-m", "newer")
+    assert cli.main(["update"]) == 0
+    assert "moves to Softfield's main" in capsys.readouterr().out
+    assert git(live, "rev-parse", "HEAD") == git(repo, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("inside_a_repo", [False, True], ids=["plain", "inside a repo"])
+def test_update_on_any_other_install_cant_tell(repo, tmp_path, monkeypatch, capsys, inside_a_repo):
+    """An install inside someone's own git repo must never move that repo."""
+    home = (repo if inside_a_repo else tmp_path) / "site-packages"
+    home.mkdir()
+    _installed(tmp_path, monkeypatch, home, {"url": "file:///s", "dir_info": {}})
+    monkeypatch.setattr("runner.loop.update_live", lambda r: pytest.fail("it moved a repo"))
+    assert cli.main(["update"]) == 1
+    assert "can't tell where to update from" in capsys.readouterr().out
+
+
+def test_dashboard_update_is_gone_and_the_guide_lists_update(tmp_path, monkeypatch, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["dashboard", "update"])
+    assert stopped.value.code == 2
+    assert "softfield update " in cli.GUIDE and "dashboard update" not in cli.GUIDE
+
+
 def test_softfield_alone_is_a_guide_not_a_run(tmp_path, monkeypatch, capsys):
     """The owner, 2026-10-14: a bare `softfield` says what runs and what to type; it starts
     nothing."""

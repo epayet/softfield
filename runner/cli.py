@@ -2,7 +2,6 @@
 
 import argparse
 import contextlib
-import json
 import os
 import shutil
 import subprocess
@@ -29,6 +28,7 @@ from runner import (
     rating_store,
     report,
     requests,
+    self_update,
     session,
     setup,
 )
@@ -162,7 +162,8 @@ Run
   softfield run --dry-run        what would run next, per project
 Dashboard
   softfield dashboard --lan      serve it on the home Wi-Fi; it opens on /projects
-  softfield dashboard update     bring it to Softfield's latest main now
+Update
+  softfield update               move to the newest Softfield
 Projects
   softfield init                 set up this folder as a project, then Claude finishes with you
   softfield doctor               what a project still needs before it can be added
@@ -186,14 +187,10 @@ def _version() -> str:
     """ "Softfield 0.1.0 on 0123abcde", to report a problem with (F204). The commit is the one
     the package records it was installed from, else its checkout's; with neither, the version
     alone. It never fails."""
-    words, commit = "Softfield", None
-    try:
-        package = metadata.distribution("softfield")
-        words += f" {package.version}"
-        direct = json.loads(package.read_text("direct_url.json") or "{}")  # PEP 610
-        commit = direct.get("vcs_info", {}).get("commit_id")
-    except (metadata.PackageNotFoundError, OSError, ValueError):
-        pass
+    words = "Softfield"
+    with contextlib.suppress(metadata.PackageNotFoundError, OSError):
+        words += f" {metadata.distribution('softfield').version}"
+    commit = self_update.read_record().commit
     # an installed tool's folder may sit inside someone's own repo: only a checkout's own
     if not commit and (config.HOME / ".git").exists():
         with contextlib.suppress(GitError, OSError):
@@ -206,6 +203,8 @@ def _guide() -> int:
     configs = _project_configs()
     running = [cfg.project_name for cfg in configs if loop.live_run(cfg) is not None]
     print(f"{_version()} ({config.HOME})")
+    if self_update.newer():
+        print(self_update.NEWER)
     print("Runner: " + (f"running ({', '.join(running)})" if running else "not running"))
     db = machine_metrics_db()
     rows = []
@@ -223,6 +222,47 @@ def _guide() -> int:
     else:
         print("No project yet: set one up in its folder with `softfield init`.")
     print(GUIDE)
+    return 0
+
+
+def _update() -> int:
+    """`softfield update` (F204 D11): an install from GitHub is upgraded by uv; the author's
+    checkout moves ``live`` to main; any other install can't tell."""
+    before = self_update.read_record()
+    if before.followed:
+        return _upgrade(str(before.commit))
+    source = loop.softfield_repo()
+    if source is None:
+        print(
+            "softfield: can't tell where to update from: this install is neither from GitHub"
+            " nor a checkout of Softfield's repo"
+        )
+        return 1
+    moved = loop.update_live(source)
+    head = Git(config.HOME).head()[:9]
+    if moved:
+        print(f"The dashboard moves to Softfield's main ({head}) and reloads in a few seconds;")
+        print("a running runner restarts on the same code at its next pick.")
+    else:
+        print(f"The dashboard is on Softfield's main already ({head}).")
+    return 0
+
+
+def _upgrade(left: str) -> int:
+    """uv's upgrade of an install on commit ``left``, and what to restart after a move."""
+    if (failed := self_update.upgrade()) is not None:
+        print(f"softfield: the update failed.\n{failed}")
+        return 1
+    now = self_update.read_record().commit
+    if now == left:
+        print(f"Softfield was the newest already ({left[:9]}).")
+        return 0
+    print(f"Softfield moved from {left[:9]} to {now[:9] if now else 'a newer one'}.")
+    print("If they are open, restart `softfield run` and `softfield dashboard`.")
+    units = Path.home() / ".config" / "systemd" / "user"
+    services = [name for name in setup.UNITS if (units / f"{name}.service").is_file()]
+    if services:
+        print(f"The services: systemctl --user restart {' '.join(services)}")
     return 0
 
 
@@ -418,19 +458,6 @@ def _machine_command(args: argparse.Namespace) -> int:
         return _forget(args.name, db, ask=not args.yes)
     if args.command == "notify":
         return _notify(args.action)
-    if args.command == "dashboard" and args.action == "update":
-        source = loop.softfield_repo()
-        if source is None:
-            print("softfield: this install isn't a checkout of Softfield's repo: nothing to follow")
-            return 1
-        moved = loop.update_live(source)
-        head = Git(config.HOME).head()[:9]
-        if moved:
-            print(f"The dashboard moves to Softfield's main ({head}) and reloads in a few seconds;")
-            print("a running runner restarts on the same code at its next pick.")
-        else:
-            print(f"The dashboard is on Softfield's main already ({head}).")
-        return 0
     if args.command == "service":
         if shutil.which("systemctl") is None:  # before any file: a Mac has no systemd (F204 D8)
             print(
@@ -693,13 +720,6 @@ def main(argv: list[str] | None = None) -> int:
     dashboard = sub.add_parser(
         "dashboard", help="serve the factory dashboard at 127.0.0.1 until Ctrl-C (ADR 13)"
     )
-    dashboard.add_argument(
-        "action",
-        nargs="?",
-        choices=("update",),
-        help="update: bring the dashboard to Softfield's latest main now (the runner's code too,"
-        " which it otherwise does at its next pick)",
-    )
     dashboard.add_argument("--port", type=int, default=8765)
     dashboard.add_argument(
         "--host", help="the address to listen on (default 127.0.0.1), e.g. this machine's LAN IP"
@@ -761,6 +781,7 @@ def main(argv: list[str] | None = None) -> int:
         "notify", help="notifications to your phone through ntfy (ADR 31): set up, or test"
     )
     notify_cmd.add_argument("action", choices=("setup", "test"))
+    sub.add_parser("update", help="move to the newest Softfield (F204)")
     args = parser.parse_args(argv)
     if getattr(args, "lan", False) and args.host:
         dashboard.error("--lan finds this machine's address itself: give --lan or --host, not both")
@@ -770,6 +791,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command is None:
         return _guide()
+    if args.command == "update":
+        return _update()
     if args.command == "setup":
         return _setup(setup.Answers(args.developer, args.model, args.opinions, args.backup))
     every_project = args.command == "run" and not (args.here or args.once)
@@ -782,7 +805,7 @@ def main(argv: list[str] | None = None) -> int:
     if every_project:
         return _run_projects(args, restarted)
     if args.command in ("init", "lead", "service", "forget", "notify") or (
-        args.command == "dashboard" and (args.action == "update" or _here() is None)
+        args.command == "dashboard" and _here() is None
     ):
         return _machine_command(args)
 

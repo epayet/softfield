@@ -177,10 +177,14 @@ on this computer.
 
 ## Update and uninstall
 
-**To update** an install from GitHub, as above:
+**A new version** is said in the terminal: a bare `softfield` says it after its version line, and
+`softfield run` once a day. Nothing installs itself. To look, git asks GitHub for the newest
+commit (`git ls-remote`); it sends nothing about you or your projects.
+
+**To update** an install from GitHub:
 
 ```sh
-uv tool upgrade softfield                                     # moves to the newest commit
+softfield update                                              # moves to the newest commit
 systemctl --user restart softfield-runner softfield-dashboard # only if you installed the services
 ```
 
@@ -208,8 +212,7 @@ from `~/.local/share/softfield/live`, a second checkout of this repo's `main`. W
 (a merged ticket, an approved plan, a terminal session's commit), the runner moves `live` to it at
 its next pick and restarts on the new code; the dashboard reloads by itself. A merge that changes
 `pyproject.toml` or `uv.lock` reinstalls first. Jobs never work in `live`, so a bad branch can't
-break the running factory. With the runner off, `softfield dashboard update` does the same move by
-hand.
+break the running factory. With the runner off, `softfield update` does the same move by hand.
 
 ## Known gaps
 

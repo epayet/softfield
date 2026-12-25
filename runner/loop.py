@@ -70,6 +70,7 @@ from runner.review_job import (
     review_reason,
     under_review,
 )
+from runner.self_update import check_newer
 from runner.session import (
     CHECKPOINT,
     CLAUDE,
@@ -804,6 +805,9 @@ def _follow_main(repo: Path) -> None:
 def softfield_repo() -> Path | None:
     """The Softfield work tree ``live`` is a checkout of (its main work tree), or None when
     this code runs from somewhere else."""
+    # an installed package's folder may sit inside someone's own repo: only a checkout's own
+    if not (config.HOME / ".git").exists():
+        return None
     try:
         common = Git(config.HOME).run("rev-parse", "--path-format=absolute", "--git-common-dir")
     except (GitError, OSError):
@@ -1095,6 +1099,7 @@ def work_queue(
         apply_owner_requests(s)
         check_backup(s)
         check_update(s)
+        check_newer(s)
         check_push(s)
         set_aside_unreadable(s)
         check_login(s)
