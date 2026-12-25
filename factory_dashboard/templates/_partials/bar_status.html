@@ -4,7 +4,7 @@
   <button type="button" class="dot-btn" aria-label="{{ bar_status.words }}" title="{{ bar_status.words }}{% if job_line %}&#10;{{ job_line }}{% endif %}"><i class="dot {{ bar_status.dot }}"></i></button>
   <span class="words" role="status"{% if job_line %} title="{{ bar_status.words }}&#10;{{ job_line }}"{% endif %}>{{ bar_status.words }}{% if job_line %}<span class="jobline" aria-hidden="true">{{ job_line }}</span>{% endif %}{% if uptime %}<span class="on" aria-hidden="true">Computer on {{ uptime.for }} · since {{ uptime.since }}</span>{% endif %}</span>
   {% if job_line %}
-  <span class="job" title="{{ job_line }}"><span class="key"><svg viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="6" cy="6" r="4.6"/><path d="M6 3.4V6l1.8 1.2"/></g></svg>Job</span><span class="val"><b>{{ bar_status.job_for }}</b>{% if bar_status.attempt %}<i class="sep"></i>{{ bar_status.attempt }}{% endif %}</span></span>
+  <span class="tag job" title="{{ job_line }}"><span class="key"><svg viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="6" cy="6" r="4.6"/><path d="M6 3.4V6l1.8 1.2"/></g></svg><span>Job</span></span><span class="val"><b>{{ bar_status.job_for }}</b>{% if bar_status.attempt %}<i class="sep"></i><span>{{ bar_status.attempt }}</span>{% endif %}</span></span>
   {% endif %}
   {% if bar_status.button == "pause" %}
   <button type="button" class="sign" aria-label="Pause now: the job stops, its work is kept" title="Pause now: the job stops, its work is kept" hx-post="/requests" hx-vals='{"kind": "pause", "project": {{ (bar_status.project or project) | tojson }}}' hx-swap="none" data-asked="{{ bar_status.pausing }}">⏸</button>
@@ -12,6 +12,6 @@
   <button type="button" class="sign" aria-label="Resume" title="Resume" hx-post="/requests" hx-vals='{"kind": "resume", "project": {{ (bar_status.project or project) | tojson }}}' hx-swap="none" data-asked="Resuming…">▶</button>
   {% endif %}
   {% if uptime %}
-  <span class="uptime" title="This computer has been on since {{ uptime.since }}, its last start (sleep counts as on)"><span class="key"><svg viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 1v4.5"/><path d="M3.2 3a4 4 0 1 0 5.6 0"/></g></svg>On</span><span class="val">{{ uptime.for }}</span></span>
+  <span class="tag uptime" title="This computer has been on since {{ uptime.since }}, its last start (sleep counts as on)"><span class="key"><svg viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 1v4.5"/><path d="M3.2 3a4 4 0 1 0 5.6 0"/></g></svg><span>On</span></span><span class="val"><span>{{ uptime.for }}</span></span></span>
   {% endif %}
 </div>

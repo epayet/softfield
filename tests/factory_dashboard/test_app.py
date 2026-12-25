@@ -3832,8 +3832,9 @@ def _uptime(html: str) -> tuple[str, str] | None:
     block = re.search(r'<div id="factory-status"[^>]*>(.*?)\s*</div>', html, re.S)
     assert block, "no #factory-status"
     plate = re.search(
-        r'<span class="uptime" title="([^"]*)"><span class="key"><svg[^>]*>.*?</svg>(\w+)</span>'
-        r'<span class="val">([^<]*)</span></span>',
+        r'<span class="tag uptime" title="([^"]*)">'
+        r'<span class="key"><svg[^>]*>.*?</svg><span>(\w+)</span></span>'
+        r'<span class="val"><span>([^<]*)</span></span></span>',
         block[1],
         re.S,
     )
@@ -3860,7 +3861,8 @@ def test_a_machine_that_cant_tell_its_start_shows_no_plate_and_no_line(client):
         assert response.status_code == 200, path
         assert _status(response.text)[0] == "Running: coucou · f1-04-live", path
         assert _uptime(response.text) is None, path
-        assert 'class="uptime"' not in response.text and 'class="on"' not in response.text, path
+        assert 'class="tag uptime"' not in response.text, path
+        assert 'class="on"' not in response.text, path
 
 
 def test_on_a_wide_screen_the_plate_follows_the_sign_and_the_line_is_hidden(booted, page, serve):
@@ -3916,8 +3918,10 @@ def _job(html: str) -> tuple[tuple[str, str | None] | None, str | None, str | No
     block = re.search(r'<div id="factory-status"[^>]*>(.*?)\s*</div>', html, re.S)
     assert block, "no #factory-status"
     plate = re.search(
-        r'<span class="job" title="([^"]*)"><span class="key"><svg[^>]*>.*?</svg>Job</span>'
-        r'<span class="val"><b>([^<]*)</b>(?:<i class="sep"></i>([^<]*))?</span></span>',
+        r'<span class="tag job" title="([^"]*)">'
+        r'<span class="key"><svg[^>]*>.*?</svg><span>Job</span></span>'
+        r'<span class="val"><b>([^<]*)</b>'
+        r'(?:<i class="sep"></i><span>([^<]*)</span>)?</span></span>',
         block[1],
         re.S,
     )
@@ -4284,6 +4288,77 @@ def test_at_390px_the_top_bar_is_no_taller(page, client):
     page.evaluate("document.getElementById('theme-btn').click()")
     assert header.evaluate(height) == with_button, "the light theme changes the bar's height"
     assert page.locator("#theme-btn").evaluate("el => el.getAttribute('aria-checked')") == "true"
+
+
+# Each shown word of the top row, with the middle of its capitals: a text run's box starts at the
+# font's ascent above the baseline, and the capitals' middle is half the cap height above it
+_CAPITAL_MIDDLES = """() => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    const parts = document.querySelectorAll(
+        '.brand-soft, .brand-field, .brand small, #factory-status .words, '
+        + '.bar-top .tag .key, .bar-top .tag .val');
+    const out = [];
+    for (const part of parts) {
+        const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+        for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+            if (!text.data.trim() || !text.parentElement.getClientRects().length) continue;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const box = range.getClientRects()[0];
+            // the shorthand reads "" when a font-variant is set (the plates' tabular numbers)
+            const style = getComputedStyle(text.parentElement);
+            ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const cap = ctx.measureText('H').actualBoundingBoxAscent;
+            const ascent = ctx.measureText('H').fontBoundingBoxAscent;
+            out.push([text.data.trim(), box.top + ascent - cap / 2]);
+        }
+    }
+    return out;
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_at_1280px_every_word_of_the_top_row_has_its_capitals_on_the_rows_centre(
+    three_tries, booted, page, serve, scheme
+):
+    """f256-02 (D6 to D8): at 1280 px, with a developer's job on the Job plate, the capitals of
+    the brand's name, the host, the status words, each plate's key and value and the project's
+    name all have their middle within 1 px of the top row's centre."""
+    page.emulate_media(color_scheme=scheme)
+    _open_tickets(page, serve(), {"width": 1280, "height": 800})
+    assert page.evaluate("document.documentElement.getAttribute('data-theme')") == scheme
+    row = page.locator(".bar-top").bounding_box()
+    centre = row["y"] + row["height"] / 2
+    middles = dict(page.evaluate(_CAPITAL_MIDDLES))
+    project = page.locator(".bar-top .filters select").input_value()
+    words = ["Soft", "Field", "Running: coucou · f1-04-live", "Job", "12 min", "attempt 2 of 3"]
+    assert {*words, "On", "Project", project} <= set(middles), middles  # every word was measured
+    off = {word: round(y - centre, 1) for word, y in middles.items() if abs(y - centre) > 1}
+    assert off == {}, off
+
+
+def test_the_project_plate_opens_the_list_anywhere_and_rings_on_focus(page, client):
+    """f256-02 (D8): the project's name is the plate's own text; the list lies over the whole
+    plate, so a click on its key or its name reaches the select, and the plate shows a focus ring
+    when the select has the keyboard's focus."""
+    _open_tickets(page, client, {"width": 1280, "height": 800})
+    plate = page.locator(".bar-top .filters label.tag")
+    select = plate.locator("select")
+    assert plate.locator(".val").inner_text() == select.input_value()
+    assert select.get_attribute("aria-label") == "Project"
+    box, over = plate.bounding_box(), select.bounding_box()
+    assert (over["x"], over["y"]) <= (box["x"] + 1, box["y"] + 1)
+    assert over["x"] + over["width"] >= box["x"] + box["width"] - 1
+    for part in (".key", ".val"):
+        spot = plate.locator(part).bounding_box()
+        hit = page.evaluate(
+            "([x, y]) => document.elementFromPoint(x, y).matches('.bar-top .filters select')",
+            [spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2],
+        )
+        assert hit, part
+    assert plate.evaluate("el => getComputedStyle(el).outlineStyle") == "none"
+    select.focus()
+    assert plate.evaluate("el => getComputedStyle(el).outlineStyle") == "solid"
 
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
