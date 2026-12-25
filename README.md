@@ -14,9 +14,9 @@ owner who governs, with any agent underneath.
 
 More in [What Softfield is](docs/what-softfield-is.md).
 
-**Status:** this is one person's factory, used every day on Linux. It has never been installed
-on another computer. You are welcome to [try it](#install), and to expect some rough edges: see
-[Known gaps](#known-gaps).
+**Status:** this is one person's factory, used every day. A first install on another computer, a
+Mac, was started on 24 December 2026, and no job is known to have run there yet. You are welcome
+to [try it](#install), and to expect some rough edges: see [Known gaps](#known-gaps).
 
 ## How it works
 
@@ -31,8 +31,7 @@ More in [docs/how-it-works.md](docs/how-it-works.md). Why it is built this way:
 
 ## What you need
 
-- **Linux, or Windows with WSL2** (WSL2 itself has not been tried yet). Native Windows can't
-  work, and a Mac was never tried.
+- **On Windows**, install and run Softfield inside WSL2: native Windows can't work.
 - **[git](https://git-scm.com)**, with your name and email set, for the commits.
 - **[uv](https://docs.astral.sh/uv/)**. It fetches Python 3.13 by itself if you don't have it.
 - **A Claude subscription**, with **[Claude Code](https://code.claude.com/docs)** installed and
@@ -146,6 +145,9 @@ The paths below are defaults that you can change.
 
 ## Always on (optional)
 
+This one command, `softfield service install`, needs Linux with systemd. Anywhere else, keep
+`softfield run` and `softfield dashboard` open in two terminals.
+
 ```sh
 softfield service install                                    # systemd user units, with your PATH
 systemctl --user enable --now softfield-runner softfield-dashboard
@@ -208,15 +210,14 @@ hand.
 
 ## Known gaps
 
-- **Never installed on another computer.** The steps were tried once in an empty home folder on
-  the author's, with a stand-in for Claude, so no real job ran. Some step may be missing from
-  this page.
+- **Barely tried on another computer.** The steps were tried once in an empty home folder on the
+  author's, with a stand-in for Claude, so no real job ran. A first install on another computer,
+  a Mac, was started on 24 December 2026, and no job is known to have run there yet. Some step
+  may be missing from this page.
 - **Most of `docs/` is not in the installed package,** only the workflow. Read the other pages,
   such as the phone's steps, on GitHub. A job on an installed copy can't open them.
 - **Pictures for reviews** need Playwright and its browser, which the install doesn't include.
   A project with pages gets its reviews without them.
-- **Services need systemd.** Without it, keep `softfield run` and `softfield dashboard` open in
-  two terminals.
 
 ## Working on Softfield
 

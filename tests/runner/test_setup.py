@@ -816,6 +816,11 @@ def test_service_install_says_who_can_open_the_dashboard(
 ):
     """F204 D9: one line, after the files are written."""
     monkeypatch.setenv("HOME", str(tmp_path))
+    # its own systemctl on the PATH, so it also passes on a computer with none
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/systemctl").write_text("#!/bin/sh\n")
+    (tmp_path / "bin/systemctl").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     ran: list[list[str]] = []
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: ran.append(cmd))
     assert cli.main(["service", "install", *flags]) == 0
@@ -828,6 +833,36 @@ def test_service_install_says_who_can_open_the_dashboard(
     assert ("dashboard --lan" in unit) is lan
     # one already running keeps its old address until restarted
     assert "systemctl --user restart softfield-dashboard" in out
+
+
+@pytest.mark.parametrize("flags", [[], ["--local"]])
+def test_service_install_without_systemd_writes_nothing_and_says_why(
+    tmp_path, monkeypatch, machine, capsys, flags
+):
+    """F204 D8: a Mac, or a Linux without systemd. No units, no traceback."""
+    home = tmp_path / "home"
+    home.mkdir()
+    (tmp_path / "bin").mkdir()  # a PATH with no systemctl
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    ran: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: ran.append(cmd))
+    assert cli.main(["service", "install", *flags]) == 1
+    assert ran == [] and list(home.iterdir()) == []
+    out = capsys.readouterr().out
+    for words in ("needs Linux with systemd", "`softfield run`", "`softfield dashboard`"):
+        assert words in out
+    assert "two terminals do the same work" in out and "Wrote " not in out
+
+
+def test_the_help_says_service_install_needs_systemd(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["--help"])
+    assert stopped.value.code == 0
+    listed = " ".join(capsys.readouterr().out.split())  # argparse wraps its lines
+    assert "as systemd services (needs Linux with systemd)" in listed
+    [line] = [line for line in cli.GUIDE.splitlines() if "softfield service install" in line]
+    assert "needs Linux with systemd" in line
 
 
 def _init_env(tmp_path, monkeypatch):

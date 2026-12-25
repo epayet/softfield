@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -170,7 +171,7 @@ Projects
   softfield forget <name>        take a project off the list (its folder stays)
   softfield signoff <key>        sign a milestone off, in its project's folder
 Always on
-  softfield service install      systemd units for the runner and the dashboard
+  softfield service install      services for the runner and dashboard (needs Linux with systemd)
 All commands: softfield --help"""
 
 
@@ -430,6 +431,13 @@ def _machine_command(args: argparse.Namespace) -> int:
             print(f"The dashboard is on Softfield's main already ({head}).")
         return 0
     if args.command == "service":
+        if shutil.which("systemctl") is None:  # before any file: a Mac has no systemd (F204 D8)
+            print(
+                "softfield: `softfield service install` needs Linux with systemd, and there is"
+                " no systemctl here: nothing was written.\n"
+                "`softfield run` and `softfield dashboard` in two terminals do the same work."
+            )
+            return 1
         units = Path.home() / ".config" / "systemd" / "user"
         for path in setup.install_units(units, Path.home(), local=args.local):
             print(f"Wrote {path}")
@@ -738,7 +746,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     forget.add_argument("name")
     forget.add_argument("--yes", action="store_true", help="don't ask to confirm")
-    service = sub.add_parser("service", help="the runner and the dashboard as systemd services")
+    service = sub.add_parser(
+        "service",
+        help="the runner and the dashboard as systemd services (needs Linux with systemd)",
+    )
     service.add_argument("action", choices=("install",))
     service.add_argument(
         "--local",
