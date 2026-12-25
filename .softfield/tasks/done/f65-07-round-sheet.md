@@ -33,3 +33,10 @@ Read `.softfield/cards/f65-what-happens-if-i-comment-on.md` (D2, D3), then `revi
 - approvals with no owner message since the last review store an empty `asked`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
