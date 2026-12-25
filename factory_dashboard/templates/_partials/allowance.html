@@ -54,7 +54,7 @@
         <small class="rate{{ ' out' if a.rate_out }}">{{ a.rate }}</small>
         {% endif %}
       </div>
-      {% if a.label == "Claude" %}{{ ab.pace_plate(wp) }}{% endif %}
+      {% if a.label == "Claude" %}{{ ab.pace_plate(wp, room if a.window == "seven_day" else none) }}{% endif %}
     </div>
     {# once, under Claude's last meter: the cards in the fast lane (F172 D6, D8), and on their way (F192 D4) #}
     {% if reserve_cards and a.label == "Claude" and (loop.nextitem is none or loop.nextitem.label != "Claude") %}
@@ -71,6 +71,7 @@
     <span>the mark: past it, lead tickets go after developers, planning and reviews; only 100% makes them wait</span>
     <span><i class="swatch pace"></i>dashed yellow post: today's pace; on Claude's week, under it lead tickets keep the board's order; on Copilot's month, under it Copilot may read a finished milestone while Claude is out</span>
     <span><i class="swatch over-pace"></i>striped: used beyond today's pace; on Claude's week, lead tickets go after developers until the post catches up; on Copilot's month, no milestone reading until it does (standing in for a checkpoint goes on)</span>
+    <span>Room to spare: Claude's week is 15 points or more under today's pace, or has 15 or more left in its last hours; Claude takes developer tickets until it catches up</span>
     <span><i class="swatch ahead"></i>hatched: where the meter will be at the reset, at this rate</span>
     <span><span class="lever mini" aria-hidden="true" style="min-height:0"><span class="slot"><span class="knob"></span></span></span>
       keep board order: lead tickets keep the board's order past the mark; on lasts 24 hours, then turns itself off</span>

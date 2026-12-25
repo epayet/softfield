@@ -48,6 +48,7 @@ from factory_dashboard.merges import (
 from factory_dashboard.overview import (
     agent_allowances,
     claude_pace,
+    claude_room,
     open_changes,
     running_jobs,
 )
@@ -1066,6 +1067,7 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
             "window": window,
             "week": week,
             "pace": pace,
+            "room": claude_room(conn, project, now),
             "coming": c,
             "groups": groups,
             "planning_count": planning_count,

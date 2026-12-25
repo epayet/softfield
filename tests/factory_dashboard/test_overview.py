@@ -6290,3 +6290,171 @@ def test_the_bar_poll_counts_an_archived_projects_desk_as_live_does(
     finally:
         conn.close()
     _bar_and_live(client, monkeypatch, PROJECT)
+
+
+def _room_client(
+    db_path: Path,
+    tmp_path: Path,
+    used: float,
+    resets_in: timedelta,
+    five_hour: float = 0.5,
+    switches: dict[str, str] | None = None,
+):
+    """A client over the fixture with a repo where Claude takes the last attempt and a local
+    model develops too, Claude's seven_day at ``used`` resetting in ``resets_in``, its
+    five_hour at ``five_hour``, and a state.json holding ``switches``."""
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard.app import create_app, get_now
+    from tests.factory_dashboard.conftest import write_allowance
+
+    repo = tmp_path / "repo"
+    (repo / ".softfield").mkdir(parents=True)
+    (repo / ".softfield" / "var" / "runs").mkdir(parents=True)
+    toml = Path(__file__).resolve().parents[2] / ".softfield" / "project.toml"
+    roles = '\n[roles]\nlast-attempt = ["claude-opus"]\n'
+    (repo / ".softfield" / "project.toml").write_text(toml.read_text(encoding="utf-8") + roles)
+    (repo / ".softfield" / "var" / "runs" / "state.json").write_text(
+        json.dumps({"switches": switches or {}})
+    )
+    conn = metrics.open_db(db_path)
+    try:
+        write_allowance(conn)
+        metrics.upsert_project(conn, PROJECT, repo=str(repo))
+        metrics.add_usage_event(
+            conn,
+            OPUS,
+            NOW.isoformat(),
+            "reading",
+            window="seven_day",
+            value=used,
+            resets_at=(NOW + resets_in).isoformat(),
+        )
+        metrics.add_usage_event(
+            conn,
+            OPUS,
+            NOW.isoformat(),
+            "reading",
+            window="five_hour",
+            value=five_hour,
+            resets_at=(NOW + timedelta(hours=5)).isoformat(),
+        )
+    finally:
+        conn.close()
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_the_room_plate_shows_when_week_has_enough_room(db_path, tmp_path):
+    """f437-02: with the week at 11% and a pace line of 47%, the room plate shows
+    "Room to spare", "Claude takes developer tickets too", and "36 points under today's pace"."""
+    from factory_dashboard.overview import claude_room
+
+    client = _room_client(db_path, tmp_path, 0.11, timedelta(days=3, hours=7, minutes=12))
+    conn = metrics.open_db(db_path)
+    try:
+        room = claude_room(conn, PROJECT, NOW)
+    finally:
+        conn.close()
+    assert room is not None
+    assert room.points == pytest.approx(0.36, abs=0.01)
+
+    html = client.get("/").text
+    meter = _meter(html)
+    plate_match = re.search(r'<div class="stop-plate room">(.*?)</div>', meter, re.S)
+    assert plate_match, "no Room to spare plate"
+    plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
+    assert "Room to spare" in plate
+    assert "Claude takes developer tickets too" in plate
+    assert "36 points under today's pace" in unescape(plate)
+
+
+def test_the_room_plate_shows_with_the_week_lever_on(db_path, tmp_path):
+    """f437-02: with the week's keep board order lever on, the room plate still shows
+    because claude_pace is None but claude_room is not."""
+    client = _room_client(
+        db_path,
+        tmp_path,
+        0.11,
+        timedelta(days=3, hours=7, minutes=12),
+        switches={"week": "2026-10-02T09:30:00+00:00"},
+    )
+    html = client.get("/").text
+    assert switch_row(html, "claude-seven_day")[1] == "true"
+    meter = _meter(html)
+    plate_match = re.search(r'<div class="stop-plate room">(.*?)</div>', meter, re.S)
+    assert plate_match, "no Room to spare plate with the week lever on"
+    plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
+    assert "Room to spare" in plate
+    assert "Claude takes developer tickets too" in plate
+
+
+def test_no_room_plate_when_less_than_fifteen_points(db_path, tmp_path):
+    """f437-02: with less than 15 points of room, there is no Room to spare plate."""
+    html = (
+        _room_client(db_path, tmp_path, 0.40, timedelta(days=3, hours=7, minutes=12)).get("/").text
+    )
+    meter = _meter(html)
+    assert "stop-plate room" not in meter
+
+
+def test_no_room_plate_when_five_hour_past_mark_and_lever_off(db_path, tmp_path):
+    """f437-02: with the 5-hour window past its mark and its lever off,
+    there is no Room to spare plate."""
+    resets_in = timedelta(days=3, hours=7, minutes=12)
+    html = _room_client(db_path, tmp_path, 0.11, resets_in, five_hour=0.8).get("/").text
+    meter = _meter(html)
+    assert "stop-plate room" not in meter
+
+
+def test_last_hours_plate_gains_claude_takes_when_room(db_path, tmp_path):
+    """f437-02: in the week's last 10% with room and the lever off, the Last hours plate
+    adds "Claude takes developer tickets too", and no second plate shows."""
+    html = _room_client(db_path, tmp_path, 0.72, timedelta(hours=10)).get("/").text
+    meter = _meter(html)
+    # The Last hours plate should have "Claude takes developer tickets too"
+    plate_match = re.search(r'<div class="stop-plate">(.*?)</div>', meter, re.S)
+    assert plate_match, "no stop-plate in last hours"
+    plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
+    assert "Last hours" in plate
+    assert "Claude takes developer tickets too" in plate
+    # No second plate (Room to spare)
+    room_plates = re.findall(r'<div class="stop-plate room">', meter)
+    assert len(room_plates) == 0, "Room to spare plate should not show in last hours"
+
+
+def test_over_pace_plates_and_copilot_meter_unchanged(db_path):
+    """f437-02: the Over pace plates and Copilot's meter are unchanged."""
+    resets_in = timedelta(days=4, hours=16)
+    html = pace_client(db_path, 0.65, resets_in).get("/").text
+    meter = _meter(html)
+    # Over pace plate should still show
+    plate_match = re.search(r'<div class="stop-plate">.*?<b>Over pace</b>', meter, re.S)
+    assert plate_match, "Over pace plate should still show"
+    # No Room to spare plate (week is over pace, not under)
+    assert "stop-plate room" not in meter
+    # Copilot's meter should be unchanged
+    copilot_row = re.search(
+        r'<div id="allow-copilot-month">(.*?)(?=<div id="allow-|</section>)',
+        html,
+        re.S,
+    )
+    assert copilot_row, "no Copilot month row"
+    # Copilot should still show its pace line
+    assert 'class="pace"' in copilot_row[1]
+
+
+def test_legend_has_room_to_spare_line(allowance_client):
+    """f437-02: the Overview's How to read the allowance has a line for the Room to spare plate."""
+    panel = re.search(
+        r'<section[^>]*\bid="allowance"[^>]*>(.*?)</section>',
+        allowance_client.get("/").text,
+        re.S,
+    )
+    assert panel
+    legend_text = " ".join(re.sub(r"<[^>]+>", " ", panel.group(1)).split())
+    assert (
+        "Room to spare: Claude's week is 15 points or more under today's pace,"
+        " or has 15 or more left in its last hours"
+    ).lower() in legend_text.lower()

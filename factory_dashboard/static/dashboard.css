@@ -461,6 +461,8 @@ textarea[readonly] { color: var(--ink-2); border-style: dashed; }
   background: repeating-linear-gradient(135deg, var(--hazard) 0 4px, var(--hazard-ink) 4px 8px); }
 .stop-plate b { font: 700 12px var(--display); text-transform: uppercase; letter-spacing: .1em; color: var(--hazard); }
 .stop-plate small { color: var(--ink-2); flex-basis: 100%; }
+.stop-plate.room::before { background: var(--good); }
+.stop-plate.room b { color: var(--good); }
 .held { color: var(--hazard); font-family: var(--mono); font-size: 12.5px; }
 /* F314 D3: Copilot over its pace, one line under the meter, no plate */
 #allowance .line .held-line { flex-basis: 100%; color: var(--ink-2); }

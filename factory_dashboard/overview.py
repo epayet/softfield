@@ -897,6 +897,20 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPa
     return replace(pace, until=_day_time(goes) if goes else None, limit=at_limit)
 
 
+def claude_room(conn: sqlite3.Connection, project: str, now: datetime) -> waits.Room | None:
+    """The room to spare in Claude's week as the runner answers it (ADR 66): the "Room to
+    spare" plate. A value of its own beside ``claude_pace``, which is None with the week's lever
+    on. None without the project's config."""
+    config, state = _runner_state(conn, project)
+    if config is None:
+        return None
+    readings = metrics.latest_readings(conn, queries.LEAD_PREFIX)
+    refusals = metrics.refusals(conn, queries.LEAD_PREFIX)
+    claude = waits._claude_windows_from(config, readings, refusals, now)
+    windows = waits._pick_windows(state or State(), claude, [], now)
+    return waits.claude_room(config, windows, now)
+
+
 def copilot_pace(conn: sqlite3.Connection, now: datetime) -> WeekPace | None:
     """Copilot's month pace as the runner decides it: the windows from the latest readings
     and refusals with their rests, the pace line, and ``allowance.answer`` / ``lead_goes_at``
@@ -997,6 +1011,7 @@ def _live_context(
         "reserve_cards": own.reserve_cards,  # named under them (F172 D6)
         "pace": claude_pace(conn, project, now),  # the week meter's post and plate (f9-29)
         "copilot_pace": copilot_pace(conn, now),
+        "room": claude_room(conn, project, now),  # the "Room to spare" plate (ADR 66)
         "plan": lit_plan(conn, now),
     }
 

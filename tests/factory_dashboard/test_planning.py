@@ -4498,3 +4498,60 @@ def test_the_requests_are_read_a_fixed_number_of_times(planning, db_path, db, se
     }
     assert once > 0
     assert _request_reads(client, path) == once
+
+
+def _lead_window_tile(html: str) -> str:
+    """The lead's window tile's text (including plates)."""
+    found = re.search(r'<div id="lead-window"[^>]*>(.*?)</section>', html, re.S)
+    assert found
+    return found[1]
+
+
+def test_the_planning_page_shows_room_plate_when_week_has_enough_room(db_path, tmp_path):
+    """f437-02: with the week at 11% and a pace line of 47%, the planning page shows
+    the Room to spare plate in the lead's window tile."""
+    from tests.factory_dashboard.test_overview import _room_client
+
+    html = (
+        _room_client(db_path, tmp_path, 0.11, timedelta(days=3, hours=7, minutes=12))
+        .get("/planning")
+        .text
+    )
+    tile = _lead_window_tile(html)
+    plate_match = re.search(r'<div class="stop-plate room">(.*?)</div>', tile, re.S)
+    assert plate_match, "no Room to spare plate on planning page"
+    plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
+    assert "Room to spare" in plate
+    assert "Claude takes developer tickets too" in plate
+    assert "36 points under today's pace" in unescape(plate)
+
+
+def test_no_room_plate_on_planning_when_less_than_fifteen_points(db_path, tmp_path):
+    """f437-02: with less than 15 points of room, the planning page shows no Room to spare plate."""
+    from tests.factory_dashboard.test_overview import _room_client
+
+    html = (
+        _room_client(db_path, tmp_path, 0.40, timedelta(days=3, hours=7, minutes=12))
+        .get("/planning")
+        .text
+    )
+    tile = _lead_window_tile(html)
+    assert "stop-plate room" not in tile
+
+
+def test_last_hours_on_planning_gains_claude_takes_when_room(db_path, tmp_path):
+    """f437-02: in the week's last 10% with room and the lever off, the planning page's
+    Last hours plate adds "Claude takes developer tickets too", and no second plate shows."""
+    from tests.factory_dashboard.test_overview import _room_client
+
+    html = _room_client(db_path, tmp_path, 0.72, timedelta(hours=10)).get("/planning").text
+    tile = _lead_window_tile(html)
+    # The Last hours plate should have "Claude takes developer tickets too"
+    plate_match = re.search(r'<div class="stop-plate">(.*?)</div>', tile, re.S)
+    assert plate_match, "no stop-plate in last hours on planning"
+    plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
+    assert "Last hours" in plate
+    assert "Claude takes developer tickets too" in plate
+    # No second plate (Room to spare)
+    room_plates = re.findall(r'<div class="stop-plate room">', tile)
+    assert len(room_plates) == 0, "Room to spare plate should not show in last hours on planning"
