@@ -36,3 +36,10 @@ When a merge changes Softfield's dependency files, the reinstall takes the versi
 - the systemd folder is named in one place, used by `softfield service` and by the restart
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
