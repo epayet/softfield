@@ -127,7 +127,10 @@ def test_desk_returns_the_five_groups_in_order_empty_ones_too(db_path, db):
 def test_a_project_the_runner_cant_start_is_on_its_desk(planning, db_path, db, serve):
     """F236 D7: the reason is on the desk, first, counted as waiting for the owner; the Planning
     page's own look draws it. With no such item there is no group."""
-    words = "The runner can't start it: these changes aren't committed: stray.txt."
+    words = (  # as `loop._why_cant_start` writes it, a changed file and a new folder
+        f"The runner can't start {PROJECT}: these changes aren't committed: "
+        ".softfield/cards/m1-import-our-two-lists.md, app/. It tries again every round."
+    )
     assert "stopped" not in [g.key for g in desk(db, PROJECT, NOW)]
     before = len(waiting_for_you(desk(db, PROJECT, NOW)))
     _write(

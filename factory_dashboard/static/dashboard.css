@@ -2005,7 +2005,7 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); color: var(--fg); min-height: 44px; box-sizing: border-box; }
 .desk-title { font-size: 14px; }
 .desk-title.strikethrough { text-decoration: line-through; }
-.desk-words { font: 11.5px var(--mono); color: var(--muted); }
+.desk-words { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .desk-since { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 3px 0 2px; padding: 3px 8px 3px 16px; position: relative; background: var(--bay); border: 1px solid var(--rule); font: 12px/1.4 var(--mono); color: var(--ink-2); }
 .desk-since::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }
 .desk-since b { font: 700 10.5px var(--display); letter-spacing: .12em; text-transform: uppercase; }

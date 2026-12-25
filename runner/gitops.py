@@ -121,8 +121,10 @@ class Git:
         return not self.uncommitted()
 
     def uncommitted(self) -> list[str]:
-        """The paths git reports as not committed; a new folder is one path, ending in ``/``."""
-        return [line[3:] for line in self.run("status", "--porcelain").splitlines()]
+        """The paths git reports as not committed; a new folder is one path, ending in ``/``.
+        An accent stays a letter: the owner reads these (`loop._why_cant_start`)."""
+        status = self.run("-c", "core.quotePath=false", "status", "--porcelain")
+        return [line[3:] for line in status.splitlines()]
 
     def fresh_branch(self, name: str, base: str) -> None:
         """Create or reset ``name`` to ``base`` and check it out, dropping untracked files."""

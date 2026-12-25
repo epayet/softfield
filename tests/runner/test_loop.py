@@ -8944,12 +8944,12 @@ def _rounds_of_a_project_that_cant_start(
 
 def test_a_project_with_uncommitted_files_is_on_the_desk_until_it_opens(repo, monkeypatch, capsys):
     """F236 D7: one item names the files while the others go on; it goes when the session opens."""
-    stray = repo / "stray.txt"
+    stray = repo / "idée.txt"  # an accent reads as the owner wrote it, not as git's \303\251
     stray.write_text("x\n")
     cfg, items, served = _rounds_of_a_project_that_cant_start(repo, monkeypatch, stray.unlink)
     name = cfg.project_name
     assert items[0] == [
-        f"The runner can't start {name}: these changes aren't committed: stray.txt."
+        f"The runner can't start {name}: these changes aren't committed: idée.txt."
         " It tries again every round."
     ]
     assert served == [["other"], [name, "other"]]

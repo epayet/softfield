@@ -1455,6 +1455,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** f197-04 waited seven weeks, and F380 replaced the buttons it was about meanwhile. F380's rewrite of the tests also dropped the one that held the order the owner had asked for: when a card redraws something, what an earlier card's Done when asked of it needs a test in the new shape.
 - **Decisions affected:** F197 D1's two buttons are replaced by F380's choice and one send button; the order and the colours hold.
 
+### F236 (2026-12-25): a project joins through `softfield create`, and one that can't start says why ([review](../reviews/f236-softfield-init-adds-a-project-to.md))
+
+- **Q1:** three lead tickets by Sonnet, each at the first attempt ($0.77, $0.38, $0.93); no developer ticket and no checkpoint. Review round 1: five should-fix and two nits fixed by the review, one should-fix left as a plant, one nit reported. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** `create` refused a forgotten project whose folder had moved, which `init` had just offered to continue. F124 and F273, merged five days after `create`, still wrote that `doctor` or `init` adds a project.
+- **Decisions affected:** F273 D1's result and question name `softfield create`; F236 D6's carrying on covers a forgotten project set up in the folder too.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

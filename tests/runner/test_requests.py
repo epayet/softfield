@@ -2912,7 +2912,7 @@ def test_a_project_pauses_alone_and_resumes_by_request_without_a_clean_main(repo
 
 
 def test_a_project_being_set_up_is_neither_paused_nor_resumed_by_request(repo):
-    """F124 D3: "setting up" is `softfield doctor`'s to release, never turned into a pause."""
+    """F124 D3: "setting up" is ADR 00's approval's to release, never turned into a pause."""
     _ask(repo, "pause_project")
     _ask(repo, "resume_project")
     conn = metrics.open_db(_db(repo))
@@ -2920,7 +2920,7 @@ def test_a_project_being_set_up_is_neither_paused_nor_resumed_by_request(repo):
         metrics.set_project_paused(conn, repo.name, metrics.SETTING_UP)
     finally:
         conn.close()
-    said = "being set up: `softfield doctor` hands it over"
+    said = "being set up: it joins the factory once its ADR 00 is approved"
     assert _apply(repo) == [f"pause_project: {said}", f"resume_project: {said}"]
     assert _projects_pause(repo) == metrics.SETTING_UP
 
@@ -2984,7 +2984,8 @@ def test_a_project_being_set_up_is_not_archived_by_request(repo):
         metrics.set_project_paused(conn, repo.name, metrics.SETTING_UP)
     finally:
         conn.close()
-    assert _apply(repo) == ["archive_project: being set up: `softfield doctor` hands it over"]
+    said = "being set up: it joins the factory once its ADR 00 is approved"
+    assert _apply(repo) == [f"archive_project: {said}"]
     assert _projects_pause(repo) == metrics.SETTING_UP
 
 
@@ -3099,7 +3100,7 @@ def test_an_archived_project_is_forgotten_by_request(repo):
     _ask(repo, "forget_project")
     [said] = _apply(repo)
     assert said == (
-        "forget_project: forgotten: off every page; `softfield init` in its folder brings it back"
+        "forget_project: forgotten: off every page; `softfield create` in its folder brings it back"
     )
     assert _projects_pause(repo) == metrics.FORGOTTEN
     after = _count_rows(repo)

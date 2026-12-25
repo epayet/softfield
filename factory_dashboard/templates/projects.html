@@ -189,7 +189,7 @@
         <ul>
           <li>It leaves every page: the Archived bay, Needs you, its Planning and Board.</li>
           <li>Nothing is deleted: its cards, threads and history stay in the factory's records, and its folder stays at <span class="mono">{{ card.folder }}</span>.</li>
-          <li>To bring it back, run <span class="mono">softfield init</span> in that folder and choose Continue.</li>
+          <li>To bring it back, run <span class="mono">softfield create</span> in that folder.</li>
           {% if card.for_you %}
           <li><b>{{ card.for_you }}</b> {{ "item for you goes" if card.for_you == 1 else "items for you go" }} with it.</li>
           {% endif %}

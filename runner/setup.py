@@ -423,26 +423,25 @@ def start_project(
 CREATE_NOTHING = "Nothing was added to the factory."
 
 
-def registration(folder: Path, db: Path, name: str) -> str:
-    """What `create` finds under ``name`` in the database: "new" (no row), "back" (this folder's
-    forgotten row), "finish" (this folder's, still marked set up by an older init), "already"
-    (registered), or raises SetupError naming the other folder that holds the name (F236 D1)."""
+def in_factory(folder: Path, db: Path, name: str) -> bool:
+    """Whether ``folder``'s project has joined already, so `create` has nothing to do. A
+    forgotten row is `create`'s to bring back, wherever its folder was: `init`'s "keep" and
+    "fresh" leave none, so the owner chose "continue" (F136 D1). Raises SetupError naming the
+    other folder when a live project there holds the name (F236 D1)."""
     conn = metrics.open_db(db)
     try:
         state = metrics.project_state(conn, name)
     finally:
         conn.close()
-    if state is None:
-        return "new"
+    if state is None or state[1] == metrics.FORGOTTEN:
+        return False
     repo, paused = state
     if repo != str(folder):
         raise SetupError(
             f"{name} is held by {repo or 'another folder'}, not this one: nothing was written."
             " Change `name` in .softfield/project.toml, or `softfield forget` that project first"
         )
-    if paused == metrics.FORGOTTEN:
-        return "back"
-    return "finish" if paused == metrics.SETTING_UP else "already"
+    return paused != metrics.SETTING_UP
 
 
 def registered(db: Path, name: str) -> bool:

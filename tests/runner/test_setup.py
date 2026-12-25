@@ -975,6 +975,28 @@ def test_a_second_init_in_an_unregistered_folder_carries_on_and_writes_nothing(
     assert not ran and "project.toml" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("answer", ["continue", "keep"])
+def test_init_on_a_forgotten_project_set_up_here_carries_on(tmp_path, monkeypatch, capsys, answer):
+    """Its files are here already: Claude doesn't ask for the idea again, and the words are true
+    whether the old entry comes back or is kept aside."""
+    db, folder = _init_env(tmp_path, monkeypatch)
+    assert cli.main(["init", "--no-claude"]) == 0
+    setup.register(folder, db, "ducks")
+    conn = metrics.open_db(db)
+    try:
+        metrics.set_project_paused(conn, "ducks", metrics.FORGOTTEN)
+    finally:
+        conn.close()
+    before = _head(folder)
+    ran: list[list[str]] = []
+    _stub_claude(monkeypatch, ran)
+    capsys.readouterr()
+    assert cli.main(["init", "--previous", answer]) == 0
+    assert ran[0][-1] == setup.carry_on_opening("ducks")
+    assert "ducks: set up here already, nothing written." in capsys.readouterr().out
+    assert _head(folder) == before
+
+
 def test_bootstrap_asks_before_create_and_says_the_owner_can_leave():
     guide = setup.bootstrap().read_text(encoding="utf-8")
     assert "Ready to add" in guide and "softfield create" in guide
@@ -1163,15 +1185,16 @@ def test_create_refuses_a_name_another_folder_holds(tmp_path, monkeypatch, machi
     assert _count_rows(db, "milestones") == 0
 
 
-def test_create_brings_a_forgotten_project_of_this_folder_back(
-    tmp_path, monkeypatch, machine, capsys
-):
-    """F136's "continue": the old row, history included, un-forgotten only by `create`."""
+@pytest.mark.parametrize("moved", [False, True])
+def test_create_brings_a_forgotten_project_back(tmp_path, monkeypatch, machine, capsys, moved):
+    """F136's "continue": the old row, history included, un-forgotten only by `create`, and
+    pointed at this folder when it has moved since."""
     db = tmp_path / "m.sqlite"
     folder = _ready_ducks(tmp_path, db)
     conn = metrics.open_db(db)
     try:
-        old = metrics.upsert_project(conn, "ducks", repo=str(folder))
+        repo = "/r/old-ducks" if moved else str(folder)
+        old = metrics.upsert_project(conn, "ducks", repo=repo)
         metrics.set_project_paused(conn, "ducks", metrics.FORGOTTEN)
     finally:
         conn.close()

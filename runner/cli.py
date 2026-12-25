@@ -405,11 +405,11 @@ def _create(repo: Path, db: Path, quick: bool) -> int:
     name = project_name(repo)
     print(f"Checking {name} ({repo})")
     try:
-        found = setup.registration(repo, db, name)
+        already = setup.in_factory(repo, db, name)
     except setup.SetupError as exc:
         print(f"softfield: {exc}")
         return 1
-    if found == "already":
+    if already:
         print(f"{name} is in the factory already: nothing changed.")
         return 0
     findings = setup.doctor(repo, db, run_checks=not quick)
@@ -442,6 +442,7 @@ def _machine_command(args: argparse.Namespace) -> int:
         ask = _ask_previous if sys.stdin.isatty() else None
         name = setup.project_name(folder) or folder.name
         carry = setup.carrying_on(folder, db)
+        carry_on = carry is not None
         if carry is not None:  # set up, not in the factory: nothing written (F236 D6)
             origin = carry
             print(f"{name} is set up but not in the factory yet: nothing written.")
@@ -463,14 +464,15 @@ def _machine_command(args: argparse.Namespace) -> int:
             if written:
                 print(f"{name}: set up as {kind} project, committed.")
                 print("Wrote " + ", ".join(written) + ".")
-            else:
-                print(f"{name}: the old entry comes back with `softfield create`. Nothing written.")
+            else:  # the files were here already, whatever the answer about the old entry
+                carry_on = True
+                print(f"{name}: set up here already, nothing written.")
             print(f"`softfield create` adds {name} to the factory when the setup is done.")
             if args.no_claude:
                 print(f"Next: open Claude here and follow {setup.bootstrap()}.")
                 return 0
         print("\n" + setup.NEXT + "\n")
-        command = setup.claude_command(folder, origin, name, carry_on=carry is not None)
+        command = setup.claude_command(folder, origin, name, carry_on=carry_on)
         print(setup.folder_notice() + "\n")
         # a child, not execvp: what follows runs after the owner leaves Claude (F236 D5)
         subprocess.run(command, check=False, env=setup.claude_environment())

@@ -2222,7 +2222,7 @@ def test_the_forget_question_names_the_project_its_folder_and_how_to_bring_it_ba
     projects_client, db_path, docker, app_repo
 ):
     """Drawn hidden under the crate: "Forget <name>?", what leaves, nothing deleted, the repo's
-    own folder (here "Coaster Ranker", not the name's slug), `softfield init`, and Yes / Keep it;
+    own folder (here "Coaster Ranker", not the name's slug), `softfield create`, and Yes / Keep it;
     Yes posts `forget_project` for this project."""
     docker.ps = ""  # stopped: Forget can be pressed
     _archive(db_path, APP)
@@ -2233,7 +2233,7 @@ def test_the_forget_question_names_the_project_its_folder_and_how_to_bring_it_ba
         f"Forget {APP}? It leaves every page: the Archived bay, Needs you, its Planning and Board."
         " Nothing is deleted: its cards, threads and history stay in the factory's records,"
         f" and its folder stays at {app_repo} ."  # `words` spaces the folder's span
-        " To bring it back, run softfield init in that folder and choose Continue."
+        " To bring it back, run softfield create in that folder."
         " Yes, forget it Keep it"
     )
     assert f'<span class="mono">{app_repo}</span>' in question
@@ -2260,7 +2260,7 @@ def test_the_forget_question_counts_the_items_for_you_when_there_are_any(
     if line is None:
         assert "for you" not in text
     else:
-        assert text.endswith(f"and choose Continue. {line} Yes, forget it Keep it")
+        assert text.endswith(f"in that folder. {line} Yes, forget it Keep it")
 
 
 def test_an_open_forget_request_shows_forgetting_after_a_reload(projects_client, db_path):

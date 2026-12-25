@@ -2633,14 +2633,14 @@ def _project_order(conn: sqlite3.Connection, value: str | None) -> str:
     )
 
 
-BEING_SET_UP = "being set up: `softfield doctor` hands it over"
+BEING_SET_UP = "being set up: it joins the factory once its ADR 00 is approved"
 
 
 def _pause_project(conn: sqlite3.Connection, project_id: int, now: datetime, kind: str) -> str:
     """The owner pauses this project alone, or resumes it (F124 D1-D3): ``projects.paused``
     holds the time it took, and the project's turns run no ticket, checkpoint or review, while
     its planning and its requests go. The database only, so it never waits for a clean main.
-    A project being set up keeps its "setting up": `softfield doctor` releases it."""
+    A project being set up keeps its "setting up": its ADR 00's approval releases it."""
     row = conn.execute("SELECT name, paused FROM projects WHERE id = ?", (project_id,)).fetchone()
     name, paused = row[0], row[1]
     if paused == metrics.SETTING_UP:
@@ -2702,7 +2702,7 @@ def _forget_project(conn: sqlite3.Connection, project_id: int) -> str:
     ):
         return "its app is running: stop it first"
     metrics.set_project_paused(conn, name, metrics.FORGOTTEN)
-    return "forgotten: off every page; `softfield init` in its folder brings it back"
+    return "forgotten: off every page; `softfield create` in its folder brings it back"
 
 
 _YES = (True, "yes", "on", "true", "1")
