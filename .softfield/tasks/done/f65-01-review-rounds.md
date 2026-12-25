@@ -35,3 +35,10 @@ Read `.softfield/cards/f65-what-happens-if-i-comment-on.md` (D1, D2), then `_rev
 - two cards with a round due are both marked "review due" at the same pick
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
