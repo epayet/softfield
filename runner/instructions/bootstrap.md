@@ -137,12 +137,15 @@ session above hold, but for the chat:
    - `npm --version` comes first; when it fails, install nothing and ask the owner, as a
      `question` point: install Node, or another stack. Never install Node yourself;
    - commit an `.npmrc` with `ignore-scripts=true` before the first install, `npx`'s included, so
-     no package runs code just by being installed (`npm run` and `npm test` still work);
+     no package runs code just by being installed (`npm run` and `npm test` still work, without
+     their `pre` and `post` scripts). npm reads only the one beside the `package.json` it works
+     on, so each folder with a `package.json` has its own, and the app's image copies it before
+     its install; never install with `-g`, which reads none;
    - commit `package-lock.json`, and put `node_modules/` in `.gitignore`;
    - for a project with pages, have `[shots] prepare` run `npm ci` first: the "before" picture's
      copy of the project has no packages;
    - a package that needs its install script is named in ADR 00, for the owner;
-   - Never run `npm publish` or `npm login`.
+   - never run `npm publish` or `npm login`.
 4. **Do every step** of "A new project" and of "Both" but the review in the chat (step 10) and
    step 11: the seed and the card are written already (read them; never edit the owner's words),
    so the steps left are ADR 00, the skeleton, the checks, the stack when it's an app, and the

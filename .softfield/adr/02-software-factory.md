@@ -1470,6 +1470,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the ticket told the developer to leave the queued jobs out of the page's question, so the plate could say Claude takes developer tickets while the runner, with a job parked for Claude's limit, sent them to Qwen. A page that repeats the runner's answer gives it all of the runner's inputs.
 - **Decisions affected:** ADR 58 item 1 and ADR 16 item 2, both only while there is room (ADR 66).
 
+### F425 (2026-12-25): A project started from the Projects page can be in JavaScript ([review](../reviews/f425-let-a-project-started-from-the.md))
+
+- **Q1:** one lead ticket by Sonnet at the first attempt ($0.27, under 3 minutes); no developer ticket and no checkpoint. Review round 1: one should-fix, fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the guide turned packages' install scripts off with an `.npmrc` but didn't say where: npm reads it only beside the `package.json` it works on, and never for `-g`. No JavaScript project has been started from the page yet, so the guide is unproven until the owner's test.
+- **Decisions affected:** ADR 48 item 4 (the commands a setup job may run), by ADR 65.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

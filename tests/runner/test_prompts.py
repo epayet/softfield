@@ -481,7 +481,11 @@ def test_the_projects_page_sets_up_python_or_javascript_and_no_other_language():
     assert "`.npmrc` with `ignore-scripts=true`" in page and "before the first install" in page
     assert "commit `package-lock.json`" in page and "`node_modules/` in `.gitignore`" in page
     assert "`[shots] prepare` run `npm ci`" in page and "install script is named in ADR 00" in page
-    assert "Never run `npm publish` or `npm login`" in page
+    # npm reads no .npmrc from a parent folder, and none at all for a global install
+    assert "each folder with a `package.json` has its own" in page
+    assert "the app's image copies it before its install" in page
+    assert "never install with `-g`" in page
+    assert "never run `npm publish` or `npm login`" in page
     assert "Any language works" in " ".join(sections["A new project"].split())
 
 
