@@ -38,3 +38,12 @@ The picture to build is `.softfield/cards/f437-mockup/under-pace.html`, Proposed
 - "How to read the allowance" has the mock-up's wording for the post and the green stripes, and keeps the rest of both existing lines (the part the mock-up cuts with "…"); the History's line under its meters says the flag is green under the pace and yellow past it
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 541
+gate_failures: []
+tokens: 20173
+```
