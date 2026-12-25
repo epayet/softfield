@@ -1,6 +1,7 @@
 # Milestone F267: Add notes to a thread while the lead is still writing its reply
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f267-being-able-to-comment-on-a-start`. Report: [`.softfield/reviews/f267-being-able-to-comment-on-a.md`](../reviews/f267-being-able-to-comment-on-a.md).
 > Planted by the owner on 2026-11-18.
 
 ## Notes

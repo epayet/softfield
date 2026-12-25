@@ -1,6 +1,6 @@
 # Review: F267, Add notes to a thread while the lead is still writing its reply
 
-- **Status:** reviewed on 2026-12-25 (round 1); waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-25.
 
 ## Sign-off sheet
 
