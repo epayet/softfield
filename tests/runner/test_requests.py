@@ -324,6 +324,121 @@ def test_a_set_aside_request_for_a_ticket_not_blocked_is_refused_and_moves_nothi
     assert _items(repo) == [("blocked", "f9-01-lead", "x", True)]
 
 
+# --- a review round dropped: a card's waiting tickets set aside (F65 D6) ----------------------
+
+
+def _round_tickets(repo: Path, folder: str, *ids: str) -> None:
+    for task_id in ids:
+        path = write_task(repo / ".softfield" / "tasks" / folder, task_id)
+        key = task_id.partition("-")[0]
+        path.write_text(path.read_text().replace("milestone: 1\n", f"milestone: {key}\n"))
+    git(repo, "add", ".softfield/tasks")
+    git(repo, "commit", "-q", "-m", f"{folder} tickets")
+
+
+def _reviewed_f38(repo: Path) -> State:
+    """F38 built and reviewed, then more work approved."""
+    _round_tickets(repo, "done", "f38-01-a")
+    for subject in ("review F38 round 1", "F38 plan approved"):
+        git(repo, "commit", "-q", "--allow-empty", "-m", subject)
+    return State(review_counts={"f38": [0]}, review_stop={"f38": "clean"})
+
+
+def _in(repo: Path, folder: str) -> list[str]:
+    return sorted(p.stem for p in (repo / ".softfield" / "tasks" / folder).glob("*.md"))
+
+
+def test_a_round_drop_sets_the_cards_waiting_tickets_aside_in_one_commit(repo):
+    state = _reviewed_f38(repo)
+    _round_tickets(repo, "ready", "f38-02-note", "f3-02-other", "f380-01-other")
+    _blocked(repo, "f38-03-stuck", work="first try")
+    held = git(repo, "rev-parse", "task/f38-03-stuck").strip()
+    head = git(repo, "rev-parse", "HEAD").strip()
+    asked = _ask(repo, "set_aside", "f38", "round")
+    result = "set aside f38-02-note, f38-03-stuck: F38 is back for your sign-off"
+    assert _apply(repo, state) == [f"set_aside f38: {result}"]
+    assert _request(repo, asked) == (NOW.isoformat(), result)
+    assert _in(repo, "later") == ["f38-02-note", "f38-03-stuck"]
+    assert _in(repo, "ready") == ["f3-02-other", "f380-01-other"]
+    assert _in(repo, "blocked") == []
+    assert git(repo, "rev-parse", "HEAD~1").strip() == head  # one commit
+    assert git(repo, "status", "--porcelain") == ""
+    assert git(repo, "rev-parse", "blocked/f38-03-stuck").strip() == held
+    assert _items(repo) == [("blocked", "f38-03-stuck", "x", False)]
+
+
+def test_a_round_drop_leaves_the_running_ticket_to_finish(repo):
+    state = _reviewed_f38(repo)
+    state.in_flight = {"ticket": "f38-02-running"}
+    _round_tickets(repo, "ready", "f38-02-running", "f38-03-waits")
+    _ask(repo, "set_aside", "f38", "round")
+    result = "set aside f38-03-waits: f38-02-running will finish, and a review of it comes first"
+    assert _apply(repo, state) == [f"set_aside f38: {result}"]
+    assert _in(repo, "ready") == ["f38-02-running"]
+    assert _in(repo, "later") == ["f38-03-waits"]
+
+
+def test_a_round_drop_with_a_ticket_merged_says_that_part_is_reviewed_first(repo):
+    state = _reviewed_f38(repo)
+    git(
+        repo,
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "F38: work\n\nTask: f38-02-merged",
+    )
+    _round_tickets(repo, "done", "f38-02-merged")
+    _round_tickets(repo, "ready", "f38-03-waits")
+    _ask(repo, "set_aside", "f38", "round")
+    result = "set aside f38-03-waits: a review of the merged part of F38 comes first"
+    assert _apply(repo, state) == [f"set_aside f38: {result}"]
+    assert _in(repo, "later") == ["f38-03-waits"]
+
+
+def test_an_approval_then_a_round_drop_in_one_pick_leaves_the_new_tickets_in_later(repo):
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    _ask(repo, "approve_plan", "f7")
+    dropped = _ask(repo, "set_aside", "f7", "round")
+    assert len(_apply(repo)) == 2
+    assert _request(repo, dropped)[1] == "set aside f7-01-a: F7 is back for your sign-off"
+    assert _in(repo, "ready") == []
+    assert _in(repo, "later") == ["f3-09-old", "f7-01-a"]
+
+
+def test_a_round_drop_waits_with_the_approval_for_a_clean_main(repo):
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    approved = _ask(repo, "approve_plan", "f7")
+    dropped = _ask(repo, "set_aside", "f7", "round")
+    (repo / "scratch.txt").write_text("the owner's")
+    _apply(repo)
+    assert _request(repo, approved) == (None, None) and _request(repo, dropped) == (None, None)
+    (repo / "scratch.txt").unlink()
+    _apply(repo)
+    assert _in(repo, "later") == ["f3-09-old", "f7-01-a"]
+
+
+@pytest.mark.parametrize(
+    ("subject", "said"),
+    [
+        ("f38", "F38 has no ticket waiting: nothing set aside"),
+        ("*", "a round is dropped by its card's key, not '*'"),
+        ("f38-03-stuck", "a round is dropped by its card's key, not 'f38-03-stuck'"),
+        (None, "a round is dropped by its card's key, not None"),
+    ],
+)
+def test_a_round_drop_with_nothing_to_drop_changes_nothing(repo, subject, said):
+    _round_tickets(repo, "later", "f38-02-aside")
+    _round_tickets(repo, "ready", "f3-02-other")
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "set_aside", subject, "round")
+    _apply(repo)
+    assert _request(repo, asked)[1] == said
+    assert git(repo, "rev-parse", "HEAD") == head and git(repo, "status", "--porcelain") == ""
+
+
 @pytest.mark.parametrize("switch", ["week", "five_hour"])
 def test_a_reserve_request_turns_its_switch_on_for_24_hours_and_off(repo, switch):
     """ADR 22 item 4, f8 D4: the switch is kept in state.json, with the time it went on."""

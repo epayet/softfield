@@ -60,7 +60,9 @@ from runner.tasks import (
 SIGNOFF = "signoff"  # subject: the milestone key
 RESERVE = "reserve"  # subject: week, five_hour or a card's short key; value: on or off (f8 D4)
 QUEUE = "queue"  # subject: the ticket id, in later/ or blocked/ (F106 D3)
-SET_ASIDE = "set_aside"  # subject: a blocked ticket's id, moved to later/ (F106 D3)
+# subject: a blocked ticket's id, moved to later/ (F106 D3); or a card's short key with the
+SET_ASIDE = "set_aside"  # value ROUND: its tickets not yet started all move there (F65 D6)
+ROUND = "round"
 PLAN_MESSAGE = planner.PLAN_MESSAGE  # subject: the thread; value: {text, comments} (f6 D1)
 SEND_BACK = "send_back"  # subject: <thread>/<proposal id>; value: {text, comments}
 ACCEPT_ADR = "accept_adr"  # subject: the card; value: the ADR's number
@@ -2390,8 +2392,8 @@ _CARD_RESERVE_FIELD_RE = re.compile(
 _MARK = "**Fast lane:** yes"
 
 
-def _card_reserve_subject(subject: object) -> str | None:
-    """A card's short key as a reserve request names it (``f142``), or None."""
+def _card_subject(subject: object) -> str | None:
+    """A card's short key as a request names it (``f142``), or None."""
     if isinstance(subject, str) and len(subject) <= _MAX_ID and _SHORT_KEY_RE.fullmatch(subject):
         return subject
     return None
@@ -2448,7 +2450,7 @@ def _card_reserve(
     or takes it out (F172 D2): its header's ``**Fast lane:** yes`` written or removed in a commit of
     its own. Marked, its tickets parked at either reserve go (``_free_parked``). Already so,
     nothing is committed."""
-    key = _card_reserve_subject(subject)
+    key = _card_subject(subject)
     if key is None:
         return f"a reserve request names week, five_hour or a card, not {subject!r}"
     if value not in _SWITCHED:
@@ -2495,10 +2497,11 @@ def _commits(kind: str, subject: object) -> bool:
     return kind in _COMMITS or (kind == RESERVE and subject not in session.SWITCHES)
 
 
-def _waits(repo: Path, kind: str, subject: object = None) -> str | None:
+def _waits(repo: Path, kind: str, subject: object = None, value: object = None) -> str | None:
     """Why a request that commits must wait, if it must: a queue commits on the branch it is
     on, and a sign-off or an approval commits the whole tree, so none goes anywhere but a main
-    that is as clean as it needs to be. It stays open for a later command or pick."""
+    that is as clean as it needs to be. A round's drop waits as an approval does, or it would
+    go before the one it drops (F65 D6). It stays open for a later command or pick."""
     if not _commits(kind, subject):
         return None
     git = Git(repo)
@@ -2510,6 +2513,8 @@ def _waits(repo: Path, kind: str, subject: object = None) -> str | None:
         return f"waits for a clean {git.main}: an approval commits on it"
     if kind == SPLIT and not git.is_clean():
         return f"waits for a clean {git.main}: a split commits on it"
+    if kind == SET_ASIDE and value == ROUND and not git.is_clean():
+        return f"waits for a clean {git.main}: it goes after the approval it may drop"
     return None
 
 
@@ -2529,6 +2534,8 @@ def _apply(
             key = milestone_arg(repo, subject)
             owner.signoff(repo, key, now.astimezone().date(), db=db)
             return f"signed off {key}"
+        if kind == SET_ASIDE and value == ROUND:
+            return _drop_round(repo, conn, project_id, state, now, subject)
         if kind in (QUEUE, SET_ASIDE):
             if not subject:  # "" would match every ticket in the folder
                 return f"a {kind} request names its ticket"
@@ -2767,6 +2774,56 @@ def _answered_block(conn: sqlite3.Connection, project_id: int, now: datetime, ti
     for row in metrics.open_owner_items(conn, project_id):
         if row["kind"] == developer_job.BLOCKED_KIND and row["subject"] == ticket:
             metrics.resolve_owner_item(conn, row["id"], now.isoformat())
+
+
+def _drop_round(
+    repo: Path,
+    conn: sqlite3.Connection,
+    project_id: int,
+    state: State,
+    now: datetime,
+    subject: object,
+) -> str:
+    """The owner drops a card's review round (F65 D6): every ticket of the card in ready/ or
+    blocked/ moves to later/ in one commit, the running one left to finish. Nothing else to
+    undo: a round is read from git (D1), so one with nothing merged asks for no review."""
+    key = _card_subject(subject)
+    if key is None:
+        return f"a round is dropped by its card's key, not {subject!r}"
+    name = planner.thread_name(key)
+    running = str((state.in_flight or {}).get("ticket") or "")
+    running = running if running.startswith(f"{key}-") else ""
+    tasks = repo / ".softfield" / "tasks"
+    waiting = sorted(
+        (
+            path
+            for folder in ("ready", "blocked")
+            for path in (tasks / folder).glob(f"{key}-*.md")
+            if path.stem != running
+        ),
+        key=lambda path: path.name,
+    )
+    finishes = f"{running} will finish, and a review of it comes first"
+    if not waiting:
+        if running:
+            return f"nothing set aside: {finishes}"
+        return f"{name} has no ticket waiting: nothing set aside"
+    git = Git(repo)
+    moved: list[str] = []
+    for path in waiting:
+        loop.keep_blocked_work(git, path.stem)  # a lead ticket starts again from main
+        later = tasks / LATER / path.name
+        git.move(path, later)
+        moved += [p.relative_to(repo).as_posix() for p in (path, later)]
+    named = ", ".join(path.stem for path in waiting)
+    git.run("commit", "-q", "--no-verify", "-m", f"set aside {named}", "--", *moved)
+    for path in waiting:
+        _answered_block(conn, project_id, now, path.stem)
+    if running:
+        return f"set aside {named}: {finishes}"
+    if any(short_key(due) == key for due in milestone.due_reviews(repo, state)):
+        return f"set aside {named}: a review of the merged part of {name} comes first"
+    return f"set aside {named}: {name} is back for your sign-off"
 
 
 REVIEW_NOT_STOPPED = "its review has not stopped: nothing to start again"
@@ -3047,7 +3104,7 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
         # Only the latest order is the board's (F15 D4): an earlier one still open is replaced
         latest = max((row["id"] for row in waiting if row["kind"] == REORDER), default=None)
         for row in waiting:
-            if (why := _waits(repo, row["kind"], row["subject"])) is not None:
+            if (why := _waits(repo, row["kind"], row["subject"], row["value"])) is not None:
                 lines.append(f"{_what(row)}: {why}")
                 continue
             if row["kind"] == REORDER and row["id"] != latest:

@@ -66,7 +66,8 @@ SAME_PRESS = timedelta(seconds=60)  # how long an identical press is the same on
 # words that didn't go through (F31 D9), rejecting a proposal (F31 D2), and editing or
 # cancelling a waiting plant or message (F14 D1), the board's order sent whole (F15 D3), and
 # the Projects page's order (ADR 30 item 6), a project started there (F122 D2) and one paused or
-# resumed alone (F124 D3), a blocked ticket set aside (F106 D3), and a stopped review started
+# resumed alone (F124 D3), a blocked ticket set aside (F106 D3) or a card's round dropped (F65
+# D6, the value "round"), and a stopped review started
 # again (F97), a review's memory plate kept or dropped (F180 D3), and a thread starred or
 # unstarred (F333 D3), and the job in hand skipped (F381 D1), a row of the queue run next
 # (F415 D1), and a weekly report opened (F59 D14), and a memory file saved whole (F401 D2), and a
