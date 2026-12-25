@@ -35,3 +35,10 @@ Read D13 and "Fifth replan of 2026-12-24" in `.softfield/cards/f204-publish-soft
 - README, "Install": the table and the text above it say `softfield setup --again` in place of moving the file by hand
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
