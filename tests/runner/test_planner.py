@@ -1069,15 +1069,33 @@ def test_a_cards_slug_comes_from_its_title(title, slug):
     assert milestone_key(f"f7-{slug}") == f"f7-{slug}"  # always a valid key
 
 
-def test_the_next_key_is_the_one_after_the_highest_in_the_areas_series(tmp_path):
+def _series(repo: Path, series: str) -> None:
+    (repo / ".softfield").mkdir(parents=True, exist_ok=True)
+    (repo / ".softfield" / "project.toml").write_text(f'[project]\nseries = "{series}"\n')
+
+
+def test_the_next_key_is_the_one_after_the_highest_in_the_projects_series(tmp_path):
     docs = tmp_path / ".softfield" / "cards"
     docs.mkdir(parents=True)
     for name in ("f2", "f6-planning-room", "m4", "bugs", "README"):
         (docs / f"{name}.md").write_text("# x\n")
     write_task(tmp_path / ".softfield" / "tasks" / "later", "m9-01-later")
-    assert planner.next_key(tmp_path, "factory") == "f7"
-    assert planner.next_key(tmp_path, "product") == "m10"  # a ticket's milestone counts too
-    assert planner.next_key(tmp_path / "empty", "factory") == "f1"
+    assert planner.next_key(tmp_path) == "m10"  # no series: m, and a ticket's milestone counts
+    _series(tmp_path, "f")
+    assert planner.next_key(tmp_path) == "f7"
+    assert planner.next_key(tmp_path / "empty") == "m1"
+
+
+def test_a_new_series_counts_only_its_own_keys(tmp_path):
+    """F133 D2: `f` and `m` keys already in an `h` project's repo don't count."""
+    _series(tmp_path, "h")
+    docs = tmp_path / ".softfield" / "cards"
+    docs.mkdir()
+    (docs / "f7-old.md").write_text("# x\n")
+    (docs / "m4.md").write_text("# x\n")
+    assert planner.next_key(tmp_path) == "h1"
+    (docs / "h1-first.md").write_text("# x\n")
+    assert planner.next_key(tmp_path) == "h2"
 
 
 @pytest.mark.parametrize(
@@ -1103,14 +1121,20 @@ def test_a_plant_request_is_a_title_its_thoughts_and_an_area(value, planted):
         json.dumps(["One queue"]),
         json.dumps({"title": "  "}),
         json.dumps({"title": "x", "thoughts": 3}),
-        json.dumps({"title": "x", "area": "garden"}),
         json.dumps({"title": "a\nb"}),
         json.dumps({"title": "x", "thoughts": "y" * 20_001}),
     ],
 )
-def test_a_plant_request_without_a_one_line_title_or_a_known_area_is_refused(value):
+def test_a_plant_request_without_a_one_line_title_is_refused(value):
     with pytest.raises(planner.PlannerError):
         planner.planting(value)
+
+
+@pytest.mark.parametrize("area", ["garden", 3])
+def test_a_plants_unknown_area_is_never_refused(area):
+    value = json.dumps({"title": "x", "area": area})
+    assert planner.planting(value, "product") == ("x", "", "product")
+    assert planner.seed_area(value, "product") == "product"
 
 
 def test_a_long_title_is_cut_at_a_word_and_kept_whole_in_the_thoughts():
@@ -1132,21 +1156,27 @@ def test_a_long_title_is_cut_at_a_word_and_kept_whole_in_the_thoughts():
 
 
 @pytest.mark.parametrize(
-    ("text", "area"),
+    ("text", "series"),
     [
-        (None, "product"),
-        ("[project]\n", "product"),
-        ("not [toml", "product"),
-        ('[project]\narea = "garden"\n', "product"),
-        ('[project]\narea = "factory"\n', "factory"),
-        ('[project]\narea = "product"\n', "product"),
+        (None, "m"),
+        ("[project]\n", "m"),
+        ("not [toml", "m"),
+        ("project = 3\n", "m"),
+        ('[project]\narea = "factory"\n', "m"),  # an old line is ignored
+        ('[project]\nseries = "bug"\n', "m"),
+        ('[project]\nseries = "H1"\n', "m"),
+        ('[project]\nseries = "abcd"\n', "m"),
+        ('[project]\nseries = ""\n', "m"),
+        ("[project]\nseries = 3\n", "m"),
+        ('[project]\nseries = "h"\n', "h"),
+        ('[project]\nseries = "abc"\n', "abc"),
     ],
 )
-def test_project_area_reads_the_project_toml(tmp_path, text, area):
+def test_a_projects_series_is_read_from_its_project_toml(tmp_path, text, series):
     if text is not None:
         (tmp_path / ".softfield").mkdir()
         (tmp_path / ".softfield" / "project.toml").write_text(text)
-    assert planner.project_area(tmp_path) == area
+    assert planner.project_series(tmp_path) == series
 
 
 def test_a_one_box_note_is_its_heading_and_its_whole_text():
@@ -1214,7 +1244,7 @@ def _f6(repo: Path) -> None:
     (repo / ".softfield" / "cards" / "f6-planning-room.md").write_text(F6_DOC)
     (repo / ".softfield" / "cards" / "m4.md").write_text("# Milestone M4: product\n")
     toml = repo / ".softfield" / "project.toml"  # a factory project: its notes take `f` keys
-    toml.write_text('[project]\narea = "factory"\n\n' + toml.read_text())
+    toml.write_text('[project]\nseries = "f"\n\n' + toml.read_text())
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "f6")
 
@@ -1314,12 +1344,13 @@ def test_a_plant_not_asked_about_waits_as_a_seed(repo):
     assert _for_the_lead(repo) == []
 
 
-def test_a_product_idea_takes_the_next_product_key(repo):
+@pytest.mark.parametrize("area", ["product", "garden"])
+def test_a_plants_area_never_picks_its_key(repo, area):
+    """F133 D2: the project's series does; an unknown area isn't refused either."""
     _f6(repo)
-    _ask(repo, "plant", None, _plant("Rubber ducks", area="product"))
+    _ask(repo, "plant", None, _plant("Rubber ducks", area=area))
     _apply(repo)
-    doc = (repo / ".softfield" / "cards" / "m5-rubber-ducks.md").read_text()
-    assert milestone.card("m5-rubber-ducks", doc).area == "product"
+    assert (repo / ".softfield" / "cards" / "f7-rubber-ducks.md").is_file()
 
 
 def test_two_ideas_planted_at_one_pick_take_two_keys(repo):
@@ -1335,7 +1366,6 @@ def test_two_ideas_planted_at_one_pick_take_two_keys(repo):
     ("subject", "value", "error"),
     [
         (None, "an idea", "a plant request is JSON with a title, its thoughts and an area"),
-        (None, _plant("x", area="garden"), "an idea's area is factory or product, not 'garden'"),
         (
             None,
             _plant("**State:** done"),
@@ -1910,10 +1940,11 @@ def test_a_key_that_has_a_thread_is_never_given_again(tmp_path):
     docs.mkdir(parents=True)
     for name in ("f2", "f8-one-queue", "m4"):
         (docs / f"{name}.md").write_text("# x\n")
-    assert planner.next_key(tmp_path, "factory", ["f9"]) == "f10"
-    assert planner.next_key(tmp_path, "factory", ["general", "m9", "f3"]) == "f9"
-    assert planner.next_key(tmp_path, "product", ["general", "f9"]) == "m5"
-    assert planner.next_key(tmp_path, "factory", []) == planner.next_key(tmp_path, "factory")
+    assert planner.next_key(tmp_path, ["general", "f9"]) == "m5"
+    _series(tmp_path, "f")
+    assert planner.next_key(tmp_path, ["f9"]) == "f10"
+    assert planner.next_key(tmp_path, ["general", "m9", "f3"]) == "f9"
+    assert planner.next_key(tmp_path, []) == planner.next_key(tmp_path)
 
 
 def test_a_plant_passes_over_the_key_of_a_card_merged_away(repo):

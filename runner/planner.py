@@ -361,7 +361,8 @@ def ready_card(doc: str) -> str:
 
 IDEA = "idea"  # a planted card's state (f5 D4)
 SEED = "seed"  # the proposal kind a general thread's idea comes as
-SERIES = {"factory": "f", "product": "m"}  # an area's keys (ADR 19 item 2b)
+_SERIES_RE = re.compile(r"[a-z]{1,3}")  # a project's card letters (F133 D1)
+_NO_SERIES = "m"
 _PLANT_VALUE = "a plant request is JSON with a title, its thoughts and an area"
 _MAX_TITLE = 120
 _MAX_HEADING = 60  # a one-box note's heading, until the lead names the card (F31 D7)
@@ -380,11 +381,26 @@ def slug(title: str) -> str:
     return "-".join(words)
 
 
-def next_key(repo: Path, area: str, taken: Iterable[str] = ()) -> str:
-    """The next free short key in the area's series: one past the highest a milestone doc, a
+def project_series(repo: Path) -> str:
+    """The letters of the project's card keys: ``series`` under ``[project]`` in its
+    ``.softfield/project.toml``, one to three lowercase letters and not ``bug``; ``m`` when it
+    is missing or not valid (F133 D1)."""
+    try:
+        data = tomllib.loads((repo / ".softfield" / "project.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return _NO_SERIES
+    project = data.get("project")
+    series = project.get("series") if isinstance(project, dict) else None
+    if not isinstance(series, str) or series == "bug" or not _SERIES_RE.fullmatch(series):
+        return _NO_SERIES
+    return series
+
+
+def next_key(repo: Path, taken: Iterable[str] = ()) -> str:
+    """The next free short key in the project's series: one past the highest a milestone doc, a
     ticket or ``taken`` uses (``f7`` after ``f6-planning-room``). ``taken`` is the threads'
     cards (f109-02): a card merged away keeps its key, and its thread, to itself."""
-    prefix = SERIES[area]
+    prefix = project_series(repo)
     keys = [path.stem for path in (repo / ".softfield" / "cards").glob("*.md")]
     keys += [key for key in taken if key != GENERAL]
     for path in (repo / ".softfield" / "tasks").glob("*/*.md"):
@@ -425,25 +441,16 @@ def _words(title: object, thoughts: object) -> tuple[str, str]:
     return title, thoughts
 
 
-def project_area(repo: Path) -> str:
-    """The area a note planted without one takes: ``area`` under ``[project]`` in the
-    project's ``.softfield/project.toml``; ``product`` when it is missing or unreadable."""
-    try:
-        data = tomllib.loads((repo / ".softfield" / "project.toml").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return "product"
-    project = data.get("project")
-    area = project.get("area") if isinstance(project, dict) else None
-    return area if area in AREAS else "product"
+def default_area(repo: Path) -> str:
+    """The area a new card's header takes when its plant gives none, as ``milestone.card``
+    reads a missing one: ``factory`` in the ``f`` series, else ``product``."""
+    return "factory" if project_series(repo) == "f" else "product"
 
 
 def _area(data: Mapping[str, Any], default: str = "factory") -> str:
+    """A plant's area for the card's header: never refused, and never the key's (F133 D2)."""
     area = data.get("area")
-    if area in (None, ""):
-        return default
-    if area not in AREAS:
-        raise PlannerError(f"an idea's area is {' or '.join(AREAS)}, not {area!r}")
-    return str(area)
+    return str(area) if area in AREAS else default
 
 
 def _plant_data(value: object) -> dict[str, Any]:
@@ -482,7 +489,7 @@ def _note_text(data: Mapping[str, Any]) -> str | None:
 
 def planting(value: object, default: str = "factory") -> tuple[str, str, str]:
     """A ``plant`` request's value (f6 D1): the idea's title, its thoughts and its area
-    (``default`` unless given: the project's, F171 D5). A one-box note's title is its heading,
+    (``default`` unless it gives a known one). A one-box note's title is its heading,
     and its thoughts the whole text (F31 D7)."""
     data = _plant_data(value)
     if (text := _note_text(data)) is not None:
@@ -537,7 +544,7 @@ def seed_words(proposal: Mapping[str, Any]) -> tuple[str, str]:
 
 
 def seed_area(value: object, default: str = "factory") -> str:
-    """The area an approved seed is planted in: the request's, if it gives one, else ``default``."""
+    """An approved seed's card area: the request's, if it gives a known one, else ``default``."""
     return default if value in (None, "") else _area(_plant_data(value), default)
 
 

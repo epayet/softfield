@@ -1441,7 +1441,7 @@ def _plant_card(
             return _Planted(taken.partition("-")[0], rel, already=True)
         n += 1
         name = f"{slug}-{n}"
-    key = planner.next_key(repo, area, metrics.thread_cards(conn, project_id))
+    key = planner.next_key(repo, metrics.thread_cards(conn, project_id))
     full = f"{key}-{name}"
     doc = planner.seed_card(key, title, thoughts, area, note)
     found = milestone.card(full, doc)
@@ -1490,7 +1490,7 @@ def plant_missed_steps(
     if git.current_branch() != git.main or not git.is_clean():
         raise session.RunnerError(f"the repo isn't on a clean {git.main}")
     title, notes = setup.missed_words(repo, steps)
-    area = planner.project_area(repo)
+    area = planner.default_area(repo)
     planted = _plant_card(repo, conn, project_id, title, notes, area, _MISSED_NOTE)
     at = now.isoformat()
     setup.plan_first_card(name, planted.key, db, at)
@@ -1566,8 +1566,8 @@ def _send_planted(
 def _plant(
     repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row
 ) -> str:
-    """Write the idea's seed card and commit it alone (f6 D5): the next free key in its
-    area's series, the slug from its title, the owner's words under Notes. No Claude, so it
+    """Write the idea's seed card and commit it alone (f6 D5): the next free key in the
+    project's series, the slug from its title, the owner's words under Notes. No Claude, so it
     goes on at a limit. The board has the card at once. The value's ``again`` (F48 D2) is the
     desk's: nothing here reads it. A ``Simpler:`` line gathers on a clean-up card instead
     (F398), whatever its ``ask`` and ``build`` say, and the line that fills it sends the card
@@ -1575,9 +1575,9 @@ def _plant(
     subject, value = row["subject"], row["value"]
     if subject:
         title, thoughts, source = _seed(conn, project_id, str(subject))
-        area = planner.seed_area(value, planner.project_area(repo))
+        area = planner.seed_area(value, planner.default_area(repo))
     else:
-        title, thoughts, area = planner.planting(value, planner.project_area(repo))
+        title, thoughts, area = planner.planting(value, planner.default_area(repo))
         source = ""
     note = " ".join(
         filter(None, [f"Planted by the owner on {now.astimezone().date().isoformat()}", source])

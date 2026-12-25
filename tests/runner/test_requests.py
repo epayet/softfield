@@ -1314,7 +1314,7 @@ def test_a_build_approval_with_no_plan_branch_puts_why_on_the_desk(repo):
 def test_a_plant_to_build_queues_its_first_message_with_build(repo):
     """F321 D1: the plant asks the lead, and its message carries build for the planner job."""
     toml = repo / ".softfield" / "project.toml"
-    toml.write_text('[project]\narea = "factory"\n\n' + toml.read_text())
+    toml.write_text('[project]\nseries = "f"\n\n' + toml.read_text())
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "a factory")
     planted = _ask(repo, "plant", None, json.dumps({"text": "Blue ducks", "build": True}))
@@ -1336,7 +1336,7 @@ def test_a_plant_to_build_queues_its_first_message_with_build(repo):
 
 def _factory(repo: Path) -> None:
     toml = repo / ".softfield" / "project.toml"
-    toml.write_text('[project]\narea = "factory"\n\n' + toml.read_text())
+    toml.write_text('[project]\nseries = "f"\n\n' + toml.read_text())
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "a factory")
 
@@ -3159,7 +3159,7 @@ def test_the_dashboard_sends_a_forget():
 
 # --- the owner's words a request refused, until they dismiss them (F31 D9) -------------------
 
-BAD_AREA = json.dumps({"title": "Ducks", "thoughts": "Rubber ones.", "area": "garden"})
+BAD_PLANT = json.dumps({"title": "Ducks\nagain", "thoughts": "Rubber ones."})  # two lines
 
 
 def _row(repo: Path, request_id: int) -> sqlite3.Row:
@@ -3173,18 +3173,18 @@ def _row(repo: Path, request_id: int) -> sqlite3.Row:
 
 
 def test_a_refused_plant_is_dismissed_once_and_keeps_its_words(repo):
-    planted = _ask(repo, "plant", None, BAD_AREA)
+    planted = _ask(repo, "plant", None, BAD_PLANT)
     _apply(repo)
     row = _row(repo, planted)
     assert requests.refused(row)
-    assert requests.owners_words(row) == requests.Words("Ducks", "Rubber ones.")
+    assert requests.owners_words(row) == requests.Words("Ducks\nagain", "Rubber ones.")
     later = NOW + timedelta(minutes=5)
     dismissed = _ask(repo, "dismiss", str(planted))
     assert _apply(repo, at=later) == [f"dismiss {planted}: dismissed request {planted}"]
     assert _request(repo, dismissed) == (later.isoformat(), f"dismissed request {planted}")
     row = _row(repo, planted)
     assert row["dismissed"] == later.isoformat()
-    assert row["value"] == BAD_AREA and not requests.refused(row)  # its words stay
+    assert row["value"] == BAD_PLANT and not requests.refused(row)  # its words stay
     _ask(repo, "dismiss", str(planted))
     assert _apply(repo) == [f"dismiss {planted}: request {planted} is dismissed already"]
 
@@ -3194,9 +3194,9 @@ def test_a_refused_plant_is_dismissed_once_and_keeps_its_words(repo):
     [
         # worked: nothing to dismiss
         ("plan_message", "f7", _message("Go."), "queued for the lead", "wasn't refused"),
-        ("plant", None, BAD_AREA, "planted .softfield/cards/f12-ducks.md", "wasn't refused"),
+        ("plant", None, BAD_PLANT, "planted .softfield/cards/f12-ducks.md", "wasn't refused"),
         # not done yet
-        ("plant", None, BAD_AREA, None, "wasn't refused"),
+        ("plant", None, BAD_PLANT, None, "wasn't refused"),
         # refused, but no words of the owner's: they show elsewhere
         ("approve_plan", "f7", None, "there is no plan/f7 to approve", "carries no words"),
         ("pause", None, None, "already paused, since 12:00", "carries no words"),
@@ -3236,8 +3236,8 @@ def test_another_projects_refused_request_isnt_dismissed(repo):
     conn = metrics.open_db(_db(repo))
     try:
         other = metrics.upsert_project(conn, "elsewhere")
-        target = metrics.add_request(conn, other, "plant", None, BAD_AREA, NOW.isoformat())
-        metrics.finish_request(conn, target, NOW.isoformat(), "an idea's area is …")
+        target = metrics.add_request(conn, other, "plant", None, BAD_PLANT, NOW.isoformat())
+        metrics.finish_request(conn, target, NOW.isoformat(), "an idea has a title, …")
     finally:
         conn.close()
     asked = _ask(repo, "dismiss", str(target))
@@ -3249,7 +3249,7 @@ def test_another_projects_refused_request_isnt_dismissed(repo):
 @pytest.mark.parametrize(
     ("kind", "subject", "value", "words"),
     [
-        ("plant", None, BAD_AREA, ("Ducks", "Rubber ones.")),
+        ("plant", None, BAD_PLANT, ("Ducks\nagain", "Rubber ones.")),
         ("plant", None, '{"title": "  Ducks  "}', ("Ducks", "")),
         # read leniently: words the runner couldn't read are still the owner's
         ("plant", None, "Ducks, rubber ones", ("", "Ducks, rubber ones")),
@@ -3277,7 +3277,7 @@ def test_the_owners_words_a_request_carries(kind, subject, value, words):
 @pytest.mark.parametrize(
     ("kind", "done", "result", "dismissed", "refused"),
     [
-        ("plant", True, "an idea's area is factory or product, not 'garden'", None, True),
+        ("plant", True, "an idea has a title, on one line", None, True),
         ("plant", True, "planted .softfield/cards/f12-ducks.md", None, False),
         ("plant", True, "planted .softfield/cards/f12-ducks.md, queued for the lead", None, False),
         ("plant", None, None, None, False),
@@ -3295,7 +3295,7 @@ def test_refused_means_done_without_its_kinds_worked_result(kind, done, result, 
     row = {
         "kind": kind,
         "subject": "f7/adr-23" if kind == "send_back" else None,
-        "value": BAD_AREA if kind == "plant" else _message("Go."),
+        "value": BAD_PLANT if kind == "plant" else _message("Go."),
         "done": done and NOW.isoformat(),
         "result": result,
         "dismissed": dismissed,
@@ -3317,7 +3317,7 @@ def _ducks(repo: Path) -> str:
     (repo / ".softfield" / "cards").mkdir(parents=True)
     (repo / ".softfield" / "cards" / "f3-rubber-ducks.md").write_text(DUCKS_CARD)
     toml = repo / ".softfield" / "project.toml"  # a factory project: its notes take `f` keys
-    toml.write_text('[project]\narea = "factory"\n\n' + toml.read_text())
+    toml.write_text('[project]\nseries = "f"\n\n' + toml.read_text())
     git(repo, "add", ".softfield")
     git(repo, "commit", "-q", "-m", "f3")
     return git(repo, "rev-parse", "HEAD")
@@ -3331,17 +3331,13 @@ def _idea(title: str, thoughts: str = "", **more: object) -> str:
     ("project", "value", "stem"),
     [
         ("", {"text": "Blue ducks"}, "m1-blue-ducks"),
-        ('[project]\narea = "factory"\n', {"text": "Blue ducks"}, "f1-blue-ducks"),
-        ('[project]\narea = "garden"\n', {"text": "Blue ducks"}, "m1-blue-ducks"),
-        (
-            '[project]\narea = "factory"\n',
-            {"text": "Blue ducks", "area": "product"},
-            "m1-blue-ducks",
-        ),
-        ("", {"text": "Blue ducks", "area": "factory"}, "f1-blue-ducks"),
+        ('[project]\nseries = "h"\n', {"text": "Blue ducks"}, "h1-blue-ducks"),
+        ('[project]\nseries = "bug"\n', {"text": "Blue ducks"}, "m1-blue-ducks"),
+        ('[project]\nseries = "f"\n', {"text": "Blue ducks", "area": "product"}, "f1-blue-ducks"),
+        ("", {"text": "Blue ducks", "area": "factory"}, "m1-blue-ducks"),
     ],
 )
-def test_a_note_without_an_area_takes_its_projects_area(repo, project, value, stem):
+def test_a_note_takes_its_projects_series_whatever_its_area(repo, project, value, stem):
     toml = repo / ".softfield" / "project.toml"
     toml.write_text(project + "\n" + toml.read_text())
     _ask(repo, "plant", None, json.dumps(value))
@@ -4689,7 +4685,7 @@ def test_a_change_on_another_projects_request_changes_nothing(repo):
     conn = metrics.open_db(_db(repo))
     try:
         other = metrics.upsert_project(conn, "elsewhere")
-        target = metrics.add_request(conn, other, "plant", None, BAD_AREA, NOW.isoformat())
+        target = metrics.add_request(conn, other, "plant", None, BAD_PLANT, NOW.isoformat())
     finally:
         conn.close()
     asked = _ask(repo, "change", str(target), CANCEL)
@@ -4714,7 +4710,6 @@ def test_a_change_on_another_projects_request_changes_nothing(repo):
         '{"title": "Red\\nducks"}',
         '{"title": ["Red ducks"]}',
         '{"text": " "}',
-        '{"title": "Red ducks", "area": "garden"}',
     ],
 )
 def test_a_change_with_a_bad_value_says_why_and_the_plant_goes_as_it_was(repo, value):
