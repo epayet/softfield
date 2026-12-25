@@ -908,6 +908,15 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .thread-page #merged-on { border-left: 3px solid var(--hazard); gap: 10px; margin-bottom: 8px; }
 .thread-page .merged-on-card { display: flex; flex-direction: column; gap: 6px; }
 .thread-page .merged-on-card > p { margin: 0; font-size: 14px; color: var(--ink-2); }
+/* F311 D3: split a merge back out: a plate with corner ticks, the button notched and striped */
+.thread-page .head-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.thread-page .split-plate { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--rule); background: var(--plate); position: relative; }
+.thread-page .split-plate::before, .thread-page .split-plate::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--tick); }
+.thread-page .split-plate::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.thread-page .split-plate::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+.thread-page .split-plate .btn.plain { border-color: var(--hazard); color: var(--hazard); gap: 8px; padding-left: 0; clip-path: var(--notch); }
+.thread-page .split-plate .btn.plain i { width: 14px; align-self: stretch; background: var(--stripe); }
+.thread-page .split-plate .aside { flex: 1 1 180px; }
 .thread-page #reply { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 /* F267 D1: while the lead owes a reply, the box is a plate: stripe, name, corner ticks */
 .thread-page #reply.plated { padding-top: 0; position: relative; }

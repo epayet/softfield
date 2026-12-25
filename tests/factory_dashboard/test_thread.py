@@ -14,7 +14,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from runner import metrics
+from factory_dashboard.coming import DeskItem, _acted_on
+from runner import metrics, planner
 from tests.factory_dashboard.conftest import (
     NOW,
     ORIGIN,
@@ -25,6 +26,7 @@ from tests.factory_dashboard.conftest import (
 )
 from tests.factory_dashboard.test_planning import (
     _REVIEW_ADR,
+    _REVIEW_MERGE,
     _REVIEW_PLAN,
     _SEVEN_POINTS,
     MESSAGE,
@@ -1174,6 +1176,124 @@ def test_a_saved_edit_says_saving_and_an_archive_stays_as_it_was(page, planning,
     press_and_hold(page, "#archive-button", held)
     assert page.locator("#archive-button").count() == 0
     assert page.locator(".sending").count() == 1  # Save's alone
+
+
+# --- split a merge back out (F311 D3, D4) -------------------------------------------------------
+
+_SPLIT = "Not a repeat: split it back"
+_SPLITTING = "Splitting back at the runner's next pick"
+
+
+def _merged_away(checkout, db_path, project_id) -> None:
+    """F107 merged into F95 (no F107 doc on main), F107's thread holding the lead's points."""
+    cards = checkout / ".softfield" / "cards"
+    cards.mkdir(parents=True, exist_ok=True)
+    doc = planner.merged_card(
+        "# Milestone F95: Plans get merged\n\n## Notes\n",
+        "notes",
+        "From F107: When plans get merged (merged by the lead on 2026-10-13)",
+    )
+    (cards / "f95-plans-get-merged.md").write_text(doc)
+
+    def seed(conn: sqlite3.Connection) -> None:
+        metrics.upsert_milestone(conn, project_id, "f95-plans-get-merged", title="Plans get merged")
+        f107 = metrics.planner_thread(conn, project_id, "f107", _at(timedelta(hours=5)))["id"]
+        metrics.add_planner_message(
+            conn, f107, "lead", _at(timedelta(minutes=30)), "A repeat.", points=_SEVEN_POINTS
+        )
+
+    _write(db_path, seed)
+
+
+def _split_asked(db_path, project_id) -> list[tuple[str, str, str | None]]:
+    conn = metrics.open_db(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT kind, subject, value FROM owner_requests WHERE project_id = ?", (project_id,)
+        )
+        return [(r["kind"], r["subject"], r["value"]) for r in rows]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("thread", "where", "aside"),
+    [
+        ("f107", ".merged-on-card", "Brings F107 back as its own card, at the runner's next pick"),
+        ("f95", "#card", None),
+    ],
+)
+def test_split_it_back_posts_the_merged_cards_key_and_says_so_at_once(
+    page, planning, db_path, serve, checkout, thread, where, aside
+):
+    """Both pages of a merge have the button; pressed, the dashed pill takes its place before
+    any answer, and after a reload, while the request waits, the pill still shows."""
+    _merged_away(checkout, db_path, planning)
+    open_page(page, serve(), f"/planning/{thread}")
+    button = page.locator(f"{where} button.split-back")
+    assert button.text_content().strip() == _SPLIT
+    assert "btn plain" in button.get_attribute("class")
+    said = page.locator(where).text_content()
+    assert (aside in said) if aside else ("Brings F107 back" not in said)
+    held: list[Any] = []
+    page.route("**/requests", lambda route: held.append(route))
+    press_and_hold(page, f"{where} button.split-back", held)
+    pill = page.locator(f"{where} .pill.asked")
+    assert pill.text_content() == _SPLITTING
+    assert pill.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"
+    assert page.locator("button.split-back").count() == 0
+    with page.expect_response("**/requests"):
+        held[0].fallback()
+    assert _split_asked(db_path, planning) == [("split", "f107", None)]
+    page.reload()
+    assert page.locator(f"{where} .pill.asked").text_content() == _SPLITTING
+    assert page.locator("button.split-back").count() == 0
+
+
+@pytest.mark.parametrize("size", [PHONE, DISPLAY])
+def test_split_it_back_is_a_tap_that_fits_the_screen(
+    page, planning, db_path, serve, checkout, size
+):
+    _merged_away(checkout, db_path, planning)
+    page.set_viewport_size(size)
+    client = serve()
+    for thread in ("f107", "f95"):
+        open_page(page, client, f"/planning/{thread}")
+        button = page.locator("button.split-back")
+        assert button.evaluate("e => e.offsetHeight") >= 44
+        assert button.evaluate("e => getComputedStyle(e).borderTopColor") == _hazard(page)
+        assert layout_problems(page) == []
+
+
+def test_a_merged_away_page_has_no_comment_boxes(planning, db_path, serve, checkout):
+    """There is no Send box to send a comment with; the kept card's page keeps its own."""
+    _merged_away(checkout, db_path, planning)
+    client = serve()
+    html = _thread(client, "f107")
+    assert 'data-point="1"' in html
+    assert "Comment…" not in html and 'class="comment"' not in html
+
+
+def test_a_waiting_split_puts_its_desk_item_on_its_way(planning, db_path):
+    _write(
+        db_path,
+        lambda conn: metrics.add_request(conn, planning, "split", "f107", None, NOW.isoformat()),
+    )
+    item = DeskItem("answers", "Plans", "waits for you", "/planning/f107")
+    conn = metrics.open_db(db_path)
+    try:
+        [found] = _acted_on(conn, planning, [item])
+    finally:
+        conn.close()
+    assert (found.words, found.on_its_way) == ("splitting back at the runner's next pick", True)
+
+
+def test_a_merge_the_lead_applied_says_where_to_split_it_back(planning, db_path, serve):
+    merge = {**_REVIEW_MERGE, "applied": True}
+    _write(db_path, lambda conn: _review(conn, planning, "f9", merge))
+    html = _review_page(serve(), "/planning/f9/proposals/merge-f9")
+    said = "Done: the lead merged them. Not a repeat? Split it back from either card's page."
+    assert said in unescape(html)
 
 
 def test_one_get_builds_one_desk(planning, serve, monkeypatch):

@@ -390,12 +390,14 @@ def _acted_on(
     items: list[DeskItem],
     closing: Collection[str] = (),
 ) -> list[DeskItem]:
-    """The owner's Archive, Sign off or Remove seed still waiting for the runner, or Try again
-    and Set aside on a blocked ticket (F106 D3): the item shows on its way, dashed, saying what
-    is coming (the owner, 2026-10-08: an archived thread still looked like it needed them)."""
+    """The owner's Archive, Sign off, Remove seed or Split back still waiting for the runner, or
+    Try again and Set aside on a blocked ticket (F106 D3): the item shows on its way, dashed,
+    saying what is coming (the owner, 2026-10-08: an archived thread still looked like it needed
+    them)."""
     pending = conn.execute(
         "SELECT kind, subject, value FROM owner_requests WHERE project_id = ? AND done IS NULL"
-        " AND kind IN ('archive', 'signoff', 'drop_seed', 'queue', 'set_aside', 'approve_plan')",
+        " AND kind IN ('archive', 'signoff', 'drop_seed', 'split', 'queue', 'set_aside',"
+        " 'approve_plan')",
         (project_id,),
     ).fetchall()
     asked: dict[str, str] = {}
@@ -411,6 +413,8 @@ def _acted_on(
             )
         elif r["kind"] == "drop_seed":
             asked[subject] = "removing at the runner's next pick"
+        elif r["kind"] == "split":
+            asked[subject] = "splitting back at the runner's next pick"
         elif r["kind"] == "queue":
             tickets[subject] = "Trying again at the runner's next pick"
         elif r["kind"] == "set_aside":

@@ -93,6 +93,7 @@ PLANNING = [  # the planning room's six requests (f6 D1); the runner checks thei
     ("accept_adr", "f7", "23"),
     ("approve_plan", "f7", None),
     ("drop_seed", "f11", None),  # f6-17
+    ("split", "f307", None),  # F311 D2: a merged-away card back out
     ("read_report", "2026-12-07", None),  # F59 D14: the Reports page's own post, on load
     ("reject", "f7/plan", None),  # F31 D2: won't do
     ("change", "41", '{"title": "Two queues", "thoughts": ""}'),  # F14 D1: a waiting plant's

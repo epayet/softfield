@@ -7,6 +7,25 @@
 
   <div class="main">
 
+    {# F311 D3: undo a merge. The press puts the dashed pill in the button's place before the
+       request is sent; while it waits, a reload draws the pill too #}
+    {% set splitting_pill %}<span class="pill asked splitting">Splitting back at the runner's next pick</span>{% endset %}
+    {% macro split_back(key, explained) %}
+    {% if key in splitting %}
+    {{ splitting_pill }}
+    {% else %}
+    <span class="split-plate">
+      <button type="button" class="btn plain split-back" hx-post="/requests" hx-swap="none"
+        hx-vals='{"kind": "split", "project": {{ project | tojson }}, "subject": {{ key | tojson }}}'
+        hx-on::before-request="this.closest('.split-plate').outerHTML = document.getElementById('splitting-shape').innerHTML"><i></i>Not a repeat: split it back</button>
+      {% if explained %}<span class="aside">Brings {{ key | upper }} back as its own card, at the runner's next pick</span>{% endif %}
+    </span>
+    {% endif %}
+    {% endmacro %}
+    {% if merged_on or merged_here %}
+    <template id="splitting-shape">{{ splitting_pill }}</template>
+    {% endif %}
+
     <header id="card" class="card-head">
       {% if card_meta %}<span class="stamp">{{ card_meta }}{% if built %} <span class="card-built">planted to build</span>{% endif %}</span>{% elif built %}<span class="stamp"><span class="card-built">planted to build</span></span>{% endif %}
       <h2>{{ card_title }}</h2>
@@ -21,7 +40,10 @@
       <a href="{{ link.link }}{{ q }}" class="merged-into">{% if card_on_main %}An earlier {{ thread | upper }} was merged into {% else %}Merged into {% endif %}{{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
       {% endfor %}
       {% for link in merged_here %}
-      <a href="{{ link.link }}{{ q }}" class="merged-here">Merged here: {{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
+      <div class="head-line">
+        <a href="{{ link.link }}{{ q }}" class="merged-here">Merged here: {{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
+        {{ split_back(link.key, false) }}
+      </div>
       {% endfor %}
       {# F382 D4: what happened since the review, on a ripe card not signed off; an owner line
          still waiting is dashed as its message is #}
@@ -228,7 +250,7 @@
             {% if p.memory_plate %}
             {{ p.memory_plate | safe }}
             {% endif %}
-            {% if msg.latest and next_reply is none %}
+            {% if msg.latest and next_reply is none and not merged_on %}
             <details class="comment-box">
               <summary class="fold">Comment…</summary>
               <textarea class="comment" data-point="{{ p.n }}" rows="2" aria-label="Your comment on point {{ p.n }}"></textarea>
@@ -264,6 +286,7 @@
       {% if card.ticket_count is defined %}
       <a href="/milestones/{{ card.milestone_key }}{{ q }}" class="tap">Planned: {{ card.ticket_count }} tickets, {{ card.done_count }} done</a>
       {% endif %}
+      {{ split_back(thread, true) }}
     </div>
     {% endfor %}
     </div>

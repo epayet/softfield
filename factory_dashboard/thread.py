@@ -246,6 +246,15 @@ def thread_page(
                 _reply_proposals(conn, project_id, thread, rows, proposals, known),
             )
     waiting = waiting_for_you(desk(conn, project, now))
+    # F311 D3: the merged-away cards whose split is waiting for the runner
+    splitting = {
+        str(r["subject"])
+        for r in conn.execute(
+            "SELECT subject FROM owner_requests"
+            " WHERE project_id = ? AND kind = 'split' AND done IS NULL",
+            (project_id,),
+        )
+    }
     return render(
         request,
         conn,
@@ -278,6 +287,7 @@ def thread_page(
             "merged_into": merged_into,
             "merged_here": merged_here,
             "merged_on": merged_on,
+            "splitting": splitting,
             "card_on_main": card_on_main,
             "build_plate": _build_plate(conn, project_id, thread, messages),
             "since": since,
