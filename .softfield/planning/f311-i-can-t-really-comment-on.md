@@ -30,3 +30,26 @@ The planning thread behind F311's plan, oldest first, as it was when the owner a
 > Proposals:
 > - F311: split a wrong merge back out, and merge only the same ask (plan)
 > - Split it back, on the merged-away and the kept card's pages (mockup)
+
+## The lead, 2026-11-27 09:00
+
+> Approved by the owner on 2026-11-27: approved plan/f311: queued f311-01-merge-only-the-same-ask, f311-02-split-request, f311-03-split-button; F311 goes last on the board
+
+## The owner, 2026-12-25 09:12
+
+> I haven't had the need for this in a while but let's see. For sure once we reach the review stage thus is not worth suggesting anymore or even when the milestone has already started growing. I have a milestone done that got merged like 6 times and I get the suggestion to split many times and I have to scroll down to see review
+
+## The lead, 2026-12-25 09:23
+
+> You're right, and I've drafted one small ticket and a mock-up to fix it.
+>
+> 1. **The split button goes once work has started**: I think the card you mean is F51, When a plan depends on an ADR I have approved. It is done, and six merges sit above its review, five of them with a split button. The button will now show only until the first ticket of the kept card starts, which is when the board tags a card 'growing'. After that it's gone from both cards' pages, through review and done.
+>    Action: Ticket f311-04-no-split-once-started (a developer).
+> 2. **The merges fold into one line**: Removing the buttons alone would still leave six links above the review. On a card where work has started, two or more merges become one closed line, 'Merged here · 6 cards'. Tap it to see the links. A single merge stays as a plain line. Before work starts, merges stay open with their buttons, because that's when you'd notice a wrong one.
+>    Action: In the same ticket. The mock-up shows F51's page and the page of F176, Conversations and proposals can be better bundled, which was merged into it. I couldn't open the mock-up in a browser from here.
+> 3. **The cost: a late wrong merge has no undo button**: Cards still get merged into others where work has already started. Yesterday F430, a reply should show without refreshing, went into F265, Planning's top tiles refresh by themselves, which already had tickets done. If a merge like that is wrong, you'd have to plant the idea again. I still recommend your rule: it's simple, nobody has used the split button yet, and the lead is now told to merge only cards that ask for the same thing.
+>    Action: Nothing, unless you want the button kept on the merged-away card's own page for these late merges. It would be out of your way there.
+>
+> Proposals:
+> - Merges fold once work has started (mockup)
+> - No split once work has started, and merges fold (plan)

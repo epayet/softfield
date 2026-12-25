@@ -36,9 +36,24 @@ Fewer wrong merges, and a wrong one is undone in one press. The lead merges only
 - **D5 Who builds it.** D1 and D2 are in `runner/` (protected): the lead's, test-first. D3 and D4's page text are a developer's, following the Remove seed button and Sign off.
 - **D6 Tweaking a note** (the owner's "or tweak it"): once split back, the card has its own thread and the owner writes on it as on any card. Editing a card's notes in place isn't part of this card.
 
+### Round 2 (the owner, 2026-12-25)
+The owner, on the built card: splitting isn't worth suggesting once the kept card is at review, "or even when the milestone has already started growing"; a done card with six merges makes them scroll past the split buttons to reach the review.
+
+Found (2026-12-25): that card is F51 (done; six "Merged here" lines, five with the button, all in `#card` above `#review`). F65 (at review) has four, F265 (growing, 8 of 11 tickets done) three. No `split` request has ever been sent. "Growing" on the board is a card with a ticket started (`STARTED` in `factory_dashboard/board.py`, F154 D3).
+
+- **D7 No split once work has started.** The button shows only while no ticket of the kept card has started (and it isn't done). Same rule on both pages, so it changes D3's "every merge has the button". A split already asked for still shows as on its way. The runner is unchanged: it doesn't refuse a late request. Cost: a wrong merge into a card already growing (F430 into F265 on 2026-12-24, F410 into F65 on 2026-12-23 were such late merges) has no undo button; the idea is planted again. Ruled out: keeping the button on the merged-away page only, two rules for a rare case.
+- **D8 Merges fold.** On a started card, two or more "Merged here" lines are one closed fold with their count; one stays a line. A card not started keeps its lines open, as a wrong merge must be seen to be undone. Picture: [`f311-mockup/merges-fold.html`](f311-mockup/merges-fold.html). Builds on the review's `details.part` fold; adds no table, setting or request.
+
+Done when, for this round:
+- `/planning/f51` shows one line, "Merged here · 6 cards", with no split button, and the links inside it still work.
+- `/planning/f176` (merged into F51) has no split button.
+- A merge into a card with no ticket started still has its button on both pages.
+
 ## Before and after
 - `/planning/f307`
 - `/planning/f180`
+- `/planning/f51`
+- `/planning/f176`
 
 ## Tickets
 | # | Ticket | Who | d | Depends on | What |
@@ -46,3 +61,4 @@ Fewer wrong merges, and a wrong one is undone in one press. The lead merges only
 | 01 | merge-only-the-same-ask | L | 2 | – | D1: the planner's brief merges only the same ask |
 | 02 | split-request | L | 5 | – | D2: the runner splits a merged card back out, no Claude |
 | 03 | split-button | D | 3 | 02 | D3, D4: the button on both pages, on its way at once; dead comment boxes go |
+| 04 | no-split-once-started | D | 3 | – | D7, D8: no button once work has started; two or more merges fold |

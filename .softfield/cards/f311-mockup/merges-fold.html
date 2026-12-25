@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F311 mock-up: merges fold once work has started</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --hazard: #f2b10a; --hazard-ink: #1a1405; --good: #5fd17a;
+    --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 24px 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 760px; margin: 0; }
+  a { color: var(--fg); text-decoration: none; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .version { flex: 1 1 340px; max-width: 520px; min-width: 0; }
+  .version > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0 0 6px; color: var(--hazard); }
+  .new { outline: 2px dashed var(--good); outline-offset: 3px; }
+  .mark { display: block; font: 600 11px var(--mono); color: var(--good); margin: 8px 0 4px; }
+  [hidden] { display: none; }
+  @media (min-width: 900px) { .versions > .version { display: block !important; } .switch { display: none; } }
+
+  /* the thread page, from dashboard.css */
+  .page { display: flex; flex-direction: column; gap: 12px; }
+  .card-head { background: var(--bay); border: 1px solid var(--rule); border-left: 6px solid var(--hazard); padding: 12px 16px; display: flex; flex-direction: column; }
+  .card-head h2 { margin: 0; font: 700 21px/1.2 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+  .stamp { font: 600 12px var(--mono); color: var(--muted); }
+  .merged-into, .merged-here, .tap { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+  .aside { font-size: 12.5px; color: var(--muted); }
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .panel > h2 { margin: 0; font: 600 14px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .in-short { background: var(--plate); border: 1px solid var(--rule); padding: 8px 12px; }
+  .in-short b { font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+  .in-short p { margin: 2px 0 0; }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  .gist { font: 12px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+  .head-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .merged-on { border-left: 3px solid var(--hazard); }
+  .merged-on p { margin: 0; font-size: 14px; color: var(--ink-2); }
+  .split-plate { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--rule); background: var(--plate); position: relative; }
+  .split-plate::before, .split-plate::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--tick); }
+  .split-plate::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .split-plate::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; background: transparent; border: 1px solid var(--hazard); color: var(--hazard); gap: 8px; padding: 0 16px 0 0; clip-path: var(--notch); }
+  .btn i { width: 14px; align-self: stretch; background: var(--stripe); }
+  .split-plate .aside { flex: 1 1 180px; }
+
+  /* proposed: the merges in one fold, as the review's own folds are drawn */
+  .merges { border-top: 1px solid var(--grid); margin-top: 8px; }
+  .merges > summary { list-style: none; justify-content: space-between; gap: 10px; }
+  .merges > summary::-webkit-details-marker { display: none; }
+  .merges > .merged-here { display: flex; }
+</style>
+</head>
+<body>
+<h1>F311: merges fold once work has started</h1>
+<p class="lede">F51 is done and took in six cards. Today its merges and their split buttons sit above the review. Proposed: once a ticket of the kept card has started, no split button on either page, and two or more merges fold into one line (tap it to open). A card with no ticket started keeps today's lines and buttons.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<h3>/planning/f51 · the card kept, done</h3>
+<div class="versions">
+  <!-- Today: copied from factory_dashboard/templates/thread.html (#card, #note, #review) -->
+  <section class="version" data-version="today" hidden>
+    <h2>Today</h2>
+    <div class="page">
+      <header class="card-head">
+        <span class="stamp">done</span>
+        <h2>when a plan depends on an adr i have approved but is waiting for planner</h2>
+        <div class="head-line"><a class="merged-here">Merged here: F16, Planning still says your answer wanted even though I answered · 2026-10-08</a><span class="split-plate"><button type="button" class="btn"><i></i>Not a repeat: split it back</button></span></div>
+        <div class="head-line"><a class="merged-here">Merged here: F24, bug: when i answer a ticket in planning it is in both the "your desk" and "coming" sections · 2026-10-07</a><span class="split-plate"><button type="button" class="btn"><i></i>Not a repeat: split it back</button></span></div>
+        <div class="head-line"><a class="merged-here">Merged here: F105, In a group proposal where there is a bundle of an adr and… · 2026-10-10</a></div>
+        <div class="head-line"><a class="merged-here">Merged here: F157, if i archive something that got merged, it does'nt archive… · 2026-10-20</a><span class="split-plate"><button type="button" class="btn"><i></i>Not a repeat: split it back</button></span></div>
+        <div class="head-line"><a class="merged-here">Merged here: F99, When a proposal has bundled things like both a mock-up and… · 2026-10-20</a><span class="split-plate"><button type="button" class="btn"><i></i>Not a repeat: split it back</button></span></div>
+        <div class="head-line"><a class="merged-here">Merged here: F176, Conversations and proposals can be better bundled… · 2026-10-27</a><span class="split-plate"><button type="button" class="btn"><i></i>Not a repeat: split it back</button></span></div>
+      </header>
+      <span class="fold">Your note</span>
+      <section class="panel"><h2>The review</h2><div class="in-short"><b>In short</b><p>One box per card on your desk.</p></div></section>
+    </div>
+  </section>
+
+  <section class="version" data-version="proposed">
+    <h2>Proposed</h2>
+    <div class="page">
+      <header class="card-head">
+        <span class="stamp">done</span>
+        <h2>when a plan depends on an adr i have approved but is waiting for planner</h2>
+        <span class="mark">six lines and five buttons become one line: tap to open</span>
+        <details class="merges new">
+          <summary class="fold">Merged here <span class="gist">6 cards</span></summary>
+          <a class="merged-here">F16, Planning still says your answer wanted even though I answered · 2026-10-08</a>
+          <a class="merged-here">F24, bug: when i answer a ticket in planning it is in both the "your desk" and "coming" sections · 2026-10-07</a>
+          <a class="merged-here">F105, In a group proposal where there is a bundle of an adr and… · 2026-10-10</a>
+          <a class="merged-here">F157, if i archive something that got merged, it does'nt archive… · 2026-10-20</a>
+          <a class="merged-here">F99, When a proposal has bundled things like both a mock-up and… · 2026-10-20</a>
+          <a class="merged-here">F176, Conversations and proposals can be better bundled… · 2026-10-27</a>
+        </details>
+      </header>
+      <span class="fold">Your note</span>
+      <section class="panel"><h2>The review</h2><div class="in-short"><b>In short</b><p>One box per card on your desk.</p></div></section>
+    </div>
+  </section>
+</div>
+
+<h3>/planning/f176 · a card merged into F51</h3>
+<div class="versions">
+  <section class="version" data-version="today" hidden>
+    <h2>Today</h2>
+    <div class="panel merged-on">
+      <p>Merged into F51, when a plan depends on an adr i have approved but is waiting for planner: the conversation and its plans are there.</p>
+      <a class="tap">F51, when a plan depends on an adr i have approved but is waiting for planner · 2026-10-27</a>
+      <a class="tap">Planned: 4 tickets, 4 done</a>
+      <span class="split-plate"><button type="button" class="btn"><i></i>Not a repeat: split it back</button><span class="aside">Brings F176 back as its own card, at the runner's next pick</span></span>
+    </div>
+  </section>
+  <section class="version" data-version="proposed">
+    <h2>Proposed</h2>
+    <div class="panel merged-on new">
+      <p>Merged into F51, when a plan depends on an adr i have approved but is waiting for planner: the conversation and its plans are there.</p>
+      <a class="tap">F51, when a plan depends on an adr i have approved but is waiting for planner · 2026-10-27</a>
+      <a class="tap">Planned: 4 tickets, 4 done</a>
+    </div>
+    <span class="mark">the button is gone: F51's work has started</span>
+  </section>
+</div>
+
+<script>
+(function () {
+  var buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () {
+      buttons.forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      document.querySelectorAll("[data-version]").forEach(function (v) {
+        v.hidden = v.getAttribute("data-version") !== b.getAttribute("data-show");
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
