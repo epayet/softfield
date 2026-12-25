@@ -29,3 +29,10 @@ Read `.softfield/cards/f89-does-allowance-refresh-at-the-beginning.md` (Notes, D
 - with no Claude work queued, no probe (the existing test still passes)
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
