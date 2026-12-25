@@ -401,6 +401,7 @@ def _machine_command(args: argparse.Namespace) -> int:
                 return 0
         print("\n" + setup.NEXT + "\n")
         command = setup.claude_command(folder, origin, name, carry_on=carry is not None)
+        print(setup.folder_notice() + "\n")
         # a child, not execvp: what follows runs after the owner leaves Claude (F236 D5)
         subprocess.run(command, check=False, env=setup.claude_environment())
         if not setup.registered(db, name):

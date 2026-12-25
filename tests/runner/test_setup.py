@@ -912,6 +912,41 @@ def test_init_runs_claude_as_a_child_and_says_how_to_finish_when_left_early(
     assert _projects(db) == []
 
 
+def test_init_announces_the_folder_claude_will_ask_about_before_opening_it(
+    tmp_path, monkeypatch, capsys
+):
+    """F204: a first install stopped at Claude's question about a path nobody had announced."""
+    _init_env(tmp_path, monkeypatch)
+    ran: list[list[str]] = []
+    said: list[str] = []  # what was on screen when Claude opened
+    _stub_claude(monkeypatch, ran, lambda: said.append(capsys.readouterr().out))
+    for _ in range(2):  # the first init, then the one that carries the setup on
+        assert cli.main(["init"]) == 0
+    assert len(said) == 2
+    for out in said:
+        assert "Claude may ask to add a folder" in out
+        assert f"\n  {config.INSTRUCTIONS}\n" in out
+        assert "Softfield's own instructions" in out and "Answer yes" in out
+    for command in ran:  # what `claude` is given stays as it was
+        assert command[:4] == [
+            "claude",
+            "--add-dir",
+            str(config.INSTRUCTIONS),
+            "--append-system-prompt",
+        ]
+        assert len(command) == 6
+    capsys.readouterr()
+    cli.main(["init", "--no-claude"])
+    assert "ask to add a folder" not in capsys.readouterr().out
+
+
+def test_init_without_claude_announces_no_folder(tmp_path, monkeypatch, capsys):
+    _init_env(tmp_path, monkeypatch)
+    assert cli.main(["init", "--no-claude"]) == 0
+    out = capsys.readouterr().out
+    assert "ask to add a folder" not in out
+
+
 def test_init_says_nothing_more_when_claude_registered_the_project(tmp_path, monkeypatch, capsys):
     db, folder = _init_env(tmp_path, monkeypatch)
     ran: list[list[str]] = []

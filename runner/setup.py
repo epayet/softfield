@@ -526,6 +526,16 @@ plan and follow it on the dashboard. Claude asks before adding the project to th
 tells you when you can leave (/exit)."""
 
 
+def folder_notice() -> str:
+    """Said before the setup session opens: Claude Code asks about the folder its `--add-dir`
+    names, a long path the owner has never seen (F204)."""
+    return (
+        "Claude may ask to add a folder outside your project:\n"
+        f"  {config.INSTRUCTIONS}\n"
+        "It holds Softfield's own instructions, which the setup reads. Answer yes."
+    )
+
+
 def lead_command(folder: Path, args: list[str]) -> list[str]:
     """A terminal lead session in ``folder``: a plain ``claude`` stays plain (ADR 41 item 3)."""
     guides = config.stack_guides(config.HOME, folder)

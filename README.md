@@ -90,6 +90,9 @@ reads the existing code), drafts the first decisions for your yes, sets up the c
 the first card. It can run `doctor` and `create` for you. It doesn't build your idea: the factory
 does, from the card.
 
+Claude may first ask to add a folder outside your project: answer yes, as it holds Softfield's own
+instructions, inside uv's own tools folder, which is where `uv tool install` puts Softfield.
+
 To follow and steer it, open the dashboard in another terminal:
 
 ```sh
