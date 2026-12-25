@@ -946,12 +946,12 @@ def test_by_kind_as_rated_gap_carries_its_sign(serve, db_path):
 
 
 def test_an_agents_next_version_keeps_its_familys_colour():
-    from factory_dashboard.agents import _agent_token
+    from factory_dashboard.app import agent_token
 
-    assert _agent_token("local-qwen3.7-35b-a3b") == "--qwen"
-    assert _agent_token("ollama-nemotron-3-ultra") == "--nemo"
-    assert _agent_token("claude-opus") == "--opus"
-    assert _agent_token("ollama-gemma4-31b") == "--muted"
+    assert agent_token("local-qwen3.7-35b-a3b") == "--qwen"
+    assert agent_token("ollama-nemotron-3-ultra") == "--nemo"
+    assert agent_token("claude-opus") == "--opus"
+    assert agent_token("ollama-gemma4-31b") == "--muted"
 
 
 def write_lead_tickets(conn: sqlite3.Connection) -> None:
@@ -1141,9 +1141,10 @@ def test_lead_panel_390px_table_scrolls_without_page_overflow(page, lead_client)
     # Table is wider than the viewport (scrolling is needed)
     table_w = table.bounding_box()["width"]
     assert table_w > 390, f"table width {table_w} not wider than 390 px"
-    # Page body does not overflow beyond the table
-    body_w = page.evaluate("document.body.offsetWidth")
-    assert body_w <= table_w, f"page body {body_w} wider than table {table_w}"
+    # It scrolls inside its own box, and the page itself has nothing to scroll sideways
+    assert table.evaluate("el => el.parentElement.scrollWidth > el.parentElement.clientWidth")
+    assert table.evaluate("el => getComputedStyle(el.parentElement).overflowX") == "auto"
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
 
 def test_lead_panel_absent_without_non_opus_lead_ticket(serve):

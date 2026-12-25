@@ -32,17 +32,20 @@ from factory_dashboard.markup import inline_html
 from factory_dashboard.queries import local
 from runner.usage import short
 
+# Each agent's colour token, as in the top of dashboard.css, by its id's prefix so a model's
+# next version (local-qwen3.7…, ollama-nemotron-3-ultra) keeps its family's colour.
+_AGENT_TOKENS = {
+    "claude-opus": "--opus",
+    "claude-sonnet": "--sonnet",
+    "local-qwen": "--qwen",
+    "ollama-gpt-oss": "--oss",
+    "ollama-nemotron": "--nemo",
+    "copilot-": "--copilot",
+}
 
-def _agent_token(agent: str) -> str:
+
+def agent_token(agent: str) -> str:
     """The CSS token for an agent's colour (f80 D2)."""
-    _AGENT_TOKENS = {
-        "claude-opus": "--opus",
-        "claude-sonnet": "--sonnet",
-        "local-qwen": "--qwen",
-        "ollama-gpt-oss": "--oss",
-        "ollama-nemotron": "--nemo",
-        "copilot-": "--copilot",
-    }
     return next((t for p, t in _AGENT_TOKENS.items() if agent.startswith(p)), "--muted")
 
 
@@ -81,7 +84,7 @@ def shown(at: str | datetime | None, form: str | None = None) -> str:
 
 
 templates.env.filters.update(
-    usd=usd, pct=pct, tokens=short, ago=ago, local=shown, agent_token=_agent_token
+    usd=usd, pct=pct, tokens=short, ago=ago, local=shown, agent_token=agent_token
 )
 
 # Cache by path -> (mtime, first 10 hex chars of sha256).

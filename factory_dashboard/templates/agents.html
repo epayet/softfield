@@ -76,7 +76,7 @@
     <thead><tr><th>Agent</th><th>Kind</th><th class="num">Tickets</th><th>Score · expected</th><th class="num">Score</th><th class="num">Expected</th><th>Against its rating</th></tr></thead>
     <tbody>
     {% for r in by_kind.rows %}
-    <tr{% if r.few %} class="few"{% endif %} style="--who: var({{ r.agent_token }})">
+    <tr{% if r.few %} class="few"{% endif %} style="--who: var({{ r.agent | agent_token }})">
       <td class="mono agent-cell">{{ r.agent }}</td>
       <td class="kind">{{ r.kind }}</td>
       <td class="num">{{ r.tickets }}</td>

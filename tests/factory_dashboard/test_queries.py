@@ -203,7 +203,9 @@ def test_a_job_the_owner_stopped_is_no_failed_attempt_anywhere(tmp_path: Path, n
     f6 = metrics.upsert_milestone(conn, project, "f6")
     run = metrics.upsert_run(conn, project, "r", started=_clock("09:00"), ended=_clock("10:00"))
     dev = metrics.upsert_ticket(conn, project, "f6-01", milestone_id=f6, kind="developer")
-    lead = metrics.upsert_ticket(conn, project, "f6-02", milestone_id=f6, kind="lead", difficulty=3)
+    lead = metrics.upsert_ticket(
+        conn, project, "f6-02", milestone_id=f6, kind="lead", difficulty=3, commit="a" * 40
+    )
     for ticket, role, agent, n, outcome, said, start, stop in (
         (dev, "developer", LOCAL, 1, "failed", note, "09:00", "09:10"),
         (lead, "lead-ticket", SONNET, 1, "failed", note, "09:10", "09:20"),
@@ -776,6 +778,68 @@ def test_a_rows_would_have_is_the_sum_over_its_merged_tickets(tmp_path):
     assert s.dollars == pytest.approx(0.50 + 0.40 + 0.25)
     assert s.would_have == pytest.approx(1.70 + 2.00)
     assert s.saved == pytest.approx(3.70 - 0.90)
+
+
+def test_a_ticket_belongs_to_its_first_lead_ticket_attempt_only(tmp_path):
+    """F179 D1, as the live records are: a ticket the lead took over from a developer is not the
+    direction's or the escalation's agent's, nor is what they cost; an old job interrupted with
+    no note is no attempt; a failed Opus step-up is one; a pass set aside isn't merged."""
+    _make_lead_db(tmp_path).close()
+    writer = metrics.open_db(tmp_path / "lead.sqlite")
+    project = metrics.upsert_project(writer, PROJECT)
+    f1 = metrics.upsert_milestone(writer, project, "f1")
+    run = metrics.upsert_run(writer, project, "20261001-100000")
+    for name, state, commit, jobs in [
+        (
+            "f1-04-taken-over",
+            "done",
+            "d" * 40,
+            [
+                ("developer", LOCAL, 1, "failed", None),
+                ("direction", OPUS, 1, "passed", 0.93),
+                ("escalation", OPUS, 1, "passed", 1.62),
+                ("lead-ticket", SONNET, 1, "passed", 0.52),
+            ],
+        ),
+        (
+            "f1-05-never-passed",
+            "done",
+            None,
+            [
+                ("lead-ticket", SONNET, 1, "failed", 0.1),
+                ("lead-ticket", OPUS, 2, "failed", 0.2),
+            ],
+        ),
+        (
+            "f1-09-gates-refused",  # as f90-01: Sonnet's job passed, Opus's was merged
+            "done",
+            "e" * 40,
+            [
+                ("lead-ticket", SONNET, 1, "passed", 0.4),
+                ("lead-ticket", OPUS, 2, "passed", 0.9),
+            ],
+        ),
+        ("f1-06-set-aside", "later", None, [("lead-ticket", SONNET, 1, "passed", 0.3)]),
+        ("f1-07-interrupted", "done", None, [("lead-ticket", OPUS, 1, "interrupted", None)]),
+        ("f1-08-escalated", "ready", None, [("escalation", OPUS, 1, "passed", 3.14)]),
+    ]:
+        ticket = metrics.upsert_ticket(
+            writer, project, name, milestone_id=f1, kind="lead", difficulty=3, state=state,
+            commit=commit,
+        )  # fmt: skip
+        for role, agent, n, outcome, cost in jobs:
+            _job(writer, run, f1, ticket, role, agent, n, outcome, cost_usd=cost)
+    writer.close()
+    reading = connect(tmp_path / "lead.sqlite")
+    rows = {r.agent: r for r in lead_split(reading, PROJECT)}
+    reading.close()
+    opus, sonnet = rows[OPUS], rows[SONNET]
+    assert (opus.tickets, opus.merged, opus.first_time, opus.step_ups) == (2, 2, 2, 0)
+    assert opus.dollars == pytest.approx(3.40)
+    assert (sonnet.tickets, sonnet.merged, sonnet.first_time, sonnet.step_ups) == (5, 3, 2, 2)
+    assert sonnet.dollars == pytest.approx(0.50 + 0.52 + 0.30 + 0.30 + 1.30)
+    assert sonnet.would_have == pytest.approx(3 * 1.70)
+    assert sonnet.saved == pytest.approx(5.10 - 1.02 - 1.30)
 
 
 def test_parked_first_job_then_passed_counts_first_time(tmp_path):

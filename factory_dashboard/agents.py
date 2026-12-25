@@ -25,21 +25,6 @@ _CODE_NO_PAGES = "Code, no pages"
 _SCORES = {MERGED_FIRST: 1.0, MERGED_LATER: 0.5, NOT_MERGED: 0.0}
 _AS_RATED_POINTS = 5
 _MIN_TICKETS = 3
-# Each agent's colour token, as in the top of dashboard.css, by its id's prefix so a model's
-# next version (local-qwen3.7…, ollama-nemotron-3-ultra) keeps its family's colour.
-_AGENT_TOKENS = {
-    "claude-opus": "--opus",
-    "claude-sonnet": "--sonnet",
-    "local-qwen": "--qwen",
-    "ollama-gpt-oss": "--oss",
-    "ollama-nemotron": "--nemo",
-    "copilot-": "--copilot",
-}
-
-
-def _agent_token(agent: str) -> str:
-    return next((t for p, t in _AGENT_TOKENS.items() if agent.startswith(p)), "--muted")
-
 
 ROLES: tuple[str, ...] = (
     "developer",
@@ -226,19 +211,6 @@ def agents_roles(
     ).fetchall()
     agent_names = [a["agent"] for a in agents]
     counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    # Gather every role that has a job
-    all_roles: set[str] = set(ROLES)
-    for row in conn.execute(
-        "SELECT DISTINCT j.role FROM jobs j"  # noqa: S608
-        " JOIN runs r ON r.id = j.run_id"
-        " JOIN projects p ON p.id = r.project_id"
-        " LEFT JOIN milestones m ON m.id = j.milestone_id" + where_clause,
-        base_params,
-    ).fetchall():
-        all_roles.add(row["role"])
-    # ROLES first in order, then any extra in name order
-    extra = all_roles - set(ROLES)
-    ordered = tuple(r for r in ROLES if r in all_roles) + tuple(sorted(extra))
     for row in conn.execute(
         "SELECT j.agent, j.role FROM jobs j"  # noqa: S608
         " JOIN runs r ON r.id = j.run_id"
@@ -247,7 +219,8 @@ def agents_roles(
         base_params,
     ).fetchall():
         counts[row["agent"]][row["role"]] += 1
-    return agent_names, ordered, dict(counts)
+    others = {role for by_role in counts.values() for role in by_role} - set(ROLES)
+    return agent_names, (*ROLES, *sorted(others)), dict(counts)
 
 
 def lead_split_data(
@@ -343,7 +316,6 @@ def by_kind_data(
                 "expected": expected,
                 "gap": score - expected,
                 "gap_words": _gap_words(len(games), score - expected),
-                "agent_token": _agent_token(agent),
                 "few": len(games) < _MIN_TICKETS,
             }
         )

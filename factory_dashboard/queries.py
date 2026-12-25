@@ -481,64 +481,48 @@ def savings_by_milestone(
 def _opus_mean_by_diff(
     conn: sqlite3.Connection, project_id: int
 ) -> tuple[dict[int, float], float | None]:
-    """Opus's mean dollars per merged lead ticket, by difficulty and overall.
-
-    Only counts tickets where Opus is the owner (first real attempt) and
-    the ticket is merged (has a passed job).
-    """
-    rows = conn.execute(
-        "SELECT t.id, t.difficulty FROM tickets t "
-        "WHERE t.project_id = ? AND t.kind = 'lead' "
-        'AND t."commit" IS NOT NULL AND t.difficulty IS NOT NULL',
+    """Opus's mean dollars per lead ticket it owned and merged (D2), by difficulty and overall."""
+    costs: dict[int, list[float]] = defaultdict(list)
+    for ticket in conn.execute(
+        "SELECT * FROM tickets WHERE project_id = ? AND kind = 'lead' AND difficulty IS NOT NULL",
         (project_id,),
-    ).fetchall()
-    totals: dict[int, list[float]] = defaultdict(lambda: [0.0, 0.0])
-    overall_total: float = 0.0
-    overall_count: float = 0.0
-    for ticket in rows:
-        owner = _ticket_owner(conn, ticket["id"])
-        if owner != "claude-opus":
-            continue
-        if not conn.execute(
-            "SELECT 1 FROM jobs WHERE ticket_id = ? AND outcome = 'passed' LIMIT 1",
-            (ticket["id"],),
-        ).fetchone():
-            continue
-        roles = ("lead-ticket", "direction", "escalation", "checkpoint", "review", "narrative")
-        marks = ", ".join("?" for _ in roles)
-        jobs = conn.execute(
-            "SELECT * FROM jobs WHERE ticket_id = ? "  # noqa: S608, UP031
-            "AND agent = 'claude-opus' "
-            "AND role IN (%s)" % marks,
-            (ticket["id"], *roles),
-        ).fetchall()
-        if not jobs:
-            continue
-        total_cost = sum(dollars(j) for j in jobs)
-        totals[ticket["difficulty"]][0] += total_cost
-        totals[ticket["difficulty"]][1] += 1.0
-        overall_total += total_cost
-        overall_count += 1.0
-    by_diff = {d: total / count for d, (total, count) in totals.items() if count > 0}
-    overall = overall_total / overall_count if overall_count > 0 else None
-    return by_diff, overall
+    ).fetchall():
+        jobs = _lead_jobs(conn, ticket["id"])
+        attempts = _lead_attempts(jobs)
+        if attempts and attempts[0]["agent"] == "claude-opus" and _lead_merged(ticket, attempts):
+            costs[ticket["difficulty"]].append(sum(dollars(j) for j in jobs))
+    every = [cost for each in costs.values() for cost in each]
+    by_diff = {d: sum(each) / len(each) for d, each in costs.items()}
+    return by_diff, sum(every) / len(every) if every else None
 
 
-def _ticket_owner(conn: sqlite3.Connection, ticket_id: int) -> str | None:
-    """The owner of a lead ticket: agent of its first lead-ticket job that is an attempt.
-    A job that stopped short is not one (`STOPPED_SHORT`)."""
-    roles = ("lead-ticket", "direction", "escalation", "checkpoint", "review", "narrative")
-    marks = ", ".join("?" for _ in roles)
-    all_jobs = conn.execute(
-        "SELECT agent, note FROM jobs WHERE ticket_id = ? "  # noqa: S608, UP031
-        "AND role IN (%s) "
-        "ORDER BY id ASC" % marks,
-        (ticket_id, *roles),
+def _lead_jobs(conn: sqlite3.Connection, ticket_id: int) -> list[sqlite3.Row]:
+    """A ticket's jobs from its first lead-ticket job on. What came before it, on a ticket the
+    lead took over from a developer, is that developer's cost and says nothing of the lead."""
+    jobs = conn.execute(
+        "SELECT * FROM jobs WHERE ticket_id = ? ORDER BY id", (ticket_id,)
     ).fetchall()
-    for j in all_jobs:
-        if j["note"] not in STOPPED_SHORT:
-            return str(j["agent"])
-    return None
+    first = next((n for n, j in enumerate(jobs) if j["role"] == "lead-ticket"), len(jobs))
+    return jobs[first:]
+
+
+def _lead_attempts(jobs: Iterable[sqlite3.Row]) -> list[sqlite3.Row]:
+    """The lead-ticket jobs that are attempts (D1): the first one's agent owns the ticket. A job
+    that stopped short is not one; the oldest rows say so in their outcome, not their note."""
+    return [
+        j
+        for j in jobs
+        if j["role"] == "lead-ticket"
+        and j["note"] not in STOPPED_SHORT
+        and j["outcome"] != "interrupted"
+    ]
+
+
+def _lead_merged(ticket: sqlite3.Row, attempts: Iterable[sqlite3.Row]) -> bool:
+    """Whether an attempt passed and its work reached main: a ticket set aside after a pass, or
+    back in the queue, isn't merged. A few old tickets are done with no commit kept."""
+    landed = ticket["commit"] is not None or ticket["state"] == "done"
+    return landed and any(j["outcome"] == "passed" for j in attempts)
 
 
 def _ticket_first_started(conn: sqlite3.Connection, ticket_id: int) -> str | None:
@@ -551,7 +535,7 @@ def _ticket_first_started(conn: sqlite3.Connection, ticket_id: int) -> str | Non
     return str(row["started"]) if row else None
 
 
-def _ticket_is_reviewed(conn: sqlite3.Connection, milestone_id: int, ticket_id: int) -> bool:
+def _ticket_is_reviewed(conn: sqlite3.Connection, milestone_id: int) -> bool:
     """Whether a ticket's milestone has a passed review job."""
     row = conn.execute(
         "SELECT 1 FROM jobs WHERE milestone_id = ? AND role = 'review' "
@@ -609,9 +593,7 @@ def lead_split(
     ticket_rows: list[sqlite3.Row] = []
     for m in milestones:
         rows = conn.execute(
-            "SELECT id, difficulty, milestone_id FROM tickets "
-            "WHERE milestone_id = ? AND kind = 'lead'",
-            (m["id"],),
+            "SELECT * FROM tickets WHERE milestone_id = ? AND kind = 'lead'", (m["id"],)
         ).fetchall()
         ticket_rows.extend(rows)
 
@@ -619,14 +601,8 @@ def lead_split(
         return []
 
     # Filter by start/end on first job's started time
-    if start is not None:
-        start_dt = datetime.fromisoformat(start) if isinstance(start, str) else start
-    else:
-        start_dt = None
-    if end is not None:
-        end_dt = datetime.fromisoformat(end) if isinstance(end, str) else end
-    else:
-        end_dt = None
+    start_dt = _time(start) if start else None
+    end_dt = _time(end) if end else None
 
     filtered: list[sqlite3.Row] = []
     for t in ticket_rows:
@@ -649,10 +625,9 @@ def lead_split(
         b = _band(t["difficulty"])
         if b is None:
             continue
-        owner = _ticket_owner(conn, t["id"])
-        if owner is None:
-            continue
-        band_agent[(b, owner)].append(t)
+        attempts = _lead_attempts(_lead_jobs(conn, t["id"]))
+        if attempts:
+            band_agent[(b, attempts[0]["agent"])].append(t)
 
     # Opus mean dollars by difficulty and overall
     opus_mean, overall_mean = _opus_mean_by_diff(conn, project_id)
@@ -671,44 +646,18 @@ def lead_split(
         blocking = 0
 
         for t in tickets:
-            # Check if ticket is merged (has a passed job)
-            is_merged = conn.execute(
-                "SELECT 1 FROM jobs WHERE ticket_id = ? AND outcome = 'passed' LIMIT 1",
-                (t["id"],),
-            ).fetchone()
+            jobs = _lead_jobs(conn, t["id"])
+            attempts = _lead_attempts(jobs)
+            is_merged = _lead_merged(t, attempts)
             if is_merged:
                 merged += 1
-
-            # Get all jobs for first attempt analysis
-            all_jobs = conn.execute(
-                "SELECT outcome, note, agent FROM jobs WHERE ticket_id = ? ORDER BY id ASC",
-                (t["id"],),
-            ).fetchall()
-
-            # Find first real attempt (not one that stopped short)
-            first_real_outcome = None
-            for j in all_jobs:
-                if j["note"] not in STOPPED_SHORT:
-                    first_real_outcome = j["outcome"]
-                    break
-
-            if first_real_outcome == "passed":
-                first_time += 1
-            elif first_real_outcome == "failed":
-                # Check if a later Opus job passed (step-up)
-                has_opus_pass = any(
-                    j["outcome"] == "passed" and j["agent"] == "claude-opus" for j in all_jobs[1:]
-                )
-                if has_opus_pass:
-                    step_ups += 1
-
-            # Sum dollars from all jobs on this ticket
-            job_rows = conn.execute(
-                "SELECT cost_usd, tokens_in, tokens_cached, tokens_out, agent "
-                "FROM jobs WHERE ticket_id = ?",
-                (t["id"],),
-            ).fetchall()
-            cost = sum(dollars(j) for j in job_rows)
+                # A job can pass and its gates still refuse the merge: then another attempt follows
+                if len(attempts) == 1:
+                    first_time += 1
+            # A step-up is Opus trying another agent's ticket, whether or not it passed (D1)
+            if agent != "claude-opus" and any(j["agent"] == "claude-opus" for j in attempts):
+                step_ups += 1
+            cost = sum(dollars(j) for j in jobs)
             dollars_total += cost
 
             # Would-have and saved: each merged ticket, at its own difficulty (not Opus's rows)
@@ -718,7 +667,7 @@ def lead_split(
                 saved += rate - cost
 
             # Review and findings
-            if _ticket_is_reviewed(conn, t["milestone_id"], t["id"]):
+            if _ticket_is_reviewed(conn, t["milestone_id"]):
                 reviewed += 1
             sf, bl = _ticket_findings(conn, t["milestone_id"], t["id"])
             should_fix += sf
