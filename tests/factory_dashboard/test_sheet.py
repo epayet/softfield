@@ -117,7 +117,7 @@ def test_the_thread_s_review_shows_the_choices_made_along_the_way_and_no_none(
 # --- F261: the review on the thread as a short plate ----------------------------------------
 
 
-def _drawn(db_path, serve, key: str, **sheet: str) -> str:
+def _drawn(db_path, serve, key: str, **sheet: Any) -> str:
     """The thread's review section for a card with this stored sheet."""
     _write(
         db_path,
@@ -1877,3 +1877,64 @@ def test_other_idea_plates_are_unchanged(planning, db_path, serve):
     assert set(buttons.keys()) == {"Plant", "Plant and ask the lead", "Plant and build"}
     assert "Plant and ask the lead" in _text(review)
     assert "Plant and build" in _text(review)
+
+
+# --- F65 D3: round section on the card's page -------------------------------------------
+
+
+def test_a_round_with_asked_shows_its_heading_and_quoted_messages(planning, db_path, serve):
+    """F65 D3: with a round in the sheet, the review section starts with "Round N: what
+    changed since your comment", each message in asked quoted with its local time, then the
+    rest of the sheet under a closed fold."""
+    review = _drawn(
+        db_path,
+        serve,
+        "f65-round",
+        round_no=2,
+        round="- Changed.",
+        in_short="Short.",
+        asked=[
+            {
+                "at": "2026-10-09T08:12:00+00:00",
+                "text": "The sign off button doesn't say what it does.",
+            },
+            {"at": "2026-10-09T11:40:00+00:00", "text": "I'd also like to see the review."},
+        ],
+    )
+    # Round heading with "your comment"
+    assert "Round 2: what changed since your comment" in _text(review)
+    # Messages quoted
+    review_text = _text(review)
+    assert "The sign off button doesn't say what it does." in review_text
+    assert "I'd also like to see the review." in review_text
+    # Rest of the sheet in a closed fold
+    assert "The whole card, as it is now" in _text(review)
+    assert 'class="fold"' in review
+
+
+def test_a_round_with_empty_asked_shows_different_heading(planning, db_path, serve):
+    """F65 D3: with an empty asked, the heading is "Round N: what changed since the last review"""
+    review = _drawn(
+        db_path,
+        serve,
+        "f65-empty",
+        round_no=3,
+        round="- More changed.",
+        asked=[],
+    )
+    assert "Round 3: what changed since the last review" in _text(review)
+    assert "your comment" not in review
+
+
+def test_a_message_with_html_is_escaped(planning, db_path, serve):
+    """F65 D3: a message with HTML in it shows as text."""
+    review = _drawn(
+        db_path,
+        serve,
+        "f65-html",
+        round_no=1,
+        round="- Changed.",
+        asked=[{"at": "2026-10-09T08:12:00+00:00", "text": "Use <script> tag."}],
+    )
+    assert "&lt;script&gt;" in review
+    assert "<script>" not in review

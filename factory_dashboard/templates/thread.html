@@ -119,9 +119,23 @@
     {% if review %}
     {# F50 D2, D3: the review's sheet (the lead's Markdown, through _to_html), and Sign off on a
        ripe card: what was asked shows at once, on its way, and the button goes.
-       F261: a short plate with folds for the rest. #}
+       F261: a short plate with folds for the rest.
+       F65 D3: when a round is written, "Round N" first, the rest in a fold. #}
     <section id="review" class="panel">
       <h2>The review</h2>
+      {% if review.round_no %}
+      <div class="round">
+        <h2>Round {{ review.round_no }}: {% if review.asked %}what changed since your comment{% else %}what changed since the last review{% endif %}</h2>
+        {% for msg in review.asked %}
+        <blockquote><b>You, {{ msg.at | local("%b %d %H:%M") }}:</b> "{{ msg.text | e }}"</blockquote>
+        {% endfor %}
+        <div class="sheet">{{ review.round_text | safe }}</div>
+      </div>
+      {% endif %}
+      {% if review.round_no %}
+      <details>
+        <summary class="fold">The whole card, as it is now</summary>
+      {% endif %}
       {% if review.decisions %}
       <details open><summary class="fold">Needs your answer</summary>
         <div class="sheet">{{ review.decisions | safe }}</div>
@@ -157,6 +171,9 @@
       <details class="part">
         <summary class="fold">Ideas from this review <span class="gist">{{ review.ideas | length }}</span></summary>
         {% for plate in review.ideas %}{{ plate | safe }}{% endfor %}
+      </details>
+      {% endif %}
+      {% if review.round_no %}
       </details>
       {% endif %}
       {% if review.signing_off %}

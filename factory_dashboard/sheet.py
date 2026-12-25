@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import takewhile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from factory_dashboard import queries
 from factory_dashboard.app import templates
@@ -148,11 +148,11 @@ class Gists:
     meant: str
 
 
-def stored_sheet(signoff: str | None) -> dict[str, str] | None:
-    """A milestone's stored sign-off sheet, its sections that are text; None before one."""
+def stored_sheet(signoff: str | None) -> dict[str, Any] | None:
+    """A milestone's stored sign-off sheet; None before one."""
     if not signoff:
         return None
-    return {k: v for k, v in json.loads(signoff).items() if isinstance(v, str)}
+    return cast(dict[str, Any], json.loads(signoff))
 
 
 def gists(detail: "MilestoneDetail", grew: "list[Grown]") -> Gists:
@@ -464,7 +464,7 @@ def _plain(line: str) -> str:
     return line.replace("`", "").strip()
 
 
-def _in_short(sheet: dict[str, str]) -> str:
+def _in_short(sheet: dict[str, Any]) -> str:
     """The ``in_short`` section, or the first sentence of ``changed`` (F261 D3), which may run
     over wrapped lines."""
     own = sheet.get("in_short", "")
@@ -505,7 +505,7 @@ def done_when_tally(text: str) -> tuple[str, list[str]]:
     )
 
 
-def _review_gist(sheet: dict[str, str], cost: bool) -> str:
+def _review_gist(sheet: dict[str, Any], cost: bool) -> str:
     """What the card's page holds, for the link to the whole review (F261 D2, D4)."""
     along = _items(sheet.get("along_the_way"))
     parts = [
@@ -522,6 +522,9 @@ class Review:
     whether the owner can sign it off now or a sign-off is on its way."""
 
     key: str  # the card's full key: the milestone page's and the signoff request's
+    round_no: int | None  # the latest round number; None before a round
+    round_text: str  # the lead's round Markdown; "" when there is no round
+    asked: list[dict[str, str]]  # owner's messages since last review: [{at, text}]
     decisions: str  # HTML of what waits for the owner; "" when nothing does
     in_short: str
     tally: list[tuple[int, str]]  # Done when, as of now: (count, label)
@@ -576,6 +579,9 @@ def _review(
     tally, checks = _done_check(sheet.get("done_check", ""))
     return Review(
         key=row["key"],
+        round_no=sheet.get("round_no"),
+        round_text=sheet.get("round", ""),
+        asked=sheet.get("asked", []),
         decisions="" if asks_nothing(sheet.get("decisions", "")) else html["decisions"],  # F216 D4
         in_short=_in_short(sheet),
         tally=tally,
