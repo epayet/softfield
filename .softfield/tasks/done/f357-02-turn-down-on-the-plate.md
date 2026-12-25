@@ -27,3 +27,12 @@ Read `.softfield/cards/f357-i-currently-just-ignore-the-ideas.md` (Done when, D3
 - a turned-down plate shows "Turned down", the reason quoted when there is one, the idea's words muted and struck, and its Plant buttons and Edit first inside a "Plant after all…" fold; a planted plate is unchanged
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 431
+gate_failures: []
+tokens: 15575
+```
