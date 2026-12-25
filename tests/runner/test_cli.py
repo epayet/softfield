@@ -731,6 +731,23 @@ def test_the_guide_lists_setup_first(tmp_path, monkeypatch, capsys):
     assert commands[0] == "setup" and "init" in commands
 
 
+def test_the_guide_lists_config(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(tmp_path / "factory.toml"))
+    monkeypatch.chdir(tmp_path)
+    assert cli.main([]) == 0
+    out = capsys.readouterr().out
+    assert "softfield config " in out and "softfield config edit" in out
+
+
+def test_setup_again_names_config(tmp_path, monkeypatch, capsys):
+    machine = tmp_path / "factory.toml"
+    machine.write_text("")
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(machine))
+    monkeypatch.setattr("runner.setup._outside", lambda call: None)
+    cli.main(["setup"])
+    assert "`softfield config`" in capsys.readouterr().out
+
+
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 FROM_GITHUB = {"url": "https://example.invalid/s.git", "vcs_info": {"commit_id": COMMIT}}
 EDITABLE = {"url": "file:///s", "dir_info": {"editable": True}}

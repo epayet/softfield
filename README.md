@@ -131,6 +131,11 @@ give it when you report a problem).
 
 ## Make it yours
 
+```sh
+softfield config        # your settings in plain words, and where each one lives
+softfield config edit   # opens this computer's file in your editor, then checks it
+```
+
 The paths below are defaults that you can change.
 
 - **This computer:** `~/.config/softfield/factory.toml` says who does each job, how much of

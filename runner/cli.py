@@ -30,6 +30,7 @@ from runner import (
     requests,
     self_update,
     session,
+    settings,
     setup,
 )
 from runner.config import (
@@ -156,6 +157,8 @@ def _project_configs() -> list[Config]:
 GUIDE = """
 This computer, once
   softfield setup                check what it needs and write its settings
+  softfield config               show its settings and where each one lives
+  softfield config edit          open them in your editor, then check them
 Run
   softfield run                  every project, in the Projects page's order (Ctrl-C stops it)
   softfield run --here           only this folder's project
@@ -343,7 +346,7 @@ def _setup(given: setup.Answers) -> int:
             if finding.needed == needed:
                 print(f"  {'ok' if finding.ok else '--'}  {finding.what}")
     if there:
-        print(f"{machine} was there already: nothing was changed.")
+        print(f"{machine} was there already: nothing was changed. `softfield config` shows it.")
     else:
         try:
             answers = setup.machine_answers(
@@ -745,6 +748,10 @@ def main(argv: list[str] | None = None) -> int:
     setup_cmd.add_argument(
         "--backup", metavar="FOLDER", help="where the copies of the factory's database go"
     )
+    config_cmd = sub.add_parser(
+        "config", help="this computer's settings and where each one lives; `config edit` opens them"
+    )
+    config_cmd.add_argument("action", nargs="?", choices=("edit",))
     init = sub.add_parser(
         "init", help="set this folder up as a project, new or existing, then open Claude (ADR 30)"
     )
@@ -795,6 +802,8 @@ def main(argv: list[str] | None = None) -> int:
         return _update()
     if args.command == "setup":
         return _setup(setup.Answers(args.developer, args.model, args.opinions, args.backup))
+    if args.command == "config":
+        return settings.edit() if args.action == "edit" else settings.show(_here())
     every_project = args.command == "run" and not (args.here or args.once)
     no_settings = not config.machine_file().is_file()
     if no_settings and (every_project or args.command in ("init", "doctor")):

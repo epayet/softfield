@@ -880,17 +880,23 @@ def machine_needs() -> tuple[list[Finding], list[str]]:
     return found, served if opencode else []
 
 
+def machine_config() -> config.Config:
+    """This computer's settings as a project reads them: loaded over a fresh project's, with
+    the factory's default for each one left out."""
+    with TemporaryDirectory() as folder:
+        project = Path(folder) / PROJECT_TOML
+        project.parent.mkdir()
+        project.write_text((TEMPLATES / "project.toml").read_text(encoding="utf-8"))
+        return load_config(Path(folder))
+
+
 def settings_finding() -> Finding:
     """Whether the machine's file, there already, is one a project can run on."""
     machine = config.machine_file()
     again = "move it away, run `softfield setup` again, then copy your own lines back"
     roles = tomllib.loads(machine_settings(None, DISK_COPIES))["roles"]
     try:
-        with TemporaryDirectory() as folder:  # over a fresh project's settings
-            project = Path(folder) / PROJECT_TOML
-            project.parent.mkdir()
-            project.write_text((TEMPLATES / "project.toml").read_text(encoding="utf-8"))
-            cfg = load_config(Path(folder))
+        cfg = machine_config()
     except KeyError as exc:
         return Finding(False, f"{machine} has no {exc.args[0]}: {again}")
     except (OSError, ValueError, TypeError, AttributeError) as exc:
