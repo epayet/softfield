@@ -473,7 +473,7 @@ def start_project(
         kind = _AN_APP if app else _NOT_AN_APP
         notes = f"{idea.strip()}\n\n{stack}{_AND} {kind}"
         note = f"Started by the owner from the Projects page on {today.isoformat()}."
-        card = planner.seed_card("m1", f"{_FIRST_VERSION}{title}", notes, "product", note)
+        card = planner.seed_card("m1", f"{_FIRST_VERSION}{title}", notes, note)
         (folder / ".softfield/cards" / f"{FIRST_CARD}.md").write_text(card, encoding="utf-8")
         git = Git(folder)
         git.run("add", "-A")
@@ -547,7 +547,6 @@ def publish_cards(folder: Path, name: str, db: Path) -> list[str]:
                 key,
                 title=milestone_doc(text).get("title"),
                 state=found.state,
-                area=found.area,
             )
             published.append(key)
         return published

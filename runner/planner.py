@@ -23,7 +23,6 @@ from typing import Any
 from runner import look, memory, prompts
 from runner.config import project_main
 from runner.tasks import (
-    AREAS,
     BUGS,
     TaskError,
     milestone_key,
@@ -363,7 +362,7 @@ IDEA = "idea"  # a planted card's state (f5 D4)
 SEED = "seed"  # the proposal kind a general thread's idea comes as
 _SERIES_RE = re.compile(r"[a-z]{1,3}")  # a project's card letters (F133 D1)
 _NO_SERIES = "m"
-_PLANT_VALUE = "a plant request is JSON with a title, its thoughts and an area"
+_PLANT_VALUE = "a plant request is JSON with a title and its thoughts"
 _MAX_TITLE = 120
 _MAX_HEADING = 60  # a one-box note's heading, until the lead names the card (F31 D7)
 _MAX_THOUGHTS = 20_000
@@ -441,18 +440,6 @@ def _words(title: object, thoughts: object) -> tuple[str, str]:
     return title, thoughts
 
 
-def default_area(repo: Path) -> str:
-    """The area a new card's header takes when its plant gives none, as ``milestone.card``
-    reads a missing one: ``factory`` in the ``f`` series, else ``product``."""
-    return "factory" if project_series(repo) == "f" else "product"
-
-
-def _area(data: Mapping[str, Any], default: str = "factory") -> str:
-    """A plant's area for the card's header: never refused, and never the key's (F133 D2)."""
-    area = data.get("area")
-    return str(area) if area in AREAS else default
-
-
 def _plant_data(value: object) -> dict[str, Any]:
     try:
         data = json.loads(value) if isinstance(value, str) else None
@@ -475,7 +462,7 @@ def heading(text: str) -> str:
 
 
 def _note_text(data: Mapping[str, Any]) -> str | None:
-    """A one-box plant's text (F31 D7, ``{"text", "area"}``), trimmed; None for the older
+    """A one-box plant's text (F31 D7, ``{"text"}``), trimmed; None for the older
     ``{"title", "thoughts"}``."""
     if "text" not in data:
         return None
@@ -487,15 +474,14 @@ def _note_text(data: Mapping[str, Any]) -> str | None:
     return text.strip()
 
 
-def planting(value: object, default: str = "factory") -> tuple[str, str, str]:
-    """A ``plant`` request's value (f6 D1): the idea's title, its thoughts and its area
-    (``default`` unless it gives a known one). A one-box note's title is its heading,
-    and its thoughts the whole text (F31 D7)."""
+def planting(value: object) -> tuple[str, str]:
+    """A ``plant`` request's value (f6 D1): the idea's title and its thoughts. A one-box note's
+    title is its heading, and its thoughts the whole text (F31 D7). An ``area`` it still gives
+    is ignored (F133 D2)."""
     data = _plant_data(value)
     if (text := _note_text(data)) is not None:
-        return heading(text), text, _area(data, default)
-    title, thoughts = _words(data.get("title"), data.get("thoughts") or "")
-    return title, thoughts, _area(data, default)
+        return heading(text), text
+    return _words(data.get("title"), data.get("thoughts") or "")
 
 
 def plant_words(value: object, title: str, thoughts: str) -> str:
@@ -543,11 +529,6 @@ def seed_words(proposal: Mapping[str, Any]) -> tuple[str, str]:
     return _words(proposal.get("title"), "\n".join(lines))
 
 
-def seed_area(value: object, default: str = "factory") -> str:
-    """An approved seed's card area: the request's, if it gives a known one, else ``default``."""
-    return default if value in (None, "") else _area(_plant_data(value), default)
-
-
 def _notes(thoughts: str) -> str:
     return re.sub(r"^>", r"\\>", thoughts, flags=re.MULTILINE)
 
@@ -561,12 +542,12 @@ def holds(doc: str, title: str, thoughts: str) -> bool:
     return all(" ".join(said.split()) in text for said in words)
 
 
-def seed_card(key: str, title: str, thoughts: str, area: str, note: str) -> str:
+def seed_card(key: str, title: str, thoughts: str, note: str) -> str:
     """A planted card's milestone doc: an idea, with no place of its own (the queue's list puts
     it after all it names, ADR 45), the owner's words under Notes. A quoted line in them is
     escaped: a sign-off is read from one anywhere."""
     notes = _notes(thoughts) or "(none)"
-    header = f"> **State:** {IDEA} · **Area:** {area}"
+    header = f"> **State:** {IDEA}"
     said = f"\n> {note}" if note else ""
     return f"# Milestone {key.upper()}: {title}\n\n{header}{said}\n\n## Notes\n{notes}\n"
 

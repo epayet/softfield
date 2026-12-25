@@ -831,8 +831,6 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     meta: dict[str, Any] = {"id": task_id, "milestone": milestone}
     if source.finding is not None:  # a fix of a fix is the lead's (f68-08)
         meta["agent"] = "lead"
-    if milestone == source.milestone:  # its card (ADR 19); the list places it (ADR 45)
-        meta |= {"area": source.area} if source.area else {}
     if source.difficulty is not None:
         meta["difficulty"] = source.difficulty
     meta |= {

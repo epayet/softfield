@@ -659,6 +659,21 @@ def test_a_reserve_request_on_a_card_already_so_commits_nothing(repo, value):
     assert _marked_doc(repo) == card
 
 
+def test_a_planted_card_has_no_area_and_takes_the_fast_lane_mark_in_its_header(repo):
+    """F133 D4: the header has no Area, so the mark goes after its State."""
+    _ask(repo, "plant", None, json.dumps({"title": "Ducks", "area": "product"}))
+    _apply(repo)
+    [path] = (repo / ".softfield" / "cards").glob("*-ducks.md")
+    doc = path.read_text()
+    assert "**Area:**" not in doc
+    path.write_text(doc.replace("**State:** idea", "**State:** ready"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "planned")
+    _ask(repo, "reserve", path.stem.partition("-")[0], "on")
+    _apply(repo)
+    assert "\n> **State:** ready · **Fast lane:** yes\n" in path.read_text()
+
+
 def test_a_card_without_an_area_is_marked_after_its_state(repo):
     """A card carries no number any more (ADR 45): an old one left is passed over."""
     card = MARKED_CARD.replace(" · **Area:** factory", "")

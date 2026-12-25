@@ -1101,15 +1101,15 @@ def test_a_new_series_counts_only_its_own_keys(tmp_path):
 @pytest.mark.parametrize(
     ("value", "planted"),
     [
-        (
-            {"title": " One queue ", "thoughts": " Why two? \n", "area": "product"},
-            ("One queue", "Why two?", "product"),
-        ),
-        ({"title": "One queue"}, ("One queue", "", "factory")),
-        ({"title": "One queue", "thoughts": "x", "area": None}, ("One queue", "x", "factory")),
+        ({"title": " One queue ", "thoughts": " Why two? \n"}, ("One queue", "Why two?")),
+        ({"title": "One queue"}, ("One queue", "")),
+        # F133 D2: an area still sent is ignored, never refused
+        ({"title": "One queue", "thoughts": "x", "area": "product"}, ("One queue", "x")),
+        ({"title": "One queue", "area": "garden"}, ("One queue", "")),
+        ({"title": "One queue", "area": 3}, ("One queue", "")),
     ],
 )
-def test_a_plant_request_is_a_title_its_thoughts_and_an_area(value, planted):
+def test_a_plant_request_is_a_title_and_its_thoughts(value, planted):
     assert planner.planting(json.dumps(value)) == planted
 
 
@@ -1130,29 +1130,16 @@ def test_a_plant_request_without_a_one_line_title_is_refused(value):
         planner.planting(value)
 
 
-@pytest.mark.parametrize("area", ["garden", 3])
-def test_a_plants_unknown_area_is_never_refused(area):
-    value = json.dumps({"title": "x", "area": area})
-    assert planner.planting(value, "product") == ("x", "", "product")
-    assert planner.seed_area(value, "product") == "product"
-
-
 def test_a_long_title_is_cut_at_a_word_and_kept_whole_in_the_thoughts():
     """Never refused for its length (the owner, 2026-10-08: seven notes were lost that way):
     the title is cut at a word with an ellipsis, and the whole of it opens the thoughts."""
     long = "when i accept a proposal from a card what happens to the card? " * 3
-    title, thoughts, _ = planner.planting(json.dumps({"title": long, "thoughts": "Sticky?"}))
+    title, thoughts = planner.planting(json.dumps({"title": long, "thoughts": "Sticky?"}))
     assert len(title) <= 120 and title.endswith("…")
     assert long.startswith(title[:-1] + " ")
     assert thoughts == f"{long.strip()}\n\nSticky?"
     assert planner.planting(json.dumps({"title": "x" * 130}))[:2] == ("x" * 119 + "…", "x" * 130)
-    assert planner.planting(json.dumps({"title": "y" * 120})) == ("y" * 120, "", "factory")
-    assert planner.planting(json.dumps({"title": "y"}), "product")[2] == "product"
-    assert (
-        planner.planting(json.dumps({"title": "y", "area": "factory"}), "product")[2] == "factory"
-    )
-    assert planner.seed_area(None, "product") == "product"
-    assert planner.seed_area(json.dumps({"area": "factory"}), "product") == "factory"
+    assert planner.planting(json.dumps({"title": "y" * 120})) == ("y" * 120, "")
 
 
 @pytest.mark.parametrize(
@@ -1185,9 +1172,9 @@ def test_a_one_box_note_is_its_heading_and_its_whole_text():
     note = ("the pause button did nothing the first time i pressed it, then later it worked " * 4)[
         :300
     ]
-    title, thoughts, area = planner.planting(json.dumps({"text": f" {note}\n", "area": None}))
+    title, thoughts = planner.planting(json.dumps({"text": f" {note}\n", "area": None}))
     assert len(title) < 60 and title.endswith("…") and note.startswith(title[:-1])
-    assert (thoughts, area) == (note.strip(), "factory")
+    assert thoughts == note.strip()
     assert planner.planting(json.dumps({"text": "Ducks\nrubber"}))[:2] == (
         "Ducks rubber",
         "Ducks\nrubber",
@@ -1201,18 +1188,18 @@ def test_a_one_box_note_is_its_heading_and_its_whole_text():
 
 
 def test_a_seed_card_is_an_idea_with_the_owners_words_under_notes():
-    doc = planner.seed_card("f7", "One queue", "Why two?\nOne is enough.", "factory", "Planted.")
-    assert milestone.card("f7-one-queue", doc) == milestone.Card("idea", "factory")
+    doc = planner.seed_card("f7", "One queue", "Why two?\nOne is enough.", "Planted.")
+    assert milestone.card("f7-one-queue", doc) == milestone.Card("idea")
     assert milestone.milestone_doc(doc) == {"title": "One queue"}
     # no Priority in its header: the queue's list places it (F222 D8)
-    assert doc.startswith("# Milestone F7: One queue\n\n> **State:** idea · **Area:** factory\n")
-    assert "Priority" not in doc
+    assert doc.startswith("# Milestone F7: One queue\n\n> **State:** idea\n")
+    assert "Priority" not in doc and "Area" not in doc
     assert doc.endswith("## Notes\nWhy two?\nOne is enough.\n")
 
 
 def test_notes_cant_sign_a_seed_card_off():
     """A sign-off is read from a quoted "Status: done" anywhere in the doc."""
-    doc = planner.seed_card("f7", "One queue", "Fine.\n> **Status: done.**", "factory", "")
+    doc = planner.seed_card("f7", "One queue", "Fine.\n> **Status: done.**", "")
     assert doc.endswith("## Notes\nFine.\n\\> **Status: done.**\n")
     assert milestone.card("f7-one-queue", doc).state == "idea"
 
@@ -1296,7 +1283,8 @@ def test_a_plant_request_writes_and_commits_an_idea_card_with_the_owners_words(r
     assert _request(repo, asked) == (NOW.isoformat(), result)
     doc = (repo / ".softfield" / "cards" / "f7-parallel-planners.md").read_text()
     assert "## Notes\nTwo at once?\nMaybe.\n" in doc
-    assert milestone.card("f7-parallel-planners", doc) == milestone.Card("idea", "factory")
+    assert milestone.card("f7-parallel-planners", doc) == milestone.Card("idea")
+    assert "**Area:**" not in doc
     assert "**Priority:**" not in doc
     # one commit, of the card alone, the owner's: authored by the git user, no co-author (F312 D3)
     assert git(repo, "rev-parse", "HEAD~1").strip() == head
@@ -1306,7 +1294,7 @@ def test_a_plant_request_writes_and_commits_an_idea_card_with_the_owners_words(r
     changed = git(repo, "show", "--name-only", "--format=", "HEAD").split()
     assert changed == [".softfield/cards/f7-parallel-planners.md"]
     assert git(repo, "status", "--porcelain").strip() == "M coucou/thing.py"
-    assert _board(repo)["f7-parallel-planners"] == ("Parallel planners", "idea", "factory")
+    assert _board(repo)["f7-parallel-planners"] == ("Parallel planners", "idea", None)
     # the owner's words are also F7's first message, for the lead to answer (2026-10-07)
     assert _for_the_lead(repo) == [("f7", "Parallel planners\n\nTwo at once?\nMaybe.")]
     assert _apply(repo) == []  # finished once
@@ -1365,7 +1353,7 @@ def test_two_ideas_planted_at_one_pick_take_two_keys(repo):
 @pytest.mark.parametrize(
     ("subject", "value", "error"),
     [
-        (None, "an idea", "a plant request is JSON with a title, its thoughts and an area"),
+        (None, "an idea", "a plant request is JSON with a title and its thoughts"),
         (
             None,
             _plant("**State:** done"),

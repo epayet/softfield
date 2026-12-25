@@ -391,7 +391,7 @@ def work_stands(
 def _name_card(s: Session, thread: str, title: str) -> None:
     """F31 D7: the lead's ``title`` for a card still an idea on main: its doc's heading alone,
     rewritten in a commit of its own, and its board row's title; the file and the key stay.
-    On any other card, nothing. A title that would set the card (its state, its area, what it
+    On any other card, nothing. A title that would set the card (its state, what it
     waits for) is ignored, with a note. The heading is the only line of main a planner's reply
     changes."""
     from runner.milestone import card, milestone_after, milestone_doc  # it imports this module

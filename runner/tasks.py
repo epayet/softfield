@@ -50,7 +50,6 @@ _KEY_RE = re.compile(r"([a-z]+)(0|[1-9]\d*)(-[a-z][a-z0-9]*(?:-[a-z0-9]+)*)?")
 # milestones: never planned, reviewed or signed off; done when they merge.
 BUGS = "bugs"
 _BUG_ID_RE = re.compile(r"bug-\d{2,}-[a-z0-9]+(?:-[a-z0-9]+)*")
-AREAS = ("factory", "product")  # ADR 19 item 2b
 
 
 def milestone_key(value: object) -> str:
@@ -171,7 +170,6 @@ class Task:
     commands: tuple[str, ...] = ()  # a lead ticket's extra Bash prefixes (f1's probes)
     difficulty: int | None = None  # 1 to 10, set at plan time (ADR 14 item 5)
     difficulty_corrected: int | None = None  # set by the lead at review when it was off
-    area: str | None = None  # factory or product (ADR 19 item 2b); required on a bug
     tests_only: bool = False  # it changes only tests, which pass on main (f8-09, F330)
     refactor: bool = False  # a change to how the code is written: its tests pass on main (ADR 61)
 
@@ -261,15 +259,6 @@ def difficulty(meta: dict[str, Any], key: str) -> int | None:
     return value
 
 
-def ticket_area(meta: dict[str, Any]) -> str | None:
-    """``area``: absent, or factory or product. A bug without one fails pre-flight."""
-    if "area" not in meta:
-        return None
-    if meta["area"] not in AREAS:
-        raise TaskError(f"'area' must be factory or product, not {meta['area']!r}")
-    return str(meta["area"])
-
-
 def parse_task(path: Path, default_max_diff: int) -> Task:
     meta, body = split_frontmatter(path.read_text(encoding="utf-8"))
     task_id = meta.get("id")
@@ -317,7 +306,6 @@ def parse_task(path: Path, default_max_diff: int) -> Task:
         commands=_commands(meta, agent),
         difficulty=difficulty(meta, "difficulty"),
         difficulty_corrected=difficulty(meta, "difficulty_corrected"),
-        area=ticket_area(meta),
         tests_only=tests_only,
         refactor=refactor,
     )
@@ -471,7 +459,6 @@ REFACTOR_TESTS = (
     "a `refactor` ticket names at least one `tests:` file that exists on main (ADR 61 item 4)"
 )
 CONTENT_ONLY = "a ticket with no `tests:` changes only the project's content paths (ADR 61 item 7)"
-AREA_MISSING = "a bug ticket needs `area:` (factory or product), ADR 19 item 2b"
 NO_PRIORITY = (
     "a ticket has no `priority:`: the board orders the work, and a feature ticket runs in its"
     " card's place (ADR 45)"
@@ -587,8 +574,6 @@ def preflight(task: Task, repo: Path) -> list[str]:
         problems.append(REFACTOR_TESTS)
     if not task.tests and not all(matches_any(f, checks.content) for f in task.files):
         problems.append(CONTENT_ONLY)
-    if task.milestone == BUGS and task.area is None:
-        problems.append(AREA_MISSING)
     if _numbered(task, repo):
         problems.append(NO_PRIORITY)
     if _fix_of_fix(task, repo, task.sections["Context"]):

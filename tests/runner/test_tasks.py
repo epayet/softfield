@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 
 from runner.tasks import (
-    AREA_MISSING,
     CONTENT_ONLY,
     FIX_OF_FIX,
     NO_PRIORITY,
@@ -563,16 +562,16 @@ def test_the_command_takes_either_form(tmp_path):
         milestone_arg(tmp_path, "F3")
 
 
-def _bug(directory: Path, task_id: str = "bug-01-x", extra: str = "area: factory\n") -> Path:
+def _bug(directory: Path, task_id: str = "bug-01-x", extra: str = "") -> Path:
     path = write_task(directory, task_id)
     path.write_text(path.read_text().replace("milestone: 1\n", f"milestone: bugs\n{extra}"))
     return path
 
 
 def test_a_bug_ticket_belongs_to_the_standing_bugs_key(repo):
-    """ADR 19 item 2: `bug-<nn>-<slug>`, `milestone: bugs`, with its area."""
+    """ADR 19 item 2: `bug-<nn>-<slug>`, `milestone: bugs`."""
     task = parse_task(_bug(repo / ".softfield" / "tasks" / "ready"), 150)
-    assert (task.id, task.milestone, task.area) == ("bug-01-x", "bugs", "factory")
+    assert (task.id, task.milestone) == ("bug-01-x", "bugs")
     assert preflight(task, repo) == []
 
 
@@ -608,16 +607,12 @@ def test_a_bug_id_and_the_bugs_key_go_together(tmp_path, task_id, milestone):
         parse_task(path, 150)
 
 
-def test_a_bug_without_an_area_fails_preflight(repo):
-    task = parse_task(_bug(repo / ".softfield" / "tasks" / "ready", extra=""), 150)
-    assert task.area is None
-    assert preflight(task, repo) == [AREA_MISSING]
-
-
-@pytest.mark.parametrize("value", ["both", "Factory", "1", "null"])
-def test_an_area_is_factory_or_product(tmp_path, value):
-    with pytest.raises(TaskError, match="'area' must be factory or product"):
-        parse_task(_bug(tmp_path, extra=f"area: {value}\n"), 150)
+@pytest.mark.parametrize("extra", ["", "area: factory\n", "area: product\n", "area: other\n"])
+def test_a_bug_needs_no_area_and_an_old_one_is_ignored(repo, extra):
+    """F133 D4: no ticket has an area; an old file's `area:`, whatever it says, is passed over."""
+    task = parse_task(_bug(repo / ".softfield" / "tasks" / "ready", extra=extra), 150)
+    assert "area" not in Task.__dataclass_fields__
+    assert preflight(task, repo) == []
 
 
 def test_a_ticket_carries_no_priority(tmp_path):

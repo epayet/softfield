@@ -70,7 +70,6 @@ from runner.tasks import (
     split_frontmatter,
     stopped_ids,
     task_ids,
-    ticket_area,
 )
 from runner.usage import claude_tokens, transcripts_dir
 
@@ -1010,7 +1009,6 @@ def sync_cards(s: Session) -> None:
             key,
             title=milestone_doc(text).get("title"),
             state=found.state,
-            area=found.area,
             signoff=sheet or None,
         )
     _record(s, metrics.remove_cards, s.project_id, present=present)
@@ -1185,7 +1183,6 @@ def record_ticket(
         milestone = milestone_key(meta.get("milestone"))
         estimate = difficulty(meta, "difficulty")
         corrected = difficulty(meta, "difficulty_corrected")
-        area = ticket_area(meta)
     except Exception:
         return
     goal = parse_sections(body).get("Goal", "").strip()
@@ -1207,7 +1204,6 @@ def record_ticket(
         merged_by=merged_by,
         commit=commit,
         lines_changed=s.git.commit_size(commit) if commit else None,
-        area=area,
     )
 
 

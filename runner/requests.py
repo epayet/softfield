@@ -79,7 +79,7 @@ IN_THE_LANE = "; in the fast lane"  # what follows BUILT for a BUILD_FIRST (F380
 _GOES_FIRST = " goes first on the board, in the fast lane"  # an approval FIRST's last words
 # a plant's result when it asked for the lane with neither ask nor build (ADR 62 item 4)
 LANE_LEFT_OUT = "the fast lane left out: it is for Ask the lead or Build"
-PLANT = "plant"  # value: {title, thoughts, area}; or subject: general/<seed id>, value: {area}
+PLANT = "plant"  # value: {title, thoughts}; or subject: general/<seed id> (an area sent is ignored)
 # subject: a memory suggestion's id; value: {keep, verb, scope, text, old} (F180 D3)
 REMEMBER = memory.REMEMBER
 # subject: a memory file's key (`memory.editable`); value: {text, base}, the file whole (F401 D2)
@@ -1425,7 +1425,6 @@ def _plant_card(
     project_id: int,
     title: str,
     thoughts: str,
-    area: str,
     note: str,
 ) -> _Planted:
     """An idea's seed card written, committed alone and put on the board: the owner's plant
@@ -1443,9 +1442,9 @@ def _plant_card(
         name = f"{slug}-{n}"
     key = planner.next_key(repo, metrics.thread_cards(conn, project_id))
     full = f"{key}-{name}"
-    doc = planner.seed_card(key, title, thoughts, area, note)
+    doc = planner.seed_card(key, title, thoughts, note)
     found = milestone.card(full, doc)
-    if (found.state, found.area) != (planner.IDEA, area) or milestone.milestone_after(doc):
+    if found.state != planner.IDEA or milestone.milestone_after(doc):
         raise planner.PlannerError(f"an idea's title can't set its card: {title!r}")
     if milestone.milestone_doc(doc).get("title") != title:
         raise planner.PlannerError(f"an idea's title can't set its card: {title!r}")
@@ -1462,7 +1461,7 @@ def _plant_card(
         git.run("reset", "-q", "--", rel, check=False)
         path.unlink(missing_ok=True)
         raise
-    metrics.upsert_milestone(conn, project_id, full, title=title, state=found.state, area=area)
+    metrics.upsert_milestone(conn, project_id, full, title=title, state=found.state)
     return _Planted(key, rel)
 
 
@@ -1490,8 +1489,7 @@ def plant_missed_steps(
     if git.current_branch() != git.main or not git.is_clean():
         raise session.RunnerError(f"the repo isn't on a clean {git.main}")
     title, notes = setup.missed_words(repo, steps)
-    area = planner.default_area(repo)
-    planted = _plant_card(repo, conn, project_id, title, notes, area, _MISSED_NOTE)
+    planted = _plant_card(repo, conn, project_id, title, notes, _MISSED_NOTE)
     at = now.isoformat()
     setup.plan_first_card(name, planted.key, db, at)
     for step in steps:
@@ -1504,7 +1502,6 @@ def _gather(
     conn: sqlite3.Connection,
     project_id: int,
     line: str,
-    area: str,
     note: str,
 ) -> tuple[_Planted, bool]:
     """A ``Simpler:`` line added to the project's open clean-up card, committed alone, or
@@ -1527,7 +1524,7 @@ def _gather(
             found = (key, path, doc)
     if found is None:
         bullet = planner.clean_up_bullet(line)
-        planted = _plant_card(repo, conn, project_id, planner.CLEAN_UPS, bullet, area, note)
+        planted = _plant_card(repo, conn, project_id, planner.CLEAN_UPS, bullet, note)
         return planted, False
     key, path, doc = found
     changed = planner.with_clean_up(doc, line)
@@ -1575,9 +1572,8 @@ def _plant(
     subject, value = row["subject"], row["value"]
     if subject:
         title, thoughts, source = _seed(conn, project_id, str(subject))
-        area = planner.seed_area(value, planner.default_area(repo))
     else:
-        title, thoughts, area = planner.planting(value, planner.default_area(repo))
+        title, thoughts = planner.planting(value)
         source = ""
     note = " ".join(
         filter(None, [f"Planted by the owner on {now.astimezone().date().isoformat()}", source])
@@ -1585,9 +1581,9 @@ def _plant(
     line = None if subject else planner.simpler_line(value)
     full = False
     if line is None:
-        planted = _plant_card(repo, conn, project_id, title, thoughts, area, note + ".")
+        planted = _plant_card(repo, conn, project_id, title, thoughts, note + ".")
     else:
-        planted, full = _gather(repo, conn, project_id, line, area, note + ".")
+        planted, full = _gather(repo, conn, project_id, line, note + ".")
     rel = planted.rel
     if planted.already:
         return f"planted already: {rel}"
@@ -1745,9 +1741,7 @@ def _split(
     at = now.isoformat()
     found = milestone.card(doc.stem, text)
     title = milestone.milestone_doc(text).get("title")
-    metrics.upsert_milestone(
-        conn, project_id, doc.stem, title=title, state=found.state, area=found.area
-    )
+    metrics.upsert_milestone(conn, project_id, doc.stem, title=title, state=found.state)
     thread_id = metrics.planner_thread(conn, project_id, duplicate, at)["id"]
     metrics.set_thread_archived(conn, thread_id, None)
     line = f"Split back out of {there}: this is its own card again"
@@ -2041,7 +2035,7 @@ def _read_report(conn: sqlite3.Connection, project_id: int, now: datetime, subje
 def _change(conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row) -> str:
     """The owner edits or cancels a plant or a message the runner hasn't taken (F14 D2): a
     cancel finishes it as cancelled by them; an edit replaces its words, what else it said
-    (an idea's area, "ask the lead") kept, for the same pick to apply. Too late once it is
+    ("ask the lead", "build") kept, for the same pick to apply. Too late once it is
     done. Refused, nothing changed, for another kind of request or words its kind can't take."""
     subject = row["subject"]
     wanted = subject if isinstance(subject, str) else ""

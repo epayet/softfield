@@ -1976,33 +1976,21 @@ def test_bug_tickets_run_under_runner_run_and_a_checkpoint_counts_them(repo, fak
     assert [j.kind for j in jobs] == ["checkpoint"]
     assert "bug-01-thing" in jobs[0].prompt and "bug-02-other" in jobs[0].prompt
     tickets = {row["ticket"]: row for row in _rows(repo, "tickets")}
-    assert (tickets["bug-01-thing"]["area"], tickets["bug-02-other"]["area"]) == (
-        "factory",
-        "product",
-    )
+    assert (tickets["bug-01-thing"]["area"], tickets["bug-02-other"]["area"]) == (None, None)
     [bugs] = [
         m for m in _rows(repo, "milestones") if m["id"] == tickets["bug-01-thing"]["milestone_id"]
     ]
     assert bugs["key"] == "bugs"
 
 
-def test_a_ticket_without_an_area_records_none(repo, fake_model):
-    _add_task(repo, "m1-01-thing")
-    fake_model.append(_implement)
-    _run(repo)
-    assert [row["area"] for row in _rows(repo, "tickets")] == [None]
-
-
-def test_a_bug_without_an_area_escalates_at_preflight(repo, fake_model):
+def test_a_bug_without_an_area_passes_preflight_and_runs(repo, fake_model):
     path = write_task(repo / ".softfield" / "tasks" / "ready", "bug-01-thing")
     path.write_text(path.read_text().replace("milestone: 1\n", "milestone: bugs\n"))
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "a bug")
+    fake_model.append(_implement)
     report = _run(repo)
-    assert [t.result for t in report.tasks] == ["preflight"]
-    assert report.tasks[0].attempts == 0  # the model was never called
-    message = git(repo, "log", "-1", "--format=%B", "--grep=^runner: escalate")
-    assert "a bug ticket needs `area:`" in message
+    assert [t.result for t in report.tasks] == ["done"]
 
 
 def _checkpoint_writes(text: str) -> Callable[[ClaudeJob, Path], None]:
@@ -6380,10 +6368,9 @@ def test_a_title_in_the_reply_names_an_idea_card_in_a_commit_of_its_own(
         ("planning", "The queue, shown once", None),
         ("idea", "x" * 81, "at most 80 characters"),
         ("idea", "Once\nand again", "one line"),
-        # A title can't set the card: its state, what it waits for, its area
+        # A title can't set the card: its state, what it waits for
         ("idea", "**State:** done", "can't be F12's heading"),
         ("idea", "After: f10 signed off", "can't be F12's heading"),
-        ("idea", "**Area:** product", "can't be F12's heading"),
     ],
 )
 def test_a_title_changes_nothing_on_another_card_or_when_it_cant_be_a_heading(
@@ -6695,7 +6682,6 @@ def _started_from_the_page(repo: Path, *, paused: str | None = metrics.SETTING_U
         "m1",
         "First version of Bird log",
         f"{IDEA}\n\nBuilt with: Flask · an app, opened in a browser",
-        "product",
         "Started by the owner from the Projects page on 2026-11-19.",
     )
     (repo / ".softfield/cards").mkdir(exist_ok=True)

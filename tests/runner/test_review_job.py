@@ -582,10 +582,10 @@ def test_a_fix_ticket_is_named_by_the_ticket_at_fault(repo, at_fault, kind, expe
     assert task.sections["Goal"].strip().endswith(": PART is never read")  # the finding, as before
 
 
-def test_a_fix_ticket_on_a_bug_is_a_bug_with_its_area_and_no_priority(repo):
+def test_a_fix_ticket_on_a_bug_is_a_bug_with_no_area_and_no_priority(repo):
     """A bug's fix is a bug too (`bug-<nn>-…`, `milestone: bugs`), whatever milestone's
-    checkpoint found it: bugs are never signed off. An old number on the bug isn't copied:
-    the queue's list places the fix (ADR 45)."""
+    checkpoint found it: bugs are never signed off. An old number or area on the bug isn't
+    copied: the queue's list places the fix (ADR 45), and no ticket has an area (F133)."""
     source = write_task(repo / ".softfield" / "tasks" / "done", "bug-03-thing")
     source.write_text(
         source.read_text().replace(
@@ -597,8 +597,8 @@ def test_a_fix_ticket_on_a_bug_is_a_bug_with_its_area_and_no_priority(repo):
     path = fix_ticket(repo, "f4", {"f4-C7-1": _finding_on("bug-03-thing")}, "copilot-auto")
     assert path is not None
     task = parse_task(path, 150)
-    assert (task.id, task.milestone, task.area) == ("bug-04-fix-thing", "bugs", "product")
-    assert "priority:" not in path.read_text()
+    assert (task.id, task.milestone) == ("bug-04-fix-thing", "bugs")
+    assert "priority:" not in path.read_text() and "area:" not in path.read_text()
     from runner.tasks import preflight
 
     assert preflight(task, repo) == []

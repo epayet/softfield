@@ -1537,7 +1537,7 @@ def test_a_project_from_the_page_is_made_committed_and_registered_setting_up(tmp
     assert IDEA.encode() in seed
     card = (folder / ".softfield/cards/m1-first-version.md").read_text(encoding="utf-8")
     assert card.startswith("# Milestone M1: First version of Bird log\n")
-    assert "**State:** idea" in card and "**Area:** product" in card
+    assert "**State:** idea" in card and "**Area:**" not in card
     notes = card.split("## Notes\n", 1)[1]
     assert "A log of the birds I see." in notes and "Built with: Django" in notes
     assert "an app, opened in a browser" in notes
