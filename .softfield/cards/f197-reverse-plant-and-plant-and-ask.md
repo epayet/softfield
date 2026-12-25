@@ -1,6 +1,7 @@
 # Milestone F197: Plant and ask the lead comes first and yellow; Plant turns plain
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f197-reverse-plant-and-plant-and-ask-start`. Report: [`.softfield/reviews/f197-reverse-plant-and-plant-and-ask.md`](../reviews/f197-reverse-plant-and-plant-and-ask.md).
 > Planted by the owner on 2026-11-02.
 
 ## Notes

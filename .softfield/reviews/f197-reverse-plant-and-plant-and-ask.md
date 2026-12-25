@@ -1,5 +1,7 @@
 # F197 review: Plant and ask the lead comes first and yellow; Plant turns plain
 
+- **Status:** done, signed off by the owner on 2026-12-25.
+
 **Status:** review round 1 done. The review found two should-fix gaps in the tests and fixed both; ready for sign-off.
 
 ### In short
