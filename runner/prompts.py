@@ -447,7 +447,8 @@ With pictures, open them with Read and end "What changed" in the review report w
 "Matches the mock-up", or what differs. A clear difference is a should-fix finding; an empty
 page because the sample data lacks something is said as such. With "none", nothing changes.
 A picture that failed because nothing had the words to tap is either a wrong word in the card's
-list (correct it there; the pictures are taken again) or a control the work left out (a finding).
+list (correct it there; the pictures are taken again before the next round, so when this round is
+the last, "What changed" says that picture is missing) or a control the work left out (a finding).
 
 The hours, jobs and counts the report quotes come from the metrics database: read it with
 `softfield look sql "<one SELECT>"` (read-only; `PRAGMA table_list` shows the tables; and

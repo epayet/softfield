@@ -698,7 +698,8 @@ def test_the_planner_and_lead_md_say_how_to_list_a_tap():
 def test_the_review_says_what_to_do_when_a_tap_was_not_found():
     text = " ".join(prompts.REVIEW.split())
     assert "nothing had the words to tap" in text
-    assert "correct it there; the pictures are taken again" in text
+    assert "correct it there; the pictures are taken again before the next round" in text
+    assert 'when this round is the last, "What changed" says that picture is missing' in text
     assert "a control the work left out (a finding)" in text
 
 

@@ -615,6 +615,10 @@ CONTROLS = """
 <input type="radio" id="r" onchange="fetch('/hit-radio')"><label for="r">Quiet</label>
 <div role="tab" onclick="fetch('/hit-tab')">Week</div>
 <input type="submit" value="Go" onclick="fetch('/hit-value'); return false">
+<button title="Pin" onclick="fetch('/hit-titled')">x</button>
+<span id="mute">Mute</span>
+<button aria-labelledby="mute" onclick="fetch('/hit-labelled')">x</button>
+<button onclick="fetch('/hit-pictured')"><img alt="Search" src="data:,"></button>
 """
 
 
@@ -628,6 +632,9 @@ def test_what_a_tap_finds(app, tmp_path_factory):
         "Quiet": "radio",
         "Week": "tab",
         "Go": "value",
+        "Pin": "titled",
+        "Mute": "labelled",
+        "Search": "pictured",
     }
     entries = [f'/first, tap "{words}"' for words in found]
     results, requests = _after(app, tmp_path_factory, *entries)

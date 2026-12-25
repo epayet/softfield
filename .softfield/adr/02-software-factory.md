@@ -1477,6 +1477,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the guide turned packages' install scripts off with an `.npmrc` but didn't say where: npm reads it only beside the `package.json` it works on, and never for `-g`. No JavaScript project has been started from the page yet, so the guide is unproven until the owner's test.
 - **Decisions affected:** ADR 48 item 4 (the commands a setup job may run), by ADR 65.
 
+### F434 (2026-12-25): before and after pictures can make a tap first ([review](../reviews/f434-let-a-card-s-before-and.md))
+
+- **Q1:** two lead tickets (f434-01 by Opus at difficulty 5, $1.09, 8 minutes; f434-02 by Sonnet, $0.29, under 3 minutes) and one developer ticket at difficulty 3, taken by Sonnet as Claude had room ($0.32, 7 minutes). All three at the first attempt; no checkpoint. Review round 1: one should-fix and two nits fixed by the review, one nit left as a plant. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** f434-02 told the review that corrected taps are pictured again, which holds only when another round follows until f85-07 is built. The plan had said so; the ticket didn't carry it over.
+- **Decisions affected:** ADR 40 item 5, by its amendment of 2026-12-25.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
