@@ -7651,9 +7651,10 @@ def test_a_fresh_reading_under_the_owners_share_runs_the_lead_ticket_without_wai
         ("m1-02-lead", "done"),
     ]
     assert _rows(repo, "owner_items") == [] and _state(repo).parked == {}
-    # The second lead ticket, 20 minutes on, gets a reading of its own (F89 D2).
-    assert [j.kind for j in jobs] == ["probe", "lead-ticket", "probe", "lead-ticket"]
-    assert probed == [THURSDAY, THURSDAY + timedelta(minutes=20)]
+    # The second lead ticket, 20 minutes on, gets a reading of its own (F89 D2), and so does
+    # the review the last merge made due.
+    assert [j.kind for j in jobs] == ["probe", "lead-ticket", "probe", "lead-ticket", "probe"]
+    assert probed == [THURSDAY + timedelta(minutes=20 * n) for n in range(3)]
     assert (jobs[0].model, jobs[0].allowed_tools) == ("haiku", ())
     probe = next(j for j in _rows(repo, "jobs") if j["role"] == "probe")
     assert (probe["agent"], probe["outcome"], probe["ticket_id"]) == (
@@ -7712,6 +7713,42 @@ def test_each_old_reading_in_one_session_gets_a_probe(repo, fake_clock, monkeypa
     fake_clock[0] += timedelta(hours=1)
     REAL_FRESH_READING(s)
     assert probed == [THURSDAY, THURSDAY + timedelta(hours=1)]
+    # Each keeps its own row, so its dollars, and its own log
+    rows = [j for j in _rows(repo, "jobs") if j["role"] == "probe"]
+    assert [(j["attempt"], j["cost_usd"]) for j in rows] == [(1, 0.018), (2, 0.018)]
+    assert [Path(str(j["log_path"])).name for j in rows] == [
+        "claude-probe.log",
+        "claude-probe-2.log",
+    ]
+    session.close_session(s)
+
+
+@pytest.mark.parametrize("paused", [THURSDAY.isoformat(), metrics.ARCHIVED])
+def test_a_held_project_gets_a_probe_for_its_planning_alone(repo, fake_clock, monkeypatch, paused):
+    """Its lead tickets and reviews can't start, so they ask for no reading every 10 minutes."""
+    _lead_task(repo, "m1-01-lead")
+    s, probed = _probe_session(repo, monkeypatch, lambda: _probe_reads(0.20), kind="review")
+    _pause_project(repo, paused)
+    REAL_FRESH_READING(s)
+    assert probed == []
+    session.enqueue(s, dispatch.PLANNER, "general#1", "a message")
+    REAL_FRESH_READING(s)
+    assert probed == [THURSDAY]
+    session.close_session(s)
+
+
+def test_a_review_queued_by_the_pick_that_starts_it_gets_a_fresh_reading(
+    repo, fake_clock, monkeypatch
+):
+    _f9_review_due(repo, fast_lane=False)
+    waiting: list[list[str]] = []
+    monkeypatch.setattr(
+        waits, "fresh_reading", lambda s: waiting.append([r.kind for r in session.open_rows(s)])
+    )
+    s = session.open_session(_config(repo))
+    assert loop.work_queue(s, reviews=True) is False
+    assert s.report.review == "f9"
+    assert waiting == [["review"]]
     session.close_session(s)
 
 
@@ -7733,9 +7770,11 @@ def test_no_probe_without_claude_work(repo, fake_model, fake_clock, monkeypatch)
     _add_task(repo, "m1-01-thing")
     fake_model.append(_implement)
     jobs, _ = _fresh_claude(monkeypatch, lambda: _probe_reads(0.20))
-    report = _run(repo)
-    assert [t.result for t in report.tasks] == ["done"]
+    s = session.open_session(_config(repo))
+    loop.work_queue(s)  # without the review, itself Claude work, that the merge makes due
+    assert [t.result for t in s.report.tasks] == ["done"]
     assert jobs == []
+    session.close_session(s)
 
 
 def test_no_probe_when_the_reading_is_under_ten_minutes_old(repo, fake_clock, monkeypatch):
@@ -7745,7 +7784,8 @@ def test_no_probe_when_the_reading_is_under_ten_minutes_old(repo, fake_clock, mo
     _passes(monkeypatch)
     jobs, _ = _fresh_claude(monkeypatch, lambda: _probe_reads(0.20))
     report = _run(repo)
-    assert [j.kind for j in jobs] == ["lead-ticket"]
+    # None before the lead ticket; the one after it, 20 minutes on, is its review's
+    assert [j.kind for j in jobs] == ["lead-ticket", "probe"]
     assert [t.result for t in report.tasks] == ["done"]
 
 
@@ -7767,14 +7807,14 @@ def test_a_failed_probe_falls_back_to_the_stored_reading(
     _passes(monkeypatch)
     jobs, _ = _fresh_claude(monkeypatch, probe)
     report = _run(repo)
-    assert [j.kind for j in jobs] == ["probe", "lead-ticket"]
+    assert [j.kind for j in jobs] == ["probe", "lead-ticket", "probe"]  # the last, its review's
     out = capsys.readouterr().out
     assert f"no fresh reading of Claude's windows ({why})" in out
     assert "the stored one from 11:30" in out
     assert [t.result for t in report.tasks] == ["done"]
     assert _rows(repo, "owner_items") == []
-    [probe_job] = [j for j in _rows(repo, "jobs") if j["role"] == "probe"]
-    assert probe_job["outcome"] == "failed"
+    outcomes = [j["outcome"] for j in _rows(repo, "jobs") if j["role"] == "probe"]
+    assert outcomes == ["failed", "failed"]
 
 
 # --- an expired login holds Claude's jobs (bug-59) ------------------------------------------

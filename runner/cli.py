@@ -123,7 +123,7 @@ _UNLOADED: set[str] = set()  # projects whose project.toml didn't load, said onc
 def _project_configs() -> list[Config]:
     """The registered projects the runner works on, in the owner's order: not paused, being
     set up (ADR 48: the runner gives it its setup jobs alone, `loop.setting_up`) or paused by
-    the owner (F124 D2: its planning and its requests still go, `loop.project_pause`), with a
+    the owner (F124 D2: its planning and its requests still go, `session.project_pause`), with a
     ``.softfield/project.toml`` that loads (ADR 30 item 6). One that doesn't load is said."""
     db = machine_metrics_db()
     if not db.is_file():

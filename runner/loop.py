@@ -110,6 +110,8 @@ from runner.session import (
     local_clock,
     open_rows,
     open_session,
+    project_archived,
+    project_pause,
     put_away_skipped,
     row_key,
     settle_skip,
@@ -215,19 +217,6 @@ def check_push(s: Session) -> None:
 
 
 HOLD_POLL_S = 5.0  # how often the hold for the owner applies their requests (f6-22)
-
-
-def project_pause(s: Session) -> str | None:
-    """When the owner paused the session's project alone (F124 D1), else None: its turns run
-    its planning and its requests, but no ticket, checkpoint or review."""
-    found = _record(s, metrics.project_state, s.cfg.project_name)
-    return None if found is None else metrics.paused_by_you(found[1])
-
-
-def project_archived(s: Session) -> bool:
-    """Whether the owner archived the session's project (F262 D1): held as its pause holds it."""
-    found = _record(s, metrics.project_state, s.cfg.project_name)
-    return found is not None and metrics.is_archived(found[1])
 
 
 def _starred(s: Session) -> frozenset[str]:
@@ -1103,13 +1092,14 @@ def work_queue(
         check_push(s)
         set_aside_unreadable(s)
         check_login(s)
-        if s.state.owner_pause is None:  # its probe is a Claude job (ADR 54 item 1)
-            waits.fresh_reading(s)
         # ADR 48: a project started from the Projects page gets only its setup until it passes
         being_set_up = setting_up(s)
         if reviews and not being_set_up:
             _queue_due_review(s)
             _queue_weekly_report(s)
+        # After the two above: a review queued by this pick may start in it (F89)
+        if s.state.owner_pause is None:  # its probe is a Claude job (ADR 54 item 1)
+            waits.fresh_reading(s)
         _look_at_main(s)
         ready = load_dir(s.tasks_dir("ready"), s.cfg.default_max_diff)
         look_for_mender(s, ready)  # F202 D4: before a milestone filter hides it

@@ -388,6 +388,34 @@ def test_the_lead_window_says_read_on_when_reading_is_not_today(planning, db_pat
     assert "read on Oct 1 22:10" in tile
 
 
+@pytest.mark.parametrize("size", [PHONE, DISPLAY], ids=["phone", "display"])
+def test_the_lead_windows_read_time_is_drawn_as_the_plates_small_text(
+    page, planning, db_path, serve, size
+):
+    """The mock-up's header (F89): small mono text as written, at the plate's right end."""
+    _write(
+        db_path,
+        lambda conn: metrics.add_usage_event(
+            conn,
+            OPUS,
+            "2026-10-01T22:10:00+00:00",
+            "reading",
+            window="five_hour",
+            value=0.8,
+            resets_at=(NOW + timedelta(hours=2)).isoformat(),
+        ),
+    )
+    page.set_viewport_size(size)
+    open_page(page, serve(), "/planning")
+    label = page.locator("#lead-window > h2 > span")
+    assert label.inner_text() == "read on Oct 1 22:10"  # inner_text follows text-transform
+    assert "Mono" in label.evaluate("e => getComputedStyle(e).fontFamily")
+    right = "e => e.getBoundingClientRect().right"
+    gap = page.locator("#lead-window > h2").evaluate(right) - label.evaluate(right)
+    assert gap == pytest.approx(14, abs=1)  # the plate's own padding
+    assert layout_problems(page) == []
+
+
 def test_the_lead_window_shows_no_read_when_no_reading(planning, db_path, serve):
     """With no reading, the tile shows no "read" text (f89-02)."""
     html = _page(serve())

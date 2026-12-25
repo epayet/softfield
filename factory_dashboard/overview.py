@@ -614,11 +614,15 @@ RESET_SINCE = "reset since, no new reading"
 RAN_SINCE = "Copilot ran {count} times since, but its usage couldn't be read"
 
 
+def _at_or_on(at: datetime, now: datetime) -> str:
+    """A time in a meter's words: "at 17:00" today, "on Oct 9 12:00" on another day."""
+    if at.date() == now.astimezone().date():
+        return f"at {at:%H:%M}"
+    return f"on {at:%b} {at.day} {at:%H:%M}"
+
+
 def _reset_label(resets: datetime, now: datetime) -> str:
-    """A reading's reset: "resets at 17:00" later today, "resets on Oct 9 12:00" later on."""
-    if resets.date() == now.astimezone().date():
-        return f"resets at {resets:%H:%M}"
-    return f"resets on {resets:%b} {resets.day} {resets:%H:%M}"
+    return f"resets {_at_or_on(resets, now)}"
 
 
 def forecast(
@@ -669,13 +673,6 @@ def _rate_line(
         return "at this rate: out any time now", True, use_at_reset
     when = f"{out:%H:%M}" if out - now < timedelta(hours=24) else f"{out:%a %H:%M}"
     return f"at this rate: out {when}, {_gap(resets - out)} before the reset", True, use_at_reset
-
-
-def _read_label(at: datetime, now: datetime) -> str:
-    """A reading's time: "read at 03:59" today, "read on Oct 26 22:10" otherwise."""
-    if at.date() == now.astimezone().date():
-        return f"read at {at:%H:%M}"
-    return f"read on {at:%b} {at.day} {at:%H:%M}"
 
 
 def _agent_allowances(
@@ -746,7 +743,7 @@ def _agent_allowances(
                 mark=mark,
                 mark_label=mlabel,
                 reset_label=_reset_label(resets, now) if resets and status is None else None,
-                read_label=_read_label(read_at, now) if read_at else None,
+                read_label=f"read {_at_or_on(read_at, now)}" if read_at else None,
                 status=status,
                 read_at=at,
                 rate=rate[0] if rate else None,

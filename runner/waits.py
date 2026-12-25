@@ -42,8 +42,11 @@ from runner.session import (
     _unpark_row,
     doing,
     lead_work_ready,
+    next_number,
     open_rows,
     park_row,
+    project_archived,
+    project_pause,
     row_key,
     switch_on,
     wait_for_claude,
@@ -240,8 +243,12 @@ STALE_READING = timedelta(minutes=10)
 
 def _claude_work_waits(s: Session) -> bool:
     """Lead work (`lead_work_ready`), or any queued job: a planner reply, a project's setup, the
-    weekly report or a review is a Claude job too (F89 D2)."""
-    return any(row.kind in dispatch.KINDS for row in open_rows(s)) or lead_work_ready(s)
+    weekly report or a review is a Claude job too (F89 D2). In a project the owner paused or
+    archived only the planning runs, so only it counts."""
+    kinds = {row.kind for row in open_rows(s)}
+    if project_pause(s) is not None or project_archived(s):
+        return not kinds.isdisjoint(dispatch.PLANNING)
+    return not kinds.isdisjoint(dispatch.KINDS) or lead_work_ready(s)
 
 
 def fresh_reading(s: Session) -> None:
@@ -261,7 +268,8 @@ def fresh_reading(s: Session) -> None:
         return
     if s.probe_failed_at is not None and at - s.probe_failed_at < STALE_READING:
         return
-    log = s.run_dir / f"claude-{PROBE_ROLE}.log"
+    number = next_number(s, None, PROBE_ROLE)  # each probe keeps its own row and log
+    log = s.run_dir / f"claude-{PROBE_ROLE}{f'-{number}' if number > 1 else ''}.log"
     job_id = None
     if s.run_id is not None:
         job_id = _record(
@@ -272,7 +280,7 @@ def fresh_reading(s: Session) -> None:
             milestone_id=None,
             role=PROBE_ROLE,
             agent=PROBE_AGENT,
-            attempt=1,
+            attempt=number,
             started=at.isoformat(),
             log_path=_rel(s, log),
         )

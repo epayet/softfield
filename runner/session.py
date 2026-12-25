@@ -1422,6 +1422,19 @@ def _at(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
+def project_pause(s: Session) -> str | None:
+    """When the owner paused the session's project alone (F124 D1), else None: its turns run
+    its planning and its requests, but no ticket, checkpoint or review."""
+    found = _record(s, metrics.project_state, s.cfg.project_name)
+    return None if found is None else metrics.paused_by_you(found[1])
+
+
+def project_archived(s: Session) -> bool:
+    """Whether the owner archived the session's project (F262 D1): held as its pause holds it."""
+    found = _record(s, metrics.project_state, s.cfg.project_name)
+    return found is not None and metrics.is_archived(found[1])
+
+
 def lead_work_ready(s: Session) -> bool:
     """Lead work waits (ADR 16 item 2): a lead ticket whose dependencies are done, a queued
     last attempt (in the direction's place), escalation or checkpoint, or a checkpoint due."""

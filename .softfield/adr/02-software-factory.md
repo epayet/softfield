@@ -1398,6 +1398,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the escalation reported the leftover styles in its session report, and nothing carried them to a ticket: they waited 17 days for this review.
 - **Decisions affected:** none; F339 D1 to D6 are built as written.
 
+### F89 (2026-12-25): A fresh reading before each Claude job, and meters that say when they were read ([review](../reviews/f89-does-allowance-refresh-at-the-beginning.md))
+
+- **Q1:** one lead ticket at difficulty 2 (f89-01, Sonnet, 6 minutes, $0.41, at the first attempt) and three developer tickets at difficulty 2 (f89-02, and two fixes from a Copilot checkpoint). Review round 1: four should-fix and one nit, all fixed by the review. Score 7.
+- **Q3:** Qwen passed f89-02 (61 minutes) and f89-04 (46 minutes) at the first attempt. The one-word fix f89-03 took it three attempts: a flaky test, 20 minutes with no edit, then a pass under a direction ($0.26).
+- **Q5:** see the review's numbers.
+- **Anything else:** f89-01 dropped a "once per session" limit that other code relied on: probes had one row and one log per run, so a second one would have replaced the first. When a limit goes, look for what counted on it.
+- **Decisions affected:** none; F89 D2 holds, and a project the owner paused or archived now asks for a reading only for its planning.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

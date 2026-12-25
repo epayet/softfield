@@ -846,33 +846,6 @@ def test_copilots_month_says_ran_since_with_no_reading(serve, db_path):
     assert row == ("Copilot month Copilot ran 1 time since, but its usage couldn&#39;t be read")
 
 
-def test_a_stale_reading_still_shows_its_read_timestamp(serve, db_path):
-    """A reading past its reset still shows when it was taken (f89-03)."""
-    from runner import metrics
-
-    client = serve()
-    conn = metrics.open_db(db_path)
-    try:
-        conn.execute(
-            "DELETE FROM usage_events WHERE kind = 'reading' AND agent LIKE 'claude-%'"
-            " AND \"window\" = 'five_hour'",
-        )
-        metrics.add_usage_event(
-            conn,
-            OPUS,
-            "2026-10-01T10:00:00+00:00",
-            "reading",
-            window="five_hour",
-            value=0.5,
-            resets_at="2026-10-01T15:00:00+00:00",
-        )
-    finally:
-        conn.close()
-    row = allowance_rows(client.get("/").text)["claude-five_hour"]
-    assert "read on Oct 1 10:00" in row
-    assert "reset since, no new reading" in row
-
-
 @pytest.fixture
 def allowance_client_distinct_reads(db_path: Path):
     """A client over the fixture with distinct read timestamps per Claude window."""
