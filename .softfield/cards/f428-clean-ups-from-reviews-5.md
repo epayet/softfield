@@ -1,4 +1,4 @@
-# Milestone F428: Clean-ups from reviews
+# Milestone F428: Clean-ups: archived threads, the Milestones list and a repeated logo test
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-24.
