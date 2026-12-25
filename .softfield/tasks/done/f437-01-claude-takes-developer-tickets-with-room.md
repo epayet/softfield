@@ -41,3 +41,10 @@ Read `.softfield/adr/66-claude-takes-developer-tickets-when-it-has-room.md` and 
 - with room and nothing else driving the order, the plan's sentence reads "Your board's order; Claude has room, so it takes developer tickets too"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
