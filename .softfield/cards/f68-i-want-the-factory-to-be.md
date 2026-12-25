@@ -1,6 +1,7 @@
 # Milestone F68: I want the factory to be renamed SoftField. That should be…
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f68-i-want-the-factory-to-be-start`. Report: [`.softfield/reviews/f68-i-want-the-factory-to-be.md`](../reviews/f68-i-want-the-factory-to-be.md).
 > Planted by the owner on 2026-10-09.
 
 ## Notes

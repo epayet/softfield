@@ -1,5 +1,7 @@
 # Review: F68, the dashboard is called SoftField
 
+- **Status:** done, signed off by the owner on 2026-12-25.
+
 **Status:** the logo ticket added after your message of 28 October is reviewed (round 1), ready for sign-off.
 
 ### In short
