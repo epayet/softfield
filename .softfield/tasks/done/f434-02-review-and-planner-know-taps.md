@@ -29,3 +29,10 @@ Read D1, D4 and D6 in `.softfield/cards/f434-let-a-card-s-before-and.md`. Then `
 - `REVIEW` says what to do when a tap wasn't found
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
