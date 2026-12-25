@@ -42,3 +42,10 @@ Read D11 and "Fifth replan of 2026-12-24" in `.softfield/cards/f204-publish-soft
 - README, "Update and uninstall": how you hear of a new version, `softfield update`, and that asking GitHub sends nothing about you or your projects
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
