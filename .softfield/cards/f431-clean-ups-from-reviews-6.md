@@ -1,4 +1,4 @@
-# Milestone F431: Clean-ups from reviews
+# Milestone F431: Clean-ups from reviews: Overview counts and the two review prompts
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-25.
