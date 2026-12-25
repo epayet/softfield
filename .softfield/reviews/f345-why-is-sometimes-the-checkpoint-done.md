@@ -1,6 +1,6 @@
 # Review: F345, Why a checkpoint runs on Opus one time and Sonnet the next
 
-- **Status:** reviewed in one round on 2026-12-24; nothing open, ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-25.
 
 ## Sign-off sheet
 

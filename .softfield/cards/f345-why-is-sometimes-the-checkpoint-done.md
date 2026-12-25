@@ -1,6 +1,7 @@
 # Milestone F345: Why a checkpoint runs on Opus one time and Sonnet the next
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f345-why-is-sometimes-the-checkpoint-done-start`. Report: [`.softfield/reviews/f345-why-is-sometimes-the-checkpoint-done.md`](../reviews/f345-why-is-sometimes-the-checkpoint-done.md).
 > Planted by the owner on 2026-12-03.
 
 ## Notes
