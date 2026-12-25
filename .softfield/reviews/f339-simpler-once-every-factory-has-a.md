@@ -1,6 +1,6 @@
 # Review: F339, The dashboard shows the runner's stored plan and orders no ticket itself
 
-- **Status:** reviewed in one round on 2026-12-25; nothing open, ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-25.
 
 ## Sign-off sheet
 

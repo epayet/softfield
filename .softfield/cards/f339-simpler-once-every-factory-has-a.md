@@ -1,6 +1,7 @@
 # Milestone F339: The dashboard shows the runner's stored plan and orders no ticket itself
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f339-simpler-once-every-factory-has-a-start`. Report: [`.softfield/reviews/f339-simpler-once-every-factory-has-a.md`](../reviews/f339-simpler-once-every-factory-has-a.md).
 > Planted by the owner on 2026-12-02.
 
 ## Notes
