@@ -42,3 +42,10 @@ Review finding F1. `init` writes `series = "b"` for bird-log, but `start_project
 - a project being set up whose project.toml has no `series` still talks on M1
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
