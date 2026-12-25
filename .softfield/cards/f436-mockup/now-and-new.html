@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F436 mock-up: a Change shows the whole line it replaces</title>
+<style>
+  /* dashboard.css tokens, dark theme */
+  :root {
+    color-scheme: dark;
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --tick: var(--ink-2);
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a;
+    --memory: #b99cff;
+    --memory-wash: color-mix(in srgb, var(--memory) 26%, var(--plate)); /* new token */
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3.view { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  p.lede { color: var(--ink-2); max-width: 820px; margin: 0 0 12px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 0 0 16px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 1100px) {
+    .versions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .versions > [data-version] { display: block !important; }
+    .switch { display: none; }
+  }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .mark { font: 600 11px/1.45 var(--mono); color: var(--good); margin: 6px 0 16px; }
+  .say { font: 600 11px/1.45 var(--mono); color: var(--ink-2); margin: 6px 0 16px; }
+
+  /* copied: .card-plate */
+  .card-plate { background: var(--bay); border: 1px solid var(--rule); position: relative; margin: 0 0 14px; }
+  .card-plate::before, .card-plate::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .card-plate::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .card-plate::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .card-plate > header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); }
+  .card-plate > header h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; margin: 0; }
+  .card-plate > header .stripe { flex: 1; min-width: 12px; height: 8px; background: var(--stripe); opacity: .55; }
+  .card-plate > header .src { font: 11px var(--mono); color: var(--muted); }
+  .card-plate > header .count { font: 600 12px var(--mono); color: var(--hazard-ink); background: var(--hazard); padding: 1px 7px; }
+  .card-plate .body { padding: 10px 14px 12px; overflow-wrap: anywhere; }
+
+  /* copied: .idea.memory and its buttons */
+  .idea { position: relative; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--memory); padding: 10px 12px 10px 14px; display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+  .idea::before, .idea::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--muted); }
+  .idea::before { top: -1px; right: -1px; border-width: 1px 1px 0 0; }
+  .idea::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+  .idea .tag { font: 600 11px var(--mono); letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+  .idea .tag b { color: var(--ink-2); font-weight: 600; }
+  .idea q { quotes: none; font-size: 15px; color: var(--fg); }
+  .idea .from, .idea .done-note, .idea .hint { font-size: 12.5px; color: var(--muted); }
+  .today .old { font-size: 13px; color: var(--muted); text-decoration: line-through; }
+  .idea .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 14px; border: 0; cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain, .btn.quiet { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .idea textarea { width: 100%; min-height: 150px; resize: vertical; background: var(--bay); color: var(--fg); border: 1px solid var(--memory); font: 15px/1.45 var(--body); padding: 8px 10px; }
+
+  /* proposed: the two lines, stacked on a phone, side by side where they fit */
+  .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 8px; }
+  .line { background: var(--bay); border: 1px solid var(--rule); }
+  .line.next { border-color: var(--memory); }
+  .line .cap { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--rule); font: 600 11px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .line .cap::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  .line.next .cap { color: var(--memory); }
+  .line .words { display: block; padding: 8px 10px 10px; font-size: 15px; color: var(--ink-2); }
+  .line.next .words { color: var(--fg); }
+  .line del { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 2px; }
+  .line ins { background: var(--memory-wash); color: var(--fg); text-decoration: none; padding: 1px 2px; }
+</style>
+</head>
+<body>
+<h1>F436: a Change shows the whole line it replaces</h1>
+<p class="lede">The Memory page's "Waiting for you" on 25 December, with the two suggestions waiting there. The same plate shows on reviews, threads and weekly reports.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- ======== TODAY: copied from _partials/memory_line.html and memory.html ======== -->
+<div data-version="today" class="today" hidden>
+  <h3 class="view">Today</h3>
+  <section class="card-plate">
+    <header><h2>Waiting for you</h2><span class="count">2</span><span class="stripe"></span><span class="src">nothing is written until you keep it</span></header>
+    <div class="body">
+      <div class="idea">
+        <span class="tag"><span class="verb">Change</span> · <b>softfield</b> · project.md</span>
+        <span class="old">Show what the owner asked for at once</span>
+        <q><strong>Show what the owner asked for at once</strong> (owner, 2026-10-07): a plant, a message, a pause or any request shows the moment it is made, marked as on its way (a dashed orange edge), wherever its result will appear (the desk, the queue, the thread), and stops being editable. Pause, Skip and Run this now reach the runner within seconds; every other request waits for its next pick, which can be most of an hour away.</q>
+        <span class="from">from F420's review</span>
+        <div class="actions"><button type="button" class="btn go">Change</button><button type="button" class="btn quiet">Edit</button><button type="button" class="btn quiet">Ask the lead</button><button type="button" class="btn plain">Drop</button></div>
+      </div>
+      <p class="say">Only the line's first words are struck. The rest of the old line, which also goes, isn't shown.</p>
+      <div class="idea">
+        <span class="tag"><span class="verb">Change</span> · <b>softfield</b> · project.md</span>
+        <span class="old">A test never reads a file I change from the dashboard</span>
+        <q>A test never reads a file I change from the dashboard (project.md, the board order, cards), because my edit could then turn main red; it builds its own copy in a temporary folder. The one exception is the README, whose tests run before my edit is saved. (owner, 2026-12-24, from F424's thread)</q>
+        <span class="from">from <a>F424's thread</a></span>
+        <div class="actions"><button type="button" class="btn go">Change</button><button type="button" class="btn quiet">Edit</button><button type="button" class="btn quiet">Ask the lead</button><button type="button" class="btn plain">Drop</button></div>
+      </div>
+      <p class="say">"Change": make the change, or change the suggestion?</p>
+    </div>
+  </section>
+</div>
+
+<!-- ======== PROPOSED ======== -->
+<div data-version="proposed">
+  <h3 class="view">Proposed</h3>
+  <section class="card-plate">
+    <header><h2>Waiting for you</h2><span class="count">2</span><span class="stripe"></span><span class="src">nothing is written until you keep it</span></header>
+    <div class="body">
+      <div class="idea">
+        <span class="tag"><span class="verb">Change</span> · <b>softfield</b> · project.md</span>
+        <div class="lines new">
+          <div class="line"><span class="cap">Now</span><span class="words">Show what the owner asked for at once (owner, 2026-10-07): a plant, a message, a pause or any request shows the moment it is made, marked as on its way (a dashed orange edge), wherever its result will appear (the desk, the queue, the thread), and stops being editable. <del>Requests reach the runner only at</del> its next pick, which can be most of an hour away.</span></div>
+          <div class="line next"><span class="cap">Would become</span><span class="words">Show what the owner asked for at once (owner, 2026-10-07): a plant, a message, a pause or any request shows the moment it is made, marked as on its way (a dashed orange edge), wherever its result will appear (the desk, the queue, the thread), and stops being editable. <ins>Pause, Skip and Run this now reach the runner within seconds; every other request waits for</ins> its next pick, which can be most of an hour away.</span></div>
+        </div>
+        <span class="from">from F420's review</span>
+        <div class="actions"><button type="button" class="btn go new">Use the new line</button><button type="button" class="btn quiet">Edit</button><button type="button" class="btn quiet">Ask the lead</button><button type="button" class="btn plain">Drop</button></div>
+      </div>
+      <p class="mark">▲ The whole line as it is in the file now, and the line it would become. Struck: words that go. Violet: words that are new. The button says what it does.</p>
+
+      <div class="idea">
+        <span class="tag"><span class="verb">Change</span> · <b>softfield</b> · project.md</span>
+        <div class="lines">
+          <div class="line"><span class="cap">Now</span><span class="words">A test never reads a file I change from the dashboard (project.md, the board order, <del>cards);</del> it builds its own copy in a temporary folder. <del>(owner, 2026-12-15, from F388's</del> thread)</span></div>
+          <div class="line next" data-next><span class="cap">Would become</span><span class="words">A test never reads a file I change from the dashboard (project.md, the board order, <ins>cards), because my edit could then turn main red;</ins> it builds its own copy in a temporary folder. <ins>The one exception is the README, whose tests run before my edit is saved. (owner, 2026-12-24, from F424's</ins> thread)</span></div>
+        </div>
+        <textarea data-box hidden aria-label="The new line">A test never reads a file I change from the dashboard (project.md, the board order, cards), because my edit could then turn main red; it builds its own copy in a temporary folder. The one exception is the README, whose tests run before my edit is saved. (owner, 2026-12-24, from F424's thread)</textarea>
+        <span class="hint" data-box hidden>Your words replace the line under Now.</span>
+        <span class="from">from <a>F424's thread</a></span>
+        <div class="actions"><button type="button" class="btn go" data-main>Use the new line</button><button type="button" class="btn quiet new" data-edit>Edit</button><button type="button" class="btn quiet" data-rest>Ask the lead</button><button type="button" class="btn plain" data-rest>Drop</button></div>
+      </div>
+      <p class="mark">▲ Press Edit here: the box opens on the new line, the old one stays above it, and the button becomes "Use my words".</p>
+
+      <div class="idea">
+        <span class="tag"><span class="verb">Forget</span> · <b>softfield</b> · project.md</span>
+        <div class="lines new"><div class="line"><span class="cap">Now</span><span class="words"><del>A milestone key is unique per project only: every lookup by key carries its project, and a card is stored by its short key in lower case (f304), never "F1". (owner, 2026-12-10, from the backfill)</del></span></div></div>
+        <span class="from">an example: no Forget is waiting</span>
+        <div class="actions"><button type="button" class="btn go">Forget</button><button type="button" class="btn quiet">Ask the lead</button><button type="button" class="btn plain">Drop</button></div>
+      </div>
+      <p class="mark">▲ A Forget strikes the whole line that goes, not its first words.</p>
+
+      <div class="idea">
+        <span class="tag"><span class="verb">Change</span> · <b>softfield</b> · project.md</span>
+        <div class="lines">
+          <div class="line"><span class="cap">Now</span><span class="words"><del>Priorities (owner, 2026-10-02), in order: …</del></span></div>
+          <div class="line next"><span class="cap">Would become</span><span class="words">The aim (owner, 2026-10-02): a management system, not a dashboard: lots of work planned ahead, run with little supervision, watched live from a phone on the home Wi-Fi.</span></div>
+        </div>
+        <span class="done-note new">Can't be done: no line in project.md starts with these words any more.</span>
+        <span class="from">an example: the line was changed since the suggestion was written</span>
+        <div class="actions"><button type="button" class="btn quiet">Ask the lead</button><button type="button" class="btn plain">Drop</button></div>
+      </div>
+      <p class="mark">▲ When the old line is gone, the plate says so before you press, and offers no button that would fail.</p>
+    </div>
+  </section>
+</div>
+</div>
+
+<script>
+(function () {
+  var tabs = document.querySelectorAll(".switch button");
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      tabs.forEach(function (t) { t.setAttribute("aria-pressed", String(t === tab)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== tab.dataset.show; });
+    });
+  });
+  var edit = document.querySelector("[data-edit]");
+  var plate = edit.closest(".idea");
+  var open = false;
+  edit.addEventListener("click", function () {
+    open = !open;
+    plate.querySelectorAll("[data-box]").forEach(function (el) { el.hidden = !open; });
+    plate.querySelectorAll("[data-next], [data-rest], .from").forEach(function (el) { el.hidden = open; });
+    plate.querySelector("[data-main]").textContent = open ? "Use my words" : "Use the new line";
+    edit.textContent = open ? "Cancel" : "Edit";
+  });
+})();
+</script>
+</body>
+</html>
