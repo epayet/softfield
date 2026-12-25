@@ -37,6 +37,7 @@ class Idea:
     said: str | None  # a refusal's words, else None
     sent: str | None = None  # F327: the plant's words when the owner changed them, else None
     gathered: bool = False  # F398: planted on a clean-up card, not on one of its own
+    lane: bool = False  # F380: its plant asked for the fast lane
 
     @property
     def is_simpler(self) -> bool:
@@ -410,7 +411,7 @@ def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
 
 def _update_idea_state(idea: Idea, req: sqlite3.Row) -> Idea:
     """Update an idea's state based on a plant request, returning a new Idea."""
-    idea = replace(idea, sent=_sent_words(idea, req))
+    idea = replace(idea, sent=_sent_words(idea, req), lane=planner.lanes(req["value"]))
     if req["done"] is None:
         return replace(idea, state="on its way")
     result = str(req["result"] or "")

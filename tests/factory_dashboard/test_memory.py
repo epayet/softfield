@@ -610,7 +610,8 @@ def test_change_to_this_posts_the_box_words_and_keeps_verb_scope_and_old(
     with page.expect_response(lambda r: r.url.endswith("/requests")):
         plate.get_by_role("button", name="Change to this").click()
     assert "on-its-way" in (plate.get_attribute("class") or "")
-    assert plate.locator(".way").is_visible()
+    # its own words, not an idea plate's "planted" (F380's review)
+    assert plate.locator(".way").inner_text() == "On its way · written at the runner's next pick"
     assert _requests(db_path, "backfill/r1") == [
         (
             memory.REMEMBER,

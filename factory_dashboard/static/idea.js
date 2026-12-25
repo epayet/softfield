@@ -2,10 +2,18 @@
 // F321: on its way at the press; F302 D3: empty box greys Plant buttons).
 // Each function is called from the template with a single attribute, e.g. onclick="ideaEdit(this)".
 
+function ideaLaneOn(plate) {
+  // F380: a memory plate, or a Simpler: line's, has no lane switch.
+  const lane = plate.querySelector('[data-lane]');
+  return lane !== null && lane.getAttribute('aria-pressed') === 'true';
+}
+
 function ideaWordsChanged(box) {
-  // F302 D3: an empty box greys out the Plant buttons.
-  for (const b of box.closest('.idea').querySelectorAll('[data-press]')) {
-    b.disabled = !box.value.trim();
+  // F302 D3: an open box left empty greys out the Plant buttons; F380: the lane greys out Plant.
+  const plate = box.closest('.idea');
+  const empty = !box.hidden && !box.value.trim();
+  for (const b of plate.querySelectorAll('[data-press]')) {
+    b.disabled = empty || (b.dataset.way === 'plant' && ideaLaneOn(plate));
   }
 }
 
@@ -21,41 +29,27 @@ function ideaSendWords(button, event) {
   // F380: when the lane switch is on and the value has ask: true, add lane: true.
   const plate = button.closest('.idea');
   const box = plate.querySelector('textarea');
-  if (!box.hidden) {
-    const p = event.detail.parameters;
-    const v = JSON.parse(p.value);
-    v.text = box.value;
-    p.value = JSON.stringify(v);
-  }
-  const lane = plate.querySelector('[data-lane]');
-  if (lane && lane.getAttribute("aria-pressed") === "true") {
-    const p = event.detail.parameters;
-    const v = JSON.parse(p.value);
-    if (v.ask) {
-      v.lane = true;
-      p.value = JSON.stringify(v);
-    }
-  }
+  const p = event.detail.parameters;
+  const v = JSON.parse(p.value);  // htmx hands hx-vals' object to the form as JSON text
+  if (!box.hidden) v.text = box.value;
+  if (v.ask && ideaLaneOn(plate)) v.lane = true;
+  p.value = JSON.stringify(v);
 }
 
 function ideaOnItsWay(button) {
   // F321: the plate turns "on its way" at the press, before the answer comes.
-  // F380: remove the lane switch too.
+  // F380: the lane switch goes too, and the plate's own line (a memory plate's differs) says so.
   const plate = button.closest('.idea');
   plate.classList.add('on-its-way');
   const way = plate.querySelector('.way');
-  const lane = plate.querySelector('[data-lane]');
-  if (lane && lane.getAttribute("aria-pressed") === "true") {
-    way.textContent = "On its way · fast lane · planted at the runner's next pick";
-  } else {
-    way.textContent = "On its way · planted at the runner's next pick";
-  }
+  if (ideaLaneOn(plate)) way.textContent = way.textContent.replace('On its way ·', 'On its way · fast lane ·');
   way.hidden = false;
   const textarea = plate.querySelector('textarea');
   if (textarea) textarea.readOnly = true;
   const leadWords = plate.querySelector('.lead-words');
   if (leadWords) leadWords.remove();
   plate.querySelector('.actions').remove();
+  const lane = plate.querySelector('[data-lane]');
   if (lane) lane.remove();
 }
 
@@ -200,36 +194,22 @@ function memoryAskCancel(button) {
 }
 
 // F380: the Fast lane switch on the idea plate.
-function ideaLane(button) {
-  const plate = button.closest('.idea');
-  const lane = plate.querySelector('[data-lane]');
-  const on = lane.getAttribute("aria-pressed") !== "true";
-  lane.setAttribute("aria-pressed", String(on));
-  plate.classList.toggle("lane-on", on);
-  plate.querySelectorAll('[data-way]').forEach(function (b) {
-    const way = b.dataset.way;
-    if (way === "ask") {
-      b.className = on ? "btn first" : "btn go";
-      b.textContent = on ? "Ask · fast lane" : "Plant and ask the lead";
-      if (on && !b.querySelector("i")) {
-        const i = document.createElement("i");
-        b.insertBefore(i, b.firstChild);
-      } else if (!on) {
-        const i = b.querySelector("i");
-        if (i) i.remove();
-      }
-    } else if (way === "build") {
-      b.className = on ? "btn first" : "btn build";
-      b.textContent = on ? "Build · fast lane" : "Plant and build";
-      if (on && !b.querySelector("i")) {
-        const i = document.createElement("i");
-        b.insertBefore(i, b.firstChild);
-      } else if (!on) {
-        const i = b.querySelector("i");
-        if (i) i.remove();
-      }
-    } else {
-      b.disabled = on;
-    }
-  });
+const IDEA_WAYS = {  // a button's class and words, the lane off then on
+  ask: [['btn go', 'Plant and ask the lead'], ['btn first', 'Ask · fast lane']],
+  build: [['btn build', 'Plant and build'], ['btn first', 'Build · fast lane']],
+};
+
+function ideaLane(lane) {
+  const plate = lane.closest('.idea');
+  const on = !ideaLaneOn(plate);
+  lane.setAttribute('aria-pressed', String(on));
+  plate.classList.toggle('lane-on', on);
+  for (const [way, looks] of Object.entries(IDEA_WAYS)) {
+    const b = plate.querySelector(`[data-way="${way}"]`);
+    const [look, words] = looks[Number(on)];
+    b.className = look;
+    b.textContent = words;
+    if (on) b.prepend(document.createElement('i'));  // .btn.first's stripe
+  }
+  ideaWordsChanged(plate.querySelector('textarea'));
 }

@@ -565,7 +565,7 @@ def test_every_plantable_plate_shows_a_fast_lane_switch_off(planning, db_path, s
     review = _review_section(_thread(serve(), "f28"))
     assert "data-lane" in review, "a plantable plate shows a Fast lane switch"
     assert 'aria-pressed="false"' in review
-    assert "idea.lane-on" not in review
+    assert "lane-on" not in review
     # A planted plate shows no switch.
     _plant(
         db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"}, "x", "planted f166-plans"
@@ -585,6 +585,7 @@ def test_an_idea_plate_with_the_lane_on_shows_lane_labels(page, planning, db_pat
     _sheet(db_path, "f28")
     _open_ideas(page, serve(), "/planning/f28")
     plate = page.locator("#idea-f28-1")
+    before = plate.locator("[data-press]").all_inner_texts()
     # Turn the lane switch on.
     plate.locator("[data-lane]").click()
     # Check the button labels and classes.
@@ -600,6 +601,58 @@ def test_an_idea_plate_with_the_lane_on_shows_lane_labels(page, planning, db_pat
     assert plant_btn.is_disabled()
     # Edit first is unchanged.
     assert plate.get_by_role("button", name="Edit first").is_visible()
+    # As the mock-up draws it: the stripe on the button's edge, the switch no wider than its words.
+    button, stripe = ask_btn.bounding_box(), ask_btn.locator("i").bounding_box()
+    assert abs(stripe["x"] - button["x"]) <= 1 and stripe["width"] == 18
+    assert plate.locator("[data-lane]").bounding_box()["width"] < plate.bounding_box()["width"] / 2
+    # Off again: the buttons are as they were.
+    plate.locator("[data-lane]").click()
+    assert plate.locator("[data-press]").all_inner_texts() == before
+    assert plate.locator("[data-press] i").count() == 0
+    assert plant_btn.is_enabled()
+
+
+def test_a_product_plate_keeps_its_left_edge_with_the_lane_on(page, planning, db_path, serve):
+    """The left edge is the area's colour (F164); a factory plate's is the lane's own yellow."""
+    _sheet(db_path, "f28", f"- **Product:**\n  > {_IDEA}\n")
+    _open_ideas(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    edges = "e => [getComputedStyle(e).borderLeftColor, getComputedStyle(e).borderTopColor]"
+    area, _ = plate.evaluate(edges)
+    plate.locator("[data-lane]").click()
+    assert plate.evaluate(edges) == [area, _hazard(page)]
+    assert area != _hazard(page)
+
+
+def test_the_lane_and_an_empty_box_each_keep_plant_off(page, planning, db_path, serve):
+    """F380's review: typing in the box doesn't bring Plant back while the lane is on, and
+    turning the lane on or off doesn't bring a button back while the box is empty."""
+    _sheet(db_path, "f28")
+    _open_ideas(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    lane, box = plate.locator("[data-lane]"), plate.locator("textarea")
+
+    def enabled() -> list[bool]:
+        """Ask, Build and Plant."""
+        return [b.is_enabled() for b in plate.locator("[data-press]").all()]
+
+    lane.click()
+    plate.locator("[data-edit]").click()
+    box.fill("My words.")
+    assert enabled() == [True, True, False]
+    box.fill(" ")
+    assert enabled() == [False, False, False]
+    lane.click()
+    assert enabled() == [False, False, False]
+    box.fill("My words.")
+    assert enabled() == [True, True, True]
+
+
+def test_a_lane_plant_on_its_way_still_says_so_after_a_reload(planning, db_path, serve):
+    _sheet(db_path, "f28")
+    _plant(db_path, {**_SENT, "ask": True, "build": True, "lane": True})
+    review = _text(_review_section(_thread(serve(), "f28")))
+    assert "On its way · fast lane · planted at the runner's next pick" in review
 
 
 def test_the_lane_switch_off_leaves_the_plate_as_today(page, planning, db_path, serve):

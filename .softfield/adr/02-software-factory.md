@@ -1431,6 +1431,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the mock-up drew a focus ring outside a plate cut by `clip-path`, which hides it; the build copied it and the test read the computed style, so both passed. A test of something visible compares pictures or measures boxes.
 - **Decisions affected:** F256 D8: the focus ring is inside the plate, and the caret is hidden on a phone.
 
+### F380 (2026-12-25): the fast lane on a review's ideas ([review](../reviews/f380-i-want-to-be-able-to-6.md))
+
+- **Q1:** since the first review (2026-12-16), three developer tickets at difficulty 3 (f380-03 to 05), each at the first attempt, and one tests-only lead ticket (f380-06) by Sonnet (under 2 minutes, $0.30) after a five-day wait. Two Copilot checkpoints, three findings, all confirmed. Review round 1: five should-fix and one nit, all fixed by the review; one nit left as a plant. Score 6.
+- **Q3:** Qwen 3/3 in about 66 minutes.
+- **Q5:** see the review's numbers.
+- **Anything else:** the switch's code is shared with the Memory plates and changed their words; their test only checked that a line was visible. The mock-up's three small layout rules were not carried over, and the checkpoints read the diff without comparing it with the mock-up's CSS.
+- **Decisions affected:** F380 D8: a fast-lane plant on its way says so after a reload too.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

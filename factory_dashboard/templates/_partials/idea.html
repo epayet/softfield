@@ -48,7 +48,7 @@
   <span class="way" hidden>On its way · planted at the runner's next pick</span>
   <span class="done-note" id="idea-status-{{ slug }}"></span>
   {% elif idea.state == "on its way" %}
-  <span class="way">On its way · planted at the runner's next pick</span>
+  <span class="way">On its way ·{% if idea.lane %} fast lane ·{% endif %} planted at the runner's next pick</span>
   {% else %}
   <a class="planted" href="/planning/{{ idea.card }}?project={{ idea.project | urlencode }}"><span class="k">{{ idea.card | upper }}</span>{% if idea.gathered %} Gathered{% else %} Planted{% endif %} · open its thread ›</a>
   {% endif %}
