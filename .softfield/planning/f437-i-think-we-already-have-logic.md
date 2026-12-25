@@ -31,3 +31,30 @@ The planning thread behind F437's plan, oldest first, as it was when the owner a
 > - ADR 66: Claude takes developer tickets while its week has room to spare (adr)
 > - Room to spare, on the Overview and the Planning page (mockup)
 > - F437: two tickets (plan)
+
+## The lead, 2026-12-25 09:48
+
+> Approved by the owner on 2026-12-25: approved plan/f437: queued f437-01-claude-takes-developer-tickets-with-room, f437-02-room-to-spare-plate; F437 goes last on the board
+
+## The owner, 2026-12-25 10:23
+
+> When I'm over pace there is a yellow over line that shows how much I'm over paced. Could we get a same green under pace to show until where were under pace? I want to see green flag too like the yellow flag
+
+## The lead, 2026-12-25 10:30
+
+> I added one ticket and a second mock-up for this. The two tickets you already approved don't change.
+>
+> 1. **Yes: green stripes up to a green flag**: When a meter is under its pace, thin green stripes run from what is used up to today's pace, and the post and flag there turn green. What is used stays solid green, so the two don't look alike. With the 10:22 readings, Claude's week would be solid to 14% and striped to 48%. Over the pace, the yellow stays exactly as it is.
+>    Action: Built by f437-03 (developer), after the "Room to spare" plate.
+> 2. **Why you see no flag at all right now**: Claude's week draws no pace while its "keep board order" lever is on, and yours is on until 13:11. With the lever off, a flag does show under the pace, but it is yellow too. The green will show with the lever on as well, since the room is there either way. The yellow stays hidden with the lever on, because being over pace then changes nothing.
+>    Action: Part of f437-03.
+> 3. **It shows at any distance under the pace**: The "Room to spare" plate appears only from 15 points under, when Claude starts taking developer tickets. The green stripes show from the first point under, as the yellow ones do over. So stripes without the plate mean you are under pace, but not by enough to change who works.
+>    Action: Part of f437-03.
+> 4. **Copilot and the History get it too**: The same drawing makes every meter, so Copilot's month and the History's "When it was picked" meters turn green under their pace as well. The words "on pace" become "under pace", because "on pace" would read oddly beside "34 points under today's pace".
+>    Action: Part of f437-03.
+> 5. **The mock-up**: It shows the Overview, the Planning page and the History with the 10:22 readings, plus an over-pace example that stays the same. I haven't opened it in a browser.
+>    Action: Look at the green stripes on your phone, and tell me if they are too faint or too strong.
+>
+> Proposals:
+> - Under pace, in green (mockup)
+> - F437: one more ticket, green up to the pace (replan)
