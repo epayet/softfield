@@ -25,3 +25,10 @@ The picture: `<symbol id="logo-a">` in `.softfield/cards/f68-mockup/logos.html`.
 - in a browser, the leaves' fill is the `--good` colour in both themes, and the crate's is `--hazard`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
