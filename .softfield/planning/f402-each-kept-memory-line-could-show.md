@@ -27,3 +27,23 @@ The planning thread behind F402's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - F402: memory lines link to where they came from (plan)
+
+## The lead, 2026-12-19 12:42
+
+> Approved by the owner on 2026-12-19: approved plan/f402: queued f402-01-memory-sources-link; F402 goes last on the board
+
+## The owner, 2026-12-25 09:19
+
+> Ok but if I'm on the review itself there is no need to link to where I am, could drop the link. This is more useful from the memory page
+
+## The lead, 2026-12-25 09:35
+
+> You're right, and one small follow-up ticket does it.
+>
+> 1. **The link goes, except on the Memory page**: Agreed. A review, a thread or a weekly report only shows suggestions written on that same page, so the link there always leads back to where you are. The words "from F402's review" stay as plain text. On the Memory page, the links stay on both the waiting suggestions and the kept lines.
+>    Action: Ticket f402-02, for a developer: it's small and unprotected.
+> 2. **No mock-up**: The same words stay in the same place and only stop being a link.
+>    Action: Nothing.
+>
+> Proposals:
+> - A suggestion's source links on the Memory page only (plan)

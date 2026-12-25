@@ -26,6 +26,13 @@ Drop the "what followed" idea; make every "from …" on the Memory page a link t
 - **D2, never a guessed project:** a line in a project's project.md links into that project; a line in your own files links to the one project that has that card (review) or thread; two or more, no link. A waiting plate's thread source finds its project exactly from the message id (`planner_messages` → `planner_threads`). This replaces "the page's project first".
 - **D3, the general thread is named so:** `source_words` gives "the general thread" for `general/m<n>`.
 - No mock-up: the same words on the same page become links drawn like today's review links; nothing moves or changes colour.
+- **D4, a suggestion's source links on the Memory page only** (owner, 2026-12-25, at sign-off: "if I'm on the review itself there is no need to link to where I am"). This narrows D1. `memory_plate` takes `link_source`, off by default; only `waiting_plates` (the Memory page) turns it on. Elsewhere the words stay, plain. Builds on `source_link`; nothing becomes removable. No mock-up: the same words lose their link, nothing moves.
+
+### Found for D4 (2026-12-25)
+- `memory_plate` (`factory_dashboard/card.py`) has four callers: `waiting_plates` in `memory.py` (the Memory page), `_to_html` in `markup.py` (a card's review, also shown on its thread), `thread.py` (a reply) and `reports.py` (a week's read).
+- The last three only draw suggestions written on that same review, thread or report, so their link always leads back to where the owner is. Hence one switch, not a comparison of addresses.
+- Ruled out: dropping the words too off the Memory page. They do no harm, and the owner asked only for the link to go.
 
 ## Tickets
-- `f402-01-memory-sources-link`: D1 to D3 (lead, protected).
+- `f402-01-memory-sources-link`: D1 to D3 (lead, protected). Done.
+- `f402-02-plate-links-on-memory-only`: D4 (developer).
