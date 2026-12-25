@@ -33,3 +33,12 @@ Read `.softfield/cards/f65-what-happens-if-i-comment-on.md` (D6, D7) and the pic
 - pressing Drop this round shows "dropping at the runner's next pick" with the dashed edge at once, and posts one `set_aside` with the value `round`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 9668
+gate_failures: ['lint', 'all-tests']
+tokens: 16291965
+```
