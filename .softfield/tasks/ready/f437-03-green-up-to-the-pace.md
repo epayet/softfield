@@ -24,11 +24,14 @@ The picture to build is `.softfield/cards/f437-mockup/under-pace.html`, Proposed
 - The stretch is a span of its own, `under-pace`, just before the post's span, the mirror of `over-pace`: it starts at `rfill` and ends at `rpost`, the two rounded numbers already there. The post's own markup stays as it is: CSS colours the post that follows an `under-pace` span.
 - `WeekPace.state` "on" means under the pace line. Don't compute the pace again.
 - `claude_pace` answers None while the week's "keep board order" lever is on. It now answers with the lever on too, but only when the state is "on": over the pace or in the last hours it stays None, as the lever makes them hold nothing.
+- f437-02 added `_room_client` to `tests/factory_dashboard/test_overview.py`: a client with the week's use, its reset and the levers as arguments (`switches={"week": …}` turns the week's lever on). `tests/factory_dashboard/test_planning.py` uses it too, but never with the lever on.
+- f437-02's "Room to spare" plate (`.stop-plate.room`) shows under the same meter from 15 points under the pace. It stays as it is. No test checks its colour yet.
 - The words "on pace · today's 33%" become "under pace · today's 33%" on the Overview and the Planning page. Existing tests assert the old words: change them.
 
 ### Done when
 - with the week at 30% and its pace at 33%, the Overview and the Planning page draw the stripes from 30% to 33%, and the post and its flag are `var(--good)`, checked by the computed colour in a browser test
 - the same with the week's lever on; with the lever on and the week over its pace, there is still no post, stripe or plate
+- with the week at 11%, its pace at 47% and the week's lever on, the Planning page shows the green stripes and the "Room to spare" plate together, and the plate's title is `var(--good)` by its computed colour
 - Copilot's month and the History's "When it was picked" meters show the same green when under their pace
 - over the pace, the yellow post, flag and stripes are unchanged, and no `under-pace` span is drawn
 - in the last 10% of a window, or with no reading, neither the stripes nor the post show
