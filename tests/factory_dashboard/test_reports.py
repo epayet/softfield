@@ -1050,7 +1050,8 @@ def test_a_report_without_in_short_shows_whole(client, db_path, tmp_path):
 > Write Softfield's tickets smaller.
 """
     read = _read_section(_idea_client(tmp_path, old))
-    assert "<details" not in read and 'class="short"' not in read
+    # the idea plate has a fold of its own (F357), so only the report's folds are looked for
+    assert '<details class="fold"' not in read and 'class="short"' not in read
     assert "<p><strong>What changed.</strong> A good week.</p>" in read
     assert "<li><strong>Timeouts: 10</strong>.</li>" in read
     assert "<li>two of them after a direction</li>" in read

@@ -435,7 +435,12 @@ def test_a_refused_idea_says_why_and_has_its_buttons_back(planning, db_path, ser
     _plant(db_path, {"text": f"{_IDEA} From F28's review.", "from": "f28/1"}, "x", "no room")
     review = _review_section(_thread(serve(), "f28"))
     assert "Didn't go through: no room" in _text(review)
-    assert set(_idea_buttons(review)) == {"Plant", "Plant and ask the lead", "Plant and build"}
+    assert set(_idea_buttons(review)) == {
+        "Plant",
+        "Plant and ask the lead",
+        "Plant and build",
+        "Turn it down",
+    }
 
 
 def test_an_editable_idea_shows_edit_first_button(planning, db_path, serve):
@@ -676,6 +681,116 @@ def test_pressing_plant_turns_the_plate_on_its_way_at_once_and_posts_it(
     finally:
         conn.close()
     assert [(r["kind"], json.loads(r["value"])["from"]) for r in rows] == [("plant", "f28/1")]
+
+
+# --- F357 D3: Turn down… on the plate, and the turned-down plate -------------------------------
+
+
+def _turn_down(db_path, why: str, result: str | None = "turned down") -> None:
+    def write(conn):
+        value = json.dumps({"text": _IDEA, "why": why})
+        asked = metrics.add_request(
+            conn, _project_id(conn), "turn_down", "f28/1", value, NOW.isoformat()
+        )
+        if result is not None:
+            metrics.finish_request(conn, asked, NOW.isoformat(), result)
+
+    _write(db_path, write)
+
+
+def test_a_plantable_plate_shows_turn_down_after_edit_first(planning, db_path, serve):
+    _sheet(db_path, "f28")
+    review = _review_section(_thread(serve(), "f28"))
+    assert review.index("Edit first") < review.index("Turn down…")
+    assert 'placeholder="Why not? (optional)"' in review
+    assert _idea_buttons(review)["Turn it down"] == {
+        "kind": "turn_down",
+        "project": PROJECT,
+        "subject": "f28/1",
+        "value": {"text": _IDEA, "why": ""},
+    }
+
+
+@pytest.mark.parametrize(
+    ("typed", "why"), [("Not another gate, it's noise.", None), ("", ""), ("   ", "")]
+)
+def test_pressing_turn_it_down_stores_the_reason_and_is_on_its_way_at_once(
+    page, planning, db_path, serve, typed, why
+):
+    _sheet(db_path, "f28")
+    _open_ideas(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    box = plate.get_by_label("Why not? (optional)")
+    assert box.is_hidden()
+    plate.locator("summary", has_text="Turn down…").click()
+    box.fill(typed)
+    # the lane and an open Edit first box have no say in a turn-down
+    plate.locator("[data-lane]").click()
+    plate.locator("[data-edit]").click()
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Turn it down").click()
+    page.wait_for_selector("#idea-f28-1.on-its-way")
+    assert (
+        plate.locator(".way").inner_text() == "On its way · turned down at the runner's next pick"
+    )
+    assert plate.locator("button").count() == 0
+    assert plate.locator("textarea").is_hidden()
+    assert plate.locator("q[data-view]").is_visible()
+    conn = metrics.open_db(db_path)
+    try:
+        rows = conn.execute("SELECT kind, subject, value FROM owner_requests").fetchall()
+    finally:
+        conn.close()
+    assert [(r["kind"], r["subject"], json.loads(r["value"])) for r in rows] == [
+        ("turn_down", "f28/1", {"text": _IDEA, "why": typed if why is None else why})
+    ]
+
+
+def test_an_open_turn_down_says_so_after_a_reload(planning, db_path, serve):
+    _sheet(db_path, "f28")
+    _turn_down(db_path, "no", None)
+    review = _review_section(_thread(serve(), "f28"))
+    assert "On its way · turned down at the runner's next pick" in _text(review)
+    assert "idea factory on-its-way" in review
+    assert "<button" not in review.replace("signoff-button", "")
+
+
+@pytest.mark.parametrize("why", ["not another gate", ""])
+def test_a_turned_down_plate_folds_its_buttons(page, planning, db_path, serve, why):
+    _sheet(db_path, "f28")
+    _turn_down(db_path, why)
+    _open_ideas(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    verdict = plate.locator(".verdict")
+    assert "turned down" in verdict.inner_text().lower()
+    assert verdict.locator("q").all_inner_texts() == ([f"“{why}”"] if why else [])
+    idea = plate.locator("q[data-view]")
+    assert idea.evaluate("e => getComputedStyle(e).textDecorationLine") == "line-through"
+    muted = "e => getComputedStyle(e).color"
+    assert idea.evaluate(muted) == plate.locator(".tag").evaluate(muted)
+    assert plate.locator("button:visible").count() == 0
+    assert plate.locator("summary", has_text="Turn down…").count() == 0
+    plate.locator("summary", has_text="Plant after all…").click()
+    for label in ("Plant and ask the lead", "Plant and build", "Plant", "Edit first"):
+        assert plate.get_by_role("button", name=label, exact=True).is_visible()
+
+
+def test_planting_after_all_turns_the_plate_on_its_way_with_the_words_edited(
+    page, planning, db_path, serve
+):
+    _sheet(db_path, "f28")
+    _turn_down(db_path, "not yet")
+    _open_ideas(page, serve(), "/planning/f28")
+    plate = page.locator("#idea-f28-1")
+    plate.locator("summary", has_text="Plant after all…").click()
+    plate.locator("[data-edit]").click()
+    plate.locator("textarea").fill("Changed words.")
+    with page.expect_response("**/requests"):
+        plate.get_by_role("button", name="Plant", exact=True).click()
+    page.wait_for_selector("#idea-f28-1.on-its-way:not(.declined)")
+    assert plate.locator(".verdict, details").count() == 0
+    assert plate.locator(".way").inner_text() == "On its way · planted at the runner's next pick"
+    assert [p["text"] for p in _plants(db_path)] == ["Changed words."]
 
 
 def test_a_sheet_with_no_quoted_line_shows_no_ideas_heading(planning, db_path, serve):
@@ -1866,7 +1981,7 @@ def test_a_simpler_idea_reads_gathered_only_on_a_clean_up_card(
 def test_a_weekly_reports_simpler_idea_has_the_clean_up_plate_too():
     """F398 D3: the runner gathers any Simpler: plant, so no plate of one offers "build"."""
     idea = sheet.Idea("report-2026-10-19/1", _SIMPLER, "factory", PROJECT, "plant", None, None)
-    assert set(_idea_buttons(sheet.idea_plate(idea))) == {"Add to clean-ups"}
+    assert set(_idea_buttons(sheet.idea_plate(idea))) == {"Add to clean-ups", "Turn it down"}
 
 
 def test_other_idea_plates_are_unchanged(planning, db_path, serve):
@@ -1874,7 +1989,7 @@ def test_other_idea_plates_are_unchanged(planning, db_path, serve):
     _sheet(db_path, "f28")
     review = _review_section(_thread(serve(), "f28"))
     buttons = _idea_buttons(review)
-    assert set(buttons.keys()) == {"Plant", "Plant and ask the lead", "Plant and build"}
+    assert set(buttons) == {"Plant", "Plant and ask the lead", "Plant and build", "Turn it down"}
     assert "Plant and ask the lead" in _text(review)
     assert "Plant and build" in _text(review)
 

@@ -2129,6 +2129,22 @@ textarea { max-height: 60vh; overflow-y: auto; }
   border: 1px solid var(--hazard); font: 15px/1.45 var(--body); padding: 8px 10px; }
 .idea .lead-words { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--rule); padding-left: 8px; }
 .idea .linkish { background: none; border: 0; color: var(--sonnet); font: 600 12px var(--mono); padding: 0 4px; min-height: 44px; cursor: pointer; }
+/* F357 D3: Turn down… and the turned-down plate; ink, rules and muted only, it is not a failure */
+.idea details.no { width: 100%; }
+.idea details.no > summary, .idea details.again > summary { list-style: none; display: inline-flex; align-items: center;
+  min-height: 44px; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+.idea details > summary::-webkit-details-marker { display: none; }
+.idea details.no[open] > summary { color: var(--fg); }
+.idea details.again[open] { display: flex; flex-direction: column; gap: 8px; }
+.idea .why { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0 2px; border-top: 1px solid var(--rule); }
+.idea .why input { flex: 1 1 220px; min-width: 0; min-height: 44px; box-sizing: border-box; background: var(--bay); color: var(--fg);
+  border: 1px solid var(--rule); font: 15px var(--body); padding: 0 10px; }
+.idea .why input::placeholder { color: var(--muted); }
+.idea .why small { flex-basis: 100%; font: 11px var(--mono); color: var(--muted); }
+.idea.declined { --c: var(--rule); background: var(--bay); }
+.idea.declined > q { font-size: 13.5px; color: var(--muted); text-decoration: line-through; text-decoration-color: var(--rule); }
+.idea .verdict { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.idea .verdict q { display: block; margin-top: 2px; font: italic 14px var(--body); letter-spacing: 0; text-transform: none; }
 
 /* The Memory page (F180 D7): what waits for the owner, then the files every job is told */
 .memory-page .mem-title { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }

@@ -5,12 +5,18 @@
    F327: a plant sent with the owner's own words (`idea.sent`) shows them, tagged "your words",
    with the lead's first line under them; a refused one's Edit first starts from them (D5).
    F398: a Simpler: line shows "Add to clean-ups" and "Edit first" only; once on a
-   clean-up card it reads "Gathered". #}
+   clean-up card it reads "Gathered".
+   F357 D3: "Turn down…" folds open a "Why not?" box; a turned-down plate shows the reason
+   and keeps its Plant buttons in a "Plant after all…" fold. #}
 {% set slug = idea.id | replace("/", "-") %}
 {% set plantable = not (idea.state == "planted" and idea.card) and idea.state != "on its way" %}
+{% set declined = idea.state == "turned down" %}
 {% set lead_line %}The lead wrote: “{{ idea.text | truncate(80, true, "…", 0) }}”{% endset %}
-<div class="idea {{ idea.area }}{% if idea.state == 'on its way' %} on-its-way{% endif %}" id="idea-{{ slug }}">
+<div class="idea {{ idea.area }}{% if idea.state == 'on its way' %} on-its-way{% elif declined %} declined{% endif %}" id="idea-{{ slug }}">
   <span class="tag">Idea {{ idea.id.split("/")[1] }} · {{ idea.area }} · <b>for {{ idea.project }}</b>{% if idea.sent %}<span class="yours"> · your words</span>{% elif plantable %}<span class="yours" data-editing hidden> · your words</span>{% endif %}</span>
+  {% if declined %}
+  <span class="verdict">Turned down{% if idea.said %}<q>“{{ idea.said }}”</q>{% endif %}</span>
+  {% endif %}
   {% if idea.sent %}
   <q data-view class="mine">{{ idea.sent }}</q>
   {% else %}
@@ -23,13 +29,21 @@
   {% if idea.state == "refused" %}
   <span class="done-note">Didn't go through: {{ idea.said }}</span>
   {% endif %}
+  {% set lane_switch %}
   {% if not idea.is_simpler %}
   <button type="button" class="opt" data-lane aria-pressed="false" onclick="ideaLane(this)"><i></i><span class="lamp"></span>Fast lane</button>
   {% endif %}
+  {% endset %}
+  {% if not declined %}{{ lane_switch }}{% endif %}
   <textarea data-editing hidden aria-label="Your words for idea {{ idea.id.split('/')[1] }}"
     oninput="ideaWordsChanged(this)"></textarea>
   <span class="lead-words"{% if not idea.sent %} data-editing hidden{% endif %}>{{ lead_line }} <button type="button" class="linkish" data-undo{% if idea.sent %} data-editing hidden{% endif %}
     onclick="ideaPutBack(this)">Put them back</button></span>
+  {% if declined %}
+  <details class="again">
+  <summary>Plant after all…</summary>
+  {{ lane_switch }}
+  {% endif %}
   <div class="actions">
     {% set presses = [("Add to clean-ups", vals_plant, "build", "plant")] if idea.is_simpler else [("Plant and ask the lead", vals_ask, "go", "ask"), ("Plant and build", vals_build, "build", "build"), ("Plant", vals_plant, "plain", "plant")] %}
     {% for label, vals, cls, way in presses %}
@@ -41,14 +55,32 @@
     {% endfor %}
     <button type="button" class="btn plain" data-edit{% if idea.sent %} data-sent="{{ idea.sent }} From {{ source }}."{% endif %}
       onclick="ideaEdit(this)">Edit first</button>
+    {% if not declined %}
+    <details class="no">
+      <summary>Turn down…</summary>
+      <div class="why">
+        <input type="text" aria-label="Why not? (optional)" placeholder="Why not? (optional)">
+        <button type="button" class="btn plain" data-turn
+          hx-post="/requests" hx-target="#idea-status-{{ slug }}" hx-swap="innerHTML"
+          hx-vals='{{ {"kind": "turn_down", "project": idea.project, "subject": idea.id, "value": {"text": idea.text, "why": ""}} | tojson }}'
+          hx-on::config-request="ideaSendWhy(this, event)"
+          hx-on::before-request="ideaTurningDown(this)">Turn it down</button>
+        <small>Your reason, if you give one, is read by every review after this one.</small>
+      </div>
+    </details>
+    {% endif %}
   </div>
   {% if idea.is_simpler %}
   <span class="hint">The card goes to the lead to plan and build when it holds 3 lines.</span>
   {% endif %}
+  {% if declined %}
+  </details>
+  {% endif %}
   <span class="way" hidden>On its way · planted at the runner's next pick</span>
   <span class="done-note" id="idea-status-{{ slug }}"></span>
   {% elif idea.state == "on its way" %}
-  <span class="way">On its way ·{% if idea.lane %} fast lane ·{% endif %} planted at the runner's next pick</span>
+  {# only a turn-down on its way has `said` #}
+  <span class="way">On its way ·{% if idea.lane %} fast lane ·{% endif %} {{ "planted" if idea.said is none else "turned down" }} at the runner's next pick</span>
   {% else %}
   <a class="planted" href="/planning/{{ idea.card }}?project={{ idea.project | urlencode }}"><span class="k">{{ idea.card | upper }}</span>{% if idea.gathered %} Gathered{% else %} Planted{% endif %} · open its thread ›</a>
   {% endif %}

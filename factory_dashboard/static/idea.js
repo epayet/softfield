@@ -51,6 +51,28 @@ function ideaOnItsWay(button) {
   plate.querySelector('.actions').remove();
   const lane = plate.querySelector('[data-lane]');
   if (lane) lane.remove();
+  // F357: planting after all takes the turn-down's words and its fold away too.
+  plate.classList.remove('declined');
+  for (const el of plate.querySelectorAll('.verdict, details.again')) el.remove();
+}
+
+function ideaSendWhy(button, event) {
+  // F357 D3: the box's words are the turn-down's reason.
+  const p = event.detail.parameters;
+  const v = JSON.parse(p.value);
+  v.why = button.closest('.why').querySelector('input').value.trim();
+  p.value = JSON.stringify(v);
+}
+
+function ideaTurningDown(button) {
+  // F357: on its way, as a turn-down: no fast lane, and Edit first's box is closed.
+  const plate = button.closest('.idea');
+  plate.querySelector('[data-lane]')?.remove();
+  plate.classList.remove('lane-on');
+  for (const el of plate.querySelectorAll('[data-editing]')) el.hidden = true;
+  plate.querySelector('[data-view]').hidden = false;
+  plate.querySelector('.way').textContent = "On its way · turned down at the runner's next pick";
+  ideaOnItsWay(button);
 }
 
 function ideaEdit(button) {
