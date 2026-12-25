@@ -49,3 +49,10 @@ logs: .softfield/var/runs/20261126-001843/f199-02-strip
 result: blocked
 reason: the escalation ended with no decision; its work is on escalation/f199-02-strip
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
