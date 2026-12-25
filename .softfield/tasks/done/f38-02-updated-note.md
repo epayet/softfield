@@ -43,3 +43,10 @@ logs: .softfield/var/runs/20261103-163949/f38-02-updated-note
 result: blocked
 reason: the finished work failed check-all; its work is on task/f38-02-updated-note
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
