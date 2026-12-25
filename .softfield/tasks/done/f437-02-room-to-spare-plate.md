@@ -33,3 +33,12 @@ The picture to build is `.softfield/cards/f437-mockup/room-to-spare.html`. Read 
 - the Overview's "How to read the allowance" has a line for the plate, worded as in the mock-up
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 6183
+gate_failures: ['task-tests', 'stopped']
+tokens: 8533417
+```
