@@ -36,3 +36,12 @@ The tests passed with all of this because they look for words anywhere in the se
 - without a `round`, the section is unchanged
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2207
+gate_failures: []
+tokens: 4396690
+```
