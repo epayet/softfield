@@ -1374,6 +1374,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** nothing yet shows it on a real finding: Copilot has filed none since the merge.
 - **Decisions affected:** none; F330 D1 to D3 are built as written.
 
+### F311 (2026-12-25): Undo a wrong merge in one press, and the lead merges less ([review](../reviews/f311-i-can-t-really-comment-on.md))
+
+- **Q1:** three tickets done by the lead, all at the first attempt: f311-01 (difficulty 2, Sonnet, 2 minutes, $0.20), f311-02 (difficulty 5, Opus, 7 minutes, $2.28) and f311-03 (difficulty 3, Sonnet, 8 minutes, $0.89). No checkpoint. Review round 1: three should-fix, all fixed by the review, and one nit for later. Score 8.
+- **Q3:** no local model ticket: f311-03 was planned for a developer, but touched protected paths.
+- **Q5:** see the review's numbers.
+- **Anything else:** card numbers reused before f109-02 (F64, F65, F73, F107) are still in the real cards; both faults in the split came from them, and no fixture held one.
+- **Decisions affected:** F49 D6 (undo by asking) is replaced by F311 D2. F311 D2's request now carries the kept card, where the plan gave it no value.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

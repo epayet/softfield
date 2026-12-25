@@ -289,6 +289,7 @@ def thread_page(
             "merged_on": merged_on,
             "splitting": splitting,
             "card_on_main": card_on_main,
+            "on_main": known or set(),
             "build_plate": _build_plate(conn, project_id, thread, messages),
             "since": since,
             "today": shown(now, "%Y-%m-%d"),  # the plate's "reviewed today": the local day

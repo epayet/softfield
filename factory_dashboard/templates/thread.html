@@ -8,15 +8,17 @@
   <div class="main">
 
     {# F311 D3: undo a merge. The press puts the dashed pill in the button's place before the
-       request is sent; while it waits, a reload draws the pill too #}
+       request is sent; while it waits, a reload draws the pill too. No button for a key that has
+       a card on main (reused before f109-02): the runner would refuse it. `kept` says which
+       merge to undo, as such a key may have several #}
     {% set splitting_pill %}<span class="pill asked splitting">Splitting back at the runner's next pick</span>{% endset %}
-    {% macro split_back(key, explained) %}
+    {% macro split_back(key, kept, explained) %}
     {% if key in splitting %}
     {{ splitting_pill }}
-    {% else %}
+    {% elif key not in on_main %}
     <span class="split-plate">
       <button type="button" class="btn plain split-back" hx-post="/requests" hx-swap="none"
-        hx-vals='{"kind": "split", "project": {{ project | tojson }}, "subject": {{ key | tojson }}}'
+        hx-vals='{"kind": "split", "project": {{ project | tojson }}, "subject": {{ key | tojson }}, "value": {{ kept | tojson }}}'
         hx-on::before-request="this.closest('.split-plate').outerHTML = document.getElementById('splitting-shape').innerHTML"><i></i>Not a repeat: split it back</button>
       {% if explained %}<span class="aside">Brings {{ key | upper }} back as its own card, at the runner's next pick</span>{% endif %}
     </span>
@@ -42,7 +44,7 @@
       {% for link in merged_here %}
       <div class="head-line">
         <a href="{{ link.link }}{{ q }}" class="merged-here">Merged here: {{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
-        {{ split_back(link.key, false) }}
+        {{ split_back(link.key, thread, false) }}
       </div>
       {% endfor %}
       {# F382 D4: what happened since the review, on a ripe card not signed off; an owner line
@@ -286,7 +288,7 @@
       {% if card.ticket_count is defined %}
       <a href="/milestones/{{ card.milestone_key }}{{ q }}" class="tap">Planned: {{ card.ticket_count }} tickets, {{ card.done_count }} done</a>
       {% endif %}
-      {{ split_back(thread, true) }}
+      {{ split_back(thread, card.key, true) }}
     </div>
     {% endfor %}
     </div>

@@ -83,7 +83,7 @@ REMEMBER = memory.REMEMBER
 # subject: a memory file's key (`memory.editable`); value: {text, base}, the file whole (F401 D2)
 SAVE_MEMORY = memory.SAVE_MEMORY
 DROP_SEED = "drop_seed"  # subject: the idea card's short key; no value (f6-17)
-SPLIT = "split"  # subject: a merged-away card's short key; no value (F311 D2)
+SPLIT = "split"  # subject: a merged-away card's short key; value: the card it joined (F311 D2)
 ARCHIVE = "archive"  # subject: the thread; value: on or off (the owner, 2026-10-07)
 STAR = "star"  # subject: the card's short key; value: on or off (F333 D3)
 PAUSE = "pause"  # no subject, no value (f5-18); the runner's usage event while it holds too
@@ -1654,10 +1654,13 @@ def _drop_seed(
     return f"removed {rel}"
 
 
-def _merge_commit(git: Git, duplicate: str) -> tuple[str, str, str] | None:
+def _merge_commit(git: Git, duplicate: str, into: str | None) -> tuple[str, str, str] | None:
     """The latest commit on main that merged ``duplicate`` away: its sha, the card it joined and
-    the path of the doc it removed. Its subject names the merge, alone or after a plan's
-    approval, with who made it before F312."""
+    the path of the doc it removed. The one that joined ``into`` first: a key reused before
+    f109-02 was merged more than once (F64, F107); with none there, as in a chain (F24 into F16
+    into F51), the latest. Its subject names the merge, alone or after a plan's approval, with
+    who made it before F312."""
+    latest = None
     words = f"{planner.thread_name(duplicate)} merged into "
     merge = re.compile(rf"(?:^|; ){words}([A-Z]+\d+)(?: by the (?:lead|owner))?(?=;|$)")
     log = git.run("log", "--format=%H %s", "--fixed-strings", f"--grep={words}", git.main)
@@ -1670,19 +1673,29 @@ def _merge_commit(git: Git, duplicate: str) -> tuple[str, str, str] | None:
         )
         for path in removed.splitlines():
             if re.fullmatch(rf"{duplicate}(?:-.*)?\.md", Path(path).name):
-                return sha, found[1].lower(), path
-    return None
+                merge_made = (sha, found[1].lower(), path)
+                if into is None or merge_made[1] == into:
+                    return merge_made
+                latest = latest or merge_made
+    return latest
 
 
 def _split(
-    repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, subject: object
+    repo: Path,
+    conn: sqlite3.Connection,
+    project_id: int,
+    now: datetime,
+    subject: object,
+    value: object,
 ) -> str:
     """A card merged away comes back as its own card (F311 D2), the inverse of ``_merge`` and
     ``_merged``, with no Claude job: in one commit its doc as it was before the merge, its
     section out of the kept card's notes and its thread's export removed; then the board and
-    both threads. The lead is asked to check the kept card's drafts, when it has some. Refused,
-    nothing changed, with no merge to undo or the card on main already."""
+    both threads. ``value`` is the kept card whose merge is undone, None for the latest. The
+    lead is asked to check the kept card's drafts, when it has some. Refused, nothing changed,
+    with no merge to undo or the card on main already."""
     duplicate = planner.thread_key(subject)
+    into = None if value is None else planner.thread_key(value)
     name = planner.thread_name(duplicate)
     if duplicate == planner.GENERAL:
         return f"{name} is not a card: not split"
@@ -1690,7 +1703,7 @@ def _split(
     if doc.is_file():
         return f"{name} has its card already ({doc.relative_to(repo).as_posix()}): not split"
     git = Git(repo)
-    if (merge := _merge_commit(git, duplicate)) is None:
+    if (merge := _merge_commit(git, duplicate, into)) is None:
         return f"no merge of {name} into another card was found: not split"
     sha, kept, was = merge
     there = planner.thread_name(kept)
@@ -2547,7 +2560,7 @@ def _apply(
         if kind == DROP_SEED:
             return _drop_seed(repo, conn, project_id, now, subject)
         if kind == SPLIT:
-            return _split(repo, conn, project_id, now, subject)
+            return _split(repo, conn, project_id, now, subject, value)
         if kind == REMEMBER:
             return _remember(repo, conn, now, row)
         if kind == SAVE_MEMORY:

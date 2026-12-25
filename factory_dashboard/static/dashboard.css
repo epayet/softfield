@@ -1548,16 +1548,16 @@ body:has(.map-page) .to-top { display: none; }
   .board-filter input[type=search] { width: 100%; font-size: 15px; }
 }
 
-/* A set-aside ticket's plate panel (f159) */
-.aside { position: relative; border-color: var(--hazard); padding-top: 0; }
+/* A set-aside ticket's plate panel (f159); .aside alone is a muted hint, with no ornament */
+.panel.aside { position: relative; border-color: var(--hazard); padding-top: 0; }
 .aside .plate { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px;
   background: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px) left / 14px 100% no-repeat, var(--plate);
   border-bottom: 1px solid var(--rule); padding-left: 26px; }
 .aside .plate b { font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; }
 .aside .plate span { font: 11px var(--mono); color: var(--muted); margin-left: auto; }
-.aside::before, .aside::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--tick); }
-.aside::before { left: -1px; bottom: -1px; border-width: 0 0 2px 2px; }
-.aside::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
+.panel.aside::before, .panel.aside::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--tick); }
+.panel.aside::before { left: -1px; bottom: -1px; border-width: 0 0 2px 2px; }
+.panel.aside::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
 .aside .say { font-size: 15px; margin: 0 0 6px; }
 .aside .then { color: var(--ink-2); font-size: 13.5px; margin: 0 0 12px; }
 .aside .go { font: 700 14px var(--display); letter-spacing: .08em; text-transform: uppercase; min-height: 44px; padding: 0 20px;

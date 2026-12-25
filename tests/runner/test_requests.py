@@ -4239,6 +4239,40 @@ def test_a_split_finds_a_merge_from_before_the_cards_moved_and_named_with_who_di
     assert not (repo / "docs" / "milestones" / "f12-queue-once.md").exists()
 
 
+@pytest.mark.parametrize(
+    ("value", "there", "back"),
+    [
+        ("f10", "F10", "f12-first.md"),
+        ("f11", "F11", "f12-second.md"),
+        (None, "F11", "f12-second.md"),
+        ("f9", "F11", "f12-second.md"),  # a chain: F9 holds the notes, F12 never joined it
+    ],
+)
+def test_a_split_undoes_the_merge_into_the_card_it_names(repo, value, there, back):
+    """A key planted and merged twice before f109-02, as F107 was into F73, then into F95."""
+    docs = {"F10": KEPT, "F11": KEPT.replace("F10", "F11")}
+    cards = repo / ".softfield" / "cards"
+    for name, doc in docs.items():
+        _with(repo, f".softfield/cards/{name.lower()}-kept.md", doc)
+    for name, was in (("F10", "f12-first.md"), ("F11", "f12-second.md")):
+        text = DUPLICATE.replace("A single line.", was)
+        _with(repo, f".softfield/cards/{was}", text)
+        source = "From F12: queue once (merged by the lead on 2026-10-13)"
+        merged = planner.merged_card(docs[name], planner.card_notes(text), source)
+        git(repo, "rm", "-q", f".softfield/cards/{was}")
+        (cards / f"{name.lower()}-kept.md").write_text(merged)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", f"F12 merged into {name} by the lead")
+    asked = _ask(repo, requests.SPLIT, "f12", value)
+    _apply(repo)
+    said = f"F12 is its own card again, split back out of {there}: .softfield/cards/{back}"
+    assert _request(repo, asked)[1] == said
+    assert [p.name for p in cards.glob("f12-*.md")] == [back]
+    assert (cards / back).read_text() == DUPLICATE.replace("A single line.", back)
+    for name, doc in docs.items():
+        assert ((cards / f"{name.lower()}-kept.md").read_text() == doc) == (name == there)
+
+
 def test_a_message_after_a_split_stays_on_the_cards_own_thread(repo):
     _merged_away(repo)
     _ask(repo, requests.SPLIT, "f12")

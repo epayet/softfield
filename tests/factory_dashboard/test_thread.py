@@ -1244,10 +1244,39 @@ def test_split_it_back_posts_the_merged_cards_key_and_says_so_at_once(
     assert page.locator("button.split-back").count() == 0
     with page.expect_response("**/requests"):
         held[0].fallback()
-    assert _split_asked(db_path, planning) == [("split", "f107", None)]
+    assert _split_asked(db_path, planning) == [("split", "f107", "f95")]
     page.reload()
     assert page.locator(f"{where} .pill.asked").text_content() == _SPLITTING
     assert page.locator("button.split-back").count() == 0
+
+
+def test_a_key_merged_twice_names_each_merge_and_one_planted_again_has_no_button(
+    planning, db_path, serve, checkout
+):
+    """As F107 (merged into F73 and F95 on one day) and F65 (merged into F62, then planted
+    again) are on main: each button names its own merge, and a card on main has none."""
+    _merged_away(checkout, db_path, planning)
+    cards = checkout / ".softfield" / "cards"
+    source = "From F107: Set aside (merged by the lead on 2026-10-13)"
+    doc = planner.merged_card("# Milestone F73: Park it\n\n## Notes\n", "notes", source)
+    (cards / "f73-park-it.md").write_text(doc)
+    client = serve()
+    html = _thread(client, "f107")
+    assert html.count("split-back") == 2
+    for kept in ("f73", "f95"):
+        asked = f'"subject": "f107", "value": "{kept}"'
+        assert asked in html and asked in _thread(client, kept)
+    (cards / "f107-again.md").write_text("# Milestone F107: Again\n\n## Notes\nx\n")
+    for thread in ("f73", "f95", "f107"):
+        assert "split-back" not in _thread(client, thread)
+
+
+def test_a_hint_has_no_corner_ticks(page, planning, db_path, serve, checkout):
+    """F159's plate for a set-aside ticket drew its ticks on every muted hint."""
+    _merged_away(checkout, db_path, planning)
+    open_page(page, serve(), "/planning/f107")
+    hint = page.locator(".split-plate .aside")
+    assert hint.evaluate("e => getComputedStyle(e, '::before').content") == "none"
 
 
 @pytest.mark.parametrize("size", [PHONE, DISPLAY])
