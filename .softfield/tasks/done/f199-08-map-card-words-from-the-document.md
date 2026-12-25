@@ -33,3 +33,10 @@ Every map tap opens a card whose words and numbers come from the live document: 
 - the weakened tests above check what a person sees: the words and numbers, not that something is there
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
