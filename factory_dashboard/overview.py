@@ -560,6 +560,12 @@ def notices(
                 "body": need.text,
                 "link": f"/planning/{key}?project={quote(project)}",
             }
+        elif need.kind == metrics.CANT_START:  # on the desk, not the Overview (F236 D7)
+            found[need.id] = {
+                "title": "A project can't start",
+                "body": need.text,
+                "link": f"/planning?project={quote(project)}",
+            }
         else:  # a kind not named here still notifies (F114 review F1)
             found[need.id] = {
                 "title": _OVERVIEW_TITLES.get(need.kind, NEEDS_YOU),
@@ -1106,9 +1112,11 @@ def _project_live(
         line = live_line(conn, project, now.astimezone(), cards=cards)
     reserve_cards = reserve_marked(conn, project, now, found=cards)
     open_needs = needs_you(conn, project, now, jobs, all_queued)
-    # the desk's entry stands for its answers wanted, its sign-offs and its blocked tickets, so no
-    # lead reply (f6-09), no stored sign-off row (f95-01) and no blocked row shows on its own
-    needs = [n for n in open_needs if n.kind not in ("planning", "signoff", "blocked")]
+    # the desk's entry stands for its answers wanted, its sign-offs, its blocked tickets and why
+    # it can't start, so no lead reply (f6-09), stored sign-off row (f95-01), blocked or
+    # can't-start row shows on its own
+    on_desk = ("planning", "signoff", "blocked", metrics.CANT_START)
+    needs = [n for n in open_needs if n.kind not in on_desk]
     items = waiting_for_you(desk(conn, project, now, line=line))  # acted on waits on no one
     return _ProjectLive(project, jobs, open_needs, needs, items, reserve_cards)
 

@@ -1186,6 +1186,7 @@ def add_usage_event(
     return _upsert(conn, "usage_events", conflict, key, _given(value=value, resets_at=resets_at))
 
 
+CANT_START = "cant_start"  # the item of a project the runner can't open (F236 D7)
 OWNER_PAUSE = "pause"  # the runner's usage event while the owner pauses the factory
 
 

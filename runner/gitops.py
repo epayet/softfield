@@ -118,7 +118,11 @@ class Git:
         return self.run("rev-parse", "HEAD").strip()
 
     def is_clean(self) -> bool:
-        return self.run("status", "--porcelain").strip() == ""
+        return not self.uncommitted()
+
+    def uncommitted(self) -> list[str]:
+        """The paths git reports as not committed; a new folder is one path, ending in ``/``."""
+        return [line[3:] for line in self.run("status", "--porcelain").splitlines()]
 
     def fresh_branch(self, name: str, base: str) -> None:
         """Create or reset ``name`` to ``base`` and check it out, dropping untracked files."""

@@ -124,6 +124,36 @@ def test_desk_returns_the_five_groups_in_order_empty_ones_too(db_path, db):
     assert [g.items for g in desk(db, "nowhere", NOW)] == [[], [], [], [], []]
 
 
+def test_a_project_the_runner_cant_start_is_on_its_desk(planning, db_path, db, serve):
+    """F236 D7: the reason is on the desk, first, counted as waiting for the owner; the Planning
+    page's own look draws it. With no such item there is no group."""
+    words = "The runner can't start it: these changes aren't committed: stray.txt."
+    assert "stopped" not in [g.key for g in desk(db, PROJECT, NOW)]
+    before = len(waiting_for_you(desk(db, PROJECT, NOW)))
+    _write(
+        db_path,
+        lambda conn: metrics.upsert_owner_item(
+            conn,
+            metrics.upsert_project(conn, PROJECT),
+            metrics.CANT_START,
+            PROJECT,
+            text=words,
+            created=NOW.isoformat(),
+        ),
+    )
+    groups = desk(db, PROJECT, NOW)
+    assert (groups[0].key, [i.words for i in groups[0].items]) == ("stopped", [words])
+    assert len(waiting_for_you(groups)) == before + 1
+    client = serve()
+    assert words in unescape(_groups(_page(client))["stopped"])
+    # the Overview's desk plate stands for it, as for a blocked ticket: no line of its own
+    live = client.get("/live").text
+    assert 'class="desk-plate" href="/planning?project=coucou"' in live
+    assert "<span>The runner can" not in live
+    # its phone notification opens the desk, where the reason is
+    assert '"link": "/planning?project=coucou", "title": "A project can' in unescape(live)
+
+
 def test_an_idea_card_with_a_thread_is_not_a_seed(planning, db):
     seeds = _group(db, "seeds")
     assert [s.title for s in seeds] == ["Parallel developers"]

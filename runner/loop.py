@@ -178,6 +178,54 @@ def _push_item(s: Session, remote: str, text: str | None) -> None:
         conn.close()
 
 
+CANT_START_PATHS = 10  # the most paths a `cant_start` item names
+
+
+def _why_cant_start(cfg: Config) -> str | None:
+    """Why `open_session` refuses the project, in the owner's words; None for another reason."""
+    git = Git(cfg.repo)
+    branch = git.current_branch()
+    if branch != git.main:
+        why = f"it isn't on its main branch ({branch})"
+    elif paths := git.uncommitted():
+        named = ", ".join(paths[:CANT_START_PATHS])
+        if (more := len(paths) - CANT_START_PATHS) > 0:
+            named = f"{named} and {more} more"
+        why = f"these changes aren't committed: {named}"
+    else:
+        return None
+    return f"The runner can't start {cfg.project_name}: {why}. It tries again every round."
+
+
+def _cant_start_item(cfg: Config, *, opened: bool) -> None:
+    """The desk item of a project the runner can't open (F236 D7): open while it is refused,
+    resolved once a session ``opened``. A failure is a console line and never stops the run."""
+    try:
+        text = None if opened else _why_cant_start(cfg)
+        if not opened and text is None:
+            return
+        conn = metrics.open_db(cfg.metrics_db)
+        try:
+            project_id = metrics.find_project(conn, cfg.project_name)
+            if project_id is None:
+                return
+            at = session.now().isoformat()
+            if text is not None:
+                metrics.upsert_owner_item(
+                    conn, project_id, metrics.CANT_START, cfg.project_name, text=text, created=at
+                )
+                return
+            for row in metrics.open_owner_items(conn, project_id):
+                if row["kind"] == metrics.CANT_START:
+                    metrics.resolve_owner_item(conn, row["id"], at)
+        finally:
+            conn.close()
+    except Exception as exc:
+        stamp = f"{local_clock():%H:%M:%S}"
+        line = f"{cfg.project_name}: its desk item wasn't stored ({type(exc).__name__}: {exc})"
+        print(f"[{stamp}] [{RUNNER_AGENT}] {line}", flush=True)
+
+
 def check_push(s: Session) -> None:
     """What the owner signed off goes to the project's remote (ADR 42), at each pick and without
     asking it when no tag has changed. Never stops the work: a failure tries again."""
@@ -1568,7 +1616,9 @@ def run_projects(
                             refused.add(cfg.repo)
                             stamp = f"{local_clock():%H:%M:%S}"
                             print(f"[{stamp}] [{RUNNER_AGENT}] {cfg.project_name}: {exc}")
+                        _cant_start_item(cfg, opened=False)
                         continue
+                    _cant_start_item(cfg, opened=True)
                     refused.discard(cfg.repo)
                     sessions[cfg.repo] = s
                 live.append(s)

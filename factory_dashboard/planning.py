@@ -663,6 +663,16 @@ def _blocked(conn: sqlite3.Connection, project_id: int, requests: Asked) -> list
     return items
 
 
+def _cant_start(conn: sqlite3.Connection, project: str, project_id: int) -> list[DeskItem]:
+    """Why the runner can't open the project, while it can't (F236 D7). There is nothing to
+    press: the runner tries again by itself, so its link is the Projects page."""
+    return [
+        DeskItem("stopped", project, row["text"], "/projects")
+        for row in metrics.open_owner_items(conn, project_id)
+        if row["kind"] == metrics.CANT_START
+    ]
+
+
 def _put_aside(
     conn: sqlite3.Connection, project_id: int, requests: Asked | None = None
 ) -> dict[str, str]:
@@ -930,7 +940,8 @@ def desk(
 ) -> list[DeskGroup]:
     """What waits for the owner (D6), in five groups in this order, empty ones included: what
     didn't go through first (F31 D9), blocked tickets (F106 D1), sign-offs, conversations
-    (F185 D1), each card's with its open proposals in one box (F210 D1), and seeds."""
+    (F185 D1), each card's with its open proposals in one box (F210 D1), and seeds. Before
+    them, only when the runner can't open the project, why (F236 D7)."""
     project_id = metrics.find_project(conn, project)
     if project_id is None:
         refusals: list[DeskItem] = []
@@ -970,7 +981,9 @@ def desk(
     asked = _open_star_requests(conn, project_id) if project_id else {}
     ripe = _with_starred(ripe, starred, asked)
     answers = _with_starred(answers, starred, asked)
+    stopped = _cant_start(conn, project, project_id) if project_id else []
     return [
+        *([DeskGroup("stopped", "Can't start", "--hazard", stopped)] if stopped else []),
         DeskGroup("refused", "Didn't go through", "--hazard", refusals),
         DeskGroup("blocked", "Blocked tickets", "--hazard", blocked),
         DeskGroup(

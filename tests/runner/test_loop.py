@@ -8882,6 +8882,103 @@ def test_no_pre_review_while_the_owner_pauses(repo, fake_clock, monkeypatch):
     session.close_session(s)
 
 
+def _cant_start_items(cfg: Config) -> list[str]:
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        project = metrics.find_project(conn, cfg.project_name)
+        assert project is not None
+        rows = metrics.open_owner_items(conn, project)
+        return [r["text"] for r in rows if r["kind"] == metrics.CANT_START]
+    finally:
+        conn.close()
+
+
+def _rounds_of_a_project_that_cant_start(
+    repo: Path, monkeypatch, fix: Callable[[], object]
+) -> tuple[Config, list[list[str]], list[list[str]]]:
+    """Two rounds of `run_projects` over ``repo``'s project and another, ``fix`` run between
+    them: the configured project's open items and the round's projects, after each."""
+    from types import SimpleNamespace
+
+    cfg = _config(repo)
+    conn = metrics.open_db(cfg.metrics_db)
+    try:
+        metrics.upsert_project(conn, cfg.project_name, repo=str(repo))
+    finally:
+        conn.close()
+    other = SimpleNamespace(repo=Path("/r/other"), project_name="other", metrics_db=cfg.metrics_db)
+    real_open, real_close = session.open_session, session.close_session
+
+    def open_session(c: Any) -> Any:
+        if c is other:
+            report = SimpleNamespace(started=session.now(), tasks=[], claude_runs=[])
+            return SimpleNamespace(cfg=c, repo=c.repo, report=report)
+        return real_open(c)
+
+    items: list[list[str]] = []
+    served: list[list[str]] = []
+
+    def project_round(sessions: Any, turn: Any) -> tuple[bool, bool]:
+        served.append([s.cfg.project_name for s in sessions])
+        items.append(_cant_start_items(cfg))
+        return False, False
+
+    def idle_wait() -> None:
+        if len(served) > 1:
+            raise KeyboardInterrupt
+        fix()
+
+    def close_session(s: Any) -> None:
+        if isinstance(s, session.Session):
+            real_close(s)
+
+    monkeypatch.setattr(loop, "open_session", open_session)
+    monkeypatch.setattr(loop, "close_session", close_session)
+    monkeypatch.setattr(loop, "project_round", project_round)
+    monkeypatch.setattr(loop, "store_plan", lambda cfgs, at: None)
+    monkeypatch.setattr(loop, "_idle_wait", idle_wait)
+    configs: list[Any] = [cfg, other]
+    assert loop.run_projects(lambda: configs, lambda cfg, key, served: False) is False
+    return cfg, items, served
+
+
+def test_a_project_with_uncommitted_files_is_on_the_desk_until_it_opens(repo, monkeypatch, capsys):
+    """F236 D7: one item names the files while the others go on; it goes when the session opens."""
+    stray = repo / "stray.txt"
+    stray.write_text("x\n")
+    cfg, items, served = _rounds_of_a_project_that_cant_start(repo, monkeypatch, stray.unlink)
+    name = cfg.project_name
+    assert items[0] == [
+        f"The runner can't start {name}: these changes aren't committed: stray.txt."
+        " It tries again every round."
+    ]
+    assert served == [["other"], [name, "other"]]
+    assert items[1] == [] and _cant_start_items(cfg) == []
+    out = capsys.readouterr().out
+    assert out.count(f"{name}: start the runner on a clean main branch") == 1
+
+
+def test_a_project_on_another_branch_gets_an_item_naming_it(repo, monkeypatch):
+    git(repo, "checkout", "-q", "-b", "side")
+    cfg, items, served = _rounds_of_a_project_that_cant_start(
+        repo, monkeypatch, lambda: git(repo, "checkout", "-q", "main")
+    )
+    assert items[0] == [
+        f"The runner can't start {cfg.project_name}: it isn't on its main branch (side)."
+        " It tries again every round."
+    ]
+    assert served[1] == [cfg.project_name, "other"] and items[1] == []
+
+
+def test_the_uncommitted_files_item_lists_at_most_ten(repo, monkeypatch):
+    for n in range(12):
+        (repo / f"stray-{n:02}.txt").write_text("x\n")
+    _, items, _ = _rounds_of_a_project_that_cant_start(repo, monkeypatch, lambda: None)
+    (text,) = items[1]
+    assert "stray-09.txt and 2 more. It tries again every round." in text
+    assert "stray-10.txt" not in text
+
+
 def test_run_projects_skips_a_project_off_main_once_reviews_and_closes_every_session(
     monkeypatch, capsys
 ):
