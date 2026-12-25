@@ -10,199 +10,37 @@ from factory_dashboard import card, overview
 from factory_dashboard.queries import (
     SEED_DOLLARS_PER_LINE,
     Idle,
-    as_task,
     away,
     board_places,
     clog,
     connect,
     eligibility,
-    in_run_order,
     lead_split,
     local,
     milestone_results,
     parse_review_note,
     place,
     review_note,
-    run_order,
     savings,
     trends,
 )
-from runner import metrics, order
+from runner import metrics
 from tests.factory_dashboard.conftest import CLAUDE_TOKENS, LOCAL, OPUS, PROJECT, SONNET, _job
 
 
-def test_run_order_is_pick_next_applied_again_and_again(line_db):
-    conn = connect(line_db)
-    try:
-        order = run_order(conn, PROJECT)
-    finally:
-        conn.close()
-    # f1 runs before f5; f5-04 waits for f5-03, which goes first; f5-05 waits behind an
-    # escalated ticket, so the runner never takes it: last, with what it waits for
-    assert [(u.ticket, u.waits) for u in order] == [
-        ("f1-09-early", ()),
-        ("f5-03-next", ()),
-        ("f5-04-after", ("f5-03-next",)),
-        ("f5-05-stuck", ("f5-06-escalated",)),
-    ]
-    assert [u.ready_now for u in order] == [True, True, False, False]
-    assert (order[2].kind, order[2].milestone, order[2].title) == (
-        "lead",
-        "f5",
-        "Goal of f5-04-after.",
-    )
-
-
-def test_run_order_follows_the_board_not_a_ticket_s_own_priority(tmp_path):
-    """F173, ADR 45: the order the runner picks, read from the rows: a card listed first before
-    one listed second whatever its tickets say, inside a card by what they wait for then id, a
-    bug by its own place; an old ``priority:`` orders nothing."""
+def test_the_board_s_places_are_the_queue_s_list(tmp_path):
+    """F222 D5: what the list doesn't name comes after all it names; with no list yet (ADR 45
+    item 2) nothing is placed."""
     db = metrics.open_db(tmp_path / "factory-metrics.sqlite")
-    project = metrics.upsert_project(db, PROJECT)
-    first = metrics.upsert_milestone(db, project, "f9")
-    second = metrics.upsert_milestone(db, project, "f2")
-    bugs = metrics.upsert_milestone(db, project, "bugs")
-    metrics.set_board_order(db, project, ["f9", "f2", "bug-01-x", "bug-02-y"])
-    rows = [
-        ("f9-02-b", first, "---\npriority: 100\n---\n", []),
-        ("f9-01-a", first, "---\npriority: 100\n---\n", ["f9-02-b"]),
-        ("f9-03-c", first, None, []),
-        ("f2-01-a", second, "---\npriority: 0\n---\n", []),
-        ("bug-01-x", bugs, "---\npriority: 9\n---\n", []),
-        ("bug-02-y", bugs, "---\npriority: 0\n---\n", []),
-    ]
-    for ticket, milestone_id, body, after in rows:
-        metrics.upsert_ticket(
-            db,
-            project,
-            ticket,
-            milestone_id=milestone_id,
-            state="ready",
-            body=body,
-            depends_on=after,
-        )
     try:
-        order = run_order(db, PROJECT)
-    finally:
-        db.close()
-    assert [(u.ticket, u.place) for u in order] == [
-        ("f9-02-b", 0),
-        ("f9-01-a", 0),
-        ("f9-03-c", 0),
-        ("f2-01-a", 1),
-        ("bug-01-x", 2),
-        ("bug-02-y", 3),
-    ]
-
-
-def test_run_order_puts_what_a_higher_ticket_waits_for_in_its_place(tmp_path):
-    """F173 D6, D7: f15-06 (F15 first) waits on f73-01 (F73 third), which waits on f63-01
-    (F63 last): both go before F132 (second), each saying whom it runs early for. A waiter of
-    its own card says nothing."""
-    db = metrics.open_db(tmp_path / "factory-metrics.sqlite")
-    project = metrics.upsert_project(db, PROJECT)
-    line = ("f15", "f132", "f73", "f63")
-    cards = {key: metrics.upsert_milestone(db, project, key) for key in line}
-    metrics.set_board_order(db, project, list(line))
-    rows = [
-        ("f15-06-card-actions", "f15", ["f73-01-set-aside-list"]),
-        ("f73-01-set-aside-list", "f73", ["f63-01-desk-order"]),
-        ("f63-01-desk-order", "f63", []),
-        ("f132-01-a", "f132", ["f132-02-b"]),
-        ("f132-02-b", "f132", []),
-    ]
-    for ticket, key, after in rows:
-        metrics.upsert_ticket(
-            db, project, ticket, milestone_id=cards[key], state="ready", depends_on=after
-        )
-    try:
-        order = run_order(db, PROJECT)
-    finally:
-        db.close()
-    assert [(u.ticket, u.early_for) for u in order] == [
-        ("f63-01-desk-order", "f15-06-card-actions"),
-        ("f73-01-set-aside-list", "f15-06-card-actions"),
-        ("f15-06-card-actions", None),
-        ("f132-02-b", None),
-        ("f132-01-a", None),
-    ]
-    assert [u.place for u in order] == [3, 2, 0, 1, 1]  # the board's place is kept
-
-
-def _queued(tmp_path: Path) -> sqlite3.Connection:
-    """F222: cards F9, F2 and F5, each with a ready ticket, and bugs ``bug-01-x`` and
-    ``bug-02-y`` (an old ``priority: 3`` each), also ready; the list names none yet."""
-    db = metrics.open_db(tmp_path / "factory-metrics.sqlite")
-    project = metrics.upsert_project(db, PROJECT)
-    bugs = metrics.upsert_milestone(db, project, "bugs")
-    for key in ("f9", "f2", "f5"):
-        card = metrics.upsert_milestone(db, project, key)
-        metrics.upsert_ticket(db, project, f"{key}-01-a", milestone_id=card, state="ready")
-    for ticket in ("bug-01-x", "bug-02-y"):
-        metrics.upsert_ticket(
-            db, project, ticket, milestone_id=bugs, state="ready", body="---\npriority: 3\n---\n"
-        )
-    return db
-
-
-def test_run_order_follows_the_queue_s_list_not_the_priorities(tmp_path):
-    """F222 D5: with a list, its places order the run, whatever the priorities say, and
-    what it doesn't name comes after all it names, by card then id, as the runner's pick."""
-    db = _queued(tmp_path)
-    project = metrics.find_project(db, PROJECT)
-    assert project is not None
-    metrics.set_board_order(db, project, ["bug-02-y", "f5", "f9"])
-    try:
-        order = run_order(db, PROJECT)
+        project = metrics.upsert_project(db, PROJECT)
+        assert board_places(db, PROJECT) == {}
+        metrics.set_board_order(db, project, ["bug-02-y", "f5", "f9"])
         places = board_places(db, PROJECT)
     finally:
         db.close()
-    assert [(u.ticket, u.place) for u in order] == [
-        ("bug-02-y", 0),
-        ("f5-01-a", 1),
-        ("f9-01-a", 2),
-        ("bug-01-x", 3),  # unlisted: after all it names, a bug before a card
-        ("f2-01-a", 3),
-    ]
     assert places == {"bug-02-y": 0, "f5": 1, "f9": 2}
     assert place(places, "f2") == 3
-
-
-def test_run_order_is_the_runner_s_dry_run_on_the_same_list(tmp_path):
-    """F222 D5: the pages' order is the one the runner's pick gives from ``order.txt``."""
-    db = _queued(tmp_path)
-    project = metrics.find_project(db, PROJECT)
-    assert project is not None
-    listed = ["f2", "bug-01-x", "f9"]
-    metrics.set_board_order(db, project, listed)
-    try:
-        shown = [u.ticket for u in run_order(db, PROJECT)]
-    finally:
-        db.close()
-    ready = [
-        as_task(t, "bugs" if t.startswith("bug") else t[:2], ())
-        for t in ("f9-01-a", "f2-01-a", "f5-01-a", "bug-01-x", "bug-02-y")
-    ]
-    picked, _ = in_run_order(ready, set(), set(), order.places(listed, ready))
-    assert shown == [t.id for t in picked]
-
-
-def test_with_no_list_yet_nothing_is_placed_and_the_run_goes_by_card_then_id(tmp_path):
-    """ADR 45 item 2: a project the runner hasn't moved yet has no copy of a list, and no card
-    or bug carries a number, so every key is unnamed: a bug first, then by card number."""
-    db = _queued(tmp_path)
-    try:
-        order = run_order(db, PROJECT)
-        places = board_places(db, PROJECT)
-    finally:
-        db.close()
-    assert places == {}
-    assert [u.ticket for u in order] == ["bug-01-x", "bug-02-y", "f2-01-a", "f5-01-a", "f9-01-a"]
-
-
-def test_run_order_of_an_empty_queue(db):
-    assert run_order(db, PROJECT) == []
-    assert run_order(db, "elsewhere") == []
 
 
 # --- what clogged the line (f3-04) -----------------------------------------------------------

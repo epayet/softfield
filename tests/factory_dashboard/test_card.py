@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from runner import metrics
+from runner.dispatch import FactoryPlan, PlanLine
 from tests.factory_dashboard.conftest import (
     LOCAL,
     NOW,
@@ -508,11 +509,10 @@ def test_how_it_grew_dates_planted_and_harvested_where_the_database_has_them(
     assert "growing" not in _card_head(page)
 
 
-def test_the_tickets_come_in_run_order_with_who_works_on_each(card_client):
-    """Done, then what's being worked on, then the ready ones as the runner will take them
-    (inside the card by id, whatever a ticket's own ``priority:`` says, F173; one that waits
-    after those it can take), then the set-aside ones. A removed ticket (``f24-05-gone``) is
-    left out."""
+def test_the_tickets_come_in_groups_with_who_works_on_each(card_client):
+    """Done, then what's being worked on, then the ready ones (with no plan stored, by ticket
+    number, whatever a ticket's own ``priority:`` says, F173), then the set-aside ones. A
+    removed ticket (``f24-05-gone``) is left out."""
     rows = _ticket_rows(card_client.get("/milestones/f24-growing").text)
     assert rows == [
         ["f24-01-merged", "Goal of f24-01-merged.", LOCAL, "done"],
@@ -521,6 +521,31 @@ def test_the_tickets_come_in_run_order_with_who_works_on_each(card_client):
         ["f24-06-lead", "Goal of f24-06-lead.", "the lead", "ready"],
         ["f24-07-waits", "Goal of f24-07-waits.", "a developer", "waits for f24-03-next"],
         ["f24-04-later", "Goal of f24-04-later.", "a developer", "set aside"],
+    ]
+
+
+def test_the_ready_tickets_come_in_the_stored_plan_s_order_with_its_waits(card_client, board_db):
+    """F339 D5: one the plan doesn't list yet (``f24-03-next``) goes after those it does."""
+    lines = tuple(
+        PlanLine(PROJECT, "ticket", ticket, "", None, "go", waits, "", "f24")
+        for ticket, waits in (
+            ("f24-07-waits", "waiting on f24-03-next"),
+            ("f24-06-lead", "goes when nothing else can"),
+        )
+    )
+    conn = metrics.open_db(board_db)
+    try:
+        metrics.store_queue_plan(conn, FactoryPlan(NOW, None, "Order.", (), lines))
+    finally:
+        conn.close()
+    rows = _ticket_rows(card_client.get("/milestones/f24-growing").text)
+    assert [(r[0], r[3]) for r in rows] == [
+        ("f24-01-merged", "done"),
+        ("f24-02-working", "running"),
+        ("f24-07-waits", "waits for f24-03-next"),
+        ("f24-06-lead", "goes when nothing else can"),
+        ("f24-03-next", "ready"),
+        ("f24-04-later", "set aside"),
     ]
 
 

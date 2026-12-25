@@ -18,7 +18,7 @@ from factory_dashboard import machine
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.board import Work
 from factory_dashboard.coming import _card_titles, _thread_title
-from factory_dashboard.line import DEVELOPER_ROLES, _config
+from factory_dashboard.line import DEVELOPER_ROLES, WAITING_ON, _config
 from factory_dashboard.overview import Change, Running, attempt_words, open_changes, running_jobs
 from runner import metrics
 from runner.dispatch import held_by, is_starred, line_key
@@ -65,7 +65,6 @@ router = APIRouter()
 
 NO_PLAN = "The runner hasn't worked out a plan yet: it does at its next pick."
 TICKET = "ticket"
-WAITING_ON = "waiting on "  # `loop._tickets`'s words for a ticket whose dependencies aren't done
 SHOWN = 8  # the rows that can go drawn open; the rest fold into one group
 NEXT_IN_LINE = 6  # the Overview's "Next in line" panel: first N non-waiting rows
 

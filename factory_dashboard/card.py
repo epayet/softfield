@@ -22,7 +22,7 @@ from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, templates
 from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, milestone_card
 from factory_dashboard.coming import GENERAL
-from factory_dashboard.line import _natural
+from factory_dashboard.line import _natural, planned, ready_tickets
 from factory_dashboard.markup import _to_html, inline_html
 from factory_dashboard.planning import _repo
 from factory_dashboard.sheet import (
@@ -279,7 +279,8 @@ _GROUPS = {"done": 0, "running": 1, "escalated": 1, "blocked": 1, "ready": 2, "l
 
 def ticket_rows(conn: sqlite3.Connection, project: str, milestone_id: int) -> list[TicketRow]:
     """The card's tickets in run order, each with who did or will do it and its state. The
-    ready ones come as ``run_order`` has them; removed ones are left out."""
+    ready ones come as the runner's stored plan has them (``line.ready_tickets``, F339 D5);
+    removed ones are left out."""
     tickets = [t for t in queries._tickets(conn, milestone_id) if t["state"] != metrics.REMOVED]
     last: dict[int, str] = {}  # each ticket's last job's agent
     for job in conn.execute(
@@ -289,19 +290,19 @@ def ticket_rows(conn: sqlite3.Connection, project: str, milestone_id: int) -> li
         (milestone_id,),
     ):
         last[job["ticket_id"]] = job["agent"]
-    upcoming = {u.ticket: (n, u) for n, u in enumerate(queries.run_order(conn, project))}
+    upcoming = {u.ticket: u for u in ready_tickets(conn, project, planned(conn))}
 
-    def order(t: sqlite3.Row) -> tuple[int, int, list[tuple[int, str]]]:
-        turn = upcoming[t["ticket"]][0] if t["ticket"] in upcoming else 0
-        return (_GROUPS.get(t["state"], 3), turn, _natural(t["ticket"]))
+    def order(t: sqlite3.Row) -> tuple[int, float, list[tuple[int, str]]]:
+        place = upcoming[t["ticket"]].place if t["ticket"] in upcoming else 0
+        return (_GROUPS.get(t["state"], 3), place, _natural(t["ticket"]))
 
     rows: list[TicketRow] = []
     for t in sorted(tickets, key=order):
         state = t["state"] or "–"
         if state == "later":
             state = "set aside"
-        elif t["ticket"] in upcoming and upcoming[t["ticket"]][1].waits:
-            state = "waits for " + ", ".join(upcoming[t["ticket"]][1].waits)
+        elif t["ticket"] in upcoming:
+            state = upcoming[t["ticket"]].wait_words or state
         rows.append(
             TicketRow(
                 ticket=t["ticket"],

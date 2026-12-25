@@ -18,6 +18,8 @@ draws it (and lays it out), so its tests are on this document, plus one browser 
   (``board.py``), one each: seed, sprouting, planted, ripe, harvested; at a past ``at``,
   which the board doesn't know, from ``field``. Live, ``field.planted`` is the board's planted
   cards in its order, the map's tiles (F199 D4); a past moment has none.
+- **The queue** (F339 D5): the ready tickets and due reviews in the order of the plan the runner
+  stored, with its waits; at a past ``at``, which the plan doesn't know, by ticket number.
 - **The map** (F199 D2): ``/floor`` draws the same document as one ``svg#map`` on a grid, from
   one of two tables in ``static/factory.js`` (wide or tall), sized to the screen.
 - **A wait** (f9-01): while the live run waits instead of working, ``wait`` names the one
@@ -34,6 +36,7 @@ draws it (and lays it out), so its tests are on this document, plus one browser 
 """
 
 import json
+import math
 import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
@@ -678,9 +681,95 @@ def _tickets(conn: sqlite3.Connection, projects: Projects) -> dict[Key, sqlite3.
     }
 
 
+WAITING_ON = "waiting on "  # `loop._tickets`'s words for a ticket whose dependencies aren't done
+_WAITS_FOR = "waits for "  # how the plan starts its other waits, most of them
+
+# the stored plan's lines, each with its place, by (project, kind, subject)
+type Plan = Mapping[tuple[str, str, str], tuple[int, dict[str, Any]]]
+
+
+def planned(conn: sqlite3.Connection) -> Plan:
+    """The runner's stored plan (`metrics.latest_queue_plan`), a review by its card's short key;
+    empty before the runner's first."""
+    plan = metrics.latest_queue_plan(conn)
+    return {
+        (
+            line["project"],
+            line["kind"],
+            short_key(line["subject"]) if line["kind"] == dispatch.REVIEW else line["subject"],
+        ): (n, line)
+        for n, line in enumerate(plan["lines"] if plan else ())
+    }
+
+
+def _waits(words: str | None) -> list[str]:
+    """What a line of the plan waits for, as its crate lists it: the tickets, or the reason."""
+    if words is None:
+        return []
+    if words.startswith(WAITING_ON):
+        return words.removeprefix(WAITING_ON).split(", ")
+    return [words.removeprefix(_WAITS_FOR)]
+
+
+@dataclass(frozen=True)
+class Upcoming:
+    """A ``ready`` ticket, with its line of the stored plan (F339 D5)."""
+
+    ticket: str
+    title: str | None
+    kind: str | None
+    milestone: str | None
+    place: float  # its place in the plan; after them all when the plan doesn't list it yet
+    wait: str | None  # why it can't go now, in the plan's words
+    early_for: str | None  # the ticket it runs early for: that one waits for it (F173 D7)
+
+    @property
+    def waits(self) -> list[str]:
+        return _waits(self.wait)
+
+    @property
+    def wait_words(self) -> str | None:
+        """Its wait as a page says it: "waits for f4-04-…", else the plan's own words."""
+        if self.wait and self.wait.startswith(WAITING_ON):
+            return _WAITS_FOR + ", ".join(self.waits)
+        return self.wait
+
+
+def ready_tickets(
+    conn: sqlite3.Connection, project: str, plan: Plan, states: Mapping[str, str] | None = None
+) -> list[Upcoming]:
+    """The project's ``ready`` tickets in ``plan``'s order, with its waits; one it doesn't list
+    (approved since the runner's last round) after those it does, by ticket number, waiting for
+    its unfinished dependencies. ``states`` overrides tickets' states (the line at a past
+    moment, f3-06)."""
+    rows = conn.execute(
+        "SELECT t.ticket, t.title, t.kind, t.state, t.depends_on, m.key AS milestone"
+        " FROM tickets t JOIN projects p ON p.id = t.project_id"
+        " LEFT JOIN milestones m ON m.id = t.milestone_id WHERE p.name = ?",
+        (project,),
+    ).fetchall()
+    state = {r["ticket"]: (states or {}).get(r["ticket"], r["state"]) for r in rows}
+    found = []
+    for r in rows:
+        if state[r["ticket"]] != "ready":
+            continue
+        listed = plan.get((project, dispatch.TICKET, r["ticket"]))
+        if listed is not None:
+            place, line = float(listed[0]), listed[1]
+            wait, early_for = line["waits"], line.get("early_for")
+        else:
+            left = [d for d in queries.depends_on(r) if state.get(d) != "done"]
+            place, early_for = math.inf, None
+            wait = WAITING_ON + ", ".join(left) if left else None
+        found.append(
+            Upcoming(r["ticket"], r["title"], r["kind"], r["milestone"], place, wait, early_for)
+        )
+    return sorted(found, key=lambda u: (u.place, _natural(u.ticket)))
+
+
 def _due_reviews(conn: sqlite3.Connection, project: str, now: datetime) -> list[dict[str, Any]]:
-    """The reviews `runner run` takes before its next ticket (f4-20), as batch crates. One
-    the runner parked until Claude's reset (F53) says so in `waits`, the hour in local time;
+    """The reviews due (f4-20), as batch crates. One the runner parked until Claude's reset
+    (F53) says so in `waits`, the hour in local time, unless the plan says it (`_queue`);
     parked between two rounds, its milestone is under `review` and gets its crate all the
     same."""
     parked: dict[str, datetime] = {}
@@ -717,6 +806,43 @@ def _due_reviews(conn: sqlite3.Connection, project: str, now: datetime) -> list[
     ]
 
 
+def _queue(
+    conn: sqlite3.Connection,
+    projects: Sequence[str],
+    states: dict[Key, str],
+    plan: Plan,
+    now: datetime,
+) -> list[dict[str, Any]]:
+    """The queue's crates, numbered: every project's due reviews and ready tickets, in
+    ``plan``'s order and with its waits (F339 D5). Those it doesn't list go last: the reviews
+    due, the tickets by number, then the parked reviews."""
+    due: list[tuple[float, dict[str, Any]]] = []
+    tickets: list[tuple[float, dict[str, Any]]] = []
+    parked: list[tuple[float, dict[str, Any]]] = []
+    for name in projects:
+        for crate in _due_reviews(conn, name, now):
+            listed = plan.get((name, dispatch.REVIEW, short_key(crate["milestone"])))
+            if listed is not None:
+                due.append((listed[0], {**crate, "waits": _waits(listed[1]["waits"])}))
+            else:
+                (parked if crate["waits"] else due).append((math.inf, crate))
+        for u in ready_tickets(conn, name, plan, _own(states, name)):
+            crate = {
+                "ticket": u.ticket,
+                "project": name,
+                "title": u.title,
+                "kind": _kind(u.kind),
+                "milestone": u.milestone,
+                "waits": u.waits,
+                # what Next in line says in place of a number: its card, or ``bug`` (F222 D6)
+                "card": "bug" if u.milestone == BUGS else short_key(u.milestone or "m0").upper(),
+                "early_for": u.early_for,
+            }
+            tickets.append((u.place, crate))
+    ordered = sorted([*due, *tickets, *parked], key=lambda placed: placed[0])  # stable
+    return [{**crate, "number": n} for n, (_, crate) in enumerate(ordered, start=1)]
+
+
 def live_line(
     conn: sqlite3.Connection,
     project: str,
@@ -728,9 +854,9 @@ def live_line(
 ) -> dict[str, Any]:
     """D11's document at ``at`` (default ``now``): stations, machines with their state and
     crate, belts with that day's count (since ``at``'s midnight) and ``carrying``, Now and the
-    queue in run order. The jobs working are those whose times cover ``at``. ``projects``
-    (default ``project`` alone) are the projects on the floor, ``project`` the one picked:
-    ``cards`` are its board, or the boards already built by project's name."""
+    queue in the stored plan's order (``_queue``). The jobs working are those whose times cover
+    ``at``. ``projects`` (default ``project`` alone) are the projects on the floor, ``project``
+    the one picked: ``cards`` are its board, or the boards already built by project's name."""
     live = at is None  # the board knows only the present
     at = at or now
     names = list(projects) if projects is not None else [project]
@@ -765,38 +891,8 @@ def live_line(
         for t in today
         if t.to == "merged" and (t.project, t.crate) in tickets
     ]
-    # D5: the reviews that can go, every project's tickets that can run project by project
-    # (each in its own run order), the parked reviews, then the tickets that wait
-    reviews: list[dict[str, Any]] = []
-    free: list[dict[str, Any]] = []
-    held: list[dict[str, Any]] = []
-    for name in names:
-        own = [
-            {
-                "ticket": u.ticket,
-                "project": name,
-                "title": u.title,
-                "kind": _kind(u.kind),
-                "milestone": u.milestone,
-                "waits": list(u.waits),
-                # what Next in line says in place of a number: its card, or ``bug`` (F222 D6)
-                "card": "bug" if u.milestone == BUGS else short_key(u.milestone or "m0").upper(),
-                "early_for": u.early_for,
-            }
-            for u in queries.run_order(conn, name, _own(states, name))
-        ]
-        # a parked review goes behind the last ticket that can run; the run order is kept
-        end = max((n for n, t in enumerate(own, start=1) if not t["waits"]), default=0)
-        free += own[:end]
-        held += own[end:]
-        reviews += _due_reviews(conn, name, now)
-    ordered = [
-        *(r for r in reviews if not r["waits"]),
-        *free,
-        *(r for r in reviews if r["waits"]),
-        *held,
-    ]
-    queue = [{**crate, "number": n} for n, crate in enumerate(ordered, start=1)]
+    # the plan, as the board, knows only the present
+    queue = _queue(conn, names, states, planned(conn) if live else {}, now)
 
     counts: dict[str, int | None] = {belt: sum(belt in t.belts for t in today) for belt in BELTS}
     counts.update(dict.fromkeys(FIELD_BELTS))
@@ -917,7 +1013,8 @@ def _short(ticket: str) -> str:
 
 
 def _nothing_ready(queue: Sequence[dict[str, Any]]) -> str:
-    """The queue's own clog: the first milestone whose tickets wait, and on which ticket."""
+    """The queue's own clog: the first milestone whose tickets wait, and on which ticket, or
+    for what in the plan's words."""
     stuck = [c for c in queue if c["ticket"] and c["waits"]]
     if not stuck:
         return "nothing ready: " + ("no ticket can run yet" if queue else "the queue is empty")
@@ -926,7 +1023,9 @@ def _nothing_ready(queue: Sequence[dict[str, Any]]) -> str:
     many = sum(c["milestone"] == key for c in stuck) > 1
     whose = f"{short_key(key).upper()}'s" if key else "the"
     waits = "next tickets wait" if many else "next ticket waits"
-    return f"nothing ready: {whose} {waits} on {_short(first['waits'][0])}"
+    what = first["waits"][0]
+    on = f" on {_short(what)}" if "-" in what and " " not in what else f": {what}"
+    return f"nothing ready: {whose} {waits}{on}"
 
 
 def _wait(

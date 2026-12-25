@@ -19,18 +19,7 @@ from pathlib import Path
 from typing import overload
 
 from runner.metrics import STOPPED_SHORT
-from runner.tasks import (
-    BUGS,
-    Task,
-    blocked_ids,
-    early_for,
-    milestone_order,
-    pick_next,
-    pulls,
-    short_key,
-)
-from runner.tasks import run_order as _run_order
-from runner.tasks import task_place as _task_place
+from runner.tasks import BUGS, milestone_order, short_key
 from runner.usage import CACHE_READ_WEIGHT, OUTPUT_WEIGHT
 
 DOLLARS_PER_TOKEN = 4 / 1_000_000  # per token-equivalent (D7)
@@ -877,26 +866,7 @@ def eligibility(conn: sqlite3.Connection, project: str) -> list[Eligibility]:
     return [_eligible(conn, agent, by_agent[agent]) for agent in sorted(by_agent)]
 
 
-# --- the run order (f1 D10) ----------------------------------------------------------------
-
-STOPPED_STATES = ("escalated", "blocked")  # their dependants pause (`runner.tasks.stopped_ids`)
-
-
-@dataclass(frozen=True)
-class Upcoming:
-    """A ``ready`` ticket in the order the runner will take it."""
-
-    ticket: str
-    title: str | None
-    kind: str | None
-    milestone: str | None
-    waits: tuple[str, ...]  # its dependencies not merged yet
-    place: int = 0  # its card's (or bug's) place in the queue, 0 first, as the runner reads it
-    early_for: str | None = None  # the ticket it runs early for: that one waits for it (F173 D7)
-
-    @property
-    def ready_now(self) -> bool:
-        return not self.waits
+# --- the queue's places (F222 D5) ----------------------------------------------------------
 
 
 def depends_on(ticket: sqlite3.Row) -> tuple[str, ...]:
@@ -927,81 +897,6 @@ def board_places(conn: sqlite3.Connection, project: str) -> dict[str, int]:
 def place(places: Mapping[str, int], key: str) -> int:
     """``key``'s place in ``places`` (`board_places`); after all it names when unnamed."""
     return places.get(key, len(places))
-
-
-def as_task(ticket: str, milestone: str | None, after: Sequence[str]) -> Task:
-    """Enough of a ``Task`` for ``pick_next``: its id, milestone and dependencies."""
-    return Task(
-        id=ticket,
-        milestone=milestone or "m0",
-        depends_on=tuple(after),
-        files=(),
-        tests=(),
-        max_diff=0,
-        finding=None,
-        sections={},
-        path=Path(ticket),
-    )
-
-
-def in_run_order(
-    ready: Sequence[Task],
-    done: set[str],
-    stopped: set[str],
-    cards: Mapping[str, int] | None = None,
-) -> tuple[list[Task], list[Task]]:
-    """``pick_next`` applied again and again, each pick counted as merged: the tickets of
-    ``ready`` in the order the runner takes them, then those it never would (waiting on a
-    ticket that isn't ready, or paused behind a ``stopped`` one). ``cards`` maps a card's
-    short key to its place on the board, as the runner's pick has it; a ticket waited for
-    goes in its first waiter's place, read from the whole of ``ready`` (F173 D6)."""
-    cards = cards or {}
-    paused = blocked_ids(ready, stopped)
-    pulled = pulls(ready, cards)
-    left, merged, picked = list(ready), set(done), []
-    while (task := pick_next(left, merged, paused, cards, pulled)) is not None:
-        picked.append(task)
-        left.remove(task)
-        merged.add(task.id)
-    return picked, sorted(left, key=lambda t: _run_order(t, cards, pulled))
-
-
-def run_order(
-    conn: sqlite3.Connection, project: str, states: Mapping[str, str] | None = None
-) -> list[Upcoming]:
-    """The project's ``ready`` tickets in the order the runner will take them, each with the
-    dependencies it still waits for (none: ready now); those it can't take yet come last.
-    ``states`` overrides tickets' states (the line at a past moment, f3-06). Each has its
-    card's (or bug's) place in the queue (`board_places`), which orders them as it does the
-    runner's pick (F222 D5)."""
-    rows = conn.execute(
-        "SELECT t.ticket, t.title, t.kind, t.state, t.depends_on, m.key AS milestone"
-        " FROM tickets t JOIN projects p ON p.id = t.project_id"
-        " LEFT JOIN milestones m ON m.id = t.milestone_id WHERE p.name = ?",
-        (project,),
-    ).fetchall()
-    state = {r["ticket"]: (states or {}).get(r["ticket"], r["state"]) for r in rows}
-    done = {r["ticket"] for r in rows if state[r["ticket"]] == "done"}
-    stopped = {r["ticket"] for r in rows if state[r["ticket"]] in STOPPED_STATES}
-    ready = {r["ticket"]: r for r in rows if state[r["ticket"]] == "ready"}
-    tasks = [as_task(r["ticket"], r["milestone"], depends_on(r)) for r in ready.values()]
-    places = board_places(conn, project)
-    # as `runner.order.places` gives the pick: every ready ticket's key has a place
-    cards = {key: place(places, key) for key in (place_key(t.milestone, t.id) for t in tasks)}
-    picked, left = in_run_order(tasks, done, stopped, cards)
-    pulled = pulls(tasks, cards)
-    return [
-        Upcoming(
-            ticket=t.id,
-            title=ready[t.id]["title"],
-            kind=ready[t.id]["kind"],
-            milestone=ready[t.id]["milestone"],
-            waits=tuple(d for d in t.depends_on if d not in done),
-            place=_task_place(t, cards),
-            early_for=early_for(t, cards, pulled),
-        )
-        for t in [*picked, *left]
-    ]
 
 
 # --- what clogged the line (f3 D11, f3-04) --------------------------------------------------

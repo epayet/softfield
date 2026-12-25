@@ -666,7 +666,93 @@ def test_only_set_aside_tickets_keeps_milestone_out(line_db):
     assert not any(m["key"] == "f110-later" for m in field["rows"])
 
 
-def test_the_queue_is_in_run_order_and_now_names_the_next_three(line_db):
+def store_plan(db: Path, *lines: tuple[str, str, str, str | None]) -> None:
+    """The runner's stored plan: each line as (project, kind, subject, waits), in its order."""
+    listed = tuple(
+        dispatch.PlanLine(project, kind, subject, "", None, dispatch.GO, waits, "", None)
+        for project, kind, subject, waits in lines
+    )
+    conn = metrics.open_db(db)
+    try:
+        metrics.store_queue_plan(conn, dispatch.FactoryPlan(LINE_NOW, None, "Order.", (), listed))
+    finally:
+        conn.close()
+
+
+def queued(doc: dict[str, Any]) -> list[tuple[str, list[str]]]:
+    return [(c["ticket"] or c["title"], c["waits"]) for c in doc["queue"]]
+
+
+def test_the_crates_come_in_the_stored_plans_order_with_its_waits(line_db):
+    """F339 D5: whatever the board or the ids say; one the plan doesn't list goes last, by its
+    number. A ticket's last attempt is a line of its own, not the ticket's."""
+    store_plan(
+        line_db,
+        (PROJECT, "last-attempt", "f1-09-early", None),
+        (PROJECT, "ticket", "f5-05-stuck", None),
+        (PROJECT, "ticket", "f5-03-next", "waits for Claude's reset, 15:00"),
+        (PROJECT, "ticket", "f5-04-after", "waiting on f5-03-next, f5-06-escalated"),
+        ("elsewhere", "ticket", "f1-09-early", "paused by you"),
+    )
+    doc = document(line_db)
+    assert queued(doc) == [
+        ("f5-05-stuck", []),
+        ("f5-03-next", ["Claude's reset, 15:00"]),
+        ("f5-04-after", ["f5-03-next", "f5-06-escalated"]),
+        ("f1-09-early", []),
+    ]
+    assert [c["number"] for c in doc["queue"]] == [1, 2, 3, 4]
+
+
+def test_unlisted_crates_go_by_ticket_number(line_db):
+    conn = metrics.open_db(line_db)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        f5 = metrics.upsert_milestone(conn, project, "f5")
+        metrics.upsert_ticket(conn, project, "f5-10-ten", milestone_id=f5, state="ready")
+        metrics.upsert_ticket(conn, project, "f5-9-nine", milestone_id=f5, state="ready")
+    finally:
+        conn.close()
+    store_plan(line_db, (PROJECT, "ticket", "f5-05-stuck", "paused"))
+    assert [name for name, _ in queued(document(line_db))] == [
+        "f5-05-stuck", "f1-09-early", "f5-03-next", "f5-04-after", "f5-9-nine", "f5-10-ten",
+    ]  # fmt: skip
+
+
+def test_every_projects_crates_mix_as_the_plan_has_them(line_db):
+    write_travel(line_db)
+    store_plan(
+        line_db,
+        (PROJECT, "ticket", "f5-03-next", None),
+        (TRAVEL, "ticket", "m2-03-next", None),
+        (PROJECT, "ticket", "f1-09-early", None),
+    )
+    found = [(c["project"], c["ticket"]) for c in factory_floor(line_db)["queue"]]
+    assert found[:3] == [
+        (PROJECT, "f5-03-next"),
+        (TRAVEL, "m2-03-next"),
+        (PROJECT, "f1-09-early"),
+    ]
+
+
+def test_a_past_moment_doesnt_read_todays_plan(line_db):
+    """The plan says what goes next now, not what went then."""
+    store_plan(line_db, (PROJECT, "ticket", "f5-05-stuck", "paused by you"))
+    conn = connect(line_db)
+    try:
+        doc = live_line(conn, PROJECT, LINE_NOW, at=LINE_NOW)
+    finally:
+        conn.close()
+    assert queued(doc)[0] == ("f1-09-early", [])
+
+
+def test_an_idle_queue_waiting_for_no_ticket_says_the_plans_words(line_db):
+    store_plan(line_db, (PROJECT, "ticket", "f5-05-stuck", "waits for main to pass its checks"))
+    found = waiting(line_db, loop.IDLE + "nothing is ready")
+    assert found["words"] == "nothing ready: F5's next tickets wait: main to pass its checks"
+
+
+def test_with_no_plan_the_queue_goes_by_number_and_now_names_the_next_three(line_db):
     doc = document(line_db)
     assert [(c["ticket"], c["number"], c["waits"]) for c in doc["queue"]] == [
         ("f1-09-early", 1, []),
@@ -728,12 +814,19 @@ def _review_of_f8(line_db: Path, status: str, until: datetime | None) -> dict[st
 
 
 @pytest.mark.parametrize("status", [metrics.REVIEW_DUE, "review"])
-def test_a_parked_review_waits_behind_the_tickets_that_can_run(line_db, status):
-    """f53-02: the runner parked it until Claude's reset, and developer tickets run meanwhile;
-    between two rounds its milestone is under `review`, not `review due`."""
-    until = LINE_NOW + timedelta(hours=1)
-    doc = _review_of_f8(line_db, status, until)
-    reset = f"Claude's reset at {until.astimezone():%H:%M}"
+def test_a_parked_review_sits_where_the_plan_has_it(line_db, status):
+    """f53-02, F339 D5: the runner parked it until Claude's reset, and developer tickets run
+    meanwhile; between two rounds its milestone is under `review`, not `review due`."""
+    store_plan(
+        line_db,
+        (PROJECT, "ticket", "f1-09-early", None),
+        (PROJECT, "ticket", "f5-03-next", None),
+        (PROJECT, "review", "f8", "waits for Claude's reset, 15:00"),
+        (PROJECT, "ticket", "f5-04-after", "waiting on f5-03-next"),
+        (PROJECT, "ticket", "f5-05-stuck", "waiting on f5-06-escalated"),
+    )
+    doc = _review_of_f8(line_db, status, LINE_NOW + timedelta(hours=1))
+    reset = "Claude's reset, 15:00"
     assert [(c["ticket"] or c["title"], c["number"], c["waits"]) for c in doc["queue"]] == [
         ("f1-09-early", 1, []),
         ("f5-03-next", 2, []),
@@ -751,6 +844,12 @@ def test_a_parked_review_waits_behind_the_tickets_that_can_run(line_db, status):
         "number": 3,
         "waits": [reset],
     }
+
+
+def test_a_parked_review_the_plan_doesnt_list_says_its_reset(line_db):
+    until = LINE_NOW + timedelta(hours=1)
+    doc = _review_of_f8(line_db, "review", until)
+    assert queued(doc)[-1] == ("review F8", [f"Claude's reset at {until.astimezone():%H:%M}"])
 
 
 def test_a_review_whose_wait_is_over_heads_the_queue(line_db):
