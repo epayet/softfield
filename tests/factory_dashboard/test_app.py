@@ -5356,6 +5356,69 @@ def test_a_picture_that_failed_shows_its_reason_in_a_dashed_plate(db_path, tmp_p
     assert "<img" not in panel
 
 
+TAPPED = '/planning, tap "Build", then "Fast lane"'
+
+
+@pytest.mark.parametrize(
+    ("project", "factory", "href"),
+    [
+        (PROJECT, True, "/planning?project=coucou"),
+        (OTHER, False, "http://a:1/planning"),
+    ],
+)
+def test_a_plate_with_taps_shows_the_whole_entry_and_links_to_the_address_alone(
+    db_path, tmp_path, project, factory, href
+):
+    client = _pictured(
+        db_path, tmp_path, pages=[TAPPED], factory=factory, live="http://a:1", project=project
+    )
+    panel = _panel(client.get(f"/milestones/{CARD}?project={project}").text)
+    link = re.search(r'<a class="live" href="([^"]*)"[^>]*>(.*?)<svg', panel)
+    assert link, panel
+    assert link[1] == href
+    assert unescape(link[2]).strip() == TAPPED
+
+
+def test_a_taken_picture_with_a_reason_shows_the_picture_and_the_reason_under_it(db_path, tmp_path):
+    reason = 'nothing says "Build" to tap: pictured without it'
+    pictures = {
+        "before-phone-1.png": {"state": "taken", "reason": reason},
+        "after-phone-1.png": TAKEN,
+    }
+    client = _pictured(db_path, tmp_path, pictures=pictures, files=tuple(pictures))
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    lines = re.findall(r'<small class="why">(.*?)</small>', panel)
+    assert [unescape(line) for line in lines] == [reason]
+    assert re.search(r'<img src="[^"]*before-phone-1\.png[^>]*></a><small class="why">', panel)
+
+
+def test_the_words_of_an_entry_and_a_reason_are_escaped(db_path, tmp_path):
+    client = _pictured(
+        db_path,
+        tmp_path,
+        pages=['/board, tap "<i>Go</i>"'],
+        pictures={"before-phone-1.png": {"state": "taken", "reason": "<b>gone</b>"}},
+        files=("before-phone-1.png",),
+    )
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    assert "&lt;i&gt;Go&lt;/i&gt;" in panel
+    assert "&lt;b&gt;gone&lt;/b&gt;" in panel
+    assert "<i>" not in panel
+    assert "<b>" not in panel
+
+
+def test_a_long_entry_wraps_inside_its_plate_at_390px(page, db_path, tmp_path):
+    entry = f'/planning, tap "{"Build" * 30}", then "Fast lane"'
+    client = _pictured(db_path, tmp_path, pages=[entry], factory=True)
+    page.set_viewport_size(PHONE)
+    open_page(page, client, f"/milestones/{CARD}")
+    plate = page.locator(".page-plate").bounding_box()
+    link = page.locator(".page-plate a.live").bounding_box()
+    assert plate and link
+    assert link["x"] + link["width"] <= plate["x"] + plate["width"] + 0.5
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
+
+
 def test_a_softfield_cards_address_opens_the_dashboards_page_in_a_new_tab(db_path, tmp_path):
     client = _pictured(db_path, tmp_path, factory=True, live="http://192.168.1.20:8000")
     panel = _panel(client.get(f"/milestones/{CARD}").text)

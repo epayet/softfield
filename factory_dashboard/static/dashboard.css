@@ -1911,6 +1911,7 @@ div.not-yet ul { margin-top: 4px; }
   align-items: center; gap: 4px 10px; border-bottom: 1px solid var(--grid); background: var(--plate); overflow-wrap: anywhere; }
 .shots .addr a.live { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--accent); }
 .shots .addr a.live svg { flex: none; }
+.shots .addr > * { min-width: 0; max-width: 100%; }  /* a long entry with its taps wraps (F434) */
 .shots .addr .open { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .shots .pair { display: grid; gap: 10px; padding: 10px; }
 .shots figure { margin: 0; display: grid; gap: 4px; min-width: 0; }
@@ -1919,6 +1920,7 @@ div.not-yet ul { margin-top: 4px; }
 .shots.wide-screen .ba { display: none; }
 .shots .shot { display: block; background: var(--shot-frame); border: 1px solid var(--rule); padding: 6px; cursor: zoom-in; }
 .shots .shot img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.shots .why { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .shots .missing { border: 1px dashed var(--rule); color: var(--ink-2); font-size: 13px; padding: 18px 10px; text-align: center;
   background: var(--bay); min-height: 160px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .review-wait { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }

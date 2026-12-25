@@ -223,7 +223,7 @@
           <figcaption>{{ label }} · {{ source }}</figcaption>
           {% for p in pictures %}
           <div class="shot-slot" data-width="{{ p.width }}"{% if p.width == "wide" %} hidden{% endif %}>
-            {% if p.src %}<a class="shot" href="{{ p.src }}" target="_blank" rel="noopener"><img src="{{ p.src }}" alt="{{ label }}, {{ p.width }}: {{ plate.address }}" loading="lazy"></a>
+            {% if p.src %}<a class="shot" href="{{ p.src }}" target="_blank" rel="noopener"><img src="{{ p.src }}" alt="{{ label }}, {{ p.width }}: {{ plate.address }}" loading="lazy"></a>{% if p.why %}<small class="why">{{ p.why }}</small>{% endif %}
             {# p.say is one of the page's own fixed sentences #}
             {% else %}<div class="missing"{% if p.why %} title="{{ p.why }}"{% endif %}>{{ p.say | safe }}.{% if p.why %} <small>{{ p.why }}</small>{% endif %}</div>{% endif %}
           </div>

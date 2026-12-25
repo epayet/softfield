@@ -44,7 +44,7 @@ from runner import memory, metrics, requests
 from runner.config import ConfigError, project_shots
 from runner.milestone import milestone_doc
 from runner.requests import RESERVE
-from runner.shots import FAILED, LIST_FILE, NEW, SHOTS_DIR, TAKEN
+from runner.shots import FAILED, LIST_FILE, NEW, SHOTS_DIR, TAKEN, steps
 from runner.tasks import full_key, milestone_file, short_key
 
 router = APIRouter()
@@ -447,7 +447,7 @@ class ShotPicture:
 
 @dataclass(frozen=True)
 class ShotPlate:
-    address: str
+    address: str  # the list's whole entry, with its taps when it has some
     href: str | None  # the page as it is now, else the address stays plain text
     before: list[ShotPicture]
     after: list[ShotPicture]
@@ -499,7 +499,7 @@ def _shot_pictures(
         state = entry.get("state") if isinstance(entry, dict) else None
         why = str(entry.get("reason") or "") if isinstance(entry, dict) else ""
         if state == TAKEN and (folder / name).is_file():
-            found.append(ShotPicture(width, f"{src}/{name}", "", ""))
+            found.append(ShotPicture(width, f"{src}/{name}", "", why))
         elif state == NEW and when == "before":
             found.append(ShotPicture(width, None, "This page didn't exist before", ""))
         elif state == FAILED:
@@ -569,7 +569,7 @@ def shots_panel(
     plates = [
         ShotPlate(
             address=str(address),
-            href=_shot_href(str(address), project, factory, live.live if live else ""),
+            href=_shot_href(steps(str(address))[0], project, factory, live.live if live else ""),
             before=[
                 replace(p, src=p.src + suffix if p.src else None)
                 for p in _shot_pictures(listed, folder, n, "before", src)
