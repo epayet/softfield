@@ -1,6 +1,7 @@
 # Milestone F256: The top bar on a wide screen: every part on one line, one height, edges matched
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-25. Base: git tag `f256-the-alignments-of-the-top-bar-start`. Report: [`.softfield/reviews/f256-the-alignments-of-the-top-bar.md`](../reviews/f256-the-alignments-of-the-top-bar.md).
 > Planted by the owner on 2026-11-17.
 
 ## Notes

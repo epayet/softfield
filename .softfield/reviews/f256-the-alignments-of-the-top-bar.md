@@ -1,5 +1,7 @@
 # Review: F256, the top bar on a wide screen: one line, one height, edges matched
 
+- **Status:** done, signed off by the owner on 2026-12-25.
+
 **Status:** the words ticket added after your message of 24 November is reviewed (round 1), ready for sign-off.
 
 ### In short
