@@ -45,6 +45,7 @@ from runner.config import Config
 from runner.gates import GateResult
 from runner.gitops import Git
 from runner.local_model import STOP_LOST, STOP_REPEATING, OpencodeRun, StreamFacts, TokenTotals
+from runner.procs import Skipped
 from runner.report import SessionReport, TaskRecord
 from runner.state import State, load_state, save_state
 from runner.tasks import load_dir, milestone_order, parse_task
@@ -6411,6 +6412,29 @@ def test_a_resumed_job_closes_only_the_messages_its_session_saw(
     assert "Late?" in late.split("The owner's message:")[1]
     assert "Two?" not in late.split("The owner's message:")[1]
     assert [m["author"] for m in _messages(repo)].count("lead") == 2
+    assert all(r["done"] is not None for r in _planner_rows(repo).values())
+    assert _state(repo).queued == {}
+
+
+def test_a_skipped_reply_keeps_the_messages_it_joined(repo, fake_model, monkeypatch):
+    """The owner skips a reply to two messages (F381): the other thread goes first, and the
+    second message waits with the first instead of taking a job, and a reply, of its own."""
+    _plan_message(repo, "f7", "One?")
+    _plan_message(repo, "f7", "Two?")
+    _plan_message(repo, "f8", "Elsewhere?")
+    runs: list[tuple[str | None, str]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        runs.append((resume, log_path.name.split("-")[2].split(".")[0]))
+        if len(runs) == 1:
+            log_path.write_text('{"type": "system", "subtype": "init", "session_id": "s1"}\n')
+            raise Skipped
+        return JobResult(ok=True, text='Yes.\n```json\n{"points": []}\n```', duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _run(repo)
+    assert runs == [(None, "f7#1"), (None, "f8#3"), ("s1", "f7#1")]
+    assert [m["author"] for m in _messages(repo)].count("lead") == 2  # one a thread
     assert all(r["done"] is not None for r in _planner_rows(repo).values())
     assert _state(repo).queued == {}
 

@@ -483,12 +483,11 @@ def _waiting(s: Session, own: _Said, thread: str) -> list[_Said]:
 def run_planner(s: Session, row: dispatch.Queued) -> None:
     """Answer the owner's messages waiting on one thread (ADR 20 items 1–4, f6 D1–D3, F267 D2):
     a planner job in a fresh Claude session holding the thread's history (F177 D2), its reply's
-    points and proposals
-    recorded, and a Needs-you item until the owner answers. The rows it answers with its own
-    are done with it; the caller finishes its own. A card's job drafts on its plan branch,
-    which the runner commits (f6 D4). It may use the owner's 25% of the 5-hour window; at a
-    limit its row parks and the messages wait. A message whose request or project is gone is
-    done."""
+    points and proposals recorded, and a Needs-you item until the owner answers. The rows it
+    answers with its own are done with it; the caller finishes its own. A card's job drafts on
+    its plan branch, which the runner commits (f6 D4). It may use the owner's 25% of the 5-hour
+    window; at a limit its row parks and the messages wait. A message whose request or project
+    is gone is done."""
     if s.project_id is None:
         return
     try:

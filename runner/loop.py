@@ -47,6 +47,7 @@ from runner.gitops import (
 from runner.lead_job import handle_escalation
 from runner.local_model import is_local
 from runner.planner_job import (
+    JOINED,
     report_due,
     run_planner,
     run_report,
@@ -1286,8 +1287,10 @@ def _runnable_rows(
     """The queued jobs this command runs: escalations only with ``escalate``, reviews only
     with ``reviews`` and while no job of their own card is queued (`_holds_review`, F329 D2),
     and a last attempt only for a ticket of its queue (one whose ticket left ready/ is run, to be
-    done)."""
+    done). A message a stopped reply had joined waits for that reply (F267 D2)."""
     rows = open_rows(s)
+    joined = {i for row in rows for i in s.state.queued.get(row_key(row), {}).get(JOINED, ())}
+    rows = [row for row in rows if row.id not in joined]
     mine = {t.id for t in ready}
     gone = {row.subject for row in rows} - {p.stem for p in s.tasks_dir("ready").glob("*.md")}
     cards = checked_cards(s.tasks_dir("done"), s.state.unchecked) if reviews else set()

@@ -1382,6 +1382,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** card numbers reused before f109-02 (F64, F65, F73, F107) are still in the real cards; both faults in the split came from them, and no fixture held one.
 - **Decisions affected:** F49 D6 (undo by asking) is replaced by F311 D2. F311 D2's request now carries the kept card, where the plan gave it no value.
 
+### F267 (2026-12-25): Add notes to a thread while the lead is still writing its reply ([review](../reviews/f267-being-able-to-comment-on-a.md))
+
+- **Q1:** one developer ticket at difficulty 2 (f267-02) and one lead ticket at difficulty 4 (f267-01, Sonnet, 6 minutes, $1.28, at the first attempt). No checkpoint. Review round 1: one should-fix (a skipped reply's joined notes ran as a job of their own and were answered twice), fixed by the review, and one nit for later. Score 8.
+- **Q3:** Qwen 0/3 on f267-02 in 70 minutes, the third under a direction ($0.80); an Opus escalation finished it in 24 minutes ($2.30). It changed when a box shows, which broke twelve existing tests in two files.
+- **Q5:** see the review's numbers.
+- **Anything else:** as with F275, the page's half was merged weeks before the runner's (18 November, 25 December) and promised what the runner didn't do yet: neither ticket depended on the other.
+- **Decisions affected:** F267 D2 holds; a reply that resumes its session answers only the notes it started with, and they wait for it.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
