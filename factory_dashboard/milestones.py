@@ -68,22 +68,23 @@ def milestone_rows(
     net_code = {
         key: added - removed for key, (added, removed) in queries.code_lines(conn, project).items()
     }
-    # Lookup table for milestone status and dates.
-    milestone_meta = conn.execute(
-        "SELECT m.key, m.status, m.started, m.ended, m.id, m.state FROM milestones m"
+    # Single lookup: key → (title, status, started, ended, state, id).
+    milestones_db: dict[
+        str, tuple[str | None, str | None, str | None, str | None, str | None, int]
+    ] = {}
+    for row in conn.execute(
+        "SELECT m.key, m.title, m.status, m.started, m.ended, m.state, m.id FROM milestones m"
         " JOIN projects p ON p.id = m.project_id WHERE p.name = ?",
         (project,),
-    ).fetchall()
-    meta: dict[str, dict[str, str | None]] = {}
-    milestone_ids: dict[str, int] = {}
-    for row in milestone_meta:
-        meta[row["key"]] = {
-            "status": row["status"],
-            "started": row["started"],
-            "ended": row["ended"],
-            "state": row["state"],
-        }
-        milestone_ids[row["key"]] = row["id"]
+    ):
+        milestones_db[row["key"]] = (
+            row["title"],
+            row["status"],
+            row["started"],
+            row["ended"],
+            row["state"],
+            row["id"],
+        )
 
     # Latest job start time per milestone.
     latest_jobs: dict[int, str | None] = {}
@@ -97,10 +98,7 @@ def milestone_rows(
     in_progress_keys: list[str] = []
     not_started_keys: list[str] = []
     done_keys: list[str] = []
-    for row in milestone_meta:
-        key = row["key"]
-        mid = row["id"]
-        status = row["status"]
+    for key, (_title, status, _started, _ended, _state, mid) in milestones_db.items():
         if status == "done":
             done_keys.append(key)
         elif latest_jobs.get(mid):
@@ -115,14 +113,18 @@ def milestone_rows(
         s = trend.savings
         if r.merged == 0:
             continue
-        info = meta.get(r.key, {})
+        info = milestones_db.get(r.key)
+        if info is not None:
+            _title, status, started, ended, _state, _mid = info
+        else:
+            status, started, ended = None, None, None
         with_data.append(
             MilestoneRow(
                 key=r.key,
                 title=r.title,
-                status=info.get("status"),
-                started=info.get("started"),
-                ended=info.get("ended"),
+                status=status,
+                started=started,
+                ended=ended,
                 tickets=r.tickets,
                 merged=r.merged,
                 pass_rate=r.pass_rate,
@@ -135,13 +137,7 @@ def milestone_rows(
             )
         )
 
-    # Milestones without tickets (from the DB).
-    no_data = conn.execute(
-        "SELECT m.key, m.title, m.status, m.started, m.ended FROM milestones m"
-        " JOIN projects p ON p.id = m.project_id WHERE p.name = ?"
-        " ORDER BY m.key",
-        (project,),
-    ).fetchall()
+    # Milestones without trend data that still need to show.
     seen = {row.key for row in with_data}
     with_tickets = {
         r["milestone_id"]
@@ -152,42 +148,38 @@ def milestone_rows(
         )
     }
     no_data_rows: list[MilestoneRow] = []
-    for m in no_data:
-        if m["key"] not in seen:
-            info = meta.get(m["key"], {})
-            if (
-                info.get("state") is None
-                and info.get("ended") is None
-                and info.get("status") != "done"
-                and milestone_ids.get(m["key"]) not in with_tickets
-            ):
-                continue
-            no_data_rows.append(
-                MilestoneRow(
-                    key=m["key"],
-                    title=m["title"],
-                    status=m["status"],
-                    started=m["started"],
-                    ended=m["ended"],
-                    tickets=0,
-                    merged=0,
-                    pass_rate=None,
-                    escalations=0,
-                    review_rounds=0,
-                    claude_dollars=0.0,
-                    net_savings=0.0,
-                    built=_short(m["key"]) in built,
-                    code_lines=net_code.get(m["key"]),
-                )
+    for key, (m_title, status, started, ended, state, mid) in milestones_db.items():
+        if key in seen:
+            continue
+        if state is None and ended is None and status != "done" and mid not in with_tickets:
+            continue
+        no_data_rows.append(
+            MilestoneRow(
+                key=key,
+                title=m_title,
+                status=status,
+                started=started,
+                ended=ended,
+                tickets=0,
+                merged=0,
+                pass_rate=None,
+                escalations=0,
+                review_rounds=0,
+                claude_dollars=0.0,
+                net_savings=0.0,
+                built=_short(key) in built,
+                code_lines=net_code.get(key),
             )
+        )
 
     # Merge and sort: in progress → not started → done
     all_rows = [*with_data, *no_data_rows]
     places = queries.board_places(conn, project)
 
     def _ip_key(r: MilestoneRow) -> tuple[int, float, str]:
-        mid = milestone_ids.get(r.key)
-        latest = latest_jobs.get(mid) if mid else None
+        mid = milestones_db.get(r.key)
+        mid_val = mid[5] if mid is not None else None
+        latest = latest_jobs.get(mid_val) if mid_val else None
         if latest and isinstance(latest, str):
             ts = datetime.fromisoformat(latest).timestamp()
         else:
