@@ -1,6 +1,7 @@
 # Milestone F199: The factory floor: a small strip on the Overview and a one-screen map
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f199-let-s-improve-the-factory-floor-start`. Report: [`.softfield/reviews/f199-let-s-improve-the-factory-floor.md`](../reviews/f199-let-s-improve-the-factory-floor.md).
 > Planted by the owner on 2026-11-02.
 
 ## Notes

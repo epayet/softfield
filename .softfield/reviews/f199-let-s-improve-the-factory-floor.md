@@ -1,6 +1,6 @@
 # Review: F199, The factory floor: a small strip on the Overview and a one-screen map
 
-- **Status:** review round 1 done on 2026-12-25; seven findings, six fixed by the review and one small one left for you to plant; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
