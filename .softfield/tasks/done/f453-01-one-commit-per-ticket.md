@@ -35,3 +35,10 @@ Read D1 and D2 in `.softfield/cards/f453-the-factory-seems-to-make-a.md`.
 - the commit kept for the ticket in the metrics database is that one, and its lines changed are what they were before this change
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
