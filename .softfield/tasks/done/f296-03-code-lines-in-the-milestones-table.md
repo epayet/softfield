@@ -26,3 +26,12 @@ Read `.softfield/cards/f296-show-each-milestone-s-net-code.md` (D3, D4). The pic
 - a milestone with tickets +92 −13 reads "+79"; one below zero reads "−40"; one with nothing counted reads "–"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 233
+gate_failures: []
+tokens: 3522
+```
