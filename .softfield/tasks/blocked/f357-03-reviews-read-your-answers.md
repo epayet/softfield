@@ -32,3 +32,9 @@ Read `.softfield/cards/f357-i-currently-just-ignore-the-ideas.md` (Done when, D4
 - the review job's prompt holds the answers of the project it reviews only
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: blocked
+reason: runner/review_job.py:129: imports runner.milestone inside a function (9 here, 7 allowed); it needs a planned move of the shared code
+```
