@@ -692,6 +692,13 @@ _PLANNER_TAIL = (
 - A memory line you suggest (a `remember` point): """
     + PLAIN_MEMORY
     + """
+- Give each key point its `kind`, what it asks of them: `info` (nothing to do), `attention` \
+(it needs a look) or `choice` (they pick between options); a flagged point is never `info`. \
+Within a proposal, number the `info` points first, then `attention`, then `choice`. So an open \
+question between options is a `choice`, with 2 to 4 `options`, each a short `label` and its \
+`text`, and your recommendation as `pick`, its index in that list counted from 0; no other \
+kind has `options` or `pick`. In plain words: never put a decision or ticket number ("D2", \
+"f31-03") in a key point, as its title or in place of words; say what changes.
 - A message that quotes a memory suggestion (it starts with `> Remember`, `> Forget` or \
 `> Change`) is the owner asking about it. Answer what it means with a concrete example and say \
 whether to keep it; when it should read differently, give a `remember` point with the better \
@@ -723,7 +730,10 @@ in this block, that proposal's id as `proposal`:
     "proposal": "…" (an id below, when it leads to one)}}],
   "proposals": [{{"id": "…", "kind": "adr" | "mockup" | "plan" | "seed" | "replan" | "merge",
     "title": "…", "path": "docs/…" | null, "into": "f10", "summary": "…" (a merge only),
-    "key_points": [{{"n": 1, "title": "…", "text": "…", "flag": false}}]}}]}}
+    "key_points": [{{"n": 1, "title": "…", "text": "…", "flag": false,
+      "kind": "info" | "attention" | "choice"}},
+      {{"n": 2, "title": "…", "text": "…", "flag": false, "kind": "choice",
+      "options": [{{"label": "…", "text": "…"}}, {{"label": "…", "text": "…"}}], "pick": 0}}]}}]}}
 ```"""
 )
 

@@ -60,6 +60,9 @@ REPLAN = "replan"  # a running milestone redirected: it may change its ready tic
 PROPOSAL_KINDS = ("adr", "mockup", "plan", "seed", REPLAN, MERGE)
 # What a point leads to (F31 D4): `info` asks nothing of the owner, `question` wants their answer
 OUTCOMES = ("info", "ticket", "adr", "mockup", "roadmap", MERGE, "question", "remember")
+# What a proposal's key point asks of the owner (F67 D1): nothing, a look, or a pick
+KINDS = ("info", "attention", "choice")
+_MIN_OPTIONS, _MAX_OPTIONS = 2, 4  # a choice's (F67 D4)
 _MAX_CARD_TITLE = 80  # the title the lead gives a card still an idea (F31 D7)
 _MAX_KEY = 64
 _BLOCK_RE = re.compile(r"```json[ \t]*\n(.*?)\n?```", re.DOTALL)
@@ -1212,12 +1215,46 @@ def _proposal(proposal: object, known: Collection[str]) -> None:
     if not isinstance(key_points, list):
         raise PlannerError(f"proposal {name} has no list of key_points")
     _numbered(key_points, f"proposal {name}'s key point", ("title", "text"))
+    for point in key_points:
+        _kind(point, f"proposal {name}'s key point {point['n']}")
     if proposal["kind"] == MERGE:
         for card in merge_cards(proposal):
             if card not in known:
                 raise PlannerError(f"merge {name} names {card}, but {card} is no card")
         if not isinstance(proposal.get("summary"), str | None):  # F49 D3
             raise PlannerError(f"merge {name}'s summary is not text")
+
+
+def _kind(point: Mapping[str, Any], what: str) -> None:
+    """F67 D1 and D4: a key point's ``kind``, when given, is one of ``KINDS``; only a choice has
+    ``options`` and the lead's ``pick`` among them. A null is one not given. A point without a
+    kind isn't checked: it is read as before."""
+    kind = point.get("kind")
+    if kind is None:
+        return
+    if kind not in KINDS:
+        raise PlannerError(f"{what}'s kind is one of {', '.join(KINDS)}, not {kind!r}")
+    if kind == "info" and point.get("flag") is True:
+        raise PlannerError(f"{what} is flagged, so it needs a look: its kind isn't info")
+    options, pick = point.get("options"), point.get("pick")
+    if kind != "choice":
+        if options is not None or pick is not None:
+            raise PlannerError(f"{what} has options or a pick, but only a choice does")
+        return
+    if not (
+        isinstance(options, list)
+        and _MIN_OPTIONS <= len(options) <= _MAX_OPTIONS
+        and all(
+            isinstance(option, dict)
+            and isinstance(option.get("label"), str)
+            and isinstance(option.get("text"), str)
+            for option in options
+        )
+    ):
+        count = f"{_MIN_OPTIONS} to {_MAX_OPTIONS}"
+        raise PlannerError(f"{what}'s options are {count} of a label and a text")
+    if type(pick) is not int or not 0 <= pick < len(options):
+        raise PlannerError(f"{what}'s pick is the index of one of its options, not {pick!r}")
 
 
 # --- a proposal's state (F31 D3): the desk, the thread and the runner read the same one -------

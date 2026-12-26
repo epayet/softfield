@@ -164,6 +164,72 @@ def test_a_broken_block_leaves_the_whole_reply_as_text_with_a_note(text, why):
     assert reply.note is not None and why in reply.note
 
 
+# --- a key point's kind, and a choice's options (F67 D1, D4) ---------------------------------
+
+
+def _with_key_points(*key_points: dict[str, Any]) -> str:
+    return _reply({"points": POINTS, "proposals": [{**PROPOSAL, "key_points": list(key_points)}]})
+
+
+def _key(n: int = 1, **more: object) -> dict[str, Any]:
+    return {"n": n, "title": f"Key {n}", "text": "Words.", **more}
+
+
+def _options(count: int) -> list[dict[str, str]]:
+    return [{"label": f"L{i}", "text": f"Text {i}."} for i in range(count)]
+
+
+@pytest.mark.parametrize(
+    "key_points",
+    [
+        [
+            _key(1, kind="info", flag=False),
+            _key(2, kind="attention", flag=True),
+            _key(3, kind="choice", options=_options(2), pick=1),
+        ],
+        [_key(1, kind="choice", options=_options(4), pick=0, flag=True)],
+        [_key(1, kind="choice", options=_options(4), pick=3)],
+        [_key(1, kind="info", options=None, pick=None)],  # a null is one not given
+        [_key(1), _key(2, flag=True)],  # no kind: as before
+        [_key(1, options="x", pick=9)],  # no kind: read before, so read now
+    ],
+)
+def test_key_points_of_each_kind_are_read_as_they_are(key_points):
+    reply = planner.parse_reply(_with_key_points(*key_points))
+    assert reply.note is None
+    assert reply.proposals[0]["key_points"] == key_points
+
+
+@pytest.mark.parametrize(
+    ("bad", "why"),
+    [
+        ({"kind": "risk"}, "kind"),
+        ({"kind": ["info"]}, "kind"),
+        ({"kind": "info", "flag": True}, "flagged"),
+        ({"kind": "info", "options": _options(2)}, "choice"),
+        ({"kind": "attention", "pick": 0}, "choice"),
+        ({"kind": "choice", "pick": 0}, "options"),
+        ({"kind": "choice", "options": _options(1), "pick": 0}, "options"),
+        ({"kind": "choice", "options": _options(5), "pick": 0}, "options"),
+        ({"kind": "choice", "options": "ab", "pick": 0}, "options"),
+        ({"kind": "choice", "options": ["a", "b"], "pick": 0}, "options"),
+        ({"kind": "choice", "options": [{"label": "A"}, {"label": "B"}], "pick": 0}, "options"),
+        ({"kind": "choice", "options": _options(2)}, "pick"),
+        ({"kind": "choice", "options": _options(2), "pick": 2}, "pick"),
+        ({"kind": "choice", "options": _options(2), "pick": -1}, "pick"),
+        ({"kind": "choice", "options": _options(2), "pick": True}, "pick"),
+        ({"kind": "choice", "options": _options(2), "pick": "0"}, "pick"),
+    ],
+)
+def test_a_key_point_of_a_wrong_shape_leaves_the_block_unread_and_is_named(bad, why):
+    text = _with_key_points(_key(1), _key(7, **bad))
+    reply = planner.parse_reply(text)
+    assert reply.points == () and reply.proposals == ()
+    assert reply.text == text.strip()
+    assert reply.note is not None
+    assert "adr-23's key point 7" in reply.note and why in reply.note
+
+
 # --- a point's outcome and the card's title (F31 D4, D7) -------------------------------------
 
 

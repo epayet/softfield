@@ -681,6 +681,29 @@ def test_both_planner_prompts_ask_for_outcomes_short_prose_and_named_cards(text)
 @pytest.mark.parametrize(
     "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
 )
+def test_both_planner_prompts_ask_for_each_key_points_kind_in_plain_words(text):
+    """F67 D1, D3, D4, D5: the kinds, information first, a choice's options and the pick, and no
+    number standing in for words."""
+    rendered = text.format(thread="F1", card="f1", comments="", text="x", threads="none")
+    rules, block = rendered.split("```json", 1)
+    [rule] = [bullet for bullet in rules.split("\n- ") if bullet.startswith("Give each key point")]
+    for kind in ("info", "attention", "choice"):
+        assert f"`{kind}`" in rule
+    assert "number the `info` points first, then `attention`, then `choice`" in rule
+    assert "an open question between options is a `choice`" in rule
+    assert "your recommendation as `pick`" in rule and "counted from 0" in rule
+    assert "2 to 4" in rule and "`label`" in rule and "`text`" in rule
+    assert "a flagged point is never `info`" in rule
+    assert 'never put a decision or ticket number ("D2", "f31-03")' in rule
+    assert "in place of words" in rule
+    example = block[block.index('"key_points"') :]
+    assert '"kind": "info" | "attention" | "choice"' in example
+    assert '"options": [{"label": "…", "text": "…"}, ' in example and '"pick": 0' in example
+
+
+@pytest.mark.parametrize(
+    "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
+)
 def test_both_planner_prompts_say_a_new_list_of_proposals_replaces_the_last(text):
     """F31 D3: only the latest list's proposals keep their buttons, and the thread closes
     once they are settled, so the lead lists again what still waits: one it left unchanged,
