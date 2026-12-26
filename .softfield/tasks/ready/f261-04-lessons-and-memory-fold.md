@@ -2,7 +2,7 @@
 id: f261-04-lessons-and-memory-fold
 milestone: f261-the-review-notes-on-the-planning
 difficulty: 4
-depends_on: [f261-03-what-changed-fold-no-checks]
+depends_on: [f261-03-what-changed-fold-no-checks, f261-06-fix-gist-names-only-the-unshown]
 agent: developer
 files:
   - factory_dashboard/sheet.py
