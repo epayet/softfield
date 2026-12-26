@@ -653,7 +653,14 @@ def test_a_build_messages_prompt_says_the_lead_decides_alone_and_a_plain_one_is_
     assert prompts.PLANNER_BUILD not in plain
     assert built.count(prompts.PLANNER_BUILD) == 1
     assert built.replace(prompts.PLANNER_BUILD, "", 1) == plain
-    for words in ("won't read your plan", "no `question` point", "recommendation", "F72", "ADR"):
+    for words in (
+        "won't read your plan",
+        "no `question` point",
+        "no key point the kind `choice`",
+        "recommendation",
+        "F72",
+        "ADR",
+    ):
         assert words in prompts.PLANNER_BUILD
 
 
@@ -1279,11 +1286,13 @@ def test_a_seed_proposals_words_are_its_title_and_key_points():
         "key_points": [
             {"n": 1, "title": "Two at once", "text": "Beside developers."},
             {"n": 2, "title": "One branch", "text": "Each card's own."},
+            _key(3, kind="choice", options=_options(3), pick=1),
         ],
     }
     assert planner.seed_words(seed) == (
         "Parallel planners",
-        "1. Two at once: Beside developers.\n2. One branch: Each card's own.",
+        "1. Two at once: Beside developers.\n2. One branch: Each card's own.\n"
+        "3. Key 3: Words. Chose: L1 (Text 1.)",  # planting agrees with the lead's pick (F67)
     )
 
 

@@ -372,12 +372,15 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
       option.addEventListener('click', function () { show(option); write(); });
     });
     words.addEventListener('input', write);
-    // a choice that waited in the tab: press its option again, with the words added
+    // a choice that waited in the tab: press its option again, with the words added. One this
+    // draft doesn't offer (written on an earlier draft) goes: its box is hidden, so it would be
+    // sent unseen
     document.addEventListener('comments-restored', function () {
+      if (!comment.value) return;
       var option = options.find(function (o) {
         return o !== pick && (comment.value + '\n').startsWith('Chose: ' + o.dataset.label + '\n');
       });
-      if (!option) return;
+      if (!option) { show(pick); write(); return; }
       words.value = comment.value.slice(('Chose: ' + option.dataset.label + '\n').length);
       show(option);
     });

@@ -2014,6 +2014,33 @@ def test_a_choice_waits_in_the_tab_and_sends_what_the_owner_added(page, planning
     assert json.loads(value)["comments"] == {"1": "Say more.", "6": "Chose: Never\nNot worth it."}
 
 
+@pytest.mark.parametrize(
+    "waited", ["Chose: Gone\nMy words.", "A comment.", 'Chose: Now, "here" <b>']
+)
+def test_a_choice_kept_from_an_earlier_draft_is_never_sent_unseen(
+    page, planning, db_path, serve, waited
+):
+    """The tab kept a comment this draft's options don't hold (or its pick now): the pick is
+    pressed, Approve shows and nothing waits; another point's comment still comes back."""
+    _kinds_page(page, planning, db_path, serve, _WIDE)
+    keep = (
+        "(comments) => sessionStorage.setItem('softfield-comments',"
+        " JSON.stringify({[location.pathname]: {latest: '', comments, note: ''}}))"
+    )
+    page.evaluate(keep, [["6", waited]])
+    page.reload()
+    assert _pressed(page) == ["false", "true", "false"]
+    assert page.locator('textarea.comment[data-point="6"]').input_value() == ""
+    assert page.locator("#approve-plan").is_visible()
+    assert not page.locator("#send-back").is_visible()
+    assert page.evaluate("() => sessionStorage.getItem('softfield-comments')") == "{}"
+
+    page.evaluate(keep, [["1", "Say more."], ["6", waited]])
+    page.reload()
+    assert page.locator('textarea.comment[data-point="1"]').input_value() == "Say more."
+    assert page.locator("#send-back").inner_text().lower() == "send 1 change back"
+
+
 def test_an_option_is_escaped(planning, db_path, serve):
     _write(db_path, lambda conn: _review(conn, planning, "f6", _KINDS_PLAN))
     html = _review_page(serve(), "/planning/f6/proposals/plan")

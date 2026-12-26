@@ -525,13 +525,18 @@ def lanes(value: object) -> bool:
 
 
 def seed_words(proposal: Mapping[str, Any]) -> tuple[str, str]:
-    """A ``seed`` proposal's title, and its key points as the card's thoughts."""
+    """A ``seed`` proposal's title, and its key points as the card's thoughts. Planting it
+    agrees with the lead's pick, so a choice (F67 D4) says which option that was."""
     key_points = proposal.get("key_points")
-    lines = [
-        f"{point.get('n')}. {point.get('title')}: {point.get('text')}"
-        for point in (key_points if isinstance(key_points, list) else [])
-        if isinstance(point, dict)
-    ]
+    lines = []
+    for point in key_points if isinstance(key_points, list) else []:
+        if not isinstance(point, dict):
+            continue
+        line = f"{point.get('n')}. {point.get('title')}: {point.get('text')}"
+        if point.get("kind") == "choice":
+            option = point["options"][point["pick"]]
+            line += f" Chose: {option['label']} ({option['text']})"
+        lines.append(line)
     return _words(proposal.get("title"), "\n".join(lines))
 
 

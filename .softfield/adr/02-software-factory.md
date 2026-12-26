@@ -1566,6 +1566,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** f283-05 waited 18 days for a 3-minute run. The build copied a slip in the mock-up's script (the first press of ‹).
 - **Decisions affected:** F283 D5: the plate shows when the box is out of sight, not the whole form.
 
+### F67 (2026-12-26): key points say what they ask of the owner ([review](../reviews/f67-in-proposals-sometimes-i-see-d1.md))
+
+- **Q1:** two lead tickets, both at the first attempt: f67-01 (difficulty 4) by Sonnet ($0.50, 3 minutes), f67-02 (difficulty 5, page) by Opus ($2.04, 5 minutes). No developer ticket and no checkpoint. Review round 1: three should-fix, all fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the three faults were in places the plan didn't name that also use key points: a planted idea's notes, "Plant and build", and comments kept in the tab across drafts.
+- **Decisions affected:** none; F67 D4 gains that a "Plant and build" plan has no `choice`.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
