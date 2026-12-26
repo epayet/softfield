@@ -1,6 +1,7 @@
 # Milestone F311: Undo a wrong merge in one press, and the lead merges less
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f311-i-can-t-really-comment-on-start`. Report: [`.softfield/reviews/f311-i-can-t-really-comment-on.md`](../reviews/f311-i-can-t-really-comment-on.md).
 > Planted by the owner on 2026-11-26.
 
 ## Notes

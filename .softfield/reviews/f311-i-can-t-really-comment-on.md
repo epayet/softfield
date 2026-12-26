@@ -1,6 +1,6 @@
 # Review: F311, Undo a wrong merge in one press, and the lead merges less
 
-- **Status:** reviewed on 2026-12-26 (sign-off round 2); waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
