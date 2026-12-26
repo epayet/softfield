@@ -359,6 +359,13 @@ _V23 = """
 CREATE INDEX IF NOT EXISTS planner_messages_thread ON planner_messages(thread_id);
 """
 
+# F296 D1: the code lines a merged ticket's commit added and removed (no tests, docs, .softfield or
+# Markdown), NULL until counted.
+_V25 = """
+ALTER TABLE tickets ADD COLUMN code_added INTEGER;
+ALTER TABLE tickets ADD COLUMN code_removed INTEGER;
+"""
+
 SKIPPED_BY_YOU = "skipped by you"  # a job the owner stopped to let other work go (F381)
 PAUSED_BY_YOU = "paused by you"  # a job the owner's pause stopped (ADR 64)
 
@@ -409,6 +416,7 @@ MIGRATIONS: list[str] = [
     _V22,
     _V23,
     _V24,
+    _V25,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
@@ -796,6 +804,8 @@ def upsert_ticket(
     merged_by: str | None = None,
     commit: str | None = None,
     lines_changed: int | None = None,
+    code_added: int | None = None,
+    code_removed: int | None = None,
     area: str | None = None,
 ) -> int:
     values = _given(
@@ -811,10 +821,22 @@ def upsert_ticket(
         merged_by=merged_by,
         commit=commit,
         lines_changed=lines_changed,
+        code_added=code_added,
+        code_removed=code_removed,
         area=area,
     )
     key: dict[str, Value] = {"project_id": project_id, "ticket": ticket}
     return _upsert(conn, "tickets", "project_id, ticket", key, values)
+
+
+def uncounted_commits(conn: sqlite3.Connection, project_id: int) -> list[tuple[str, str]]:
+    """The project's (ticket, commit) rows whose code lines aren't counted yet (F296 D1)."""
+    rows = conn.execute(
+        'SELECT ticket, "commit" FROM tickets WHERE project_id = ? AND code_added IS NULL'
+        " AND \"commit\" != '' ORDER BY id",
+        (project_id,),
+    )
+    return [(row[0], row[1]) for row in rows]
 
 
 REMOVED = "removed"  # a ticket or card whose file left the repo: off the queue and the board

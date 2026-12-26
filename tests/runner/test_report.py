@@ -268,13 +268,19 @@ def test_the_report_counts_code_lines_added_and_removed(db_path, tmp_path):
     project = metrics.upsert_project(conn, PROJECT)
     f9 = metrics.upsert_milestone(conn, project, "f9")
     for name, commit in [("f9-01", one), ("f9-02", two), ("f9-03", "c" * 40), ("f9-04", None)]:
-        metrics.upsert_ticket(conn, project, name, milestone_id=f9, state="done", commit=commit)
+        added, removed = git.commit_code_lines(commit) if commit else (None, None)
+        metrics.upsert_ticket(
+            conn, project, name, milestone_id=f9, state="done", commit=commit,
+            code_added=added, code_removed=removed,
+        )  # fmt: skip
+    # another project's f9 is its own milestone: its lines never count here
+    other = metrics.upsert_project(conn, "elsewhere")
+    theirs = metrics.upsert_milestone(conn, other, "f9")
+    metrics.upsert_ticket(
+        conn, other, "f9-01", milestone_id=theirs, commit=one, code_added=700, code_removed=1
+    )
     conn.close()
-    conn = connect(db_path)
-    try:
-        text = milestone_report(conn, PROJECT, "f9", git)
-    finally:
-        conn.close()
+    text = _numbers(db_path, "f9")
     assert "| Code lines | +30 −10 (net +20) |" in text
     trend = text[text.index("### Trends") :]
     assert "| f9 |" in trend and trend.count("| +20 |") == 2

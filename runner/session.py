@@ -969,6 +969,27 @@ def sync_tickets(s: Session) -> None:
     if s.project_id is not None:
         _record(s, metrics.remove_missing_tickets, s.project_id, present)
         _record(s, metrics.fold_short_milestones, s.project_id)  # F171 D2
+        _count_code_lines(s, s.project_id)
+
+
+def _count_code_lines(s: Session, project_id: int) -> None:
+    """The code lines of merges recorded without them, each counted once (F296 D1). A failure is
+    a report note and never stops the run: the next sync tries again."""
+    try:
+        for ticket, commit in _record(s, metrics.uncounted_commits, project_id) or []:
+            added, removed = s.git.commit_code_lines(commit)
+            _record(
+                s,
+                metrics.upsert_ticket,
+                project_id,
+                ticket,
+                code_added=added,
+                code_removed=removed,
+            )
+    except Exception as exc:
+        line = f"counting the merged tickets' code lines failed ({exc})."
+        if line not in s.report.notes:
+            s.report.notes.append(line)
 
 
 def sync_cards(s: Session) -> None:
@@ -1175,7 +1196,8 @@ def record_ticket(
     commit: str | None = None,
 ) -> None:
     """A ticket's row: its text and its state (its folder's, unless given). A merge adds who
-    merged it, the commit and its lines changed. A file that doesn't parse is left out."""
+    merged it, the commit, its lines changed and its code lines. A file that doesn't parse is
+    left out."""
     if s.project_id is None:
         return
     try:
@@ -1188,6 +1210,7 @@ def record_ticket(
         return
     goal = parse_sections(body).get("Goal", "").strip()
     depends_on, files = meta.get("depends_on") or [], meta.get("files") or []
+    added, removed = s.git.commit_code_lines(commit) if commit else (None, None)
     _record(
         s,
         metrics.upsert_ticket,
@@ -1205,6 +1228,8 @@ def record_ticket(
         merged_by=merged_by,
         commit=commit,
         lines_changed=s.git.commit_size(commit) if commit else None,
+        code_added=added,
+        code_removed=removed,
     )
 
 

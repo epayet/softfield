@@ -17,7 +17,6 @@ from factory_dashboard.queries import (
     trends,
 )
 from runner.config import project_name
-from runner.gitops import Git
 from runner.usage import ClaudeUsage, claude_line, short
 
 # Where `softfield dashboard` serves by default (factory_dashboard.app's HOST and PORT).
@@ -258,36 +257,24 @@ def _signed(n: int) -> str:
     return f"+{n}" if n >= 0 else f"−{-n}"
 
 
-def _code_lines(
-    conn: sqlite3.Connection, project: str, key: str, git: Git | None
-) -> tuple[int, int]:
-    """Code lines the milestone's merged tickets added and removed, from their commits."""
-    if git is None:
-        return 0, 0
-    rows = conn.execute(
-        'SELECT t."commit" AS sha FROM tickets t JOIN milestones m ON m.id = t.milestone_id'
-        " JOIN projects p ON p.id = m.project_id WHERE p.name = ? AND m.key = ?"
-        ' AND t."commit" IS NOT NULL AND t."commit" != \'\'',
+def _code_lines(conn: sqlite3.Connection, project: str, key: str) -> tuple[int, int]:
+    """Code lines the milestone's merged tickets added and removed, as their rows keep them."""
+    row = conn.execute(
+        "SELECT coalesce(sum(t.code_added), 0), coalesce(sum(t.code_removed), 0)"
+        " FROM tickets t JOIN milestones m ON m.id = t.milestone_id"
+        " JOIN projects p ON p.id = m.project_id WHERE p.name = ? AND m.key = ?",
         (project, key),
-    ).fetchall()
-    added = removed = 0
-    for row in rows:
-        a, r = git.commit_code_lines(row["sha"])
-        added += a
-        removed += r
-    return added, removed
+    ).fetchone()
+    return row[0], row[1]
 
 
-def milestone_report(
-    conn: sqlite3.Connection, project: str, key: str, git: Git | None = None
-) -> str:
-    """The numbers section of ``.softfield/reviews/<key>.md``, between its markers.
-    ``git`` is the repo the tickets' commits are in, for the code lines."""
+def milestone_report(conn: sqlite3.Connection, project: str, key: str) -> str:
+    """The numbers section of ``.softfield/reviews/<key>.md``, between its markers."""
     r = milestone_results(conn, project, key)
     if r is None:
         raise ReportError(f"no milestone {key} in the metrics database")
     s = savings(conn, project, key)
-    added, removed = _code_lines(conn, project, key, git)
+    added, removed = _code_lines(conn, project, key)
     lines = [
         REPORT_START,
         "## Numbers",
@@ -332,7 +319,7 @@ def milestone_report(
     total_net = 0
     for p in points:
         t = p.results
-        plus, minus = _code_lines(conn, project, t.key, git)
+        plus, minus = _code_lines(conn, project, t.key)
         total_net += plus - minus
         lines.append(
             f"| {t.key} | {t.merged} | {_pass_rate(t.first_attempt, t.developer_tickets)}"
@@ -368,7 +355,7 @@ def write_milestone_report(repo: Path, db: Path, key: str) -> Path:
         raise ReportError(f"no metrics database at {db}; `softfield backfill` makes one")
     conn = connect(db)
     try:
-        block = milestone_report(conn, project_name(repo), key, Git(repo))
+        block = milestone_report(conn, project_name(repo), key)
     finally:
         conn.close()
     path = repo / ".softfield" / "reviews" / f"{key}.md"

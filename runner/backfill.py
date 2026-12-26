@@ -586,6 +586,7 @@ def _merges(b: _Backfill) -> None:
         if ticket is None or _key_of(ticket) is None:
             continue
         b.ticket(ticket)
+        added, removed = git.commit_code_lines(sha)
         metrics.upsert_ticket(
             b.conn,
             b.project_id,
@@ -593,6 +594,8 @@ def _merges(b: _Backfill) -> None:
             merged_by=merged_by.get(agent or "", UNKNOWN),
             commit=sha,
             lines_changed=git.commit_size(sha),
+            code_added=added,
+            code_removed=removed,
         )
         b.count(_key_of(ticket), "merges", ticket)
 

@@ -109,7 +109,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 24 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 25 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -150,7 +150,7 @@ def test_an_older_database_gains_the_per_milestone_indexes_and_keeps_its_rows(tm
     reads = (
         "SELECT * FROM projects",
         "SELECT * FROM milestones",
-        "SELECT * FROM tickets",
+        "SELECT id, project_id, milestone_id, ticket FROM tickets",  # later steps add columns
         "SELECT * FROM runs",
         "SELECT * FROM jobs",
     )
@@ -228,6 +228,41 @@ def test_an_older_database_lets_a_stopped_attempts_number_be_used_again(tmp_path
     metrics.finish_job(conn, again, ended=T0, outcome="failed", note="refused")
     assert start() == again
     conn.close()
+
+
+def test_an_older_database_gains_a_tickets_code_lines_empty_and_keeps_its_rows(tmp_path):
+    """F296 D1: NULL until a merge or a run's start counts them."""
+    path = tmp_path / "factory-metrics.sqlite"
+    old = sqlite3.connect(path, isolation_level=None)
+    steps = "\n".join(metrics.MIGRATIONS[:24])
+    old.executescript(f"BEGIN;\n{steps}\nPRAGMA user_version = 24;\nCOMMIT;")
+    old.execute("INSERT INTO projects (name) VALUES ('coucou')")
+    old.execute("INSERT INTO tickets (project_id, ticket, \"commit\") VALUES (1, 'f7-01', 'a')")
+    old.close()
+
+    conn = metrics.open_db(path)
+    query = 'SELECT ticket, "commit", code_added, code_removed FROM tickets'
+    assert [tuple(row) for row in conn.execute(query)] == [("f7-01", "a", None, None)]
+    conn.close()
+
+
+def test_only_a_projects_own_merged_and_uncounted_tickets_wait_for_their_code_lines(db):
+    """F296 D1: a count of zero is a count; no commit, no wait."""
+    mine = metrics.upsert_project(db, "coucou")
+    other = metrics.upsert_project(db, "softfield")
+    metrics.upsert_ticket(db, mine, "m1-01", commit="a")
+    metrics.upsert_ticket(db, mine, "m1-02", commit="b", code_added=0, code_removed=0)
+    metrics.upsert_ticket(db, mine, "m1-03")
+    metrics.upsert_ticket(db, mine, "m1-04", commit="")
+    metrics.upsert_ticket(db, other, "m1-05", commit="c")
+    assert metrics.uncounted_commits(db, mine) == [("m1-01", "a")]
+    metrics.upsert_ticket(db, mine, "m1-01", code_added=3, code_removed=2)
+    assert metrics.uncounted_commits(db, mine) == []
+    metrics.upsert_ticket(db, mine, "m1-01", state="done")  # a later write keeps them
+    row = db.execute(
+        "SELECT code_added, code_removed FROM tickets WHERE ticket = 'm1-01'"
+    ).fetchone()
+    assert tuple(row) == (3, 2)
 
 
 def test_a_project_can_be_renamed_with_its_history_and_names_run_on_from_a_number(db):

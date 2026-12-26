@@ -875,6 +875,84 @@ def test_a_card_whose_doc_is_gone_leaves_the_board(repo):
     }
 
 
+def _code_commit(repo: Path) -> str:
+    """One commit that adds three code lines and takes two, with a test beside it."""
+    (repo / "coucou" / "thing.py").write_text("a = 1\nb = 2\nc = 3\n")
+    (repo / "tests" / "unit" / "test_more.py").write_text("x = 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "code")
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def _code_lines(repo: Path) -> dict[object, tuple[object, object]]:
+    return {t["ticket"]: (t["code_added"], t["code_removed"]) for t in _rows(repo, "tickets")}
+
+
+def _count_git(monkeypatch) -> list[str]:
+    asked: list[str] = []
+    real = Git.commit_code_lines
+
+    def counted(self, sha):
+        asked.append(sha)
+        return real(self, sha)
+
+    monkeypatch.setattr(Git, "commit_code_lines", counted)
+    return asked
+
+
+def test_a_merge_keeps_the_commits_code_lines_on_the_tickets_row(repo):
+    sha = _code_commit(repo)
+    s = session.open_session(_config(repo))
+    path = write_task(repo / ".softfield" / "tasks" / "done", "m1-01-thing")
+    session.record_ticket(s, path)
+    assert _code_lines(repo) == {"m1-01-thing": (None, None)}
+    session.record_ticket(s, path, merged_by="claude-opus", commit=sha)
+    assert _code_lines(repo) == {"m1-01-thing": (3, 2)}
+    session.record_ticket(s, path)  # a later sync has no commit: the counts stay
+    assert _code_lines(repo) == {"m1-01-thing": (3, 2)}
+
+
+def test_a_runs_start_counts_an_older_merges_code_lines_once(repo, monkeypatch):
+    """F296 D1: the row is enough, its file may be gone; another project's commits are not this
+    repo's to count."""
+    sha = _code_commit(repo)
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name)
+    metrics.upsert_ticket(conn, project, "m1-01-old", state="done", commit=sha)
+    metrics.upsert_ticket(conn, project, "m1-02-lost", state="done", commit="c" * 40)
+    metrics.upsert_ticket(conn, project, "m1-03-never", state="done")
+    other = metrics.upsert_project(conn, "elsewhere")
+    metrics.upsert_ticket(conn, other, "m1-04-theirs", state="done", commit=sha)
+    conn.close()
+    asked = _count_git(monkeypatch)
+    session.open_session(_config(repo))
+    assert _code_lines(repo) == {
+        "m1-01-old": (3, 2),
+        "m1-02-lost": (0, 0),
+        "m1-03-never": (None, None),
+        "m1-04-theirs": (None, None),
+    }
+    assert sorted(asked) == sorted([sha, "c" * 40])
+    asked.clear()
+    session.open_session(_config(repo))
+    assert asked == []
+
+
+def test_counting_code_lines_that_fails_never_stops_the_run(repo, monkeypatch):
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name)
+    metrics.upsert_ticket(conn, project, "m1-01-old", state="done", commit="c" * 40)
+    conn.close()
+
+    def broken(self, sha):
+        raise OSError("no git")
+
+    monkeypatch.setattr(Git, "commit_code_lines", broken)
+    s = session.open_session(_config(repo))
+    assert _code_lines(repo) == {"m1-01-old": (None, None)}
+    assert any("code lines" in note for note in s.report.notes)
+
+
 def test_a_ticket_set_aside_is_recorded_as_later(repo):
     """ADR 17 item 3; a later ticket that was ready before leaves the queue too."""
     conn = metrics.open_db(_config(repo).metrics_db)

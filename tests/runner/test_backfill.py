@@ -392,6 +392,7 @@ def test_merges_come_from_git_trailers(m4, tmp_path):
     sha = git(m4, "rev-parse", "m4-done").strip()
     assert ticket["commit"] == sha
     assert ticket["lines_changed"] == Git(m4).commit_size(sha) > 0
+    assert (ticket["code_added"], ticket["code_removed"]) == Git(m4).commit_code_lines(sha)
 
 
 def test_the_milestone_gets_its_doc_review_and_dates(m4, tmp_path):
