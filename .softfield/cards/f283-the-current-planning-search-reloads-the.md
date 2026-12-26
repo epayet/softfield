@@ -1,6 +1,7 @@
 # Milestone F283: Light up matching cards on the board as you type; the rest stay in place
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f283-the-current-planning-search-reloads-the-start`. Report: [`.softfield/reviews/f283-the-current-planning-search-reloads-the.md`](../reviews/f283-the-current-planning-search-reloads-the.md).
 > Planted by the owner on 2026-11-21.
 
 ## Notes

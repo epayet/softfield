@@ -1,5 +1,7 @@
 # Review: F283, light up matching cards on the board as you type
 
+- **Status:** done, signed off by the owner on 2026-12-26.
+
 > **Status:** sign-off round 2, reviewed, ready for your sign-off.
 
 ### In short
