@@ -1,4 +1,4 @@
-# Milestone F447: Remove the imports of our own modules that sit inside functions (about 80 in runner/ and factory_dashboard/, many of…
+# Milestone F447: Remove the import cycles between our own modules
 
 > **State:** idea · **Origin:** lead · **Edited:** no
 > Planted by the owner on 2026-12-26.
