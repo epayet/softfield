@@ -34,3 +34,10 @@ A `save_memory` request can write a project's root `README.md`, committed on its
 - No test in `tests/` reads this repo's root `README.md`; the check of the links in `docs/` and `runner/instructions/` still runs.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
