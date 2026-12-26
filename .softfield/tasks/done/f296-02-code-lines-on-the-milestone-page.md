@@ -35,3 +35,12 @@ Read `.softfield/cards/f296-show-each-milestone-s-net-code.md` (D3, D4). The pic
 - a milestone with nothing counted shows neither, and its fold line is what it was
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 328
+gate_failures: []
+tokens: 11483
+```
