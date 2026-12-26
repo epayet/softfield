@@ -35,3 +35,12 @@ Read `.softfield/cards/f261-the-review-notes-on-the-planning.md` (D6, D7) and bu
 - `Review.tally`, `Review.checks` and the `.tally` styles are gone
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2780
+gate_failures: []
+tokens: 5340968
+```
