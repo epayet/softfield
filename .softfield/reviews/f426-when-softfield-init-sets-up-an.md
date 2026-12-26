@@ -1,6 +1,6 @@
 # Review: F426, softfield init asks before taking a branch that isn't main or master
 
-- **Status:** review round 1 done on 2026-12-25; two nits, both fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

@@ -1,6 +1,7 @@
 # Milestone F426: softfield init asks before taking a branch that isn't main or master
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** no
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f426-when-softfield-init-sets-up-an-start`. Report: [`.softfield/reviews/f426-when-softfield-init-sets-up-an.md`](../reviews/f426-when-softfield-init-sets-up-an.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes
