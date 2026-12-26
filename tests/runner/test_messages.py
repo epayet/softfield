@@ -4,10 +4,9 @@ from runner.messages import (
     escalation_message,
     finish_message,
     merge_message,
-    session_message,
     ticket_subject,
 )
-from runner.report import SessionReport, TaskRecord
+from runner.report import TaskRecord
 from runner.tasks import Task, parse_task
 from tests.runner.conftest import write_task
 
@@ -88,19 +87,3 @@ def test_escalation_message_keeps_the_tail_of_the_output():
     assert message.startswith("runner: escalate m1-01-thing: gates failed 3x (last: ruff)")
     assert "  line 29" in message and "line 17" not in message
     assert message.endswith("Logs: var/x/ (model transcripts, gate output, last.diff)")
-
-
-def test_session_message_summarises():
-    from datetime import datetime
-
-    report = SessionReport(started=datetime(2026, 9, 28, 15, 49))
-    report.tasks = [
-        _record(tokens_in=1000),
-        _record(id="m1-02-x", result="escalated", attempts=3, tokens_in=500),
-    ]
-    message = session_message(report, ".softfield/sessions/2026-09-28-1549.md")
-    assert message.splitlines()[0] == (
-        "runner: session report: 1 merged, 1 not, 1,500 local tokens in"
-    )
-    assert "  m1-02-x: escalated after 3 attempt(s)" in message
-    assert message.endswith("Report: .softfield/sessions/2026-09-28-1549.md")

@@ -19,7 +19,6 @@ from runner import (
     config,
     console,
     dispatch,
-    messages,
     metrics,
     notify,
     order,
@@ -2224,7 +2223,7 @@ def close_session(s: Session) -> SessionReport:
         call_claude(s, job, milestone, "session")
     merged = sum(t.result == "done" for t in s.report.tasks)
     _finish_run(s, f"{merged} merged, {len(s.report.tasks) - merged} not")
-    runner_commit(s, messages.session_message(s.report, path.relative_to(s.repo).as_posix()))
+    runner_commit(s, "runner: changes left over at a session's end")  # F453 D4: often none
     s.log(f"[runner] Session report: {path.relative_to(s.repo)}")
     return s.report
 

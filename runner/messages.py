@@ -6,7 +6,7 @@ Plain functions: the loop passes in what happened, these only format it.
 import re
 import textwrap
 
-from runner.report import SessionReport, TaskRecord
+from runner.report import TaskRecord
 from runner.tasks import Task
 
 SUBJECT_MAX = 72
@@ -80,17 +80,4 @@ def escalation_message(task_id: str, reason: str, detail: str, logs: str) -> str
     if detail_lines:
         lines += ["Last output:", *(f"  {line}" for line in detail_lines[-DETAIL_LINES:]), ""]
     lines.append(f"Logs: {logs}/ (model transcripts, gate output, last.diff)")
-    return "\n".join(lines)
-
-
-def session_message(report: SessionReport, report_path: str) -> str:
-    merged = sum(t.result == "done" for t in report.tasks)
-    other = len(report.tasks) - merged
-    tokens = sum(t.tokens_in for t in report.tasks)
-    summary = f"{merged} merged, {other} not, {tokens:,} local tokens in"
-    lines = [_subject(f"runner: session report: {summary}"), ""]
-    lines += [f"  {t.id}: {t.result} after {t.attempts} attempt(s)" for t in report.tasks]
-    if report.claude_runs:
-        lines.append(f"  headless Claude runs: {len(report.claude_runs)}")
-    lines += ["", f"Report: {report_path}"]
     return "\n".join(lines)

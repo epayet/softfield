@@ -66,6 +66,9 @@ def test_a_closed_session_keeps_its_report_out_of_git(repo, stray):
     assert git(repo, "status", "--porcelain") == ""
     changed = git(repo, "log", "--name-only", "--format=", f"{before}..").split()
     assert changed == (["stray.txt"] if stray else [])
+    # its subject says what it holds: the report isn't in it
+    subjects = git(repo, "log", "--format=%s", f"{before}..").splitlines()
+    assert subjects == (["runner: changes left over at a session's end"] if stray else [])
 
 
 def _report() -> SessionReport:
