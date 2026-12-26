@@ -1,6 +1,7 @@
 # Milestone F420: Pause stops the job in hand within seconds, and Resume goes on with it
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f420-now-that-that-we-can-safely-start`. Report: [`.softfield/reviews/f420-now-that-that-we-can-safely.md`](../reviews/f420-now-that-that-we-can-safely.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes

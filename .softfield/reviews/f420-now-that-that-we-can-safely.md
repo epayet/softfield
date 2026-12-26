@@ -1,6 +1,6 @@
 # Review: F420, Pause stops the job in hand within seconds, and Resume goes on with it
 
-- **Status:** reviewed in two rounds on 2026-12-24; nothing open, ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
