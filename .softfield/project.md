@@ -3,7 +3,7 @@
 The code rules are in `AGENTS.md`, for anyone working here. Softfield is the factory itself: its `runner/` and `.softfield/` are protected, and merging into main releases the code to `live`.
 
 ## What the owner wants of the dashboard and of Softfield's own work
-- **Expected against actual, first:** on any milestone view or report, what changed and how to test it come right after the expected outcome and Done when; numbers, tickets and savings come after.
+- **Expected against actual, first:** on a reviewed milestone, what changed comes first, with any Done when line not yet met at its head, then how to test it; the expected outcome and the rest of Done when fold behind them. Before the review, the expected outcome and Done when come first. Numbers, tickets and savings always come after. (owner, 2026-11-25, F301)
 - **Savings are shown in dollars** (API-equivalent), not in token counts.
 - **The dashboard (owner, 2026-10-02):** show "Needs you" only when something does, and clear an item as soon as the owner has acted on it. Plain words only: the agents' own names, no invented names, no abbreviations, no unexplained marks (every colour, bar or light says what it means, or goes). The owner likes game-like, factory-style views of the work (D10 in `cards/f1.md`) and checks pages on a phone too.
 - **What's running comes first** (owner, 2026-10-03): on any live page, what is being worked on now sits at the top, above the fold on a phone, and anything drawn (a crate, a machine) can be tapped for what it is.
