@@ -1,4 +1,4 @@
-# Milestone F441: Clean-ups from reviews
+# Milestone F441: Clean-ups from reviews: dollar format, unused clog numbers, the runner's round
 
 > **State:** idea · **Origin:** review · **From:** F179 · **Edited:** no
 > Planted by the owner on 2026-12-26.
