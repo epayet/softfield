@@ -1,4 +1,4 @@
-# Milestone F445: Split the three runner modules over the 2,000-line limit (runner/requests.py, runner/loop.py, runner/session.py) by…
+# Milestone F445: Split the runner's three oversized modules by what each part does
 
 > **State:** idea · **Origin:** lead · **Edited:** no
 > Planted by the owner on 2026-12-26.
