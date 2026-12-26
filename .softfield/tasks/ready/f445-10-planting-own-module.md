@@ -27,10 +27,10 @@ A card made or unmade without Claude (a plant, a clean-up gathered on its card, 
 
 ### Context
 Read the Decisions in `.softfield/cards/f445-split-the-three-runner-modules-over.md` (D1–D9) and its Replan, and follow f445-09's commit.
-- To move from `runner/requests.py`: the planting section, from `def _seed` to the end of `def _split`: `class _Planted`, `def _plant_card`, `def plant_missed_steps`, `def _gather`, `def _send_planted`, `def _plant`, `def _drop_seed`, `def _merge_commit`, with their constants (`LANE_LEFT_OUT`, `_NOT_OFFERED`, `_MISSED_NOTE`).
+- To move from `runner/requests.py`: the planting section, from `def _seed` to the end of `def _split`: `class _Planted`, `def _plant_card`, `def plant_missed_steps`, `def _gather`, `def _send_planted`, `def _plant`, `def _drop_seed`, `def _merge_commit`, with their constants (`LANE_LEFT_OUT`, `_NOT_OFFERED`, `_MISSED_NOTE`) and `_PROPOSAL_ID_RE`, which `def _reject` imports from here (D3).
 - `runner/planting.py` may import `runner/approvals.py`, `runner/board.py` and `runner/threads.py`, never `runner/requests.py`. The kind `PLANT` stays named in `runner/requests.py` (D3).
 - `offer_missed_steps` (in `runner/runs.py` since f445-02) imports `runner.requests` inside the function for `plant_missed_steps`: it imports this module there instead, and its count stays.
-- D5: the sections on `drop_seed`, `split`, a taken name, where an idea came from and the clean-up card's gathering move, with the missed steps' tests.
+- D5: the sections on `drop_seed`, `split`, a taken name, where an idea came from and the clean-up card's gathering move. The missed steps' tests stay in `tests/runner/test_runs.py`: they drive `open_session`.
 - Then D8. Last, item 1 of `AGENTS.md`: `runner/requests.py` reads and answers the owner's requests, and a kind with more than a small function goes to the module of what it changes.
 - Under `## As built` in the card doc: each new module's and each of the three old files' line counts, against D1 and D9.
 

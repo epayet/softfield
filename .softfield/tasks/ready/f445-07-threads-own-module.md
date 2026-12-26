@@ -13,7 +13,7 @@ files:
   - factory_dashboard/planning.py
   - factory_dashboard/thread_proposals.py
   - factory_dashboard/thread_since.py
-  - factory_dashboard/requests.py
+  - tests/factory_dashboard/test_proposal.py
 tests:
   - tests/runner/test_requests.py
   - tests/runner/test_threads.py
@@ -27,9 +27,9 @@ Read the Decisions in `.softfield/cards/f445-split-the-three-runner-modules-over
 - To move from `runner/requests.py`: `def _kept_card`, `def _plan_message`, `def _setup_thread`, `def _first_words`, `def _carry_on`, `def _tell_the_lead`, `def _archive`, `def _star`, `def _send_back`, `def _resolve_items`, `def read_asked`, `def _latest`, `def _rejected`, `def _settled`, `def _close_if_settled`, the type `Asked`, and what they read: `QUEUED_FOR_THE_LEAD`, `BY_YOU`, `SETTLED_NOTE`, `_SWITCHED`.
 - What stays: `def _settles` (it reads the request kinds), `def _reject` (it needs the plan branch), `def _clear_out`.
 - It is the lowest of the four modules: it imports none of the others, nor `runner/requests.py` or `runner/loop.py`. `PLAN_MESSAGE` it takes from `runner/planner.py` (D3).
-- Point the dashboard's imports of the moved names at the new module; Grep for them, `factory_dashboard/queue.py`, `factory_dashboard/coming.py` and `factory_dashboard/thread.py` included. The request kinds stay imported from `runner/requests.py`.
+- Point the dashboard's imports of the moved names at the new module: `factory_dashboard/planning.py`, `factory_dashboard/thread_proposals.py` and `factory_dashboard/thread_since.py` have them all (f445-06). The request kinds stay imported from `runner/requests.py`. A comment in `tests/factory_dashboard/test_proposal.py` names `requests._send_back`: the new module (D2).
 - D5: the sections on `plan_message`, a thread starred, and the archive's and send back's tests move, though they send their request through `apply_requests`; the helpers they share stay in `tests/runner/test_requests.py` and are imported.
-- Then D8.
+- Then D8, constants too: f447-05 takes `_SWITCHED` from the requests, and it is here now.
 
 ### Done when
 - `runner/threads.py` holds those functions and doesn't import `runner/requests.py`
