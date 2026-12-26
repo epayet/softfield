@@ -1,6 +1,6 @@
 # Review: F424, Read and edit a project's README from the Memory page
 
-- **Status:** review round 1 done on 2026-12-26; four findings, two fixed by the review and two small ones left for you to plant; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

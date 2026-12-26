@@ -1,6 +1,7 @@
 # Milestone F424: Read and edit a project's README from the Memory page
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f424-allow-reading-and-editing-a-project-start`. Report: [`.softfield/reviews/f424-allow-reading-and-editing-a-project.md`](../reviews/f424-allow-reading-and-editing-a-project.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes
