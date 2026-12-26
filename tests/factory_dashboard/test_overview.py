@@ -760,86 +760,89 @@ def test_a_reading_past_its_reset_says_reset_since_with_no_percentage(serve, db_
     )
 
 
-def test_copilots_month_says_ran_since_with_stale_reading(serve, db_path):
-    """Copilot ran since the reading: status says so, not "reset since". (f314-05)"""
-    from runner import metrics
-
+def copilot_month_row(serve, db_path: Path, resets: str | None, *jobs: tuple[str, str | None]):
+    """Copilot's month row with one 50% reading at 10:00 on 1 Oct that resets on ``resets``
+    (none at all without it), and one Copilot job per (start, end) time of that day (no end:
+    still running)."""
     client = serve()
     conn = metrics.open_db(db_path)
     try:
-        conn.execute(
-            "DELETE FROM usage_events WHERE kind = 'reading' AND agent LIKE 'copilot-%'"
-            " AND \"window\" = 'month'",
-        )
-        metrics.add_usage_event(
-            conn,
-            "copilot-auto",
-            "2026-10-01T10:00:00+00:00",
-            "reading",
-            window="month",
-            value=0.5,
-            resets_at="2026-10-16T09:00:00+00:00",
-        )
-        run = conn.execute("SELECT id FROM runs ORDER BY id DESC LIMIT 1").fetchone()[0]
-        job_id = metrics.start_job(
-            conn,
-            run,
-            ticket_id=None,
-            milestone_id=None,
-            role="checkpoint",
-            agent="copilot-auto",
-            attempt=1,
-            started="2026-10-01T11:00:00+00:00",
-        )
-        metrics.finish_job(
-            conn,
-            job_id,
-            ended="2026-10-01T16:00:00+00:00",
-            outcome="passed",
-        )
-    finally:
-        conn.close()
-    row = allowance_rows(client.get("/").text)["copilot-month"]
-    assert row == (
-        "Copilot month: 50% Copilot ran 1 time since, but its usage couldn&#39;t be read"
-        " read on Oct 1 10:00 under pace · today's 68%"
-        " at this rate: lasts to the reset, about 100% by then"
-    )
-
-
-def test_copilots_month_says_ran_since_with_no_reading(serve, db_path):
-    """No reading at all but Copilot ran: status says so with "no data yet". (f314-05)"""
-    from runner import metrics
-
-    client = serve()
-    conn = metrics.open_db(db_path)
-    try:
-        conn.execute(
-            "DELETE FROM usage_events WHERE kind = 'reading' AND agent LIKE 'copilot-%'"
-            " AND \"window\" = 'month'",
-        )
+        conn.execute("DELETE FROM usage_events WHERE kind = 'reading' AND agent LIKE 'copilot-%'")
         conn.commit()
+        if resets:
+            metrics.add_usage_event(
+                conn,
+                "copilot-auto",
+                "2026-10-01T10:00:00.500000+00:00",
+                "reading",
+                window="month",
+                value=0.5,
+                resets_at=f"{resets}T09:00:00+00:00",
+            )
         run = conn.execute("SELECT id FROM runs ORDER BY id DESC LIMIT 1").fetchone()[0]
-        job_id = metrics.start_job(
-            conn,
-            run,
-            ticket_id=None,
-            milestone_id=None,
-            role="checkpoint",
-            agent="copilot-auto",
-            attempt=1,
-            started="2026-10-01T08:00:00+00:00",
-        )
-        metrics.finish_job(
-            conn,
-            job_id,
-            ended="2026-10-01T16:00:00+00:00",
-            outcome="passed",
-        )
+        for attempt, (started, ended) in enumerate(jobs, 1):  # an attempt is one row
+            job_id = metrics.start_job(
+                conn,
+                run,
+                ticket_id=None,
+                milestone_id=None,
+                role="checkpoint",
+                agent="copilot-auto",
+                attempt=attempt,
+                started=f"2026-10-01T{started}+00:00",
+            )
+            if ended:
+                metrics.finish_job(
+                    conn, job_id, ended=f"2026-10-01T{ended}+00:00", outcome="passed"
+                )
     finally:
         conn.close()
-    row = allowance_rows(client.get("/").text)["copilot-month"]
-    assert row == ("Copilot month Copilot ran 1 time since, but its usage couldn&#39;t be read")
+    return unescape(allowance_rows(client.get("/").text)["copilot-month"])
+
+
+OWN = ("09:59:00.100000", "10:00:00.508000")  # made the reading, and ended 8 ms after it
+UNREAD = ("11:00:00.100000", "11:01:00.200000")
+UNREAD_2 = ("12:00:00.100000", "12:01:00.200000")
+RUNNING = ("13:00:00.100000", None)
+FRESH = (
+    "Copilot month: 50% resets on Oct 16 09:00 read on Oct 1 10:00 under pace · today's 68%"
+    " at this rate: lasts to the reset, about 100% by then"
+)
+
+
+@pytest.mark.parametrize("jobs", [(OWN,), (OWN, RUNNING)], ids=["own", "running"])
+def test_copilots_own_or_running_job_doesnt_count_as_unread(serve, db_path, jobs):
+    """f314-06: the job that made the reading ends just after it, and one still running has not
+    been read yet: the meter shows the reading, its reset and its rate."""
+    assert copilot_month_row(serve, db_path, "2026-10-16", *jobs) == FRESH
+
+
+@pytest.mark.parametrize(
+    ("resets", "jobs", "row"),
+    [
+        (
+            "2026-10-16",
+            (OWN, UNREAD),
+            "Copilot month: 50% Copilot ran 1 time since, but its usage couldn't be read"
+            " read on Oct 1 10:00 under pace · today's 68%",  # no "at this rate": it's outdated
+        ),
+        (
+            "2026-10-02",
+            (OWN, UNREAD, UNREAD_2),
+            "Copilot month Copilot ran 2 times since, but its usage couldn't be read"
+            " read on Oct 1 10:00",
+        ),
+        (
+            None,
+            (UNREAD,),
+            "Copilot month Copilot ran 1 time since, but its usage couldn't be read",
+        ),
+    ],
+    ids=["before the reset", "past the reset", "never read"],
+)
+def test_copilots_month_says_it_ran_unread(serve, db_path, resets, jobs, row):
+    """f314-05: Copilot finished jobs since its reading, and no new one came."""
+    assert copilot_month_row(serve, db_path, resets, *jobs) == row
 
 
 @pytest.fixture

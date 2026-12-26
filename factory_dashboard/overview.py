@@ -615,9 +615,9 @@ class WindowAllowance:
     ahead: float | None = None  # F61 D4: projected use at the reset (0..1), the ghost's end
 
 
+WINDOW_LENGTH = {"five_hour": FIVE_HOUR, "seven_day": WEEK, "month": allowance.MONTH}
 NO_DATA = "no data yet"
 RESET_SINCE = "reset since, no new reading"
-RAN_SINCE = "Copilot ran {count} times since, but its usage couldn't be read"
 
 
 def _at_or_on(at: datetime, now: datetime) -> str:
@@ -663,7 +663,7 @@ def _gap(span: timedelta) -> str:
 def _rate_line(
     value: float, read_at: datetime, resets: datetime, length: timedelta, now: datetime
 ) -> tuple[str, bool, float] | None:
-    """F61 D1: one Claude meter's "at this rate" words, whether it runs out before the reset,
+    """F61 D1: one meter's "at this rate" words, whether it runs out before the reset,
     and the ghost's end; none when it is too early to tell."""
     projected = forecast(value, read_at, resets, length, now)
     if projected is None:
@@ -679,6 +679,21 @@ def _rate_line(
         return "at this rate: out any time now", True, use_at_reset
     when = f"{out:%H:%M}" if out - now < timedelta(hours=24) else f"{out:%a %H:%M}"
     return f"at this rate: out {when}, {_gap(resets - out)} before the reset", True, use_at_reset
+
+
+def _ran_unread(conn: sqlite3.Connection, read_at: str | None) -> str | None:
+    """Copilot's words when its jobs finished with no reading since ``read_at`` (none: ever).
+    By their start: the job that made a reading records it just before its own end. A job still
+    running hasn't been read yet, which is no failure."""
+    count = conn.execute(
+        "SELECT COUNT(*) FROM jobs"
+        " WHERE agent LIKE 'copilot-%' AND ended IS NOT NULL AND started > ?",
+        (read_at or "",),
+    ).fetchone()[0]
+    if not count:
+        return None
+    times = "time" if count == 1 else "times"
+    return f"Copilot ran {count} {times} since, but its usage couldn't be read"
 
 
 def _agent_allowances(
@@ -701,43 +716,18 @@ def _agent_allowances(
         at = None if row is None else row["at"]
         resets = queries.local(resets_at) if resets_at else None
         read_at = queries.local(at) if at else None
-
-        # Count Copilot jobs that ended after the latest reading
-        ran_count = 0
-        if agent_label == "Copilot":
-            latest_read = row["at"] if row else None
-            if latest_read:
-                cursor = conn.execute(
-                    "SELECT COUNT(*) FROM jobs WHERE agent LIKE 'copilot-%' AND started > ?",
-                    (latest_read,),
-                )
-                ran_count = cursor.fetchone()[0]
-            else:
-                cursor = conn.execute(
-                    "SELECT COUNT(*) FROM jobs WHERE agent LIKE 'copilot-%' AND ended IS NOT NULL"
-                )
-                ran_count = cursor.fetchone()[0]
-
         if value is None:
             status: str | None = NO_DATA
         elif resets is not None and resets <= now:
             status, value = RESET_SINCE, None  # the reading is stale: no percentage
         else:
             status = None
-
-        # Override status for Copilot when jobs ran since reading
-        if agent_label == "Copilot" and ran_count > 0:
-            word = "time" if ran_count == 1 else "times"
-            status = f"Copilot ran {ran_count} {word} since, but its usage couldn't be read"
-        # F61 D5: Claude's two windows only, and only on a fresh reading (D3)
-        # F314 D2: Copilot's month too, on the same fresh-reading rule.
+        if agent_label == "Copilot":
+            status = _ran_unread(conn, at) or status
+        # F61 D3, F314 D2: only on a fresh reading, with nothing run unread since
         rate = None
-        if agent_label == "Claude" and value and read_at and resets:
-            rate = _rate_line(
-                value, read_at, resets, FIVE_HOUR if wkey == "five_hour" else WEEK, now
-            )
-        elif agent_label == "Copilot" and value and read_at and resets:
-            rate = _rate_line(value, read_at, resets, allowance.MONTH, now)
+        if status is None and value and read_at and resets:
+            rate = _rate_line(value, read_at, resets, WINDOW_LENGTH[wkey], now)
         rows.append(
             WindowAllowance(
                 label=agent_label,
