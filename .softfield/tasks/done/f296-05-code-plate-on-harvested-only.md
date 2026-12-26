@@ -27,3 +27,12 @@ Read D6 in `.softfield/cards/f296-show-each-milestone-s-net-code.md`. The pictur
 - "so far" is gone from the board's template and its style from the stylesheet
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 546
+gate_failures: []
+tokens: 348848
+```
