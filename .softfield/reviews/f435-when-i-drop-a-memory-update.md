@@ -1,6 +1,6 @@
 # Review: F435, Drop a memory suggestion with a reason, which the next suggestions read
 
-- **Status:** review round 1 done on 2026-12-25; four findings, all fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

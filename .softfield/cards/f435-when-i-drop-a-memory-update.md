@@ -1,6 +1,7 @@
 # Milestone F435: Drop a memory suggestion with a reason, which the next suggestions read
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f435-when-i-drop-a-memory-update-start`. Report: [`.softfield/reviews/f435-when-i-drop-a-memory-update.md`](../reviews/f435-when-i-drop-a-memory-update.md).
 > Planted by the owner on 2026-12-25.
 
 ## Notes
