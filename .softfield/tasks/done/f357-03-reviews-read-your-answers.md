@@ -40,3 +40,10 @@ Read `.softfield/cards/f357-i-currently-just-ignore-the-ideas.md` (Done when, D4
 result: blocked
 reason: runner/review_job.py:129: imports runner.milestone inside a function (9 here, 7 allowed); it needs a planned move of the shared code
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
