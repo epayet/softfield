@@ -2541,4 +2541,4 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .merges > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 44px;
   font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
 .merges > summary::-webkit-details-marker { display: none; }
-.merges > summary .gist { font: 11px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+.merges > summary .gist { font: 12px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }

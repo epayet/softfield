@@ -2,7 +2,6 @@
 links. Imports neither page: the thread page and the desk import from here."""
 
 import contextlib
-import json
 import re
 import sqlite3
 from collections.abc import Callable
@@ -10,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from factory_dashboard.board import STARTED
+from factory_dashboard.board import _OFF, _milestone_started
 from runner.metrics import REMOVED
 from runner.milestone import milestone_doc
 from runner.planner import MERGE, PlannerError, cards, merge_cards, merge_words
@@ -280,13 +279,16 @@ def _merged_on(
 
 
 def is_started(conn: sqlite3.Connection, project_id: int | None, kept_key: str) -> bool:
-    """Whether work has started on a card (F311 D8): a milestone of it is ``done``, or one of its
-    tickets is in a ``STARTED`` state. A replanned card has two milestone rows; removed ones are
-    left out."""
-    row = conn.execute(
-        "SELECT 1 FROM milestones m WHERE m.project_id = ? AND m.key LIKE ? AND m.state IS NOT ?"
-        " AND (m.status = 'done' OR EXISTS (SELECT 1 FROM tickets t"
-        " WHERE t.milestone_id = m.id AND t.state IN (SELECT value FROM json_each(?))))",
-        (project_id, f"{kept_key.upper()}-%", REMOVED, json.dumps(STARTED)),
-    ).fetchone()
-    return row is not None
+    """Whether work has started on a card (F311 D7): a milestone of it is ``done``, or the board
+    calls it started (``_milestone_started``), so a ticket back in line after an attempt counts.
+    A replanned card has two milestone rows; removed ones are left out."""
+    rows = conn.execute(
+        "SELECT m.status, t.id, t.state, EXISTS (SELECT 1 FROM jobs j JOIN runs r"
+        " ON r.id = j.run_id WHERE j.ticket_id = t.id AND coalesce(r.command, '') != 'bench')"
+        " AS worked FROM milestones m LEFT JOIN tickets t ON t.milestone_id = m.id"
+        " WHERE m.project_id = ? AND m.key LIKE ? AND m.state IS NOT ?",
+        (project_id, f"{kept_key.upper()}-%", REMOVED),
+    ).fetchall()
+    counted = [row for row in rows if row["state"] not in _OFF]
+    worked = {row["id"] for row in counted if row["worked"]}
+    return any(row["status"] == "done" for row in rows) or _milestone_started(counted, worked)

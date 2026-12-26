@@ -17,10 +17,12 @@ from fastapi.testclient import TestClient
 from factory_dashboard.coming import DeskItem, _acted_on
 from runner import metrics, planner
 from tests.factory_dashboard.conftest import (
+    LOCAL,
     NOW,
     ORIGIN,
     PROJECT,
     _at,
+    _job,
     open_page,
     press_and_hold,
 )
@@ -1491,6 +1493,33 @@ def test_a_card_not_started_keeps_the_button_on_both_pages(
     assert kept.count("btn plain split-back") == 2
     assert '<details class="merges"' not in kept
     assert "btn plain split-back" in _thread(client, "f107")
+
+
+@pytest.mark.parametrize(
+    ("state", "command", "started"),
+    [("ready", "run", True), ("ready", "bench", False), ("later", "run", False)],
+)
+def test_a_ticket_back_in_line_after_an_attempt_has_started(
+    planning, db_path, serve, checkout, state, command, started
+):
+    """As f311-04 was, skipped three times: the board calls its card started, so this does too.
+    A bench replay is no work on the card, and a set-aside ticket doesn't count."""
+    _merges(checkout, db_path, planning, {"f95": ["f107", "f73"]})
+    _work(db_path, planning, "f95", state=state)
+
+    def attempt(conn: sqlite3.Connection) -> None:
+        [(ticket, mid)] = conn.execute(
+            "SELECT id, milestone_id FROM tickets WHERE ticket = 'f95-01'"
+        ).fetchall()
+        run = metrics.upsert_run(conn, planning, "attempt", command=command)
+        _job(conn, run, mid, ticket, "developer", LOCAL, 1, "failed")
+
+    _write(db_path, attempt)
+    client = serve()
+    kept, away = _thread(client, "f95"), _thread(client, "f107")
+    assert ('<details class="merges"' in kept) is started
+    for html in (kept, away):
+        assert ("btn plain split-back" not in html) is started
 
 
 def test_merged_into_two_keeps_the_button_of_the_card_not_started(
