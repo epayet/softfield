@@ -1,4 +1,4 @@
-# Milestone F439: Clean-ups from reviews
+# Milestone F439: Clean-ups from reviews: Sign off button, the lead's messages, Agents filter
 
 > **State:** idea · **Area:** factory · **Origin:** review · **From:** F65 · **Edited:** no
 > Planted by the owner on 2026-12-25.
