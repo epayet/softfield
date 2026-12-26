@@ -1,6 +1,6 @@
 # Milestone F204: A friend can install Softfield and use it on any project
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** ready · **Area:** factory
 > From the owner's terminal session of 2026-11-02.
 
 ## Notes
