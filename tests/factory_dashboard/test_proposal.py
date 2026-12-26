@@ -38,7 +38,7 @@ from tests.factory_dashboard.test_planning import (
     _text,
     _write,
 )
-from tests.layout import PHONE
+from tests.layout import PHONE, layout_problems
 from tests.runner.conftest import git
 
 _REVIEW_MOCKUP: dict[str, Any] = {
@@ -1490,10 +1490,19 @@ def test_a_folded_note_with_words_shows_its_mark(page, planning, db_path, serve)
     page.click("#note-btn")
     button = page.locator("#note-btn")
     assert button.is_visible()
-    assert "NOTE" in button.inner_text().upper()
-    assert page.locator("#note-btn .dot").is_visible()
-    assert page.locator("#note-btn .dot").is_visible()
+    assert button.inner_text().strip().upper() == "NOTE"  # "Note…" lost its dots
+    mark = page.locator("#note-btn .dot")
+    assert mark.is_visible()
+    drawn = mark.bounding_box()
+    assert drawn and drawn["width"] >= 8 and drawn["height"] >= 8
+    assert mark.evaluate("e => getComputedStyle(e).backgroundColor") != "rgba(0, 0, 0, 0)"
     assert page.locator("#proposal-note").locator("..").is_hidden()
+    send_back = page.locator("#send-back")
+    assert send_back.is_visible()
+    assert send_back.inner_text().lower() == "send a note back"
+    assert not page.locator("#approve-plan").is_visible()
+    assert not page.locator("#approve-first").is_visible()
+    assert _top(page, "#send-back") < _top(page, "#note-btn")  # where Approve plan was
 
 
 def test_a_note_restored_from_the_tab_after_a_reload_opens_its_box(page, planning, db_path, serve):
@@ -1546,7 +1555,22 @@ def test_on_a_phone_the_note_box_shows_its_label_and_its_font_is_at_least_16px(
     assert box.is_visible()
     label = box.locator("span")
     assert label.is_visible()
-    assert label.bounding_box()["y"] < page.locator("#proposal-note").bounding_box()["y"]
+    assert label.inner_text() == "A note for the lead, on the whole proposal"
+    label_box = label.bounding_box()
+    textarea_box = page.locator("#proposal-note").bounding_box()
+    assert label_box and textarea_box
+    assert label_box["y"] + label_box["height"] <= textarea_box["y"]
+    # a row of its own, as wide as the dock's buttons row
+    row = page.locator(".action-buttons").bounding_box()
+    own = box.bounding_box()
+    assert row and own
+    assert own["width"] >= row["width"] - 1
+    for button in ("#approve-plan", "#approve-first > summary", "#note-btn", "#reject > summary"):
+        assert _top(page, button) >= own["y"] + own["height"], button
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
+    # the sticky dock lies over the points by design: check it where it sits in the page
+    page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
+    assert layout_problems(page) == []
     font_size = page.locator("#proposal-note").evaluate(
         "e => parseFloat(getComputedStyle(e).fontSize)"
     )
