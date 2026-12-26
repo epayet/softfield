@@ -1543,6 +1543,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** each ticket did what it said; the faults were between them. The hint "don't trim" sat on a retry the next ticket removed, and two tickets already queued for other cards asked for the import the new check blocks.
 - **Decisions affected:** F419's D1 (`factorys_own` moved to `runner/config.py`).
 
+### F277 (2026-12-26): a new project's setup goes before every other job ([review](../reviews/f277-why-did-the-runner-decide-to.md))
+
+- **Q1:** one lead ticket at difficulty 4, by Sonnet: blocked once in under 3 minutes with nothing changed ($0.90), replanned by Opus ($1.68), then merged on its second job (8 minutes, $1.37). No developer ticket and no checkpoint. Review round 1: one nit fixed by the review, one should-fix on older code left as a plant. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the ticket was written on 19 November and contradicted ADR 54, accepted six days later; it ran a month after that. As with F301 and F303, nothing checks the waiting tickets when a rule changes.
+- **Decisions affected:** ADR 48 item 4 (the setup's place) and ADR 35 item 2 (the fast lane goes before everything but a new project's setup), by F277 D1; ADR 54 item 1 holds.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
