@@ -29,3 +29,12 @@ On a proposal's review page, an information point has the same box, Comment… b
 - A proposal whose points have no kind keeps its boxes, with no tag and no colour key.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1518
+gate_failures: []
+tokens: 3140673
+```
