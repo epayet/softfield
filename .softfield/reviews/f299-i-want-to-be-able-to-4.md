@@ -1,6 +1,6 @@
 # Review: F299, A card says when the factory suggested it, and who
 
-- **Status:** second sign-off round reviewed on 2026-12-26; two new findings, both fixed by the review; three older ones left as ideas; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

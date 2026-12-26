@@ -1,6 +1,7 @@
 # Milestone F299: A card says when the factory suggested it, and who: a review, the lead, a page
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f299-i-want-to-be-able-to-4-start`. Report: [`.softfield/reviews/f299-i-want-to-be-able-to-4.md`](../reviews/f299-i-want-to-be-able-to-4.md).
 > Planted by the owner on 2026-11-25.
 
 ## Notes
