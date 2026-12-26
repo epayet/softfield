@@ -2514,6 +2514,16 @@ def test_again_offers_the_present_projects_folder(computer, monkeypatch, line):
     assert computer.asked[-1] == f"[{expected}] " and _root(computer) == expected
 
 
+def test_a_project_right_in_the_home_folder_offers_the_home_folder(computer, monkeypatch):
+    old = _settled(computer)
+    _live_project(computer, computer.home / "ducks")
+    computer.machine.write_text(old.split("\n# Where a project started")[0])
+    computer.answers(monkeypatch, "", "", "", "", "")
+    assert cli.main(["setup", "--again"]) == 0
+    assert computer.asked[-1] == "[~] " and _root(computer) == "~"
+    assert config.projects_root() == computer.home
+
+
 def test_again_keeps_or_lists_what_else_is_under_projects(computer, capsys):
     old = _settled(computer)
     old = old.replace('root = "~/projects"', 'root = "~/projects"\nmine = 3')

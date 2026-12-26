@@ -1031,7 +1031,7 @@ def _projects_default() -> str:
         return str(written)
     folder = projects_folder()
     if folder.is_relative_to(Path.home()):
-        return f"~/{folder.relative_to(Path.home()).as_posix()}"
+        return (Path("~") / folder.relative_to(Path.home())).as_posix()  # the home itself: "~"
     return str(folder)
 
 
@@ -1190,27 +1190,24 @@ def machine_settings(
     ``developer`` writes the code, or with ``model``, the local one first and Sonnet at the last
     attempt (ADR 58). ``lead`` takes the lead's jobs and thinks at ``effort`` (D15)."""
 
-    def toml(value: str | list[str]) -> str:  # JSON's strings and lists of them are TOML's too
-        return json.dumps(value, ensure_ascii=False)
-
     def effort_line(agent: str) -> str:
         chosen = agent == lead and effort != OWN_EFFORT
-        return f"effort = {toml(effort)}" if chosen else '# effort = "high"'
+        return f"effort = {toml_value(effort)}" if chosen else '# effort = "high"'
 
     sonnet, leader = CLAUDE_AGENTS["sonnet"], CLAUDE_AGENTS[lead]
     coder = CLAUDE_AGENTS.get(developer, sonnet)
     local = f"local-{_slug((model or '').rsplit('/', 1)[-1]) or 'model'}"
     values = {
-        "model": toml(model or ""),
-        "opencode_model": toml(f"lmstudio/{model}"),
+        "model": toml_value(model or ""),
+        "opencode_model": toml_value(f"lmstudio/{model}"),
         "local": local,
         "sonnet_effort": effort_line("sonnet"),
         "opus_effort": effort_line("opus"),
-        "lead": toml([leader]),
-        "developer": toml([local] if model else [coder]),
-        "last_attempt": toml([sonnet, local] if model else [coder]),
-        "checkpoint": toml(list(dict.fromkeys([sonnet, leader])) if model else [sonnet]),
-        "backup": toml(backup),
+        "lead": toml_value([leader]),
+        "developer": toml_value([local] if model else [coder]),
+        "last_attempt": toml_value([sonnet, local] if model else [coder]),
+        "checkpoint": toml_value(list(dict.fromkeys([sonnet, leader])) if model else [sonnet]),
+        "backup": toml_value(backup),
         "projects": toml_value(projects),
     }
     text = (TEMPLATES / "factory.toml").read_text(encoding="utf-8")
