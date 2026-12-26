@@ -1,3 +1,4 @@
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 
@@ -927,9 +928,14 @@ def test_queued_tickets_name_only_what_exists_or_an_earlier_ticket_creates():
     # An escalated ticket never runs as written: the lead rewrites or implements it, and its
     # escalation's check-all runs while it still sits in escalated/ (f1-50).
     escalated = task_ids(repo / ".softfield" / "tasks" / "escalated")
+    # Nor is the ticket this branch builds: pre-flight read it on main, before the work, and
+    # a `def` it told the developer to delete is rightly gone by now (f419-02).
+    branch = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=repo, capture_output=True, text=True
+    ).stdout.strip()
     problems = []
     for task in queued.values():
-        if task.id in escalated:
+        if task.id in escalated or branch == f"task/{task.id}":
             continue
         created = _created_before(task, queued)
         for problem in preflight(task, repo):

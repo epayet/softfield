@@ -25,6 +25,7 @@ from fastapi.responses import HTMLResponse
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, pct, render, usd
 from runner import memory, metrics
+from runner.config import factorys_own
 
 if TYPE_CHECKING:  # sheet.py imports the runner, which imports this module
     from factory_dashboard.sheet import Idea
@@ -781,9 +782,7 @@ def factory_repo(conn: sqlite3.Connection) -> Path | None:
     for row in conn.execute("SELECT repo FROM projects WHERE repo IS NOT NULL").fetchall():
         with contextlib.suppress(OSError, ValueError):
             repo = Path(row["repo"])
-            if (repo / "runner" / "loop.py").is_file() and (
-                repo / "factory_dashboard" / "app.py"
-            ).is_file():
+            if factorys_own(repo):
                 return repo
     return None
 

@@ -48,7 +48,7 @@ from factory_dashboard.sheet import (
     stored_sheet,
 )
 from runner import memory, metrics, requests
-from runner.config import ConfigError, project_shots
+from runner.config import ConfigError, factorys_own, project_shots
 from runner.milestone import card as milestone_header
 from runner.milestone import milestone_doc
 from runner.requests import RESERVE
@@ -570,13 +570,6 @@ SAFE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 WIDTHS = ("phone", "wide")
 
 
-def _is_factory(repo: Path) -> bool:
-    """Whether ``repo`` holds the factory's own code (as ``_factory_project`` tells)."""
-    return (repo / "runner" / "loop.py").is_file() and (
-        repo / "factory_dashboard" / "app.py"
-    ).is_file()
-
-
 def _shot_href(address: str, project: str, factory: bool, live: str) -> str | None:
     """The link to a page as it is now: the dashboard's own for the factory, else the project's
     ``live`` joined to the address; None for anything else (plain text, never a link that goes
@@ -668,7 +661,7 @@ def shots_panel(
         live = project_shots(repo)
     except ConfigError:
         live = None
-    factory = _is_factory(repo)
+    factory = factorys_own(repo)
     src = f"/milestones/{quote(key)}/shots"
     suffix = q if q else ""
     plates = [

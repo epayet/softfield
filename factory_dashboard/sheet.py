@@ -20,6 +20,7 @@ from factory_dashboard.coming import GENERAL
 from factory_dashboard.line import live_line, rounding
 from factory_dashboard.markup import _to_html
 from runner import memory, metrics, planner
+from runner.config import factorys_own
 from runner.report import REPORT_START
 from runner.requests import PLANT, TURN_DOWN, TURNED_DOWN
 from runner.tasks import short_key
@@ -346,11 +347,7 @@ def _factory_project(conn: sqlite3.Connection, review_project: str) -> str:
             continue
         with contextlib.suppress(Exception):
             p = Path(repo)
-            if (
-                p.is_dir()
-                and (p / "runner" / "loop.py").is_file()
-                and (p / "factory_dashboard" / "app.py").is_file()
-            ):
+            if factorys_own(p):
                 return str(row["name"])
     return review_project
 
