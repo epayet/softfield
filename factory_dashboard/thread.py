@@ -31,6 +31,7 @@ from factory_dashboard.merges import (
     _merge_links,
     _merged_on,
     _text_with_links,
+    is_started,
 )
 from factory_dashboard.overview import open_changes, running_jobs
 from factory_dashboard.planning import (
@@ -286,6 +287,7 @@ def thread_page(
             "merged_into": merged_into,
             "merged_here": merged_here,
             "merged_on": merged_on,
+            "started": is_started(conn, project_id, thread),  # this card, for merged_here
             "splitting": splitting,
             "card_on_main": card_on_main,
             "on_main": known or set(),

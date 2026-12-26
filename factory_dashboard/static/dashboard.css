@@ -2535,3 +2535,10 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .round-plate .phases { display: flex; flex-wrap: wrap; gap: 4px; font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .round-plate .phases span { padding: 2px 6px; border: 1px solid var(--rule); color: var(--muted); }
 .round-plate .phases span.now { color: var(--fg); border-color: var(--ink-2); }
+
+/* F311 D8: merges fold once work has started on the kept card */
+.merges { border-top: 1px solid var(--grid); margin-top: 8px; }
+.merges > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 44px;
+  font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+.merges > summary::-webkit-details-marker { display: none; }
+.merges > summary .gist { font: 11px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }

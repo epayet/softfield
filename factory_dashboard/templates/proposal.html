@@ -180,7 +180,7 @@
       </div>
       {% elif standing.state != "on its way" %}
       <p id="settled">{{ standing.state[:1] | upper }}{{ standing.state[1:] }}</p>
-      {% if kind == "merge" and proposal.applied %}<span id="merged-by-lead" class="aside">Done: the lead merged them. Not a repeat? Split it back from either card's page.</span>{% endif %}
+      {% if kind == "merge" and proposal.applied %}<span id="merged-by-lead" class="aside">Done: the lead merged them. Not a repeat? Split it back from either card's page, until work starts on the kept card.</span>{% endif %}
       {% endif %}
       <span id="review-status" class="aside" data-has-answer="{% if standing.pending or (standing.said and standing.state in ('open', 'approved', 'rejected')) %}true{% else %}false{% endif %}">{% if standing.pending %}{% with asked = standing.pending %}{% include "_partials/request.html" %}{% endwith %}{% elif standing.said and standing.state in ("open", "approved", "rejected") %}The runner said: {{ standing.said }}{% elif open %}Every point is agreed unless you comment on it.{% endif %}</span>
       </div>

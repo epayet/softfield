@@ -12,10 +12,10 @@
        a card on main (reused before f109-02): the runner would refuse it. `kept` says which
        merge to undo, as such a key may have several #}
     {% set splitting_pill %}<span class="pill asked splitting">Splitting back at the runner's next pick</span>{% endset %}
-    {% macro split_back(key, kept, explained) %}
+    {% macro split_back(key, kept, explained, started=false) %}
     {% if key in splitting %}
     {{ splitting_pill }}
-    {% elif key not in on_main %}
+    {% elif key not in on_main and not started %}
     <span class="split-plate">
       <button type="button" class="btn plain split-back" hx-post="/requests" hx-swap="none"
         hx-vals='{"kind": "split", "project": {{ project | tojson }}, "subject": {{ key | tojson }}, "value": {{ kept | tojson }}}'
@@ -41,12 +41,25 @@
       {% for link in merged_into %}
       <a href="{{ link.link }}{{ q }}" class="merged-into">{% if card_on_main %}An earlier {{ thread | upper }} was merged into {% else %}Merged into {% endif %}{{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
       {% endfor %}
+      {# F311 D8: two or more merges on a started card fold into one line #}
+      {% if started and merged_here | length >= 2 %}
+      <details class="merges"{% if merged_here | selectattr("key", "in", splitting) | list %} open{% endif %}>
+        <summary class="fold">Merged here <span class="gist">{{ merged_here | length }} cards</span></summary>
+        {% for link in merged_here %}
+        <div class="head-line">
+          <a href="{{ link.link }}{{ q }}" class="merged-here">{{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
+          {{ split_back(link.key, thread, false, started) }}
+        </div>
+        {% endfor %}
+      </details>
+      {% else %}
       {% for link in merged_here %}
       <div class="head-line">
         <a href="{{ link.link }}{{ q }}" class="merged-here">Merged here: {{ link.key | upper }}, {{ link.title }} · {{ link.date }}</a>
-        {{ split_back(link.key, thread, false) }}
+        {{ split_back(link.key, thread, false, started) }}
       </div>
       {% endfor %}
+      {% endif %}
       {# F382 D4: what happened since the review, on a ripe card not signed off; an owner line
          still waiting is dashed as its message is #}
       {% if since %}
@@ -347,7 +360,7 @@
       {% if card.ticket_count is defined %}
       <a href="/milestones/{{ card.milestone_key }}{{ q }}" class="tap">Planned: {{ card.ticket_count }} tickets, {{ card.done_count }} done</a>
       {% endif %}
-      {{ split_back(thread, card.key, true) }}
+      {{ split_back(thread, card.key, true, card.started) }}
     </div>
     {% endfor %}
     </div>

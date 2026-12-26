@@ -1392,8 +1392,156 @@ def test_a_merge_the_lead_applied_says_where_to_split_it_back(planning, db_path,
     merge = {**_REVIEW_MERGE, "applied": True}
     _write(db_path, lambda conn: _review(conn, planning, "f9", merge))
     html = _review_page(serve(), "/planning/f9/proposals/merge-f9")
-    said = "Done: the lead merged them. Not a repeat? Split it back from either card's page."
+    said = (
+        "Done: the lead merged them. Not a repeat? Split it back from either card's page,"
+        " until work starts on the kept card."
+    )
     assert said in unescape(html)
+
+
+# --- no split once work started (F311 D7, D8) ----------------------------------------------------
+
+
+def _merges(checkout, db_path, project_id, kept: dict[str, list[str]]) -> None:
+    """Each kept card's doc on main with its merged cards, and its milestone."""
+    cards = checkout / ".softfield" / "cards"
+    cards.mkdir(parents=True, exist_ok=True)
+    for key, sources in kept.items():
+        doc = f"# Milestone {key.upper()}: Plans get merged\n\n## Notes\n"
+        for source in sources:
+            heading = (
+                f"From {source.upper()}: When plans get merged into the one that was there"
+                " before them (merged by the lead on 2026-10-13)"
+            )
+            doc = planner.merged_card(doc, "notes", heading)
+        (cards / f"{key}-card.md").write_text(doc)
+
+    def seed(conn: sqlite3.Connection) -> None:
+        for key in kept:
+            metrics.upsert_milestone(conn, project_id, f"{key}-card", title="Plans get merged")
+        metrics.planner_thread(conn, project_id, "f107", _at(timedelta(hours=5)))
+
+    _write(db_path, seed)
+
+
+def _work(
+    db_path,
+    project_id,
+    key: str,
+    state: str | None = "running",
+    status: str | None = None,
+    removed: bool = False,
+) -> None:
+    """A second milestone row of the kept card (a replan), with one ticket in ``state``."""
+
+    def seed(conn: sqlite3.Connection) -> None:
+        mid = metrics.upsert_milestone(conn, project_id, f"{key}-replanned", status=status)
+        if state:
+            metrics.upsert_ticket(
+                conn,
+                project_id,
+                f"{key}-01",
+                milestone_id=mid,
+                kind="developer",
+                state=state,
+                difficulty=3,
+                title="A ticket.",
+            )
+        if removed:
+            conn.execute("UPDATE milestones SET state = ? WHERE id = ?", (metrics.REMOVED, mid))
+
+    _write(db_path, seed)
+
+
+@pytest.mark.parametrize(
+    ("state", "status"),
+    [("running", None), ("done", None), ("escalated", None), ("blocked", None), (None, "done")],
+)
+def test_a_started_card_has_no_split_button_on_either_page(
+    planning, db_path, serve, checkout, state, status
+):
+    _merges(checkout, db_path, planning, {"f95": ["f107"]})
+    _work(db_path, planning, "f95", state=state, status=status)
+    client = serve()
+    kept, away = _thread(client, "f95"), _thread(client, "f107")
+    assert "split-back" not in kept
+    assert "split-back" not in away
+    assert 'href="/planning/f107?' in kept
+    assert 'href="/planning/f95?' in away
+    assert '<details class="merges"' not in kept  # one merge: no fold
+
+
+@pytest.mark.parametrize(
+    ("state", "status", "removed"),
+    [
+        ("ready", None, False),
+        ("later", None, False),
+        (None, None, False),
+        ("running", None, True),
+        (None, "done", True),
+    ],
+)
+def test_a_card_not_started_keeps_the_button_on_both_pages(
+    planning, db_path, serve, checkout, state, status, removed
+):
+    _merges(checkout, db_path, planning, {"f95": ["f107", "f73"]})
+    _work(db_path, planning, "f95", state=state, status=status, removed=removed)
+    client = serve()
+    kept = _thread(client, "f95")
+    assert kept.count("btn plain split-back") == 2
+    assert '<details class="merges"' not in kept
+    assert "btn plain split-back" in _thread(client, "f107")
+
+
+def test_merged_into_two_keeps_the_button_of_the_card_not_started(
+    planning, db_path, serve, checkout
+):
+    _merges(checkout, db_path, planning, {"f95": ["f107"], "f73": ["f107"]})
+    _work(db_path, planning, "f95")
+    html = _thread(serve(), "f107")
+    assert html.count("btn plain split-back") == 1
+    assert '"subject": "f107", "value": "f73"' in html
+
+
+def test_a_split_asked_for_opens_the_fold_and_shows_on_both_pages(
+    planning, db_path, serve, checkout
+):
+    _merges(checkout, db_path, planning, {"f95": ["f107", "f73"]})
+    _work(db_path, planning, "f95")
+    _write(
+        db_path,
+        lambda conn: metrics.add_request(conn, planning, "split", "f107", "f95", NOW.isoformat()),
+    )
+    client = serve()
+    kept, away = _thread(client, "f95"), _thread(client, "f107")
+    assert '<details class="merges" open>' in kept
+    for html in (kept, away):
+        assert 'class="pill asked splitting"' in html
+        assert "btn plain split-back" not in html
+
+
+@pytest.mark.parametrize("size", [PHONE, DISPLAY])
+def test_six_merges_on_a_started_card_fold_into_one_line(
+    page, planning, db_path, serve, checkout, size
+):
+    sources = ["f107", "f73", "f105", "f157", "f99", "f176"]
+    _merges(checkout, db_path, planning, {"f95": sources})
+    _work(db_path, planning, "f95")
+    page.set_viewport_size(size)
+    open_page(page, serve(), "/planning/f95")
+    fold = page.locator("details.merges")
+    assert fold.get_attribute("open") is None
+    assert fold.locator(".gist").text_content() == "6 cards"
+    assert fold.evaluate("e => e.offsetHeight") < 60
+    assert layout_problems(page) == []
+    fold.locator("summary").click()
+    links = fold.locator("a.merged-here")
+    assert links.count() == 6
+    assert links.first.is_visible()
+    said = links.first.text_content()
+    assert "When plans get merged" in said and "2026-10-13" in said
+    assert page.locator("button.split-back").count() == 0
+    assert layout_problems(page) == []
 
 
 def test_one_get_builds_one_desk(planning, serve, monkeypatch):

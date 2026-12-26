@@ -2,6 +2,7 @@
 links. Imports neither page: the thread page and the desk import from here."""
 
 import contextlib
+import json
 import re
 import sqlite3
 from collections.abc import Callable
@@ -9,6 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from factory_dashboard.board import STARTED
+from runner.metrics import REMOVED
 from runner.milestone import milestone_doc
 from runner.planner import MERGE, PlannerError, cards, merge_cards, merge_words
 from runner.tasks import TaskError, milestone_key, short_key
@@ -265,6 +268,7 @@ def _merged_on(
             "date": card["date"],
             "link": card["link"],
             "proposals": card_proposals,
+            "started": is_started(conn, project_id, kept_key),  # F311: no split button
         }
         if milestone:
             card_data["milestone_key"] = milestone["key"]
@@ -273,3 +277,16 @@ def _merged_on(
         result.append(card_data)
 
     return result
+
+
+def is_started(conn: sqlite3.Connection, project_id: int | None, kept_key: str) -> bool:
+    """Whether work has started on a card (F311 D8): a milestone of it is ``done``, or one of its
+    tickets is in a ``STARTED`` state. A replanned card has two milestone rows; removed ones are
+    left out."""
+    row = conn.execute(
+        "SELECT 1 FROM milestones m WHERE m.project_id = ? AND m.key LIKE ? AND m.state IS NOT ?"
+        " AND (m.status = 'done' OR EXISTS (SELECT 1 FROM tickets t"
+        " WHERE t.milestone_id = m.id AND t.state IN (SELECT value FROM json_each(?))))",
+        (project_id, f"{kept_key.upper()}-%", REMOVED, json.dumps(STARTED)),
+    ).fetchone()
+    return row is not None
