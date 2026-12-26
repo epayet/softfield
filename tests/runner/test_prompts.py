@@ -222,6 +222,16 @@ def test_the_planner_plans_a_split_or_a_move_first():
     assert "the split or the move first, as its own move-only lead ticket" in text
 
 
+def test_the_planner_answers_a_size_or_imports_block_with_a_move_only_ticket_first():
+    """ADR 55 item 6: the look at a blocked ticket never has it fix a structure check itself."""
+    text = prompts.PLANNER.format(
+        thread="F1", card="f1", comments="", text="x", threads="none"
+    ).split("```json", 1)[0]
+    [rule] = [bullet for bullet in text.split("\n- ") if "`size` or `imports` block" in bullet]
+    assert "with a move-only lead ticket first, the blocked ticket after it" in rule
+    assert "ADR 55 item 6" in rule
+
+
 def test_the_general_thread_has_no_branch_and_proposes_seeds():
     text = prompts.PLANNER_GENERAL
     assert "plan/" not in text and "change nothing" in text and "`seed`" in text
