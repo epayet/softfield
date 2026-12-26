@@ -29,3 +29,10 @@ Read `.softfield/cards/f67-in-proposals-sometimes-i-see-d1.md` D1, D3, D4 and D5
 - the prompts hold the new rules (the tests read each)
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
