@@ -36,7 +36,7 @@
     {% if kinded %}
     <p class="lede">Information first, then what needs a look, then your choices. Everything counts as agreed unless you comment or pick another option.</p>
     <p class="kinds-key">
-      <span><i class="info"></i>plain line: for your information</span>
+      <span><i class="info"></i>grey edge: for your information</span>
       <span><i class="attention"></i>yellow edge: needs a look</span>
       <span><i class="choice"></i>orange edge: your choice</span>
     </p>
@@ -56,7 +56,7 @@
       <div class="key-point{{ ' ' ~ asks if asks }}" data-point="{{ point.n }}">
         <b>{{ point.n }}</b>
         <div>
-          {% if asks == "attention" or asks == "choice" %}<div class="tags"><i class="tag">{{ "Your choice" if asks == "choice" else "Needs a look" }}</i>{% if point.flag %}<i class="tag earlier">Changes an earlier decision</i>{% endif %}</div>{% endif %}
+          {% if asks == "attention" or asks == "choice" or asks == "info" %}<div class="tags"><i class="tag">{{ "For your information" if asks == "info" else "Your choice" if asks == "choice" else "Needs a look" }}</i>{% if point.flag %}<i class="tag earlier">Changes an earlier decision</i>{% endif %}</div>{% endif %}
           <b>{% if point.flag and not asks %}<span class="flag" title="the lead flags this one">&#9873;</span> {% endif %}{{ point.title_html | default(point.title) | safe }}</b>
           <span>{{ point.text_html | default(point.text) | safe }}</span>
         </div>
@@ -73,7 +73,7 @@
         </label>
         <textarea class="comment" data-point="{{ point.n }}" autocomplete="off" aria-hidden="true" hidden></textarea>
         {% else %}
-        {% if standing.state == "open" %}<button type="button" class="change-btn {{ 'link' if asks == 'info' else 'btn plain' }}" data-point="{{ point.n }}">Comment&hellip;</button>{% endif %}
+        {% if standing.state == "open" %}<button type="button" class="change-btn btn plain" data-point="{{ point.n }}">Comment&hellip;</button>{% endif %}
         <label class="comment-box" data-point="{{ point.n }}" hidden>What would you change?
           <textarea class="comment" data-point="{{ point.n }}" rows="2"></textarea>
         </label>
