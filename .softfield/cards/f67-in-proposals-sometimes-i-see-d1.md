@@ -25,17 +25,29 @@ The planner's block gives each key point `n`, `title`, `text` and `flag` (`runne
 - **D4 Choices:** a `choice` point carries `options`, 2 to 4 of `{label, text}`, and `pick`, the index of the lead's recommendation. The page draws them as buttons (44 px, wrapping on a phone), the lead's pick selected and marked "Lead's pick". Tapping another option counts as a change: it joins the send-back comments as "Chose: <label>", and Approve gives way to "Send back", exactly as a comment does today. No new request kind, no server change. A choice that isn't well formed (one option, a bad `pick`) makes the block unread, as any bad field does.
 - **D5 Plain words in key points:** the prompt says a key point never cites a decision or ticket number ("D2", "f31-03") as its title or in place of words; it says what changes.
 - **D6 What doesn't change:** the thread's points (F31 D4 gives them their own `outcome`, built by f31-03 and f31-04), the send-back and approve requests, the dock, the deck on the phone.
+- **D7 Information in the same box** (owner's feedback at sign-off, 2026-12-26, on F450's proposals; replaces D2's `info` look): an `info` point has the box, text colour and Comment… button of the others, a 6 px `--muted` left edge and the tag "For your information"; the colour key says "grey edge". Every comment box on the review page has one style, at 16 px. The order, the headings and the choices don't change.
+
+### What the code says (2026-12-26)
+- The difference is only in `dashboard.css`'s "F67 D2" block (`.key-point.info` has no background, border or padding; `.change-btn.link`) and one class in `proposal.html`. It was built as the first mock-up drew it.
+- On a phone the deck shows one point at a time and hides the kind headings, so the box comes and goes between points, and an information point doesn't say its kind.
+- A point's comment box is 14 px (`textarea.comment`), a choice's is 16 px (`.choice-words`).
+- The thread page's points (`.thread-page .point`) all share one box already: nothing to change there.
+- F450, Approve a plan with a note, edits the same two files, in the dock only; neither card waits for the other.
 
 ## Tickets
 | # | Ticket | Who | d | Depends on | What |
 |---|---|---|---|---|---|
 | 01 | key-point-kinds | L | 4 | f31-03 | D1, D4's check, D3 and D5's prompt (protected: `runner/`) |
 | 02 | key-points-by-kind | D | 5 | 01 | D2, D3, D4 on the review page, after the mock-up |
+| 03 | information-in-the-same-box | D | 2 | – | D7, after the second mock-up |
 
-Mock-up: [`.softfield/cards/f67-mockup/review.html`](f67-mockup/review.html).
+Mock-ups: [`f67-mockup/review.html`](f67-mockup/review.html) (01, 02) and [`f67-mockup/same-boxes.html`](f67-mockup/same-boxes.html) (03, which wins where they differ).
+
+## Before and after
+- `/planning/f450/proposals/plan-f450`
 
 ## Not in this card
 - F66 (the key-point count in the proposal list) and F31 (thread points and "What to do now") are on the same pages; each stays its own card.
 
 ## How to test
-Open the review page of a proposal whose key points carry kinds: the information lines come first, then the yellow "Needs a look" boxes, then the orange choices with the lead's pick selected. Tap another option: Approve goes and "Send 1 change back" shows; tap the lead's pick again and Approve returns. Open an older proposal: it shows as before.
+Open the review page of a proposal whose key points carry kinds: the grey-edged information boxes come first, then the yellow "Needs a look" boxes, then the orange choices with the lead's pick selected. Tap another option: Approve goes and "Send 1 change back" shows; tap the lead's pick again and Approve returns. Open an older proposal: it shows as before.

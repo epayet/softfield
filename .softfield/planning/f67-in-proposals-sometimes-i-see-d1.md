@@ -26,3 +26,26 @@ The planning thread behind F67's plan, oldest first, as it was when the owner ap
 > Proposals:
 > - F67: Key points say what they ask of you (plan)
 > - F67 review page, key points by kind (mockup)
+
+## The lead, 2026-10-09 20:34
+
+> Approved by the owner on 2026-10-09: approved plan/f67: queued f67-01-key-point-kinds, f67-02-key-points-by-kind
+
+## The owner, 2026-12-26 13:12
+
+> f450 the grey boxes dont show as the other boxes it's disrupting. comment box is different too. otherwise good
+
+## The lead, 2026-12-26 16:08
+
+> You're right: information points were drawn differently from the rest. One small ticket and a mock-up make them match.
+>
+> 1. **The grey points get the same box**: I take "grey boxes" as the "For your information" points on F450, Approve a plan with a note's proposals. They have no box at all, while the others do. On a phone, where you see one point at a time, the box comes and goes as you step through. That was my first mock-up's idea, and it doesn't work in use.
+>    Action: They get the same box and text colour as the others, with a grey edge and the words "For your information". If you meant other grey boxes, tell me which.
+> 2. **One Comment button and one comment box**: Two things differ today. Information points have a small yellow Comment… link where the others have a button. The box you type in also has smaller text on a point than on a choice.
+>    Action: Every point that takes a comment gets the same button, and every comment box the same look, at the larger text size. A choice keeps its options and its "Anything to add?" label.
+> 3. **The mock-up hasn't been opened in a browser**: I can't open one here. It shows Today and Proposed with two of F450's real points and one example choice.
+>    Action: Check it on your phone before approving.
+>
+> Proposals:
+> - Every key point in the same box (mockup)
+> - Information points match the other points (plan)
