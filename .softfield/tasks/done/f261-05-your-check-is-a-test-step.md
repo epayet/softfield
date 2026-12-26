@@ -26,3 +26,10 @@ Read `.softfield/cards/f261-the-review-notes-on-the-planning.md` (D9). Write the
 - both say that each line of section 3 reads on its own: it names the thing, and never points at another line or step ("step 3 above")
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
