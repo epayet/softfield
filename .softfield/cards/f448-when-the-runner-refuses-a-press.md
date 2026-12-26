@@ -1,4 +1,4 @@
-# Milestone F448: When the runner refuses a press on a proposal (Plant it, Approve plan, Accept), the proposal shows 'Didn't go through'…
+# Milestone F448: A refused press on a proposal says it didn't go through, and why
 
 > **State:** idea · **Origin:** lead · **Edited:** no
 > Planted by the owner on 2026-12-26.
