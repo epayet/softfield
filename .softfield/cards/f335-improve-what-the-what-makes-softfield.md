@@ -1,4 +1,4 @@
-# Milestone F335: Improve what the what makes softfield unique section, and…
+# Milestone F335: README: start commands first, what makes Softfield different, and pictures
 
 > **State:** idea · **Area:** factory
 > Planted by the owner on 2026-12-01.
