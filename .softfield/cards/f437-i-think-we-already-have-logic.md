@@ -1,6 +1,7 @@
 # Milestone F437: Claude takes developer tickets while its week has room to spare
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f437-i-think-we-already-have-logic-start`. Report: [`.softfield/reviews/f437-i-think-we-already-have-logic.md`](../reviews/f437-i-think-we-already-have-logic.md).
 > Planted by the owner on 2026-12-25.
 
 ## Notes

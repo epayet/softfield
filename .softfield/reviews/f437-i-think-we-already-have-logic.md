@@ -1,6 +1,6 @@
 # Review: F437, Claude takes developer tickets while its week has room to spare
 
-- **Status:** review round 1 done on 2026-12-25; two findings, both fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
