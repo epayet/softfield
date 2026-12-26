@@ -1,4 +1,4 @@
-# Milestone F442: About 235 reviewed cards show the lines "<!-- runner…
+# Milestone F442: Reviews are stored without the runner's marker lines
 
 > **State:** idea · **Origin:** review · **From:** F301 · **Edited:** no
 > Planted by the owner on 2026-12-26.
