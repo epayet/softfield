@@ -1,6 +1,6 @@
 # Milestone F261: A short review on the card's thread, with the whole review one tap away
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Fast lane:** yes
 > Planted by the owner on 2026-11-17.
 
 ## Notes
