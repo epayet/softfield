@@ -104,7 +104,6 @@ bug-68-the-plan-reads-the-pause-from-the-database
 f263
 f313
 f319
-f335
 f337
 bug-69-planner-replies-waited-behind-tickets
 f346
@@ -151,3 +150,4 @@ f456
 f448
 f447
 f446
+f335
