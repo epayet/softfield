@@ -758,7 +758,7 @@ def apply_owner_requests(s: Session) -> None:
     `sync_pause` alone: on a clean main (item 6).
 
     Says in ``s.started_project`` whether a ``new_project`` request made one (F277 D2)."""
-    from runner.requests import apply_requests, move_to_list  # it imports this module
+    from runner import board, requests  # they import this module
 
     s.started_project = False
     take_pauses(s)
@@ -772,7 +772,7 @@ def apply_owner_requests(s: Session) -> None:
     at = session.now()
     was_on = {switch: switch_on(s.state, switch, at) for switch in SWITCHES}
     try:  # a move that fails leaves the numbers ordering the work, and the requests applied
-        moved = move_to_list(s.repo)
+        moved = board.move_to_list(s.repo)
     except Exception as exc:
         moved = [f"the board's order wasn't moved to its list: {type(exc).__name__}: {exc}"]
     listed = order.read_order(s.repo) if moved else None
@@ -780,7 +780,7 @@ def apply_owner_requests(s: Session) -> None:
         _record(s, metrics.set_board_order, s.project_id, listed)
     setting = _being_set_up(s)
     try:
-        lines = moved + apply_requests(s.repo, s.cfg.metrics_db, at, s.state)
+        lines = moved + requests.apply_requests(s.repo, s.cfg.metrics_db, at, s.state)
     except Exception as exc:
         _metrics_failed(s, exc)
         return

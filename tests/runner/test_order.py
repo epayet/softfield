@@ -4,7 +4,7 @@ it, a drag writes it, and the first apply of the owner's requests makes it in to
 import json
 from pathlib import Path
 
-from runner import factory_plan, loop, metrics, order, pick, requests, session
+from runner import board, factory_plan, loop, metrics, order, pick, requests, session
 from runner.runs import close_session, open_session
 from runner.state import State
 from runner.tasks import load_dir, parse_task, pick_next, pulls, run_order, task_place
@@ -135,10 +135,10 @@ def test_dry_run_prints_the_tickets_in_the_lists_order(repo, capsys):
 
 def test_the_move_writes_the_numbers_order_and_removes_them_in_one_commit(repo):
     head = _board(repo, {"f7": 100, "f8": 100, "f9": 2, "f10": "idea", "f11": "done"}, {BUG: None})
-    lines = requests.move_to_list(repo)
+    lines = board.move_to_list(repo)
     assert lines == [
-        f"{requests.MOVED}: 5 cards and bugs in line",
-        f"{requests.UNNUMBERED}: 3 files",
+        f"{board.MOVED}: 5 cards and bugs in line",
+        f"{board.UNNUMBERED}: 3 files",
     ]
     # every open card, the idea too, in the order the pick took them by their numbers
     assert (repo / ORDER).read_text() == f"f9\n{BUG}\nf7\nf8\nf10\n"
@@ -151,7 +151,7 @@ def test_the_move_writes_the_numbers_order_and_removes_them_in_one_commit(repo):
     assert "Co-Authored-By" not in git(repo, "log", "-1", "--format=%B")
     assert git(repo, "status", "--porcelain") == ""
     assert _pick_order(repo) == ["f9-01-a", BUG, "f7-01-a", "f8-01-a"]
-    assert requests.move_to_list(repo) == []  # once
+    assert board.move_to_list(repo) == []  # once
     assert git(repo, "rev-parse", "HEAD~1") == head
 
 
@@ -192,7 +192,7 @@ def test_a_moved_project_loses_its_numbers_in_one_commit_and_nothing_else(repo):
     only they; a done card's and a done bug's stay, and the list is as it was."""
     head = _numbered(repo)
     before = {p: p.read_text() for p in (repo / ".softfield").rglob("*.md")}
-    assert requests.move_to_list(repo) == [f"{requests.UNNUMBERED}: 5 files"]
+    assert board.move_to_list(repo) == [f"{board.UNNUMBERED}: 5 files"]
     assert git(repo, "rev-parse", "HEAD~1") == head
     changed = sorted(git(repo, "show", "--name-only", "--format=", "HEAD").split())
     assert changed == sorted(
@@ -221,26 +221,26 @@ def test_a_moved_project_loses_its_numbers_in_one_commit_and_nothing_else(repo):
             assert path.read_text() == text, path
     assert (repo / ORDER).read_text() == "f9\nf7\n"
     assert git(repo, "status", "--porcelain") == ""
-    assert requests.move_to_list(repo) == []  # the second run commits nothing
+    assert board.move_to_list(repo) == []  # the second run commits nothing
     assert git(repo, "rev-parse", "HEAD~1") == head
 
 
 def test_the_numbers_go_only_on_main(repo):
     _numbered(repo)
     git(repo, "checkout", "-q", "-b", "elsewhere")
-    assert requests.move_to_list(repo) == []
+    assert board.move_to_list(repo) == []
     assert "**Priority:** 3" in (repo / ".softfield" / "cards" / "f7-card.md").read_text()
 
 
 def test_the_move_places_a_bug_by_its_own_number(repo):
     _board(repo, {"f7": 100}, {BUG: 5})
-    requests.move_to_list(repo)
+    board.move_to_list(repo)
     assert order.read_order(repo) == [BUG, "f7"]
 
 
 def test_with_no_open_card_the_move_writes_nothing(repo):
     head = _board(repo, {"f11": "done"}, {BUG: None})
-    assert requests.move_to_list(repo) == []
+    assert board.move_to_list(repo) == []
     assert not (repo / ORDER).exists()
     assert git(repo, "rev-parse", "HEAD") == head
 
@@ -248,7 +248,7 @@ def test_with_no_open_card_the_move_writes_nothing(repo):
 def test_the_move_waits_for_main(repo):
     _board(repo, {"f7": 1})
     git(repo, "checkout", "-q", "-b", "elsewhere")
-    assert requests.move_to_list(repo) == []
+    assert board.move_to_list(repo) == []
     assert not (repo / ORDER).exists()
 
 
