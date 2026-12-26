@@ -25,3 +25,10 @@ When a lead ticket's check-all fails `size` or `imports`, block it at once with 
 - a lead ticket that fails another check behaves as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
