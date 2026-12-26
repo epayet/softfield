@@ -1,6 +1,7 @@
 # Milestone F434: Before and after pictures can make a tap first: a switch on, a fold open
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F380 · **Edited:** no
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F380 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f434-let-a-card-s-before-and-start`. Report: [`.softfield/reviews/f434-let-a-card-s-before-and.md`](../reviews/f434-let-a-card-s-before-and.md).
 > Planted by the owner on 2026-12-25.
 
 ## Notes

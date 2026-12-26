@@ -1,6 +1,6 @@
 # Review: F434, Before and after pictures can make a tap first
 
-- **Status:** review round 1 done on 2026-12-25; four findings, three fixed by the review and one left as an idea; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
