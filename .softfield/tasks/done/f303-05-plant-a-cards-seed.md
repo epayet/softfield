@@ -34,3 +34,10 @@ Let a `seed` the lead proposes on a card's thread be planted with its Plant it b
 - the general thread's seeds plant and settle as before
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
