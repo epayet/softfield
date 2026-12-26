@@ -38,3 +38,10 @@ Read `.softfield/cards/f296-show-each-milestone-s-net-code.md` (D1, D2) and `.so
 - a ticket with no commit, or a commit git doesn't have, counts nothing and raises nothing
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
