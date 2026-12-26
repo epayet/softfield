@@ -111,7 +111,7 @@
       <form id="add-note" hx-post="/requests" hx-target="#note-status" hx-swap="innerHTML" hx-disinherit="*"
 hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ thread | tojson }}, value: JSON.stringify({text: this.elements.text.value.trim(), comments: {}})}'>
         <div class="note-plate"><b>Add a note</b><i></i><span>{{ "after this reply" if standing.sent.taken else "the lead reads it with this" }}</span></div>
-        <label>Anything you forgot? It goes with this send-back, in the same reply.
+        <label>Anything you forgot?{{ " The lead reads it after this reply." if standing.sent.taken else " It goes with this send-back, in the same reply." }}
           <textarea name="text" rows="2"></textarea>
         </label>
         <button type="submit" class="btn go" data-sending="Sending…">Add note</button>

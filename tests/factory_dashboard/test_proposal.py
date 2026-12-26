@@ -1716,7 +1716,11 @@ def test_a_sent_back_proposal_has_an_add_a_note_box(planning, db_path, serve, ta
     html = _review_page(serve(), "/planning/f6/proposals/adr-20")
     form = html.split('<form id="add-note"', 1)[1].split("</form>", 1)[0]
     assert f"<b>Add a note</b><i></i><span>{when}</span>" in form
-    assert "Anything you forgot? It goes with this send-back, in the same reply." in form
+    if taken:
+        assert "Anything you forgot? The lead reads it after this reply." in form
+        assert "in the same reply" not in form
+    else:
+        assert "Anything you forgot? It goes with this send-back, in the same reply." in form
     assert re.search(r">Add note</button>", form)
 
 
