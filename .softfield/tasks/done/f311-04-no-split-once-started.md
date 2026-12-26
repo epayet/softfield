@@ -39,3 +39,12 @@ Once work has started on the card that was kept, its merges offer no "Not a repe
 - `factory_dashboard/templates/proposal.html`'s merged line reads "Done: the lead merged them. Not a repeat? Split it back from either card's page, until work starts on the kept card."
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1601
+gate_failures: []
+tokens: 19196
+```
