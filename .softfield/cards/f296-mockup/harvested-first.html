@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F296 mock-up: code lines on harvested cards only, and a Milestones page that opens on them</title>
+<style>
+/* tokens and parts copied from factory_dashboard/static/dashboard.css, dark theme */
+:root {
+  --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47; --hatch: #1d232b;
+  --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --hazard: #f2b10a; --hazard-ink: #1a1405;
+  --opus: #ff9640; --sonnet: #ffc48a; --good: #5fd17a;
+  --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+  --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+  --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.45 var(--body); }
+a { color: var(--sonnet); text-decoration: none; }
+.switch { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; padding: 8px 14px; background: var(--bay); border-bottom: 1px solid var(--rule); }
+.switch button { min-height: 44px; padding: 0 14px; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); background: var(--plate); border: 1px solid var(--rule); cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); border-color: var(--hazard); }
+main { padding: 6px 14px 60px; }
+.sheet { margin-top: 22px; }
+.sheet > h2 { margin: 0 0 8px; font: 600 12px var(--mono); color: var(--muted); }
+.versions { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+.version { min-width: 0; }
+.version > .tag { display: block; margin-bottom: 6px; font: 600 11px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+body[data-show="today"] .proposed, body[data-show="proposed"] .today { display: none; }
+@media (min-width: 1000px) {
+  .versions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body[data-show] .today, body[data-show] .proposed { display: block; }
+  .switch { display: none; }
+}
+.new { outline: 1px dashed var(--good); outline-offset: 3px; }
+.why { margin: 10px 0 14px; font-size: 13px; color: var(--ink-2); }
+.why::before { content: "Changed: "; color: var(--good); font-weight: 600; }
+.stage { background: var(--bay); border: 1px solid var(--rule); margin-bottom: 10px; }
+.stage-head { padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+.stage-head h3 { font: 600 14px var(--display); letter-spacing: .08em; text-transform: uppercase; margin: 0; }
+.stage-head span { font: 12px var(--mono); color: var(--muted); }
+.cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.card { display: flex; flex-direction: column; gap: 5px; padding: 9px 10px; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--hazard); color: var(--fg); }
+.card.started { border-color: var(--opus); border-left-color: var(--hazard); }
+.harvested .card { border-style: dashed; border-left-style: solid; color: var(--ink-2); }
+.card-meta { font: 600 11px var(--mono); color: var(--muted); }
+.card-meta b { color: var(--fg); }
+.card-growing { margin-left: 4px; padding: 1px 6px; font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--opus); border: 1px solid var(--opus); background: var(--floor); }
+.card-title { font: 600 14px/1.25 var(--body); }
+.meter { display: block; height: 8px; background: var(--floor); border: 1px solid var(--rule); position: relative; }
+.meter > span { position: absolute; inset: 1px auto 1px 1px; background: var(--opus); }
+.card-count { font: 12px var(--mono); color: var(--muted); }
+.card-code { align-self: flex-start; display: inline-flex; background: var(--floor); border: 1px solid var(--rule); font: 600 11px var(--mono); color: var(--fg); }
+.card-code b { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase; padding: 2px 6px; background: var(--rule); }
+.card-code span { padding: 2px 7px; }
+.card-code em { font-style: normal; color: var(--muted); padding: 2px 7px 2px 0; }
+.panel { position: relative; background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; min-width: 0; margin-bottom: 14px; }
+.panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--ink-2); pointer-events: none; }
+.panel::before { left: -1px; top: -1px; border-width: 2px 0 0 2px; }
+.panel::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
+.panel > h3, .panel > summary { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.panel > h3::after, .panel > summary::after { content: ""; order: 1; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+.panel > h3 .src, .panel > summary .src { order: 2; font: 11px var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.panel > summary { min-height: 44px; cursor: pointer; color: var(--muted); list-style: none; }
+.panel > summary::-webkit-details-marker { display: none; }
+details.panel:not([open]) { padding-bottom: 0; }
+details.panel:not([open]) > summary { margin-bottom: 0; border-bottom: 0; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font: 600 11.5px var(--display); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; padding: 4px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+td { padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.id { font-family: var(--mono); font-size: 12px; }
+.shown { margin: 10px 0 0; font: 12px var(--mono); color: var(--ink-2); }
+.shown a { display: inline-flex; align-items: center; min-height: 44px; }
+.gap td { color: var(--muted); font: 12px var(--mono); }
+/* the page plate F440 brings to this page */
+.page-plate { display: flex; margin-bottom: 14px; background: var(--plate) repeating-linear-gradient(135deg, transparent 0 10px, var(--hatch) 10px 12px); border: 1px solid var(--rule); clip-path: var(--notch); }
+.page-plate::before { content: ""; width: 14px; background: var(--stripe); }
+.page-plate h1 { margin: 0; padding: 12px 16px; font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+/* proposed: on a phone, the columns a card's own page has give way */
+@media (max-width: 639px) { .proposed .wide { display: none; } .proposed th { letter-spacing: .03em; } }
+</style>
+</head>
+<body data-show="proposed">
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-to="today" aria-pressed="false">Today</button>
+  <button type="button" data-to="proposed" aria-pressed="true">Proposed</button>
+</div>
+<main>
+
+<section class="sheet"><h2>/board · Planted, Ripe, Harvested</h2><div class="versions">
+<div class="version today"><span class="tag">Today</span>
+  <section class="stage"><div class="stage-head"><h3>Planted</h3><span>in line for the factory, #1 first · 70, 18 growing</span></div><div class="cards">
+    <div class="card started"><span class="card-meta"><b>#1</b> F204 <span class="card-growing">growing</span></span><span class="card-title">A friend can install Softfield and use it on any project</span><span class="meter"><span style="width: 88%"></span></span><span class="card-count">15 of 17 tickets</span><span class="card-code"><b>Code</b><span>+1,282 lines</span><em>so far</em></span></div>
+  </div></section>
+  <section class="stage"><div class="stage-head"><h3>Ripe</h3><span>needs your sign-off · 5</span></div><div class="cards">
+    <div class="card"><span class="card-meta">F299</span><span class="card-title">A card says when the factory suggested it, and who: a review, the lead, a page</span><span class="meter"><span style="width: 99%"></span></span><span class="card-count">2 of 2 tickets</span><span class="card-code"><b>Code</b><span>+183 lines</span></span></div>
+  </div></section>
+  <section class="stage harvested"><div class="stage-head"><h3>Harvested</h3><span>signed off or fixed · 262, latest 4</span></div><div class="cards">
+    <div class="card"><span class="card-meta">F261</span><span class="card-title">A short review on the card's thread, with the whole review one tap away</span><span class="card-code"><b>Code</b><span>+145 lines</span></span></div>
+    <a href="#milestones">258 more harvested ›</a>
+  </div></section>
+</div>
+<div class="version proposed"><span class="tag">Proposed</span>
+  <section class="stage"><div class="stage-head"><h3>Planted</h3><span>in line for the factory, #1 first · 70, 18 growing</span></div><div class="cards">
+    <div class="card started new"><span class="card-meta"><b>#1</b> F204 <span class="card-growing">growing</span></span><span class="card-title">A friend can install Softfield and use it on any project</span><span class="meter"><span style="width: 88%"></span></span><span class="card-count">15 of 17 tickets</span></div>
+  </div></section>
+  <section class="stage"><div class="stage-head"><h3>Ripe</h3><span>needs your sign-off · 5</span></div><div class="cards">
+    <div class="card new"><span class="card-meta">F299</span><span class="card-title">A card says when the factory suggested it, and who: a review, the lead, a page</span><span class="meter"><span style="width: 99%"></span></span><span class="card-count">2 of 2 tickets</span></div>
+  </div></section>
+  <section class="stage harvested"><div class="stage-head"><h3>Harvested</h3><span>signed off or fixed · 262, latest 4</span></div><div class="cards">
+    <div class="card"><span class="card-meta">F261</span><span class="card-title">A short review on the card's thread, with the whole review one tap away</span><span class="card-code"><b>Code</b><span>+145 lines</span></span></div>
+    <a href="#milestones">258 more harvested ›</a>
+  </div></section>
+  <p class="why">only harvested cards keep the Code plate.</p>
+</div></div></section>
+
+<section class="sheet" id="milestones"><h2>/milestones · where "258 more harvested" leads</h2><div class="versions">
+<div class="version today"><span class="tag">Today</span>
+  <section class="panel"><h3>Milestones <span class="src">newest first</span></h3><div class="scroll"><table>
+    <thead><tr><th>Key</th><th>Title</th><th>Status</th><th class="num">Merged</th><th class="num">Pass rate</th><th class="num">Escalations</th><th class="num">Review rounds</th><th class="num">Claude $</th><th class="num">Code lines</th><th class="num">Net $</th></tr></thead>
+    <tbody>
+      <tr><td class="id"><a href="#milestones">F296-SHOW-EACH-MILESTONE-S-NET-CODE</a></td><td>Show each milestone's net code lines on its card in the…</td><td>review</td><td class="num">4</td><td class="num">100.0%</td><td class="num">0</td><td class="num">1</td><td class="num">$6.42</td><td class="num">+111</td><td class="num">-$1.32</td></tr>
+      <tr><td class="id"><a href="#milestones">F441-CLEAN-UPS-FROM-REVIEWS-10</a></td><td>Clean-ups from reviews: dollar format, unused clog numbers, the runner's round</td><td>–</td><td class="num">0</td><td class="num">–</td><td class="num">0</td><td class="num">0</td><td class="num">$0.00</td><td class="num">–</td><td class="num">$0.00</td></tr>
+      <tr class="gap"><td colspan="10">… 204 more rows not harvested, most with nothing merged …</td></tr>
+      <tr><td class="id"><a href="#milestones">F261-THE-REVIEW-NOTES-ON-THE-PLANNING</a></td><td>A short review on the card's thread, with the whole review one tap away</td><td>done</td><td class="num">6</td><td class="num">50.0%</td><td class="num">0</td><td class="num">1</td><td class="num">$12.92</td><td class="num">+145</td><td class="num">-$2.98</td></tr>
+    </tbody></table></div></section>
+</div>
+<div class="version proposed"><span class="tag">Proposed</span>
+  <div class="page-plate"><h1>Milestones</h1></div>
+  <section class="panel new"><h3>Harvested <span class="src">30 latest of 256</span></h3><div class="scroll"><table>
+    <thead><tr><th>Key</th><th>Title</th><th class="num">Code lines</th><th class="num">Claude $</th><th class="num wide">Net $</th><th class="num wide">Merged</th><th class="num wide">First time</th><th class="num wide">Escalations</th><th class="num wide">Review rounds</th></tr></thead>
+    <tbody>
+      <tr><td class="id"><a href="#milestones">F261</a></td><td>A short review on the card's thread, with the whole review one tap away</td><td class="num">+145</td><td class="num">$12.92</td><td class="num wide">-$2.98</td><td class="num wide">6</td><td class="num wide">50%</td><td class="num wide">0</td><td class="num wide">1</td></tr>
+      <tr><td class="id"><a href="#milestones">F437</a></td><td>Claude takes developer tickets while its week has room to spare</td><td class="num">+98</td><td class="num">$10.61</td><td class="num wide">-$1.55</td><td class="num wide">3</td><td class="num wide">50%</td><td class="num wide">0</td><td class="num wide">1</td></tr>
+      <tr><td class="id"><a href="#milestones">F436</a></td><td>A memory suggestion shows the whole line it replaces, and what changes</td><td class="num">+120</td><td class="num">$5.87</td><td class="num wide">-$0.61</td><td class="num wide">3</td><td class="num wide">0%</td><td class="num wide">0</td><td class="num wide">1</td></tr>
+      <tr><td class="id"><a href="#milestones">F435</a></td><td>Drop a memory suggestion with a reason, which the next suggestions read</td><td class="num">+134</td><td class="num">$7.95</td><td class="num wide">$0.00</td><td class="num wide">3</td><td class="num wide">–</td><td class="num wide">0</td><td class="num wide">1</td></tr>
+      <tr><td class="id"><a href="#milestones">F434</a></td><td>Before and after pictures can make a tap first: a switch on, a fold open</td><td class="num">+137</td><td class="num">$4.39</td><td class="num wide">-$0.61</td><td class="num wide">3</td><td class="num wide">100%</td><td class="num wide">0</td><td class="num wide">1</td></tr>
+      <tr><td class="id"><a href="#milestones">F425</a></td><td>A project started from the Projects page can be in JavaScript</td><td class="num">+3</td><td class="num">$2.90</td><td class="num wide">$0.00</td><td class="num wide">1</td><td class="num wide">–</td><td class="num wide">0</td><td class="num wide">1</td></tr>
+      <tr class="gap"><td colspan="9">… down to 30 rows</td></tr>
+    </tbody></table></div>
+    <p class="shown"><a href="#milestones">Show all 256 harvested ›</a></p></section>
+  <details class="panel new"><summary>Not harvested <span class="src">206</span></summary><div class="scroll"><table>
+    <thead><tr><th>Key</th><th>Title</th><th>Status</th><th class="num">Code lines</th><th class="num wide">Claude $</th></tr></thead>
+    <tbody>
+      <tr><td class="id"><a href="#milestones">F296</a></td><td>Show each milestone's net code lines on its card in the…</td><td>review</td><td class="num">+111</td><td class="num wide">$6.42</td></tr>
+      <tr><td class="id"><a href="#milestones">F441</a></td><td>Clean-ups from reviews: dollar format, unused clog numbers, the runner's round</td><td>–</td><td class="num">–</td><td class="num wide">$0.00</td></tr>
+      <tr class="gap"><td colspan="5">… the rest, with the same columns as above plus Status</td></tr>
+    </tbody></table></div></details>
+  <p class="why">harvested cards come first, with Code lines beside the title; the rest is folded, and the trend charts follow. On a phone the other numbers give way: each card's own page has them. The page plate and the short keys come from F440.</p>
+</div></div></section>
+
+</main>
+<script>
+(function () {
+  var buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.body.dataset.show = button.dataset.to;
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -24,3 +24,26 @@ The planning thread behind F296's plan, oldest first, as it was when the owner a
 > Proposals:
 > - F296: net code lines on board cards, milestone pages and the Milestones table (plan)
 > - F296 mock-up: each milestone's code lines, on the board, its page and the Milestones table (mockup)
+
+## The lead, 2026-11-25 08:31
+
+> Approved by the owner on 2026-11-25: approved plan/f296: queued f296-01-code-lines-kept-per-ticket, f296-02-code-lines-on-the-milestone-page, f296-03-code-lines-in-the-milestones-table, f296-04-code-plate-on-board-cards; F296 goes last on the board
+
+## The owner, 2026-12-26 11:23
+
+> The number of lines of code so far on the board is just noise really. More interesting in harvested but I only see a few and if I click more I get to a different page where I don't see any of that. Not sure that page is getting redesigned
+
+## The lead, 2026-12-26 12:12
+
+> You're right on both counts. I've drafted three small tickets and a new mock-up of the board and the Milestones page. I couldn't open the mock-up in a browser from here.
+>
+> 1. **Code lines leave the board, except on harvested cards**: Agreed: while a card is still growing, the number tells you nothing you can act on. I'd take it off ripe cards too, because the card's own page already shows it when you sign off. Harvested cards keep it.
+>    Action: A one-point developer ticket removes the plate from planted and ripe cards, and "so far" with it.
+> 2. **The numbers are on that page, but buried**: "258 more harvested" opens the Milestones page, which does have a Code lines column. But 206 milestones that aren't harvested come first, most with nothing merged. Code lines is also the ninth of ten columns, so on a phone you'd have to scroll sideways to reach it. The review checked that the column was there, not that you could find it from the board.
+>    Action: Two developer tickets: harvested milestones come first, and Code lines sits right after the title.
+> 3. **Is that page being redesigned? Only its look**: F440, Say it once on every page, and give the plain table pages the factory look, is approved but not started. On this page it adds the bold heading, short names like F261 and whole percents. It doesn't change the order or move Code lines, so it wouldn't have fixed this.
+>    Action: The two page tickets here run after F440's ticket on the same page and build on it. F440 stays as you approved it.
+>
+> Proposals:
+> - Code lines on harvested cards only, and a Milestones page that opens on them (mockup)
+> - Code lines where they're useful: harvested cards, and a Milestones page that opens on them (plan)
