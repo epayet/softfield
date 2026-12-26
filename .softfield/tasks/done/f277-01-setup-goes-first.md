@@ -41,3 +41,10 @@ Read D1 to D4 and "The blocked run" in `.softfield/cards/f277-why-did-the-runner
 result: blocked
 reason: the lead ticket changed nothing
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
