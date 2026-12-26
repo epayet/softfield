@@ -3408,6 +3408,35 @@ def test_a_lead_ticket_the_last_agent_did_is_blocked_at_once(
     assert (repo / ".softfield" / "tasks" / "blocked" / "m1-01-lead.md").exists()
 
 
+@pytest.mark.parametrize(("setting", "written", "gate", "reason"), _STRUCTURE)
+def test_a_structure_failure_blocks_a_lead_ticket_at_once(
+    repo, fake_model, fake_lead, monkeypatch, setting, written, gate, reason
+):
+    """ADR 55 item 6: no step-up, whatever else failed; the branch keeps the work."""
+    _lead_task(repo, "m1-01-lead")
+    cfg = _two_lead_agents(repo, 3)  # Sonnet's: Opus is there to step up to
+    script, jobs = fake_lead
+    script.append(_lead_implements)
+    said = reason.rsplit("; it needs ", 1)[0]
+
+    def check_all(repo, timeout, *, task_id=None, fix=False, only=None):
+        if only is not None:  # main passes them
+            return [checks.Check(name, True) for name in only]
+        return [
+            checks.Check(gate, False, f"{said}\nmore"),
+            checks.Check("tests", False, "1 failed"),
+        ]
+
+    monkeypatch.setattr(checks, "check_all", check_all)
+    report = loop.run_session(cfg, once=False, dry_run=False, escalate=True)
+    assert report is not None and [t.result for t in report.tasks] == ["stopped"]
+    assert [j.model for j in jobs] == ["sonnet"]
+    blocked = repo / ".softfield" / "tasks" / "blocked" / "m1-01-lead.md"
+    assert f"reason: {reason}" in blocked.read_text()
+    assert git(repo, "branch", "--show-current").strip() == "main"
+    assert "return 42" in git(repo, "show", "task/m1-01-lead:coucou/thing.py")
+
+
 def test_a_sonnet_lead_merge_is_not_checkpointed(repo, fake_model, fake_lead, monkeypatch):
     _lead_task(repo, "m1-01-lead")
     cfg = _two_lead_agents(repo, 3)

@@ -15,6 +15,8 @@ from runner import checks, console, messages, prompts, router, session
 from runner.agents import ANY, GIT_READ_COMMANDS, JobResult, JobSpec, check_commands
 from runner.config import project_checks
 from runner.developer_job import (
+    STRUCTURE_NEEDS,
+    _block_structure,
     _check_all,
     _check_results,
     _is_mender,
@@ -23,6 +25,7 @@ from runner.developer_job import (
     _merged_line,
     block,
 )
+from runner.gates import GateResult
 from runner.gitops import LOCAL_MODEL_AGENT, with_trailers
 from runner.rating_store import rate_finished
 from runner.report import TaskRecord
@@ -203,7 +206,8 @@ def _settle_lead_task(
 ) -> bool:
     """The lead ticket's work, merged once check-all passes, else blocked on its branch;
     ``lead`` is the agent that did it (ADR 32 item 4). Unless it's the ``last`` attempt, a
-    failed check-all leaves it for the next agent's: False, and nothing settled."""
+    failed check-all leaves it for the next agent's: False, and nothing settled. A failed
+    structure check is never the next agent's: blocked at once (ADR 55 item 6)."""
     branch = f"task/{task.id}"
     claude_commit(s, f"wip {task.id} (lead)", lead)
     if not s.git.changed_files(s.git.main):  # an interrupted run's commit counts too
@@ -211,11 +215,15 @@ def _settle_lead_task(
         rec.result = "stopped"
         block(s, task.path, "the lead ticket changed nothing")
         return True
-    failed = [r.name for r in _check_results(s, task.id, logs, "check-all.txt") if not r.ok]
+    broken = [r for r in _check_results(s, task.id, logs, "check-all.txt") if not r.ok]
+    failed = [r.name for r in broken]
     if failed:
         s.git.checkout(s.git.main)
         if not _is_mender(s, task) and _main_is_red(s, task, failed, logs):  # F202 D3
             rec.result = "waits for main"
+            return True
+        if structure := next((r for r in broken if r.name in STRUCTURE_NEEDS), None):
+            _block_structure(s, task, rec, GateResult(structure.name, False, structure.output))
             return True
         if not last:
             return False
