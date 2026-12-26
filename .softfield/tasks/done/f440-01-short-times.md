@@ -29,3 +29,12 @@ Decision D2 in `.softfield/cards/f440-let-s-find-opportunities-to-reduce.md`.
 - a day under 10 has no leading zero: "1 Oct 09:00"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 597
+gate_failures: []
+tokens: 391874
+```
