@@ -32,3 +32,12 @@ Decisions D1 and D2 in `.softfield/cards/f419-clean-ups-from-reviews-3.md`.
 - a project whose folder is missing, or that has none, is still passed over
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: escalated
+reason: BLOCKED: needs-file
+attempts: 3
+tokens: 686812
+logs: .softfield/var/runs/20261226-165932/f419-02-one-check-for-the-factorys-code
+```
