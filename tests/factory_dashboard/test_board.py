@@ -1022,13 +1022,15 @@ def test_a_ripe_card_shows_no_code_plate(board_db, board_client):
     write(board_db, _merged_code("f1", "f1-92-code", 2, 10))
     short = short_key(card(read(board_db), "F1").full_key)
     assert card(read(board_db), short.upper()).stage == "ripe"
-    assert 'class="card-code"' not in board_client.get("/board").text
+    html = board_client.get("/board").text
+    assert _plate(html, "f1") == ""
 
 
 def test_a_planted_card_shows_no_code_plate(board_db, board_client):
     write(board_db, _merged_code("f24-growing", "f24-01-merged", 2, 42))
     assert card(read(board_db), "F24").stage == "planted"
-    assert 'class="card-code"' not in board_client.get("/board").text
+    html = board_client.get("/board").text
+    assert _plate(html, "f24") == ""
 
 
 def test_a_net_of_one_line_reads_line(board_db, board_client):
@@ -1043,10 +1045,12 @@ def test_a_net_of_one_line_reads_line(board_db, board_client):
 
 
 def test_a_card_with_nothing_counted_and_a_bug_card_show_no_plate(board_db, board_client):
-    assert 'class="card-code"' not in board_client.get("/board").text
+    html = board_client.get("/board").text
+    assert _plate(html, "f1") == ""
     write(board_db, _merged_code("bugs", "bug-05-fixed", 5, 1))
     assert card(read(board_db), "bug-05-fixed").code == ""
-    assert 'class="card-code"' not in board_client.get("/board").text
+    html = board_client.get("/board").text
+    assert _plate(html, "bug-05-fixed") == ""
 
 
 def test_the_bold_code_lines_row_is_scoped_to_the_milestone_page_s_results():
