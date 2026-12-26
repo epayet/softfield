@@ -1009,19 +1009,26 @@ def _plate(html: str, key: str) -> str:
     return " ".join(re.sub(r"<[^>]+>", "", found[1]).split()) if found else ""
 
 
-@pytest.mark.parametrize(("card_key", "stage"), [("m3", "harvested"), ("f1", "ripe")])
-def test_a_ripe_or_harvested_card_shows_its_net_code_lines(board_db, board_client, card_key, stage):
-    write(board_db, _merged_code(card_key, f"{card_key}-91-code", 90, 3))
-    write(board_db, _merged_code(card_key, f"{card_key}-92-code", 2, 10))
-    short = short_key(card(read(board_db), card_key.upper()).full_key)
-    assert card(read(board_db), short.upper()).stage == stage
-    assert _plate(board_client.get("/board").text, card_key) == "Code +79 lines"
+def test_a_harvested_card_shows_its_net_code_lines(board_db, board_client):
+    write(board_db, _merged_code("m3", "m3-91-code", 90, 3))
+    write(board_db, _merged_code("m3", "m3-92-code", 2, 10))
+    short = short_key(card(read(board_db), "M3").full_key)
+    assert card(read(board_db), short.upper()).stage == "harvested"
+    assert _plate(board_client.get("/board").text, "m3") == "Code +79 lines"
 
 
-def test_a_planted_card_with_tickets_merged_shows_its_net_so_far(board_db, board_client):
+def test_a_ripe_card_shows_no_code_plate(board_db, board_client):
+    write(board_db, _merged_code("f1", "f1-91-code", 90, 3))
+    write(board_db, _merged_code("f1", "f1-92-code", 2, 10))
+    short = short_key(card(read(board_db), "F1").full_key)
+    assert card(read(board_db), short.upper()).stage == "ripe"
+    assert 'class="card-code"' not in board_client.get("/board").text
+
+
+def test_a_planted_card_shows_no_code_plate(board_db, board_client):
     write(board_db, _merged_code("f24-growing", "f24-01-merged", 2, 42))
     assert card(read(board_db), "F24").stage == "planted"
-    assert _plate(board_client.get("/board").text, "f24") == "Code −40 lines so far"
+    assert 'class="card-code"' not in board_client.get("/board").text
 
 
 def test_a_net_of_one_line_reads_line(board_db, board_client):

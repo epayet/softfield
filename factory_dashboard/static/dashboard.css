@@ -1287,7 +1287,6 @@ main:has(.board) { max-width: 1360px; }
 .card-code b { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase;
   padding: 2px 6px; background: var(--rule); }
 .card-code span { padding: 2px 7px; }
-.card-code em { font-style: normal; color: var(--muted); padding: 2px 7px 2px 0; }
 .card-review { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.35;
   padding: 5px 8px; background: var(--floor); border-left: 2px solid var(--hazard); color: var(--ink-2); }
 .card-review b { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); }
