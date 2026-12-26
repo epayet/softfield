@@ -237,14 +237,14 @@ def _update() -> int:
     before = self_update.read_record()
     if before.followed:
         return _upgrade(str(before.commit))
-    source = loop.softfield_repo()
+    source = self_update.softfield_repo()
     if source is None:
         print(
             "softfield: can't tell where to update from: this install is neither from GitHub"
             " nor a checkout of Softfield's repo"
         )
         return 1
-    moved = loop.update_live(source)
+    moved = self_update.update_live(source)
     head = Git(config.HOME).head()[:9]
     if moved:
         print(f"The dashboard moves to Softfield's main ({head}) and reloads in a few seconds;")

@@ -115,7 +115,7 @@ def _no_shared_docs(monkeypatch, tmp_path_factory):
 @pytest.fixture(autouse=True)
 def _fresh_process(monkeypatch):
     """Each test is a process of its own: the runner's code is fingerprinted anew."""
-    monkeypatch.setattr("runner.loop._CODE_AT_START", {})
+    monkeypatch.setattr("runner.self_update._CODE_AT_START", {})
 
 
 @pytest.fixture(autouse=True)

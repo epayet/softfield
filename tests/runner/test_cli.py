@@ -910,7 +910,7 @@ def test_update_on_any_other_install_cant_tell(repo, tmp_path, monkeypatch, caps
     home = (repo if inside_a_repo else tmp_path) / "site-packages"
     home.mkdir()
     _installed(tmp_path, monkeypatch, home, {"url": "file:///s", "dir_info": {}})
-    monkeypatch.setattr("runner.loop.update_live", lambda r: pytest.fail("it moved a repo"))
+    monkeypatch.setattr("runner.self_update.update_live", lambda r: pytest.fail("it moved a repo"))
     assert cli.main(["update"]) == 1
     assert "can't tell where to update from" in capsys.readouterr().out
 

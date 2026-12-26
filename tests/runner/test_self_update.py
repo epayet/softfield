@@ -1,17 +1,28 @@
 """F204 D11: a newer Softfield is said, never installed by itself. No test asks GitHub:
 ``conftest.py`` blocks the command, and ``_Git`` stands for it here (one test asks a repo of
-its own, by its address on this disk)."""
+its own, by its address on this disk). Then the checkout Softfield runs from following its own
+main (ADR 30 item 5): no test runs the real ``uv`` or ``systemctl``."""
 
 import json
+import re
+import shutil
 from datetime import timedelta
 from importlib import metadata
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
-from runner import cli, loop, metrics, procs, runs, self_update, session
+from runner import cli, loop, metrics, procs, runs, self_update, session, stacks
+from runner.procs import Skipped
+from tests.runner import test_stacks
 from tests.runner.conftest import git
 from tests.runner.test_loop import _config
+
+# fixtures of a project with an app: assigned, not imported, so a test's argument isn't a
+# redefinition of an import
+app, share, docker = test_stacks.app, test_stacks.share, test_stacks.docker
 
 OLD = "0123456789abcdef0123456789abcdef01234567"
 NEW = "fedcba9876543210fedcba9876543210fedcba98"
@@ -214,3 +225,285 @@ def test_the_queue_asks_at_its_pick(repo, fake_clock, monkeypatch, remote, capsy
     monkeypatch.setattr(loop, "check_newer", self_update.check_newer)  # conftest's stand-in
     assert loop.work_queue(_session(repo), wait=False) is False
     assert capsys.readouterr().out.count(LINE) == 1
+
+
+# --- following Softfield's own main (ADR 30 item 5) ------------------------------------------
+
+
+def test_live_follows_softfields_main_and_nothing_else(repo, tmp_path, monkeypatch):
+    """ADR 30 item 5: the runner runs from `live`, a detached checkout of Softfield's main; a
+    merge moves it there, so the restart runs the new code. Another project's main never does."""
+    live = tmp_path / "live"
+    git(repo, "worktree", "add", "-q", "--detach", str(live), "main")
+    monkeypatch.setattr("runner.config.HOME", live)
+    assert not self_update.update_live(repo)
+    (repo / "runner").mkdir()
+    (repo / "runner" / "x.py").write_text("X = 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "a merge")
+    assert self_update.update_live(repo)
+    assert git(live, "rev-parse", "HEAD") == git(repo, "rev-parse", "main")
+    assert (live / "runner" / "x.py").is_file()
+    assert not self_update.update_live(repo)
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q", "-b", "main")
+    git(other, "commit", "-q", "--allow-empty", "-m", "init")
+    assert not self_update.update_live(other)
+    assert not self_update.update_live(live)  # run from its own work tree: nothing to follow
+
+
+def test_live_reinstalls_only_when_a_merge_changes_its_dependencies(repo, tmp_path, monkeypatch):
+    live = tmp_path / "live"
+    git(repo, "worktree", "add", "-q", "--detach", str(live), "main")
+    monkeypatch.setattr("runner.config.HOME", live)
+    reinstalled: list[Path] = []
+    monkeypatch.setattr(self_update, "_reinstall", reinstalled.append)
+    for name, text in (("runner.py", "X = 1\n"), ("pyproject.toml", "[project]\n")):
+        (repo / name).write_text(text)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", name)
+        assert self_update.update_live(repo)
+    assert reinstalled == [live]
+
+
+class _Machine:
+    """The computer a reinstall sees (F429): a `live` to move, a home folder of its own, and a
+    `uv` and a `systemctl` that only record what they are asked. Nothing real is run."""
+
+    def __init__(self, repo: Path, tmp_path: Path, monkeypatch) -> None:
+        self.repo, self.live = repo, tmp_path / "live"
+        (repo / ".python-version").write_text("3.13\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "the Python the tests run on")
+        git(repo, "worktree", "add", "-q", "--detach", str(self.live), "main")
+        monkeypatch.setattr("runner.config.HOME", self.live)
+        monkeypatch.setenv("HOME", str(tmp_path / "owner"))
+        self.units = tmp_path / "owner" / ".config" / "systemd" / "user"
+        self.missing: set[str] = set()
+        self.answers: dict[str, Any] = {}  # by command: (code, out, err), or what it raises
+        self.ran: list[list[str]] = []
+        self.pins: list[Path] = []
+        self.seen: list[str] = []  # the constraints file as the install read it
+        monkeypatch.setattr(
+            shutil, "which", lambda name, **kw: None if name in self.missing else f"/bin/{name}"
+        )
+        monkeypatch.setattr(self_update, "run_bounded", self._run)
+
+    def _run(self, args, cwd, timeout, env=None):
+        self.ran.append(args)
+        name = {"export": "export", "tool": "install", "--user": "restart"}[args[1]]
+        answer = self.answers.get(name, (0, "", ""))
+        if isinstance(answer, BaseException):
+            raise answer
+        if name == "export" and answer[0] == 0:
+            self.pins.append(Path(args[args.index("-o") + 1]))
+            self.pins[-1].write_text("uvicorn==0.54.0\n")
+        if name == "install":
+            self.seen.append(Path(args[args.index("--constraints") + 1]).read_text())
+        return answer
+
+    def installed(self) -> None:
+        self.units.mkdir(parents=True)
+        (self.units / "softfield-dashboard.service").write_text("")
+
+    def merge(self, name: str = "uv.lock") -> bool:
+        (self.repo / name).write_text(f"# {len(self.ran)}\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", name)
+        return self_update.update_live(self.repo)
+
+    def commands(self) -> list[str]:
+        return [" ".join(args[:3]) for args in self.ran]
+
+
+RESTART = ["systemctl", "--user", "try-restart", "softfield-dashboard"]
+
+
+@pytest.fixture
+def machine(repo, tmp_path, monkeypatch) -> _Machine:
+    return _Machine(repo, tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("changed", ["pyproject.toml", "uv.lock"])
+def test_a_reinstall_takes_the_locks_versions_then_restarts_the_dashboard(machine, changed, capsys):
+    machine.installed()
+    assert machine.merge(changed)
+    [pins] = machine.pins
+    export = ["uv", "export", "--frozen", "--no-dev", "--no-emit-project", "--no-hashes"]
+    install = ["uv", "tool", "install", "-e", str(machine.live), "--reinstall"]
+    assert machine.ran == [
+        [*export, "-o", str(pins)],
+        [*install, "--python", "3.13", "--constraints", str(pins)],
+        RESTART,
+    ]
+    assert machine.seen == ["uvicorn==0.54.0\n"]
+    assert not pins.parent.exists() and not pins.is_relative_to(machine.live)
+    assert git(machine.live, "status", "--porcelain") == ""
+    assert "failed" not in capsys.readouterr().out
+
+
+def test_a_dashboard_that_isnt_a_service_isnt_restarted(machine):
+    assert machine.merge()
+    assert machine.commands() == ["uv export --frozen", "uv tool install"]
+
+
+def test_a_merge_that_leaves_the_dependencies_runs_nothing(machine):
+    machine.installed()
+    assert machine.merge("runner.py")
+    assert machine.ran == []
+
+
+def _one_failure_line(out: str, what: str, words: str) -> None:
+    [line] = [line for line in out.splitlines() if line]
+    assert re.match(rf"\[\d\d:\d\d:\d\d\] \[runner\] {what} failed: ", line)
+    assert words in line
+
+
+@pytest.mark.parametrize("failing", ["export", "install"])
+@pytest.mark.parametrize(
+    ("answer", "words"),
+    [
+        ((2, "", "error: no luck\n  Caused by: no network\n"), "no luck Caused by: no network"),
+        ((1, "uv said this\n", ""), "uv said this"),
+        ((None, "", ""), "took over"),
+        (FileNotFoundError("no such file: 'uv'"), "no such file"),
+    ],
+)
+def test_a_failed_export_or_reinstall_restarts_nothing(machine, capsys, failing, answer, words):
+    machine.installed()
+    machine.answers[failing] = answer
+    assert machine.merge()
+    ran = ["uv export --frozen", "uv tool install"]
+    assert machine.commands() == ran[: 1 + (failing == "install")]
+    assert all(not pins.parent.exists() for pins in machine.pins)
+    _one_failure_line(capsys.readouterr().out, "softfield's reinstall", words)
+
+
+def test_a_reinstall_without_uv_says_so(machine, capsys):
+    machine.installed()
+    machine.missing.add("uv")
+    assert machine.merge()
+    assert machine.ran == []
+    _one_failure_line(capsys.readouterr().out, "softfield's reinstall", "uv isn't on PATH")
+
+
+@pytest.mark.parametrize(
+    ("answer", "words"),
+    [
+        ((1, "", "Failed to connect to bus\n"), "Failed to connect to bus"),
+        ((None, "", ""), "took over"),
+        (PermissionError("not allowed"), "not allowed"),
+        (None, "systemctl isn't on PATH"),
+    ],
+)
+def test_a_failed_restart_is_one_line_and_live_has_moved(machine, capsys, answer, words):
+    machine.installed()
+    if answer is None:
+        machine.missing.add("systemctl")
+    else:
+        machine.answers["restart"] = answer
+    assert machine.merge()
+    assert machine.ran.count(RESTART) == (0 if answer is None else 1)
+    _one_failure_line(capsys.readouterr().out, "the dashboard's restart", words)
+
+
+def test_a_reinstall_that_doesnt_know_its_python_says_so(machine, capsys):
+    machine.installed()
+    (machine.repo / ".python-version").unlink()
+    assert machine.merge()
+    assert machine.ran == []
+    _one_failure_line(capsys.readouterr().out, "softfield's reinstall", ".python-version")
+
+
+def test_a_reinstall_without_a_temporary_folder_says_so(machine, monkeypatch, capsys):
+    def full(**kw):
+        raise OSError("No space left on device")
+
+    machine.installed()
+    monkeypatch.setattr("runner.self_update.tempfile.TemporaryDirectory", full)
+    assert machine.merge()
+    assert machine.ran == []
+    _one_failure_line(capsys.readouterr().out, "softfield's reinstall", "No space left on device")
+
+
+def test_a_systemd_folder_that_cant_be_read_says_so(machine, monkeypatch, capsys):
+    def refused():
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr("runner.setup.unit_dir", refused)
+    assert machine.merge()
+    assert RESTART not in machine.ran
+    _one_failure_line(capsys.readouterr().out, "the dashboard's restart", "Permission denied")
+
+
+@pytest.mark.parametrize("skipped", ["export", "install", "restart"])
+def test_a_skip_during_a_reinstall_is_not_a_failure(machine, skipped):
+    machine.installed()
+    machine.answers[skipped] = Skipped()
+    with pytest.raises(Skipped):
+        machine.merge()
+
+
+def test_live_knows_the_softfield_repo_it_follows(repo, tmp_path, monkeypatch):
+    """`softfield update` (ADR 30 item 5): the repo live follows, where runs merge."""
+    live = tmp_path / "live"
+    git(repo, "worktree", "add", "-q", "--detach", str(live), "main")
+    monkeypatch.setattr("runner.config.HOME", live)
+    assert self_update.softfield_repo() == repo
+    monkeypatch.setattr("runner.config.HOME", repo)
+    assert self_update.softfield_repo() is None  # run from the work tree itself
+    monkeypatch.setattr("runner.config.HOME", tmp_path / "not-a-repo")
+    assert self_update.softfield_repo() is None
+
+
+def test_a_softfield_merge_moves_live_and_restarts_when_its_job_ends(repo, tmp_path, monkeypatch):
+    """The owner, 2026-10-14: the factory updates at the end of its own work, not at the
+    start of the next one; `work_queue` asks `_new_code` as each job ends."""
+    from types import SimpleNamespace
+
+    live = tmp_path / "live"
+    git(repo, "worktree", "add", "-q", "--detach", str(live), "main")
+    monkeypatch.setattr("runner.config.HOME", live)
+    monkeypatch.setattr(session, "set_activity", lambda s, what: None)
+    s = SimpleNamespace(repo=repo, report=SimpleNamespace(notes=[]))
+    code = self_update._runner_code(repo)
+    assert not self_update._new_code(s, code)  # type: ignore[arg-type]
+    (repo / "runner").mkdir()
+    (repo / "runner" / "x.py").write_text("X = 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "the job's merge")
+    assert self_update._new_code(s, code)  # type: ignore[arg-type]
+    assert git(live, "rev-parse", "HEAD") == git(repo, "rev-parse", "main")
+    assert s.report.notes == [self_update.RESTART_NOTE]
+
+
+def test_the_code_a_process_runs_on_is_fingerprinted_once(repo, tmp_path, monkeypatch):
+    """2026-10-14: `run_projects` calls `work_queue` again each round; fingerprinting at each
+    call compared live's new code with itself, and the runner ran an hour on the old one."""
+    live = tmp_path / "live"
+    git(repo, "worktree", "add", "-q", "--detach", str(live), "main")
+    monkeypatch.setattr("runner.config.HOME", live)
+    started = self_update.code_at_start(repo)
+    (repo / "runner").mkdir()
+    (repo / "runner" / "x.py").write_text("X = 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "merged between two turns")
+    assert self_update.update_live(repo)  # another turn moved live
+    assert self_update.code_at_start(repo) == started  # the next turn still knows the old code
+    assert self_update._runner_code(repo) != started  # so it restarts
+
+
+def test_the_runner_leaves_projects_without_run_and_softfield_alone(app, share, docker):
+    (app / ".softfield" / "project.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
+    self_update._follow_main(app)
+    assert docker.calls == []
+    assert stacks.stack_for(app) is None
+
+
+def test_the_runners_follow_never_raises(app, share, monkeypatch):
+    def broken(repo):
+        raise RuntimeError("bad toml")
+
+    monkeypatch.setattr(stacks, "stack_for", broken)
+    self_update._follow_main(app)

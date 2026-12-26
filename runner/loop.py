@@ -2,10 +2,7 @@
 session's rounds. Each job kind runs in its own ``runner/<kind>_job.py``, and the factory's plan
 (the dry run too) is read in ``runner/factory_plan.py``."""
 
-import hashlib
-import shutil
 import sqlite3
-import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -27,8 +24,6 @@ from runner import (
     router,
     runs,
     session,
-    setup,
-    stacks,
     waits,
 )
 from runner.claude_job import LOGIN_HELD, LOGIN_KIND
@@ -70,7 +65,7 @@ from runner.planner_job import (
     run_setup,
     setting_up,
 )
-from runner.procs import Skipped, run_bounded
+from runner.procs import Skipped
 from runner.report import SessionReport, TaskRecord
 from runner.review_job import (
     _pre_review_turn,
@@ -82,7 +77,7 @@ from runner.review_job import (
     under_review,
 )
 from runner.runs import LIVE, close_session, open_session, put_away_skipped, settle_skip
-from runner.self_update import check_newer
+from runner.self_update import _new_code, check_newer, code_at_start
 from runner.session import (
     CHECKPOINT,
     CLAUDE,
@@ -592,159 +587,6 @@ def _idle_holds(s: Session) -> bool:
 
 
 # --- the session ------------------------------------------------------------------
-
-
-def _runner_code(repo: Path) -> str:
-    """A fingerprint of the runner's source, to notice an escalation changing it: the repo's
-    own runner/ (Softfield's, when it works on itself) and the code this process runs from."""
-    digest = hashlib.sha256()
-    for path in sorted({*(repo / "runner").rglob("*.py"), *(config.HOME / "runner").rglob("*.py")}):
-        digest.update(path.as_posix().encode() + b"\0" + path.read_bytes())
-    return digest.hexdigest()
-
-
-_CODE_AT_START: dict[Path, str] = {}  # the runner's code as this process first saw it, by repo
-
-
-def code_at_start(repo: Path) -> str:
-    """The fingerprint this process runs on, taken the first time ``repo``'s turn comes: not at
-    each turn, or `run_projects` calling `work_queue` again after ``live`` moved would compare
-    the new code with itself and never restart (2026-10-14: it ran an hour on old code)."""
-    return _CODE_AT_START.setdefault(repo, _runner_code(repo))
-
-
-def _new_code(s: Session, code: str) -> bool:
-    """Whether the runner must restart: ``live`` followed a merge into Softfield's main (only
-    when ``s`` is Softfield's session: `update_live`), or Claude changed this repo's runner/.
-    m4-07: Python keeps the old modules, so new code only runs in a new process; stop rather
-    than run the next job stale. Called when a job ends, so the factory updates at the end
-    of its own work, and before each pick, for a commit made outside the run."""
-    update_live(s.repo)
-    _follow_main(s.repo)
-    if _runner_code(s.repo) == code:
-        return False
-    s.report.notes.append(RESTART_NOTE)
-    session.set_activity(s, "restarting after a runner change")
-    return True
-
-
-def update_live(repo: Path) -> bool:
-    """ADR 30 item 5: Softfield runs from ``live``, a checkout of its main of its own. When
-    ``repo`` is Softfield and its main has moved, ``live`` follows (detached, as main stays
-    checked out in ``repo``); the runner then restarts on the new code, and the dashboard
-    reloads. Whether it moved. Never from a branch: only main's merged, checked commits."""
-    home = config.HOME
-    if home == repo.resolve():
-        return False  # run from the work tree itself (`uv run softfield`, tests)
-    try:
-        here, there = Git(home), Git(repo)
-        common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
-        if here.run(*common).strip() != there.run(*common).strip():
-            return False  # another project
-        main = there.run("rev-parse", there.main).strip()
-        if here.head() == main:
-            return False
-        changed = here.run("diff", "--name-only", "HEAD", main).split()
-        here.run("checkout", "-q", "--detach", main)
-    except (GitError, OSError):
-        return False
-    if {"pyproject.toml", "uv.lock"} & set(changed):
-        _reinstall(home)  # the new code's dependencies, before the restart imports it
-    return True
-
-
-def _follow_main(repo: Path) -> None:
-    """ADR 46 item 3: the session's project's running app follows its main. Never raises."""
-    try:
-        stack = stacks.stack_for(repo)
-        if stack is not None:
-            stacks.follow_main(stack)
-    except Exception as exc:
-        stamp = f"{local_clock():%H:%M:%S}"
-        print(f"[{stamp}] [{RUNNER_AGENT}] following main failed for {repo.name}: {exc}")
-
-
-def softfield_repo() -> Path | None:
-    """The Softfield work tree ``live`` is a checkout of (its main work tree), or None when
-    this code runs from somewhere else."""
-    # an installed package's folder may sit inside someone's own repo: only a checkout's own
-    if not (config.HOME / ".git").exists():
-        return None
-    try:
-        common = Git(config.HOME).run("rev-parse", "--path-format=absolute", "--git-common-dir")
-    except (GitError, OSError):
-        return None
-    repo = Path(common.strip()).parent
-    return None if repo.resolve() == config.HOME.resolve() else repo
-
-
-def _reinstall(home: Path) -> None:
-    """`uv tool install` of ``live`` again, for a merge that changed its dependencies, on the
-    versions in its ``uv.lock`` and the Python they were locked for; then the dashboard's restart
-    (F429). Best effort: a failure is one line on the console, and the runner's restart tries the
-    new code anyway."""
-    what = "softfield's reinstall"
-    try:
-        # said outright: left to itself, uv put the tool on 3.14 and the tests run on 3.13
-        python = (home / ".python-version").read_text(encoding="utf-8").strip()
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            pins = str(Path(folder) / "constraints.txt")  # outside ``live``: nothing written there
-            export = ["uv", "export", "--frozen", "--no-dev", "--no-emit-project", "--no-hashes"]
-            install = ["uv", "tool", "install", "-e", str(home), "--reinstall"]
-            # an export that failed installs nothing: the old environment stays whole (D1)
-            installed = _step(what, [*export, "-o", pins], home, 600) and _step(
-                what, [*install, "--python", python, "--constraints", pins], home, 600
-            )
-    except OSError as exc:  # no `.python-version`, or no temporary folder to be had
-        _say_failed(what, str(exc))
-        return
-    if installed:
-        _restart_dashboard(home)
-
-
-def _restart_dashboard(home: Path) -> None:
-    """The dashboard's service, restarted when it is installed: its main process still has the
-    old dependencies, and its next reload would kill every page (F429). ``try-restart`` leaves a
-    service the owner stopped as it is."""
-    what = "the dashboard's restart"
-    name = "softfield-dashboard"
-    try:
-        if not (setup.unit_dir() / f"{name}.service").is_file():
-            return
-    except OSError as exc:
-        _say_failed(what, str(exc))
-        return
-    _step(what, ["systemctl", "--user", "try-restart", name], home, 120)
-
-
-def _step(what: str, command: list[str], cwd: Path, timeout: int) -> bool:
-    """Run one of the reinstall's commands: whether it worked, and one line saying why not."""
-    # looked up first: `run_bounded` answers a missing command with its watcher's traceback
-    if shutil.which(command[0]) is None:
-        why = f"{command[0]} isn't on PATH"
-    else:
-        try:
-            code, out, err = run_bounded(command, cwd, timeout)
-        except OSError as exc:
-            why = str(exc)
-        else:
-            if code == 0:
-                return True
-            slow = f"{command[0]} took over {timeout} seconds"
-            why = slow if code is None else err or out or f"{command[0]} exited with {code}"
-    _say_failed(what, why)
-    return False
-
-
-def _say_failed(what: str, why: str) -> None:
-    stamp = f"{local_clock():%H:%M:%S}"
-    print(f"[{stamp}] [{RUNNER_AGENT}] {what} failed: {' '.join(why.split())}")
-
-
-RESTART_NOTE = (
-    "Stopped: Claude changed runner/ (a lead ticket or an escalation), "
-    "so the runner needs a fresh process."
-)
 
 
 def _queue_due_review(s: Session) -> None:

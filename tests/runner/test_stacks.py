@@ -515,25 +515,6 @@ def test_without_a_checkout_follow_main_leaves_it_to_start(stack, docker):
     assert not stack.checkout.exists() and docker.calls == []
 
 
-def test_the_runner_leaves_projects_without_run_and_softfield_alone(app, share, docker):
-    from runner import loop
-
-    (app / ".softfield" / "project.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
-    loop._follow_main(app)
-    assert docker.calls == []
-    assert stacks.stack_for(app) is None
-
-
-def test_the_runners_follow_never_raises(app, share, monkeypatch):
-    from runner import loop
-
-    def broken(repo):
-        raise RuntimeError("bad toml")
-
-    monkeypatch.setattr(stacks, "stack_for", broken)
-    loop._follow_main(app)
-
-
 # --- what the app is doing (F284 D1 to D5) ------------------------------------------------
 
 DEAD_PID = 999_999_999
