@@ -22,3 +22,12 @@ The picture to build is Proposed in `.softfield/cards/f422-mockup/app-row-steady
 - with 50 lines it scrolls inside, as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 2077
+gate_failures: ['tests-fail-on-main']
+tokens: 2381554
+```
