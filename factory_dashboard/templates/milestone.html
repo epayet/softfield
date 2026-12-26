@@ -52,21 +52,27 @@
 </section>
 {% endif %}
 
+{# what the card promised, in the plate or the fold; its parts are escaped by _to_html #}
+{% macro promised(done_check="") %}
+{% if about.outcome_html %}
+<p class="label">What it will do</p>
+{{ about.outcome_html | safe }}
+{% endif %}
+{% if done_check %}
+<p class="label">Done when, as of now</p>
+{{ done_check | safe }}
+{% elif about.done_when_html %}
+<p class="label">Done when</p>
+{{ about.done_when_html | safe }}
+{% endif %}
+{% endmacro %}
 {# with a sheet, this is Behind it's first fold, and the note folds under "how it grew" (F301) #}
 {% if not sheet %}
 <section class="card-plate about" id="about">
   <header><h2>What it's about</h2><span class="stripe" aria-hidden="true"></span></header>
   <div class="body">
-    {# outcome_html and done_when_html are escaped by _to_html; the note is plain text #}
     {% if about.outcome_html or about.done_when_html or about.note %}
-    {% if about.outcome_html %}
-    <p class="label">What it will do</p>
-    {{ about.outcome_html | safe }}
-    {% endif %}
-    {% if about.done_when_html %}
-    <p class="label">Done when</p>
-    {{ about.done_when_html | safe }}
-    {% endif %}
+    {{ promised() }}
     {% if about.note and about.outcome_html %}
     <details><summary>Your note ›</summary>
       <p class="note">{{ about.note | md }}</p></details>
@@ -302,20 +308,10 @@
 <section class="card-plate folds" id="behind">
   <header><h2>Behind it</h2><span class="stripe" aria-hidden="true"></span></header>
   {% macro summary(name, gist) %}<summary><b>{{ name }}</b>{% if gist %}<span>{{ gist }}</span>{% endif %}</summary>{% endmacro %}
+  {% if about.outcome_html or done_check or about.done_when_html %}
   <details id="meant">{{ summary("What it was meant to do", gists.meant) }}
-    <div class="inside">
-      {% if about.outcome_html %}
-      <p class="label">What it will do</p>
-      {{ about.outcome_html | safe }}
-      {% endif %}
-      {% if done_check %}
-      <p class="label">Done when, as of now</p>
-      {{ done_check | safe }}
-      {% elif about.done_when_html %}
-      <p class="label">Done when</p>
-      {{ about.done_when_html | safe }}
-      {% endif %}
-    </div></details>
+    <div class="inside">{{ promised(done_check) }}</div></details>
+  {% endif %}
   {% if "later" in signoff_html %}
   <details id="later">{{ summary("Left for later", gists.later) }}
     <div class="inside">{{ signoff_html["later"] | safe }}</div></details>

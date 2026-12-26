@@ -1591,6 +1591,25 @@ def test_a_fold_with_nothing_in_it_is_not_drawn(db_path, serve):
     assert "Not written yet" not in _words(page)
 
 
+def test_a_card_that_promised_nothing_has_no_meant_fold(db_path, serve):
+    """F266's shape: no Outcome, no Done when, and a sheet from before ``done_check``."""
+    sheet = {k: v for k, v in _F187_SHEET.items() if k != "done_check"}
+    _ripe_card(db_path, "f266-green-dot", sheet)
+    _ripe_card(db_path, "f267-checked", _F187_SHEET)
+    conn = metrics.open_db(db_path)
+    try:
+        with conn:
+            conn.execute("UPDATE milestones SET outcome = NULL, done_when = NULL")
+    finally:
+        conn.close()
+    client = serve()
+    page = client.get("/milestones/f266-green-dot").text
+    assert 'id="meant"' not in page
+    assert 'id="behind"' in page and 'id="grew"' in page
+    # its Done when as of now is enough to draw the fold
+    assert "as of now" in _part(client.get("/milestones/f267-checked").text, "meant")
+
+
 def test_a_fold_whose_text_is_not_in_bullets_shows_its_name_alone(db_path, serve):
     _ripe_card(db_path, "f189-prose", {**_F187_SHEET, "later": "Nothing much, all in one line."})
     page = serve().get("/milestones/f189-prose").text

@@ -1529,6 +1529,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan looked for the fault in the waiting tickets and found F231's, so the new rule repaired a ticket instead of setting it aside.
 - **Decisions affected:** none.
 
+### F301 (2026-12-26): a reviewed card's page opens on What changed ([review](../reviews/f301-the-what-it-s-about-section.md))
+
+- **Q1:** one developer ticket at difficulty 3 (a page template, its CSS and a shared count): Qwen 0/2 (a 75-minute timeout, then no edit in 20 minutes), finished by Sonnet in 8 minutes. One lead ticket at difficulty 1, by Sonnet, blocked once and merged on its second job. One checkpoint: one nit on this card, confirmed on a live page. Review round 1: one should-fix, fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the lead ticket was written on 25 November for a file whose rule F180 moved on 9 December; nothing checks a waiting ticket against the text it names, and two more still name that file.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
