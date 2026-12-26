@@ -28,3 +28,12 @@ All in `tests/factory_dashboard/test_overview.py`, a long file: go to the places
 - each of the five still fails when the panel has no card line or two, and checks the same words, the "not in" ones included
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 490
+gate_failures: []
+tokens: 244901
+```
