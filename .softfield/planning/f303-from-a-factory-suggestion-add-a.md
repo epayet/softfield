@@ -88,3 +88,33 @@ The planning thread behind F303's plan, oldest first, as it was when the owner a
 > - Split the four test files over the 4,000-line limit (tests/runner/test_loop.py, tests/factory_dashboard/test_overview.py, tests/factory_dashboard/test_app.py, tests/runner/test_requests.py) along their modules; where one module's tests can't fit in one file, propose how the 'one test file per module' rule should bend. (seed)
 > - Remove the imports of our own modules that sit inside functions (about 60 in runner/ and factory_dashboard/, about 20 of them runner.milestone): move the shared code down to a module both sides can import, one move-only ticket per cycle, and lower each file's allowance in [checks.imports_in_functions] as its imports go. (seed)
 > - When the runner refuses a press on a proposal (Plant it, Approve plan, Accept), the proposal shows 'Didn't go through' with the runner's reason, instead of quietly turning back into an open proposal: three seeds on F303 were refused on 2026-11-26 and nothing said so. (seed)
+
+## The runner, 2026-12-26 00:00
+
+> f303-01-size-check blocked: the lead ticket changed nothing.
+> Its work is on task/f303-01-size-check; its run's logs are in .softfield/var/runs/20261225-235848/f303-01-size-check.
+> What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.
+
+## The lead, 2026-12-26 00:03
+
+> `f303-01` stopped because its list of too-big files was a month out of date. I've reworked it on `plan/f303`, along with `f303-04`, which would have failed the same way.
+>
+> 1. **What went wrong: the ticket's list was a month old**: The ticket was written on 26 November and ran on 25 December. It said five files are over the limit and no others, but nine are now. The new check would have failed on main, so the lead stopped after 41 seconds without changing anything ($0.38). The four new ones are runner/loop.py (2,438 lines, up from 1,756), runner/session.py (2,247), test_planning.py (4,590) and test_board.py (4,124). The mistake was mine: I wrote a fixed list into a ticket that then had to wait.
+>    Action: Fixed by the replan
+> 2. **The fix: the ticket takes the list on the day it runs**: f303-01-size-check comes back with the same limits, 2,000 lines for code and 4,000 for tests. It now lists whatever files the check finds over them that day, so a longer or shorter list no longer stops it. From then on the list only shrinks, as you accepted. I turned down raising the limits to 2,500 and 5,000: runner/loop.py would have only 62 lines of room and would soon block a ticket.
+>    Action: f303-01 reworked; ADR 55 items 3 and 9 amended to say so
+> 3. **f303-04 would have hit the same problem, so I fixed it too**: The import check's ticket expected about 60 imports inside functions, and a text search now finds about 80. Its counts will also be taken on the day it runs.
+>    Action: f303-04-imports-at-top reworked
+> 4. **A change to what you accepted: the import check skips test files**: As written, the check also covered the tests, where a text search finds over 400 of these imports. My count of 60 had left them out. The rule is there to stop two modules hiding that they depend on each other. Nothing imports a test, so an import inside one hides nothing. Checking them would block tickets over a harmless habit in the tests, so I recommend skipping them. The size limit still covers test files.
+>    Action: ADR 55 item 4 amended; f303-04 says it
+> 5. **The risk: listed files can keep growing until they are split**: A file on the list isn't checked, and runner/loop.py, the file this card started from, is now on it. I considered holding each listed file at its size that day. But nearly every runner ticket touches runner/loop.py or runner/requests.py, so most would be blocked until the splits land. The better answer is to split soon, so I'd put the runner split high on the board once it's planted.
+>    Action: Plant the runner split first
+> 6. **The seeds are updated, but can't be planted yet**: The runner split now covers three files, and the test split covers six. The other two seeds ask for the same as before. The fix that lets you plant them, f303-05-plant-a-cards-seed, hasn't run yet. Until it has merged, pressing Plant it is still refused without telling you.
+>    Action: Press Plant it on each seed once f303-05 is done
+>
+> Proposals:
+> - F303: bring the size check back, with its list taken on the day it runs (replan)
+> - Split the three runner modules over the 2,000-line limit (runner/requests.py, runner/loop.py, runner/session.py) by what each part does, as F290 split runner/loop.py: move-only tickets, the tests moving with the code; then take each file off the size check's over_limit list. (seed)
+> - Split the six test files over the 4,000-line limit (test_loop.py and test_requests.py in tests/runner; test_overview.py, test_app.py, test_planning.py and test_board.py in tests/factory_dashboard) along their modules; where one module's tests can't fit in one file, propose how the 'one test file per module' rule should bend. (seed)
+> - Remove the imports of our own modules that sit inside functions (about 80 in runner/ and factory_dashboard/, many of them runner.milestone): move the shared code down to a module both sides can import, one move-only ticket per cycle, and lower each file's allowance in [checks.imports_in_functions] as its imports go. (seed)
+> - When the runner refuses a press on a proposal (Plant it, Approve plan, Accept), the proposal shows 'Didn't go through' with the runner's reason, instead of quietly turning back into an open proposal: three seeds on F303 were refused on 2026-11-26 and nothing said so. (seed)
