@@ -1,8 +1,8 @@
 """The queue's order (ADR 45, F222 D1): a project's ``.softfield/order.txt``, one open card's
 short key (``f222``) or bug ticket's id per line, first in line first.
 
-Only the runner writes it (`runner.requests`: the move and a drag); the pick reads it
-(`runner.loop`). What the list doesn't name comes after all it names, and a line for a card or
+Only the runner writes it (`runner.board`: the move and a drag); the pick reads it
+(`runner.pick`). What the list doesn't name comes after all it names, and a line for a card or
 bug that is done or gone orders nothing.
 """
 

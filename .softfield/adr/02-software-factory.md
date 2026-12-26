@@ -1581,6 +1581,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan was a month old when it ran. F302 (the edit box), F398 (clean-up cards) and 53 more planted ideas had come since, and both tickets kept to the list and the promises of 25 November. As with F301, F303 and F277, nothing checks a waiting ticket against what changed.
 - **Decisions affected:** F299 D5: a `Simpler:` line keeps its "From FN's review." words, as its card gathers several reviews'.
 
+### F445 (2026-12-26): the runner's three oversized modules split by what each part does ([review](../reviews/f445-split-the-three-runner-modules-over.md))
+
+- **Q1:** ten lead tickets, all at the first attempt in under 90 minutes: three by Opus ($2.53, $2.87, $3.48), seven by Sonnet ($0.92 to $1.64), $17.57 in all against the $26.89 of F290's nine. No developer ticket and no checkpoint. Review round 1: one should-fix and two nits, all fixed by the review. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the review compared every top-level definition before and after, which reads a 10,000-line move in seconds and shows only what changed. The one fault was outside the code: a waiting ticket corrected for one move and not for the next two, which pre-flight passes, as it checks a ticket's file names and not the functions it says are in them.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

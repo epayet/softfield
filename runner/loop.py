@@ -586,7 +586,7 @@ def _idle_holds(s: Session) -> bool:
     return True
 
 
-# --- the session ------------------------------------------------------------------
+# --- what a pick queues -------------------------------------------------------------------
 
 
 def _queue_due_review(s: Session) -> None:
