@@ -957,6 +957,34 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page .key-point > div { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .proposal-page .key-point > div > span { font-size: 14px; color: var(--ink-2); }
 .proposal-page .flag { color: var(--hazard); }
+/* F67 D2: a key point by what it asks: information is a plain line, a look has the hazard edge,
+   a choice the --opus one; the key above the points says so */
+.proposal-page .kinds-key { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12.5px var(--mono); color: var(--muted); }
+.proposal-page .kinds-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; background: var(--muted); }
+.proposal-page .kinds-key i.attention { background: var(--hazard); }
+.proposal-page .kinds-key i.choice { background: var(--opus); }
+.proposal-page .point-slot { display: flex; flex-direction: column; gap: 8px; }
+.proposal-page .kind-head { margin: 4px 0 0; font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.proposal-page .point-slot + .point-slot > .kind-head { border-top: 1px dashed var(--rule); padding-top: 12px; }
+.proposal-page .key-point.info { background: none; border: 0; padding: 0 4px; align-items: baseline; }
+.proposal-page .key-point.info > div > span { color: var(--muted); }
+.proposal-page .key-point.attention { border-left: 6px solid var(--hazard); }
+.proposal-page .key-point.choice { border-left: 6px solid var(--opus); }
+.proposal-page .change-btn.link { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--warn-ink); background: none; border: 0; min-height: 44px; padding: 0 4px; }
+.proposal-page .tags { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.proposal-page .tag { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--warn-ink); }
+.proposal-page .choice .tag { color: var(--opus-ink); }
+.proposal-page .key-point .tag.earlier { color: var(--hazard-ink); background: var(--hazard); padding: 1px 6px; }
+.proposal-page .key-point > .choice-options { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.proposal-page .choice-option { flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; text-align: left; overflow-wrap: anywhere; font: 14px var(--body); color: var(--fg); background: transparent; border: 1px solid var(--rule); border-radius: 0; }
+.proposal-page .choice-option b { font: 600 13px var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.proposal-page .choice-option small { font-size: 13px; color: var(--muted); }
+.proposal-page .choice-option .leads-pick { font: 600 10.5px var(--mono); color: var(--opus-ink); }
+.proposal-page .choice-option[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--opus); border-color: var(--opus); background: color-mix(in srgb, var(--opus) 10%, transparent); }
+.proposal-page .choice-option:disabled { color: var(--muted); }
+.proposal-page .choice-words { width: 100%; box-sizing: border-box; font-size: 16px; border-color: var(--hazard); }
+@media (min-width: 640px) { .proposal-page .key-point.info > div { display: block; } }  /* one running line */
+@media (max-width: 639px) { .proposal-page .kind-head { display: none; } }  /* one point at a time */
 .proposal-page .comment-box { flex-basis: 100%; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }  /* shown as flex by the page's script */
 .proposal-page #plan-changes > span { font-size: 13px; color: var(--muted); }
 .proposal-page #plan-changes ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }

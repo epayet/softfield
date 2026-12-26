@@ -1834,6 +1834,205 @@ def test_on_a_phone_add_note_stacks_under_what_was_sent(page, planning, db_path,
     assert layout_problems(page) == []
 
 
+# --- key points by kind (F67 D2, D3, D4) -------------------------------------------------------
+
+
+def _option(label: str) -> dict[str, str]:
+    return {"label": label, "text": f"What {label} means."}
+
+
+# Out of order on purpose: the page sorts by kind, then by n
+_KINDS_PLAN: dict[str, Any] = {
+    **_REVIEW_PLAN,
+    "key_points": [
+        {
+            "n": 6,
+            "title": "Which thread?",
+            "text": "Either works.",
+            "flag": False,
+            "kind": "choice",
+            "options": [_option("Later"), _option('Now, "here" <b>'), _option("Never")],
+            "pick": 1,
+        },
+        {"n": 5, "title": "The icon goes", "text": "Words.", "flag": True, "kind": "attention"},
+        {"n": 4, "title": "An old one", "text": "No kind.", "flag": False},
+        {"n": 3, "title": "One more round", "text": "Slow.", "flag": False, "kind": "attention"},
+        {"n": 2, "title": "No codes", "text": "Plain words.", "flag": False, "kind": "info"},
+        {"n": 1, "title": "Three kinds", "text": "Each says.", "flag": False, "kind": "info"},
+    ],
+}
+_PICK, _OTHER = 1, 2  # the lead's option, and "Never"
+
+
+def _kinds_page(page, planning: int, db_path: Path, serve, size: dict[str, int]) -> None:
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _KINDS_PLAN))
+    page.set_viewport_size(size)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+
+
+def _pressed(page) -> list[str | None]:
+    return [o.get_attribute("aria-pressed") for o in page.locator(".choice-option").all()]
+
+
+def _token(page, name: str) -> str:
+    """A colour token as the browser computes it."""
+    colour: str = page.evaluate(
+        "(name) => { const p = document.createElement('p'); p.style.color = `var(${name})`;"
+        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }",
+        name,
+    )
+    return colour
+
+
+_WIDE = {"width": 1440, "height": 900}
+
+
+def test_key_points_show_by_kind_information_first(page, planning, db_path, serve):
+    """At 1440 px: information as plain lines, then the boxes that need a look (a point without
+    a kind among them, as a plain box), then the choices, under a key to the colours."""
+    _kinds_page(page, planning, db_path, serve, _WIDE)
+    points = page.locator(".key-point")
+    assert [p.get_attribute("data-point") for p in points.all()] == ["1", "2", "3", "4", "5", "6"]
+    tops = [p.bounding_box()["y"] for p in points.all()]
+    assert tops == sorted(tops) and len(set(tops)) == 6
+    assert page.locator(".kind-head").all_inner_texts() == [
+        "FOR YOUR INFORMATION",
+        "NEEDS A LOOK",
+        "YOUR CHOICES",
+    ]
+    key = page.locator(".kinds-key")
+    assert key.locator("span").all_inner_texts() == [
+        "plain line: for your information",
+        "yellow edge: needs a look",
+        "orange edge: your choice",
+    ]
+    assert key.bounding_box()["y"] < tops[0]
+
+    def edge(n: int) -> tuple[str, str]:
+        found = page.locator(f'.key-point[data-point="{n}"]').evaluate(
+            "e => { const s = getComputedStyle(e); return [s.borderLeftWidth, s.borderLeftColor]; }"
+        )
+        return found[0], found[1]
+
+    assert edge(1)[0] == "0px"
+    assert edge(3) == ("6px", _token(page, "--hazard"))
+    assert edge(4) == ("1px", _token(page, "--rule"))
+    assert edge(6) == ("6px", _token(page, "--opus"))
+    line = page.locator('.key-point[data-point="1"] > div > span')
+    assert line.evaluate("e => getComputedStyle(e).color") == _muted(page)
+
+    tags = {
+        n: page.locator(f'.key-point[data-point="{n}"] .tag').all_inner_texts() for n in "13456"
+    }
+    assert tags == {
+        "1": [],
+        "3": ["NEEDS A LOOK"],
+        "4": [],
+        "5": ["NEEDS A LOOK", "CHANGES AN EARLIER DECISION"],
+        "6": ["YOUR CHOICE"],
+    }
+    assert "⚑" not in page.content()
+    assert layout_problems(page) == []
+
+
+def test_on_a_phone_the_kinds_step_in_order_and_the_layout_holds(page, planning, db_path, serve):
+    """At 390 px ▶ steps through the points in the page's order; each passes the layout check,
+    and every option is a thumb's target, wrapped inside the page."""
+    _kinds_page(page, planning, db_path, serve, PHONE)
+    page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
+    following = page.locator(".deck-arrows button").nth(1)
+    shown = page.locator(".key-point:visible")
+    for n in range(1, 7):
+        assert shown.count() == 1 and shown.get_attribute("data-point") == str(n)
+        assert layout_problems(page) == [], n
+        if n < 6:
+            following.click()
+    page.locator(".choice-option").nth(_OTHER).click()  # its words box open
+    assert page.locator(".choice-words").is_visible()
+    page.evaluate("() => window.scrollTo(0, 0)")  # out from under the sticky top bar
+    assert layout_problems(page) == []
+    boxes = [o.bounding_box() for o in page.locator(".choice-option").all()]
+    assert all(b["height"] >= 44 and b["x"] + b["width"] <= PHONE["width"] for b in boxes)
+    assert len({b["y"] for b in boxes}) > 1
+    assert "commented" in page.locator(".deck-dots span").nth(5).get_attribute("class")
+
+
+def test_another_option_sends_chose_and_the_pick_brings_approve_back(
+    page, planning, db_path, serve
+):
+    """D4: the lead's pick is pressed on load and Approve shows; another option is one change;
+    the pick again is none; sent, it is the point's comment, and shows under the choice."""
+    _kinds_page(page, planning, db_path, serve, _WIDE)
+    approve, send = page.locator("#approve-plan"), page.locator("#send-back")
+    options = page.locator(".choice-option")
+    assert _pressed(page) == ["false", "true", "false"]
+    assert options.nth(_PICK).locator(".leads-pick").inner_text() == "Lead's pick"
+    assert page.locator(".leads-pick").count() == 1
+    assert approve.is_visible() and not send.is_visible()
+    assert not page.locator(".choice-words").is_visible()
+
+    options.nth(_OTHER).click()
+    assert _pressed(page) == ["false", "false", "true"]
+    assert send.inner_text().lower() == "send 1 change back" and not approve.is_visible()
+    assert page.locator("#review-count").inner_text() == "5 agreed · 1 to change"
+
+    page.fill(".choice-words", "Not worth it.")
+    options.nth(_PICK).click()
+    assert _pressed(page) == ["false", "true", "false"]
+    assert approve.is_visible() and not send.is_visible()
+    assert page.locator("#review-count").inner_text() == "6 agreed · 0 to change"
+    assert not page.locator(".choice-words").is_visible()
+
+    options.nth(_OTHER).click()
+    page.fill(".choice-words", "")
+    send.click()
+    page.wait_for_selector("#sent")
+    [(kind, subject, value)] = _asked(db_path, planning)
+    assert (kind, subject) == ("send_back", "f6/plan")
+    assert json.loads(value) == {"text": "", "comments": {"6": "Chose: Never"}}
+    assert page.locator('.key-point[data-point="6"] .said p').inner_text() == "Chose: Never"
+    assert _pressed(page) == ["false"] * 3  # the lead's pick isn't what the owner chose
+    assert all(o.is_disabled() for o in options.all())
+
+
+def test_a_choice_waits_in_the_tab_and_sends_what_the_owner_added(page, planning, db_path, serve):
+    """The option and the words typed after it come back after a reload, as a comment does, and
+    go in the same comment, beside one on another point."""
+    _kinds_page(page, planning, db_path, serve, _WIDE)
+    page.locator(".choice-option").nth(_OTHER).click()
+    page.fill(".choice-words", "Not worth it.")
+    page.click('.change-btn[data-point="1"]')
+    page.fill('textarea.comment[data-point="1"]', "Say more.")
+    page.reload()
+    assert _pressed(page) == ["false", "false", "true"]
+    assert page.locator(".choice-words").input_value() == "Not worth it."
+    assert page.locator(".choice-words").is_visible()
+    assert page.locator("#send-back").inner_text().lower() == "send 2 changes back"
+    page.click("#send-back")
+    page.wait_for_selector("#sent")
+    [(_, _, value)] = _asked(db_path, planning)
+    assert json.loads(value)["comments"] == {"1": "Say more.", "6": "Chose: Never\nNot worth it."}
+
+
+def test_an_option_is_escaped(planning, db_path, serve):
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _KINDS_PLAN))
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    options = html.split('class="choice-options"', 1)[1].split("</div>", 1)[0]
+    assert '"here" <b>' not in options
+    assert 'data-label="Now, &#34;here&#34; &lt;b&gt;"' in options
+
+
+def test_key_points_without_a_kind_show_as_before(planning, db_path, serve):
+    """An older proposal: the same boxes in the lead's order, no key, heading, word or option."""
+    old = {**_REVIEW_ADR, "key_points": _REVIEW_ADR["key_points"][::-1]}
+    _write(db_path, lambda conn: _review(conn, planning, "f6", old))
+    html = _review_page(serve(), "/planning/f6/proposals/adr-20")
+    assert [line.split()[0] for line in _key_points(html)] == ["3", "2", "1"]
+    for new in ("kinds-key", "kind-head", 'class="tags"', 'choice-option"'):
+        assert new not in html, new
+    assert "Every key point, in plain words." in html
+
+
 def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):
     """F324 D8: one GET of /planning/<card>/proposals/<id> builds one desk: the page passes its
     planning_count to render, so top_bar builds no second desk."""

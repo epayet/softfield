@@ -33,25 +33,56 @@
     <div class="gone">The mock-up's file isn't in the repo any more, so there is nothing to show.<br><code>{{ mockup_gone }}</code></div>
     {% endif %}
 
+    {% if kinded %}
+    <p class="lede">Information first, then what needs a look, then your choices. Everything counts as agreed unless you comment or pick another option.</p>
+    <p class="kinds-key">
+      <span><i class="info"></i>plain line: for your information</span>
+      <span><i class="attention"></i>yellow edge: needs a look</span>
+      <span><i class="choice"></i>orange edge: your choice</span>
+    </p>
+    {% else %}
     <p class="lede">Every key point, in plain words. Comment on what you'd change; the rest counts as agreed when you send.</p>
+    {% endif %}
 
     {% with deck = key_points %}{% include "_partials/deck_nav.html" %}{% endwith %}
+    {# F67: each point by its kind; one without a kind (an older proposal's) is a plain box. The
+       deck shows one child at a time on a phone, so a kind's heading sits in its first point's #}
     <div id="key-points" class="deck">
       {% for point in key_points %}
-      <div class="key-point" data-point="{{ point.n }}">
+      {% set asks = point.kind if point.kind and kind_of(point) == point.kind else "" %}
+      {% set said = standing.sent and point.n in standing.sent.comments %}
+      <div class="point-slot">
+      {% if kinded and loop.changed(kind_of(point)) %}<h2 class="kind-head">{{ {"info": "For your information", "attention": "Needs a look", "choice": "Your choices"}[kind_of(point)] }}</h2>{% endif %}
+      <div class="key-point{{ ' ' ~ asks if asks }}" data-point="{{ point.n }}">
         <b>{{ point.n }}</b>
         <div>
-          <b>{% if point.flag %}<span class="flag" title="the lead flags this one">&#9873;</span> {% endif %}{{ point.title }}</b>
+          {% if asks == "attention" or asks == "choice" %}<div class="tags"><i class="tag">{{ "Your choice" if asks == "choice" else "Needs a look" }}</i>{% if point.flag %}<i class="tag earlier">Changes an earlier decision</i>{% endif %}</div>{% endif %}
+          <b>{% if point.flag and not asks %}<span class="flag" title="the lead flags this one">&#9873;</span> {% endif %}{{ point.title }}</b>
           <span>{{ point.text }}</span>
         </div>
-        {% if standing.state == "open" %}<button type="button" class="change-btn btn plain" data-point="{{ point.n }}">Comment&hellip;</button>{% endif %}
+        {% if asks == "choice" %}
+        {# D4: the lead's pick is pressed, so leaving it agrees. Another option writes "Chose: …"
+           into the point's comment (the hidden box), which the page sends and keeps as any other #}
+        <div class="choice-options" role="group" aria-label="{{ point.title }}" data-pick="{{ point.pick }}">
+          {% for option in point.options %}
+          <button type="button" class="choice-option" data-label="{{ option.label | trim }}" aria-pressed="{{ 'true' if loop.index0 == point.pick and not said else 'false' }}"{% if standing.state != "open" %} disabled{% endif %}>{% if loop.index0 == point.pick %}<span class="leads-pick">Lead's pick</span>{% endif %}<b>{{ option.label }}</b><small>{{ option.text }}</small></button>
+          {% endfor %}
+        </div>
+        <label class="comment-box" hidden>Anything to add? (optional)
+          <textarea class="choice-words" rows="2" autocomplete="off"></textarea>
+        </label>
+        <textarea class="comment" data-point="{{ point.n }}" autocomplete="off" aria-hidden="true" hidden></textarea>
+        {% else %}
+        {% if standing.state == "open" %}<button type="button" class="change-btn {{ 'link' if asks == 'info' else 'btn plain' }}" data-point="{{ point.n }}">Comment&hellip;</button>{% endif %}
         <label class="comment-box" data-point="{{ point.n }}" hidden>What would you change?
           <textarea class="comment" data-point="{{ point.n }}" rows="2"></textarea>
         </label>
+        {% endif %}
         {# F308 D1: what the owner said on this point, dashed until the runner takes it #}
-        {% if standing.sent and point.n in standing.sent.comments %}
+        {% if said %}
         <div class="said {{ 'lead' if standing.sent.taken else 'way' }}"><span class="stamp">You said · {{ "with the lead" if standing.sent.taken else "on its way" }}</span><p>{{ standing.sent.comments[point.n] }}</p></div>
         {% endif %}
+      </div>
       </div>
       {% endfor %}
     </div>
@@ -198,7 +229,7 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
       <p id="settled">{{ standing.state[:1] | upper }}{{ standing.state[1:] }}</p>
       {% if kind == "merge" and proposal.applied %}<span id="merged-by-lead" class="aside">Done: the lead merged them. Not a repeat? Split it back from either card's page, until work starts on the kept card.</span>{% endif %}
       {% endif %}
-      <span id="review-status" class="aside" data-has-answer="{% if standing.pending or (standing.said and standing.state in ('open', 'approved', 'rejected')) %}true{% else %}false{% endif %}">{% if standing.pending %}{% with asked = standing.pending %}{% include "_partials/request.html" %}{% endwith %}{% elif standing.said and standing.state in ("open", "approved", "rejected") %}The runner said: {{ standing.said }}{% elif open %}Every point is agreed unless you comment on it.{% endif %}</span>
+      <span id="review-status" class="aside" data-has-answer="{% if standing.pending or (standing.said and standing.state in ('open', 'approved', 'rejected')) %}true{% else %}false{% endif %}">{% if standing.pending %}{% with asked = standing.pending %}{% include "_partials/request.html" %}{% endwith %}{% elif standing.said and standing.state in ("open", "approved", "rejected") %}The runner said: {{ standing.said }}{% elif open %}Every point is agreed unless you comment on it{{ " or pick another option" if kinded }}.{% endif %}</span>
       </div>
     </section>
     {% set refresh = kind in ("plan", "mockup", "replan") %}
@@ -315,6 +346,42 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
       update();
     });
   });
+  // F67 D4: a choice. An option off the lead's pick is the point's comment, "Chose: <label>" and
+  // on the next line what the owner adds; the pick again empties it. The input event tells the
+  // count, the deck's dot and the tab's kept comments (deck.js), as typing does.
+  document.querySelectorAll('.key-point.choice').forEach(function (point) {
+    var options = Array.from(point.querySelectorAll('.choice-option'));
+    var pick = options[+point.querySelector('.choice-options').dataset.pick];
+    var words = point.querySelector('.choice-words');
+    var comment = point.querySelector('textarea.comment');
+    var chosen = pick;
+
+    function show(option) {
+      chosen = option;
+      options.forEach(function (o) { o.setAttribute('aria-pressed', String(o === option)); });
+      var box = words.closest('.comment-box');
+      box.hidden = option === pick;
+      box.style.display = box.hidden ? '' : 'flex';
+    }
+    function write() {
+      var added = words.value.trim();
+      comment.value = chosen === pick ? '' : 'Chose: ' + chosen.dataset.label + (added ? '\n' + added : '');
+      comment.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    options.forEach(function (option) {
+      option.addEventListener('click', function () { show(option); write(); });
+    });
+    words.addEventListener('input', write);
+    // a choice that waited in the tab: press its option again, with the words added
+    document.addEventListener('comments-restored', function () {
+      var option = options.find(function (o) {
+        return o !== pick && (comment.value + '\n').startsWith('Chose: ' + o.dataset.label + '\n');
+      });
+      if (!option) return;
+      words.value = comment.value.slice(('Chose: ' + option.dataset.label + '\n').length);
+      show(option);
+    });
+  });
   // Note button: toggle the whole-proposal note box
   document.getElementById('note-btn').addEventListener('click', function () {
     var box = document.querySelector('.comment-box.note-open');
@@ -331,6 +398,7 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     document.querySelectorAll('textarea.comment').forEach(function (t) {
       if (!t.value.trim()) return;
       var box = t.closest('.comment-box');
+      if (!box) return;  // a choice's, which shows as its pressed option
       box.hidden = false;
       box.style.display = 'flex';
     });

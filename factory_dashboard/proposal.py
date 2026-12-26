@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 from fastapi import APIRouter, HTTPException, Request
@@ -27,7 +28,7 @@ from factory_dashboard.planning import (
 )
 from factory_dashboard.thread_proposals import _KIND_COLOR, _has_proposals, _proposals, _standing
 from runner import metrics
-from runner.planner import draft, plan_changes
+from runner.planner import KINDS, draft, plan_changes
 from runner.requests import plan_clash
 from runner.tasks import split_frontmatter
 
@@ -101,6 +102,20 @@ def _who(path: str, text: str | None) -> tuple[str, str]:
     return who, str(difficulty) if isinstance(difficulty, int) else ""
 
 
+def _kind_of(point: dict[str, Any]) -> str:
+    """What the point asks of the owner; one without a ``kind`` goes with ``attention``."""
+    kind = point.get("kind")
+    return str(kind) if kind in KINDS else "attention"
+
+
+def _by_kind(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """F67 D3: information first, then what needs a look, then the choices, each by ``n``. A
+    proposal from before kinds keeps the lead's order."""
+    if not any(p.get("kind") in KINDS for p in points):
+        return points
+    return sorted(points, key=lambda p: (KINDS.index(_kind_of(p)), p["n"]))
+
+
 @router.get("/planning/{thread}/proposals/{id}", response_class=HTMLResponse)
 def proposal_review(
     request: Request, thread: str, id: str, conn: Db, project: Project, now: Now
@@ -120,6 +135,8 @@ def proposal_review(
     listed = [p for p in json.loads(lead[-1]["proposals"]) if isinstance(p, dict)] if lead else []
     kind = str(proposal.get("kind") or "")
     key_points = proposal.get("key_points")
+    listed_points = key_points if isinstance(key_points, list) else []
+    points = _by_kind([p for p in listed_points if isinstance(p, dict)])
     number = _ADR_NUMBER.match(str(proposal.get("path") or ""))
     path = str(proposal.get("path") or "")
     repo = _repo(conn, project)
@@ -183,9 +200,9 @@ def proposal_review(
             "proposal": proposal,
             "kind": kind,
             "color": _KIND_COLOR.get(kind, "--ink-2"),
-            "key_points": [p for p in key_points if isinstance(p, dict)]
-            if isinstance(key_points, list)
-            else [],
+            "key_points": points,
+            "kinded": any(p.get("kind") in KINDS for p in points),
+            "kind_of": _kind_of,
             "proposals": _proposals(conn, project_id, thread, rows, _known_cards(repo)),
             "adr_number": adr_number,
             "merge": _merge_words(proposal),
