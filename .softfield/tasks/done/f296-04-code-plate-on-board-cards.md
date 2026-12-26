@@ -35,3 +35,12 @@ Read `.softfield/cards/f296-show-each-milestone-s-net-code.md` (D3, D4). The pic
 - a card with nothing counted, and a bug card, shows no plate
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 370
+gate_failures: []
+tokens: 9680
+```
