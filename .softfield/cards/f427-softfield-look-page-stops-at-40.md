@@ -6,6 +6,14 @@
 ## Notes
 `softfield look page` stops at 40,000 characters, so a review can't read the lower half of the Memory page: let it start from a heading or a position. From F121's review.
 
+### From F452: Let a review read one part of a long page: `softfield look… (merged by the lead on 2026-12-26)
+Let a review read one part of a long page: `softfield look page` stops at 40,000 characters, so F424's review never reached the README at the bottom of the Memory page; let the address name a section, such as `/memory#part-project` (`runner/look.py`).
+
+What was said on F452's thread:
+Asked: let a review read one part of a long page, by naming a section in the address, such as /memory#part-project. F424's review never reached the README at the bottom of the Memory page, because a look stops at 40,000 characters.
+Answered: it is the same need as F427, whose option starts a look at given words or at a position.
+Still open: whether the look should also take a section named in the address (the part after #), which F427's plan doesn't cover.
+
 ## Goal
 A review or a planner can read any part of a long dashboard page: `softfield look page /memory --from "Known range"` starts at that heading, and `--from 40000` goes on where the last look stopped.
 
