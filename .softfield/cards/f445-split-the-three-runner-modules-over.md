@@ -71,3 +71,21 @@ Checked against the first five commits and `runner/requests.py` as it stands (3,
 - **f445-08 (board):** unchanged.
 - **f445-09 (approvals):** changed. `tests/runner/test_order.py` (`requests._outside`, `_OUTSIDE`), the four dashboard tests that import `BUILT`, `runner/planner.py` (a comment names `requests._drafts`) and `runner/notify.py` (names the module of `SETUP_STOPPED`'s kind) added; it imports `runner/planner_job.py` too (`catch_up_plan`); `FIRST`, a string defined in the requests, is defined in approvals and named again there (D3); `_has_branch` isn't moved, being a copy of the one in `runner/session.py`, which its callers import instead.
 - **f445-10 (planting):** changed. `_PROPOSAL_ID_RE` added to what moves (`_seed` reads it, and `_reject`, which stays, imports it: D3); the missed steps' tests stay in `tests/runner/test_runs.py`, where they drive `open_session`: `tests/runner/test_requests.py` has none.
+
+## As built
+Lines after the ten moves, against D1's estimates and D9's targets.
+
+| module | lines | D1 about |
+|---|---|---|
+| `runner/factory_plan.py` | 570 | 550 |
+| `runner/pick.py` | 353 | 330 |
+| `runner/runs.py` | 670 | 650 |
+| `runner/claude_job.py` | 562 | 500 |
+| `runner/planting.py` | 398 | 400 |
+| `runner/approvals.py` | 1,019 | 1,000 |
+| `runner/board.py` | 443 | 430 |
+| `runner/threads.py` | 308 | 320 |
+
+- **The three old files:** `runner/loop.py` 1,481 (from 2,438), `runner/requests.py` 1,141 (from 3,183), `runner/session.py` 1,125 (from 2,247). `runner/self_update.py`, which took the live update, is 282.
+- **D9 is met:** no new module is over 1,100 lines, and none of the three old ones is over 1,600.
+- **Off `over_limit`:** all three, and `tests/runner/test_requests.py` (2,803 lines). `tests/runner/test_loop.py` stays for F446.

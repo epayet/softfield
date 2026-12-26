@@ -7,16 +7,16 @@ agent: lead
 area: factory
 finding: f31-F7
 files:
-  - runner/requests.py
+  - runner/planting.py
 tests:
-  - tests/runner/test_requests.py
+  - tests/runner/test_planting.py
 ---
 
 ### Goal
 A seed the owner rejected can't be planted, even from a page left open.
 
 ### Context
-Read `def _seed` in `runner/requests.py`, `def _approve_plan` in `runner/approvals.py`, and `def proposal_state` in `runner/planner.py`. `runner/**` is protected: tests first.
+Read `def _seed` in `runner/planting.py`, `def _approve_plan` in `runner/approvals.py`, and `def proposal_state` in `runner/planner.py`. `runner/**` is protected: tests first.
 - `_seed` plants an approved seed without reading its state. `_approve_plan` already refuses a rejected plan's merge: do the same here, with the same kind of reason.
 
 ### Done when

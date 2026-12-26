@@ -16,7 +16,7 @@ tests:
 A plant's result ("planted .softfield/cards/….md", "planted already: .softfield/cards/….md") links to the card's thread, as F48's Outcome says.
 
 ### Context
-Read `factory_dashboard/templates/_partials/request.html` and `GET /requests/{id}` in `factory_dashboard/requests.py`, which renders it; the plant's result words are written in `runner/requests.py` (`_plant`). Lead ticket: `tests/factory_dashboard/test_requests.py` is protected.
+Read `factory_dashboard/templates/_partials/request.html` and `GET /requests/{id}` in `factory_dashboard/requests.py`, which renders it; the plant's result words are written in `runner/planting.py` (`_plant`). Lead ticket: `tests/factory_dashboard/test_requests.py` is protected.
 - Today the result shows as plain text, and only while the owner stays on the page.
 - When a done result names a card doc under `.softfield/cards/`, draw the card's key as a link to `/planning/<key>` (the short key, as the board's links use); a `docs/…` result and every other result stay plain text.
 

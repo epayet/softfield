@@ -558,10 +558,10 @@ def offer_missed_steps(s: Session) -> None:
     if s.db is None:
         return
     try:
-        from runner import requests  # runner.requests imports this module
+        from runner import planting  # its imports reach the scheduler, which imports this module
 
         name = s.cfg.project_name
-        said = requests.plant_missed_steps(s.repo, s.cfg.metrics_db, s.db, name, session.now())
+        said = planting.plant_missed_steps(s.repo, s.cfg.metrics_db, s.db, name, session.now())
     except Exception as exc:
         said = f"could not plant the set-up steps this project missed: {exc}"
     if said is not None:
