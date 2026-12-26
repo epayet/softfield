@@ -161,7 +161,11 @@
   const count = found.querySelector("[data-count]");
   const next = found.querySelector("[data-next]");
   let words = [];
-  let at = null; // the index in the lit list that Next › went to last
+  // the plate afloat (D5): the same steps and count, while the box is out of sight
+  const plate = document.getElementById("find-plate");
+  const steps = [...plate.querySelectorAll("[data-step]")];
+  let boxInSight = true;
+  let at = null; // the key of the card ‹ or Next › went to last
   const NUMBER = /^f?(\d+)$/;
   const escape = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const tally = () => {
@@ -176,15 +180,11 @@
       tag.textContent = `${share} lit`;
       tag.classList.toggle("none", !share);
     }
-    // the floating plate (F283-03 D5): "N of M lit" and what was typed
-    const plate = document.getElementById("find-plate");
-    const where = plate.querySelector("[data-where]");
-    const what = plate.querySelector("[data-what]");
-    const pos = lit.findIndex((s) => s.dataset.key === at);
-    where.textContent = (pos < 0 ? "–" : pos + 1) + " of " + lit.length + " lit";
-    what.textContent = box.value;
-    // show the plate only while words aren't empty and the form is out of sight
-    plate.hidden = !words.length || plate._inView !== false;
+    const place = lit.findIndex((s) => s.dataset.key === at) + 1;
+    plate.querySelector("[data-where]").textContent = `${place || "–"} of ${lit.length} lit`;
+    plate.querySelector("[data-what]").textContent = box.value;
+    for (const b of steps) b.disabled = !lit.length;
+    plate.hidden = !words.length || boxInSight;
   };
   const light = () => {
     field.classList.toggle("finding", words.length > 0);
@@ -221,39 +221,33 @@
     const lit = [...field.querySelectorAll(".slot.lit")];
     if (!lit.length) return;
     const idx = lit.findIndex((s) => s.dataset.key === at);
-    const nextIdx = (idx + dir + lit.length) % lit.length;
-    at = lit[nextIdx].dataset.key;
-    const stage = lit[nextIdx].dataset.stage;
+    // from no card yet, Next › goes to the first and ‹ to the last
+    const target = idx < 0 && dir < 0 ? lit.at(-1) : lit[(idx + dir + lit.length) % lit.length];
+    at = target.dataset.key;
+    const stage = target.dataset.stage;
     if (matchMedia("(max-width: 899px)").matches && field.dataset.shown !== stage) pick(stage);
     // the focus first, without its own jump, which would cut the smooth scroll short
-    lit[nextIdx].querySelector(".card").focus({ preventScroll: true });
-    lit[nextIdx].scrollIntoView({ block: "center", behavior: "smooth" });
+    target.querySelector(".card").focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
     tally();
   };
-  // the lit card after the last one gone to, in the page's order, and round again
+  const clear = () => { box.value = ""; at = null; find(); };
   next.addEventListener("click", () => step(1));
   box.addEventListener("input", () => { at = null; find(); });
   box.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== "Escape") return;
     e.preventDefault(); // Enter lights up and never reloads
-    if (e.key === "Escape") box.value = "";
-    find();
+    if (e.key === "Escape") clear();
+    else find();
   });
-  // the floating plate (F283-03 D5): IntersectionObserver on the form
-  const plate = document.getElementById("find-plate");
-  const form = document.getElementById("board-filter");
-  new IntersectionObserver(([entry]) => {
-    plate._inView = entry.isIntersecting;
+  // out of sight is also behind the top bar, which stays at the top of the screen
+  const topBar = document.querySelector("header.bar");
+  new IntersectionObserver((entries) => {
+    boxInSight = entries.at(-1).isIntersecting;
     tally();
-  }, { root: null }).observe(form);
-  plate.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
-    step(Number(b.dataset.step));
-  }));
-  plate.querySelector("[data-clear]").addEventListener("click", () => {
-    box.value = "";
-    at = null;
-    find();
-  });
+  }, { rootMargin: `-${topBar.offsetHeight}px 0px 0px` }).observe(box);
+  for (const b of steps) b.addEventListener("click", () => step(Number(b.dataset.step)));
+  plate.querySelector("[data-clear]").addEventListener("click", clear);
 
   // Each card of a stage the owner orders gets its grip and its ⋯ (order.js makes them)
   const { button } = Order;

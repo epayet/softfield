@@ -1558,6 +1558,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** joining wrapped lines into paragraphs ran `*` bullets together; the ticket and its tests only had `-` ones.
 - **Decisions affected:** none.
 
+### F283 (2026-12-26): Find lights up cards on the board, and Next › follows the scroll ([review](../reviews/f283-the-current-planning-search-reloads-the.md))
+
+- **Q1:** sign-off round 2, three tickets. f283-03 (difficulty 2, page) by Sonnet after two failed Qwen attempts ($0.34, 7 minutes); f283-04 (difficulty 2, tests only) by Qwen at the first attempt; f283-05 (difficulty 2, tests only) by Sonnet as a lead ticket ($0.21, 3 minutes). Two checkpoint findings, both confirmed, both on tests; they missed four faults in the plate. Review: three should-fix and two nits, all fixed by the review. Score 7.
+- **Q3:** Qwen 1/2 tickets: the tests-only one passed, the page one failed.
+- **Q5:** see the review's numbers.
+- **Anything else:** f283-05 waited 18 days for a 3-minute run. The build copied a slip in the mock-up's script (the first press of ‹).
+- **Decisions affected:** F283 D5: the plate shows when the box is out of sight, not the whole form.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

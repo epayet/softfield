@@ -3886,16 +3886,7 @@ def test_clearing_the_box_hides_the_tags(page, board_db):
 def _next_to(page, key: str) -> None:
     """Press Next › and wait for ``key``'s card to hold the focus, wholly on the screen."""
     page.locator("#board-filter [data-next]").click()
-    page.wait_for_function(
-        """(key) => {
-            const card = document.activeElement.closest('#field .slot');
-            if (card?.dataset.key !== key) return false;
-            const box = card.getBoundingClientRect();
-            return box.top >= 0 && box.bottom <= innerHeight;
-        }""",
-        arg=key,
-        timeout=5000,
-    )
+    _to(page, key)
 
 
 def _to(page, key: str) -> None:
@@ -3949,25 +3940,12 @@ def test_under_390_next_to_a_card_in_another_stage_shows_that_stage(page, board_
     assert _shown(page) == ["planted"]
 
 
-def test_the_float_plate_shows_when_the_form_scrolls_out_of_sight(page, board_db):
-    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
+def test_the_float_plate_shows_while_the_box_is_scrolled_out_of_sight(page, board_db):
     box = _finder(page, board_db)
     box.fill("top bar")
     page.mouse.move(0, 0)
     plate = page.locator("#find-plate")
-    assert plate.is_hidden()  # form is in view
-    # scroll to the bottom of the page
-    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
-    page.wait_for_timeout(500)
-    assert plate.is_visible()
-
-
-def test_the_float_plate_hides_when_the_form_scrolls_back_in(page, board_db):
-    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
-    box = _finder(page, board_db)
-    box.fill("top bar")
-    page.mouse.move(0, 0)
-    plate = page.locator("#find-plate")
+    assert plate.is_hidden()  # the box is in view
     page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
     page.wait_for_timeout(500)
     assert plate.is_visible()
@@ -3988,7 +3966,6 @@ def test_the_float_plate_never_shows_with_an_empty_box(page, board_db):
 
 
 def test_the_plate_says_how_many_lit_and_what_was_typed(page, board_db):
-    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
     box = _finder(page, board_db)
     box.fill("top bar")
     page.mouse.move(0, 0)
@@ -4006,7 +3983,6 @@ def test_the_plate_says_how_many_lit_and_what_was_typed(page, board_db):
 
 
 def test_the_plate_next_and_prev_step_through_lit_cards_round(page, board_db):
-    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
     box = _finder(page, board_db)
     box.fill("bug-4")
     page.mouse.move(0, 0)
@@ -4036,7 +4012,6 @@ def test_the_plate_next_and_prev_step_through_lit_cards_round(page, board_db):
 
 
 def test_clear_on_the_plate_clears_the_box_the_light_the_tags_and_the_plate(page, board_db):
-    page.set_viewport_size({"width": DISPLAY["width"], "height": 400})
     box = _finder(page, board_db)
     box.fill("top bar")
     page.mouse.move(0, 0)
@@ -4092,6 +4067,77 @@ def test_with_moves_not_sent_the_plate_sits_above_the_order_bar(page, board_db):
     bar_box = order_bar.bounding_box()
     assert plate_box is not None and bar_box is not None
     assert plate_box["y"] + plate_box["height"] <= bar_box["y"] + 2
+    # the bar grows with its words: the plate rises with it
+    page.route("**/requests", lambda route: route.fulfill(status=500))
+    page.get_by_role("button", name="Send new order").click()
+    page.get_by_text("Not sent: the dashboard didn't take it.").wait_for()
+    page.wait_for_function(
+        """() => document.getElementById('find-plate').getBoundingClientRect().bottom
+            <= document.getElementById('order-bar').getBoundingClientRect().top - 12""",
+        timeout=2000,
+    )
+
+
+def _scrolled_down(page, board_db: Path, typed: str):
+    """``typed`` in Find on a phone, the page at its bottom, and the plate afloat."""
+    box = _finder(page, board_db)
+    page.set_viewport_size(PHONE)
+    box.fill(typed)
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    plate = page.locator("#find-plate")
+    plate.wait_for(state="visible")
+    return plate
+
+
+def test_the_plate_s_first_press_back_goes_to_the_last_lit_card(page, board_db):
+    plate = _scrolled_down(page, board_db, "bug-4")
+    lit = [key for key in _order(page, "planted") if key.startswith("bug-4")]
+    plate.get_by_role("button", name="Previous lit card").click()
+    _to(page, lit[-1])
+    assert plate.locator("[data-where]").text_content() == "3 of 3 lit"
+
+
+def test_the_plate_s_count_is_never_cut_on_a_phone(page, board_db):
+    def many(conn: sqlite3.Connection, p: int) -> None:
+        for number in range(12):
+            metrics.upsert_milestone(
+                conn, p, f"f{400 + number}-gate", title="A garden gate", state="ready"
+            )
+
+    write(board_db, many)
+    plate = _scrolled_down(page, board_db, "garden gate")
+    for _ in range(10):
+        plate.get_by_role("button", name="Next ›").click()
+    where = plate.locator("[data-where]")
+    assert where.text_content() == "10 of 12 lit"
+    assert where.evaluate("(w) => w.scrollWidth <= w.clientWidth")
+    plate_box, top_box = plate.bounding_box(), page.locator(".to-top").bounding_box()
+    assert plate_box and top_box
+    assert plate_box["x"] + plate_box["width"] <= top_box["x"]
+
+
+def test_the_plate_s_steps_are_disabled_with_nothing_lit(page, board_db):
+    plate = _scrolled_down(page, board_db, "zzzzz")
+    assert plate.locator("[data-where]").text_content() == "– of 0 lit"
+    assert plate.get_by_role("button", name="Next ›").is_disabled()
+    assert plate.get_by_role("button", name="Previous lit card").is_disabled()
+    assert plate.get_by_role("button", name="Clear Find").is_enabled()
+
+
+def test_the_plate_shows_once_the_box_is_behind_the_top_bar(page, board_db):
+    """The rest of the form can still be on the screen: the box's own Next › can't be pressed."""
+    box = _finder(page, board_db)
+    page.set_viewport_size(PHONE)
+    box.fill("bug-4")
+    plate = page.locator("#find-plate")
+    assert plate.is_hidden()
+    page.evaluate(
+        """() => {
+            const bottom = (s) => document.querySelector(s).getBoundingClientRect().bottom;
+            scrollBy(0, bottom('#board-filter input[type=search]') - bottom('header.bar') + 4);
+        }"""
+    )
+    plate.wait_for(state="visible", timeout=2000)
 
 
 def test_one_get_builds_one_board_and_one_desk(board_db, board_client, monkeypatch):
