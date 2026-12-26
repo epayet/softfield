@@ -1801,8 +1801,9 @@ _EMPTY_FILE = "an empty file isn't saved: to start over, delete it by hand"
 
 def _save_memory(repo: Path, conn: sqlite3.Connection, row: sqlite3.Row) -> str:
     """A memory file the owner edited on the Memory page, written whole (F401 D2, D3): one of
-    their own, or this project's project.md, committed as a kept line is. Refused, the file
-    unchanged, when it changed after they opened it."""
+    their own, or this project's project.md or README.md (F424 D3), committed as a kept line
+    is. Nothing checks what it says (F424 D4). Refused, the file unchanged, when it changed
+    after they opened it."""
     try:
         data = json.loads(row["value"] or "")
     except ValueError:
@@ -1819,8 +1820,9 @@ def _save_memory(repo: Path, conn: sqlite3.Connection, row: sqlite3.Row) -> str:
     key = str(row["subject"] or "")
     path, default = memory.editable(key, conn)
     own = default is not None
-    if not own and path.parents[1].resolve() != repo.resolve():
-        return f"{key}'s file is saved on {key}'s own requests"
+    if not own and memory.project_folder(path).resolve() != repo.resolve():
+        project = key.partition("/")[0]
+        return f"{project}'s file is saved on {project}'s own requests"
     return _write_memory(
         repo,
         path,
@@ -1839,10 +1841,10 @@ def _write_memory(
     project's on its main, as it was if the commit fails and never through a link. A file whose
     text stayed the same has nothing to commit."""
     if not own and path.is_symlink():
-        return f"{memory.PROJECT_FILE} is a link: not written"
-    before = path.read_text(encoding="utf-8") if path.is_file() else None
+        return f"{path.relative_to(memory.project_folder(path)).as_posix()} is a link: not written"
+    before = path.read_bytes() if path.is_file() else None  # bytes: line endings come back too
     result = write()
-    if not result.startswith(worked) or path.read_text(encoding="utf-8") == before:
+    if not result.startswith(worked) or path.read_bytes() == before:
         return result
     if own:
         if not (path.parent / ".git").exists():
@@ -1852,7 +1854,7 @@ def _write_memory(
         except GitError as exc:
             return f"{result}; not committed: {exc}"
         return result
-    rel = path.relative_to(path.parents[1]).as_posix()
+    rel = path.relative_to(memory.project_folder(path)).as_posix()
     git = Git(repo)
     try:
         _commit_alone(git, rel, message)
@@ -1861,7 +1863,7 @@ def _write_memory(
         if before is None:
             path.unlink(missing_ok=True)
         else:
-            path.write_text(before, encoding="utf-8")
+            path.write_bytes(before)
         raise
     return result
 

@@ -951,43 +951,6 @@ def test_softfield_alone_is_a_guide_not_a_run(tmp_path, monkeypatch, capsys):
     assert f"1. ducks  /r/ducks  (paused by you since {since.astimezone():%H:%M})" in out
 
 
-def _readme_commands(text):
-    """Every word written after `softfield` in the README's code blocks and backticks."""
-    fence = re.compile(r"^```.*?$(.*?)^```", re.MULTILINE | re.DOTALL)
-    code = [line for block in fence.findall(text) for line in block.splitlines()]
-    code += re.findall(r"`([^`]+)`", fence.sub("", text))
-    command = re.compile(r"(?<![\w./-])softfield\s+([a-z][a-z0-9-]*)")
-    return {word for piece in code for word in command.findall(piece)}
-
-
-def test_the_readme_names_real_commands_and_the_everyday_ones(capsys):
-    """A renamed or removed command breaks the suite, not the README."""
-    readme = Path(__file__).resolve().parents[2] / "README.md"
-    words = _readme_commands(readme.read_text(encoding="utf-8"))
-    unknown = []
-    for word in sorted(words):
-        with pytest.raises(SystemExit) as stopped:
-            cli.main([word, "--help"])
-        if stopped.value.code != 0:
-            unknown.append(word)
-    capsys.readouterr()
-    assert unknown == []
-    everyday = {"setup", "init", "doctor", "run", "dashboard", "lead", "pause", "resume", "notify"}
-    assert everyday - words == set()
-
-
-def test_the_readme_installs_from_this_repo_in_three_commands():
-    """F204 D1, D2: what a friend pastes, in order, from the repo's own address on GitHub."""
-    readme = Path(__file__).resolve().parents[2] / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    section = text.split("\n## Install\n", 1)[1].split("\n## ", 1)[0]
-    blocks = re.findall(r"^```sh\n(.*?)^```", section, re.MULTILINE | re.DOTALL)
-    commands = [line.split("#")[0].strip() for line in blocks[0].splitlines()]
-    address = "git+https://github.com/epayet/softfield"
-    assert commands == [f"uv tool install {address}", "softfield setup", "softfield init"]
-    assert set(re.findall(r"git\+[^\s`)]+", text)) == {address}
-
-
 def _relative_links(text):
     """Every Markdown link's target that is a path in this repo, without its anchor."""
     targets = re.findall(r"\]\(([^)\s]+)\)", text)
@@ -998,9 +961,9 @@ def _broken_links(text, folder):
     return [link for link in _relative_links(text) if not (folder / link).is_file()]
 
 
-def test_the_docs_link_real_files_and_the_readme_links_what_softfield_is():
-    """F332 D4: a moved or renamed file breaks the suite, not the page, nor the pages it
-    sends a newcomer to."""
+def test_the_docs_link_real_files():
+    """F332 D4: a moved or renamed file breaks the suite, not the pages that send a newcomer
+    to it."""
     root = Path(__file__).resolve().parents[2]
     docs = root / "docs"
     text = (docs / "what-softfield-is.md").read_text(encoding="utf-8")
@@ -1009,6 +972,3 @@ def test_the_docs_link_real_files_and_the_readme_links_what_softfield_is():
     pages = [*docs.glob("*.md"), *(root / "runner" / "instructions").glob("*.md")]
     broken = {p.name: _broken_links(p.read_text(encoding="utf-8"), p.parent) for p in pages}
     assert {name: links for name, links in broken.items() if links} == {}
-    readme = (root / "README.md").read_text(encoding="utf-8")
-    assert "docs/what-softfield-is.md" in _relative_links(readme)
-    assert _broken_links(readme, root) == []

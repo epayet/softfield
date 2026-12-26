@@ -29,6 +29,7 @@ KNOWN, KNOWN_RANGE = "known-range", "known-range.md"  # the owner's own too, but
 OWN_FILES = {YOU: "owner.md", ENGINEERING: "engineering.md"}
 AUTHOR_DIR = Path("runner") / "instructions" / "author"
 PROJECT_FILE = Path(".softfield") / "project.md"
+README = "README.md"  # a project's, at its root: its key is ``<project>/README.md`` (F424 D3)
 HEADING = "## Remembered"
 ARROW = "→"
 # A suggestion's states (D4); a refused one is REFUSED and the result's words
@@ -135,10 +136,20 @@ def target(scope: str, conn: sqlite3.Connection) -> Path:
     or a registered project's .softfield/project.md."""
     if is_own(scope):
         return config.author_override(OWN_FILES[scope])
-    found = metrics.project_state(conn, scope)
+    return _registered(scope, conn) / PROJECT_FILE
+
+
+def _registered(project: str, conn: sqlite3.Connection) -> Path:
+    """A registered project's folder; ``Refused`` for an unknown or a forgotten one."""
+    found = metrics.project_state(conn, project)
     if found is None or not found[0] or found[1] == metrics.FORGOTTEN:
-        raise Refused(f"no project named {scope} is registered")
-    return Path(found[0]) / PROJECT_FILE
+        raise Refused(f"no project named {project} is registered")
+    return Path(found[0])
+
+
+def project_folder(path: Path) -> Path:
+    """The project's folder, from its README's path or its project.md's."""
+    return path.parent if path.name == README else path.parents[1]
 
 
 def _own_file(key: str) -> str | None:
@@ -148,15 +159,18 @@ def _own_file(key: str) -> str | None:
 
 def file_name(key: str) -> str:
     """The name of the file a ``save_memory`` request's key names."""
-    return _own_file(key) or PROJECT_FILE.name
+    return _own_file(key) or (README if key.endswith(f"/{README}") else PROJECT_FILE.name)
 
 
 def editable(key: str, conn: sqlite3.Connection) -> tuple[Path, Path | None]:
-    """The file the owner may change whole (F401 D1), and the package's default it starts from:
-    one of their own, or a registered project's project.md, which has none. Else ``Refused``."""
+    """The file the owner may change whole (F401 D1, F424 D1), and the package's default it
+    starts from: one of their own, or a registered project's project.md or root README.md,
+    which have none. Else ``Refused``."""
     own = _own_file(key)
     if own is not None:
         return config.author_override(own), config.HOME / AUTHOR_DIR / own
+    if key.endswith(f"/{README}"):
+        return _registered(key.removesuffix(f"/{README}"), conn) / README, None
     return target(key, conn), None
 
 

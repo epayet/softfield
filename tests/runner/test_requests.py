@@ -5546,6 +5546,103 @@ def test_the_dashboard_takes_a_save_and_the_queue_shows_it_on_its_way(repo):
     assert (row.what, row.joins) == ("Memory file · known-range", False)
 
 
+# --- save_memory: a project's README, saved as written (F424 D1, D3, D4) ------------------------
+
+
+def _readme(repo: Path, data: bytes) -> None:
+    (repo / "README.md").write_bytes(data)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "readme")
+
+
+def test_a_save_writes_the_readme_as_written_and_commits_it_alone(repo):
+    """D4: nothing checks what it says: a command that isn't one and a broken link are saved."""
+    _readme(repo, b"# Coucou\n")
+    (repo / "coucou" / "thing.py").write_text("# the owner's own edit\n")
+    said = "# Coucou\n\nRun `softfield made-up`, see [gone](nowhere.md).\n"
+    asked = _ask(repo, "save_memory", f"{repo.name}/README.md", _save(said, "# Coucou\n"))
+    _apply(repo)
+    assert _request(repo, asked)[1] == f"saved in {repo / 'README.md'}"
+    assert (repo / "README.md").read_text() == said
+    assert git(repo, "log", "-1", "--format=%s") == "Memory: save README.md\n"
+    assert git(repo, "show", "--name-only", "--format=", "HEAD") == "README.md\n"
+    assert git(repo, "status", "--porcelain") == " M coucou/thing.py\n"
+    assert not requests.refused(_row(repo, asked))
+
+
+def test_a_save_creates_a_readme_that_is_not_there(repo):
+    (repo / "README.md").unlink(missing_ok=True)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "no readme")
+    asked = _ask(repo, "save_memory", f"{repo.name}/README.md", _save("# New", ""))
+    _apply(repo)
+    assert str(_request(repo, asked)[1]).startswith("saved in ")
+    assert (repo / "README.md").read_text() == "# New\n"
+    assert git(repo, "show", "--name-only", "--format=", "HEAD") == "README.md\n"
+    assert git(repo, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("old", [b"# Old\r\nas it was\r\n", None])
+def test_a_readme_save_whose_commit_fails_leaves_it_as_it_was(repo, monkeypatch, old):
+    if old is None:
+        (repo / "README.md").unlink(missing_ok=True)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "--allow-empty", "-m", "no readme")
+    else:
+        _readme(repo, old)
+
+    def fails(*_: object) -> None:
+        raise GitError("no commit today")
+
+    monkeypatch.setattr(requests, "_commit_alone", fails)
+    opened = "" if old is None else "# Old\nas it was\n"
+    asked = _ask(repo, "save_memory", f"{repo.name}/README.md", _save("# New", opened))
+    _apply(repo)
+    assert "no commit today" in str(_request(repo, asked)[1])
+    path = repo / "README.md"
+    assert (path.read_bytes() if path.exists() else None) == old
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_a_save_never_writes_through_a_readme_that_is_a_link(repo, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside") / "secret.md"
+    outside.write_text("- Blue\n")
+    (repo / "README.md").unlink(missing_ok=True)
+    (repo / "README.md").symlink_to(outside)
+    asked = _ask(repo, "save_memory", f"{repo.name}/README.md", _save("- Red\n", "- Blue\n"))
+    _apply(repo)
+    assert _request(repo, asked)[1] == "README.md is a link: not written"
+    assert outside.read_text() == "- Blue\n"
+
+
+@pytest.mark.parametrize(
+    ("key", "said"),
+    [
+        ("elsewhere/README.md", "saved on elsewhere's own requests"),
+        ("nowhere/README.md", "no project named nowhere"),
+        ("elsewhere/AGENTS.md", "no project named"),
+        ("../README.md", "no project named"),
+    ],
+)
+def test_a_readme_save_reaches_no_other_projects_file(repo, tmp_path_factory, key, said):
+    """Isolation: a README is written from its own project's requests only."""
+    other = tmp_path_factory.mktemp("other")
+    (other / "README.md").write_text("- Theirs\n")
+    (other / "AGENTS.md").write_text("- Theirs\n")
+    conn = metrics.open_db(_db(repo))
+    try:
+        metrics.upsert_project(conn, "elsewhere", repo=str(other))
+    finally:
+        conn.close()
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "save_memory", key, _save("- Mine\n", "- Theirs\n"))
+    _apply(repo)
+    assert said in str(_request(repo, asked)[1])
+    assert (other / "README.md").read_text() == "- Theirs\n"
+    assert (other / "AGENTS.md").read_text() == "- Theirs\n"
+    assert git(repo, "rev-parse", "HEAD") == head
+
+
 # --- Simpler: lines gather on one clean-up card (F398 D1 to D4) --------------------------------
 
 ONE = "Simpler: in `a.py`, drop one helper. From M50's review."

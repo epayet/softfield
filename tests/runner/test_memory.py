@@ -403,6 +403,61 @@ def test_the_files_the_owner_may_edit_and_the_default_each_starts_from(tmp_path,
         conn.close()
 
 
+def test_a_registered_projects_readme_may_be_edited_and_no_other_file_of_it(tmp_path):
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        metrics.upsert_project(conn, "bird-log", repo=str(tmp_path / "bird-log"))
+        metrics.upsert_project(conn, "gone", repo=str(tmp_path / "gone"))
+        metrics.set_project_paused(conn, "gone", metrics.FORGOTTEN)
+        assert memory.editable("bird-log/README.md", conn) == (
+            tmp_path / "bird-log" / "README.md",
+            None,
+        )
+        refused = (
+            "bird-log/",
+            "bird-log/AGENTS.md",
+            "bird-log/readme.md",
+            "bird-log/docs/README.md",
+            "bird-log/../README.md",
+            "nowhere/README.md",
+            "gone/README.md",
+            "you/README.md",
+            "../README.md",
+            "/README.md",
+        )
+        for key in refused:
+            with pytest.raises(memory.Refused):
+                memory.editable(key, conn)
+    finally:
+        conn.close()
+
+
+def test_a_readmes_key_names_its_file():
+    assert memory.file_name("bird-log/README.md") == "README.md"
+    assert memory.file_name("bird-log") == "project.md"
+    assert memory.file_name("you") == "owner.md"
+
+
+@pytest.mark.parametrize(
+    ("kind", "subject", "value", "why"),
+    [
+        ("save_memory", "softfield/README.md", "{}", "A save of this file is on its way"),
+        ("save_memory", "softfield", "{}", None),
+        ("save_memory", "other/README.md", "{}", None),
+        # an open Remember for the project's rules writes project.md, never the README
+        ("remember", "f1/r1", '{"keep": true, "verb": "remember", "scope": "softfield"}', None),
+    ],
+)
+def test_a_readme_is_held_only_by_a_save_of_itself(tmp_path, kind, subject, value, why):
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    try:
+        project = metrics.upsert_project(conn, "softfield", repo=str(tmp_path))
+        metrics.add_request(conn, project, kind, subject, value, "2026-12-24")
+        assert memory.held(conn, "softfield/README.md") == why
+    finally:
+        conn.close()
+
+
 def _line(verb: str, scope: str, keep: bool = True) -> str:
     return json.dumps({"keep": keep, "verb": verb, "scope": scope, "text": "a", "old": "b"})
 
