@@ -31,6 +31,7 @@ from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec
 from runner.claude_job import Parked
 from runner.config import Config, factorys_own
 from runner.gitops import Git, GitError, with_trailers
+from runner.pick import _dispatch_tickets
 from runner.session import (
     CHECK_TICKETS,
     CLAUDE,
@@ -366,8 +367,6 @@ def work_stands(
     (``behind`` its queued direction or escalation), every card, ``minutes``
     (`ticket_minutes`) and ``scores`` (`scores_played`). It reads .softfield/tasks/ and
     .softfield/cards/ and writes nothing."""
-    from runner.loop import _dispatch_tickets  # runner.loop imports this module
-
     tasks = cfg.repo / ".softfield" / "tasks"
     ready = load_dir(tasks / "ready", cfg.default_max_diff)
     done = task_ids(tasks / "done")

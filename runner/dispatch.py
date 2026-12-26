@@ -20,7 +20,7 @@ callers read the metrics database, ``.softfield/tasks/`` and ``state.json``.
   the pace (item 7). Developer tickets never wait for Claude: that keeps "lead work first,
   developers meanwhile" (ADR 16 item 2) without a path of its own.
 - ``plan`` lists every job and says why each waits, for the dry run and the pages. The next ticket
-  itself is `loop.choose_ticket`'s, for the runner and the dry run alike (ADR 44 item 9).
+  itself is `pick.choose_ticket`'s, for the runner and the dry run alike (ADR 44 item 9).
 - While the owner pauses the factory, every job waits, "paused by you" (ADR 22 item 5), the
   planner's and the setup's too, "waits for your resume" (ADR 54 items 1 and 4): the folder is
   the owner's until they resume. A project's own pause or archive still lets its planning go

@@ -15,11 +15,11 @@ from runner import (
     cli,
     config,
     dispatch,
-    loop,
     memory,
     metrics,
     milestone,
     notify,
+    pick,
     planner,
     planner_job,
     prompts,
@@ -2618,7 +2618,7 @@ def test_sending_a_merge_back_works_as_for_any_proposal(repo):
 def _pick_order(repo: Path) -> list[str]:
     """The ready tickets in the order `dispatch.plan` runs them, as the run builds them."""
     ready = load_dir(repo / ".softfield" / "tasks" / "ready", 400)
-    tickets = loop._dispatch_tickets(repo, ready, set(), set(), {}, NOW)
+    tickets = pick._dispatch_tickets(repo, ready, set(), set(), {}, NOW)
     return [line.pick.subject for line in dispatch.plan([], tickets, dispatch.Windows(), NOW)]
 
 

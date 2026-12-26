@@ -4,7 +4,7 @@ it, a drag writes it, and the first apply of the owner's requests makes it in to
 import json
 from pathlib import Path
 
-from runner import loop, metrics, order, requests, session
+from runner import loop, metrics, order, pick, requests, session
 from runner.runs import close_session, open_session
 from runner.state import State
 from runner.tasks import load_dir, parse_task, pick_next, pulls, run_order, task_place
@@ -51,11 +51,11 @@ def _listed(repo: Path, *keys: str) -> None:
 
 def _pick_order(repo: Path) -> list[str]:
     """The ready tickets in the order the run takes them, as `softfield run --dry-run` and the
-    pick read them (`loop._dispatch_tickets`, `loop._cards`)."""
+    pick read them (`pick._dispatch_tickets`, `pick._cards`)."""
     ready = load_dir(repo / ".softfield" / "tasks" / "ready", 400)
-    tickets = loop._dispatch_tickets(repo, ready, set(), set(), {}, session.now())
+    tickets = pick._dispatch_tickets(repo, ready, set(), set(), {}, session.now())
     picked, left = [], list(ready)
-    cards = loop._cards(repo, ready)
+    cards = pick._cards(repo, ready)
     while (task := pick_next(left, set(), set(), cards)) is not None:
         picked.append(task.id)
         left.remove(task)

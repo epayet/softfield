@@ -414,7 +414,7 @@ def _card_note(
 
 def doc_header(repo: Path | None, key: str) -> DocCard | None:
     """What the header of this full key's card doc says: the fast lane's mark (F172 D1), read
-    as ``loop.reserve_cards`` reads it, as no table has it. None for no checkout or no doc."""
+    as ``pick.reserve_cards`` reads it, as no table has it. None for no checkout or no doc."""
     if repo is None:
         return None
     doc = milestone_file(repo, "cards", key)

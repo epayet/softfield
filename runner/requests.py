@@ -31,6 +31,7 @@ from runner import (
     notify,
     order,
     owner,
+    pick,
     planner,
     planner_job,
     runs,
@@ -2437,7 +2438,7 @@ def _free_parked(
     repo: Path, conn: sqlite3.Connection, project_id: int, state: State, now: datetime
 ) -> None:
     """F172 D4: the marked cards' tickets parked at either reserve, and those they wait for
-    (``loop.reserve_cards``), go at the next pick; their Needs-you items are answered."""
+    (``pick.reserve_cards``), go at the next pick; their Needs-you items are answered."""
     ready = []
     for path in sorted((repo / ".softfield" / "tasks" / "ready").glob("*.md")):
         try:
@@ -2447,7 +2448,7 @@ def _free_parked(
     held = (session.RESERVE_KIND, session.FIVE_HOUR_KIND)
     freed = {
         task_id
-        for task_id in loop.reserve_cards(repo, ready)
+        for task_id in pick.reserve_cards(repo, ready)
         if (state.parked.get(task_id) or {}).get("kind") in held
     }
     for task_id in freed:
