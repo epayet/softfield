@@ -35,3 +35,10 @@ Read D14 and "Follow-up of 2026-12-25" in `.softfield/cards/f204-publish-softfie
 - the packaged settings show the line, commented out, under both Claude agents, with what it does in plain words
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
