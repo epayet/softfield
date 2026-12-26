@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F449 mock-up: a re-review without the outer fold</title>
+<style>
+  /* The dashboard's own tokens and rules (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --tick: var(--ink-2);
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --good: #5fd17a;
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 14px; }
+  h1 { font: 700 20px/1.2 var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; gap: 28px; align-items: flex-start; }
+  .version { width: 390px; max-width: 100%; min-width: 0; }
+  .version > h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  @media (min-width: 860px) { .switch { display: none; } }
+  @media (max-width: 859px) { .version.off { display: none; } }
+
+  /* the marks of this mock-up, not of the page */
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .note { color: var(--good); font-size: 13px; margin: 2px 0; }
+
+  /* the page, as it is */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; position: relative; display: flex; flex-direction: column; gap: 8px; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 2px; padding: 7px 14px; background: var(--plate);
+    border-bottom: 1px solid var(--rule); font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .round { margin: 10px 0 4px; overflow-wrap: anywhere; }
+  .round > h2 { font: 600 14px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--hazard); margin: 0 0 6px; }
+  blockquote { margin: 6px 0; padding: 8px 12px; background: var(--plate); border-left: 3px solid var(--hazard); color: var(--ink-2); font-size: 14px; }
+  blockquote b { color: var(--fg); font-weight: 600; }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  details.part { border-top: 1px solid var(--grid); }
+  details.part > summary { list-style: none; justify-content: space-between; gap: 10px; }
+  details.part > summary::-webkit-details-marker { display: none; }
+  .gist { font: 12px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); white-space: nowrap; }
+  .in-short { position: relative; background: var(--plate); clip-path: var(--notch); padding: 10px 14px 12px 20px; display: flex; flex-direction: column; gap: 4px; }
+  .in-short::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }
+  .in-short > b { font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .in-short > p { margin: 0; font-size: 16px; line-height: 1.45; }
+  .row-of { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .aside { font-size: 12.5px; color: var(--muted); }
+  .whole { display: flex; flex-direction: column; justify-content: center; min-height: 52px; margin-top: 4px; padding: 6px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--ink-2); }
+  .whole b { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .whole span { font: 12px var(--mono); color: var(--muted); }
+  ul, ol { margin: 4px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<h1>A re-review on the card's thread</h1>
+<p class="lede">F314, Copilot's month meter shows its pace, with its real second review, drawn as it was before you signed it off. The folds open when tapped.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: copied from factory_dashboard/templates/thread.html, section #review -->
+<div class="version off" data-version="today">
+  <h3>Today</h3>
+  <section class="panel">
+    <h2>The review</h2>
+    <div class="round">
+      <h2>Round 2: what changed since your comment</h2>
+      <blockquote><b>You, 01 Dec 16:27:</b> “it says there hasn't been any copilot reading on overview but i'm sure there's been some copilots calls, is it broken?”</blockquote>
+      <ul>
+        <li><strong>What changed:</strong> it was broken: seven Copilot jobs ran that day with no reading. In that case the meter now says "Copilot ran 7 times since, but its usage couldn't be read".</li>
+        <li><strong>How to test it:</strong> you can't without breaking gh again; tests cover it.</li>
+        <li><strong>Tickets:</strong> f314-05, f314-06, and this review's fixes.</li>
+      </ul>
+    </div>
+    <details>
+      <summary class="fold">The whole card, as it is now</summary>
+      <div class="in-short"><b>In short</b><p>Copilot's month on the Overview shows its pace as Claude's week does, and now says so when Copilot ran but its usage couldn't be read.</p></div>
+      <details class="part"><summary class="fold">What changed <span class="gist">4 points</span></summary><ul><li>On the Overview, Copilot's month has a dashed post at today's pace…</li></ul></details>
+      <details class="part"><summary class="fold">How to test <span class="gist">5 steps</span></summary><ol><li>Open the Overview on your phone…</li></ol></details>
+      <details class="part"><summary class="fold">Ideas from this review <span class="gist">4</span></summary><p>The four ideas, each with its Plant buttons.</p></details>
+      <details class="part"><summary class="fold">Lessons and memory <span class="gist">3 lessons</span></summary><p>The three lessons.</p></details>
+    </details>
+    <div class="row-of"><button type="button" class="btn">Sign off</button><span class="aside">Marks it done and tags it, at the runner's next pick.</span></div>
+    <div class="whole"><b>The whole review ›</b><span>Done when, line by line · 4 decisions made along the way · what it cost</span></div>
+  </section>
+</div>
+
+<!-- Proposed -->
+<div class="version" data-version="proposed">
+  <h3>Proposed</h3>
+  <section class="panel">
+    <h2>The review</h2>
+    <div class="round">
+      <h2>Round 2: what changed since your comment</h2>
+      <blockquote><b>You, 01 Dec 16:27:</b> “it says there hasn't been any copilot reading on overview but i'm sure there's been some copilots calls, is it broken?”</blockquote>
+      <ul>
+        <li><strong>What changed:</strong> it was broken: seven Copilot jobs ran that day with no reading. In that case the meter now says "Copilot ran 7 times since, but its usage couldn't be read".</li>
+        <li><strong>How to test it:</strong> you can't without breaking gh again; tests cover it.</li>
+        <li><strong>Tickets:</strong> f314-05, f314-06, and this review's fixes.</li>
+      </ul>
+    </div>
+    <p class="note">The outer fold is gone: what it hid shows here, as on a first review.</p>
+    <div class="in-short new"><b>In short</b><p>Copilot's month on the Overview shows its pace as Claude's week does, and now says so when Copilot ran but its usage couldn't be read.</p></div>
+    <p class="note">These two names say they cover every round, not only the last one.</p>
+    <details class="part new"><summary class="fold">What changed, all rounds <span class="gist">4 points</span></summary><ul><li>On the Overview, Copilot's month has a dashed post at today's pace…</li></ul></details>
+    <details class="part new"><summary class="fold">How to test, all rounds <span class="gist">5 steps</span></summary><ol><li>Open the Overview on your phone…</li></ol></details>
+    <p class="note">Your ideas to plant are one tap away, not two.</p>
+    <details class="part new"><summary class="fold">Ideas from this review <span class="gist">4</span></summary><p>The four ideas, each with its Plant buttons.</p></details>
+    <details class="part new"><summary class="fold">Lessons and memory <span class="gist">3 lessons</span></summary><p>The three lessons.</p></details>
+    <div class="row-of"><button type="button" class="btn">Sign off</button><span class="aside">Marks it done and tags it, at the runner's next pick.</span></div>
+    <div class="whole"><b>The whole review ›</b><span>Done when, line by line · 4 decisions made along the way · what it cost</span></div>
+  </section>
+</div>
+
+</div>
+
+<script>
+(function () {
+  var buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) {
+        v.classList.toggle("off", v.dataset.version !== button.dataset.show);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
