@@ -2,7 +2,7 @@
 id: f450-03-approve-with-a-note-button
 milestone: f450-the-send-back-with-a-note
 difficulty: 5
-depends_on: [f450-01-note-box-above-the-keyboard, f450-02-approve-with-a-note-in-the-runner, f450-04-pages-say-approved-with-your-note]
+depends_on: [f450-01-note-box-above-the-keyboard, f450-02-approve-with-a-note-in-the-runner, f450-04-pages-say-approved-with-your-note, f450-05-fix-folded-row-cuts-buttons]
 files:
   - factory_dashboard/templates/proposal.html
   - factory_dashboard/static/dashboard.css
