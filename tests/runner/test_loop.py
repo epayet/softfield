@@ -255,6 +255,75 @@ def test_retry_gets_gate_output_and_a_hint_and_can_recover(repo, fake_model):
     assert not (repo / "coucou" / "secret.py").exists()
 
 
+_LONG = "".join(f"X{n} = {n}\n" for n in range(25))
+_HIDDEN = "def thing() -> int:\n    import coucou\n\n    return 42 if coucou else 0\n"
+_STRUCTURE = [
+    pytest.param(
+        "max_lines = 20",
+        _LONG,
+        "size",
+        "coucou/thing.py: 25 lines, over the limit of 20; it needs a planned split",
+        id="size",
+    ),
+    pytest.param(
+        "imports_at_top = true",
+        _HIDDEN,
+        "imports",
+        "coucou/thing.py:2: imports coucou inside a function (1 here, 0 allowed);"
+        " it needs a planned move of the shared code",
+        id="imports",
+    ),
+]
+
+
+def _structure_checked(repo: Path, monkeypatch, setting: str) -> None:
+    """The project turns a structure check on, and its gates run."""
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text(toml.read_text().replace("[checks]\n", f"[checks]\n{setting}\n"))
+    git(repo, "commit", "-qam", "a structure check")
+    monkeypatch.setattr(gates, "GATES", (*gates.GATES, gates.gate_size, gates.gate_imports))
+
+
+def _assert_blocked_for(repo: Path, gate: str, reason: str, report: SessionReport) -> None:
+    [task] = report.tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("stopped", 1, [gate])
+    blocked = repo / ".softfield" / "tasks" / "blocked" / "m1-01-thing.md"
+    assert f"reason: {reason}" in blocked.read_text()
+    queued = {row["kind"] for row in _rows(repo, "work_queue")}
+    assert not queued & {"direction", "escalation", "last-attempt"}
+    assert git(repo, "branch", "--show-current").strip() == "main"
+
+
+@pytest.mark.parametrize(("setting", "written", "gate", "reason"), _STRUCTURE)
+def test_a_structure_failure_blocks_the_ticket_at_once(
+    repo, fake_model, fake_lead, monkeypatch, setting, written, gate, reason
+):
+    """ADR 55 item 6: no retry, direction or escalation; the branch keeps the work."""
+    _structure_checked(repo, monkeypatch, setting)
+    _add_task(repo, "m1-01-thing")
+    fake_model.append(lambda repo, prompt: (repo / "coucou" / "thing.py").write_text(written))
+    report = loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
+    assert report is not None
+    _assert_blocked_for(repo, gate, reason, report)
+    assert git(repo, "show", "task/m1-01-thing:coucou/thing.py") == written
+
+
+@pytest.mark.parametrize(("setting", "written", "gate", "reason"), _STRUCTURE)
+def test_a_structure_failure_of_gates_run_again_blocks_the_ticket(
+    repo, fake_model, fake_lead, monkeypatch, setting, written, gate, reason
+):
+    """Gates a stop cut off are the attempt's own: they block the same way."""
+    _structure_checked(repo, monkeypatch, setting)
+    _add_task(repo, "m1-01-thing")
+    git(repo, "switch", "-q", "-c", "task/m1-01-thing")
+    (repo / "coucou" / "thing.py").write_text(written)
+    git(repo, "commit", "-qam", "wip m1-01-thing attempt 1")
+    git(repo, "switch", "-q", "main")
+    regate = {"m1-01-thing": {"attempt": 1, "agent": "local-m"}}
+    save_state(State(regate=regate), _config(repo).runs_dir / "state.json")
+    _assert_blocked_for(repo, gate, reason, _run(repo))
+
+
 def test_a_branch_that_broke_project_toml_is_told_so_and_never_stops_the_runner(repo, fake_model):
     """F121: a retry's hint names main's fix commands, never what the branch wrote there."""
     protected = repo / ".softfield" / "protected-paths.txt"

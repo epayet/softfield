@@ -303,6 +303,19 @@ def _start_attempt(s: Session, branch: str, reset: str) -> str:
 MECHANICAL = ("lint", "translations", NO_CHANGES)
 
 
+# The structure gates, and what a failure of each needs planned (ADR 55 item 6)
+STRUCTURE_NEEDS = {"size": "a planned split", "imports": "a planned move of the shared code"}
+
+
+def _block_structure(s: Session, task: Task, rec: TaskRecord, failed: GateResult) -> None:
+    """A ticket never fixes a structure check itself: blocked at once, its work kept on its
+    branch. "stopped", as a lead ticket's block is, so no escalation is queued."""
+    s.git.checkout(s.git.main)
+    rec.result = "stopped"
+    rec.note = f"{failed.output.splitlines()[0]}; it needs {STRUCTURE_NEEDS[failed.name]}"
+    block(s, task.path, rec.note)
+
+
 def needs_direction(failures: list[str], timeouts: list[bool]) -> bool:
     """Whether the last attempt gets the lead's direction (ADR 12 item 6)."""
     if any(timeouts):
@@ -904,6 +917,9 @@ def run_task(
             _merge(s, task, rec, str(regate["agent"]))
             return rec
         rec.gate_failures.append(last.name)
+        if last.name in STRUCTURE_NEEDS:
+            _block_structure(s, task, rec, last)
+            return rec
     on_branch = resumed and s.git.current_branch() == branch
     earlier = s.git.changed_files(s.git.main) if on_branch else []
     last_try = False  # the queued last attempt, in the direction's place (ADR 58)
@@ -1055,6 +1071,10 @@ def run_task(
             _merge(s, task, rec, agent)
             return rec
         end(stopped or ("timed out, " if run.timed_out else "") + f"failed gate {failed.name}")
+        if failed.name in STRUCTURE_NEEDS:
+            rec.gate_failures.append(failed.name)
+            _block_structure(s, task, rec, failed)
+            return rec
         check = MAIN_CHECKS.get(failed.name)
         if (
             check
