@@ -35,3 +35,12 @@ Read D3 and D4 in `.softfield/cards/f299-i-want-to-be-able-to-4.md`. The picture
 - `--suggested` is in both themes' tokens and `.card-suggested` uses no status colour
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 472
+gate_failures: []
+tokens: 19227
+```
