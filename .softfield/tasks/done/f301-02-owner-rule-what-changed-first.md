@@ -31,3 +31,10 @@ Replace that whole bullet with this one, word for word:
 result: blocked
 reason: the lead ticket changed nothing
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
