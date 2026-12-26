@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F448 mock-up: a refused press says so</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --fail: #ec5458; --critical-ink: #ef6b6b; --good: #5fd17a;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 20px/1.2 var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 6px; }
+  .intro { color: var(--ink-2); max-width: 780px; margin: 0 0 12px; }
+  .switch { display: inline-flex; border: 1px solid var(--rule); margin-bottom: 14px; }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .sides { display: grid; gap: 24px; grid-template-columns: minmax(0, 420px); }
+  .side > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0; color: var(--ink-2); }
+  .where { font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  .note { font-size: 13px; color: var(--ink-2); margin: 8px 0 0; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  @media (min-width: 860px) {
+    .switch { display: none; }
+    .sides { grid-template-columns: repeat(2, minmax(0, 420px)); }
+    .side[hidden] { display: block !important; }
+  }
+
+  /* ---- the pages as drawn (dashboard.css) ---- */
+  .panel { position: relative; background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--ink-2); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h3 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); font: 600 14px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .panel > h3::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .group-head { margin: 0 0 6px; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--hazard); display: flex; align-items: center; gap: 8px; }
+  .group-head::before { content: ""; width: 10px; height: 2px; background: var(--hazard); }
+  .desk-box { position: relative; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); margin-bottom: 8px; }
+  .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; min-height: 44px; }
+  .desk-title { font-size: 14px; }
+  .desk-words { font: 11.5px var(--mono); color: var(--muted); }
+  .parts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 9px 8px 12px; }
+  .part { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--bay); border: 1px solid var(--rule); }
+  .part small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .card-title { margin: 0 0 8px; font: 700 18px/1.2 var(--display); letter-spacing: .03em; text-transform: uppercase; padding-top: 12px; }
+  .strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+  .strip li { border: 1px solid var(--rule); background: var(--plate); padding: 5px 10px; min-height: 44px; font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .strip small { display: block; font: 11px var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .aside { font-size: 13px; color: var(--muted); margin: 0; }
+  .count { font: 12.5px var(--mono); color: var(--muted); margin: 0 0 8px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .btn { display: inline-flex; align-items: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0 4px; }
+
+  /* ---- proposed: one plate, three places. Red is a real failure here, so it may use --fail ---- */
+  .press-refused { position: relative; margin: 0 0 10px; padding: 8px 10px 9px 18px; background: var(--floor); border: 1px solid var(--fail); }
+  .press-refused::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: repeating-linear-gradient(-45deg, var(--fail) 0 6px, transparent 6px 12px); }
+  .press-refused b { display: block; font: 700 12.5px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--critical-ink); }
+  .press-refused .why { display: block; font: 12px/1.45 var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+  .press-refused .then { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
+  .press-refused .btn { margin-top: 8px; }
+  .desk-box .press-refused { margin: 4px 0 2px; padding: 4px 8px 5px 16px; }
+  .desk-box .press-refused b { font-size: 11px; }
+  .desk-box .press-refused .why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .part.refused { border-color: var(--fail); }
+  .part.refused small, .strip .refused small { color: var(--critical-ink); }
+  .strip .refused { border-color: var(--fail); }
+</style>
+</head>
+<body>
+<h1>A refused press says so</h1>
+<p class="intro">The real case: on 26 November you pressed Plant it on a seed of F303, A size limit for every Python file. The runner refused it 23 minutes later. The words are the runner's own; the desk's "9 h ago" is from that morning.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="sides">
+
+<section class="side" data-version="today" hidden>
+  <h2>Today</h2>
+
+  <p class="where">Your desk</p>
+  <div class="panel">
+    <h3>Your desk</h3>
+    <p class="group-head">Your answers wanted</p>
+    <div class="desk-box">
+      <div class="desk-item"><span class="desk-title">A size limit for every Python file, with splits planned, not improvised</span><span class="desk-words">the lead replied 9 h ago · 3 key points</span></div>
+      <div class="parts"><span class="part">seed<small>1 key point</small></span><span class="part">seed<small>1 key point</small></span><span class="part">seed<small>1 key point</small></span></div>
+    </div>
+  </div>
+
+  <p class="where">The card's thread</p>
+  <div class="panel">
+    <p class="card-title">A size limit for every Python file</p>
+    <ul class="strip"><li>Conversation</li><li>Seed<small>open · 1 key point</small></li><li>Seed<small>open · 1 key point</small></li></ul>
+    <p class="aside">Nothing becomes a ticket until you approve it.</p>
+  </div>
+
+  <p class="where">The proposal's page</p>
+  <div class="panel">
+    <h3>Your review</h3>
+    <p class="count">1 agreed · 0 to change</p>
+    <div class="buttons"><span class="btn go">Plant it</span><span class="btn plain">Note…</span><span class="fold">Reject…</span></div>
+    <p class="aside">The runner said: the general thread has no proposal seed-requests-split</p>
+  </div>
+  <p class="note">The only trace is the grey line under the buttons, and on that day a second bug hid even that one.</p>
+</section>
+
+<section class="side" data-version="proposed">
+  <h2>Proposed</h2>
+
+  <p class="where">Your desk</p>
+  <div class="panel">
+    <h3>Your desk</h3>
+    <p class="group-head">Your answers wanted</p>
+    <div class="desk-box">
+      <div class="desk-item"><span class="desk-title">A size limit for every Python file, with splits planned, not improvised</span>
+        <span class="press-refused new"><b>Plant it didn't go through</b><span class="why">the general thread has no proposal seed-requests-split</span></span>
+        <span class="desk-words">the lead replied 9 h ago · 3 key points</span></div>
+      <div class="parts"><span class="part refused new">seed<small>didn't go through</small></span><span class="part">seed<small>1 key point</small></span><span class="part">seed<small>1 key point</small></span></div>
+    </div>
+  </div>
+  <p class="note">The card's own box says it, with the reason cut at two lines.</p>
+
+  <p class="where">The card's thread</p>
+  <div class="panel">
+    <p class="card-title">A size limit for every Python file</p>
+    <ul class="strip"><li>Conversation</li><li class="refused new">Seed<small>didn't go through · 1 key point</small></li><li>Seed<small>open · 1 key point</small></li></ul>
+    <div class="press-refused new"><b>Plant it didn't go through</b><span class="why">The runner said: the general thread has no proposal seed-requests-split</span></div>
+  </div>
+  <p class="note">The step says it, and the reason sits under the strip.</p>
+
+  <p class="where">The proposal's page</p>
+  <div class="panel">
+    <h3>Your review</h3>
+    <div class="press-refused new"><b>Plant it didn't go through</b><span class="why">The runner said: the general thread has no proposal seed-requests-split</span><span class="then">You pressed it on 26 Nov at 09:47. Nothing changed. Press again, or let the lead fix it.</span><span class="btn plain">Send the reason to the lead</span></div>
+    <p class="count">1 agreed · 0 to change</p>
+    <div class="buttons"><span class="btn go">Plant it</span><span class="btn plain">Note…</span><span class="fold">Reject…</span></div>
+    <p class="aside">Every point is agreed unless you comment on it.</p>
+  </div>
+  <p class="note">Above the buttons, in red. It leaves when you press again, send it back or reject it, or when the lead proposes anew. <span class="new">Dashed green</span> marks what is new.</p>
+</section>
+
+</div>
+
+<script>
+(function () {
+  var buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (side) {
+        side.hidden = side.dataset.version !== button.dataset.show;
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
