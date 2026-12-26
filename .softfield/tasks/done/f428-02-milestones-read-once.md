@@ -27,3 +27,12 @@ Decision D2 in `.softfield/cards/f428-clean-ups-from-reviews-5.md`. All in `def 
 - a milestone with no state, no end date and no tickets, not done, is still left out
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 955
+gate_failures: []
+tokens: 1134745
+```
