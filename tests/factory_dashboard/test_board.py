@@ -1340,6 +1340,54 @@ def test_a_marked_card_shows_the_fast_lane_plate_and_an_unmarked_one_doesn_t(
         assert "uses Claude's reserve" not in words, link
 
 
+def test_a_suggested_card_is_tagged_and_the_owner_s_is_not(board_db, board_client, tmp_path):
+    """F299 D4: after the key, who suggested it, " · edited" when the owner edited it, the full
+    words in the title; no tag for the owner's card, or a doc with no Origin."""
+    repo = tmp_path / "repo"
+    mark_reserve(board_db, repo, "f25-unreviewed")  # a doc with no Origin
+    for key, fields in (
+        ("f23-planted", "**Origin:** review · **From:** F286 · **Edited:** no"),
+        ("f24-growing", "**Origin:** review · **From:** F290 · **Edited:** yes"),
+        ("f20-duck-pond", "**Origin:** owner"),
+        ("f21-parallel", "**Origin:** lead · **Edited:** no"),
+        ("f22-research", "**Origin:** projects · **Edited:** no"),
+    ):
+        (repo / ".softfield" / "cards" / f"{key}.md").write_text(
+            f"# Milestone {key}: a card\n\n> **State:** ready · **Area:** factory · {fields}\n",
+            encoding="utf-8",
+        )
+    html = _page(board_client)
+    for link, tag, title in (
+        ("f23-planted", "F286 review", "Suggested by F286's review, planted by you"),
+        ("f24-growing", "F290 review · edited", "Suggested by F290's review, edited and planted"),
+        ("f21-parallel", "lead", "Suggested by the lead, planted by you"),
+        ("f22-research", "Projects page", "Suggested by the Projects page, planted by you"),
+        ("f20-duck-pond", None, ""),
+        ("f25-unreviewed", None, ""),
+    ):
+        _, words, raw = _card(html, f"/milestones/{link}")
+        if tag is None:
+            assert "card-suggested" not in raw, link
+            continue
+        assert 'class="card-suggested"' in raw, link
+        assert tag in words, link
+        assert title in unescape(raw), link
+        assert words.index(link.split("-")[0].upper()) < words.index(tag), link
+
+
+def test_the_suggested_tag_s_colour_is_ink_in_both_themes():
+    css = (Path(__file__).parents[2] / "factory_dashboard" / "static" / "dashboard.css").read_text(
+        encoding="utf-8"
+    )
+    for theme in (":root {", ':root[data-theme="light"] {'):
+        tokens = css.split(f"\n{theme}", 1)[1].split("\n}", 1)[0]
+        assert "--suggested: var(--ink-2);" in tokens, theme
+    rule = re.search(r"^\.card-suggested \{(.*?)\}", css, re.M | re.S)
+    assert rule
+    used = set(re.findall(r"var\(--([\w-]+)\)", rule[1]))
+    assert used == {"suggested", "display", "floor"}
+
+
 def test_no_card_is_marked_without_a_checkout(board_db):
     assert not any(c.reserve for cards in read(board_db).stages.values() for c in cards)
 

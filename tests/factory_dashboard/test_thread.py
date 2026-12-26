@@ -867,6 +867,32 @@ def test_a_merged_note_shows_without_the_factorys_marks(planning, checkout, serv
     assert "###" not in note and "\\" not in note
 
 
+@pytest.mark.parametrize("has_thread", [False, True])
+def test_a_review_s_card_s_note_says_who_suggested_it(
+    planning, checkout, db_path, serve, has_thread
+):
+    """F299 D4: folded or not, "F286's review suggested" and a link to that review."""
+    _doc(
+        checkout,
+        "f7",
+        "> **State:** idea · **Origin:** review · **From:** F286 · **Edited:** yes\n"
+        "> Planted by the owner on 2026-11-25.\n\n## Notes\nWhole note.\n",
+    )
+    _doc(checkout, "f286-net-code", "x\n")
+
+    def lead_only(conn: sqlite3.Connection) -> None:
+        f7 = metrics.planner_thread(conn, planning, "f7", NOW.isoformat())["id"]
+        metrics.add_planner_message(conn, f7, "lead", _at(timedelta(minutes=5)), "Hello.")
+
+    if has_thread:
+        _write(db_path, lead_only)
+    html = unescape(_thread(serve(), "f7"))
+    note = html.split('id="note"', 1)[1].split("</details>" if has_thread else "</section>")[0]
+    assert "F286's review suggested" in note and "Your note" not in note
+    assert "you planted it on 25 Nov, edited by you" in note
+    assert re.search(r'href="/milestones/f286-net-code[^"]*#review"', note)
+
+
 def test_no_notes_none_or_the_general_thread_show_no_note(planning, checkout, serve):
     client = serve()
     _doc(checkout, "f9", "## Why\nNo notes here.\n")

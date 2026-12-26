@@ -7,6 +7,7 @@
    (F15 D1, D3, after .softfield/cards/f15-mockup/board-edit.html). #}
 
 {% from "_partials/stage_icon.html" import icon, plant %}
+{% from "_partials/suggested.html" import cog %}
 
 {# In the developer's view, what a card holds for developers, in words (F146 D3, D4, F206) #}
 {% macro dev_tag(c) %}{% set d = c.developers %}
@@ -43,7 +44,7 @@
   {% if w %}
   <span class="at-work-head">{% if w.waiting_clock %}Waits for Claude until {{ w.waiting_clock }}{% else %}<i class="lamp lit"></i>Working now · {{ "a developer" if w.who == "developer" else "the lead" }}{% endif %}</span>
   {% endif %}
-  <span class="card-meta">{% if c.place %}<b>#{{ c.place }}</b> {% endif %}<span>{{ c.key }}</span> <span>{% if c.bug %}bug{% endif %}</span>{% if c.built %} <span class="card-built">planted to build</span>{% endif %}{% if c.started %} <span class="card-growing">{{ icon("growing", 14) }}growing</span>{% endif %}</span>
+  <span class="card-meta">{% if c.place %}<b>#{{ c.place }}</b> {% endif %}<span>{{ c.key }}</span>{% if c.suggested_by %} <span class="card-suggested" title="{{ c.suggested_title }}">{{ cog() }}{{ c.suggested_by }}{% if c.edited %} · edited{% endif %}</span>{% endif %} <span>{% if c.bug %}bug{% endif %}</span>{% if c.built %} <span class="card-built">planted to build</span>{% endif %}{% if c.started %} <span class="card-growing">{{ icon("growing", 14) }}growing</span>{% endif %}</span>
   <span class="card-title">{{ c.title or c.key }}</span>
   {% if c.total and c.stage != "harvested" %}
   <span class="meter"><span style="width: {{ (100 * c.done / c.total) | round | int }}%"></span></span>

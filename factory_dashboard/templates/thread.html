@@ -3,6 +3,7 @@
 {% block title %}Planning · {{ card_title }} · {{ project }}{% endblock %}
 
 {% block content %}
+{% from "_partials/suggested.html" import from_line %}
 <div class="thread-page">
 
   <div class="main">
@@ -119,12 +120,16 @@
     {# F90 D1, D2: the owner's whole note, from the card's doc; folded once a thread exists #}
     {% if has_thread %}
     <details id="note">
-      <summary class="fold">Your note</summary>
+      <summary class="fold">{% if suggested %}{{ suggested.who }} suggested{% else %}Your note{% endif %}</summary>
+      {% if suggested %}{{ from_line(suggested, q) }}{% endif %}
       <p class="said">{{ note | md }}</p>
     </details>
     {% else %}
     <section id="note" class="panel">
-      <p class="said">{{ note | md }}</p>
+      {# the owner's own note needs no name here; a suggestion says whose it is (F299 D4) #}
+      {% if suggested %}<p class="suggested-label">{{ suggested.who }} suggested</p>
+      {{ from_line(suggested, q) }}{% endif %}
+<p class="said">{{ note | md }}</p>
     </section>
     {% endif %}
     {% endif %}

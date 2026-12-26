@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Now, Project, render, shown
 from factory_dashboard.board import built_cards
-from factory_dashboard.card import _note, memory_plate
+from factory_dashboard.card import _note, card_suggestion, memory_plate
 from factory_dashboard.coming import (
     _MAX_REQUEST_ID,
     GENERAL,
@@ -269,6 +269,7 @@ def thread_page(
             "card_meta": meta,
             "built": thread in built_cards(conn, project) if project_id is not None else False,
             "note": _note(repo, thread),
+            "suggested": card_suggestion(repo, thread),
             "seed": seed,
             "has_thread": bool(messages),
             "archived_at": archived_at,

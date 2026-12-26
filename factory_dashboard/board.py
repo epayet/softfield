@@ -40,6 +40,7 @@ from factory_dashboard.overview import Running, running_jobs
 from factory_dashboard.queries import board_places, depends_on, local, place
 from runner import dispatch, metrics
 from runner.config import read_protected
+from runner.milestone import Card as DocCard
 from runner.milestone import card as milestone_header
 from runner.planner import RUNNER
 from runner.planner_job import ticket_minutes
@@ -137,6 +138,22 @@ class Card:
     # a milestone whose thread, archived or not, has the runner's ``BUILT`` line: its plan was
     # approved on its own, planted to build (F350 D1); never a bug
     built: bool = False
+    # where its doc says the idea came from (F299 D3); a bug's, or no doc, is the owner's
+    origin: str = "owner"
+    origin_from: str = ""
+    edited: bool = False
+
+    @property
+    def suggested_by(self) -> str:
+        """The tag's short form, "F286 review"; "" for the owner's own card."""
+        return suggester(self.origin, self.origin_from)[0]
+
+    @property
+    def suggested_title(self) -> str:
+        """The tag's words whole, "Suggested by F286's review, planted by you"."""
+        who = suggester(self.origin, self.origin_from)[1]
+        planted = "edited and planted" if self.edited else "planted"
+        return f"Suggested by {who.replace('The ', 'the ', 1)}, {planted} by you" if who else ""
 
     @property
     def kind(self) -> str:
@@ -402,13 +419,27 @@ def _card_note(
     return ""
 
 
-def marked(repo: Path | None, key: str) -> bool:
-    """Whether the card doc of this full key says ``**Reserve:** yes`` (F172 D1), read as
-    ``loop.reserve_cards`` reads it: the mark is in no table. No checkout or no doc: no."""
+def suggester(origin: str, origin_from: str) -> tuple[str, str]:
+    """Who suggested a card of this origin, short and long (F299 D4); both "" for the owner."""
+    if origin == "review":
+        if not origin_from:
+            return "review", "A review"
+        return f"{origin_from} review", f"{origin_from}'s review"
+    if origin == "lead":
+        return "lead", "The lead"
+    if origin == "projects":
+        return "Projects page", "The Projects page"
+    return "", ""
+
+
+def doc_header(repo: Path | None, key: str) -> DocCard | None:
+    """What the header of this full key's card doc says: the fast lane's mark (F172 D1), read
+    as ``loop.reserve_cards`` reads it, and who suggested it (F299 D3). Neither is in a table.
+    None for no checkout or no doc."""
     if repo is None:
-        return False
+        return None
     doc = milestone_file(repo, "cards", key)
-    return doc.is_file() and milestone_header(key, doc.read_text(encoding="utf-8")).reserve
+    return milestone_header(key, doc.read_text(encoding="utf-8")) if doc.is_file() else None
 
 
 def _matches(card: Card, q: str | None, kind: str | None) -> bool:
@@ -648,6 +679,7 @@ def _cards(
         else:
             waits = ()
         thread = key.lower() if key.lower() in threads else ""
+        header = doc_header(repo, m["key"])
         card = Card(
             key=key,
             full_key=m["key"],
@@ -659,7 +691,10 @@ def _cards(
             set_aside=sum(t["state"] == "later" for t in own),
             note=_card_note(key.lower(), stage, latest_messages, sent, waits),
             waits=waits,
-            reserve=stage in RESERVABLE and marked(repo, m["key"]),
+            reserve=stage in RESERVABLE and header is not None and header.reserve,
+            origin=header.origin if header else "owner",
+            origin_from=header.origin_from if header else "",
+            edited=header is not None and header.edited,
             lane_asked=(
                 "first"
                 if key.lower() in going_first

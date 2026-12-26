@@ -6,6 +6,7 @@
    Needs your answer, the reading part as plates, Sign off, What next, then "Behind it", a plate
    of closed folds, each with the page's own gist (D9). A part with nothing in it isn't drawn. #}
 {% from "_partials/stage_icon.html" import icon %}
+{% from "_partials/suggested.html" import from_line %}
 {% block crumbs %}
 <a href="/board{{ q }}">Board</a>
 <span aria-hidden="true">&rsaquo;</span>
@@ -66,6 +67,8 @@
 {{ about.done_when_html | safe }}
 {% endif %}
 {% endmacro %}
+{# the note's name: the owner's, or who suggested it (F299 D4) #}
+{% set note_label = about.suggested.who ~ " suggested" if about.suggested else "Your note" %}
 {# with a sheet, this is Behind it's first fold, and the note folds under "how it grew" (F301) #}
 {% if not sheet %}
 <section class="card-plate about" id="about">
@@ -74,10 +77,12 @@
     {% if about.outcome_html or about.done_when_html or about.note %}
     {{ promised() }}
     {% if about.note and about.outcome_html %}
-    <details><summary>Your note ›</summary>
+    <details><summary>{{ note_label }} ›</summary>
+      {% if about.suggested %}{{ from_line(about.suggested, q) }}{% endif %}
       <p class="note">{{ about.note | md }}</p></details>
     {% elif about.note %}
-    <p class="label">Your note</p>
+    <p class="label">{{ note_label }}</p>
+    {% if about.suggested %}{{ from_line(about.suggested, q) }}{% endif %}
     <p class="note">{{ about.note | md }}</p>
     <p class="later">The lead writes what it will do when it plans the card.</p>
     {% endif %}
@@ -358,9 +363,10 @@
       {% endif %}
     </div></details>
   {% endif %}
-  <details id="grew">{{ summary("Your note and how it grew", gists.grew) }}
+  <details id="grew">{{ summary(note_label ~ (", and how it grew" if about.suggested else " and how it grew"), gists.grew) }}
     <div class="inside">
-      {% if about.note %}<p class="note">{{ about.note | md }}</p>{% endif %}
+      {% if about.suggested %}{{ from_line(about.suggested, q) }}{% endif %}
+{% if about.note %}<p class="note">{{ about.note | md }}</p>{% endif %}
       <ol class="grew">
         {% for g in grew %}
         <li class="at-{{ g.stage }}{% if g.current %} now{% elif g.later %} not-yet{% endif %}"{% if g.current %} aria-current="step"{% endif %}><b>{{ g.name }}</b><span>{{ g.when }}</span></li>

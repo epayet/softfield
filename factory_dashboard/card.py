@@ -9,7 +9,7 @@ import json
 import re
 import sqlite3
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -20,7 +20,14 @@ from markupsafe import Markup, escape
 
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, templates
-from factory_dashboard.board import RESERVABLE, STAGES, WORDS, Card, milestone_card
+from factory_dashboard.board import (
+    RESERVABLE,
+    STAGES,
+    WORDS,
+    Card,
+    milestone_card,
+    suggester,
+)
 from factory_dashboard.coming import GENERAL
 from factory_dashboard.compare import compare
 from factory_dashboard.line import _natural, planned, ready_tickets
@@ -43,6 +50,7 @@ from factory_dashboard.sheet import (
 )
 from runner import memory, metrics, requests
 from runner.config import ConfigError, project_shots
+from runner.milestone import card as milestone_header
 from runner.milestone import milestone_doc
 from runner.requests import RESERVE
 from runner.shots import FAILED, LIST_FILE, NEW, SHOTS_DIR, TAKEN, steps
@@ -52,13 +60,57 @@ router = APIRouter()
 
 
 @dataclass(frozen=True)
+class Suggestion:
+    """What a card the factory suggested says where the owner's says "Your note" (F299 D4)."""
+
+    who: str  # "F286's review", "The lead"
+    planted: str  # the day the owner planted it, "25 Nov"; "" when the header has none
+    edited: bool
+    review_key: str  # the reviewed card's full key; "" unless a review suggested it
+
+
+@dataclass(frozen=True)
 class AboutDoc:
     """The card page's "What it's about" (F158 D1): Outcome and Done when as HTML, and the
-    owner's note as plain text."""
+    note as plain text, with who suggested it when the owner didn't write it."""
 
     outcome_html: str
     done_when_html: str
     note: str
+    suggested: Suggestion | None = None
+
+
+def _planted_on(text: str) -> str:
+    """The day of the header's "Planted by the owner on" line, as "25 Nov"; "" for none."""
+    found = re.search(r"^>.*?Planted by the owner on (\d{4}-\d{2}-\d{2})", text, re.MULTILINE)
+    if found is None:
+        return ""
+    day = date.fromisoformat(found[1])
+    return f"{day.day} {day:%b}"
+
+
+def card_suggestion(repo: Path | None, thread: str) -> Suggestion | None:
+    """Who suggested the card, from its doc; None for the owner's own, no doc or no checkout."""
+    if repo is None or thread == GENERAL:
+        return None
+    key = full_key(repo, thread)
+    try:
+        text = milestone_file(repo, "cards", key).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    header = milestone_header(key, text)
+    who = suggester(header.origin, header.origin_from)[1]
+    if not who:
+        return None
+    # the reviewed card's short key, as D1 writes it: anything else gets no link
+    source = header.origin_from.lower()
+    reviewed = header.origin == "review" and re.fullmatch(r"[a-z]+\d+", source)
+    return Suggestion(
+        who=who,
+        planted=_planted_on(text),
+        edited=header.edited,
+        review_key=full_key(repo, source) if reviewed else "",
+    )
 
 
 def _note(repo: Path | None, thread: str) -> str:
@@ -96,6 +148,7 @@ def read_card_doc(repo: Path | None, thread: str) -> AboutDoc | None:
         outcome_html=_to_html(doc.get("outcome")),
         done_when_html=_to_html(doc.get("done_when")),
         note=note,
+        suggested=card_suggestion(repo, thread),
     )
 
 

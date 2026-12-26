@@ -58,6 +58,7 @@
   --sans: var(--body);
   /* plate ornament: ink ticks, hazard stripe, corner cut */
   --tick: var(--ink-2);
+  --suggested: var(--ink-2);  /* the factory's own suggestions, in ink (F299 D4) */
   --shot-frame: #0b0e12;      /* the frame a picture sits in (F85) */
   /* the belt that crawls under a sending button (F98 D1) */
   --sending-belt: repeating-linear-gradient(135deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px);
@@ -79,6 +80,7 @@
   --hatch: #eceee9;
   --fg: #16191d; --ink-2: #3f4650; --muted: #5b636d;
   --fail: #c9363b; --clog: #c9363b;
+  --suggested: var(--ink-2);
   --opus-ink: #b25a14; --sonnet: #b8691f; --qwen: #4c9a26; --oss: #18977a; --nemo: #7d9a1d; --copilot: #3f6fd6;
   --product: #18977a;
   --memory: #8a6fd6;
@@ -1291,6 +1293,15 @@ main:has(.board) { max-width: 1360px; }
   vertical-align: middle; font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
   color: var(--opus); border: 1px solid var(--opus); background: var(--floor); }
 .card-growing svg { flex: none; }
+/* a card the factory suggested (F299 D4): a dashed tag in ink, no status colour; then the line
+   under "<who> suggested" on its page and thread */
+.card-suggested { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 1px 6px 1px 3px;
+  vertical-align: middle; font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--suggested); border: 1px dashed var(--suggested); background: var(--floor); }
+.card-suggested svg { flex: none; }
+.from-line { display: flex; align-items: center; gap: 6px; font: 600 12px var(--mono); color: var(--suggested); margin: 0 0 6px; }
+.from-line svg { flex: none; }
+.suggested-label { font: 600 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 4px; }
 .swatch.started { background: var(--opus); }
 /* a card planted to build (F350 D3, after .softfield/cards/f350-mockup/built-on-the-board.html):
    the hazard stripe across its top and its words beside the key; no status colour. A card at

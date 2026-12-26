@@ -1055,6 +1055,65 @@ def test_a_card_with_only_notes_shows_the_note_open(card_note_only_client):
     assert "The lead writes what it will do when it plans the card." in about
 
 
+def _suggested_client(db_path, tmp_path, fields: str, *, reviewed: bool) -> TestClient:
+    """f1, with or without its review sheet, its doc's header carrying ``fields``; the checkout
+    also has the doc of F286, the card a review suggestion comes from."""
+    from factory_dashboard.app import create_app, get_now
+
+    cards_dir = tmp_path / ".softfield" / "cards"
+    cards_dir.mkdir(parents=True)
+    cards_dir.joinpath("f1-test.md").write_text(
+        f"# Milestone F1: Test card\n\n> **State:** idea · **Area:** factory{fields}\n"
+        "> Planted by the owner on 2026-11-05.\n\n## Notes\nShow the net lines.\n",
+        encoding="utf-8",
+    )
+    cards_dir.joinpath("f286-net-code.md").write_text("# Milestone F286: x\n", encoding="utf-8")
+    conn = metrics.open_db(db_path)
+    try:
+        pid = metrics.find_project(conn, PROJECT)
+        assert pid is not None
+        metrics.upsert_project(conn, PROJECT, repo=str(tmp_path))
+        sheet = {"changed": "A metrics database."} if reviewed else None
+        metrics.upsert_milestone(conn, pid, "f1", status="in progress", signoff=sheet)
+        if not reviewed:
+            _unreviewed(conn, pid)
+    finally:
+        conn.close()
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+@pytest.mark.parametrize(("reviewed", "part"), [(False, "about"), (True, "grew")])
+def test_a_review_s_card_says_who_suggested_it_with_a_link(db_path, tmp_path, reviewed, part):
+    """F299 D4: in place of "Your note", with the day, "edited by you" and F286's review."""
+    fields = " · **Origin:** review · **From:** F286 · **Edited:** yes"
+    client = _suggested_client(db_path, tmp_path, fields, reviewed=reviewed)
+    html = client.get("/milestones/f1").text
+    words = section(html, part)
+    assert "F286's review suggested" in words
+    assert "a factory suggestion · you planted it on 5 Nov, edited by you" in words
+    assert "Your note" not in words
+    link = re.search(r'href="(/milestones/f286-net-code[^"]*#review)"', html)
+    assert link
+    assert client.get(link[1]).status_code != 500
+
+
+def test_a_lead_s_card_says_the_lead_suggested_it_with_no_review_link(db_path, tmp_path):
+    fields = " · **Origin:** lead · **Edited:** no"
+    client = _suggested_client(db_path, tmp_path, fields, reviewed=False)
+    html = client.get("/milestones/f1").text
+    about = section(html, "about")
+    assert "The lead suggested" in about and "you planted it on 5 Nov" in about
+    assert "edited by you" not in about and "#review" not in html
+
+
+def test_an_owner_s_card_still_says_your_note(db_path, tmp_path):
+    client = _suggested_client(db_path, tmp_path, " · **Origin:** owner", reviewed=False)
+    about = section(client.get("/milestones/f1").text, "about")
+    assert "Your note" in about and "suggest" not in about
+
+
 def test_a_card_with_neither_outcome_nor_note_says_nothing_written(card_nothing_client):
     """A card with neither Outcome nor note shows
     'Nothing written about it yet.' and its thread link."""

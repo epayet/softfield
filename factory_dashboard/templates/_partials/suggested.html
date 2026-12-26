@@ -1,0 +1,10 @@
+{# A card the factory suggested says so (F299 D4, after
+   .softfield/cards/f299-mockup/suggested-by.html): the cog on its board tag, and on its page
+   and thread the line under "<who> suggested". `s` is card.py's Suggestion #}
+{% macro cog() -%}
+<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="6" r="2.2"/><path d="M6 .8v2M6 9.2v2M.8 6h2M9.2 6h2M2.3 2.3l1.4 1.4M8.3 8.3l1.4 1.4M2.3 9.7l1.4-1.4M8.3 3.7l1.4-1.4"/></g></svg>
+{%- endmacro %}
+
+{% macro from_line(s, q) -%}
+<p class="from-line">{{ cog() }}<span>a factory suggestion · you planted it{% if s.planted %} on {{ s.planted }}{% endif %}{% if s.edited %}, edited by you{% endif %}{% if s.review_key %} · <a href="/milestones/{{ s.review_key | urlencode }}{{ q }}#review">{{ s.who }} ›</a>{% endif %}</span></p>
+{%- endmacro %}
