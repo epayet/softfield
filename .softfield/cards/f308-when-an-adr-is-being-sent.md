@@ -1,6 +1,7 @@
 # Milestone F308: A sent-back proposal keeps its comments in sight and takes more notes
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f308-when-an-adr-is-being-sent-start`. Report: [`.softfield/reviews/f308-when-an-adr-is-being-sent.md`](../reviews/f308-when-an-adr-is-being-sent.md).
 > Planted by the owner on 2026-11-26.
 
 ## Notes

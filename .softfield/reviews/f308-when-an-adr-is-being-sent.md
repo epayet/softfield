@@ -1,6 +1,6 @@
 # Review: F308, A sent-back proposal keeps its comments in sight and takes more notes
 
-- **Status:** review round 1 done on 2026-12-26; six findings, all fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
