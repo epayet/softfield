@@ -25,3 +25,12 @@ All in `tests/factory_dashboard/test_sheet.py`, a long file.
 - no test is removed, renamed or loses an assertion
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 899
+gate_failures: []
+tokens: 783767
+```
