@@ -1,4 +1,4 @@
-# Milestone F450: The send back with a note on mobile the textbox is kinda…
+# Milestone F450: Approve a plan with a note, and a note box that works on a phone
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-26.
