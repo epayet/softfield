@@ -1,6 +1,7 @@
 # Milestone F204: A friend can install Softfield and use it on any project
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f204-publish-softfield-to-pypi-with-ci-start`. Report: [`.softfield/reviews/f204-publish-softfield-to-pypi-with-ci.md`](../reviews/f204-publish-softfield-to-pypi-with-ci.md).
 > From the owner's terminal session of 2026-11-02.
 
 ## Notes

@@ -1,5 +1,7 @@
 # Review: F204 A friend can install Softfield and use it on any project
 
+- **Status:** done, signed off by the owner on 2026-12-26.
+
 **Status:** the three tickets built after your messages of 25 December are reviewed (round 1), ready for sign-off.
 
 ### In short
