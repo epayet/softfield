@@ -35,6 +35,8 @@ HINTS = {
     "layout": "Keep one test file per module, named test_<module>.py, directly in its folder.",
     "size": "Don't split, trim or move code to get under the limit: the runner blocks the ticket"
     " and the lead plans the split.",
+    "imports": "Don't move or copy code to avoid the import: the runner blocks the ticket and the"
+    " lead plans the move.",
     "translations": "Add the missing translations to the project's .po catalogues"
     " and compile them with msgfmt.",
     "lint": "Fix the problems below.",  # after the project's fix commands: `hint_for`
@@ -289,6 +291,77 @@ def size_problems(repo: Path) -> list[str]:
     return problems
 
 
+def _type_checking(test: ast.expr) -> bool:
+    """``TYPE_CHECKING`` or ``typing.TYPE_CHECKING``."""
+    name = test.id if isinstance(test, ast.Name) else getattr(test, "attr", None)
+    return name == "TYPE_CHECKING"
+
+
+def _imports_below_top(tree: ast.Module) -> list[ast.Import | ast.ImportFrom]:
+    """The imports anywhere but the module's top level, in line order; those under
+    ``if TYPE_CHECKING:`` never run, so they don't count."""
+    found: list[ast.Import | ast.ImportFrom] = []
+    stack: list[ast.AST] = [
+        node for node in tree.body if not isinstance(node, ast.Import | ast.ImportFrom)
+    ]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            found.append(node)
+        elif isinstance(node, ast.If) and _type_checking(node.test):
+            stack.extend(node.orelse)
+        else:
+            stack.extend(ast.iter_child_nodes(node))
+    return sorted(found, key=lambda node: (node.lineno, node.col_offset))
+
+
+def _own_imported(node: ast.Import | ast.ImportFrom, own: set[str]) -> str:
+    """The project's own modules this import names, joined; empty when none is its own."""
+    if isinstance(node, ast.ImportFrom):
+        module = "." * node.level + (node.module or "")
+        return module if node.level or module.split(".")[0] in own else ""
+    return ", ".join(a.name for a in node.names if a.name.split(".")[0] in own)
+
+
+def import_problems(repo: Path) -> list[str]:
+    """Files importing the project's own modules below their top level more often than their
+    allowance, or less often than it says (ADR 55 items 4-5). Test code isn't checked."""
+    checks = project_checks(repo)
+    if not checks.imports_at_top:
+        return []
+    listed = Git(repo).run("ls-files", "-z", "--", "*.py").split("\0")
+    tracked = [rel for rel in listed if rel and not rel.startswith(checks.dependency_dirs)]
+    own = {PurePosixPath(rel).parts[0].removesuffix(".py") for rel in tracked}
+    allowances = checks.imports_in_functions
+    problems = []
+    # A listed file that is gone has none, so its allowance can't stay
+    for rel in sorted({*tracked, *allowances}):
+        path = repo / rel
+        found: list[tuple[int, str]] = []
+        if path.is_file() and not is_test_code(rel, checks):
+            try:
+                tree = ast.parse(path.read_bytes())
+            except SyntaxError:
+                continue  # lint says so
+            found = [
+                (node.lineno, module)
+                for node in _imports_below_top(tree)
+                if (module := _own_imported(node, own))
+            ]
+        count, allowed = len(found), allowances.get(rel, 0)
+        if count > allowed:
+            tally = f"({count} here, {allowed} allowed)"
+            problems += [
+                f"{rel}:{line}: imports {module} inside a function {tally}"
+                for line, module in found
+            ]
+        elif count < allowed:
+            problems.append(
+                f"{rel}: {count} imports in functions, {allowed} allowed: lower it to {count}"
+            )
+    return problems
+
+
 BLOCKED_CATEGORY_WITHIN = 5  # lines; a heading above the category is fine (ADR 04 item 2)
 
 
@@ -358,6 +431,10 @@ def gate_layout(ctx: GateContext) -> GateResult:
 
 def gate_size(ctx: GateContext) -> GateResult:
     return _result("size", size_problems(ctx.repo))
+
+
+def gate_imports(ctx: GateContext) -> GateResult:
+    return _result("imports", import_problems(ctx.repo))
 
 
 def gate_test_patterns(ctx: GateContext) -> GateResult:
@@ -497,6 +574,7 @@ GATES: tuple[Callable[[GateContext], GateResult], ...] = (
     gate_diff_size,
     gate_layout,
     gate_size,
+    gate_imports,
     gate_test_patterns,
     gate_translations,
     gate_lint,

@@ -26,6 +26,7 @@ def test_every_check_runs_and_failures_are_all_reported(repo: Path, monkeypatch)
         "translations",
         "layout",
         "size",
+        "imports",
         "tests",
         "e2e",
     ]
@@ -135,6 +136,15 @@ def test_check_all_fails_on_a_file_over_the_projects_limit(repo: Path):
     [size] = checks.check_all(repo, 60, only=["size"])
     assert (size.name, size.ok) == ("size", False)
     assert "coucou/thing.py: 2 lines, over the limit of 1" in size.output
+
+
+def test_check_all_fails_on_an_own_import_inside_a_function(repo: Path):
+    """ADR 55 item 4: the `imports` check is the gate's own."""
+    (repo / ".softfield" / "project.toml").write_text("[checks]\nimports_at_top = true\n")
+    (repo / "coucou" / "thing.py").write_text("def f():\n    import coucou\n")
+    [imports] = checks.check_all(repo, 60, only=["imports"])
+    assert (imports.name, imports.ok) == ("imports", False)
+    assert "coucou/thing.py:2: imports coucou inside a function" in imports.output
 
 
 def test_e2e_runs_the_reviews_function_and_passes_when_no_folders_are_named(

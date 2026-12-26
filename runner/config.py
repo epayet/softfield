@@ -404,6 +404,24 @@ class Checks:
     max_test_lines: int = 0
     # repo-relative files already over their limit; the list only shrinks (ADR 55 item 9)
     over_limit: tuple[str, ...] = ()
+    # no import of the project's own modules below a module's top level, and each file's count
+    # of those it may still have, which only goes down (ADR 55 items 4-5)
+    imports_at_top: bool = False
+    imports_in_functions: Mapping[str, int] = field(default_factory=dict)
+
+
+def _switch(key: str, value: Any) -> bool:
+    """true or false: a string "false" would turn it on."""
+    if type(value) is not bool:
+        raise ValueError(f"{key} must be true or false")
+    return value
+
+
+def _counts(key: str, value: Any) -> dict[str, int]:
+    """A table of file → whole number of imports."""
+    if not isinstance(value, dict) or not all(type(n) is int and n >= 0 for n in value.values()):
+        raise ValueError(f"{key} must be a table of file = number of imports")
+    return dict(value)
 
 
 def _line_limit(key: str, value: Any) -> int:
@@ -496,6 +514,12 @@ def project_checks(repo: Path) -> Checks:
             over_limit=()
             if table.get("over_limit", []) == []
             else _words("over_limit", table["over_limit"]),
+            imports_at_top=_switch(
+                "imports_at_top", table.get("imports_at_top", default.imports_at_top)
+            ),
+            imports_in_functions=_counts(
+                "imports_in_functions", table.get("imports_in_functions", {})
+            ),
         )
     except (TypeError, IndexError, ValueError) as exc:
         raise ConfigError(f"[checks] in {PROJECT_TOML}: {exc}") from exc

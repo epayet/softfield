@@ -217,6 +217,32 @@ def test_a_wrong_size_setting_is_refused(tmp_path, key, value):
         config.project_checks(repo)
 
 
+def test_the_import_settings_are_the_projects_or_off(tmp_path):
+    """ADR 55 items 4-5: a project without them has no imports check."""
+    checks = config.project_checks(_repo(tmp_path, "\n[checks]\n"))
+    assert (checks.imports_at_top, checks.imports_in_functions) == (False, {})
+    other = tmp_path / "other"
+    other.mkdir()
+    toml = '\n[checks]\nimports_at_top = true\n[checks.imports_in_functions]\n"a/b.py" = 3\n'
+    checks = config.project_checks(_repo(other, toml))
+    assert (checks.imports_at_top, checks.imports_in_functions) == (True, {"a/b.py": 3})
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        *(("imports_at_top", v) for v in ('"false"', "1", "[true]")),
+        *(("imports_in_functions", v) for v in ('["a.py"]', "3", '{"a.py" = "1"}')),
+        *(("imports_in_functions", v) for v in ('{"a.py" = -1}', '{"a.py" = true}')),
+    ],
+)
+def test_a_wrong_import_setting_is_refused(tmp_path, key, value):
+    """Each would quietly turn the imports check on or off, or crash it."""
+    repo = _repo(tmp_path, f"\n[checks]\n{key} = {value}\n")
+    with pytest.raises(ConfigError, match=rf"\[checks\].*{key} must"):
+        config.project_checks(repo)
+
+
 def test_a_project_with_a_broken_check_setting_doesnt_load(tmp_path):
     """The runner skips a project that doesn't load; one that loaded and broke at its first
     ticket's pre-flight stopped the run of every project."""

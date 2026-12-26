@@ -167,6 +167,95 @@ def test_the_size_gate_runs_after_layout_and_tells_the_developer_not_to_trim(rep
     assert "Don't split, trim or move code" in hint
 
 
+def _imports(repo: Path, files: dict[str, str], allowed: str = "", on: str = "true") -> list[str]:
+    """The import problems of ``repo`` with these tracked files and this allowance table."""
+    (repo / ".softfield" / "project.toml").write_text(
+        f'[checks]\nimports_at_top = {on}\ndependency_dirs = ["vendor/"]\n'
+        f"[checks.imports_in_functions]\n{allowed}"
+    )
+    for rel, text in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+    git(repo, "add", "-A")
+    return gates.import_problems(repo)
+
+
+HIDDEN = "def f():\n    from coucou.thing import thing\n"
+
+
+def test_with_imports_at_top_off_there_is_no_imports_check(repo: Path):
+    assert _imports(repo, {"coucou/a.py": HIDDEN}, '"coucou/gone.py" = 2\n', on="false") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "line", "module"),
+    [
+        (HIDDEN, 2, "coucou.thing"),
+        ("async def f():\n    import coucou.thing\n", 2, "coucou.thing"),
+        ("class C:\n    def m(self):\n        from coucou import thing\n", 3, "coucou"),
+        ("def f(x):\n    if x:\n        if x > 1:\n            import coucou\n", 4, "coucou"),
+        ("def f():\n    from . import thing\n", 2, "."),
+        ("def f():\n    from ..other import thing\n", 2, "..other"),
+        ("def f():\n    import os, coucou.thing\n", 2, "coucou.thing"),
+        ("def f():\n    import tests.unit\n", 2, "tests.unit"),
+        ("try:\n    import coucou\nexcept ImportError:\n    pass\n", 2, "coucou"),
+        ("if TYPE_CHECKING:\n    pass\nelse:\n    import coucou\n", 4, "coucou"),
+    ],
+)
+def test_an_own_import_below_the_top_level_counts(repo: Path, text: str, line: int, module: str):
+    assert _imports(repo, {"coucou/a.py": text}) == [
+        f"coucou/a.py:{line}: imports {module} inside a function (1 here, 0 allowed)"
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "from coucou.thing import thing\nimport coucou\nfrom . import thing\n",
+        "if TYPE_CHECKING:\n    from coucou.thing import thing\n",
+        "import typing\nif typing.TYPE_CHECKING:\n    import coucou\n",
+        "def f():\n    if TYPE_CHECKING:\n        import coucou\n",
+        "def f():\n    import os\n    from fastapi.testclient import TestClient\n",
+        "def f():\n    import coucoubis\n",
+        "def f():\n    import lib\n",  # vendored code isn't the project's own
+    ],
+)
+def test_a_top_level_or_another_packages_import_is_fine(repo: Path, text: str):
+    assert _imports(repo, {"coucou/a.py": text, "vendor/lib.py": HIDDEN}) == []
+
+
+def test_a_files_count_must_equal_its_allowance(repo: Path):
+    two = f"{HIDDEN}    import coucou\n"
+    files = {"coucou/over.py": two, "coucou/at.py": two, "coucou/under.py": HIDDEN}
+    allowed = (
+        '"coucou/over.py" = 1\n"coucou/at.py" = 2\n"coucou/under.py" = 2\n"coucou/gone.py" = 1\n'
+    )
+    assert _imports(repo, files, allowed) == [
+        "coucou/gone.py: 0 imports in functions, 1 allowed: lower it to 0",
+        "coucou/over.py:2: imports coucou.thing inside a function (2 here, 1 allowed)",
+        "coucou/over.py:3: imports coucou inside a function (2 here, 1 allowed)",
+        "coucou/under.py: 1 imports in functions, 2 allowed: lower it to 1",
+    ]
+
+
+def test_test_code_is_never_checked_for_imports(repo: Path):
+    files = {"tests/unit/test_a.py": HIDDEN, "tests/conftest.py": HIDDEN}
+    assert _imports(repo, files) == []
+
+
+def test_the_imports_gate_runs_after_size_and_tells_the_developer_not_to_move_code(repo: Path):
+    names = [g.__name__ for g in gates.GATES]
+    assert names.index("gate_imports") == names.index("gate_size") + 1
+    assert _imports(repo, {"coucou/a.py": HIDDEN}) != []
+    assert gates.gate_imports(_ctx(repo)) == GateResult(
+        "imports",
+        False,
+        "coucou/a.py:2: imports coucou.thing inside a function (1 here, 0 allowed)",
+    )
+    hint = gates.hint_for("imports", Checks())
+    assert "Don't move or copy code to avoid the import" in hint
+
+
 def test_parse_blocked():
     assert parse_blocked("CATEGORY: needs-info\nWhat is X?") == "needs-info"
     assert parse_blocked("category: Needs-File\n") == "needs-file"
