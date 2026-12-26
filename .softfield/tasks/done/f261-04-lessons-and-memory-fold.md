@@ -38,3 +38,12 @@ Read `.softfield/cards/f261-the-review-notes-on-the-planning.md` (D8) and build 
 - no horizontal scroll at 390 px with the fold open
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 527
+gate_failures: []
+tokens: 22519
+```
