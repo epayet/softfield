@@ -1,6 +1,7 @@
 # Milestone F277: A project's setup goes before every other job the runner could pick
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f277-why-did-the-runner-decide-to-start`. Report: [`.softfield/reviews/f277-why-did-the-runner-decide-to.md`](../reviews/f277-why-did-the-runner-decide-to.md).
 > Planted by the owner on 2026-11-19.
 
 ## Notes

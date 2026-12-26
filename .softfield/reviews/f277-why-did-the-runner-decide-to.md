@@ -1,6 +1,6 @@
 # Review: F277, A project's setup goes before every other job the runner could pick
 
-- **Status:** review round 1 done on 2026-12-26; one small finding fixed by the review, one older gap suggested as a card; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
