@@ -1,6 +1,7 @@
 # Milestone F402: A kept memory line links to the review, thread or report it came from
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F180 · **Edited:** yes
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F180 · **Edited:** yes
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f402-each-kept-memory-line-could-show-start`. Report: [`.softfield/reviews/f402-each-kept-memory-line-could-show.md`](../reviews/f402-each-kept-memory-line-could-show.md).
 > Planted by the owner on 2026-12-17.
 
 ## Notes
