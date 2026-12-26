@@ -17,6 +17,24 @@ From the metrics database (`work_queue`, `jobs`, `runs`):
 waifu-gallery's setup waited the same way at 09:47 (behind F122's reply).
 
 ## Decisions
-- **D1. A setup goes first.** In a round of `softfield run`, a project being set up (paused "setting up") with an open `setup` row runs it before anything else in the round: before the fast lane, every project's planner replies, directions, checkpoints and tickets. The owner's pause doesn't hold it, as today. A setup is short (about 2 minutes on Opus) and the owner is watching the Projects page for it.
-- **D2. A project started mid-turn ends the turn.** When applying the owner's requests starts a project, that turn runs nothing more: the round ends, the next one reads the projects again and the setup goes first (D1).
-- **D3. The second skip is found and fixed.** The ticket finds why duck-ascii-test's first round (16:07:52) didn't run its setup in the queued-jobs pass, and fixes it, with a test that fails without the fix.
+- **D1. A setup goes first.** In a round of `softfield run`, a project being set up (paused "setting up") with an open `setup` row runs it before the fast lane and before every project's planner replies, last attempts, checkpoints and tickets. Only the row the owner pressed Run this now on goes before it (F415 D4). This changes the setup's place in ADR 48 item 4 ("in the planner's place") and is ahead of ADR 35 item 2's fast lane. A setup is short (about 2 minutes on Opus) and the owner is watching the Projects page for it.
+  - **The owner's pause holds it** (changed 2026-12-26): ADR 54 item 1, accepted six days after this plan was drafted, says no setup job starts while paused. The first version said the pause didn't hold it.
+- **D2. A project started mid-turn ends the round.** When applying the owner's requests starts a project, that round runs nothing more: the next one follows at once, reads the projects again, and the setup goes first (D1).
+- **D3. The second skip stays unexplained, and is dropped as a fix** (changed 2026-12-26). The blocked run couldn't reproduce it: on today's code, a set-up project first in the order runs its setup before another project's ordinary reply. D1's pass comes before every other turn, so the same round would run the setup whatever the cause was.
+- **D4. The queue shows it where it goes** (added 2026-12-26). In the factory's plan (`factory_plan`) a setup is the first line, in the fast lane's group, with its own reason. The Queue page draws that group first already, so its template doesn't change.
+
+## The blocked run (2026-12-26)
+`f277-01-setup-goes-first` ran on Sonnet for under 3 minutes ($0.90), changed nothing and said why in its log (`.softfield/var/runs/20261226-001130/`); the runner's block kept only "the lead ticket changed nothing". Its reasons:
+- the ticket asked for a setup to run while the owner's pause holds, against ADR 54 item 1;
+- the "16:07:52 case" had to fail without the change, and it already passes.
+
+What it measured on the unchanged code with a temporary test:
+
+| Case | Does the setup go first today? |
+|---|---|
+| its project first in the order, an ordinary reply elsewhere | yes |
+| its project second in the order | no, the reply goes |
+| a starred reply in the other project | no, the reply goes |
+| the factory paused | no, nothing starts (ADR 54) |
+
+Read in the code for the rework: `project_round` runs the lane, the starred replies, the queued jobs, then the tickets, each project by project, with no pass for setups. A `work_queue` turn that returns with nothing run doesn't end the round, so D2 needs the round itself to stop. `factory_plan` lists a setup among the jobs, project by project, so it has to follow D1 (D4).
