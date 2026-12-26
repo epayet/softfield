@@ -26,3 +26,12 @@ Once the lead has a send-back, the "Add a note" box on the review page no longer
 - once the runner has taken it, the label reads "Anything you forgot? The lead reads it after this reply.", and "in the same reply" is nowhere in the form
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 401
+gate_failures: []
+tokens: 113129
+```
