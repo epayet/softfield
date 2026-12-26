@@ -64,7 +64,7 @@ softfield init      # run this one in your project's folder, or in an empty one 
 
 If your shell doesn't find `softfield`, run `uv tool update-shell` and open a new one.
 
-**`softfield setup`** checks what is installed and asks three questions. It then writes this
+**`softfield setup`** checks what is installed and asks five questions. It then writes this
 computer's settings. Run again, it changes nothing in a settings file that is already there. To
 answer anew, for example to add a local model, run `softfield setup --again`: it keeps the old file
 beside the new one under a dated name, carries over the tables of your own, and lists any value you
@@ -72,7 +72,9 @@ had changed that it didn't keep.
 
 | It asks | To change it later |
 |---|---|
-| Who writes the code: Claude alone, or a local model found on this computer, then Claude | `softfield setup --again`, or `[roles]`, `[agents]` and `[local_model]` in `~/.config/softfield/factory.toml` |
+| Who leads (plans, reviews, does the hardest tickets): Claude Opus (the default) or Claude Sonnet | `softfield setup --again`, or `[roles]` in `~/.config/softfield/factory.toml` |
+| How hard the lead thinks: Claude Code's own choice (the default), or low to max; more effort uses more of your allowance | `softfield setup --again`, or `effort` under the lead's `[agents.…]` in `~/.config/softfield/factory.toml`; it applies to all that agent does |
+| Who writes the code: Claude Sonnet (the default), Claude Opus, or a local model found on this computer, then Claude | `softfield setup --again`, or `[roles]`, `[agents]` and `[local_model]` in `~/.config/softfield/factory.toml` |
 | Whose opinions on working with you the lead starts from: a short page of your own (the default), or the author's | `~/.config/softfield/owner.md`: edit it, or delete it to get the author's |
 | Which folder gets the copies of the factory's database | `softfield setup --again`, or `[backup] dir` in `~/.config/softfield/factory.toml` |
 

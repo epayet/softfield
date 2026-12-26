@@ -333,7 +333,7 @@ def _ask_setup(question: str, default: str) -> str:
 
 
 def _setup(given: setup.Answers, again: bool = False) -> int:
-    """`softfield setup` (F204 D2): what is installed, the three questions, the machine's
+    """`softfield setup` (F204 D2): what is installed, the questions (D15), the machine's
     settings. A machine file already there is only checked, unless ``again`` asks to answer
     anew (D13)."""
     machine = config.machine_file()
@@ -376,8 +376,9 @@ def _setup(given: setup.Answers, again: bool = False) -> int:
             print(f"Wrote {path}: change it whenever you like.")
         if done is not None:
             _say_again(done)
-        print(f"Who writes the code: {answers.model or 'Claude alone'}.")
         print(f"The database's copies go to {answers.backup}.")
+        for line in setup.who_does_what(answers):
+            print(line)
     ready = setup.passes(findings)
     if not ready:
         print("Before you go on, get what is marked -- under Needed.")
@@ -770,7 +771,7 @@ def main(argv: list[str] | None = None) -> int:
     dashboard.add_argument("--db", type=Path, help="the database (default: [metrics] db)")
     setup_cmd = sub.add_parser(
         "setup",
-        help="make this computer ready: check what is installed, ask three questions, write its"
+        help="make this computer ready: check what is installed, ask five questions, write its"
         " settings (F204)",
     )
     setup_cmd.add_argument(
@@ -779,7 +780,19 @@ def main(argv: list[str] | None = None) -> int:
         help="ask again on a computer already set up; the old settings file is kept",
     )
     setup_cmd.add_argument(
-        "--developer", choices=("claude", "local"), help="who writes the code, without asking"
+        "--lead",
+        choices=tuple(setup.CLAUDE_AGENTS),
+        help="which Claude model leads, without asking (opus without a terminal)",
+    )
+    setup_cmd.add_argument(
+        "--effort",
+        choices=(setup.OWN_EFFORT, *config.EFFORTS),
+        help="how hard the lead thinks, without asking; default is Claude Code's own choice",
+    )
+    setup_cmd.add_argument(
+        "--developer",
+        choices=("sonnet", "opus", "local", "claude"),
+        help="who writes the code, without asking (claude means sonnet)",
     )
     setup_cmd.add_argument("--model", help="with --developer local: the model's name in LM Studio")
     setup_cmd.add_argument(
@@ -849,7 +862,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "update":
         return _update()
     if args.command == "setup":
-        flags = setup.Answers(args.developer, args.model, args.opinions, args.backup)
+        flags = setup.Answers(
+            args.developer, args.model, args.opinions, args.backup, args.lead, args.effort
+        )
         return _setup(flags, args.again)
     if args.command == "config":
         return settings.edit() if args.action == "edit" else settings.show(_here())

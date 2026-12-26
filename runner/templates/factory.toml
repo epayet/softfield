@@ -21,24 +21,24 @@ rating = 5                              # how good it is, from 1 to 10: a first 
 harness = "claude"                      # the program: Claude Code
 model = "sonnet"                        # always the newest Sonnet
 rating = 7                              # how good it is, from 1 to 10: a first guess, results move it
-# effort = "high"                       # how hard it thinks: low, medium, high, xhigh or max; more is slower and uses more of your allowance
+{sonnet_effort}                       # how hard it thinks: low, medium, high, xhigh or max; more is slower and uses more of your allowance
 
 [agents.claude-opus]
 harness = "claude"                      # the program: Claude Code
 model = "opus"                          # always the newest Opus
 rating = 9                              # how good it is, from 1 to 10: a first guess, results move it
-# effort = "high"                       # how hard it thinks: low, medium, high, xhigh or max; more is slower and uses more of your allowance
+{opus_effort}                       # how hard it thinks: low, medium, high, xhigh or max; more is slower and uses more of your allowance
 
 # Who does each kind of job, by the names above, in order of preference
 [roles]
 developer = {developer}                 # writes the code of a ticket
 last-attempt = {last_attempt}           # takes a ticket that failed twice
 checkpoint = {checkpoint}               # reads the latest work in the middle of a milestone
-escalation = ["claude-opus"]            # rescues a ticket nobody could finish
-lead-ticket = ["claude-opus"]           # does the tickets kept for the lead
-review = ["claude-opus"]                # reviews a finished milestone
-narrative = ["claude-opus"]             # tells the story of a session, in projects that ask for it
-planner = ["claude-opus"]               # plans with you and answers your messages
+escalation = {lead}            # rescues a ticket nobody could finish
+lead-ticket = {lead}           # does the tickets kept for the lead
+review = {lead}                # reviews a finished milestone
+narrative = {lead}             # tells the story of a session, in projects that ask for it
+planner = {lead}               # plans with you and answers your messages
 
 [claude]
 reserve = 0.3                           # share of Claude's week kept for planning, reviews and rescues

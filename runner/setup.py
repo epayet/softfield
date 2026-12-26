@@ -19,7 +19,7 @@ import tomllib
 import unicodedata
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, time
 from http.client import HTTPException
 from pathlib import Path
@@ -998,14 +998,20 @@ def settings_finding() -> Finding:
     return Finding(True, f"{machine} loads")
 
 
+CLAUDE_AGENTS = {"opus": "claude-opus", "sonnet": "claude-sonnet"}  # the template's, by model
+OWN_EFFORT = "default"  # Claude Code's own choice: no `effort` is written
+
+
 @dataclass(frozen=True)
 class Answers:
-    """The three questions' (F204 D3). As the flags gave them, None is still to ask."""
+    """The questions' (F204 D3, D15). As the flags gave them, None is still to ask."""
 
-    developer: str | None = None  # "claude" or "local"
+    developer: str | None = None  # "sonnet" ("claude" means it too), "opus" or "local"
     model: str | None = None  # the local model's name in LM Studio
     opinions: str | None = None  # "mine" or "author"
     backup: str | None = None  # the folder the database's copies go to
+    lead: str | None = None  # "opus" or "sonnet"
+    effort: str | None = None  # how hard the lead thinks: one of `config.EFFORTS`, or OWN_EFFORT
 
 
 def _choice(ask: Ask, question: str, options: list[str], default: int = 0) -> int:
@@ -1025,7 +1031,7 @@ def _check_flags(given: Answers, models: list[str], own_page: bool) -> None:
         if not models:
             raise SetupError(
                 "no local model can develop here yet: it takes OpenCode, and LM Studio's server"
-                " running with a model. Or use `--developer claude`"
+                " running with a model. Or use `--developer sonnet`"
             )
         if given.model is not None and given.model not in models:
             raise SetupError(f"LM Studio has no {given.model}: it has {', '.join(models)}")
@@ -1041,9 +1047,10 @@ def _check_flags(given: Answers, models: list[str], own_page: bool) -> None:
 def machine_answers(
     given: Answers, models: list[str], ask: Ask | None, present: Answers | None = None
 ) -> Answers:
-    """The three answers: the flags', then ``ask``'s for the rest. Without a terminal (``ask``
-    None), one missing is refused with the flag to give. ``models``: the local ones found.
-    ``present``: the answers of the settings there, each question's default (`--again`)."""
+    """Every answer: the flags', then ``ask``'s for the rest. Without a terminal (``ask`` None),
+    a missing lead or effort takes its default, and any other is refused with the flag to give.
+    ``models``: the local ones found. ``present``: the answers of the settings there, each
+    question's default (`--again`)."""
     if present and present.model and present.model not in models:
         models = [*models, present.model]  # yours already, though nothing serves it just now
     own_page = os.path.lexists(config.author_override("owner.md"))  # answered already: kept
@@ -1051,11 +1058,14 @@ def machine_answers(
     developer, model, opinions, backup = (
         given.developer, given.model, given.opinions, given.backup,
     )  # fmt: skip
+    if developer == "claude":  # the flag's name for it before Opus could write the code too
+        developer = "sonnet"
     if own_page:
         opinions = "mine"
+    lead, effort = _lead_answers(given, ask, present)
     if ask is None:
         flags = [
-            ("--developer claude|local", developer is None),
+            ("--developer sonnet|opus|local", developer is None),
             (f"--model <{'|'.join(models)}>", developer == "local" and model is None),
             ("--opinions mine|author", opinions is None),
             ("--backup <folder>", backup is None),
@@ -1064,16 +1074,18 @@ def machine_answers(
             raise SetupError(f"no terminal to ask in: add {' '.join(missing)}")
     else:
         if developer is None or (developer == "local" and model is None):
-            alone = "Claude alone" + (
-                "" if models else " (a local model can join once OpenCode and LM Studio are here)"
-            )
-            options = [] if developer == "local" else [alone]
+            question = "Who writes the code?"
+            if not models:
+                question += "\n  A local model can do it too, once OpenCode and LM Studio are here."
+            options = ["Claude Sonnet", "Claude Opus: uses more of Claude's allowance"]
+            chosen: list[tuple[str | None, str | None]] = [("sonnet", None), ("opus", None)]
+            if developer == "local":
+                options, chosen = [], []
             options += [f"{name} on this computer, then Claude when it fails" for name in models]
-            chosen: list[str | None] = [None, *models] if developer is None else [*models]
-            now = present.model if present else None
+            chosen += [("local", name) for name in models]
+            now = (present.developer, present.model) if present else None
             default = chosen.index(now) if now in chosen else 0
-            model = chosen[_choice(ask, "Who writes the code?", options, default)]
-            developer = "claude" if model is None else "local"
+            developer, model = chosen[_choice(ask, question, options, default)]
         if opinions is None:
             options = [
                 "your own: a short neutral page, yours to change",
@@ -1094,31 +1106,89 @@ def machine_answers(
     assert backup is not None  # noqa: S101 - asked or refused above
     if not backup.startswith("~"):
         backup = os.path.abspath(backup)  # the runner starts from any folder
-    return Answers(developer, model, opinions, backup)
+    return Answers(developer, model, opinions, backup, lead, effort)
 
 
-def machine_settings(model: str | None, backup: str) -> str:
-    """The machine's factory.toml in one of its two shapes (F204 D4): Claude alone, or with
-    ``model``, the local one first and Sonnet at the last attempt (ADR 58)."""
+def _lead_answers(given: Answers, ask: Ask | None, present: Answers | None) -> tuple[str, str]:
+    """Who leads and how hard it thinks (F204 D15); the defaults where nobody can be asked."""
+    lead = given.lead
+    now = (present and present.lead) or "opus"
+    if lead is None and ask is not None:
+        options = ["Claude Opus", "Claude Sonnet: uses less of Claude's allowance"]
+        question = "Who leads: plans with you, reviews the work and does the hardest tickets?"
+        leads = ("opus", "sonnet")
+        lead = leads[_choice(ask, question, options, leads.index(now))]
+    effort = given.effort
+    thinks = (present and present.effort) or OWN_EFFORT
+    if effort is None and ask is not None:
+        question = "How hard should the lead think? More effort uses more of Claude's allowance."
+        efforts = (OWN_EFFORT, *config.EFFORTS)
+        options = ["Claude Code's own choice", *config.EFFORTS]
+        effort = efforts[_choice(ask, question, options, efforts.index(thinks))]
+    return lead or now, effort or thinks
+
+
+def who_does_what(answers: Answers) -> list[str]:
+    """Setup's closing words on who leads, at which effort, and who writes the code."""
+    lead = f"Claude {(answers.lead or 'opus').capitalize()}"
+    own = answers.effort in (None, OWN_EFFORT)
+    effort = "the effort Claude Code chooses" if own else f"{answers.effort} effort"
+    coder = f"Claude {(answers.developer or 'sonnet').capitalize()}"
+    if answers.model:
+        coder = f"{answers.model}, then Claude when it fails"
+    lines = [f"Who leads: {lead}, at {effort}.", f"Who writes the code: {coder}."]
+    if coder == lead:
+        lines.append(f"{lead} does both, so the effort applies to both.")
+    return lines
+
+
+def machine_settings(
+    model: str | None,
+    backup: str,
+    lead: str = "opus",
+    effort: str = OWN_EFFORT,
+    developer: str = "sonnet",
+) -> str:
+    """The machine's factory.toml in one of its two shapes (F204 D4): Claude alone, where
+    ``developer`` writes the code, or with ``model``, the local one first and Sonnet at the last
+    attempt (ADR 58). ``lead`` takes the lead's jobs and thinks at ``effort`` (D15)."""
 
     def toml(value: str | list[str]) -> str:  # JSON's strings and lists of them are TOML's too
         return json.dumps(value, ensure_ascii=False)
 
-    sonnet, opus = "claude-sonnet", "claude-opus"
+    def effort_line(agent: str) -> str:
+        chosen = agent == lead and effort != OWN_EFFORT
+        return f"effort = {toml(effort)}" if chosen else '# effort = "high"'
+
+    sonnet, leader = CLAUDE_AGENTS["sonnet"], CLAUDE_AGENTS[lead]
+    coder = CLAUDE_AGENTS.get(developer, sonnet)
     local = f"local-{_slug((model or '').rsplit('/', 1)[-1]) or 'model'}"
     values = {
         "model": toml(model or ""),
         "opencode_model": toml(f"lmstudio/{model}"),
         "local": local,
-        "developer": toml([local] if model else [sonnet]),
-        "last_attempt": toml([sonnet, local] if model else [sonnet]),
-        "checkpoint": toml([sonnet, opus] if model else [sonnet]),
+        "sonnet_effort": effort_line("sonnet"),
+        "opus_effort": effort_line("opus"),
+        "lead": toml([leader]),
+        "developer": toml([local] if model else [coder]),
+        "last_attempt": toml([sonnet, local] if model else [coder]),
+        "checkpoint": toml(list(dict.fromkeys([sonnet, leader])) if model else [sonnet]),
         "backup": toml(backup),
     }
     text = (TEMPLATES / "factory.toml").read_text(encoding="utf-8")
     kept = r"\1" if model else ""
     text = re.sub(r"^# <local>\n(.*?)^# </local>\n", kept, text, flags=re.MULTILINE | re.DOTALL)
     return re.sub(r"\{(\w+)\}", lambda found: values[found[1]], text)
+
+
+def _settings_for(answers: Answers) -> str:
+    return machine_settings(
+        answers.model,
+        answers.backup or DISK_COPIES,
+        answers.lead or "opus",
+        answers.effort or OWN_EFFORT,
+        answers.developer or "sonnet",
+    )
 
 
 def write_machine(
@@ -1129,7 +1199,7 @@ def write_machine(
     they are there, `softfield setup` changes nothing. ``head`` and ``tail``: what `--again`
     carries over from the old file; ``mode``: who may read it, the old file's."""
     machine, owner = config.machine_file(), config.author_override("owner.md")
-    settings = head + machine_settings(answers.model, answers.backup or DISK_COPIES) + tail
+    settings = head + _settings_for(answers) + tail
     tomllib.loads(settings)  # a file that didn't load would stay: no later setup touches it
     machine.parent.mkdir(parents=True, exist_ok=True)
     written = []
@@ -1175,8 +1245,20 @@ def _local_agents(agents: dict[str, Any], model: str | None = None) -> set[str]:
     return ids
 
 
+def _first_agent(data: dict[str, Any], role: str) -> tuple[str | None, str]:
+    """The Claude model of ``role``'s first agent, None when setup doesn't offer it, and the
+    agent's effort."""
+    named = _table(data, "roles").get(role)
+    first = str(named[0]) if isinstance(named, list) and named else ""
+    agent = _table(_table(data, "agents"), first)
+    model, effort = agent.get("model"), agent.get("effort")
+    offered = agent.get("harness") == "claude" and model in list(CLAUDE_AGENTS)
+    return str(model) if offered else None, str(effort) if effort in config.EFFORTS else OWN_EFFORT
+
+
 def present_answers() -> Answers:
-    """What the settings there now answer to setup's questions."""
+    """What the settings there now answer to setup's questions; None for a lead or developer
+    that setup doesn't offer."""
     data = read_machine()
     developers = _table(data, "roles").get("developer")
     local = _local_agents(_table(data, "agents"))
@@ -1184,11 +1266,14 @@ def present_answers() -> Answers:
     if isinstance(developers, list) and local.intersection(map(str, developers)):
         model = str(_table(data, "local_model").get("model") or "") or None
     own_page = os.path.lexists(config.author_override("owner.md"))
+    lead, effort = _first_agent(data, "planner")
     return Answers(
-        "local" if model else "claude",
+        "local" if model else _first_agent(data, "developer")[0],
         model,
         "mine" if own_page else "author",
         str(_table(data, "backup").get("dir") or DROPBOX_COPIES),
+        lead,
+        effort,
     )
 
 
@@ -1289,8 +1374,10 @@ def write_again(answers: Answers, present: Answers, today: date) -> Again:
     table the new one lacks carried over. Refused, failed or stopped, the old file is back."""
     machine, owner = config.machine_file(), config.author_override("owner.md")
     old = read_machine()
-    new = tomllib.loads(machine_settings(answers.model, answers.backup or DISK_COPIES))
-    usual = tomllib.loads(machine_settings(present.model, present.backup or DISK_COPIES))
+    new = tomllib.loads(_settings_for(answers))
+    # with another lead, the old one's effort is lost rather than answered anew: it is listed
+    effort = present.effort if answers.lead == present.lead else None
+    usual = tomllib.loads(_settings_for(replace(present, effort=effort)))
     agents = _table(old, "agents")
     old_model = str(_table(old, "local_model").get("model") or "")
     gone = set()

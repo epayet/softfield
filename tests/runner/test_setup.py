@@ -1794,10 +1794,13 @@ def test_setup_tells_a_missing_login_or_git_email_apart(computer, capsys):
 def test_enter_at_each_question_is_claude_alone_with_a_page_of_your_own(
     computer, monkeypatch, capsys
 ):
-    computer.answers(monkeypatch, "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "")
     assert cli.main(["setup"]) == 0
     out = capsys.readouterr().out
-    assert len(computer.asked) == 3
+    assert len(computer.asked) == 5
+    questions = ("Who leads", "How hard", "Who writes the code?", "Whose opinions", "Which folder")
+    places = [out.index(f"\n{words}") for words in questions]
+    assert places == sorted(places)
     assert "on this same disk" in out  # no ~/Dropbox here
     cfg = computer.config(monkeypatch)
     assert {role: cfg.roles[role] for role in ("developer", "last-attempt", "checkpoint")} == {
@@ -1809,6 +1812,7 @@ def test_enter_at_each_question_is_claude_alone_with_a_page_of_your_own(
     assert others == {"escalation", "lead-ticket", "review", "narrative", "planner"}
     assert {cfg.roles[role] for role in others} == {("claude-opus",)}
     assert set(cfg.agents) == {"claude-sonnet", "claude-opus"} and cfg.lm_model == ""
+    assert {agent.effort for agent in cfg.agents.values()} == {""}
     assert "[local_model]" not in computer.machine.read_text()
     assert cfg.backup is not None
     assert cfg.backup.dir == computer.home / ".local/share/software-factory/backups"
@@ -1819,7 +1823,7 @@ def test_enter_at_each_question_is_claude_alone_with_a_page_of_your_own(
 
 def test_the_copies_go_to_dropbox_by_default_when_there_is_one(computer, monkeypatch, capsys):
     (computer.home / "Dropbox").mkdir()
-    computer.answers(monkeypatch, "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "")
     assert cli.main(["setup"]) == 0
     assert "on this same disk" not in capsys.readouterr().out
     cfg = computer.config(monkeypatch)
@@ -1829,11 +1833,14 @@ def test_the_copies_go_to_dropbox_by_default_when_there_is_one(computer, monkeyp
 
 def test_a_local_model_develops_first_when_chosen(computer, monkeypatch, capsys):
     computer.models = ["text-embedding-nomic-embed-text-v1.5", QWEN, GEMMA]
-    computer.answers(monkeypatch, "4", "3", "2", "~/copies")  # 4 isn't on the list: asked again
+    # 5 isn't on the list of who writes the code: asked again
+    computer.answers(monkeypatch, "", "", "5", "4", "2", "~/copies")
     assert cli.main(["setup"]) == 0
     out = capsys.readouterr().out
-    assert f"  2. {QWEN} on this computer, then Claude" in out
-    assert f"  3. {GEMMA} on this computer, then Claude" in out
+    assert "  1. Claude Sonnet\n  2. Claude Opus" in out
+    assert f"  3. {QWEN} on this computer, then Claude" in out
+    assert f"  4. {GEMMA} on this computer, then Claude" in out
+    assert f"Who writes the code: {GEMMA}, then Claude when it fails." in out
     assert "text-embedding" not in out  # it can't write code
     cfg = computer.config(monkeypatch)
     local = cfg.agent_for("developer")
@@ -1854,11 +1861,12 @@ def test_a_local_model_is_offered_only_when_one_can_run(
     computer, monkeypatch, capsys, missing, models
 ):
     computer.missing, computer.models = missing, models
-    computer.answers(monkeypatch, "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "")
     assert cli.main(["setup"]) == 0
     assert "on this computer, then Claude" not in capsys.readouterr().out
     computer.machine.unlink()
-    assert cli.main(["setup", *ALL_FLAGS, "--developer", "local", "--model", QWEN]) == 1
+    flags = ["--lead", "opus", "--effort", "default", "--developer", "local", "--model", QWEN]
+    assert cli.main(["setup", *ALL_FLAGS, *flags]) == 1
     assert "no local model can develop here yet" in capsys.readouterr().out
     assert not computer.machine.exists()
 
@@ -1868,9 +1876,11 @@ def test_with_every_answer_in_a_flag_nothing_is_asked(computer, monkeypatch, tmp
     computer.answers(monkeypatch)  # any question fails: nobody types
     monkeypatch.chdir(tmp_path)
     flags = ["--developer", "local", "--model", QWEN, "--opinions", "author", "--backup", "copies"]
-    assert cli.main(["setup", *flags]) == 0
+    assert cli.main(["setup", *flags, "--lead", "sonnet", "--effort", "xhigh"]) == 0
     assert computer.asked == [] and not computer.owner.exists()
     cfg = computer.config(monkeypatch)
+    assert cfg.roles["planner"] == ("claude-sonnet",)
+    assert cfg.agents["claude-sonnet"].effort == "xhigh"
     assert cfg.agent_for("developer").model == f"lmstudio/{QWEN}"
     # a folder given from where you are is that one from anywhere
     assert cfg.backup is not None and cfg.backup.dir == tmp_path / "copies"
@@ -1879,8 +1889,8 @@ def test_with_every_answer_in_a_flag_nothing_is_asked(computer, monkeypatch, tmp
 @pytest.mark.parametrize(
     ("flags", "says"),
     [
-        ([], ["--developer claude|local", "--opinions mine|author", "--backup <folder>"]),
-        (ALL_FLAGS[2:], ["--developer claude|local"]),
+        ([], ["--developer sonnet|opus|local", "--opinions mine|author", "--backup <folder>"]),
+        (ALL_FLAGS[2:], ["--developer sonnet|opus|local"]),
         (ALL_FLAGS[:4], ["--backup <folder>"]),
         ([*ALL_FLAGS, "--developer", "local"], [f"--model <{QWEN}>"]),
         ([*ALL_FLAGS, "--developer", "local", "--model", "typo"], ["LM Studio has no typo"]),
@@ -1940,12 +1950,78 @@ def test_a_machine_file_no_project_runs_on_is_said_with_the_way_out(computer, ca
     assert computer.machine.read_text() == text
 
 
+LEAD_ROLES = ("planner", "review", "lead-ticket", "escalation", "narrative")
+
+
+@pytest.mark.parametrize("lead", ["opus", "sonnet"])
+@pytest.mark.parametrize("developer", ["claude", "sonnet", "opus", "local"])
+def test_the_roles_follow_who_leads_and_who_writes_the_code(computer, monkeypatch, lead, developer):
+    """F204 D15."""
+    computer.models = [QWEN]
+    flags = [*ALL_FLAGS, "--lead", lead, "--developer", developer]
+    if developer == "local":
+        flags += ["--model", QWEN]
+    assert cli.main(["setup", *flags]) == 0
+    cfg = computer.config(monkeypatch)
+    leader, local = f"claude-{lead}", "local-qwen3-6-35b-a3b"
+    assert {cfg.roles[role] for role in LEAD_ROLES} == {(leader,)}
+    if developer == "local":
+        assert cfg.roles["developer"] == (local,)
+        assert cfg.roles["last-attempt"] == ("claude-sonnet", local)  # ADR 58
+        both = ("claude-sonnet", "claude-opus")
+        assert cfg.roles["checkpoint"] == (both if lead == "opus" else ("claude-sonnet",))
+    else:
+        coder = "claude-opus" if developer == "opus" else "claude-sonnet"
+        assert cfg.roles["developer"] == cfg.roles["last-attempt"] == (coder,)
+        assert cfg.roles["checkpoint"] == ("claude-sonnet",)
+    assert all(len(set(agents)) == len(agents) for agents in cfg.roles.values())
+
+
+def test_the_lead_and_its_effort_are_asked_and_said_at_the_end(computer, monkeypatch, capsys):
+    computer.answers(monkeypatch, "2", "6", "2", "", "")  # Sonnet, max; Opus writes the code
+    assert cli.main(["setup"]) == 0
+    out = capsys.readouterr().out
+    assert "More effort uses more of Claude's allowance" in out
+    levels = ["Claude Code's own choice", "low", "medium", "high", "xhigh", "max"]
+    assert "\n".join(f"  {n}. {level}" for n, level in enumerate(levels, 1)) in out
+    assert "Who leads: Claude Sonnet, at max effort." in out
+    assert "Who writes the code: Claude Opus." in out and "applies to both" not in out
+    agents = computer.config(monkeypatch).agents
+    assert (agents["claude-sonnet"].effort, agents["claude-opus"].effort) == ("max", "")
+
+
+@pytest.mark.parametrize(
+    ("flags", "both"),
+    [
+        (["--lead", "opus", "--developer", "opus", "--effort", "high"], True),
+        (["--lead", "sonnet", "--developer", "claude"], True),
+        (["--lead", "opus", "--developer", "sonnet", "--effort", "high"], False),
+        (["--lead", "sonnet", "--developer", "local", "--model", QWEN], False),
+    ],
+)
+def test_setup_says_when_one_effort_applies_to_both(computer, capsys, flags, both):
+    computer.models = [QWEN]
+    assert cli.main(["setup", *ALL_FLAGS, *flags]) == 0
+    assert ("the effort applies to both" in capsys.readouterr().out) is both
+
+
+def test_without_a_terminal_a_missing_lead_and_effort_take_their_defaults(computer, capsys):
+    assert cli.main(["setup", *ALL_FLAGS]) == 0
+    text = computer.machine.read_text()
+    assert text == setup.machine_settings(None, "/mnt/copies")
+    out = capsys.readouterr().out
+    assert "Who leads: Claude Opus, at the effort Claude Code chooses." in out
+    computer.machine.unlink()
+    assert cli.main(["setup", *ALL_FLAGS, "--lead", "opus", "--effort", "default"]) == 0
+    assert computer.machine.read_text() == text
+
+
 def test_an_owner_page_already_there_is_kept_and_not_asked_about(computer, monkeypatch, capsys):
     computer.folder.mkdir(parents=True)
     computer.owner.write_text("mine already\n")
     assert cli.main(["setup", *ALL_FLAGS[:3], "author", *ALL_FLAGS[4:]]) == 1  # it would do nothing
     assert "stands in for the author's opinions" in capsys.readouterr().out
-    computer.answers(monkeypatch, "", "")  # who develops, and the copies
+    computer.answers(monkeypatch, "", "", "", "")  # all but the opinions
     assert cli.main(["setup"]) == 0
     assert computer.owner.read_text() == "mine already\n" and computer.machine.is_file()
 
@@ -2119,10 +2195,10 @@ def _unchanged(computer: Computer, old: str) -> None:
 def test_again_asks_with_the_present_answers_as_defaults(computer, monkeypatch, capsys):
     computer.models = [GEMMA, QWEN]
     old = _settled(computer, QWEN)
-    computer.answers(monkeypatch, "", "")  # Enter twice: who writes the code, the copies
+    computer.answers(monkeypatch, "", "", "", "")  # Enter at all but the opinions: a page is there
     assert cli.main(["setup", "--again"]) == 0
     out = capsys.readouterr().out
-    assert computer.asked == ["[3] ", "[/mnt/copies] "]  # opinions: a page is there
+    assert computer.asked == ["[1] ", "[1] ", "[4] ", "[/mnt/copies] "]
     assert _new(computer) == tomllib.loads(old)
     [kept] = _kept(computer)
     assert kept.read_text() == old and str(kept) in out
@@ -2151,7 +2227,7 @@ def test_again_adds_a_local_model_and_takes_the_flags(computer, capsys):
 def test_again_keeps_a_local_model_that_nothing_serves_now(computer, monkeypatch):
     computer.missing = {"opencode"}
     old = _settled(computer, QWEN)
-    computer.answers(monkeypatch, "", "")
+    computer.answers(monkeypatch, "", "", "", "")
     assert cli.main(["setup", "--again"]) == 0
     assert _new(computer) == tomllib.loads(old)
 
@@ -2159,9 +2235,9 @@ def test_again_keeps_a_local_model_that_nothing_serves_now(computer, monkeypatch
 def test_again_asks_about_opinions_only_without_a_page(computer, monkeypatch):
     _settled(computer)
     computer.owner.unlink()
-    computer.answers(monkeypatch, "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "")
     assert cli.main(["setup", "--again"]) == 0
-    assert computer.asked[1] == "[2] " and not computer.owner.exists()  # the author's, as now
+    assert computer.asked[3] == "[2] " and not computer.owner.exists()  # the author's, as now
 
 
 def test_again_carries_the_tables_the_new_file_lacks(computer, capsys):
@@ -2208,6 +2284,59 @@ def test_again_lists_each_value_of_yours_that_it_does_not_carry(computer, capsys
     assert _new(computer)["claude"]["reserve"] == 0.3
 
 
+@pytest.mark.parametrize("terminal", [True, False])
+def test_again_keeps_the_present_lead_effort_and_developer(computer, monkeypatch, capsys, terminal):
+    _settled(computer)
+    old = setup.machine_settings(None, "/mnt/copies", "sonnet", "xhigh", "opus")
+    computer.machine.write_text(old)
+    flags: list[str] = []
+    if terminal:
+        computer.answers(monkeypatch, "", "", "", "")
+    else:
+        flags = ["--developer", "opus", "--backup", "/mnt/copies"]
+    assert cli.main(["setup", "--again", *flags]) == 0
+    if terminal:
+        assert computer.asked == ["[2] ", "[5] ", "[2] ", "[/mnt/copies] "]
+    assert computer.machine.read_text() == old
+    assert "put one back" not in capsys.readouterr().out
+
+
+def test_again_lists_a_lead_and_a_developer_setup_does_not_offer(computer, monkeypatch, capsys):
+    text = _settled(computer) + MINE
+    text = text.replace('planner = ["claude-opus"]', 'planner = ["my.agent"]')
+    text = text.replace('developer = ["claude-sonnet"]', 'developer = ["my.agent"]')
+    computer.machine.write_text(text)
+    computer.answers(monkeypatch, "", "", "", "")
+    assert cli.main(["setup", "--again"]) == 0
+    assert computer.asked[:3] == ["[1] ", "[1] ", "[1] "]
+    out = capsys.readouterr().out
+    assert 'was ["my.agent"], now ["claude-opus"]' in _line(out, "[roles] planner")
+    assert 'was ["my.agent"], now ["claude-sonnet"]' in _line(out, "[roles] developer")
+    assert _new(computer)["agents"]["my.agent"]["model"] == "haiku"  # the agent itself stays
+
+
+def test_again_lists_a_model_of_your_own_under_the_leads_name(computer, capsys):
+    text = _settled(computer)
+    computer.machine.write_text(text.replace('model = "opus"', 'model = "fable"'))
+    assert cli.main(["setup", "--again", *FLAGS_CLAUDE]) == 0
+    line = _line(capsys.readouterr().out, "[agents.claude-opus] model")
+    assert 'was "fable", now "opus"' in line
+
+
+def test_again_with_another_lead_says_the_old_ones_effort_is_gone(computer, capsys):
+    _settled(computer)
+    old = setup.machine_settings(None, "/mnt/copies", "opus", "high")
+    computer.machine.write_text(old)
+    flags = [*FLAGS_CLAUDE, "--effort", "max"]
+    assert cli.main(["setup", "--again", *flags]) == 0
+    assert "put one back" not in capsys.readouterr().out  # the effort was answered anew
+    computer.machine.write_text(old)
+    assert cli.main(["setup", "--again", *flags, "--lead", "sonnet"]) == 0
+    line = _line(capsys.readouterr().out, "[agents.claude-opus] effort")
+    assert 'was "high", now not set' in line
+    assert _new(computer)["agents"]["claude-sonnet"]["effort"] == "max"
+
+
 def test_the_old_file_never_replaces_another_and_keeps_who_may_read_it(computer):
     old = _settled(computer)
     computer.machine.chmod(0o600)
@@ -2238,7 +2367,7 @@ def test_again_stopped_at_a_question_changes_nothing(computer, monkeypatch, caps
 @pytest.mark.parametrize(
     ("text", "flags", "says"),
     [
-        (None, [], "add --developer claude|local --backup <folder>"),
+        (None, [], "add --developer sonnet|opus|local --backup <folder>"),
         (None, [*ALL_FLAGS, "--model", QWEN], "--model goes with"),
         ("[claude\n", ALL_FLAGS, "softfield config edit"),
         # an agent of your own that no project loads: carried, so the new file wouldn't either
