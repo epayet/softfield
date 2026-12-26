@@ -816,7 +816,7 @@ def test_a_mockup_comes_with_a_before_and_after_list_of_pages():
 
     fields = dict(
         milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
-        checkpoints="none", out="x.json",
+        checkpoints="none", out="x.json", answers="none yet",
     )  # fmt: skip
     with_pictures = prompts.REVIEW.format(
         pictures="after pictures: a.png; mock-up: m.html", **fields
@@ -909,7 +909,7 @@ def test_the_review_asks_for_the_nine_headings_and_nothing_below_the_sheet():
     assert "Not a plan's decision built as written" in along
     fields = dict(
         milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
-        checkpoints="none", out="x.json", pictures="none",
+        checkpoints="none", out="x.json", pictures="none", answers="none yet",
     )  # fmt: skip
     assert "### 5. Decisions made along the way" in prompts.REVIEW.format(**fields)
 
@@ -972,7 +972,7 @@ def test_the_review_reads_the_real_page_before_the_tests():
     assert "lead.md" not in text and "owner.md" not in text
     fields = dict(
         milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
-        checkpoints="none", out="x.json", pictures="none",
+        checkpoints="none", out="x.json", pictures="none", answers="none yet",
     )  # fmt: skip
     assert "softfield look page" in prompts.REVIEW.format(**fields)
 
@@ -1010,8 +1010,21 @@ def test_a_new_rounds_brief_and_its_two_docs_say_what_it_writes():
 
 _REVIEW_FIELDS = dict(
     milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
-    checkpoints="none", out="x.json", pictures="none",
+    checkpoints="none", out="x.json", pictures="none", answers="none yet",
 )  # fmt: skip
+
+
+def test_the_review_weighs_new_ideas_against_the_owners_answers():
+    """F357 D4: under "6. What next", for Softfield's own review too."""
+    fields = {**_REVIEW_FIELDS, "answers": "- f1/1, planted: THE ANSWER"}
+    for template in (prompts.REVIEW, prompts.REVIEW_FACTORY):
+        said = template.format(**fields)
+        assert said.index("### 6. What next") < said.index("THE ANSWER")
+        assert said.index("THE ANSWER") < said.index("### 7. Left for later")
+        text = " ".join(said.split())
+        assert "Weigh each new idea against them" in text
+        assert "a reason applies to ideas like it, not to a whole area" in text
+        assert "never to a security finding" in text
 
 
 def test_the_review_looks_for_complexity_and_routes_it_by_the_boy_scout_rule():

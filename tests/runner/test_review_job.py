@@ -11,8 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from runner import dispatch, metrics, review_job, session, waits
+from runner import claude, dispatch, metrics, milestone, review_job, session, waits
 from runner.agents import JobResult
+from runner.gates import GateResult
 from runner.report import TaskRecord
 from runner.review import Finding
 from runner.review_job import fix_ticket, fix_tickets
@@ -29,6 +30,7 @@ from tests.runner.test_loop import (
     _rows,
     _ticket_in,
 )
+from tests.runner.test_milestone import REVIEW_DOC, _milestone_repo
 
 
 def _pre_review_session(repo: Path):
@@ -832,3 +834,122 @@ def test_the_stand_in_prompt_asks_for_the_kind_of_fix_with_a_real_example_path()
     [example] = re.findall(r'"file": "([^"]+)"', prompt)
     assert (Path(__file__).parents[2] / example).is_file()
     assert "one entry per merged ticket and kind" in prompt
+
+
+# --- the owner's answers to review ideas, read by the next reviews (F357 D4) ---
+
+
+def _ask(conn, kind: str, value: object, *, subject=None, result=None, project="coucou") -> None:
+    """A request as the dashboard writes it; open unless it has a ``result``."""
+    at = "2026-12-10T10:00:00+00:00"
+    pid = metrics.upsert_project(conn, project)
+    row = metrics.add_request(conn, pid, kind, subject, json.dumps(value), at)
+    if result is not None:
+        metrics.finish_request(conn, row, at, result)
+
+
+def _plant(conn, idea: str, text: str, result="planted .softfield/cards/f9-x.md", **over) -> None:
+    _ask(conn, "plant", {"text": text, "from": idea, "area": "product"}, result=result, **over)
+
+
+def _turn_down(conn, idea: str, text: str, why="", result="turned down", **over) -> None:
+    value = {"text": text, "why": why}
+    _ask(conn, "turn_down", value, subject=idea, result=result, **over)
+
+
+@pytest.fixture
+def answers_db(tmp_path):
+    conn = metrics.open_db(tmp_path / "db.sqlite")
+    yield conn
+    conn.close()
+
+
+def test_the_owners_answers_are_one_line_each_newest_first(answers_db):
+    _plant(answers_db, "f302/1", "Edit a plant first. From F302's review.")
+    _turn_down(answers_db, "f343/1", "Open the job from the tag.")
+    _turn_down(answers_db, "f343/2", "A gate for untouched tests.", "not another\ngate")
+    assert review_job.idea_answers(answers_db, "coucou").splitlines() == [
+        '- f343/2, turned down: "not another gate" — A gate for untouched tests.',
+        "- f343/1, turned down: no reason given — Open the job from the tag.",
+        "- f302/1, planted: Edit a plant first.",
+    ]
+
+
+def test_a_weekly_reports_closing_line_is_not_the_owners_words(answers_db):
+    text = "Show the week.\nBy day. From the report of the week of 19 Oct."
+    _plant(answers_db, "report-2026-10-19/1", text)
+    assert review_job.idea_answers(answers_db, "coucou") == (
+        "- report-2026-10-19/1, planted: Show the week. By day."
+    )
+
+
+def test_words_written_after_the_pages_line_are_kept_and_the_line_is_not(answers_db):
+    _plant(answers_db, "f28/1", "A sharper idea.\n\nFrom F28's review...\n\nOr part of doctor?")
+    assert review_job.idea_answers(answers_db, "coucou") == (
+        "- f28/1, planted: A sharper idea. Or part of doctor?"
+    )
+
+
+def test_no_answer_says_none_yet(answers_db):
+    _ask(answers_db, "plant", {"text": "My own idea"}, result="planted x.md")  # no `from`
+    _ask(answers_db, "pause", None, result="paused")
+    assert review_job.idea_answers(answers_db, "coucou") == "none yet"
+
+
+def test_an_open_request_answers_and_a_refused_one_does_not(answers_db):
+    _plant(answers_db, "f1/1", "Open plant", result=None)
+    _turn_down(answers_db, "f1/2", "Open turn-down", result=None)
+    _plant(answers_db, "f1/3", "Refused plant", result="no such area")
+    _turn_down(answers_db, "f1/4", "Refused turn-down", result="a turn_down request is JSON")
+    said = review_job.idea_answers(answers_db, "coucou")
+    assert "Open plant" in said and "Open turn-down" in said
+    assert "Refused" not in said
+
+
+def test_the_latest_answer_to_an_idea_decides(answers_db):
+    _turn_down(answers_db, "f1/1", "Planted after all", "later")
+    _plant(answers_db, "f1/1", "Planted after all")
+    _turn_down(answers_db, "f1/2", "Still down", "no")
+    _plant(answers_db, "f1/2", "Still down", result="no such area")
+    assert review_job.idea_answers(answers_db, "coucou").splitlines() == [
+        '- f1/2, turned down: "no" — Still down',
+        "- f1/1, planted: Planted after all",
+    ]
+
+
+def test_only_the_last_twenty_ideas_answered_on_the_project(answers_db):
+    for n in range(1, 23):
+        _turn_down(answers_db, f"f1/{n}", f"Idea {n}")
+    _turn_down(answers_db, "f1/22", "Idea 22 again")  # one idea, one line
+    _turn_down(answers_db, "f1/99", "Another project's", project="other")
+    lines = review_job.idea_answers(answers_db, "coucou").splitlines()
+    assert [line.split(",")[0] for line in lines] == [f"- f1/{n}" for n in range(22, 2, -1)]
+    assert lines[0].endswith("Idea 22 again")
+
+
+def test_the_review_job_reads_the_answers_of_its_own_project_only(repo, monkeypatch):
+    _milestone_repo(repo)
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        mine = _config(repo).project_name
+        _turn_down(conn, "f1/1", "Ours", "keep {braces}", project=mine)
+        _turn_down(conn, "f1/2", "Theirs", project="other")
+    finally:
+        conn.close()
+    seen: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        seen.append(job.prompt)
+        out = re.search(r"Write (\S+) as:", job.prompt)
+        assert out
+        (repo_ / out[1]).write_text(json.dumps({"findings": [], "stop": None}))
+        (repo_ / ".softfield" / "reviews").mkdir(parents=True, exist_ok=True)
+        (repo_ / ".softfield" / "reviews" / "m1.md").write_text(REVIEW_DOC)
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
+    assert milestone.review_milestone(_config(repo), "m1", "m1-start") == "clean"
+    [said] = seen
+    assert '- f1/1, turned down: "keep {braces}" — Ours' in said
+    assert "Theirs" not in said

@@ -1,6 +1,7 @@
 """The runner's reviews short of the milestone review: checkpoints, their shadow and stand-in,
 the pre-review, fix tickets, findings and the merges they cover (docs/workflow.md)."""
 
+import json
 import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
@@ -27,6 +28,7 @@ from runner.developer_job import _log_running, block
 from runner.gates import is_test_code, is_test_file
 from runner.gitops import Git
 from runner.lead_job import _repair_ticket, _written_tickets
+from runner.planner import PLANT, TURN_DOWN, TURNED_DOWN
 from runner.report import TaskRecord
 from runner.review import Finding, ReviewFileError, parse_checkpoint
 from runner.session import (
@@ -893,6 +895,62 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     path = repo / ".softfield" / "tasks" / "ready" / f"{task_id}.md"
     path.write_text(f"---\n{frontmatter}---\n\n{body}", encoding="utf-8")
     return path
+
+
+# --- the owner's answers to review ideas (F357 D4) -----------------------------------------
+
+ANSWERS_SHOWN = 20
+
+
+def _planted_words(idea: str, text: str) -> str:
+    """A plant's words without the "From <key>'s review" line the page adds (`idea_vals`),
+    wherever it stands: the owner may write on after it (as `_sent_words`, both in
+    factory_dashboard/sheet.py)."""
+    origin = idea.split("/")[0]
+    if origin.startswith("report-"):
+        source = r"the report of the week of \d{1,2} \w+"
+    else:
+        source = re.escape(origin) + "'s review"
+    return " ".join(re.sub(rf"\s*From {source}[.…]*", "", text, flags=re.IGNORECASE).split())
+
+
+def _idea_answer(row: sqlite3.Row) -> tuple[str, str] | None:
+    """The idea a request answers and its line; None when it answers none, or was refused."""
+    turned = row["kind"] == TURN_DOWN
+    worked = TURNED_DOWN if turned else "planted "
+    if row["done"] is not None and not str(row["result"]).startswith(worked):
+        return None
+    try:
+        value = json.loads(row["value"] or "")
+    except ValueError:
+        return None
+    if not isinstance(value, dict) or not isinstance(text := value.get("text"), str):
+        return None
+    idea = row["subject"] if turned else value.get("from")
+    if not isinstance(idea, str) or not idea:
+        return None
+    if not turned:
+        return idea, f"- {idea}, planted: {_planted_words(idea, text)}"
+    why = " ".join(str(value.get("why") or "").split())
+    reason = f'"{why}"' if why else "no reason given"
+    return idea, f"- {idea}, turned down: {reason} — {' '.join(text.split())}"
+
+
+def idea_answers(conn: sqlite3.Connection, project: str) -> str:
+    """The owner's last answers to the ideas posted to ``project``, newest first, one line each,
+    for its reviews to weigh new ideas against. An idea's latest answer is its only one."""
+    rows = conn.execute(
+        "SELECT r.* FROM owner_requests r JOIN projects p ON p.id = r.project_id"
+        " WHERE p.name = ? AND r.kind IN (?, ?) ORDER BY r.id DESC",
+        (project, PLANT, TURN_DOWN),
+    )
+    answers: dict[str, str] = {}
+    for row in rows:
+        if answer := _idea_answer(row):
+            answers.setdefault(*answer)
+        if len(answers) == ANSWERS_SHOWN:
+            break
+    return "\n".join(answers.values()) or "none yet"
 
 
 def review_reason(key: str) -> str:

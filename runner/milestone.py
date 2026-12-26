@@ -32,7 +32,7 @@ from runner.review import (
     stop_reason,
     update_seen,
 )
-from runner.review_job import merge_card, record_findings, review_reason
+from runner.review_job import idea_answers, merge_card, record_findings, review_reason
 from runner.session import (
     CHECK_TICKETS,
     REVIEW,
@@ -1039,6 +1039,7 @@ def review_milestone(
             tests=prompts.check_line(project),
             recurring=", ".join(recurring_for_claude(seen, milestone)) or "none",
             checkpoints=_checkpoint_list(s, milestone),
+            answers=_record(s, idea_answers, s.cfg.project_name) or "none yet",
             out=out.relative_to(cfg.repo).as_posix(),
         )
         # F435 D3: after the format, so a brace in a reason breaks nothing

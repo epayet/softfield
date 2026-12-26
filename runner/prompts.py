@@ -538,6 +538,10 @@ in the owner's plant-note voice, so the dashboard can offer to plant it. What th
 already did itself is not quoted. Also at most two quoted feature ideas that follow from this
 milestone's work, in the owner's voice, each building on what it built (not a fix); none when
 nothing follows naturally.
+The owner's last answers to the ideas of this project's reviews, planted or turned down, newest
+first. Weigh each new idea against them: a reason applies to ideas like it, not to a whole area,
+and never to a security finding.
+{answers}
 ### 7. Left for later
 ### 8. How the work went: at most 3 lessons, one or two lines each, no line per session. A
 lesson may end with a quoted memory line, and at most two memory suggestions in the whole
