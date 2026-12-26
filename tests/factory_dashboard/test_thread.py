@@ -575,7 +575,7 @@ def test_on_a_phone_archive_shows_under_send_at_the_end_of_the_page(page, planni
 # --- F380: the fast lane switch on idea plates (f380-03) ------------------------------------
 
 # what every plant of f28's idea sends, before the button's own keys
-_SENT = {"text": f"{_IDEA} From F28's review.", "area": "factory", "from": "f28/1"}
+_SENT = {"text": _IDEA, "area": "factory", "from": "f28/1"}
 
 
 def test_every_plantable_plate_shows_a_fast_lane_switch_off(planning, db_path, serve):

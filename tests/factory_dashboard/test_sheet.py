@@ -353,11 +353,16 @@ def _plant(db_path, value: Mapping[str, object], done=None, result=None) -> None
 
 
 def test_a_plant_of_the_leads_words_is_not_the_owners_own():
-    """f59 review: an unedited plant, from a review or a weekly report, ends with the line
-    `idea_vals` wrote, so its plate never says "your words" (F327 D1)."""
-    for idea_id in ("f28/1", "report-2026-10-19/1"):
+    """f59 review: an unedited plant, from a review or a weekly report, holds what `idea_vals`
+    wrote, so its plate never says "your words" (F327 D1). A review's is the idea alone
+    (F299 D5); a report's still says which report, as no header field does."""
+    for idea_id, tail in (
+        ("f28/1", ""),
+        ("report-2026-10-19/1", " From the report of the week of 19 Oct."),
+    ):
         idea = sheet.Idea(idea_id, _IDEA, "factory", PROJECT, "plant", None, None)
         sent = json.loads(sheet.idea_vals(idea, False))["value"]["text"]
+        assert sent == _IDEA + tail
         row = {"value": json.dumps({"text": sent, "from": idea_id})}
         assert sheet._sent_words(idea, row) is None, sent  # type: ignore[arg-type]
     report = sheet.Idea("report-2026-10-19/1", _IDEA, "factory", PROJECT, "plant", None, None)
@@ -384,7 +389,7 @@ def test_an_idea_with_no_plant_has_both_buttons_that_post_it(planning, db_path, 
     plant, ask = buttons["Plant"], buttons["Plant and ask the lead"]
     assert plant["kind"] == "plant" and plant["project"] == PROJECT
     assert plant["value"] == {
-        "text": f"{_IDEA} From F28's review.",
+        "text": _IDEA,
         "ask": False,
         "area": "factory",
         "from": "f28/1",
@@ -476,7 +481,7 @@ def test_pressing_edit_first_shows_the_box_with_the_leads_words(page, planning, 
     page.click("#idea-f28-1 [data-edit]")
     textarea = page.locator("#idea-f28-1 textarea")
     textarea.wait_for(state="visible")
-    assert textarea.input_value() == f"{_IDEA} From F28's review."
+    assert textarea.input_value() == _IDEA
     assert page.locator("#idea-f28-1 q[data-view]").is_hidden()
     assert page.locator("#idea-f28-1 [data-edit]").is_hidden()
     assert page.locator("#idea-f28-1 .yours").is_visible()
@@ -533,7 +538,7 @@ def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, ser
     style = "b => getComputedStyle(b).borderTopStyle"
     assert [buttons.nth(i).evaluate(style) for i in range(3)] == ["dashed"] * 3
     page.click("#idea-f28-1 [data-undo]")
-    assert textarea.input_value() == f"{_IDEA} From F28's review."
+    assert textarea.input_value() == _IDEA
     assert all(buttons.nth(i).is_enabled() for i in range(3))
 
 
@@ -559,7 +564,7 @@ def test_pressing_plant_without_edit_first_stores_the_leads_words(page, planning
     _open_ideas(page, serve(), "/planning/f28")
     with page.expect_response("**/requests"):
         page.locator("#idea-f28-1").get_by_role("button", name="Plant", exact=True).click()
-    assert [p["text"] for p in _plants(db_path)] == [f"{_IDEA} From F28's review."]
+    assert [p["text"] for p in _plants(db_path)] == [_IDEA]
 
 
 def test_edit_first_on_one_plate_leaves_its_neighbour_as_it_was(page, planning, db_path, serve):
@@ -574,7 +579,7 @@ def test_edit_first_on_one_plate_leaves_its_neighbour_as_it_was(page, planning, 
     assert page.locator("#idea-f28-2 q[data-view]").is_visible()
     with page.expect_response("**/requests"):
         page.locator("#idea-f28-2").get_by_role("button", name="Plant", exact=True).click()
-    assert [p["text"] for p in _plants(db_path)] == [f"{other} From F28's review."]
+    assert [p["text"] for p in _plants(db_path)] == [other]
     assert page.locator("#idea-f28-1 textarea").input_value() == "Changed words."
 
 
@@ -661,8 +666,8 @@ def test_a_plate_planted_with_the_leads_words_draws_as_today(planning, db_path, 
 
 
 def test_edit_first_on_a_refused_plate_starts_from_the_words_sent(page, planning, db_path, serve):
-    """F327 D5: a refused plate's Edit first opens with the words sent and the source line;
-    Put them back gives the lead's plant."""
+    """F327 D5: a refused plate's Edit first opens with the words sent, with no source line
+    (F299 D5); Put them back gives the lead's plant."""
     _sheet(db_path, "f28")
     _plant(db_path, _MINE_PLANT, "x", "no room")
     _open_ideas(page, serve(), "/planning/f28")
@@ -671,10 +676,10 @@ def test_edit_first_on_a_refused_plate_starts_from_the_words_sent(page, planning
     page.click("#idea-f28-1 [data-edit]")
     textarea = plate.locator("textarea")
     textarea.wait_for(state="visible")
-    assert textarea.input_value() == f"{_MINE} From F28's review."
+    assert textarea.input_value() == _MINE
     assert plate.locator("q[data-view]").is_hidden()
     page.click("#idea-f28-1 [data-undo]")
-    assert textarea.input_value() == f"{_IDEA} From F28's review."
+    assert textarea.input_value() == _IDEA
 
 
 def test_pressing_plant_turns_the_plate_on_its_way_at_once_and_posts_it(

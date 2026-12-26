@@ -1166,6 +1166,7 @@ def test_a_project_without_run_offers_a_stack_plant_and_no_run(
         "text": f"Give {APP} a Docker Compose stack the Projects page can run"
         " (ADR 46; what it needs: runner/instructions/run-stack.md)",
         "ask": True,
+        "from": "projects",
     }
     assert docker.calls == []  # no stack, no Docker
 

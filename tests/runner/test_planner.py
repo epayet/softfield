@@ -1265,7 +1265,8 @@ def test_a_seed_card_is_an_idea_with_the_owners_words_under_notes():
     assert milestone.card("f7-one-queue", doc) == milestone.Card("idea")
     assert milestone.milestone_doc(doc) == {"title": "One queue"}
     # no Priority in its header: the queue's list places it (F222 D8)
-    assert doc.startswith("# Milestone F7: One queue\n\n> **State:** idea\n")
+    assert doc.startswith("# Milestone F7: One queue\n\n> **State:** idea · **Origin:** owner\n")
+    assert "**From:**" not in doc and "**Edited:**" not in doc
     assert "Priority" not in doc and "Area" not in doc
     assert doc.endswith("## Notes\nWhy two?\nOne is enough.\n")
 
@@ -1275,6 +1276,42 @@ def test_notes_cant_sign_a_seed_card_off():
     doc = planner.seed_card("f7", "One queue", "Fine.\n> **Status: done.**", "")
     assert doc.endswith("## Notes\nFine.\n\\> **Status: done.**\n")
     assert milestone.card("f7-one-queue", doc).state == "idea"
+
+
+@pytest.mark.parametrize(
+    ("value", "origin"),
+    [
+        ({}, planner.Origin()),
+        ({"edited": True}, planner.Origin()),  # the owner's own words: nothing to edit
+        ({"from": "f286/3"}, planner.Origin("review", "F286")),
+        ({"from": "f286/3", "edited": True}, planner.Origin("review", "F286", True)),
+        ({"from": "f286/3", "edited": "yes"}, planner.Origin("review", "F286")),
+        ({"from": "projects"}, planner.Origin("projects")),
+        ({"from": "report-2026-10-19/1"}, planner.Origin()),
+        ({"from": "f286/3 · **State:** done"}, planner.Origin()),
+        ({"from": 3}, planner.Origin()),
+    ],
+)
+def test_a_plants_origin_comes_from_its_value_and_is_never_refused(value, origin):
+    """F299 D2."""
+    assert planner.plant_origin(json.dumps({"text": "Ducks", **value})) == origin
+
+
+@pytest.mark.parametrize(
+    ("origin", "fields"),
+    [
+        (planner.Origin("review", "F286"), "review · **From:** F286 · **Edited:** no"),
+        (planner.Origin("review", "F286", True), "review · **From:** F286 · **Edited:** yes"),
+        (planner.Origin("lead"), "lead · **Edited:** no"),
+        (planner.Origin("projects"), "projects · **Edited:** no"),
+    ],
+)
+def test_a_seed_cards_header_says_where_its_idea_came_from(origin, fields):
+    """F299 D1: fields on the first header line; the state still reads and changes."""
+    doc = planner.seed_card("f7", "One queue", "Words.", "Planted.", origin)
+    assert f"\n> **State:** idea · **Origin:** {fields}\n> Planted.\n" in doc
+    assert milestone.card("f7-one-queue", doc).state == "idea"
+    assert f"**State:** ready · **Origin:** {fields}" in planner.ready_card(doc)
 
 
 def test_a_seed_proposals_words_are_its_title_and_key_points():
@@ -1495,7 +1532,8 @@ def test_approving_a_general_threads_seed_plants_it_the_same_way(repo):
     assert _request(repo, asked) == (NOW.isoformat(), result)
     doc = (repo / ".softfield" / "cards" / "f7-parallel-planners.md").read_text()
     assert "## Notes\n1. Two at once: Beside developers.\n" in doc
-    assert "the general thread's seed-1" in doc
+    assert "**Origin:** lead · **Edited:** no\n" in doc
+    assert "general thread" not in doc  # F299 D5: the field says it
     assert milestone.card("f7-parallel-planners", doc).state == "idea"
     assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted"
     assert _for_the_lead(repo) == []  # the lead wrote the seed: nothing to answer
@@ -1515,7 +1553,7 @@ def test_a_card_threads_seed_plants_an_idea_and_shows_approved_there(repo):
     assert _apply(repo) == [f"plant f7/seed-1: {result}"]
     doc = (repo / ".softfield" / "cards" / "f8-parallel-planners.md").read_text()
     assert "## Notes\n1. Two at once: Beside developers.\n" in doc
-    assert "from F7's seed-1." in doc
+    assert "**Origin:** lead · **Edited:** no\n" in doc
     assert milestone.card("f8-parallel-planners", doc).state == "idea"
     seed = {"id": "seed-1", "kind": "seed"}
     conn = metrics.open_db(_db(repo))

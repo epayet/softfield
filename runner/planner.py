@@ -553,12 +553,50 @@ def holds(doc: str, title: str, thoughts: str) -> bool:
     return all(" ".join(said.split()) in text for said in words)
 
 
-def seed_card(key: str, title: str, thoughts: str, note: str) -> str:
+# Where a card's idea came from (F299 D1): the values of its header's ``**Origin:**``
+OWNER, REVIEW, LEAD, PROJECTS = "owner", "review", "lead", "projects"
+_REVIEW_IDEA_RE = re.compile(r"([a-z]+\d+)/\d+")  # a review's idea, `f286/3`
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Where a card's idea came from, the reviewed card's short key for a review (``F286``),
+    and whether the owner edited a suggestion before planting it."""
+
+    kind: str = OWNER
+    source: str = ""
+    edited: bool = False
+
+
+def plant_origin(value: object) -> Origin:
+    """A ``plant`` request's origin, from its value and never from its words (F299 D2): ``from``
+    is a review's idea or ``projects``; anything else is the owner's, never refused."""
+    data = _plant_data(value)
+    came, edited = data.get("from"), data.get("edited") is True
+    if came == PROJECTS:
+        return Origin(PROJECTS, edited=edited)
+    if isinstance(came, str) and (found := _REVIEW_IDEA_RE.fullmatch(came)):
+        return Origin(REVIEW, found[1].upper(), edited)
+    return Origin()
+
+
+def _origin_fields(origin: Origin) -> str:
+    """The origin as header fields: the owner's own has no From or Edited (F299 D1)."""
+    fields = [f"**Origin:** {origin.kind}"]
+    if origin.source:
+        fields.append(f"**From:** {origin.source}")
+    if origin.kind != OWNER:
+        fields.append(f"**Edited:** {'yes' if origin.edited else 'no'}")
+    return " · ".join(fields)
+
+
+def seed_card(key: str, title: str, thoughts: str, note: str, origin: Origin | None = None) -> str:
     """A planted card's milestone doc: an idea, with no place of its own (the queue's list puts
-    it after all it names, ADR 45), the owner's words under Notes. A quoted line in them is
-    escaped: a sign-off is read from one anywhere."""
+    it after all it names, ADR 45), where it came from (the owner unless ``origin`` says) and
+    its words under Notes. A quoted line in them is escaped: a sign-off is read from one
+    anywhere."""
     notes = _notes(thoughts) or "(none)"
-    header = f"> **State:** {IDEA}"
+    header = f"> **State:** {IDEA} · {_origin_fields(origin or Origin())}"
     said = f"\n> {note}" if note else ""
     return f"# Milestone {key.upper()}: {title}\n\n{header}{said}\n\n## Notes\n{notes}\n"
 

@@ -252,21 +252,35 @@ CARD_STATES = ("idea", "planning", "ready", "building", "needs sign-off", "done"
 _CARD_STATE_RE = re.compile(r"\*\*State:\*\*[ \t]*([^·*\n]+)")
 # F172 D1, D10: the fast lane's mark; the old ``**Reserve:**`` counts as the same
 CARD_RESERVE_RE = re.compile(r"\*\*(?:Fast lane|Reserve):\*\*[ \t]*([^·*\n]*)")
+# F299 D1: where the card's idea came from, read from the header's quoted lines only, so a
+# title's words never set it
+_CARD_ORIGIN_RE = re.compile(r"^>.*?\*\*Origin:\*\*[ \t]*([^·*\n]*)", re.MULTILINE)
+_CARD_FROM_RE = re.compile(r"^>.*?\*\*From:\*\*[ \t]*([^·*\n]*)", re.MULTILINE)
+_CARD_EDITED_RE = re.compile(r"^>.*?\*\*Edited:\*\*[ \t]*([^·*\n]*)", re.MULTILINE)
+_ORIGINS = ("owner", "review", "lead", "projects")
 
 
 @dataclass(frozen=True)
 class Card:
     state: str
     reserve: bool = False  # the owner's fast lane (ADR 34, ADR 35): may use Claude's reserve
+    origin: str = "owner"  # one of ``_ORIGINS``; a card with no field is the owner's
+    origin_from: str = ""  # a review's: the reviewed card's short key, `F286`
+    edited: bool = False  # the owner edited the suggestion before planting it
 
 
 def card(key: str, text: str) -> Card:
     """A milestone doc's card, from its header. A missing (or unknown) state is derived: done
     once its doc says "Status: done", else building. It may use the reserve only when it says
-    ``**Fast lane:** yes`` (or the old ``**Reserve:** yes``)."""
+    ``**Fast lane:** yes`` (or the old ``**Reserve:** yes``). A missing (or unknown) origin is
+    the owner's (F299 D1)."""
     header = _header(text)
     state = _CARD_STATE_RE.search(header)
     reserve = CARD_RESERVE_RE.search(header)
+    origin, source, edited = (
+        found[1].strip() if (found := pattern.search(header)) else ""
+        for pattern in (_CARD_ORIGIN_RE, _CARD_FROM_RE, _CARD_EDITED_RE)
+    )
     named = state.group(1).strip() if state else ""
     if named not in CARD_STATES:
         status = _STATUS_RE.search(text)
@@ -274,6 +288,9 @@ def card(key: str, text: str) -> Card:
     return Card(
         state=named,
         reserve=reserve is not None and reserve.group(1).strip() == "yes",
+        origin=origin if origin in _ORIGINS else "owner",
+        origin_from=source,
+        edited=edited == "yes",
     )
 
 

@@ -1,6 +1,6 @@
 # Milestone F303: A size limit for every Python file, with splits planned, not improvised
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F290 · **Edited:** yes
 > Planted by the owner on 2026-11-25.
 
 ## Notes

@@ -127,8 +127,9 @@ def asked_card(conn: sqlite3.Connection, project: str, text_start: str) -> Asked
 
 
 def plant_value(text: str) -> str:
-    """A ``plant`` request's value, in the Plant box's shape: planted and asks the lead."""
-    return json.dumps({"text": text, "ask": True})
+    """A ``plant`` request's value, in the Plant box's shape: planted and asks the lead. Its
+    ``from`` marks the card's words as this page's, not the owner's (F299 D2)."""
+    return json.dumps({"text": text, "ask": True, "from": "projects"})
 
 
 @dataclass(frozen=True)

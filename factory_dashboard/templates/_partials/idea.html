@@ -53,7 +53,7 @@
       hx-on::config-request="ideaSendWords(this, event)"
       hx-on::before-request="ideaOnItsWay(this)">{{ label }}</button>
     {% endfor %}
-    <button type="button" class="btn plain" data-edit{% if idea.sent %} data-sent="{{ idea.sent }} From {{ source }}."{% endif %}
+    <button type="button" class="btn plain" data-edit{% if idea.sent %} data-sent="{{ idea.sent }}{{ source_line }}"{% endif %}
       onclick="ideaEdit(this)">Edit first</button>
     {% if not declined %}
     <details class="no">

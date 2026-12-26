@@ -352,6 +352,12 @@ def test_an_unknown_service_answers_404(client, docker, app_repo):
     assert client.get(f"/projects/{APP}/logs?service=ghost").status_code == 404
 
 
+def test_a_projects_page_plant_says_it_is_the_pages_words():
+    """F299 D2: the card it plants is marked as the Projects page's."""
+    value = json.loads(stacks_routes.plant_value("Fix it"))
+    assert value == {"text": "Fix it", "ask": True, "from": "projects"}
+
+
 # --- F300: fix card shown in place of plant button ------------------------------------------
 
 

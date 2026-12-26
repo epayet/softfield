@@ -671,7 +671,7 @@ def test_a_planted_card_has_no_area_and_takes_the_fast_lane_mark_in_its_header(r
     git(repo, "commit", "-q", "-m", "planned")
     _ask(repo, "reserve", path.stem.partition("-")[0], "on")
     _apply(repo)
-    assert "\n> **State:** ready · **Fast lane:** yes\n" in path.read_text()
+    assert "\n> **State:** ready · **Fast lane:** yes · **Origin:** owner\n" in path.read_text()
 
 
 def test_a_card_without_an_area_is_marked_after_its_state(repo):
@@ -5641,6 +5641,37 @@ def test_a_readme_save_reaches_no_other_projects_file(repo, tmp_path_factory, ke
     assert (other / "README.md").read_text() == "- Theirs\n"
     assert (other / "AGENTS.md").read_text() == "- Theirs\n"
     assert git(repo, "rev-parse", "HEAD") == head
+
+
+# --- a planted card says where its idea came from (F299 D2) -----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("more", "fields"),
+    [
+        ({}, "owner"),
+        ({"from": "f286/3"}, "review · **From:** F286 · **Edited:** no"),
+        ({"from": "f286/3", "edited": True}, "review · **From:** F286 · **Edited:** yes"),
+        ({"from": "projects", "ask": True}, "projects · **Edited:** no"),
+        ({"from": "somewhere"}, "owner"),
+    ],
+)
+def test_a_planted_cards_header_says_where_its_idea_came_from(repo, more, fields):
+    _factory(repo)
+    asked = _ask(repo, "plant", None, json.dumps({"text": "Count the ducks", **more}))
+    _apply(repo)
+    rel = ".softfield/cards/f1-count-the-ducks.md"
+    assert str(_request(repo, asked)[1]).startswith(f"planted {rel}")
+    doc = (repo / rel).read_text()
+    assert f"\n> **State:** idea · **Origin:** {fields}\n> Planted by the owner on " in doc
+    assert doc.endswith("## Notes\nCount the ducks\n")
+
+
+def test_a_clean_up_card_says_the_review_its_first_line_came_from(repo):
+    _factory(repo)
+    _simpler(repo, "Simpler: drop one helper.", **{"from": "f50/1"})
+    doc = (repo / CLEAN_UPS).read_text()
+    assert "**Origin:** review · **From:** F50 · **Edited:** no\n" in doc
 
 
 # --- Simpler: lines gather on one clean-up card (F398 D1 to D4) --------------------------------

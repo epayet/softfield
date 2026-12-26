@@ -1,11 +1,10 @@
 # Milestone F296: Show each milestone's net code lines on its card in the…
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F286 · **Edited:** no
 > Planted by the owner on 2026-11-25.
 
 ## Notes
-Show each milestone's net code lines on its card in the board and on the milestone page beside its cost, so I can see which milestones grew the code without opening the review. From F286's review.
-
+Show each milestone's net code lines on its card in the board and on the milestone page beside its cost, so I can see which milestones grew the code without opening the review.
 ## What we know (2026-11-25)
 - F286 (Reviews look for complexity and leave the code simpler) counts a milestone's code lines in `runner/report.py` (`_code_lines`): one `git show --numstat` per merged ticket (`Git.commit_code_lines`, `runner/gitops.py`), each time the report runs, for every milestone in its Trends. Nothing is stored (F286 D4, ADR 52 item 4); F286's review left "the report runs one git show per merged ticket of every milestone" as a nit.
 - The metrics database keeps each merged ticket's commit and `lines_changed` (all files, tests included), written by `record_ticket` in `runner/session.py`.

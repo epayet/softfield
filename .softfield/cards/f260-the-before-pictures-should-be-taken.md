@@ -1,11 +1,10 @@
 # Milestone F260: Before pictures on the data kept from just before the card's first merge
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F222 · **Edited:** no
 > Planted by the owner on 2026-11-17.
 
 ## Notes
-The before pictures should be taken on a copy of the database from before the milestone's first merge (or at plan approval), so a milestone that drops a column still gets its before pictures. From F222's review.
-
+The before pictures should be taken on a copy of the database from before the milestone's first merge (or at plan approval), so a milestone that drops a column still gets its before pictures.
 ## What happens today (read from the code, 2026-11-17)
 - Each review round makes one data folder with `prepare` and pictures both trees on it: the after from main, the before from the card's start tag in a worktree (`_round` in `runner/shots.py`, ADR 40 item 2). Only the code differs.
 - Softfield's `prepare` copies the live metrics database. The live database is already migrated by main's code, so F222's `_V16` (`ALTER TABLE milestones DROP COLUMN priority`, `runner/metrics.py`) left the old code reading a column that was gone: every before page answered 500.

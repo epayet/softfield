@@ -1,11 +1,11 @@
 # Milestone F270: test_shots.py stops waiting on real seconds
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F71 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-11-20. Base: git tag `f270-tests-runner-test-shots-py-waits-start`. Report: [`.softfield/reviews/f270-tests-runner-test-shots-py-waits.md`](../reviews/f270-tests-runner-test-shots-py-waits.md).
 > Planted by the owner on 2026-11-18.
 
 ## Notes
-tests/runner/test_shots.py waits on the real page-readiness timeouts (12.5 s in test_a_slow_page_gets_its_pictures_and_no_readiness_request, about 5 s in three more): make those timeouts a parameter the tests set to a fraction of a second. From F71's review.
+tests/runner/test_shots.py waits on the real page-readiness timeouts (12.5 s in test_a_slow_page_gets_its_pictures_and_no_readiness_request, about 5 s in three more): make those timeouts a parameter the tests set to a fraction of a second.
 
 ## What happens today (read 2026-11-18)
 - **The 12.5 s is the test's own sleep, not a runner limit.** `test_a_slow_page_gets_its_pictures_and_no_readiness_request` gives its tiny app `time.sleep(6)` for a page that exists: two after pictures, 12 s. It was written (f85-05) to be "slower than the old 5 s check", a readiness request the runner no longer makes: `_serving` in `runner/shots.py` only checks that the port is open. And the test uses the `shoot` fake (a plain `urlopen` with no time limit), so the 6 s proves only that the fake waits. What the test still guards is that the app gets one request per picture and none for `/`.

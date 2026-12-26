@@ -221,6 +221,27 @@ def test_a_card_marked_reserve_yes_may_use_the_reserve():
     assert not card("f9", below).reserve  # only the header counts
 
 
+def test_a_card_reads_where_its_idea_came_from():
+    """F299 D1, D3: origin, From and Edited from the header; absent, the owner's."""
+    head = "# F9\n\n> **State:** ready · **Area:** factory · **Fast lane:** yes"
+    doc = f"{head} · **Origin:** review · **From:** F286 · **Edited:** yes\n"
+    assert card("f9", doc) == Card(
+        "ready", reserve=True, origin="review", origin_from="F286", edited=True
+    )
+    lead = card("f9", f"{head} · **Origin:** lead · **Edited:** no\n")
+    assert (lead.origin, lead.origin_from, lead.edited) == ("lead", "", False)
+    old = card("f9", f"{head}\n")
+    assert (old.origin, old.origin_from, old.edited) == ("owner", "", False)
+    assert card("f9", f"{head} · **Origin:** garden\n").origin == "owner"
+
+
+def test_a_cards_title_or_notes_never_set_its_origin():
+    doc = "# Milestone F9: **Origin:** lead\n\n> **State:** idea · **Origin:** projects\n"
+    assert card("f9", doc).origin == "projects"
+    below = "# F9\n\n> **State:** idea\n\n## Notes\n**Origin:** lead\n"
+    assert card("f9", below).origin == "owner"
+
+
 def test_every_milestone_doc_gets_its_card_at_session_start(repo):
     """f5 D4: an idea with no tickets yet is a card on the board too, as a ticket is in the
     queue (`sync_tickets`)."""

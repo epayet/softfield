@@ -1390,9 +1390,8 @@ def _setup_checked(
 # --- planting: a seed card without Claude (ADR 20 item 8, f6 D5) -----------------------------
 
 
-def _seed(conn: sqlite3.Connection, project_id: int, subject: str) -> tuple[str, str, str]:
-    """An approved seed of a thread's: its title, its key points as thoughts, and a note
-    saying where it came from."""
+def _seed(conn: sqlite3.Connection, project_id: int, subject: str) -> tuple[str, str]:
+    """An approved seed of a thread's: its title and its key points as thoughts."""
     thread, wanted = planner.proposal_of(subject)
     name = planner.thread_name(thread)
     proposal = (
@@ -1406,8 +1405,7 @@ def _seed(conn: sqlite3.Connection, project_id: int, subject: str) -> tuple[str,
     if kind != planner.SEED:
         article = "an" if kind[:1] in "aeiou" else "a"
         raise planner.PlannerError(f"proposal {wanted} is {article} {kind}, not a seed")
-    title, thoughts = planner.seed_words(proposal)
-    return title, thoughts, f"from {name}'s {wanted}"
+    return planner.seed_words(proposal)
 
 
 class _Planted(NamedTuple):
@@ -1425,6 +1423,7 @@ def _plant_card(
     title: str,
     thoughts: str,
     note: str,
+    origin: planner.Origin | None = None,
 ) -> _Planted:
     """An idea's seed card written, committed alone and put on the board: the owner's plant
     (`_plant`) and the runner's own (`plant_missed_steps`). Nothing is left if git refuses."""
@@ -1441,7 +1440,7 @@ def _plant_card(
         name = f"{slug}-{n}"
     key = planner.next_key(repo, metrics.thread_cards(conn, project_id))
     full = f"{key}-{name}"
-    doc = planner.seed_card(key, title, thoughts, note)
+    doc = planner.seed_card(key, title, thoughts, note, origin)
     found = milestone.card(full, doc)
     if found.state != planner.IDEA or milestone.milestone_after(doc):
         raise planner.PlannerError(f"an idea's title can't set its card: {title!r}")
@@ -1502,6 +1501,7 @@ def _gather(
     project_id: int,
     line: str,
     note: str,
+    origin: planner.Origin,
 ) -> tuple[_Planted, bool]:
     """A ``Simpler:`` line added to the project's open clean-up card, committed alone, or
     planted on a new one (F398 D1, D2): the card, and whether this line filled it. Open: still
@@ -1523,7 +1523,7 @@ def _gather(
             found = (key, path, doc)
     if found is None:
         bullet = planner.clean_up_bullet(line)
-        planted = _plant_card(repo, conn, project_id, planner.CLEAN_UPS, bullet, note)
+        planted = _plant_card(repo, conn, project_id, planner.CLEAN_UPS, bullet, note, origin)
         return planted, False
     key, path, doc = found
     changed = planner.with_clean_up(doc, line)
@@ -1569,20 +1569,19 @@ def _plant(
     (F398), whatever its ``ask`` and ``build`` say, and the line that fills it sends the card
     to the lead to plan and build."""
     subject, value = row["subject"], row["value"]
-    if subject:
-        title, thoughts, source = _seed(conn, project_id, str(subject))
+    if subject:  # an approved seed is the lead's idea (F299 D2)
+        title, thoughts = _seed(conn, project_id, str(subject))
+        origin = planner.Origin(planner.LEAD)
     else:
         title, thoughts = planner.planting(value)
-        source = ""
-    note = " ".join(
-        filter(None, [f"Planted by the owner on {now.astimezone().date().isoformat()}", source])
-    )
+        origin = planner.plant_origin(value)
+    note = f"Planted by the owner on {now.astimezone().date().isoformat()}."
     line = None if subject else planner.simpler_line(value)
     full = False
     if line is None:
-        planted = _plant_card(repo, conn, project_id, title, thoughts, note + ".")
+        planted = _plant_card(repo, conn, project_id, title, thoughts, note, origin)
     else:
-        planted, full = _gather(repo, conn, project_id, line, note + ".")
+        planted, full = _gather(repo, conn, project_id, line, note, origin)
     rel = planted.rel
     if planted.already:
         return f"planted already: {rel}"

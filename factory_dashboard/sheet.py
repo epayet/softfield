@@ -60,13 +60,19 @@ def idea_source(idea: Idea) -> str:
     return f"{origin.upper()}'s review"
 
 
+def _source_line(idea: Idea) -> str:
+    """What a planted idea's words end with: nothing for a review's, whose card says it in its
+    header (F299 D5); which report for a report's, as no field does."""
+    return f" From {idea_source(idea)}." if idea.id.startswith(REPORT_IDEA) else ""
+
+
 def idea_vals(idea: Idea, ask: bool, *, build: bool = False) -> str:
     """The JSON ``hx-vals`` of an idea's Plant (``ask`` false) or Plant and ask the lead: a
     ``plant`` request whose value is ``{text, ask, area, from}`` (D4), to the idea's project.
     When ``build`` is true, the value also carries ``"build": true`` (D1).
     For a Simpler: line the value is ``{text, area, from}`` only (F398 D3)."""
     value: dict[str, object] = {
-        "text": f"{idea.text} From {idea_source(idea)}.",
+        "text": idea.text + _source_line(idea),
         "area": idea.area,
         "from": idea.id,
     }
@@ -81,7 +87,7 @@ def idea_plate(idea: Idea) -> str:
     """The idea drawn as a plate (``_partials/idea.html``), as HTML."""
     return templates.get_template("_partials/idea.html").render(
         idea=idea,
-        source=idea_source(idea),
+        source_line=_source_line(idea),
         vals_plant=idea_vals(idea, False),
         vals_ask=idea_vals(idea, True),
         vals_build=idea_vals(idea, True, build=True),

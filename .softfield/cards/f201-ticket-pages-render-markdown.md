@@ -1,7 +1,6 @@
 # Milestone F201: Ticket pages, card notes and lead replies render code, bold and links
 
-> **State:** ready · **Area:** factory
-> From docs/backlog.md (f159-review), written by the lead on 2026-11-02.
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F159 · **Edited:** no
 
 ## Notes
 A ticket page's parsed Goal, Done when and notes show markdown as typed (`` `git show …` ``, `**not from the code**`): the dashboard has no markdown rendering. If it ever gets one (cards' docs would want it too), use it here; until then, plain text is honest. Stays: waits for a markdown renderer (bug-30 grows the sheet's).
