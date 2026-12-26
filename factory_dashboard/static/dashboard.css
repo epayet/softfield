@@ -1300,8 +1300,7 @@ main:has(.board) { max-width: 1360px; }
   vertical-align: middle; font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
   color: var(--opus); border: 1px solid var(--opus); background: var(--floor); }
 .card-growing svg { flex: none; }
-/* a card the factory suggested (F299 D4): the line
-   under "<who> suggested" on its page and thread */
+/* a card the factory suggested (F299 D4): the line under "<who> suggested" on its page and thread */
 .from-line { display: flex; align-items: center; gap: 6px; font: 600 12px var(--mono); color: var(--suggested); margin: 0 0 6px; }
 .from-line svg { flex: none; }
 .suggested-label { font: 600 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 4px; }

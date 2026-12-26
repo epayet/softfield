@@ -1417,9 +1417,9 @@ def test_a_marked_card_shows_the_fast_lane_plate_and_an_unmarked_one_doesn_t(
         assert "uses Claude's reserve" not in words, link
 
 
-def test_a_suggested_card_is_tagged_and_the_owner_s_is_not(board_db, board_client, tmp_path):
-    """F299 D7: on the board, no card says who suggested it; the key, title, growing and planted
-    to build tags show as before. The same cards that carried a tag on main show no tag."""
+def test_no_card_on_the_board_says_who_suggested_it(board_db, board_client, tmp_path):
+    """F299 D7: whatever its doc's Origin; its key, "planted to build" and "growing" still show."""
+    _plant_to_build(board_db)
     repo = tmp_path / "repo"
     mark_reserve(board_db, repo, "f25-unreviewed")  # a doc with no Origin
     for key, fields in (
@@ -1443,14 +1443,15 @@ def test_a_suggested_card_is_tagged_and_the_owner_s_is_not(board_db, board_clien
         "f25-unreviewed",
     ):
         _, words, raw = _card(html, f"/milestones/{link}")
-        assert "card-suggested" not in raw, link
-        assert "F286 review" not in words, link
-        assert "F290 review" not in words, link
-        assert "lead" not in words, link
-        assert "Projects page" not in words, link
+        assert link.split("-")[0].upper() in words, link
+        assert "uggested" not in raw, link
+        for said in ("F286", "F290", "lead", "Projects page", "edited"):
+            assert said not in words, (link, said)
+    _, words, _ = _card(html, "/milestones/f24-growing")
+    assert words.index("F24") < words.index("planted to build") < words.index("growing")
 
 
-def test_the_suggested_tag_s_colour_is_ink_in_both_themes():
+def test_the_suggested_line_s_colour_is_ink_in_both_themes():
     css = (Path(__file__).parents[2] / "factory_dashboard" / "static" / "dashboard.css").read_text(
         encoding="utf-8"
     )

@@ -145,10 +145,6 @@ class Card:
     # a milestone whose thread, archived or not, has the runner's ``BUILT`` line: its plan was
     # approved on its own, planted to build (F350 D1); never a bug
     built: bool = False
-    # where its doc says the idea came from (F299 D3); a bug's, or no doc, is the owner's
-    origin: str = "owner"
-    origin_from: str = ""
-    edited: bool = False
     # its merged tickets' net code lines in words; "" with nothing counted, and for a bug (F296 D4)
     code: str = ""
 
@@ -418,8 +414,7 @@ def _card_note(
 
 def doc_header(repo: Path | None, key: str) -> DocCard | None:
     """What the header of this full key's card doc says: the fast lane's mark (F172 D1), read
-    as ``loop.reserve_cards`` reads it. Neither is in a table.
-    None for no checkout or no doc."""
+    as ``loop.reserve_cards`` reads it, as no table has it. None for no checkout or no doc."""
     if repo is None:
         return None
     doc = milestone_file(repo, "cards", key)
@@ -680,9 +675,6 @@ def _cards(
             note=_card_note(key.lower(), stage, latest_messages, sent, waits),
             waits=waits,
             reserve=stage in RESERVABLE and header is not None and header.reserve,
-            origin=header.origin if header else "owner",
-            origin_from=header.origin_from if header else "",
-            edited=header is not None and header.edited,
             lane_asked=(
                 "first"
                 if key.lower() in going_first
