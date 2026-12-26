@@ -186,6 +186,14 @@ def test_a_wrong_idea_of_a_test_is_refused(tmp_path, key, value):
         config.project_checks(repo)
 
 
+def test_the_factorys_own_project_holds_both_its_files(tmp_path):
+    for path in ("runner/loop.py", "factory_dashboard/app.py"):
+        assert not config.factorys_own(tmp_path)  # none, then only one of them
+        (tmp_path / path).parent.mkdir()
+        (tmp_path / path).write_text("")
+    assert config.factorys_own(tmp_path)
+
+
 def test_size_limits_are_the_projects_or_none(tmp_path):
     """ADR 55 item 1: a project without them has no size check."""
     checks = config.project_checks(_repo(tmp_path, "\n[checks]\n"))

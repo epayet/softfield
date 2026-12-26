@@ -324,6 +324,20 @@ def test_a_structure_failure_of_gates_run_again_blocks_the_ticket(
     _assert_blocked_for(repo, gate, reason, _run(repo))
 
 
+def test_code_that_got_better_is_blocked_for_its_number_not_a_move(repo, fake_model, monkeypatch):
+    """F303 review: a developer removes a hidden import, and can't lower the file's count."""
+    (repo / "coucou" / "thing.py").write_text(_HIDDEN)
+    setting = 'imports_at_top = true\nimports_in_functions = {"coucou/thing.py" = 1}'
+    _structure_checked(repo, monkeypatch, setting)
+    _add_task(repo, "m1-01-thing")
+    fake_model.append(_implement)
+    reason = (
+        "coucou/thing.py: 0 imports in functions, 1 allowed: lower it to 0;"
+        " it needs that change in .softfield/project.toml"
+    )
+    _assert_blocked_for(repo, "imports", reason, _run(repo))
+
+
 def test_a_branch_that_broke_project_toml_is_told_so_and_never_stops_the_runner(repo, fake_model):
     """F121: a retry's hint names main's fix commands, never what the branch wrote there."""
     protected = repo / ".softfield" / "protected-paths.txt"
@@ -1721,7 +1735,19 @@ ALL_TESTS_FAIL = [GateResult("ruff", True, ""), GateResult("all-tests", False, "
 E2E_FAIL = [GateResult("all-tests", True, ""), GateResult("e2e", False, "map page broke")]
 
 
-@pytest.mark.parametrize(("first", "check"), [(ALL_TESTS_FAIL, "tests"), (E2E_FAIL, "e2e")])
+SIZE_FAIL = [GateResult("size", False, "big.py: 9 lines, over the limit of 3")]
+IMPORTS_FAIL = [GateResult("imports", False, "a.py:2: imports b inside a function (1 here, 0 …)")]
+
+
+@pytest.mark.parametrize(
+    ("first", "check"),
+    [
+        (ALL_TESTS_FAIL, "tests"),
+        (E2E_FAIL, "e2e"),
+        (SIZE_FAIL, "size"),  # F303 review: else a red main blocks every ticket in turn
+        (IMPORTS_FAIL, "imports"),
+    ],
+)
 def test_a_developer_attempt_failing_only_where_main_fails_waits_on_its_branch(
     repo, fake_model, monkeypatch, first, check
 ):

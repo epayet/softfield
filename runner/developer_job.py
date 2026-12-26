@@ -45,6 +45,7 @@ from runner.gates import (
     GateContext,
     GateResult,
     autoformat,
+    grown,
     hint_for,
     is_test_file,
     outside_allowed,
@@ -309,10 +310,14 @@ STRUCTURE_NEEDS = {"size": "a planned split", "imports": "a planned move of the 
 
 def _block_structure(s: Session, task: Task, rec: TaskRecord, failed: GateResult) -> None:
     """A ticket never fixes a structure check itself: blocked at once, its work kept on its
-    branch. "stopped", as a lead ticket's block is, so no escalation is queued."""
+    branch. "stopped", as a lead ticket's block is, so no escalation is queued. Code that got
+    better needs only a smaller number, in a file a developer can't edit."""
     s.git.checkout(s.git.main)
     rec.result = "stopped"
-    rec.note = f"{failed.output.splitlines()[0]}; it needs {STRUCTURE_NEEDS[failed.name]}"
+    lines = failed.output.splitlines()
+    worse = grown(lines)
+    needs = STRUCTURE_NEEDS[failed.name] if worse else f"that change in {config.PROJECT_TOML}"
+    rec.note = f"{(worse or lines)[0]}; it needs {needs}"
     block(s, task.path, rec.note)
 
 
@@ -1071,10 +1076,6 @@ def run_task(
             _merge(s, task, rec, agent)
             return rec
         end(stopped or ("timed out, " if run.timed_out else "") + f"failed gate {failed.name}")
-        if failed.name in STRUCTURE_NEEDS:
-            rec.gate_failures.append(failed.name)
-            _block_structure(s, task, rec, failed)
-            return rec
         check = MAIN_CHECKS.get(failed.name)
         if (
             check
@@ -1083,6 +1084,10 @@ def run_task(
         ):
             rec.attempts = attempt - 1  # it costs no attempt (F80 F1)
             rec.result = "waits for main"
+            return rec
+        if failed.name in STRUCTURE_NEEDS:
+            rec.gate_failures.append(failed.name)
+            _block_structure(s, task, rec, failed)
             return rec
         if run.timed_out:
             s.report.notes.append(f"{task.id} attempt {attempt}: {agent} timed out.")
@@ -1279,16 +1284,16 @@ def _main_is_red(s: Session, task: Task, failed: Sequence[str], logs: Path) -> b
 
 ALL_TESTS = "all-tests"
 # The gates main itself can fail, by check-all's name for each: the others judge the diff alone.
-MAIN_CHECKS = {ALL_TESTS: MAIN_TESTS, "e2e": "e2e"}
+MAIN_CHECKS = {ALL_TESTS: MAIN_TESTS, "e2e": "e2e", **{name: name for name in STRUCTURE_NEEDS}}
 
 
 def _waits_for_red_main(
     s: Session, task: Task, logs: Path, attempt: int, job_id: int | None, agent: str, check: str
 ) -> bool:
-    """F80 F1: a developer attempt failed only ``check`` (all its tests, or the end-to-end
-    ones, ADR 63); whether main fails it too. Then it waits on its branch as a lead ticket does
-    (F106 D5), costing no attempt and no game: once main passes, only its gates run again, and
-    its job gets their outcome."""
+    """F80 F1: a developer attempt failed only ``check`` (all its tests, the end-to-end ones,
+    ADR 63, or a structure check, ADR 55); whether main fails it too. Then it waits on its
+    branch as a lead ticket does (F106 D5), costing no attempt and no game: once main passes,
+    only its gates run again, and its job gets their outcome."""
     s.git.checkout(s.git.main)
     if not _main_is_red(s, task, [check], logs):
         s.git.checkout(f"task/{task.id}")

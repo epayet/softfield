@@ -33,6 +33,12 @@ class ConfigError(ValueError):
     pass
 
 
+def factorys_own(repo: Path) -> bool:
+    """Whether ``repo`` is the factory's own project (F164 D2): it holds runner/loop.py and
+    factory_dashboard/app.py. Here, where the runner and the dashboard can both import it."""
+    return (repo / "runner" / "loop.py").is_file() and (repo / "factory_dashboard/app.py").is_file()
+
+
 @dataclass(frozen=True)
 class Backup:
     """`[backup]`: where the metrics database's copies go, how many stay, and how often a new

@@ -784,7 +784,9 @@ what it reports, since Approve refuses the plan for the same problems. Only a `r
 Leave .softfield/tasks/blocked/ as it is: you can't edit there, and the runner removes the blocked \
 copy when the owner approves, carrying its footers over. Never another card's blocked ticket.
 - A `size` or `imports` block is answered with a move-only lead ticket first, the blocked \
-ticket after it (ADR 55 item 6): it never splits, trims or moves code itself.
+ticket after it (ADR 55 item 6): it never splits, trims or moves code itself. One that only asks \
+to lower a number in .softfield/project.toml needs no move: the ticket comes back as the lead's, \
+with that file in its `files:`.
 - When a change touches tickets the line may start while you talk (a `replan`, a ticket \
 reworked), say so in a point: to keep the line off them until they approve, the owner can \
 move the card down the board or set the tickets aside.

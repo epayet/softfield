@@ -1536,6 +1536,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the lead ticket was written on 25 November for a file whose rule F180 moved on 9 December; nothing checks a waiting ticket against the text it names, and two more still name that file.
 - **Decisions affected:** none.
 
+### F303 (2026-12-26): a line limit and no hidden imports, blocked at once ([review](../reviews/f303-from-a-factory-suggestion-add-a.md))
+
+- **Q1:** seven lead tickets on the runner, all by Sonnet: six merged on their first job, f303-01 blocked once (a month-old list of files) and merged on its second. No developer ticket, so no checkpoint. Review round 1: four should-fix, all fixed by the review. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** each ticket did what it said; the faults were between them. The hint "don't trim" sat on a retry the next ticket removed, and two tickets already queued for other cards asked for the import the new check blocks.
+- **Decisions affected:** F419's D1 (`factorys_own` moved to `runner/config.py`).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

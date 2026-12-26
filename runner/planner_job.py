@@ -27,7 +27,7 @@ from runner import (
 )
 from runner import setup as project_setup
 from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec
-from runner.config import Config
+from runner.config import Config, factorys_own
 from runner.gitops import Git, GitError, with_trailers
 from runner.session import (
     CHECK_TICKETS,
@@ -843,12 +843,6 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
 REPORTS = reports.REPORTS.as_posix()  # the page reads them where the job writes them
 REPORT_ITEM = "report"  # the owner item of a new report; subject: its week's Monday (D14)
 SEVEN_DAY = "seven_day"  # Claude's seven-day window, as its readings name it
-
-
-def factorys_own(repo: Path) -> bool:
-    """Whether ``repo`` is the factory's own project (F164 D2): it holds runner/loop.py and
-    factory_dashboard/app.py."""
-    return (repo / "runner" / "loop.py").is_file() and (repo / "factory_dashboard/app.py").is_file()
 
 
 def report_path(monday: date) -> str:

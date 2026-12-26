@@ -11,7 +11,14 @@ from pathlib import Path
 
 from runner import i18n, look
 from runner.config import project_checks, suite_args
-from runner.gates import import_problems, layout_problems, run_e2e, size_problems
+from runner.gates import (
+    HINTS,
+    grown,
+    import_problems,
+    layout_problems,
+    run_e2e,
+    size_problems,
+)
 from runner.procs import run_bounded
 
 # Commits that touch only these skip the hook: they can't break a check.
@@ -94,6 +101,12 @@ def _problems(name: str, problems: list[str]) -> Check:
     return Check(name, not problems, "\n".join(problems))
 
 
+def _structure(name: str, problems: list[str]) -> Check:
+    """`size` or `imports`, telling whoever runs it not to work around it: a job is told to fix
+    what check-all reports, and this it must leave (ADR 55 item 6)."""
+    return _problems(name, [*problems, HINTS[name]] if grown(problems) else problems)
+
+
 def check_all(
     repo: Path,
     timeout: int,
@@ -125,8 +138,8 @@ def check_all(
         ),
         ("translations", lambda: _problems("translations", _i18n_problems(repo, timeout))),
         ("layout", lambda: _problems("layout", layout_problems(repo))),
-        ("size", lambda: _problems("size", size_problems(repo))),
-        ("imports", lambda: _problems("imports", import_problems(repo))),
+        ("size", lambda: _structure("size", size_problems(repo))),
+        ("imports", lambda: _structure("imports", import_problems(repo))),
         ("tests", lambda: _command(repo, "tests", tests, timeout)),
         ("e2e", lambda: _e2e(repo, timeout)),
     ]

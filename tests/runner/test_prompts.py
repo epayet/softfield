@@ -230,6 +230,7 @@ def test_the_planner_answers_a_size_or_imports_block_with_a_move_only_ticket_fir
     [rule] = [bullet for bullet in text.split("\n- ") if "`size` or `imports` block" in bullet]
     assert "with a move-only lead ticket first, the blocked ticket after it" in rule
     assert "ADR 55 item 6" in rule
+    assert "only asks to lower a number in .softfield/project.toml needs no move" in rule
 
 
 def test_the_general_thread_has_no_branch_and_proposes_seeds():

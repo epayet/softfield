@@ -79,9 +79,8 @@ IN_THE_LANE = "; in the fast lane"  # what follows BUILT for a BUILD_FIRST (F380
 _GOES_FIRST = " goes first on the board, in the fast lane"  # an approval FIRST's last words
 # a plant's result when it asked for the lane with neither ask nor build (ADR 62 item 4)
 LANE_LEFT_OUT = "the fast lane left out: it is for Ask the lead or Build"
-PLANT = (
-    "plant"  # value: {title, thoughts}; or subject: <thread>/<seed id> (an area sent is ignored)
-)
+# value: {title, thoughts}; or subject: <thread>/<seed id> (an area sent is ignored)
+PLANT = "plant"
 # subject: a memory suggestion's id; value: {keep, verb, scope, text, old} (F180 D3)
 REMEMBER = memory.REMEMBER
 # subject: a memory file's key (`memory.editable`); value: {text, base}, the file whole (F401 D2)

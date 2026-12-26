@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
-from runner import checks
+import pytest
+
+from runner import checks, gates
 from tests.runner.conftest import write_task
 
 
@@ -145,6 +147,31 @@ def test_check_all_fails_on_an_own_import_inside_a_function(repo: Path):
     [imports] = checks.check_all(repo, 60, only=["imports"])
     assert (imports.name, imports.ok) == ("imports", False)
     assert "coucou/thing.py:2: imports coucou inside a function" in imports.output
+
+
+@pytest.mark.parametrize(
+    ("name", "setting", "better"),
+    [
+        ("size", "max_lines = 1", 'max_lines = 900\nover_limit = ["coucou/thing.py"]'),
+        (
+            "imports",
+            "imports_at_top = true",
+            'imports_at_top = true\nimports_in_functions = {"coucou/thing.py" = 2}',
+        ),
+    ],
+)
+def test_a_structure_failure_tells_the_job_to_leave_it(repo: Path, name, setting, better):
+    """F303 review: a developer is told to fix what check-all reports, and has no retry to read
+    the gate's hint in. A number to lower is for whoever reads it to fix."""
+    (repo / "coucou" / "thing.py").write_text("def f():\n    import coucou\n")
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text(f"[checks]\n{setting}\n")
+    [worse] = checks.check_all(repo, 60, only=[name])
+    assert not worse.ok and worse.output.splitlines()[-1] == gates.HINTS[name]
+    assert gates.HINTS[name].startswith("Leave this check failing. Don't ")
+    toml.write_text(f"[checks]\n{better}\n")
+    [smaller] = checks.check_all(repo, 60, only=[name])
+    assert not smaller.ok and gates.HINTS[name] not in smaller.output
 
 
 def test_e2e_runs_the_reviews_function_and_passes_when_no_folders_are_named(

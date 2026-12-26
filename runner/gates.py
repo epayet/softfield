@@ -33,10 +33,11 @@ HINTS = {
     "max-diff": "Your diff is far bigger than the goal needs: you probably rewrote a file."
     " Make small, targeted edits instead.",
     "layout": "Keep one test file per module, named test_<module>.py, directly in its folder.",
-    "size": "Don't split, trim or move code to get under the limit: the runner blocks the ticket"
-    " and the lead plans the split.",
-    "imports": "Don't move or copy code to avoid the import: the runner blocks the ticket and the"
-    " lead plans the move.",
+    # These two show in check-all's output: a ticket that fails them has no retry (ADR 55 item 6)
+    "size": "Leave this check failing. Don't split, trim or move code to get under the limit: the"
+    " runner blocks the ticket and the lead plans the split.",
+    "imports": "Leave this check failing. Don't move or copy code to avoid the import: the runner"
+    " blocks the ticket and the lead plans the move.",
     "translations": "Add the missing translations to the project's .po catalogues"
     " and compile them with msgfmt.",
     "lint": "Fix the problems below.",  # after the project's fix commands: `hint_for`
@@ -289,6 +290,15 @@ def size_problems(repo: Path) -> list[str]:
                 f"{rel}: {lines} lines, under the limit of {limit}: remove it from over_limit"
             )
     return problems
+
+
+_SMALLER_NUMBER = re.compile(r": (?:remove it from over_limit|lower it to \d+)$")
+
+
+def grown(problems: Iterable[str]) -> list[str]:
+    """The `size` and `imports` problems that need a planned split or move: not those that only
+    ask for a smaller number in project.toml, because the code got better."""
+    return [line for line in problems if not _SMALLER_NUMBER.search(line)]
 
 
 def _type_checking(test: ast.expr) -> bool:

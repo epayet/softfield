@@ -13,7 +13,7 @@ The same pages and the same tests with about 55 fewer lines. Whether a folder ho
 
 ## Done when
 - the five tests of the away panel's card lines in `tests/factory_dashboard/test_overview.py` read them through one helper, and check the same words (f419-01)
-- only `factorys_own` in `runner/planner_job.py` checks for the factory's code; the card page, the review sheet and the reports call it (f419-02)
+- only `factorys_own` in `runner/config.py` checks for the factory's code; the card page, the review sheet and the reports call it (f419-02)
 - the nine tests in `tests/factory_dashboard/test_sheet.py` make the factory's folder with `_factory_repo(tmp_path)` (f419-03)
 - all gates pass
 
@@ -27,6 +27,7 @@ The same pages and the same tests with about 55 fewer lines. Whether a folder ho
 
 ## Decisions
 - **D1.** `factorys_own` stays in `runner/planner_job.py` and the dashboard calls it. Ruled out: moving it to a module both sides import freely, which changes protected files and needs a lead ticket to save one import inside a function.
+  - **Changed by F303's review (2026-12-26):** `factorys_own` is in `runner/config.py` now. The import inside a function would have blocked f419-02 at once (ADR 55), so `reports.py` imports it at the top like the others.
 - **D2.** `_factory_project` and `factory_repo` stay two functions: one returns a project's name with a fallback, the other its folder or None. Only the check is shared.
 - **D3.** The two test clean-ups are `tests_only`: no test loses or weakens an assertion.
 - **Builds on** `factorys_own` (F164 D2) and `row_text`. It makes `_is_factory` removable, and f419-02 removes it.
