@@ -29,3 +29,10 @@ Write down how a file that is too big is split and how an import cycle is fixed,
 - `runner/instructions/lead.md` and `prompts.PLANNER` say item 8, briefly
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
