@@ -1123,31 +1123,22 @@ def _merge(s: Session, task: Task, rec: TaskRecord, agent: str) -> None:
     developer = s.cfg.agents[agent]
     local = is_local(developer)
     model = s.cfg.lm_model if local else developer.model
-    rec.commit = s.git.squash_merge(
-        branch,
-        s.git.main,
-        with_trailers(
-            messages.merge_message(task, rec),
-            by=developer,
-            agent=LOCAL_MODEL_AGENT if local else agent,
-            task=task.id,
-            model=model,
-            attempts=str(rec.attempts),
-        ),
+    message = with_trailers(
+        messages.merge_message(task, rec),
+        by=developer,
+        agent=LOCAL_MODEL_AGENT if local else agent,
+        task=task.id,
+        model=model,
+        attempts=str(rec.attempts),
     )
-    target = s.tasks_dir("done") / task.path.name
-    s.git.move(task.path, target)
-    append_footer(
-        target,
-        {
-            "result": "done",
-            "attempts": rec.attempts,
-            "duration_s": round(rec.model_s + rec.gates_s),
-            "gate_failures": rec.gate_failures or "[]",
-            "tokens": rec.tokens_in + rec.tokens_out,
-        },
-    )
-    runner_commit(s, messages.done_message(task.id, rec))
+    footer = {
+        "result": "done",
+        "attempts": rec.attempts,
+        "duration_s": round(rec.model_s + rec.gates_s),
+        "gate_failures": rec.gate_failures or "[]",
+        "tokens": rec.tokens_in + rec.tokens_out,
+    }
+    rec.commit, target = merge_ticket(s, branch, message, task.path, footer)
     record_ticket(s, target, merged_by=agent, commit=rec.commit)
     rate_finished(s, task.id)
     s.git.run("branch", "-D", branch)
@@ -1156,6 +1147,21 @@ def _merge(s: Session, task: Task, rec: TaskRecord, agent: str) -> None:
     s.state.unchecked.append(f"{task.id} {rec.commit} {agent}")
     save_state(s.state, s.state_path)
     _merged_line(s, agent, task.id, rec)
+
+
+def merge_ticket(
+    s: Session, branch: str, message: str, ticket: Path, footer: dict[str, object]
+) -> tuple[str, Path]:
+    """A ticket's one commit on main (F453 D1): ``branch`` squashed, with the ticket moved to
+    done/ and its result ``footer`` added. Returns the commit and where the ticket is now."""
+    done = s.tasks_dir("done") / ticket.name
+
+    def close() -> Path:
+        s.git.move(ticket, done)
+        append_footer(done, footer)
+        return done
+
+    return s.git.squash_merge(branch, s.git.main, message, close), done
 
 
 def _merged_line(s: Session, agent: str, task_id: str, rec: TaskRecord) -> None:

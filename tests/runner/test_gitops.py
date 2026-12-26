@@ -23,6 +23,58 @@ def test_branch_diff_and_merge(repo):
     assert (repo / "coucou" / "new.py").is_file()
 
 
+def test_a_squash_merge_takes_what_closes_it_into_the_same_commit(repo):
+    git = Git(repo)
+    ticket = repo / ".softfield" / "tasks" / "ready" / "m1-01-thing.md"
+    done = repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md"
+    ticket.write_text("Make the thing work.\n")
+    git.commit_all("add the ticket")
+    head = git.head()
+    git.fresh_branch("task/x", "main")
+    (repo / "coucou" / "new.py").write_text("A = 1\n")
+    git.commit_all("wip")
+
+    def close():
+        git.move(ticket, done)
+        done.write_text(done.read_text() + "result: done\n")
+        return done
+
+    sha = git.squash_merge("task/x", "main", "task x", close)
+    assert git.run("rev-parse", "main~1").strip() == head  # one commit
+    assert sha == git.head() and git.is_clean()
+    assert git.exists_at(sha, "coucou/new.py")
+    assert git.run("show", f"{sha}:.softfield/tasks/done/m1-01-thing.md").endswith("result: done\n")
+    assert not git.exists_at(sha, ".softfield/tasks/ready/m1-01-thing.md")
+
+
+@pytest.mark.parametrize("folder", ["ready", "escalated"])
+@pytest.mark.parametrize(
+    "length", [1, 40]
+)  # git reads the move as a delete and an add, or a rename
+def test_a_commits_size_leaves_out_its_own_tickets_move(repo, folder, length):
+    """F453 D2: the savings are counted from it, so the move and the footer count nothing."""
+    git = Git(repo)
+    tasks = repo / ".softfield" / "tasks"
+    ticket = tasks / folder / "m1-01-thing.md"
+    ticket.write_text("".join(f"line {n}\n" for n in range(length)))
+    git.commit_all("add the ticket")
+    git.move(ticket, tasks / "done" / ticket.name)
+    with (tasks / "done" / ticket.name).open("a") as fh:
+        fh.write("".join(f"footer {n}\n" for n in range(6)))
+    (repo / "coucou" / "new.py").write_text("A = 1\n")
+    (repo / ".softfield" / "developer.md").write_text("a note\n")  # counts, as before
+    (tasks / "ready" / "m1-02-next.md").write_text("another ticket\n")  # so does this one
+    git.commit_all(with_trailers("M1: thing", agent="local-model", task="m1-01-thing"))
+    assert git.commit_size(git.head()) == 3
+
+
+def test_a_commit_with_no_task_trailer_counts_every_file(repo):
+    (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").write_text("a\nb\n")
+    git = Git(repo)
+    git.commit_all("the owner's")
+    assert git.commit_size(git.head()) == 2
+
+
 def test_fresh_branch_resets_and_cleans(repo):
     git = Git(repo)
     git.fresh_branch("task/x", "main")

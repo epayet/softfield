@@ -74,19 +74,6 @@ def finish_message(task: Task) -> str:
     return "\n\n".join([ticket_subject(task.id), _wrap(task.goal), went, _spec(task)])
 
 
-def done_message(task_id: str, rec: TaskRecord) -> str:
-    """Moving the task file to done/, right after its merge commit."""
-    attempts = f"{rec.attempts} attempt{'s' if rec.attempts != 1 else ''}"
-    return "\n".join(
-        [
-            _subject(f"runner: {task_id} done, merged as {rec.commit[:9]}"),
-            "",
-            f"{attempts}, {_duration(rec.model_s + rec.gates_s)} in all;"
-            f" moved the spec to .softfield/tasks/done/ with its result footer.",
-        ]
-    )
-
-
 def escalation_message(task_id: str, reason: str, detail: str, logs: str) -> str:
     lines = [_subject(f"runner: escalate {task_id}: {reason}"), ""]
     detail_lines = [line for line in detail.strip().splitlines() if line.strip()]

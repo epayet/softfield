@@ -2,6 +2,7 @@
 
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -173,10 +174,16 @@ class Git:
         )
         return proc.returncode == 0
 
-    def squash_merge(self, branch: str, into: str, message: str) -> str:
-        """Squash ``branch`` into ``into`` as one commit and return its sha."""
+    def squash_merge(
+        self, branch: str, into: str, message: str, close: Callable[[], Path] | None = None
+    ) -> str:
+        """Squash ``branch`` into ``into`` as one commit and return its sha. ``close`` runs on
+        the merged tree before the commit; the file it returns goes into the commit too, as does
+        what it staged itself."""
         self.checkout(into)
         self.run("merge", "-q", "--squash", branch)
+        if close is not None:
+            self.run("add", str(close().relative_to(self.repo)))
         self.run("commit", "-q", "--no-verify", "-m", message)
         return self.head()
 
@@ -213,9 +220,12 @@ class Git:
             )
         return commits
 
-    def _numstat(self, sha: str, *flags: str, check: bool = True) -> list[tuple[int, int, str]]:
+    def _numstat(
+        self, sha: str, *flags: str, paths: tuple[str, ...] = (), check: bool = True
+    ) -> list[tuple[int, int, str]]:
         """One commit's added and removed lines per path; a binary file counts 0."""
-        out = self.run("show", *flags, "--numstat", "--format=", sha, check=check)
+        only = ("--", *paths) if paths else ()
+        out = self.run("show", *flags, "--numstat", "--format=", sha, *only, check=check)
         rows = []
         for line in out.splitlines():
             parts = line.split("\t", 2)
@@ -227,8 +237,11 @@ class Git:
         return rows
 
     def commit_size(self, sha: str) -> int:
-        """Added + removed lines of one commit."""
-        return sum(added + removed for added, removed, _ in self._numstat(sha))
+        """Added + removed lines of one commit, without the file of its own ticket (its ``Task:``
+        trailer): the merge moves it to done/ and adds its footer (F453 D2)."""
+        task = parse_trailers(self.run("log", "-1", "--format=%B", sha)).get("Task")
+        paths = (".", f":(exclude,glob).softfield/tasks/*/{task}.md") if task else ()
+        return sum(added + removed for added, removed, _ in self._numstat(sha, paths=paths))
 
     def commit_code_lines(self, sha: str) -> tuple[int, int]:
         """Lines one commit added and removed in code: not under ``tests/``, ``docs/`` or

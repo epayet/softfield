@@ -211,8 +211,18 @@ def test_task_merges_on_first_attempt(repo, fake_model):
     assert "Spec: .softfield/tasks/done/m1-01-thing.md" in body
     [found] = Git(repo).local_model_commits(f"{merge}~1")  # `softfield commits` reads trailers
     assert (found.sha, found.task, found.attempts) == (merge, "m1-01-thing", "1")
-    done = git(repo, "log", "--format=%s", "--grep=^runner: m1-01-thing done")
-    assert done.strip() == f"runner: m1-01-thing done, merged as {merge[:9]}"
+    _closed_by(repo, "m1-01-thing", merge, "ready")
+
+
+def _closed_by(repo: Path, task_id: str, merge: str, folder: str) -> None:
+    """F453 D1: the merge itself moved the ticket to done/ with its footer, in one commit."""
+    done = f".softfield/tasks/done/{task_id}.md"
+    assert git(repo, "log", "--format=%H", "main", "--", done).split() == [merge]
+    assert "# --- runner ---" in git(repo, "show", f"{merge}:{done}")
+    was = f".softfield/tasks/{folder}/{task_id}.md"
+    assert git(repo, "ls-tree", "--name-only", merge, "--", was) == ""
+    assert git(repo, "log", "--format=%s", "--grep=^runner: .* done, ") == ""
+    assert git(repo, "status", "--porcelain") == ""
 
 
 def test_a_named_milestones_queue_takes_tickets_written_with_either_key(repo, monkeypatch):
@@ -2643,6 +2653,8 @@ def test_an_escalation_can_finish_the_work_on_the_branch(repo, fake_model, fake_
         "claude-opus",
     )
     assert rows["m1-01-thing"]["commit"] == merge
+    assert rows["m1-01-thing"]["lines_changed"] == Git(repo).commit_size(merge) == 2
+    _closed_by(repo, "m1-01-thing", merge, "escalated")
     assert (
         repo / ".softfield" / "tasks" / "done" / "m1-02-after.md"
     ).is_file()  # its dependant ran
@@ -3297,6 +3309,7 @@ def test_a_merged_lead_ticket_is_merged_by_claude(repo, fake_model, fake_lead, m
     [ticket] = _rows(repo, "tickets")
     assert (ticket["state"], ticket["merged_by"]) == ("done", "claude-opus")
     assert (ticket["commit"], ticket["lines_changed"]) == (report.tasks[0].commit, 2)
+    _closed_by(repo, "m1-01-lead", report.tasks[0].commit, "ready")
 
 
 @pytest.mark.parametrize(

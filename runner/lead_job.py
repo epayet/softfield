@@ -24,6 +24,7 @@ from runner.developer_job import (
     _main_is_red,
     _merged_line,
     block,
+    merge_ticket,
 )
 from runner.gates import GateResult
 from runner.gitops import LOCAL_MODEL_AGENT, with_trailers
@@ -46,10 +47,9 @@ from runner.session import (
     claude_commit,
     job_key,
     record_ticket,
-    runner_commit,
 )
 from runner.state import save_state
-from runner.tasks import Task, append_footer, carry_footers, parse_task, preflight
+from runner.tasks import Task, carry_footers, parse_task, preflight
 from runner.waits import _park_support, claude_hold
 
 
@@ -231,17 +231,11 @@ def _settle_lead_task(
         block(s, task.path, f"check-all failed; the work is on {branch}")
         return True
     session.to_main(s, task.id)  # a skip is too late from here (F381 D2)
-    rec.commit = s.git.squash_merge(
-        branch,
-        s.git.main,
-        with_trailers(
-            messages.lead_message(task), by=s.agent(lead), agent=CLAUDE_HEADLESS_AGENT, task=task.id
-        ),
+    message = with_trailers(
+        messages.lead_message(task), by=s.agent(lead), agent=CLAUDE_HEADLESS_AGENT, task=task.id
     )
-    target = s.tasks_dir("done") / task.path.name
-    s.git.move(task.path, target)
-    append_footer(target, {"result": "done", "agent": "lead", "attempts": rec.attempts})
-    runner_commit(s, messages.done_message(task.id, rec))
+    footer: dict[str, object] = {"result": "done", "agent": "lead", "attempts": rec.attempts}
+    rec.commit, target = merge_ticket(s, branch, message, task.path, footer)
     record_ticket(s, target, merged_by=lead, commit=rec.commit)
     rate_finished(s, task.id)
     s.git.run("branch", "-D", branch)
@@ -503,25 +497,19 @@ def _finish_branch(
         block(s, escalated, f"{why}; its work is on {on}")
         return
     session.to_main(s, task.id)  # a skip is too late from here (F381 D2)
-    commit = s.git.squash_merge(
-        branch,
-        s.git.main,
-        with_trailers(
-            messages.finish_message(task),
-            by=s.last_agent,
-            agent=CLAUDE_HEADLESS_AGENT,
-            developer=LOCAL_MODEL_AGENT,
-            task=task.id,
-            model=s.cfg.lm_model,
-        ),
+    message = with_trailers(
+        messages.finish_message(task),
+        by=s.last_agent,
+        agent=CLAUDE_HEADLESS_AGENT,
+        developer=LOCAL_MODEL_AGENT,
+        task=task.id,
+        model=s.cfg.lm_model,
     )
-    target = s.tasks_dir("done") / task.path.name
-    s.git.move(escalated, target)
-    append_footer(target, {"result": "done", "finished_by": "lead"})
+    footer: dict[str, object] = {"result": "done", "finished_by": "lead"}
+    commit, target = merge_ticket(s, branch, message, escalated, footer)
     notes = logs / "escalation.md"
     if notes.is_file():
         s.report.notes.append(f"Escalation {task.id} (finish): " + notes.read_text().strip())
-    runner_commit(s, f"runner: {task.id} done, finished, merged as {commit[:9]}")
     merger = s.cfg.agent_for(job.role).id
     record_ticket(s, target, merged_by=merger, commit=commit)
     rate_finished(s, task.id)

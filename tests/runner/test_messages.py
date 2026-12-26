@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from runner.messages import (
-    done_message,
     escalation_message,
     finish_message,
     merge_message,
@@ -81,19 +80,6 @@ def test_finish_message(tmp_path: Path):
     assert paragraphs[0] == "Make the thing work."
     assert paragraphs[-1] == "Spec: .softfield/tasks/done/m1-01-thing.md"
     assert "Changed:" not in "\n".join(paragraphs)
-
-
-def test_long_subjects_are_cut_at_a_word():
-    subject = done_message("m1-01-" + "-".join(["word"] * 30), _record(commit="25af31b49"))
-    first = subject.splitlines()[0]
-    assert len(first) <= 72 and not first.endswith("…") and first.endswith("word")
-
-
-def test_done_message():
-    rec = _record(model_s=100, gates_s=20, commit="25af31b49abcdef")
-    subject, _, body = done_message("m1-01-thing", rec).partition("\n\n")
-    assert subject == "runner: m1-01-thing done, merged as 25af31b49"
-    assert body.startswith("1 attempt, 2.0 min in all;")
 
 
 def test_escalation_message_keeps_the_tail_of_the_output():
