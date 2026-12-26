@@ -28,3 +28,10 @@ f294-this-was-a-suggestion-card-is-C3065-2: The phone and folded-note tests miss
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
