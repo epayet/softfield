@@ -1,4 +1,4 @@
-# Milestone F451: Clean-ups from reviews
+# Milestone F451: Clean-ups from reviews: lead tickets' numbers, Claude's week, the wait plate
 
 > **State:** idea · **Origin:** review · **From:** F420 · **Edited:** no
 > Planted by the owner on 2026-12-26.
