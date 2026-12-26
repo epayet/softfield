@@ -34,7 +34,10 @@ callers read the metrics database, ``.softfield/tasks/`` and ``state.json``.
   a lane card's checkpoint or review (F242 D1, F329 D4), then those tickets in the order
   given. They may use both of Claude's reserves (item 4), never a real limit, and the owner's
   pause holds them too (item 5).
-- The one row the owner pressed Run this now on goes before even the lane, once (F415 D4): the
+- The setup of a project being set up goes before even the lane, in every project's order (F277
+  D1), and `group` puts it in the lane's group (D4); the caller runs and lists it first
+  (`loop.project_round`, `loop.factory_plan`). The owner's pause holds it too (ADR 54 item 1).
+- The one row the owner pressed Run this now on goes before even that setup, once (F415 D4): the
   caller takes it (`loop.project_round`), and `held_by` says what may still hold it.
 """
 
@@ -73,6 +76,8 @@ WHY_HERE = {
     REPORT: _BEFORE_TICKETS,
     REVIEW: _BEFORE_TICKETS,
 }
+# the setup of a project being set up instead (F277 D4)
+WHY_NEW_PROJECT = "a new project's setup goes before everything else"
 # a starred thread's planning row instead (F414 D2)
 WHY_STARRED = "starred: goes before your other replies; only the fast lane goes first"
 
@@ -249,12 +254,17 @@ def picked_why(plan: FactoryPlan, project: str, job: Pick) -> dict[str, object] 
     }
 
 
-def group(line: Line, *, lane: Collection[str], chosen: bool = False) -> str:
+def group(
+    line: Line, *, lane: Collection[str], chosen: bool = False, setting_up: bool = False
+) -> str:
     """``line``'s group in the factory's plan (F279 D3): a lane row or ticket (``lane``'s
-    ids), a queued job that can go, a ticket that can go (the one chosen, one with no wait, or
-    a lead one that fills a gap), or one that waits, a queued job for whatever reason (F355 D1)."""
+    ids), or the setup of a project ``setting_up`` (F277 D4), a queued job that can go, a
+    ticket that can go (the one chosen, one with no wait, or a lead one that fills a gap), or
+    one that waits, a queued job for whatever reason (F355 D1)."""
     kind, subject = line.pick.kind, line.pick.subject
     if subject in lane and (kind == TICKET or kind in LANE_KINDS):
+        return LANE
+    if setting_up and kind == SETUP:
         return LANE
     if kind != TICKET:
         return JOBS if line.waits is None else WAITS

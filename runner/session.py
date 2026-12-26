@@ -210,6 +210,7 @@ class Session:
     backup_failed: bool = False
     utc_settled: bool = False  # F187 D5: the old times are converted, or a collision was said once
     picks: int = 0  # jobs run so far, tickets and queued jobs (`run_projects`'s round)
+    started_project: bool = False  # the last requests applied started a project (F277 D2)
     # The owner's skip (F381): the heartbeat thread takes it while the main thread runs the job,
     # each under this lock. ``skipping`` is the in-flight entry a skip stopped, as it was;
     # ``finished`` the key of the job whose result goes to main, too late to skip.

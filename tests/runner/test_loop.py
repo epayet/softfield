@@ -50,7 +50,7 @@ from runner.report import SessionReport, TaskRecord
 from runner.state import State, load_state, save_state
 from runner.tasks import load_dir, milestone_order, parse_task
 from tests.runner.conftest import THURSDAY, git, write_task
-from tests.runner.test_requests import clashing_plan
+from tests.runner.test_requests import _new_project, _projects_root, clashing_plan
 
 
 def _config(repo: Path) -> Config:
@@ -6795,7 +6795,9 @@ SETUP_REPLY = (
 )
 
 
-def _started_from_the_page(repo: Path, *, paused: str | None = metrics.SETTING_UP) -> int:
+def _started_from_the_page(
+    repo: Path, *, paused: str | None = metrics.SETTING_UP, db: Path | None = None
+) -> int:
     """What `setup.start_project` leaves (f122-01): the seed, the first card with the form's
     values, the project registered "setting up", and its setup queued on M1's thread."""
     from runner import setup
@@ -6813,7 +6815,7 @@ def _started_from_the_page(repo: Path, *, paused: str | None = metrics.SETTING_U
     (repo / ".softfield/cards" / f"{name}.md").write_text(card, encoding="utf-8")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "softfield init")
-    conn = metrics.open_db(_config(repo).metrics_db)
+    conn = metrics.open_db(db or _config(repo).metrics_db)
     try:
         project = metrics.upsert_project(conn, repo.name, repo=str(repo))
         metrics.set_project_paused(conn, repo.name, paused)
@@ -11018,6 +11020,183 @@ def test_a_round_that_runs_nothing_stores_the_plan_at_most_once_a_minute(monkeyp
     monkeypatch.setattr(loop, "_idle_wait", idle_wait)
     loop.run_projects(lambda: cfgs, lambda cfg, key, served: False)  # type: ignore[arg-type,return-value]
     assert stored == [THURSDAY, THURSDAY + timedelta(seconds=60)]  # rounds at 0, 20, … 80 s
+
+
+# --- A project's setup goes before every other job (F277 D1, D2, D4) ---------------------------
+
+
+def _own_projects_root(tmp_path_factory, monkeypatch) -> Path:
+    """`_projects_root`, its home with a git identity: the runner's own commits need one."""
+    root = _projects_root(tmp_path_factory, monkeypatch)
+    (root.parent / ".gitconfig").write_text("[user]\nname = Owner\nemail = owner@example.com\n")
+    return root
+
+
+def _being_set_up(repo: Path, tmp_path_factory) -> tuple[Config, Config]:
+    """Two projects in the owner's order, the second started from the page: its setup queued."""
+    second = _second_project(repo, tmp_path_factory)
+    _started_from_the_page(second.repo, db=second.metrics_db)
+    return _config(repo), second
+
+
+def _other_work(first: Config, what: str) -> str:
+    """One job of ``what`` in the first project; returns what its run is recorded as."""
+    if what in ("reply", "starred reply"):
+        _queue_job(first, "planner", "f7#1", "your message on F7")
+        if what == "starred reply":
+            _star(first, "f7")
+        return "f7#1"
+    if what == "lane ticket":
+        _on_card(first.repo, "f9-01-lane", 9)
+        _on_card(first.repo, "f9-02-later", 9, deps="[f9-09-not-yet]")
+        _fast_lane(first.repo, "f9", 9)
+        _committed(first)
+        return "f9-01-lane"
+    _add_task(first.repo, "m1-01-thing")
+    return "m1-01-thing"
+
+
+@pytest.mark.parametrize("what", ["reply", "starred reply", "lane ticket", "ticket"])
+def test_a_setup_in_the_second_project_runs_before_the_firsts_work(
+    repo, tmp_path_factory, fake_clock, monkeypatch, what
+):
+    first, second = _being_set_up(repo, tmp_path_factory)
+    other = _other_work(first, what)
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    _rounds(sessions)
+    assert ran == [(second.project_name, "m1"), (first.project_name, other)]
+
+
+def test_the_row_the_owner_pressed_run_this_now_on_goes_before_a_setup(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _being_set_up(repo, tmp_path_factory)
+    other = _other_work(first, "reply")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    _run_now(first, f"planner · {other}")
+    _rounds(sessions)
+    assert ran == [(first.project_name, other), (second.project_name, "m1")]
+
+
+def test_no_setup_starts_while_the_owner_pauses_and_it_goes_first_after_the_resume(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    """ADR 54 item 1."""
+    first, second = _being_set_up(repo, tmp_path_factory)
+    other = _other_work(first, "reply")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    _ask_from_the_dashboard(repo, "pause")
+    for _ in range(2):
+        assert loop.project_round(sessions, _real_turn) == (False, False)
+    assert ran == []
+    fake_clock[0] += timedelta(minutes=1)
+    _ask_from_the_dashboard(repo, "resume")
+    _rounds(sessions)
+    assert ran == [(second.project_name, "m1"), (first.project_name, other)]
+
+
+def test_a_setup_parked_for_claude_holds_no_other_projects_work(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    first, second = _being_set_up(repo, tmp_path_factory)
+    other = _other_work(first, "reply")
+    sessions, ran = _jobs_run(monkeypatch, first, second)
+    conn = metrics.open_db(second.metrics_db)  # after the start, which retries parked rows
+    try:
+        later = (session.now() + timedelta(hours=1)).isoformat()
+        conn.execute("UPDATE work_queue SET not_before = ? WHERE kind = 'setup'", (later,))
+        conn.commit()
+    finally:
+        conn.close()
+    _rounds(sessions)
+    assert ran == [(first.project_name, other)]
+
+
+def test_a_project_started_in_a_turn_has_its_setup_run_first_in_the_next_round(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    """F277 D2, 2026-11-19: the turn that applied the request went on to its own queued reply,
+    since the new project had no session until the next round."""
+    root = _own_projects_root(tmp_path_factory, monkeypatch)
+    first = _config(repo)
+    events: list[object] = []
+
+    def configs() -> list[Config]:
+        events.append("round")
+        new = root / "bird-log"
+        if not new.is_dir():
+            return [first]
+        return [first, replace(_config(new), metrics_db=first.metrics_db)]
+
+    def run_queued(s, row, escalate):
+        events.append((s.cfg.project_name, row.kind))
+        metrics.finish_queued(s.db, row.id, session.now().isoformat())
+
+    def stop() -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(loop, "run_queued", run_queued)
+    monkeypatch.setattr(loop, "_idle_wait", stop)
+    _queue_job(first, "planner", "general", "queued before the batch")
+    _ask_from_the_dashboard(repo, "new_project", value=_new_project("Bird log", "Birds I see."))
+    assert loop.run_projects(configs, lambda cfg, key, served: False) is False
+    # the first round starts no job and waits for nothing
+    assert events[:4] == ["round", "round", ("bird-log", "setup"), "round"]
+    assert events[4] == (first.project_name, "planner")
+
+
+def test_a_refused_new_project_ends_no_round(repo, tmp_path_factory, fake_clock, monkeypatch):
+    _own_projects_root(tmp_path_factory, monkeypatch)
+    cfg = _config(repo)
+    _queue_job(cfg, "planner", "general", "a message")
+    sessions, ran = _replies(monkeypatch, cfg)
+    _ask_from_the_dashboard(repo, "new_project", value=_new_project("Bird log", " "))
+    assert loop.project_round(sessions, _real_turn) == (False, True)
+    assert ran == [(cfg.project_name, "general")]
+    session.close_session(sessions[0])
+
+
+def test_the_single_projects_run_goes_on_after_it_starts_a_project(
+    repo, tmp_path_factory, fake_clock, monkeypatch
+):
+    _own_projects_root(tmp_path_factory, monkeypatch)
+    cfg = _config(repo)
+    _queue_job(cfg, "planner", "general", "a message")
+    [s], ran = _replies(monkeypatch, cfg)
+    _ask_from_the_dashboard(repo, "new_project", value=_new_project("Bird log", "Birds."))
+    assert loop.work_queue(s, reviews=True, once=True, take_tickets=False) is False
+    assert ran == [(cfg.project_name, "general")]
+    session.close_session(s)
+
+
+def test_the_plan_lists_a_new_projects_setup_first_and_says_why(
+    repo, tmp_path_factory, fake_clock, capsys
+):
+    """F277 D4."""
+    first, second = _being_set_up(repo, tmp_path_factory)
+    _other_work(first, "lane ticket")
+    _other_work(first, "starred reply")
+    plan = loop.factory_plan([first, second], session.now())
+    top = plan.lines[0]
+    assert (top.project, top.kind, top.subject) == (second.project_name, "setup", "m1")
+    assert (top.group, top.waits) == (dispatch.LANE, None)
+    assert top.reason == "a new project's setup goes before everything else"
+    assert (plan.picked, plan.next_up) == (0, "setup m1")
+    why = dispatch.picked_why(plan, second.project_name, dispatch.Pick("setup", "m1", ""))
+    assert why is not None and why["reason"] == top.reason
+    loop.print_plan(plan)
+    out = capsys.readouterr().out.splitlines()
+    assert out[out.index("Fast lane:") + 1].startswith("-> setup m1:")
+    save_state(State(owner_pause=THURSDAY.isoformat()), second.runs_dir / "state.json")
+    held = loop.factory_plan([first, second], session.now()).lines[0]
+    assert (held.kind, held.group, held.waits) == ("setup", dispatch.LANE, dispatch.RESUME_WAIT)
+
+
+def test_the_plan_of_a_setup_alone_says_no_fast_lane(repo, fake_clock):
+    _started_from_the_page(repo)
+    plan = loop.factory_plan([_config(repo)], session.now())
+    assert plan.lines[0].group == dispatch.LANE
+    assert "fast lane" not in plan.sentence.lower()
 
 
 # --- a guide per language (F121 D7) ------------------------------------------------------

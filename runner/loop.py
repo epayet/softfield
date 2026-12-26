@@ -1066,6 +1066,12 @@ def take_pauses(s: Session) -> None:
         save_state(s.state, s.state_path)
 
 
+def _being_set_up(s: Session) -> set[str]:
+    """The names of the factory's projects being set up."""
+    rows = _record(s, metrics.projects_in_order) or []
+    return {row.name for row in rows if row.paused == metrics.SETTING_UP}
+
+
 def apply_owner_requests(s: Session) -> None:
     """The owner's requests from the dashboard (f5 D2), at each pick: the run is git's one
     writer, so it applies them itself, as their console commands would, and turns off the
@@ -1077,9 +1083,12 @@ def apply_owner_requests(s: Session) -> None:
     Plants, messages, approvals and the board's order commit on main, so they wait for the
     resume, and are applied in the order they came by the call that ends the pause, so no job
     the pause stopped starts before them (ADR 64 item 3). A resume ends the pause through
-    `sync_pause` alone: on a clean main (item 6)."""
+    `sync_pause` alone: on a clean main (item 6).
+
+    Says in ``s.started_project`` whether a ``new_project`` request made one (F277 D2)."""
     from runner.requests import apply_requests, move_to_list  # it imports this module
 
+    s.started_project = False
     take_pauses(s)
     if (was := s.state.owner_pause) is not None:
         waits._take_switches(s, session.now())
@@ -1097,11 +1106,13 @@ def apply_owner_requests(s: Session) -> None:
     listed = order.read_order(s.repo) if moved else None
     if listed is not None and s.project_id is not None:  # the dashboard's copy (F222 D5)
         _record(s, metrics.set_board_order, s.project_id, listed)
+    setting = _being_set_up(s)
     try:
         lines = moved + apply_requests(s.repo, s.cfg.metrics_db, at, s.state)
     except Exception as exc:
         _metrics_failed(s, exc)
         return
+    s.started_project = bool(_being_set_up(s) - setting)
     for line in lines:
         s.log(f"[{RUNNER_AGENT}] the owner's request: {line}")
     s.report.notes += [line for line in lines if line.startswith(notify.NOT_SENT)]
@@ -1169,7 +1180,8 @@ def work_queue(
     without ``wait`` it never holds or sleeps here (for Claude's reset, the owner's pause or
     nothing to run) but returns, so the next project can go; ``before_job`` gets each job once
     it is picked, before it starts (the factory's plan is stored then, F279 D1, and why the job
-    was picked kept for it, F298 D4).
+    was picked kept for it, F298 D4). Without ``wait`` it also returns, starting nothing, once
+    the owner's requests started a project (F277 D2).
 
     With ``reviews`` and without ``once`` (the standing `runner run`), it doesn't return with
     nothing to run: it holds, saying what it waits for (`_idle_line`), and each turn applies
@@ -1186,6 +1198,8 @@ def work_queue(
             session.set_activity(s, PICKING)
         session.set_asked_now(s.repo, None)
         apply_owner_requests(s)
+        if s.started_project and not wait:  # the round starts again, to read it (F277 D2)
+            return False
         check_backup(s)
         check_update(s)
         check_newer(s)
@@ -1457,20 +1471,34 @@ def _asked_of(sessions: Sequence[Session]) -> Session | None:
     return None
 
 
+def _ends_on_a_new_project(turn: Turn) -> Turn:
+    """``turn``, counted as having run when its requests started a project, so the round ends
+    there and the next follows without the idle wait (F277 D2)."""
+
+    def ending(s: Session, **kw: Any) -> tuple[bool, bool]:
+        restart, ran = turn(s, **kw)
+        return restart, ran or getattr(s, "started_project", False)
+
+    return ending
+
+
 def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
     """One round of `run_projects`, the projects in the owner's order: before all, the row the
     owner pressed Run this now on, whichever project it is in, once (F415 D4), unless it can't
-    go; then every project's fast lane (ADR 35 item 2, F235 D1: its lane tickets, and the
+    go; then the setup of a project being set up (F277 D1); then every project's fast lane
+    (ADR 35 item 2, F235 D1: its lane tickets, and the
     directions and escalations about them), then a starred thread's reply, the first project's
     that has one that can go (F414 D1), then one queued job, the first project's that has one
     (the owner's planning replies, directions, checkpoints, escalations: they never wait behind
     another project's ticket, and the lane is asked again before the next), then one ticket from
     the first project that has one it can run, a lead ticket that only fills the gap over the
     pace last (F279 D5), and with none anywhere Copilot's pre-review (`_pre_review_round`, F315
-    D1). While the owner pauses, no lane, no ticket and no pre-review (ADR 35 item 5), and
-    no planning reply either (ADR 54): each turn takes only the resume. The pause is the
+    D1). While the owner pauses, no setup, no lane, no ticket and no pre-review (ADR 35 item 5),
+    and no planning reply either (ADR 54): each turn takes only the resume. The pause is the
     factory's as it stands now: one sent from any of the projects is taken here first, before
-    any turn (ADR 64). Returns (restart, a job ran)."""
+    any turn (ADR 64). A turn whose requests started a project ends the round (F277 D2).
+    Returns (restart, a job ran, or a project started and the next round follows at once)."""
+    turn = _ends_on_a_new_project(turn)
     _serve_run_now(sessions)
     for s in sessions:
         take_pauses(s)
@@ -1481,6 +1509,12 @@ def project_round(sessions: Sequence[Session], turn: Turn) -> tuple[bool, bool]:
         restart, ran = turn(named, run_now=True, once=True)
         if restart or ran:
             return restart, ran
+    for s in [] if held else sessions:  # F277 D1: being set up, its turn runs only its setup
+        # a test's stand-in session has no database to ask
+        if getattr(s, "db", None) is not None and setting_up(s):
+            restart, ran = turn(s, take_tickets=False)
+            if restart or ran:
+                return restart, ran
     for s in [] if held else sessions:
         restart, ran = turn(s, lane_only=True, once=True)
         if restart or ran:
@@ -1905,7 +1939,8 @@ class _ProjectPlan:
 
 
 def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPlan:
-    """The whole factory's plan (F279 D1–D4), in `project_round`'s order: every project's fast
+    """The whole factory's plan (F279 D1–D4), in `project_round`'s order: the setup of a project
+    being set up (F277 D4, in the fast lane's group), every project's fast
     lane, then every project's starred replies (F414 D2), then the other queued jobs, both
     project by project in the owner's order, then the tickets that can go, then those that
     wait. The line picked is the first that goes: a job with no wait, or a
@@ -1919,6 +1954,8 @@ def factory_plan(configs: Sequence[Config], at: datetime) -> dispatch.FactoryPla
     starred = {p.name: p.starred for p in projects}
 
     def place(line: dispatch.PlanLine) -> tuple[int, bool, bool]:
+        if line.kind == dispatch.SETUP and line.group == dispatch.LANE:
+            return -1, False, False  # a new project's setup, before everything (F277 D1)
         # A lead ticket that only fills the gap goes after every project's tickets that can
         # start (F279 D5), as `project_round`'s second pass runs it; else the starred replies of
         # every project first (F414 D2), then project by project
@@ -2016,7 +2053,7 @@ def _sentence(
         )
         if over is not None:
             return "Over pace: developers first, the lead when nothing else can"
-    if any(line.group == dispatch.LANE for line in lines):
+    if any(line.group == dispatch.LANE and line.kind != dispatch.SETUP for line in lines):
         return "The fast lane goes first"
     if any(p.room for p in projects):  # it changes who develops, never the order (ADR 66)
         return "Your board's order; Claude has room, so it takes developer tickets too"
@@ -2154,6 +2191,7 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     lane |= lane_checkpoints(cfg.repo, queued)  # and its checkpoint (F329 D4)
     # the factory's pause, or the project's own (F124 D4): its tickets are "paused by you"
     stored = _stored_paused(cfg)  # its own pause (F124 D4) or its archive (F262 D3)
+    new = stored == metrics.SETTING_UP  # F277 D4
     own = metrics.paused_by_you(stored)
     by_the_owner = state.owner_pause is not None or own is not None or metrics.is_archived(stored)
     hold = dispatch.ARCHIVED if metrics.is_archived(stored) and state.owner_pause is None else None
@@ -2235,11 +2273,13 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
             card = _card_of(task.milestone) if task else None
             if kind in (CHECKPOINT, REVIEW):
                 card = _card_of(subject)
-            where = dispatch.group(line, lane=lane)
+            where = dispatch.group(line, lane=lane, setting_up=new)
             why = dispatch.WHY_HERE.get(kind)  # the rule, not its What again (F386 D1)
             if dispatch.is_starred(kind, subject, starred):
                 why = dispatch.WHY_STARRED  # F414 D2
-            if why is not None and where == dispatch.LANE:
+            if new and kind == dispatch.SETUP:
+                why = dispatch.WHY_NEW_PROJECT  # F277 D4: not the fast lane, though in its group
+            elif why is not None and where == dispatch.LANE:
                 why = f"fast lane, {why}"
             title = line.pick.reason
             return dispatch.PlanLine(

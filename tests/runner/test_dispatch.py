@@ -6,10 +6,12 @@ from datetime import UTC, datetime, timedelta
 from runner import allowance
 from runner.dispatch import (
     GROUPS,
+    JOBS,
     LANE,
     SETUP,
     YOU_ASKED,
     FactoryPlan,
+    Line,
     Pick,
     PlanLine,
     Queued,
@@ -271,6 +273,16 @@ def test_a_queued_setup_goes_in_the_planners_place_and_waits_for_the_resume():
         ("escalation", "paused by you"),
     ]
     assert pick(queued[:2], [], OPEN, NOW, paused=True) is None
+
+
+def test_a_new_projects_setup_is_grouped_with_the_fast_lane():
+    """F277 D4: only while its project is being set up, and whether or not it can go."""
+    for waits in (None, "waits for your resume"):
+        line = Line(Pick(SETUP, "m1", "its setup"), waits)
+        assert group(line, lane=set(), setting_up=True) == LANE
+    assert group(Line(Pick(SETUP, "m1", "its setup"), None), lane=set()) == JOBS
+    reply = Line(Pick("planner", "f7#1", "why"), None)
+    assert group(reply, lane=set(), setting_up=True) == JOBS
 
 
 def test_nothing_queued_and_no_ticket_picks_nothing():
