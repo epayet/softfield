@@ -21,3 +21,10 @@ Read "Copilot's reading stopped (2026-12-01)" in `.softfield/cards/f314-if-copil
 - the run's notes show it as "Copilot's month wasn't read: <why>"
 - a good reading is recorded as before, with no note
 - the listed `tests:` pass, and fail without the change
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
