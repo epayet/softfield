@@ -80,7 +80,7 @@ _GOES_FIRST = " goes first on the board, in the fast lane"  # an approval FIRST'
 # a plant's result when it asked for the lane with neither ask nor build (ADR 62 item 4)
 LANE_LEFT_OUT = "the fast lane left out: it is for Ask the lead or Build"
 # value: {title, thoughts}; or subject: <thread>/<seed id> (an area sent is ignored)
-PLANT = "plant"
+PLANT = planner.PLANT
 # subject: a memory suggestion's id; value: {keep, verb, scope, text, old} (F180 D3)
 REMEMBER = memory.REMEMBER
 # subject: a memory file's key (`memory.editable`); value: {text, base}, the file whole (F401 D2)
@@ -95,7 +95,7 @@ DISMISS = "dismiss"  # subject: a refused request's id; no value (F31 D9)
 READ_REPORT = "read_report"  # subject: a weekly report's Monday; no value (F59 D14)
 REJECT = "reject"  # subject: <thread>/<proposal id>; no value: won't do (F31 D2)
 # subject: a review's idea's id; value: {text, why}: the owner doesn't want it (F357 D1)
-TURN_DOWN, TURNED_DOWN = "turn_down", "turned down"  # the kind, and its result when it worked
+TURN_DOWN, TURNED_DOWN = planner.TURN_DOWN, planner.TURNED_DOWN
 # subject: an open plant's or plan_message's request id; value: its new words, or {cancel: true}
 CHANGE = "change"  # (F14 D1)
 # no subject; value: a JSON list, the open cards' short keys and bug ticket ids in the board's

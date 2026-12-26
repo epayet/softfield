@@ -40,6 +40,9 @@ READY_DIR = ".softfield/tasks/ready/"
 BLOCKED_DIR = ".softfield/tasks/blocked/"
 PLAN_MESSAGE = "plan_message"  # the request kind: subject the thread, value `message`'s JSON
 APPROVE_PLAN = "approve_plan"  # the request kind the Approve button sends: subject the thread
+# the two that answer a review's idea (`requests.PLANT`, `requests.TURN_DOWN`; F357 D7)
+PLANT = "plant"
+TURN_DOWN, TURNED_DOWN = "turn_down", "turned down"  # the kind, and its result when it worked
 # "Plant and build" (ADR 57): a plant's and its first message's key, and the approval's value
 BUILD = "build"
 # The fast lane (ADR 62): a plant's and its first message's key, with ask or build
@@ -1320,7 +1323,7 @@ def _about(proposal: Mapping[str, Any], card: str) -> list[tuple[str, str, str |
     if kind in ("plan", "mockup", REPLAN, MERGE):
         return [("approve_plan", card, None)]
     if kind == SEED:
-        return [("plant", f"{card}/{pid}", None)]
+        return [(PLANT, f"{card}/{pid}", None)]
     return []
 
 
