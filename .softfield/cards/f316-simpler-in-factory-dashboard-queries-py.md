@@ -1,6 +1,6 @@
 # Milestone F316: Make away() read its jobs once, one record per ticket
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F132 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-01. Base: git tag `f316-simpler-in-factory-dashboard-queries-py-start`. Report: [`.softfield/reviews/f316-simpler-in-factory-dashboard-queries-py.md`](../reviews/f316-simpler-in-factory-dashboard-queries-py.md).
 > Planted by the owner on 2026-11-27.
 

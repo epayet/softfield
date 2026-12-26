@@ -1,6 +1,6 @@
 # Milestone F433: A weekly report's plates show the same edges as a review's
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F380 · **Edited:** no
 > Planted by the owner on 2026-12-25.
 
 ## Notes

@@ -1,6 +1,6 @@
 # Milestone F337: The Now card names who does a checkpoint, and says when Copilot stands in
 
-> **State:** idea · **Area:** factory
+> **State:** idea · **Area:** factory · **Origin:** review · **From:** F282 · **Edited:** no
 > Planted by the owner on 2026-12-01.
 
 ## Notes

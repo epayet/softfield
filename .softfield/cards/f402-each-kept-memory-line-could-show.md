@@ -1,6 +1,6 @@
 # Milestone F402: A kept memory line links to the review, thread or report it came from
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F180 · **Edited:** yes
 > Planted by the owner on 2026-12-17.
 
 ## Notes

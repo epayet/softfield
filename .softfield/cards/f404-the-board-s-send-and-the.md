@@ -1,6 +1,6 @@
 # Milestone F404: The order bars' Send gets F98's sending look, 30 s limit and press-again words
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F98 · **Edited:** no
 > Planted by the owner on 2026-12-19.
 
 ## Notes

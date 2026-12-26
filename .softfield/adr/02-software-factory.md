@@ -1573,6 +1573,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the three faults were in places the plan didn't name that also use key points: a planted idea's notes, "Plant and build", and comments kept in the tab across drafts.
 - **Decisions affected:** none; F67 D4 gains that a "Plant and build" plan has no `choice`.
 
+### F299 (2026-12-26): a card says when the factory suggested it, and who ([review](../reviews/f299-i-want-to-be-able-to-4.md))
+
+- **Q1:** f299-01 (difficulty 3, lead) and f299-02 (difficulty 2, pages, a developer ticket), both by Sonnet at the first attempt ($1.36 and $0.70, 8 minutes each). No checkpoint. Review round 1: four should-fix, all fixed by the review, and one left to plant. Score 6.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan was a month old when it ran. F302 (the edit box), F398 (clean-up cards) and 53 more planted ideas had come since, and both tickets kept to the list and the promises of 25 November. As with F301, F303 and F277, nothing checks a waiting ticket against what changed.
+- **Decisions affected:** F299 D5: a `Simpler:` line keeps its "From FN's review." words, as its card gathers several reviews'.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

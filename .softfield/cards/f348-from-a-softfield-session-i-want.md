@@ -1,6 +1,6 @@
 # Milestone F348: look sql --app <project> reads another project's app database by name
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F309 · **Edited:** no
 > Planted by the owner on 2026-12-03.
 
 ## Notes

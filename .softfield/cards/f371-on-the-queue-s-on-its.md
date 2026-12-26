@@ -1,6 +1,6 @@
 # Milestone F371: On the queue's On its way bay, let me edit or cancel a…
 
-> **State:** idea · **Area:** factory
+> **State:** idea · **Area:** factory · **Origin:** review · **From:** F358 · **Edited:** no
 > Planted by the owner on 2026-12-08.
 
 ## Notes

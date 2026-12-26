@@ -1,6 +1,6 @@
 # Milestone F426: softfield init asks before taking a branch that isn't main or master
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** no
 > Planted by the owner on 2026-12-24.
 
 ## Notes

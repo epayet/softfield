@@ -1,6 +1,6 @@
 # Milestone F431: Clean-ups from reviews: Overview counts and the two review prompts
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F89 · **Edited:** no
 > Planted by the owner on 2026-12-25.
 
 ## Notes

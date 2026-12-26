@@ -1,6 +1,6 @@
 # Milestone F398: Simpler lines from reviews gather on one clean-up card, three at a time
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** M50 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f398-let-one-card-gather-several-small-start`. Report: [`.softfield/reviews/f398-let-one-card-gather-several-small.md`](../reviews/f398-let-one-card-gather-several-small.md).
 > Planted by the owner on 2026-12-16.
 

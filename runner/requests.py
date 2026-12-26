@@ -2070,7 +2070,10 @@ def _change(conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlit
         before = json.loads(target["value"]) if isinstance(target["value"], str) else None
     except json.JSONDecodeError:
         before = None
-    kept = {k: v for k, v in before.items() if k not in keys} if isinstance(before, dict) else {}
+    said = before if isinstance(before, dict) else {}
+    kept = {k: v for k, v in said.items() if k not in keys}
+    if kind == PLANT and kept.get("from") and data.get("text") != said.get("text"):
+        kept["edited"] = True  # a suggestion the owner reworded on the desk (F299 D2)
     value = json.dumps({**kept, **data})
     if kind == PLANT:  # read as the pick will: words it would refuse change nothing
         planner.planting(value)

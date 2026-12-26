@@ -1,6 +1,6 @@
 # Milestone F427: softfield look page starts a long page from a heading or a position
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** no
 > Planted by the owner on 2026-12-24.
 
 ## Notes

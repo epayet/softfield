@@ -1,6 +1,6 @@
 # Milestone F425: A project started from the Projects page can be in JavaScript
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** yes
 > Planted by the owner on 2026-12-24.
 
 ## Notes

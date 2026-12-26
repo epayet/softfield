@@ -102,14 +102,15 @@ def card_suggestion(repo: Path | None, thread: str) -> Suggestion | None:
     who = suggester(header.origin, header.origin_from)[1]
     if not who:
         return None
-    # the reviewed card's short key, as D1 writes it: anything else gets no link
+    # the reviewed card's short key, as D1 writes it; another project's card (M19's review can
+    # suggest one for the factory) has no page here, so no link
     source = header.origin_from.lower()
-    reviewed = header.origin == "review" and re.fullmatch(r"[a-z]+\d+", source)
+    review_key = ""
+    if header.origin == "review" and re.fullmatch(r"[a-z]+\d+", source):
+        reviewed = full_key(repo, source)
+        review_key = reviewed if milestone_file(repo, "cards", reviewed).is_file() else ""
     return Suggestion(
-        who=who,
-        planted=_planted_on(text),
-        edited=header.edited,
-        review_key=full_key(repo, source) if reviewed else "",
+        who=who, planted=_planted_on(text), edited=header.edited, review_key=review_key
     )
 
 

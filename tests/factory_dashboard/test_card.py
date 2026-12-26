@@ -1077,6 +1077,9 @@ def _suggested_client(db_path, tmp_path, fields: str, *, reviewed: bool) -> Test
         metrics.upsert_milestone(conn, pid, "f1", status="in progress", signoff=sheet)
         if not reviewed:
             _unreviewed(conn, pid)
+        metrics.upsert_milestone(
+            conn, pid, "f286-net-code", status="done", signoff={"changed": "Net lines."}
+        )
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
@@ -1096,7 +1099,16 @@ def test_a_review_s_card_says_who_suggested_it_with_a_link(db_path, tmp_path, re
     assert "Your note" not in words
     link = re.search(r'href="(/milestones/f286-net-code[^"]*#review)"', html)
     assert link
-    assert client.get(link[1]).status_code != 500
+    assert client.get(link[1]).status_code == 200
+
+
+def test_another_project_s_review_is_named_with_no_link(db_path, tmp_path):
+    """Travel-companion's M19 suggested softfield's F336: its page isn't in this project."""
+    fields = " · **Origin:** review · **From:** M19 · **Edited:** no"
+    client = _suggested_client(db_path, tmp_path, fields, reviewed=False)
+    html = client.get("/milestones/f1").text
+    assert "M19's review suggested" in section(html, "about")
+    assert "/milestones/m19" not in html
 
 
 def test_a_lead_s_card_says_the_lead_suggested_it_with_no_review_link(db_path, tmp_path):

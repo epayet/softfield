@@ -1,6 +1,6 @@
 # Milestone F419: Clean-ups from reviews
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F298 · **Edited:** no
 > Planted by the owner on 2026-12-24.
 
 ## Notes

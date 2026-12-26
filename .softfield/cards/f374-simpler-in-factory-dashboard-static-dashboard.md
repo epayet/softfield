@@ -1,6 +1,6 @@
 # Milestone F374: Drop three unused button rules from the dashboard stylesheet
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F364 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-09. Base: git tag `f374-simpler-in-factory-dashboard-static-dashboard-start`. Report: [`.softfield/reviews/f374-simpler-in-factory-dashboard-static-dashboard.md`](../reviews/f374-simpler-in-factory-dashboard-static-dashboard.md).
 > Planted by the owner on 2026-12-08.
 

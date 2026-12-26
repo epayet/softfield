@@ -735,7 +735,8 @@ def test_edit_first_with_lane_sends_edited_words(page, planning, db_path, serve)
         plate.get_by_role("button", name="Build · fast lane", exact=True).click()
     assert page.locator("#idea-f28-1.on-its-way").is_visible()
     words = "Changed words.\n\nMy own note."
-    assert _plants(db_path) == [{**_SENT, "text": words, "ask": True, "build": True, "lane": True}]
+    ways = {"ask": True, "build": True, "lane": True}
+    assert _plants(db_path) == [{**_SENT, "text": words, "edited": True, **ways}]
 
 
 def test_a_lane_plate_shows_fast_lane_in_the_on_its_way_line(page, planning, db_path, serve):

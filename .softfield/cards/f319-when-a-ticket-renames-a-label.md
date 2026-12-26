@@ -1,6 +1,6 @@
 # Milestone F319: Rename tickets name the tests that still hold the old words
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F297 · **Edited:** no
 > Planted by the owner on 2026-11-28.
 
 ## Notes

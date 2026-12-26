@@ -1,6 +1,6 @@
 # Milestone F368: "Planted to build" on the card's page, the Milestones list and its thread
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F350 · **Edited:** no
 > Planted by the owner on 2026-12-08.
 
 ## Notes

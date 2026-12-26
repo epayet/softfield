@@ -1,6 +1,6 @@
 # Milestone F318: One Jinja macro for the Projects page's plant-and-ask button and its words
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F297 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-05. Base: git tag `f318-simpler-the-plant-button-and-its-start`. Report: [`.softfield/reviews/f318-simpler-the-plant-button-and-its.md`](../reviews/f318-simpler-the-plant-button-and-its.md).
 > Planted by the owner on 2026-11-28.
 

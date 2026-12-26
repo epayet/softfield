@@ -1,6 +1,6 @@
 # Milestone F356: Look disk: split Docker's unused image space into three kinds
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F344 · **Edited:** yes
 > Planted by the owner on 2026-12-05.
 
 ## Notes

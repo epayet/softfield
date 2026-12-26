@@ -1,6 +1,6 @@
 # Milestone F438: Clean-ups from reviews: home path, theme switch, adding a project
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F401 · **Edited:** no
 > Planted by the owner on 2026-12-25.
 
 ## Notes

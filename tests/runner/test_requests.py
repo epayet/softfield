@@ -4699,6 +4699,17 @@ def test_an_edited_plant_is_planted_with_the_new_words_in_the_same_pick(
     assert json.loads(_row(repo, plant)["value"])["ask"] is True
 
 
+@pytest.mark.parametrize(("words", "edited"), [("Red ducks", "yes"), ("Blue ducks", "no")])
+def test_a_review_s_idea_reworded_while_it_waits_says_edited(repo, words, edited):
+    """F299 D2: Edit on the desk, not only on the review's plate; the same words are no edit."""
+    _ducks(repo)
+    plant = _ask(repo, "plant", None, json.dumps({"text": "Blue ducks", "from": "f3/1"}))
+    _ask(repo, "change", str(plant), json.dumps({"text": words}))
+    _apply(repo)
+    [path] = (repo / ".softfield" / "cards").glob("f4-*.md")
+    assert f"**Origin:** review · **From:** F3 · **Edited:** {edited}\n" in path.read_text()
+
+
 def test_an_edited_message_is_sent_with_the_new_words_in_the_same_pick(repo):
     message = _ask(repo, "plan_message", "f7", _message("Why one queue?", p1="Old."))
     _ask(repo, "change", str(message), _message("Why two queues?", p2="New."))

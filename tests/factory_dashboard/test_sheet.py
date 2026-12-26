@@ -520,9 +520,23 @@ def test_after_edit_first_a_plant_button_sends_the_edited_words(
     assert _plants(db_path) == [
         {"text": "Changed words.\n\nMy own note.", "ask": ask, "area": "factory", "from": "f28/1"}
         | build
+        | {"edited": True}  # F299 D2
     ]
     assert page.locator("#idea-f28-1 textarea").input_value() == "Changed words.\n\nMy own note."
     assert page.locator("#idea-f28-1 button").count() == 0
+
+
+def test_edit_first_with_no_word_changed_is_no_edit(page, planning, db_path, serve):
+    """F299 D2: the box opened, and changed then put back, still plants the review's words."""
+    _sheet(db_path, "f28")
+    _open_ideas(page, serve(), "/planning/f28")
+    page.click("#idea-f28-1 [data-edit]")
+    page.locator("#idea-f28-1 textarea").fill("Changed words.")
+    page.click("#idea-f28-1 [data-undo]")
+    with page.expect_response("**/requests"):
+        page.locator("#idea-f28-1").get_by_role("button", name="Plant", exact=True).click()
+    [plant] = _plants(db_path)
+    assert plant["text"] == _IDEA and "edited" not in plant
 
 
 def test_an_emptied_box_disables_both_plant_buttons(page, planning, db_path, serve):
@@ -1944,7 +1958,8 @@ def test_add_to_cleanups_sends_a_plant_with_text_area_and_from(page, planning, d
     plants = _plants(db_path)
     assert len(plants) == 1
     val = plants[0]
-    assert val["text"].startswith("Simpler:")
+    # F299: its card gathers several reviews' lines, so each line says its own
+    assert val["text"] == f"{_SIMPLER} From F28's review."
     assert val["area"] == "factory"
     assert val["from"] == "f28/1"
     assert "ask" not in val

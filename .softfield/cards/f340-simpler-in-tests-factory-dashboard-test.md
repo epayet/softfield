@@ -1,6 +1,6 @@
 # Milestone F340: Pause and resume tests share one route helper
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F317 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-08. Base: git tag `f340-simpler-in-tests-factory-dashboard-test-start`. Report: [`.softfield/reviews/f340-simpler-in-tests-factory-dashboard-test.md`](../reviews/f340-simpler-in-tests-factory-dashboard-test.md).
 > Planted by the owner on 2026-12-02.
 

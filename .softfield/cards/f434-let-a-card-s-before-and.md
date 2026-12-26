@@ -1,6 +1,6 @@
 # Milestone F434: Before and after pictures can make a tap first: a switch on, a fold open
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F380 · **Edited:** no
 > Planted by the owner on 2026-12-25.
 
 ## Notes

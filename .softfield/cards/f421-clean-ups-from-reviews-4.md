@@ -1,6 +1,6 @@
 # Milestone F421: Clean-ups from reviews
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F377 · **Edited:** no
 > Planted by the owner on 2026-12-24.
 
 ## Notes

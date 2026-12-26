@@ -1,6 +1,6 @@
 # Milestone F428: Clean-ups: archived threads, the Milestones list and a repeated logo test
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F324 · **Edited:** no
 > Planted by the owner on 2026-12-24.
 
 ## Notes

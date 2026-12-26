@@ -31,7 +31,11 @@ function ideaSendWords(button, event) {
   const box = plate.querySelector('textarea');
   const p = event.detail.parameters;
   const v = JSON.parse(p.value);  // htmx hands hx-vals' object to the form as JSON text
-  if (!box.hidden) v.text = box.value;
+  if (!box.hidden) {
+    v.text = box.value;
+    // F299 D2: the card says the owner changed an idea's words (a memory plate has no way)
+    if (button.dataset.way && box.value.trim() !== box.defaultValue.trim()) v.edited = true;
+  }
   if (v.ask && ideaLaneOn(plate)) v.lane = true;
   p.value = JSON.stringify(v);
 }

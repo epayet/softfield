@@ -1,6 +1,6 @@
 # Milestone F406: Say on the desk's To sign off row when the lead replied since the review
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F382 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f406-the-desk-s-to-sign-off-start`. Report: [`.softfield/reviews/f406-the-desk-s-to-sign-off.md`](../reviews/f406-the-desk-s-to-sign-off.md).
 > Planted by the owner on 2026-12-19.
 

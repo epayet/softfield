@@ -1,6 +1,6 @@
 # Milestone F439: Clean-ups from reviews
 
-> **State:** idea · **Area:** factory
+> **State:** idea · **Area:** factory · **Origin:** review · **From:** F65 · **Edited:** no
 > Planted by the owner on 2026-12-25.
 
 ## Notes

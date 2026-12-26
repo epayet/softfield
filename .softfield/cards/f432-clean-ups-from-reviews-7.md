@@ -1,6 +1,6 @@
 # Milestone F432: Clean-ups from reviews: checkpoint shadow, Ask the lead box, Plant box tests
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F345 · **Edited:** no
 > Planted by the owner on 2026-12-25.
 
 ## Notes

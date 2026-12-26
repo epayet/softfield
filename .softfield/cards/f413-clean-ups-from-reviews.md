@@ -1,6 +1,6 @@
 # Milestone F413: Three clean-ups: one spend query, one menu list, one finish for Claude jobs
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F398 · **Edited:** no
 > Planted by the owner on 2026-12-22.
 
 ## Notes

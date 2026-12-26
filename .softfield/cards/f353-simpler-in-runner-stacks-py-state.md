@@ -1,6 +1,6 @@
 # Milestone F353: One `_ps` helper for runner/stacks.py's three `docker compose ps` calls
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F284 · **Edited:** no
 > Planted by the owner on 2026-12-05.
 
 ## Notes

@@ -1,6 +1,6 @@
 # Milestone F405: The thread page reuses the desk's open-star lookup
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F382 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-23. Base: git tag `f405-simpler-in-factory-dashboard-thread-py-start`. Report: [`.softfield/reviews/f405-simpler-in-factory-dashboard-thread-py.md`](../reviews/f405-simpler-in-factory-dashboard-thread-py.md).
 > Planted by the owner on 2026-12-19.
 

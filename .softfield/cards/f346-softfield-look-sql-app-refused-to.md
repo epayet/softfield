@@ -1,6 +1,6 @@
 # Milestone F346: look sql --app finds the app's database from the app's own code
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** M22 · **Edited:** no
 > Planted by the owner on 2026-12-03.
 
 ## Notes

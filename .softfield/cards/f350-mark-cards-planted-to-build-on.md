@@ -1,6 +1,6 @@
 # Milestone F350: Cards planted to build carry the hazard stripe on the board
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F321 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-08. Base: git tag `f350-mark-cards-planted-to-build-on-start`. Report: [`.softfield/reviews/f350-mark-cards-planted-to-build-on.md`](../reviews/f350-mark-cards-planted-to-build-on.md).
 > Planted by the owner on 2026-12-03.
 

@@ -1,6 +1,6 @@
 # Milestone F417: Two clean-ups: one name for the part of the line, queue tests use their helper
 
-> **State:** ready · **Area:** factory
+> **State:** ready · **Area:** factory · **Origin:** review · **From:** F414 · **Edited:** no
 > Planted by the owner on 2026-12-23.
 
 ## Notes

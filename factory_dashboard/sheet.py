@@ -62,8 +62,10 @@ def idea_source(idea: Idea) -> str:
 
 def _source_line(idea: Idea) -> str:
     """What a planted idea's words end with: nothing for a review's, whose card says it in its
-    header (F299 D5); which report for a report's, as no field does."""
-    return f" From {idea_source(idea)}." if idea.id.startswith(REPORT_IDEA) else ""
+    header (F299 D5); which report for a report's, as no field does; which review for a
+    Simpler: line's, as a clean-up card gathers several reviews' and its header names one."""
+    said = idea.is_simpler or idea.id.startswith(REPORT_IDEA)
+    return f" From {idea_source(idea)}." if said else ""
 
 
 def idea_vals(idea: Idea, ask: bool, *, build: bool = False) -> str:

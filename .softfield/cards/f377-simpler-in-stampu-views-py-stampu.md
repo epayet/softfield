@@ -1,6 +1,6 @@
 # Milestone F377: A review's Simpler: line plants on the board whose code it names
 
-> **State:** done · **Area:** factory
+> **State:** done · **Area:** factory · **Origin:** review · **From:** M30 · **Edited:** no
 > **Status: done.** Signed off by the owner on 2026-12-24. Base: git tag `f377-simpler-in-stampu-views-py-stampu-start`. Report: [`.softfield/reviews/f377-simpler-in-stampu-views-py-stampu.md`](../reviews/f377-simpler-in-stampu-views-py-stampu.md).
 > Planted by the owner on 2026-12-09.
 
