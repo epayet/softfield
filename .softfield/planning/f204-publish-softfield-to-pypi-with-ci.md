@@ -165,3 +165,66 @@ The planning thread behind F204's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - New versions, updating and settings after the setup, with the two tickets already waiting (replan)
+
+## The lead, 2026-12-25 00:34
+
+> Approved by the owner on 2026-12-25: approved plan/f204: queued f204-10-only-the-service-needs-systemd, f204-11-init-says-claude-asks-for-a-folder, f204-12-softfield-update, f204-13-softfield-config, f204-14-setup-asks-again
+
+## The owner, 2026-12-25 13:23
+
+> it doesn't seem that on setup it asks what model to use as lead with what thinking effort and what model to use at dev
+
+## The lead, 2026-12-25 13:27
+
+> You're right: setup never asks who leads or how hard it thinks, and it picks both models without saying so. I drafted two small tickets that add those questions.
+>
+> 1. **What setup chooses today without telling you**: Opus leads and Sonnet writes the code. The only question about models is "Who writes the code?", and its "Claude alone" answer doesn't say that means Sonnet. Changing either one means editing the settings file.
+>    Action: Ticket f204-16, setup asks who leads: new, for the lead.
+> 2. **The thinking effort is set nowhere, here included**: Softfield never tells Claude Code how hard to think. Claude Code then uses its own default, which is medium for the current Opus and Sonnet, unless you saved another level in Claude Code itself (https://code.claude.com/docs/en/model-config). With the fix, each Claude agent can have an `effort` line in the settings: low, medium, high, xhigh or max. `softfield config` shows it.
+>    Action: Ticket f204-15, an agent's thinking effort: new, for the lead. It comes first, as the setup question relies on it.
+> 3. **What setup will ask**: Five questions instead of three:
+> 1. Who leads: Opus (default) or Sonnet.
+> 2. How hard the lead thinks: Claude Code's own choice (default), or one of the five levels.
+> 3. Who writes the code: Sonnet (default), Opus, or a local model found on the computer.
+> 4. Whose opinions to start from, as today.
+> 5. Where the database's copies go, as today.
+>
+> Pressing Enter at each one gives the same settings as now. This replaces my earlier limit of three questions.
+>    Action: Ticket f204-16. `softfield setup --again` asks the same questions, with the present answers as defaults.
+> 4. **I'd keep Opus as the default lead**: The lead plans, reviews and rescues failed tickets, so its mistakes spread to everything after it. Planning and reviews have run only on Opus here since late October, at about $1.40 a job, so I can't say how well Sonnet would lead. Sonnet is still worth offering to someone on a small Claude plan. A higher effort also uses the allowance faster, and the question will say so.
+>    Action: Nothing to do, unless you want another default.
+> 5. **One effort per model, not per job**: If your friend picks Opus both to lead and to write the code, the effort applies to both, and setup will say so. There is no separate effort question for the developer, to keep setup short: it is one line in the settings file. Fable isn't offered either, because it can bill extra credits on some plans, but the file accepts it.
+>    Action: Nothing to do. Tell me if you want the developer's effort asked too.
+> 6. **Terminal sessions keep Claude Code's own model**: These answers apply to the jobs the factory runs. The sessions that `softfield init` and `softfield lead` open in a terminal use whatever Claude Code is set to there, and `/model` and `/effort` change it.
+>    Action: Nothing to do.
+> 7. **One thing still to see in a real job**: Claude Code documents the effort option with no restriction, but doesn't say outright that it works for jobs without a terminal, which is how the factory runs them. I couldn't try it from here.
+>    Action: After f204-15 merges, set an effort with `softfield config edit`, restart the runner and check that the next Claude job finishes normally.
+> 8. **This gives F363 its setting**: F363, "todo: thinking effort used and try new model", is your idea from 6 December. These tickets let you choose the effort. They don't record which effort each job used or compare the results, so F363 stays open for that.
+>    Action: Nothing to do: F363 stays as an idea.
+>
+> Proposals:
+> - Setup asks who leads, how hard it thinks and who writes the code (plan)
+
+## The owner, 2026-12-25 13:39
+
+> i dont think the oplace where new projects go is confuigured or asked either?
+
+## The lead, 2026-12-25 13:41
+
+> I checked where that folder comes from and added one small ticket, so setup asks for it. Pre-flight passes for this card's three drafts; the two problems it reports are old F9 drafts.
+>
+> 1. **You're right: it is never asked, and nothing tells you it exists**: A setting for it exists, `[projects] root` in `~/.config/softfield/factory.toml`. But setup doesn't ask for it, the file setup writes has no such line, and neither `softfield config` nor the README mentions it. The only place you see the folder is "Goes in", on the Projects page, when you start a project.
+>    Action: Ticket f204-17, setup asks where new projects go: new, a small one for the lead. It runs after f204-16, which changes the same questions.
+> 2. **What happens today without it**: Softfield uses the folder that all your projects share, or `~/projects` when there are none yet or they don't share one. Here that gives `~/projects/epayet`. On a new computer it is `~/projects`, made when the first project is started. It can also move by itself: add one project from another folder, and the next new one goes to `~/projects`.
+>    Action: Nothing to do. Once setup has written your answer, the folder stays put.
+> 3. **What setup will ask**: A sixth and last question: which folder gets the projects you start from the dashboard. Enter keeps the folder used today. The answer goes in the settings file with an explanation, `softfield config` shows it, and `--projects <folder>` answers it in a script.
+>    Action: Same ticket, f204-17. With the two tickets from my last reply, setup goes from three questions to six, and Enter at each one keeps today's behaviour.
+> 4. **It doesn't apply to `softfield init`**: `softfield init` sets up the folder you run it in, wherever that is. The new setting is only for projects started from the dashboard, and the question will say so.
+>    Action: Nothing to do.
+> 5. **I'd keep it out of the dashboard**: The folder could also be made editable where the Projects page says "Goes in". I'd rather not: the dashboard has no password, so anyone who can open it could choose where on the disk Softfield writes.
+>    Action: Nothing to do. Tell me if you want it editable there anyway.
+> 6. **On the Mac you already installed**: You don't have to wait for this. Add two lines at the end of `~/.config/softfield/factory.toml`: `[projects]`, then `root = "~/code"` with the folder you want. It applies to the next project you start, with no restart.
+>    Action: Add the two lines if `~/projects` isn't where you want new projects on that Mac.
+>
+> Proposals:
+> - Setup asks who leads, how hard it thinks, who writes the code and where new projects go (plan)

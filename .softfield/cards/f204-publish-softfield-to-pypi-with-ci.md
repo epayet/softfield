@@ -48,6 +48,9 @@ This card's tickets depend on the others', so the runner takes those early when 
 - **D11: a new version is said, never installed by itself.** A bare `softfield`, and `softfield run` once a day, compare the installed commit with GitHub's (`git ls-remote`), in the terminal only. `softfield update` moves to it. It builds on the package's own install record and on `runner/claude_update.py`'s once-a-day pattern, and it replaces `softfield dashboard update`, which goes.
 - **D12: `softfield config` shows, `softfield config edit` opens the file and checks it.** No command per setting: the file explains each line. It builds on `settings_finding` (`runner/setup.py`). The notifications' address is never shown.
 - **D13: `softfield setup --again` asks again** (it changes D2, where setup never touched settings that exist): only on that flag, with the old file kept beside. It replaces the README's steps by hand.
+- **D14: the thinking effort is an agent's setting,** `effort` under `[agents.<id>]`: low, medium, high, xhigh or max, for Claude Code's agents only. Left out, Claude Code chooses. It builds on `Agent`'s optional settings (`co_author`) and makes nothing removable.
+- **D15: setup asks five things, not three** (owner, 2026-12-25; it changes D2 and D3): who leads (Opus or Sonnet), how hard it thinks, who writes the code (Sonnet, Opus or a local model), then the opinions and the copies. Enter everywhere gives the same settings as before. The lead takes `planner`, `review`, `lead-ticket`, `escalation` and `narrative`. `checkpoint` stays Sonnet's, then the lead's when a local model develops. `last-attempt` is the Claude developer's, or Sonnet then the local model when that one develops (ADR 58).
+- **D16: setup also asks where new projects go** (owner, 2026-12-25; a sixth question, after D15's five): the folder for projects started from the dashboard, written as `[projects] root` and shown by `softfield config`. It builds on `projects_root` (`runner/config.py`, F122 D1, ADR 48 item 2), which stays the one rule and the question's default. It makes nothing removable: a file without the line keeps working.
 - **Builds on:** `runner/config.py`, `runner/setup.py`, `runner/templates/`, `notify.setup` (the worked example for writing the machine file). **Makes removable:** the "known gaps" F255 writes in the README, and bootstrap's "only Python with uv" lines; f204-08 and f204-04 remove them.
 
 ### Tickets (all the lead's: `runner/` is protected)
@@ -67,6 +70,9 @@ This card's tickets depend on the others', so the runner takes those early when 
 | f204-12-softfield-update | D11 (the fifth replan below) | 11 |
 | f204-13-softfield-config | D12 | 12 |
 | f204-14-setup-asks-again | D13 | 13 |
+| f204-15-an-agents-thinking-effort | D14 (the follow-up below) | none |
+| f204-16-setup-asks-who-leads | D15 | 15 |
+| f204-17-setup-asks-where-new-projects-go | D16 (the second follow-up below) | 16 |
 
 ### Replan of 2026-12-24: f204-07 blocked by a test that isn't its own
 - **What happened:** f204-07's work was finished ($2.00, Opus). Its `check-all` had 5418 tests pass and one fail: `test_pressing_ask_fast_lane_sends_lane_true` in `tests/factory_dashboard/test_thread.py`. The branch changes nothing of the dashboard. The same tests passed on main straight after, so the runner took the failure for the ticket's own and blocked it.
@@ -106,6 +112,24 @@ The owner: "how will they know if there's a new version available? how to update
 - **Ruled out:** updating by itself, as the runner does for Claude Code (F407): every sign-off is a new version, no install is tested before it goes out (D10), and agents run with the friend's rights. A desk item or a phone notification: with a new version at each sign-off it would nag. A settings page on the dashboard: it has no login (D9), and the file says which commands run. Changing one value by command: the file's comments explain it better.
 - **Left out for now:** with only the services running, nobody reads the terminal, so the dashboard would have to say it, with an Update button.
 - **GitHub's main** is still 373598ca (24 December, 11:20 UTC): f204-07 and f204-08 aren't on it yet.
+
+### Follow-up of 2026-12-25: setup asks who leads, and how hard it thinks
+The owner, on the built card: "it doesn't seem that on setup it asks what model to use as lead with what thinking effort and what model to use at dev".
+- **Today:** setup's one question on models is "Who writes the code?": Claude alone (Sonnet, which the question doesn't say) or a local model. The lead is Opus, written in `runner/templates/factory.toml` without a word. `[roles]` in the settings file changes both.
+- **The effort is set nowhere:** `run_claude` (`runner/claude.py`) passes `--model` and no effort. Claude Code then uses its own default, medium on Opus and Sonnet 5.5 and later, unless a level is saved for the model in Claude Code or set in `CLAUDE_CODE_EFFORT_LEVEL` ([model docs](https://code.claude.com/docs/en/model-config)).
+- **Not checked:** the docs give `--effort` no restriction with `claude -p`, but don't say it works there either. The first job with an effort set will show it.
+- **Costs here since 25 October** (API-equivalent, average per job): planner on Opus $1.40, review on Opus $1.45, lead tickets on Opus $2.91 (147) and on Sonnet $0.49 (290, mostly the easier ones). No planner job or review has run on Sonnet in that time, so its quality as a lead is unknown.
+- **Ruled out:** offering Fable (no plan has it as its default, and it can bill usage credits; the settings file still takes it), an effort question for the developer (the file's `effort` line does it), and an effort per kind of job (two agents on one model do that, in the file).
+- **The terminal sessions** (`softfield init`, `softfield lead`) keep the model and effort Claude Code opens with: `/model` and `/effort` change them there.
+- **F363, "todo: thinking effort used and try new model"** (idea): this gives it the setting. Comparing efforts by results, and recording which effort a job ran with, stay there.
+
+### Second follow-up of 2026-12-25: where new projects go
+The owner: "i dont think the oplace where new projects go is confuigured or asked either?"
+- **The setting exists, unseen:** `[projects] root` in the machine's file (F122, New project from the Projects page). `projects_root` (`runner/config.py`) reads it at each use; without it, the folder all live projects share, else `~/projects`. Setup doesn't ask, `runner/templates/factory.toml` has no such line, and neither `softfield config` nor the README mentions it.
+- **Where it shows today:** only "Goes in" on the Projects page's Start a project panel, which can't change it.
+- **What it doesn't touch:** `softfield init` sets up the folder it is run in.
+- **Side effect today:** without the line, the place moves when a project is added in another folder. A written answer stays put.
+- **Ruled out:** an editable "Goes in" on the page. The dashboard has no login (D9), and the page would then choose where on the disk the runner writes.
 
 ### Tried once by hand (2026-12-24, the dropped script, on the owner's computer in an empty home folder)
 - **Worked, in this order:** `uv tool install` of a checkout, `softfield setup` by its flags, `softfield init --no-claude` on a project in shell on `master`, `softfield accept 0`, `softfield doctor`, `softfield create`, and a `softfield run --dry-run` that named the project's first ticket. `claude` was a stand-in, so no real job ran.
