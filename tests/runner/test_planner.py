@@ -1366,7 +1366,7 @@ def test_two_ideas_planted_at_one_pick_take_two_keys(repo):
         ),
         ("general/seed-9", None, "the general thread has no proposal seed-9"),
         ("general/adr-23", None, "proposal adr-23 is an adr, not a seed"),
-        ("f7/seed-1", None, "only the general thread's seeds are planted, not F7's"),
+        ("f7/seed-1", None, "F7 has no proposal seed-1"),
     ],
 )
 def test_a_plant_the_runner_cant_apply_is_finished_with_why_and_commits_nothing(
@@ -1391,12 +1391,12 @@ def test_a_plant_waits_for_the_repo_to_be_on_main(repo):
     assert not (repo / ".softfield" / "cards" / "f7-one.md").exists()
 
 
-def _seeded(repo: Path) -> None:
-    """The lead's reply on the general thread, with a seed and an ADR proposal."""
+def _seeded(repo: Path, card: str = "general") -> None:
+    """The lead's reply on the thread about ``card``, with a seed and an ADR proposal."""
     conn = metrics.open_db(_db(repo))
     try:
         project = metrics.upsert_project(conn, repo.name, repo=str(repo))
-        thread = metrics.planner_thread(conn, project, "general", NOW.isoformat())
+        thread = metrics.planner_thread(conn, project, card, NOW.isoformat())
         seed = {
             "id": "seed-1",
             "kind": "seed",
@@ -1428,6 +1428,46 @@ def test_approving_a_general_threads_seed_plants_it_the_same_way(repo):
     _apply(repo)  # F48 D1: the card holds the seed's words, so nothing is written
     assert _request(repo, again)[1] == "planted already: .softfield/cards/f7-parallel-planners.md"
     assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted"
+
+
+def test_a_card_threads_seed_plants_an_idea_and_shows_approved_there(repo):
+    """f303-05: Plant it on F303's thread was refused, as only general seeds were planted."""
+    _f6(repo)
+    _seeded(repo, "f7")
+    asked = _ask(repo, "plant", "f7/seed-1")
+    # F7 has a thread, so its key isn't given again
+    result = "planted .softfield/cards/f8-parallel-planners.md"
+    assert _apply(repo) == [f"plant f7/seed-1: {result}"]
+    doc = (repo / ".softfield" / "cards" / "f8-parallel-planners.md").read_text()
+    assert "## Notes\n1. Two at once: Beside developers.\n" in doc
+    assert "from F7's seed-1." in doc
+    assert milestone.card("f8-parallel-planners", doc).state == "idea"
+    seed = {"id": "seed-1", "kind": "seed"}
+    conn = metrics.open_db(_db(repo))
+    try:
+        row = metrics.find_request(conn, asked)
+    finally:
+        conn.close()
+    assert row is not None
+    assert planner.proposal_state(seed, "f7", [row]) == "approved"
+    assert _thread_row(repo, "f7")["archived"] is None  # the ADR is still open
+
+
+@pytest.mark.parametrize(
+    ("subject", "error"),
+    [
+        ("f7/seed-9", "F7 has no proposal seed-9"),
+        ("f7/adr-23", "proposal adr-23 is an adr, not a seed"),
+    ],
+)
+def test_a_plant_a_card_thread_cant_give_is_refused_with_why(repo, subject, error):
+    _f6(repo)
+    _seeded(repo, "f7")
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "plant", subject)
+    _apply(repo)
+    assert _request(repo, asked) == (NOW.isoformat(), error)
+    assert git(repo, "rev-parse", "HEAD") == head
 
 
 # --- archiving a thread (the owner, 2026-10-07) ---------------------------------------------
@@ -1914,6 +1954,9 @@ SEED_P = {"id": "seed-1", "kind": "seed"}
             "rejected",
         ),
         (SEED_P, "general", [_row("reject", "general/seed-2", result="rejected seed-2")], "open"),
+        (SEED_P, "f7", [_row("plant", "f7/seed-1", result="planted x")], "approved"),
+        (SEED_P, "f7", [_row("plant", "f7/seed-1", done=False)], "on its way"),
+        (SEED_P, "f7", [_row("plant", "general/seed-1", result="planted x")], "open"),
         ({**PLAN_P, "applied": True}, "f7", [], "approved"),
     ],
 )

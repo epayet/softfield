@@ -4207,6 +4207,28 @@ def test_one_proposal_approved_and_one_rejected_closes_as_approved(repo):
     )
 
 
+def test_planting_the_last_open_seed_of_a_card_thread_closes_it(repo):
+    """f303-05: a card thread's seed settles on that thread, as approving a plan does."""
+    _duplicates(repo)
+    seed: dict[str, Any] = {
+        "id": "seed-1",
+        "kind": "seed",
+        "title": "Ducks",
+        "path": None,
+        "key_points": [],
+    }
+    _reply(repo, "f12", seed, {**seed, "id": "seed-2", "title": "Geese"})
+    _ask(repo, "plant", "f12/seed-1", None)
+    _apply(repo)
+    assert not _archived(repo, "f12")  # seed-2 is still open
+    asked = _ask(repo, "plant", "f12/seed-2", None)
+    _apply(repo)
+    result = _request(repo, asked)[1]
+    assert str(result).startswith("planted ")
+    assert _archived(repo, "f12") and _why(repo, "f12") == "approved"
+    assert _thread(repo, "f12")[-1]["text"] == f"Approved by the owner on 2026-10-01: {result}"
+
+
 def test_approving_a_plan_leaves_a_rejected_merge_alone(repo):
     """Won't do (F31 D2) holds: a later Approve plan on the thread doesn't merge the cards
     the owner rejected the merge of. F12 keeps its card."""

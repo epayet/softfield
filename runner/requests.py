@@ -79,7 +79,9 @@ IN_THE_LANE = "; in the fast lane"  # what follows BUILT for a BUILD_FIRST (F380
 _GOES_FIRST = " goes first on the board, in the fast lane"  # an approval FIRST's last words
 # a plant's result when it asked for the lane with neither ask nor build (ADR 62 item 4)
 LANE_LEFT_OUT = "the fast lane left out: it is for Ask the lead or Build"
-PLANT = "plant"  # value: {title, thoughts}; or subject: general/<seed id> (an area sent is ignored)
+PLANT = (
+    "plant"  # value: {title, thoughts}; or subject: <thread>/<seed id> (an area sent is ignored)
+)
 # subject: a memory suggestion's id; value: {keep, verb, scope, text, old} (F180 D3)
 REMEMBER = memory.REMEMBER
 # subject: a memory file's key (`memory.editable`); value: {text, base}, the file whole (F401 D2)
@@ -1390,26 +1392,23 @@ def _setup_checked(
 
 
 def _seed(conn: sqlite3.Connection, project_id: int, subject: str) -> tuple[str, str, str]:
-    """An approved seed of the general thread's: its title, its key points as thoughts, and
-    a note saying where it came from."""
+    """An approved seed of a thread's: its title, its key points as thoughts, and a note
+    saying where it came from."""
     thread, wanted = planner.proposal_of(subject)
-    if thread != planner.GENERAL:
-        raise planner.PlannerError(
-            f"only the general thread's seeds are planted, not {planner.thread_name(thread)}'s"
-        )
+    name = planner.thread_name(thread)
     proposal = (
         metrics.find_proposal(conn, project_id, thread, wanted)
         if _PROPOSAL_ID_RE.fullmatch(wanted)
         else None
     )
     if proposal is None:
-        raise planner.PlannerError(f"the general thread has no proposal {wanted}")
+        raise planner.PlannerError(f"{name} has no proposal {wanted}")
     kind = str(proposal.get("kind"))
     if kind != planner.SEED:
         article = "an" if kind[:1] in "aeiou" else "a"
         raise planner.PlannerError(f"proposal {wanted} is {article} {kind}, not a seed")
     title, thoughts = planner.seed_words(proposal)
-    return title, thoughts, f"from the general thread's {wanted}"
+    return title, thoughts, f"from {name}'s {wanted}"
 
 
 class _Planted(NamedTuple):
@@ -2887,7 +2886,7 @@ def _settle_waits(conn: sqlite3.Connection, project_id: int, state: State, now: 
 
 def _settles(row: sqlite3.Row, result: str) -> str | None:
     """The thread a worked approval is about (F31 D1): an ``approve_plan``'s or an
-    ``accept_adr``'s card, or the general thread for a seed planted from it."""
+    ``accept_adr``'s card, or the thread a seed was planted from."""
     if not result.startswith(planner.WORKED):
         return None
     subject = str(row["subject"] or "")
@@ -2896,8 +2895,8 @@ def _settles(row: sqlite3.Row, result: str) -> str | None:
             return planner.thread_key(subject)
         except planner.PlannerError:
             return None
-    if row["kind"] == PLANT and subject.startswith(f"{planner.GENERAL}/"):
-        return planner.GENERAL
+    if row["kind"] == PLANT and "/" in subject:  # a seed's; the owner's own words have none
+        return planner.proposal_of(subject)[0]
     if row["kind"] == REJECT:
         return subject.partition("/")[0]
     return None

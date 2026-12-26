@@ -145,7 +145,7 @@
         <button type="button" id="plant" class="btn go" data-sending="Planting…"
           hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')"
           hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
-          hx-vals='{"kind": "plant", "project": {{ project | tojson }}, "subject": {{ ("general/" ~ proposal.id) | tojson }}}'>Plant it</button>
+          hx-vals='{"kind": "plant", "project": {{ project | tojson }}, "subject": {{ (thread ~ "/" ~ proposal.id) | tojson }}}'>Plant it</button>
         {% endif %}
       </div>
       {% if kind in ("plan", "mockup", "replan") %}

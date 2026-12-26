@@ -200,6 +200,17 @@ def test_a_seeds_button_posts_plant_about_its_general_id(planning, db_path, serv
     assert 'id="approve-plan"' not in html
 
 
+def test_a_card_threads_seed_button_posts_plant_about_that_thread(planning, db_path, serve):
+    """f303-05: it posted ``general/<id>``, which the runner refused."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_SEED))
+    html = _review_page(serve(), "/planning/f6/proposals/seed-1")
+    assert _posts(html, "plant") == {
+        "kind": "plant",
+        "project": PROJECT,
+        "subject": "f6/seed-1",
+    }
+
+
 def test_a_merge_shows_like_the_others_and_its_button_approves_the_threads_plan(
     planning, db_path, db, serve
 ):

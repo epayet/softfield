@@ -1237,7 +1237,7 @@ def _about(proposal: Mapping[str, Any], card: str) -> list[tuple[str, str, str |
     if kind in ("plan", "mockup", REPLAN, MERGE):
         return [("approve_plan", card, None)]
     if kind == SEED:
-        return [("plant", f"{GENERAL}/{pid}", None)]
+        return [("plant", f"{card}/{pid}", None)]
     return []
 
 
