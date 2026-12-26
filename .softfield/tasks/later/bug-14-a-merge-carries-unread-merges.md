@@ -7,16 +7,16 @@ agent: lead
 area: factory
 finding: f49-don-t-ask-me-to-merge-F2
 files:
-  - runner/requests.py
+  - runner/approvals.py
 tests:
-  - tests/runner/test_requests.py
+  - tests/runner/test_approvals.py
 ---
 
 ### Goal
 When a card is merged into a third card before its next planner job, the third card's job still reads what was merged into the first.
 
 ### Context
-Read `def _merged` and `def _merge` in `runner/requests.py`, and the tests beside `test_a_merge_keeps_the_duplicates_words_then_the_leads_summary_of_its_thread` in `tests/runner/test_requests.py`. `runner/**` is protected: tests first.
+Read `def _merged` and `def _merge` in `runner/approvals.py`, and the tests beside `test_a_merge_keeps_the_duplicates_words_then_the_leads_summary_of_its_thread` in `tests/runner/test_approvals.py`. `runner/**` is protected: tests first.
 - B is merged into A; before A's planner job, A is merged into C. B's history stays in A's thread's `merges_unread`, and C's job reads only A's own thread. The summary is still on C's card doc.
 - In `_merged`, carry the duplicate's unread merges over to the kept thread.
 

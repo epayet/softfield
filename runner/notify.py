@@ -35,7 +35,7 @@ DECISION = "A ticket needs your decision"
 RESERVE = "Claude's reserve: your choice"
 REPORT = "A weekly report is in"
 OTHER = "Something needs you"
-# Each owner item's kind (runner/owner.py, runner/loop.py, runner/requests.py,
+# Each owner item's kind (runner/owner.py, runner/loop.py, runner/approvals.py,
 # runner/planner_job.py): its words, and whether it opens its card's thread rather than the
 # Overview (item 1); a report opens its week's page (`item_message`)
 _KINDS = {

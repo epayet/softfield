@@ -553,7 +553,7 @@ def test_held_for_you_shows_hold_plate_until_the_item_is_resolved(db_path, plann
 
 
 def test_a_refused_build_approval_shows_the_hold_plate_with_why(db_path, planning, serve):
-    """F321 Done when 3: a refused approval's desk item, as `requests._built` writes it, also
+    """F321 Done when 3: a refused approval's desk item, as `approvals._built` writes it, also
     says why on the thread."""
     refused = "not approved: f6-01-a: referenced path does not exist: conftest.py"
     said = "The lead planned F6 · held for you: approving it on its own didn't go through: "
@@ -571,8 +571,8 @@ def test_a_refused_build_approval_shows_the_hold_plate_with_why(db_path, plannin
 def test_a_built_thread_shows_the_card_built_tag_in_the_stamp(planning, db_path, serve):
     """F368 D4: a thread whose card is in built_cards has the card-built tag inside its
     stamp line; other threads have none."""
+    from runner.approvals import BUILT
     from runner.planner import RUNNER
-    from runner.requests import BUILT
 
     def write(conn):
         thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
@@ -604,8 +604,8 @@ def test_a_non_built_thread_has_no_card_built_tag_in_stamp(planning, serve):
 def test_a_built_thread_shows_the_card_built_tag_when_card_meta_is_absent(planning, db_path, serve):
     """F368 D4: when card_meta is empty but the card is built, the stamp still
     shows the card-built tag."""
+    from runner.approvals import BUILT
     from runner.planner import RUNNER
-    from runner.requests import BUILT
 
     def write(conn):
         thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())

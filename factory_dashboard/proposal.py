@@ -34,8 +34,8 @@ from factory_dashboard.planning import (
 )
 from factory_dashboard.thread_proposals import _KIND_COLOR, _has_proposals, _proposals, _standing
 from runner import metrics
+from runner.approvals import plan_clash
 from runner.planner import KINDS, draft, plan_changes
-from runner.requests import plan_clash
 from runner.tasks import split_frontmatter
 
 router = APIRouter()

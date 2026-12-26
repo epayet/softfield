@@ -12,6 +12,7 @@ from factory_dashboard.merges import _gone_merge
 from factory_dashboard.planning import _waiting_for_lead, reading_order
 from factory_dashboard.thread_messages import Message
 from runner import metrics
+from runner.approvals import BUILT
 from runner.planner import (
     APPROVED,
     HELD,
@@ -27,7 +28,6 @@ from runner.planner import (
     proposal_requests,
     proposal_state,
 )
-from runner.requests import BUILT
 from runner.tasks import short_key
 from runner.threads import Asked, read_asked
 

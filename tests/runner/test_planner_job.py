@@ -351,7 +351,7 @@ LANE_WORDS = " You planted it for the fast lane: Approve first puts it there."
 def test_a_lane_build_messages_plan_is_approved_first_on_its_own(repo, monkeypatch):
     """ADR 62 item 1, F380 D4: the approval is ``build-first``; the next pick applies it. This
     plan has no ticket, so F224 approves it as plain and the runner's line tells of no lane
-    (the lane itself: `test_requests`)."""
+    (the lane itself: `test_approvals`)."""
     monkeypatch.setattr(notify, "to_owner", lambda name, words, path: None)
     first = {"text": "Ducks", "comments": {}, "build": True, "lane": True}
     _built(repo, monkeypatch, {"points": [INFO], "proposals": [PLAN]}, first)

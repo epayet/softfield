@@ -13,6 +13,7 @@ files:
 tests:
   - tests/runner/test_setup.py
   - tests/runner/test_requests.py
+  - tests/runner/test_approvals.py
 ---
 
 ### Goal

@@ -224,7 +224,7 @@ def _auto_merge(s: Session, reply: planner.Reply, thread: str) -> planner.Reply:
     """F49 D1: the reply's merges, applied on main now (the planner job left it there): each
     one applied is stored as such, so the owner is never asked; one the runner can't apply
     waits for the owner's Approve, and the reply says why."""
-    from runner.requests import auto_merge  # runner.requests imports this module
+    from runner.approvals import auto_merge  # runner.approvals imports this module
 
     if s.db is None or s.project_id is None or s.git.current_branch() != s.git.main:
         return reply

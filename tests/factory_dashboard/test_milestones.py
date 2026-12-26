@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from runner import metrics
+from runner.approvals import BUILT
 from runner.planner import RUNNER
-from runner.requests import BUILT
 from tests.factory_dashboard.conftest import (
     LOCAL,
     NOW,

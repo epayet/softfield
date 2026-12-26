@@ -28,8 +28,8 @@ from factory_dashboard.board import (
 from factory_dashboard.line import live_line
 from factory_dashboard.queries import connect, net_lines
 from runner import metrics
+from runner.approvals import BUILT
 from runner.planner import RUNNER
-from runner.requests import BUILT
 from runner.tasks import milestone_order, short_key
 from tests.factory_dashboard.conftest import (
     LOCAL,

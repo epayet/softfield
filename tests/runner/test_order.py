@@ -4,7 +4,7 @@ it, a drag writes it, and the first apply of the owner's requests makes it in to
 import json
 from pathlib import Path
 
-from runner import board, factory_plan, loop, metrics, order, pick, requests, session
+from runner import approvals, board, factory_plan, loop, metrics, order, pick, requests, session
 from runner.runs import close_session, open_session
 from runner.state import State
 from runner.tasks import load_dir, parse_task, pick_next, pulls, run_order, task_place
@@ -366,5 +366,5 @@ def test_a_sync_makes_the_table_equal_to_the_list(repo):
 
 def test_a_plan_branch_may_not_change_the_list():
     changes = [("100644", ORDER)]
-    why = requests._outside("plan/f7", changes, "f7", replan=True, running=None)
-    assert why == f"plan/f7 changes {ORDER}, {requests._OUTSIDE}: not approved"
+    why = approvals._outside("plan/f7", changes, "f7", replan=True, running=None)
+    assert why == f"plan/f7 changes {ORDER}, {approvals._OUTSIDE}: not approved"

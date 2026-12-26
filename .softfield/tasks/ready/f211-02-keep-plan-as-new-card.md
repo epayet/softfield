@@ -6,12 +6,14 @@ difficulty: 6
 depends_on: []
 files:
   - runner/requests.py
+  - runner/approvals.py
   - runner/threads.py
   - runner/planner.py
   - runner/planner_job.py
   - factory_dashboard/requests.py
 tests:
   - tests/runner/test_requests.py
+  - tests/runner/test_approvals.py
   - tests/factory_dashboard/test_requests.py
 ---
 
@@ -20,7 +22,8 @@ A `keep_plan` request turns a card's open plan into a new idea card the lead is 
 
 ### Context
 Read `.softfield/cards/f211-a-plan-must-not-get-lost.md`: D3, D5, D6 and D8 are what this ticket builds. The state is D3's rule; the dashboard's pages are f211-03's and f211-04's.
-- `runner/requests.py`: `_plant` is what Keep goes through, as a `plant` request whose value has `ask: true` (`planner.asks`). `_apply` dispatches the kinds; `_approve_plan` is where D8's refusal goes.
+- `runner/requests.py`: `_plant` is what Keep goes through, as a `plant` request whose value has `ask: true` (`planner.asks`). `_apply` dispatches the kinds.
+- `runner/approvals.py`: `_approve_plan` is where D8's refusal goes.
 - `runner/threads.py`: `_carry_on` shows how a request is written and finished; `_latest` and `_settled` read a thread's list; `_close_if_settled` shows how a thread closes.
 - `runner/planner.py`: `proposal_state` and `_about` read the state, `WORKED` the results that count, `DRAFTED` the kinds, `seed_words` writes key points as thoughts, `plan_branch` names the branch. `_words` cuts a long title without refusing it.
 - `factory_dashboard/requests.py`: `KINDS` is the list of what the dashboard may ask.

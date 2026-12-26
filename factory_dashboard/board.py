@@ -46,12 +46,13 @@ from factory_dashboard.queries import (
     place,
 )
 from runner import dispatch, metrics
+from runner.approvals import BUILT
 from runner.config import read_protected
 from runner.milestone import Card as DocCard
 from runner.milestone import card as milestone_header
 from runner.planner import RUNNER
 from runner.planner_job import ticket_minutes
-from runner.requests import BUILT, REORDER, RESERVE
+from runner.requests import REORDER, RESERVE
 from runner.router import lead_only
 from runner.tasks import BUGS, milestone_file, short_key
 

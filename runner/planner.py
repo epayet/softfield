@@ -253,7 +253,7 @@ def plan_changes(repo: Path, thread: str) -> list[Change]:
     """What approving the card's plan branch changes (f6-24, ``plan_range``), by path; a ready
     ticket removed and moved to .softfield/tasks/later/ is "set aside", once, under its
     .softfield/tasks/ready/ path. Empty with no branch, or for the general thread. Git only, as
-    ``draft``: ``runner.requests._drafts`` reads the same diff."""
+    ``draft``: ``runner.approvals._drafts`` reads the same diff."""
     try:
         branch = plan_branch(thread_key(thread))
     except PlannerError:

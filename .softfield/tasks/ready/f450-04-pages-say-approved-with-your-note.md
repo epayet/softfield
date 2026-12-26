@@ -21,7 +21,7 @@ A plan approved with a note says so on its page, its thread and the Queue page, 
 - Decision D6 in `.softfield/cards/f450-the-send-back-with-a-note.md`; the picture is `.softfield/cards/f450-mockup/approve-with-note.html` (Proposed, "After pressing").
 - The request is a `send_back` whose value has `"approve": true`: read it with `planner.approves` in `runner/planner.py`, never by hand. No button sends it yet, so the tests write the request.
 - `factory_dashboard/thread_proposals.py`: `_sent` and `Sent` say what was sent (`_sent` skips the send-back's own message by its first words, `SENT_BACK_WORDS`; `planner.APPROVED_WITH_WORDS` must be skipped too). `_build_plate` reads the desk item's hold and the runner's last line.
-- What `runner/requests.py` and `runner/planner.py` write: the runner line `requests.NOTED`, and a held item starting with `planner.NOTE_ITEM`.
+- What `runner/approvals.py` and `runner/planner.py` write: the runner line `approvals.NOTED`, and a held item starting with `planner.NOTE_ITEM`.
 - `factory_dashboard/templates/proposal.html` draws "Sent back …" in `#sent`; `factory_dashboard/templates/thread.html` draws `#steps-note`.
 - `factory_dashboard/queue.py`: `pending` picks a different `Way` by a request's value, as it does for `BUILT`.
 

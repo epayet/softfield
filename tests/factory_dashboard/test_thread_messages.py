@@ -802,8 +802,8 @@ def test_a_reply_with_a_remember_point_shows_the_memory_plate_inside_that_point(
 ):
     """A lead reply's point whose outcome is remember shows its line as the memory plate,
     with Keep and Drop, inside that point."""
+    from runner.approvals import BUILT
     from runner.planner import RUNNER
-    from runner.requests import BUILT
 
     def write(conn):
         thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
@@ -882,8 +882,8 @@ def test_a_dropped_remember_point_says_why_on_the_thread(planning, db_path, serv
 
 def test_a_remember_point_says_its_source_on_the_thread(planning, db_path, serve):
     """The memory plate on a thread point says where it came from: the thread's name."""
+    from runner.approvals import BUILT
     from runner.planner import RUNNER
-    from runner.requests import BUILT
 
     def write(conn):
         thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
@@ -932,8 +932,8 @@ def test_a_remember_point_says_its_source_on_the_thread(planning, db_path, serve
 
 def test_a_remember_point_with_no_memory_line_keeps_its_action(planning, db_path, serve):
     """A remember point whose action is not a memory line shows its action, no plate."""
+    from runner.approvals import BUILT
     from runner.planner import RUNNER
-    from runner.requests import BUILT
 
     def write(conn):
         thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
@@ -962,8 +962,8 @@ def test_a_remember_point_posts_kind_remember_with_the_point_id(planning, db_pat
     """Assert what a Keep button posts: kind remember, the suggestion's id."""
     from html import unescape
 
+    from runner.approvals import BUILT
     from runner.planner import RUNNER
-    from runner.requests import BUILT
 
     def write(conn):
         thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
@@ -1049,8 +1049,8 @@ def test_two_remember_points_post_their_own_ids_as_the_memory_page_numbers_them(
 
 def test_a_point_with_no_remember_outcome_looks_as_it_does_today(planning, db_path, serve):
     """A point with any other outcome looks as it does today: no memory plate rendered."""
+    from runner.approvals import BUILT
     from runner.planner import RUNNER
-    from runner.requests import BUILT
 
     def write(conn):
         thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
@@ -1096,8 +1096,8 @@ def test_a_remember_point_with_non_memory_action_shows_action_without_plate(
 ):
     """A remember point whose action is not a memory line shows its action as
     today, with no plate."""
+    from runner.approvals import BUILT
     from runner.planner import RUNNER
-    from runner.requests import BUILT
 
     def write(conn):
         thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
