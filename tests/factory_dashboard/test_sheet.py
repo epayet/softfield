@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import Mapping
 from html import unescape
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -917,6 +918,16 @@ def _make_plant_request(db_path, project_name, value, done=None, result=None):
         conn.close()
 
 
+def _factory_repo(tmp_path: Path) -> Path:
+    """The folder that holds the factory's code."""
+    factory_repo = tmp_path / "factory_repo"
+    (factory_repo / "runner").mkdir(parents=True)
+    (factory_repo / "factory_dashboard").mkdir(parents=True)
+    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
+    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    return factory_repo
+
+
 def test_a_sheet_with_what_next_holding_factory_gives_one_factory_idea(db_path):
     """A sheet whose what_next holds \"- **Factory:**\" then an indented \"> Plans: …\" line
     gives one factory idea with id \"f19/1\" and that text, without the \">\"."""
@@ -1094,11 +1105,7 @@ def test_factory_idea_uses_factory_project_when_it_has_the_code(tmp_path):
     from factory_dashboard.sheet import review_ideas
     from runner import metrics
 
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     db_path = tmp_path / "factory-metrics.sqlite"
     conn = metrics.open_db(db_path)
     try:
@@ -1126,11 +1133,7 @@ def test_factory_idea_uses_factory_project_when_it_has_the_code(tmp_path):
 def test_a_simpler_line_plants_on_the_review_s_own_project(tmp_path, project, area, bullet):
     """F377 D1: whichever bullet it sits under; its area is factory on the factory's own project
     only. The line above it keeps its bullet's rule. The sheet is M49's, shortened."""
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     db_path = tmp_path / "simpler-metrics.sqlite"
     conn = metrics.open_db(db_path)
     try:
@@ -1157,11 +1160,7 @@ def test_factory_idea_state_from_factory_project_requests(db_path, tmp_path):
     from runner import metrics
     from tests.factory_dashboard.conftest import NOW
 
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     conn = metrics.open_db(db_path)
     try:
         metrics.upsert_project(conn, "factory", repo=str(factory_repo))
@@ -1214,11 +1213,7 @@ def test_two_ideas_each_with_own_plant_request(db_path, tmp_path):
     from runner import metrics
     from tests.factory_dashboard.conftest import NOW
 
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     conn = metrics.open_db(db_path)
     try:
         metrics.upsert_project(conn, "factory", repo=str(factory_repo))
@@ -1292,11 +1287,7 @@ def test_idea_on_its_way_when_done_is_null(db_path, tmp_path):
     from runner import metrics
     from tests.factory_dashboard.conftest import NOW
 
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     conn = metrics.open_db(db_path)
     try:
         metrics.upsert_project(conn, "factory", repo=str(factory_repo))
@@ -1355,11 +1346,7 @@ def test_an_idea_s_sent_holds_the_plant_s_words_only_when_changed(db_path, tmp_p
     from runner import metrics
     from tests.factory_dashboard.conftest import NOW
 
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     conn = metrics.open_db(db_path)
     try:
         metrics.upsert_project(conn, "factory", repo=str(factory_repo))
@@ -1424,11 +1411,7 @@ def test_mixed_product_factory_ideas_match_independently(db_path, tmp_path):
     from runner import metrics
     from tests.factory_dashboard.conftest import NOW
 
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     conn = metrics.open_db(db_path)
     try:
         metrics.upsert_project(conn, "factory", repo=str(factory_repo))
@@ -1513,11 +1496,7 @@ def test_id_less_idea_matches_by_text_not_project_fallback(db_path, tmp_path):
     from factory_dashboard.sheet import review_ideas
     from runner import metrics
 
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     conn = metrics.open_db(db_path)
     try:
         metrics.upsert_project(conn, "factory", repo=str(factory_repo))
@@ -1597,11 +1576,7 @@ def test_idea_with_empty_text_matches_no_request(db_path, tmp_path):
     assert not _same_text(" . ", "Anything at all")
     assert _same_text("First idea.", "First   idea for the factory.")
 
-    factory_repo = tmp_path / "factory_repo"
-    (factory_repo / "runner").mkdir(parents=True)
-    (factory_repo / "factory_dashboard").mkdir(parents=True)
-    (factory_repo / "runner" / "loop.py").write_text("# loop", encoding="utf-8")
-    (factory_repo / "factory_dashboard" / "app.py").write_text("# app", encoding="utf-8")
+    factory_repo = _factory_repo(tmp_path)
     conn = metrics.open_db(db_path)
     try:
         metrics.upsert_project(conn, "factory", repo=str(factory_repo))
