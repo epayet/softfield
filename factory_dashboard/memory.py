@@ -17,7 +17,7 @@ from markupsafe import Markup, escape
 
 from factory_dashboard.app import Db, Project, render
 from factory_dashboard.card import memory_plate, source_link
-from factory_dashboard.markup import _to_html, inline_html
+from factory_dashboard.markup import _LIST_LINE, _to_html, inline_html
 from factory_dashboard.sheet import _factory_project, sheet_memories
 from runner import config, memory, metrics
 from runner.requests import owners_words, refused
@@ -180,40 +180,147 @@ _QUOTE_LINE = re.compile(r"> ?(.*)")
 _LEVEL = {1: "h4", 2: "h5", 3: "h6", 4: "h6"}
 
 
-def _heading(found: re.Match[str]) -> Markup:
-    tag = Markup(_LEVEL[len(found[1])])  # noqa: S704 (one of _LEVEL's tags)
-    return Markup("<{0}>{1}</{0}>").format(tag, inline_html(found[2]))
+# an opening fence: its indent and ticks, then a language at most
+_FENCE = re.compile(r"([ \t]*)(`{3,})[^`]*")
+# the row under a table's header: |---|:---:|
+_TABLE_RULE = re.compile(r"\|(?:[ \t]*:?-+:?[ \t]*(?:\||$))+")
+_CELL_END = re.compile(r"(?<!\\)\|")
+# a code span, kept as typed, or an image and its words
+_IMAGE = re.compile(r"(`[^`]+`)|!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)")
+# stand for <em> and </em> while ``inline_html`` and ``_to_html`` escape the text around them
+_EM, _END_EM = "\x01", "\x02"
+
+
+def _no_images(text: str) -> str:
+    """``text`` with each image as its words, marked for italics."""
+    return _IMAGE.sub(lambda found: found[1] or f"{_EM}{found[2]}{_END_EM}", text)
+
+
+def _italics(html: str) -> Markup:
+    """Escaped ``html`` with the marks of ``_no_images`` as tags."""
+    plain = str(html)  # Markup's own replace would escape the tags
+    return Markup(plain.replace(_EM, "<em>").replace(_END_EM, "</em>"))  # noqa: S704 (escaped)
+
+
+def _inline(text: str) -> Markup:
+    return _italics(inline_html(_no_images(text)))
+
+
+def _fence_end(lines: list[str], at: int) -> int | None:
+    """None unless ``lines[at]`` opens a fence; else the closing fence's index, or
+    ``len(lines)`` for one never closed."""
+    found = _FENCE.fullmatch(lines[at].rstrip())
+    if found is None:
+        return None
+    for n in range(at + 1, len(lines)):
+        row = lines[n].strip()
+        if row.startswith(found[2]) and not row.strip("`"):
+            return n
+    return len(lines)
+
+
+def _fenced(lines: list[str]) -> set[int]:
+    """The index of every line that is a fence or inside one."""
+    found: set[int] = set()
+    at = 0
+    while at < len(lines):
+        end = _fence_end(lines, at)
+        if end is not None:
+            found.update(range(at, end + 1))
+            at = end
+        at += 1
+    return found
+
+
+def _code(lines: list[str], indent: str) -> Markup:
+    """A fence's lines as typed, less the fence's own indent."""
+    text = "\n".join(line.removeprefix(indent) for line in lines)
+    # a browser drops a newline right after <pre>
+    return Markup("<pre>{}{}</pre>").format("\n" if text.startswith("\n") else "", text)
+
+
+def _row(line: str, cell: str) -> Markup:
+    """A table's row, each cell in ``cell``: "<th>{}</th>" or "<td>{}</td>"."""
+    row = line.strip().removeprefix("|")
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    drawn = [_inline(text.strip().replace("\\|", "|")) for text in _CELL_END.split(row)]
+    frame = Markup(cell)  # noqa: S704 (one of the two above)
+    return Markup("<tr>{}</tr>").format(Markup("").join(map(frame.format, drawn)))
+
+
+def _table_end(lines: list[str], at: int) -> int | None:
+    """None unless ``lines[at]`` is a header row with a rule under it; else the index of the
+    first line after the table."""
+    if not lines[at].strip().startswith("|") or at + 1 >= len(lines):
+        return None
+    if _TABLE_RULE.fullmatch(lines[at + 1].strip()) is None:
+        return None
+    end = at + 2
+    while end < len(lines) and lines[end].strip().startswith("|"):
+        end += 1
+    return end
 
 
 def _blocks(lines: list[str]) -> Markup:
-    """Headings and quotes drawn here; every other run of lines through ``_to_html``."""
+    """Headings, quotes, code blocks, tables and paragraphs drawn here; each list, with its
+    wrapped lines, through ``_to_html``."""
     out: list[Markup] = []
-    run: list[str] = []
+    paragraph: list[str] = []
+    items: list[str] = []
     quote: list[str] = []
 
     def flush() -> None:
-        if run:
-            out.append(Markup(_to_html("\n".join(run))))  # noqa: S704 (it escapes)
-            run.clear()
+        if paragraph:
+            out.append(Markup("<p>{}</p>").format(_inline(" ".join(paragraph))))
+            paragraph.clear()
+        if items:
+            out.append(_italics(_to_html(_no_images("\n".join(items)))))
+            items.clear()
         if quote:
-            inner = Markup(_to_html("\n".join(quote)))  # noqa: S704 (it escapes)
+            inner = _italics(_to_html(_no_images("\n".join(quote))))
             out.append(Markup("<blockquote>{}</blockquote>").format(inner))
             quote.clear()
 
-    for line in lines:
-        heading = _HEADING_LINE.fullmatch(line.rstrip())
-        quoted = _QUOTE_LINE.fullmatch(line.rstrip())
+    at = 0
+    while at < len(lines):
+        line = lines[at].rstrip()
+        fence_end = _fence_end(lines, at)
+        if fence_end is not None:
+            flush()
+            indent = line[: len(line) - len(line.lstrip())]
+            out.append(_code(lines[at + 1 : fence_end], indent))
+            at = fence_end + 1
+            continue
+        table_end = _table_end(lines, at)
+        if table_end is not None:
+            flush()
+            head = _row(line, "<th>{}</th>")
+            body = Markup("").join(_row(row, "<td>{}</td>") for row in lines[at + 2 : table_end])
+            out.append(Markup("<table>{}{}</table>").format(head, body))
+            at = table_end
+            continue
+        heading = _HEADING_LINE.fullmatch(line)
+        quoted = _QUOTE_LINE.fullmatch(line)
         if heading:
             flush()
-            out.append(_heading(heading))
+            tag = Markup(_LEVEL[len(heading[1])])  # noqa: S704 (one of _LEVEL's tags)
+            out.append(Markup("<{0}>{1}</{0}>").format(tag, _inline(heading[2])))
         elif quoted:
-            if run:
+            if paragraph or items:
                 flush()
             quote.append(quoted[1])
-        else:
-            if quote:
+        elif not line:
+            flush()
+        elif _LIST_LINE.match(line) or (items and line[:1].isspace()):
+            if paragraph or quote:
                 flush()
-            run.append(line)
+            items.append(line)
+        else:
+            if items or quote:
+                flush()
+            paragraph.append(line.strip())
+        at += 1
     flush()
     return Markup("").join(out)
 
@@ -226,7 +333,7 @@ def _remembered_blocks(conn: sqlite3.Connection, lines: list[str], project: str 
         if not line.strip():
             continue
         text = line.strip().removeprefix("- ")
-        drawn = _linked(conn, text, project, inline_html)
+        drawn = _linked(conn, text, project, _inline)
         items.append(Markup("<li>{}</li>").format(drawn))
     title = memory.HEADING.removeprefix("## ")
     return Markup('<h5 class="rem">{}</h5><ul class="rem">{}</ul>').format(
@@ -235,14 +342,19 @@ def _remembered_blocks(conn: sqlite3.Connection, lines: list[str], project: str 
 
 
 def formatted_html(conn: sqlite3.Connection, text: str, project: str | None) -> Markup:
-    """D19: ``text`` formatted: ``#`` to ``####`` headings, ``> `` quotes, every other run
-    of lines through ``_to_html`` (lists, bold, code, links), all of it escaped. The
-    ``## Remembered`` section keeps the memory colour and its source links, as in Raw."""
-    lines = text.split("\n")
-    at = next((n for n, row in enumerate(lines) if row.rstrip() == memory.HEADING), None)
+    """D19: ``text`` formatted: ``#`` to ``####`` headings, ``> `` quotes, code blocks,
+    tables, paragraphs and lists, all of it escaped. The ``## Remembered`` section keeps the
+    memory colour and its source links, as in Raw."""
+    lines = text.replace(_EM, "").replace(_END_EM, "").split("\n")
+    code = _fenced(lines)
+    at = next(
+        (n for n, row in enumerate(lines) if row.rstrip() == memory.HEADING and n not in code),
+        None,
+    )
     if at is None:
         return _blocks(lines)
-    end = next((n for n in range(at + 1, len(lines)) if lines[n].startswith("## ")), len(lines))
+    after = range(at + 1, len(lines))
+    end = next((n for n in after if lines[n].startswith("## ") and n not in code), len(lines))
     return (
         _blocks(lines[:at])
         + _remembered_blocks(conn, lines[at:end], project)

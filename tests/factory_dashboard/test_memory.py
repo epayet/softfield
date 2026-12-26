@@ -1351,3 +1351,76 @@ def test_after_save_the_file_shows_saving_at_once(page, memory_client, machine, 
         assert not box.is_visible()
         assert not file.locator("[data-edit]").is_visible()
         page.reload()
+
+
+def _formatted(client, repos, text: str) -> str:
+    """``text`` as softfield's project.md, drawn Formatted."""
+    _write(repos["softfield"] / ".softfield/project.md", text)
+    html = client.get("/memory?project=softfield").text
+    return _files(_parts(html)["This project"])[0]["formatted"]
+
+
+def test_formatted_draws_code_blocks_as_typed(memory_client, repos):
+    typed = "# comment\n- dash\n\n**stars** ![x](y)\n## Remembered"
+    fmt = _formatted(memory_client, repos, f"Before\n```python\n{typed}\n```\nAfter")
+    assert fmt == f"<p>Before</p><pre>{typed}</pre><p>After</p>"
+    # a > quote too; a fence never closed runs to the end
+    fmt = _formatted(memory_client, repos, "```\n> quote\n## line two")
+    assert fmt == "<pre>&gt; quote\n## line two</pre>"
+
+
+def test_formatted_draws_tables_with_header(memory_client, repos):
+    typed = (
+        "| **A** | `B` |\n|---|:-:|\n| [c](https://example.com/) | `d` |\n| e \\| f | **g** |\n"
+        "After\n\n| no rule |\n| under it |"
+    )
+    assert _formatted(memory_client, repos, typed) == (
+        "<table><tr><th><strong>A</strong></th><th><code>B</code></th></tr>"
+        '<tr><td><a href="https://example.com/">c</a></td><td><code>d</code></td></tr>'
+        "<tr><td>e | f</td><td><strong>g</strong></td></tr></table>"
+        "<p>After</p><p>| no rule | | under it |</p>"
+    )
+
+
+def test_formatted_joins_typed_lines_into_paragraphs(memory_client, repos):
+    typed = "one\ntwo\n\nthree\n## H\nfour\n- item\n  wrapped\nfive\n> quote\nsix"
+    assert _formatted(memory_client, repos, typed) == (
+        "<p>one two</p><p>three</p><h5>H</h5><p>four</p><ul><li>item wrapped</li></ul>"
+        "<p>five</p><blockquote><p>quote</p></blockquote><p>six</p>"
+    )
+
+
+def test_formatted_draws_images_as_their_words_in_italics(memory_client, repos):
+    typed = "![a cat](https://example.com/c.png)\n\n- ![dog](d.png) `![as](typed)`"
+    assert _formatted(memory_client, repos, typed) == (
+        "<p><em>a cat</em></p><ul><li><em>dog</em> <code>![as](typed)</code></li></ul>"
+    )
+
+
+def test_formatted_shows_a_script_tag_as_text_in_code_and_cells(memory_client, repos):
+    typed = "```\n<script>x</script>\n```\n| <script> |\n|---|\n| <script>y</script> |"
+    fmt = _formatted(memory_client, repos, typed)
+    assert "<script" not in fmt
+    assert fmt.count("&lt;script&gt;") == 3
+
+
+def test_nothing_scrolls_sideways_on_a_phone_with_code_and_tables(page, memory_client, repos):
+    """On a phone (390 px) a wide table or a long command scrolls sideways inside itself,
+    and the page doesn't."""
+    _write(
+        repos["softfield"] / ".softfield/project.md",
+        "# Title\n\n| "
+        + " | ".join("col" + str(i) for i in range(15))
+        + " |\n|"
+        + "---|" * 15
+        + "\n| "
+        + " | ".join("data" + str(i) for i in range(15))
+        + " |\n\n```\n"
+        + "x" * 200
+        + "\n```\n",
+    )
+    page.set_viewport_size({"width": 390, "height": 844})
+    open_page(page, memory_client, "/memory?project=softfield")
+    page.evaluate("() => document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+    wide = page.evaluate("() => document.documentElement.scrollWidth")
+    assert wide <= 390
