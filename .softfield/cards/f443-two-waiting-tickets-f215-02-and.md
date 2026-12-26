@@ -1,4 +1,4 @@
-# Milestone F443: Two waiting tickets, f215-02 and f37-01, still change…
+# Milestone F443: Two waiting tickets write their rules in the file Softfield's jobs read
 
 > **State:** idea · **Origin:** review · **From:** F301 · **Edited:** no
 > Planted by the owner on 2026-12-26.
