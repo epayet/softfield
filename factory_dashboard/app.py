@@ -29,7 +29,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from factory_dashboard import machine
 from factory_dashboard.markup import inline_html
-from factory_dashboard.queries import local
+from factory_dashboard.queries import local, signed
 from runner.usage import short
 
 # Each agent's colour token, as in the top of dashboard.css, by its id's prefix so a model's
@@ -84,7 +84,7 @@ def shown(at: str | datetime | None, form: str | None = None) -> str:
 
 
 templates.env.filters.update(
-    usd=usd, pct=pct, tokens=short, ago=ago, local=shown, agent_token=agent_token
+    usd=usd, pct=pct, tokens=short, ago=ago, local=shown, agent_token=agent_token, signed=signed
 )
 
 # Cache by path -> (mtime, first 10 hex chars of sha256).

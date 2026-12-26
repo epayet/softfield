@@ -1652,6 +1652,52 @@ def test_the_nine_folds_are_closed_with_their_gists(db_path, serve):
         assert empty not in words
 
 
+def _count_code(db_path: Path, key: str, added: int, removed: int) -> None:
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute(
+            "UPDATE tickets SET code_added = ?, code_removed = ?"
+            " WHERE milestone_id = (SELECT id FROM milestones WHERE key = ?)",
+            (added, removed, key),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("added", "removed", "net", "inside"),
+    [
+        (92, 13, "+79 lines", "+92 −13, net +79"),
+        (10, 50, "−40 lines", "+10 −50, net −40"),
+        (1, 0, "+1 line", "+1 −0, net +1"),
+        (0, 0, "+0 lines", "+0 −0, net +0"),
+    ],
+)
+def test_what_it_cost_says_the_code_its_merged_tickets_added(
+    db_path, serve, added, removed, net, inside
+):
+    _ripe_card(db_path, "f187-utc", _F187_SHEET)
+    _count_code(db_path, "f187-utc", added, removed)
+    page = serve().get("/milestones/f187-utc").text
+    assert _gist(page, "results") == f"What it cost $4.15, of which the review $2.85 · code {net}"
+    assert f"Code lines {inside}" in _words(_part(page, "results"))
+
+
+def test_code_lines_without_a_cost_still_draw_what_it_cost(db_path, serve):
+    _ripe_card(db_path, "f188-bare", _F187_SHEET, costs=False)
+    _count_code(db_path, "f188-bare", 92, 13)
+    page = serve().get("/milestones/f188-bare").text
+    assert _gist(page, "results") == "What it cost code +79 lines"
+
+
+def test_nothing_counted_says_no_code_lines(db_path, serve):
+    _ripe_card(db_path, "f187-utc", _F187_SHEET)
+    page = serve().get("/milestones/f187-utc").text
+    assert _gist(page, "results") == "What it cost $4.15, of which the review $2.85"
+    assert "Code lines" not in _words(page)
+
+
 def test_a_fold_with_nothing_in_it_is_not_drawn(db_path, serve):
     sheet = {k: v for k, v in _F187_SHEET.items() if k not in ("later", "lessons", "clogged")}
     _ripe_card(db_path, "f188-bare", sheet, costs=False)

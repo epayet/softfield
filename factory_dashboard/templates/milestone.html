@@ -337,7 +337,7 @@
   <details id="clogged">{{ summary("What clogged the line", gists.clogged) }}
     <div class="inside">{{ signoff_html["clogged"] | safe }}</div></details>
   {% endif %}
-  {% if milestone.spend or milestone.review_score is not none or milestone.owner_score is not none or (results and results.developer_tickets) or show_savings %}
+  {% if milestone.spend or milestone.review_score is not none or milestone.owner_score is not none or (results and results.developer_tickets) or show_savings or milestone.code %}
   <details id="results">{{ summary("What it cost", gists.cost) }}
     <div class="inside">
       {% if milestone.spend %}
@@ -353,6 +353,13 @@
         {% if milestone.owner_score is not none %}<dt>Owner score</dt><dd>{{ "%.1f" | format(milestone.owner_score) }}/10</dd>{% endif %}
         {% if results %}<dt>Review rounds</dt><dd>{{ results.review_rounds }}</dd>{% endif %}
         {% if results and results.developer_tickets %}<dt>Developers, first time</dt><dd>{{ results.first_attempt }} of {{ results.developer_tickets }}</dd>{% endif %}
+        {% if milestone.code %}
+        {% set added, removed = milestone.code %}
+        <dt>Code lines</dt>
+        <dd><span class="mono">+{{ "{:,}".format(added) }} −{{ "{:,}".format(removed) }}, net {{ (added - removed) | signed }}</span>
+          {% if added + removed %}<span class="codebar" aria-hidden="true"><span class="plus" style="width: {{ (100 * added / (added + removed)) | round(1) }}%"></span><span class="minus" style="width: {{ (100 * removed / (added + removed)) | round(1) }}%"></span></span>{% endif %}
+          <span class="codenote">added, removed: tests, docs and Markdown left out</span></dd>
+        {% endif %}
       </dl>
       {% if show_savings %}
       <div class="stats money" id="savings">

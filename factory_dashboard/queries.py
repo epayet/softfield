@@ -222,6 +222,24 @@ def _milestone(conn: sqlite3.Connection, project: str, key: str) -> sqlite3.Row 
     return next((m for m in _milestones(conn, project) if m["key"] == key), None)
 
 
+def code_lines(conn: sqlite3.Connection, project: str) -> dict[str, tuple[int, int]]:
+    """A milestone's full key to its merged tickets' code lines, (added, removed); one with
+    no counted ticket isn't in it (F296 D3)."""
+    rows = conn.execute(
+        "SELECT m.key, sum(t.code_added), sum(t.code_removed) FROM tickets t"
+        " JOIN milestones m ON m.id = t.milestone_id"
+        " JOIN projects p ON p.id = m.project_id"
+        " WHERE p.name = ? AND t.code_added IS NOT NULL GROUP BY m.id",
+        (project,),
+    ).fetchall()
+    return {row[0]: (row[1], row[2]) for row in rows}
+
+
+def signed(lines: int) -> str:
+    """A net count of lines with its sign, the minus as ``−`` (F296 D4)."""
+    return f"{'−' if lines < 0 else '+'}{abs(lines):,}"
+
+
 def _tickets(conn: sqlite3.Connection, milestone_id: int) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT * FROM tickets WHERE milestone_id = ? ORDER BY ticket", (milestone_id,)

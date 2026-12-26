@@ -457,6 +457,7 @@ class MilestoneDetail:
     findings: dict[str, int]
     caught: list[CaughtRow]
     spend: list[SpendRow]
+    code: tuple[int, int] | None  # merged tickets' (added, removed) code lines (F296 D3)
 
 
 def get_milestone_detail(
@@ -497,6 +498,7 @@ def get_milestone_detail(
         findings=findings,
         caught=caught,
         spend=spend,
+        code=queries.code_lines(conn, project).get(key),
     )
 
 

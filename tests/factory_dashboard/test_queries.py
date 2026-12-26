@@ -13,6 +13,7 @@ from factory_dashboard.queries import (
     away,
     board_places,
     clog,
+    code_lines,
     connect,
     eligibility,
     lead_split,
@@ -41,6 +42,31 @@ def test_the_board_s_places_are_the_queue_s_list(tmp_path):
         db.close()
     assert places == {"bug-02-y": 0, "f5": 1, "f9": 2}
     assert place(places, "f2") == 3
+
+
+def test_code_lines_sum_each_milestones_counted_tickets(tmp_path):
+    """F296 D3: by the full key; no counted ticket, no entry; the project's own only."""
+    db = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        mine, theirs = (metrics.upsert_project(db, n) for n in (PROJECT, "other"))
+        for project, key, counts in (
+            (mine, "f1-grew", [(90, 10), (2, 3), (None, None)]),
+            (mine, "f2-uncounted", [(None, None)]),
+            (theirs, "f1-grew", [(500, 0)]),
+        ):
+            milestone = metrics.upsert_milestone(db, project, key)
+            for n, (added, removed) in enumerate(counts):
+                metrics.upsert_ticket(
+                    db,
+                    project,
+                    f"{key}-{n}",
+                    milestone_id=milestone,
+                    code_added=added,
+                    code_removed=removed,
+                )
+        assert code_lines(db, PROJECT) == {"f1-grew": (92, 13)}
+    finally:
+        db.close()
 
 
 # --- what clogged the line (f3-04) -----------------------------------------------------------
