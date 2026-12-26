@@ -1,6 +1,7 @@
 # Milestone F303: A size limit for every Python file, with splits planned, not improvised
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F290 · **Edited:** yes
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F290 · **Edited:** yes
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f303-from-a-factory-suggestion-add-a-start`. Report: [`.softfield/reviews/f303-from-a-factory-suggestion-add-a.md`](../reviews/f303-from-a-factory-suggestion-add-a.md).
 > Planted by the owner on 2026-11-25.
 
 ## Notes

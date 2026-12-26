@@ -1,6 +1,6 @@
 # Review: F303, A size limit for every Python file, with splits planned, not improvised
 
-- **Status:** review round 1 done on 2026-12-26; five findings fixed by the review, two small ones suggested as cards; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
