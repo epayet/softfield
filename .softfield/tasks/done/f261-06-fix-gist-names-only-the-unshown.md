@@ -32,3 +32,12 @@ Read `.softfield/cards/f261-the-review-notes-on-the-planning.md` (D7).
 - the browser test opens What changed, holding a long word, and finds no horizontal scroll at 390 px
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1258
+gate_failures: []
+tokens: 1563832
+```
