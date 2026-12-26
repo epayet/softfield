@@ -275,7 +275,7 @@ def group(
 
 def is_skipped(job: Pick, skipped: str | None) -> bool:
     """Whether ``job`` is the one the owner skipped (F381 D4), by the key the Queue page names
-    it (`session.in_flight_key`): a ticket by its id, with its own work (its last attempt, its
+    it (`runs.in_flight_key`): a ticket by its id, with its own work (its last attempt, its
     escalation); any other job by its kind and subject."""
     if skipped is None:
         return False

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from runner import claude_update, loop, metrics, procs, session
+from runner import claude_update, loop, metrics, procs, runs, session
 from tests.runner.test_loop import _config, _rows
 
 UP_TO_DATE = "Claude Code is up to date (2.1.355)"
@@ -46,7 +46,7 @@ def command(monkeypatch) -> _Command:
 
 
 def _session(repo, **changes) -> session.Session:
-    s = session.open_session(replace(_config(repo), **changes))
+    s = runs.open_session(replace(_config(repo), **changes))
     assert s.db is not None
     return s
 
@@ -132,7 +132,7 @@ def test_a_failure_is_a_console_line_and_opens_nothing_the_first_day(
 
 def test_with_no_claude_command_the_pick_goes_on(repo, fake_clock, monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(claude_update, "run_bounded", procs.run_bounded)  # the real runner of it
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))  # which finds no `claude`
     capsys.readouterr()
     claude_update.check_update(s)

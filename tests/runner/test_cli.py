@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from runner import cli, loop, metrics, owner, procs, rating_store, session, setup, waits
+from runner import cli, loop, metrics, owner, procs, rating_store, runs, session, setup, waits
 from runner.config import load_config
 from runner.milestone import PARKED, RESTART
 from runner.report import SessionReport
@@ -309,7 +309,7 @@ def test_a_milestone_command_ending_after_the_sign_off_records_no_verdict(in_rep
 def test_a_ctrl_c_or_a_crash_ends_the_commands_runs(in_repo, monkeypatch):
     """f2-03: a Ctrl-C left run 20261002-055804 alive and on the reserve."""
     ended: list[str] = []
-    monkeypatch.setattr(session, "end_open_runs", lambda: ended.append("ended"))
+    monkeypatch.setattr(runs, "end_open_runs", lambda: ended.append("ended"))
 
     def ctrl_c(cfg, key, base):
         raise KeyboardInterrupt

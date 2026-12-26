@@ -70,17 +70,16 @@ from runner.rating_store import BENCH, rate_bench, starting_ratings
 from runner.report import SessionReport
 from runner.review import Finding, ReviewFileError, parse_checkpoint
 from runner.review_job import _answer_json, _merge_files
+from runner.runs import _finish_run, _start_heartbeat
 from runner.session import (
     RUNNER_AGENT,
     RunnerError,
     Session,
     _attempt_end,
     _finish_attempt,
-    _finish_run,
     _metrics_failed,
     _record,
     _record_refusal,
-    _start_heartbeat,
     next_number,
     now,
     record_start,

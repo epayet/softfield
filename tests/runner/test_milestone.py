@@ -22,6 +22,7 @@ from runner import (
     owner,
     procs,
     review_job,
+    runs,
     session,
     shots,
     waits,
@@ -39,7 +40,7 @@ from runner.milestone import (
     signoff_sections,
 )
 from runner.report import TaskRecord
-from runner.session import close_session, open_session
+from runner.runs import close_session, open_session
 from runner.state import State, load_state, save_state
 from runner.tasks import append_footer
 from tests.runner.conftest import THURSDAY, git, write_task
@@ -1930,7 +1931,7 @@ def _skipped_once(
     calls: list[tuple[str, str | None, str]] = []
     answers: list[str] = []
     opened: list[session.Session] = []
-    real_open = session.open_session
+    real_open = runs.open_session
 
     def open_review(*args):
         opened.append(real_open(*args))
@@ -1945,7 +1946,7 @@ def _skipped_once(
             log_path.write_text(json.dumps(init) + "\n")
             (repo_ / "reviewed.txt").write_text("half a round's edit\n")
             if stop is None:
-                answers.append(session.ask_skip(opened[-1], f"review · {key}"))
+                answers.append(runs.ask_skip(opened[-1], f"review · {key}"))
             else:
                 stop(opened[-1])
         else:
@@ -1964,7 +1965,7 @@ def test_a_skipped_review_keeps_its_row_its_edits_and_counts_no_round(repo, monk
     cfg = _config(repo)
     calls, answers = _skipped_once(repo, monkeypatch, "m1")
     assert milestone.review_milestone(cfg, "m1", "m1-start", park=True) == milestone.PARKED
-    assert answers == [session.SKIPPING] and len(calls) == 1
+    assert answers == [runs.SKIPPING] and len(calls) == 1
     state = load_state(cfg.runs_dir / "state.json")
     assert "m1" not in state.review_stop and state.review_counts["m1"] == []
     assert state.skipped == "review · m1" and state.in_flight is None
@@ -1973,12 +1974,12 @@ def test_a_skipped_review_keeps_its_row_its_edits_and_counts_no_round(repo, monk
     [row] = _rows(repo, "work_queue")
     assert row["kind"] == "review" and row["done"] is None and row["not_before"] is None
     [job] = _rows(repo, "jobs")
-    assert job["note"] == session.SKIPPED_BY_YOU
+    assert job["note"] == runs.SKIPPED_BY_YOU
     assert git(repo, "branch", "--show-current").strip() == "main"
     assert git(repo, "status", "--porcelain") == ""
     assert "reviewed.txt" in git(repo, "show", "--name-only", "interrupted/review-m1")
     reports = (repo / ".softfield" / "var" / "sessions").glob("*.md")
-    assert any(session.SKIPPED_BY_YOU in r.read_text() for r in reports)
+    assert any(runs.SKIPPED_BY_YOU in r.read_text() for r in reports)
 
 
 @pytest.mark.parametrize("with_a_ticket", [True, False], ids=["another job", "nothing else"])
@@ -2016,7 +2017,7 @@ def test_a_skipped_review_lets_the_next_job_go_then_resumes_its_round(
 
     monkeypatch.setattr(loop, "run_task", run_task)
     assert loop.run_projects(lambda: [cfg], review) is False
-    assert answers == [session.SKIPPING]
+    assert answers == [runs.SKIPPING]
     assert ran == ([("f10-01-next", 1)] if with_a_ticket else [])
     (first, again) = calls[:2]
     assert (first[0], first[1]) == ("f9 round 1", None)
@@ -2040,7 +2041,7 @@ def test_a_review_with_no_queue_to_go_back_to_cant_be_skipped(repo, monkeypatch,
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     assert milestone.review_milestone(_config(repo), "m1", "m1-start") == "clean"
-    assert answers == [session.SKIP_NOT_HERE] and len(calls) == 1
+    assert answers == [runs.SKIP_NOT_HERE] and len(calls) == 1
 
 
 @pytest.mark.parametrize("subject", ["review F9 round 1", "review f9-queue round 1 (by Claude)"])
@@ -2123,7 +2124,7 @@ def _press_run_now(s: session.Session, project: str, key: str) -> int:
         project_id = metrics.upsert_project(conn, project)
         at = session.now().isoformat()
         asked = metrics.add_request(conn, project_id, "run_now", key, None, at)
-        session.take_run_now(s, conn)
+        runs.take_run_now(s, conn)
     finally:
         conn.close()
     return asked
@@ -2175,7 +2176,7 @@ def test_a_run_now_stops_a_review_which_goes_on_from_its_round_after_the_row(
     monkeypatch.setattr(loop, "run_task", run_task)
     assert loop.run_projects(lambda: [cfg, second], review) is False
     assert events[:3] == ["review", "f10-02-asked", "review again f9"]
-    assert _result(repo, asked[0]) == session.RUN_NOW_STARTED
+    assert _result(repo, asked[0]) == runs.RUN_NOW_STARTED
     (first, again) = calls[:2]
     assert (first[0], first[1]) == ("f9 round 1", None)
     assert (again[0], again[1]) == ("f9 round 1", "s-1")
@@ -2188,7 +2189,7 @@ def _press_pause(s: session.Session, project: str, kind: str = "pause") -> None:
     try:
         project_id = metrics.upsert_project(conn, project)
         metrics.add_request(conn, project_id, kind, None, None, session.now().isoformat())
-        session.take_pause(s, conn)
+        runs.take_pause(s, conn)
     finally:
         conn.close()
 

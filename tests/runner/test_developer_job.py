@@ -18,6 +18,7 @@ from runner import (
     loop,
     procs,
     prompts,
+    runs,
     session,
     waits,
 )
@@ -166,14 +167,14 @@ def test_a_last_attempt_waits_for_claude_only_when_a_claude_agent_takes_it(
     until = fake_clock[0] + timedelta(hours=1)
     hold = waits.Hold(until, "Claude is limited", False)
     monkeypatch.setattr(developer_job, "claude_hold", lambda s, at: hold)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert developer_job._last_attempt_hold(s) is None  # `[roles] last-attempt`: local only
     s.cfg = replace(s.cfg, roles={**s.cfg.roles, "last-attempt": ("claude-sonnet", "local-m")})
     parked = developer_job._last_attempt_hold(s)
     assert parked is not None and parked.resets_at == until
     monkeypatch.setattr(developer_job, "claude_hold", lambda s, at: None)
     assert developer_job._last_attempt_hold(s) is None
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def _run_alone(repo: Path) -> SessionReport:
@@ -300,7 +301,7 @@ def test_an_expired_login_with_no_other_developer_asks_the_owner_and_costs_no_at
     login = [False]
     probed = lambda *a: JobResult(ok=login[0], text="", duration_s=0)  # noqa: E731
     monkeypatch.setattr(waits, "probe", probed)
-    s = session.open_session(_claude_alone(repo))
+    s = runs.open_session(_claude_alone(repo))
 
     loop.work_queue(s, reviews=True, wait=False)
     fake_clock[0] += claude_job.LOGIN_CHECK
@@ -317,7 +318,7 @@ def test_an_expired_login_with_no_other_developer_asks_the_owner_and_costs_no_at
     assert (task.result, task.attempts) == ("done", before + 1)
     assert task.gate_failures == ["protected-paths"] * before
     assert _state(repo).parked == {} and len(told) == 1
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_an_expired_login_hands_the_last_attempt_to_the_local_model(
@@ -333,13 +334,13 @@ def test_an_expired_login_hands_the_last_attempt_to_the_local_model(
     monkeypatch.setattr(session, "_notify", lambda *a: None)
     cfg = _config(repo)
     cfg = replace(cfg, roles={**cfg.roles, "last-attempt": ("claude-sonnet", "local-m")})
-    s = session.open_session(cfg)
+    s = runs.open_session(cfg)
     loop.work_queue(s, reviews=True, wait=False)
     assert [(t.result, t.attempts) for t in s.report.tasks] == [("done", 3)]
     assert [kind for kind, _, _ in calls] == ["last-attempt"]
     # a refused attempt's rerun on another agent takes the next number, as ever
     assert [job["attempt"] for job in _rows(repo, "jobs")] == [1, 2, 3, 4]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_an_error_that_only_looks_like_a_limit_is_judged_as_an_attempt(
@@ -363,7 +364,7 @@ def test_the_run_names_check_all_while_it_runs(repo, monkeypatch, tmp_path):
         return [checks.Check("tests", True, "")]
 
     monkeypatch.setattr(checks, "check_all", check_all)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     before = _activity(repo)
     assert developer_job._check_all(s, "m1-01-lead", tmp_path, "check-all.txt")
     assert developer_job._check_all(s, None, tmp_path, "check-all.txt")
@@ -405,9 +406,9 @@ def test_a_skipped_attempt_lets_the_next_ticket_go_then_keeps_its_number(
     state = _state(repo)
     assert state.skipped is None and state.skipped_attempts == {} and state.timed_out == {}
     skipped, other_job, again = _rows(repo, "jobs")
-    assert (skipped["outcome"], skipped["note"]) == ("failed", session.SKIPPED_BY_YOU)
+    assert (skipped["outcome"], skipped["note"]) == ("failed", runs.SKIPPED_BY_YOU)
     assert (other_job["outcome"], again["outcome"]) == ("passed", "passed")
-    assert any(session.SKIPPED_BY_YOU in note for note in report.notes)
+    assert any(runs.SKIPPED_BY_YOU in note for note in report.notes)
     # it goes on under the number it had, beside the stopped job's row and log
     assert (skipped["attempt"], other_job["attempt"], again["attempt"]) == (1, 1, 1)
     assert skipped["log_path"] != again["log_path"]
@@ -451,15 +452,15 @@ def _stopped_ticket(repo: Path, monkeypatch, *steps) -> list[tuple[str | None, s
     """m1-01 stopped mid-attempt in a run of its own; ``steps`` are what the next one plays."""
     _add_task(repo, "m1-01-thing")
     calls = _conversations(monkeypatch, _edit_then_stopped, *steps)
-    s = session.open_session(_config(repo))
-    session.settle_skip(s, skippable=True)
+    s = runs.open_session(_config(repo))
+    runs.settle_skip(s, skippable=True)
     task = parse_task(repo / ".softfield/tasks/ready/m1-01-thing.md", 150)
     with pytest.raises(procs.Skipped):
         developer_job.run_task(s, task)
-    session.put_away_skipped(s)
+    runs.put_away_skipped(s)
     s.state.skipped = None
     save_state(s.state, s.state_path)
-    session._finish_run(s, "done")
+    runs._finish_run(s, "done")
     assert _state(repo).skipped_sessions["m1-01-thing"]["session_id"] == "ses_1"
     return calls
 
@@ -586,12 +587,12 @@ def test_in_softfield_runs_round_the_next_ticket_goes_after_a_skip(
         _implement_other(repo_, prompt)
 
     fake_model.extend([skipped, merges])
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.project_round([s], _real_turn) == (False, True)
     assert loop.project_round([s], _real_turn) == (False, True)
     assert ran == ["m1-01-thing", "m1-02-other"]
     assert s.state.skipped is None
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_skipped_last_attempt_goes_on_as_the_last_attempt(

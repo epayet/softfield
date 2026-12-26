@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import metrics, planner_job, rating_store, ratings, session
+from runner import metrics, planner_job, rating_store, ratings, runs
 from tests.runner.test_loop import (
     AGENTS,
     _config,
@@ -18,7 +18,7 @@ from tests.runner.test_loop import (
 def test_an_agent_routes_at_the_floor_until_its_third_game(repo, fake_clock):
     """ADR 24 item 3: with 2 games it routes as 1, with 3 as its rating."""
     _proven(repo, claude_sonnet=7)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert rating_store.current_ratings(s)["claude-sonnet"] == 7
     conn = metrics.open_db(_config(repo).metrics_db)
     conn.execute("DELETE FROM rating_changes WHERE id = (SELECT min(id) FROM rating_changes)")

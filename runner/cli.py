@@ -28,6 +28,7 @@ from runner import (
     rating_store,
     report,
     requests,
+    runs,
     self_update,
     session,
     settings,
@@ -1106,8 +1107,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 print(rows)
             elif args.what == "disk":
-                runs = repo / ".softfield" / "var" / "runs"
-                print(look.disk(cfg.metrics_db, bench.bench_dir(cfg), runs))
+                run_logs = repo / ".softfield" / "var" / "runs"
+                print(look.disk(cfg.metrics_db, bench.bench_dir(cfg), run_logs))
             else:
                 print(look.page(cfg.metrics_db, project_name(repo), args.address))
         elif args.command == "check-layout":
@@ -1127,7 +1128,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         # A Ctrl-C or a crash leaves no run looking alive or on the reserve (f2-03). A
         # self-restart ended its run before `execve`, and the new run keeps the yes.
-        session.end_open_runs()
+        runs.end_open_runs()
     return 0
 
 

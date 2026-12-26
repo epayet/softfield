@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import session, setup, waits
+from runner import runs, session, setup, waits
 
 
 @pytest.fixture(autouse=True)
@@ -251,14 +251,14 @@ def at_the_keyboard(monkeypatch) -> None:
 @pytest.fixture(autouse=True)
 def _new_command(monkeypatch):
     """Each test is a new command, with the runs its exit ends."""
-    monkeypatch.setattr(session, "OPEN_RUNS", [])
+    monkeypatch.setattr(runs, "OPEN_RUNS", [])
 
 
 @pytest.fixture(autouse=True)
 def _no_missed_steps(monkeypatch):
     """No card for the set-up steps a test's bare repo lacks (F336 D3), unless a test asks for
     it: it would be one more commit, card and planning job in every session."""
-    monkeypatch.setattr(session, "offer_missed_steps", lambda s: None)
+    monkeypatch.setattr(runs, "offer_missed_steps", lambda s: None)
 
 
 @pytest.fixture(autouse=True)

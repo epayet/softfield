@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import lead_job, session
+from runner import lead_job, runs, session
 from runner.agents import JobResult, JobSpec
 from runner.claude import UsageLimited
 from runner.tasks import parse_task
@@ -33,7 +33,7 @@ def _repair(s: session.Session, repo: Path, monkeypatch) -> list[str]:
 def test_a_repair_refused_by_a_certain_limit_gives_up_without_waiting(repo, monkeypatch):
     """F191 D6: the job that wrote the ticket has ended: nothing to park, nothing to wait for."""
     calls = _limited_then(monkeypatch, UsageLimited(session.now() + timedelta(hours=3)))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert _repair(s, repo, monkeypatch) == ["names a missing path"]
     assert len(calls) == 1
     events = _rows(repo, "usage_events")
@@ -48,8 +48,8 @@ def test_a_skip_is_too_late_once_an_escalations_work_goes_to_main(repo, monkeypa
     path = write_task(repo / ".softfield" / "tasks" / "escalated", "m1-01-thing")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "escalated")
-    s = session.open_session(_config(repo))
-    session.settle_skip(s, skippable=True)
+    s = runs.open_session(_config(repo))
+    runs.settle_skip(s, skippable=True)
     logs = s.run_dir / "m1-01-thing"
     logs.mkdir()
     decision = logs / "decision.json"
@@ -60,22 +60,22 @@ def test_a_skip_is_too_late_once_an_escalations_work_goes_to_main(repo, monkeypa
     monkeypatch.setattr(lead_job, "_check_all", lambda *a: True)
     answers: list[str] = []
     monkeypatch.setattr(
-        lead_job, "rate_finished", lambda s_, key: answers.append(session.ask_skip(s_, key))
+        lead_job, "rate_finished", lambda s_, key: answers.append(runs.ask_skip(s_, key))
     )
     task = parse_task(path, 150)
     job = JobSpec(role="escalation", prompt="", timeout=1)
     result = JobResult(ok=True, text="", duration_s=1.0)
     with lead_job._settling(s, "escalation", task, "s1"):
         lead_job._settle_escalation(s, task, logs, job, result, decision)
-    assert answers == [session.SKIP_TOO_LATE]
+    assert answers == [runs.SKIP_TOO_LATE]
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
     assert s.state.in_flight is None and s.git.is_clean()
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_repair_stopped_by_an_expired_login_gives_up_and_the_item_shows(repo, monkeypatch):
     login = _Login(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert _repair(s, repo, monkeypatch) == ["names a missing path"]
     assert len(login.jobs) == 1
     assert len(_login_items(repo)) == 1

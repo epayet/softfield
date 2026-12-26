@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import copilot, review_job, session
+from runner import copilot, review_job, runs
 from runner.agents import (
     FAILURE,
     LIMIT,
@@ -243,11 +243,11 @@ def test_the_runs_notes_say_why_the_month_wasnt_read(repo, monkeypatch, unread, 
             return JobResult(True, "{}", 1.0, unread=unread)
 
     monkeypatch.setattr(review_job, "adapter_for", lambda harness: Fake())
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     base = s.run_dir / "shadow"
     review_job._read_only_review(s, AGENT, _job(), "m1", base, "a shadow", "the shadow")
     assert [n for n in s.report.notes if "wasn't read" in n] == notes
-    session._finish_run(s, "done")
+    runs._finish_run(s, "done")
 
 
 def test_the_quota_read_is_a_plain_get(monkeypatch):

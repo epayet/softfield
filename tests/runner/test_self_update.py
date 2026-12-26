@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from runner import cli, loop, metrics, procs, self_update, session
+from runner import cli, loop, metrics, procs, runs, self_update, session
 from tests.runner.conftest import git
 from tests.runner.test_loop import _config
 
@@ -177,7 +177,7 @@ def test_a_real_git_answers_for_an_address(repo, tmp_path, monkeypatch):
 def _session(repo, **changes) -> session.Session:
     from dataclasses import replace
 
-    s = session.open_session(replace(_config(repo), **changes))
+    s = runs.open_session(replace(_config(repo), **changes))
     assert s.db is not None
     return s
 

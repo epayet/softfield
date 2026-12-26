@@ -26,6 +26,7 @@ from runner import (
     order,
     push,
     router,
+    runs,
     session,
     setup,
     stacks,
@@ -74,6 +75,7 @@ from runner.review_job import (
     review_reason,
     under_review,
 )
+from runner.runs import LIVE, close_session, open_session, put_away_skipped, settle_skip
 from runner.self_update import check_newer
 from runner.session import (
     CHECKPOINT,
@@ -82,7 +84,6 @@ from runner.session import (
     FIVE_HOUR,
     FIVE_HOUR_KIND,
     LAST_ATTEMPT,
-    LIVE,
     PARKED_REASON,
     PICKING,
     PLANNER,
@@ -105,18 +106,14 @@ from runner.session import (
     _resets,
     _row_waits,
     check_backup,
-    close_session,
     doing,
     enqueue,
     finish_row,
     local_clock,
     open_rows,
-    open_session,
     project_archived,
     project_pause,
-    put_away_skipped,
     row_key,
-    settle_skip,
     switch_on,
     sync_cards,
     sync_tickets,
@@ -961,10 +958,10 @@ SETUP_FIRST = "its project is being set up"
 
 def _asked_row(s: Session) -> sqlite3.Row | None:
     """The run_now the next pick is for, among the projects this run serves
-    (`session.asked_run_now`); None with none, or while the owner's pause holds it."""
+    (`runs.asked_run_now`); None with none, or while the owner's pause holds it."""
     if getattr(s, "db", None) is None or s.state.owner_pause is not None:
         return None
-    return _record(s, session.asked_run_now, s.run_now_from, session.now().isoformat())
+    return _record(s, runs.asked_run_now, s.run_now_from, session.now().isoformat())
 
 
 def _answer(s: Session, asked: sqlite3.Row, result: str) -> None:
@@ -974,8 +971,8 @@ def _answer(s: Session, asked: sqlite3.Row, result: str) -> None:
 
 def _start_asked(s: Session, asked: sqlite3.Row) -> None:
     """The row the owner asked for starts: answered, and remembered in case a pause stops it."""
-    _answer(s, asked, session.RUN_NOW_STARTED)
-    session.set_asked_now(s.repo, str(asked["subject"]))
+    _answer(s, asked, runs.RUN_NOW_STARTED)
+    runs.set_asked_now(s.repo, str(asked["subject"]))
 
 
 def _named(
@@ -994,11 +991,11 @@ def _named(
     try:
         lines = _project_plan(s.cfg, session.now()).lines
     except Exception as exc:  # a request never stops the run
-        _answer(s, asked, session.cannot_go(f"{type(exc).__name__}: {exc}"))
+        _answer(s, asked, runs.cannot_go(f"{type(exc).__name__}: {exc}"))
         return None
     line = next((ln for ln in lines if dispatch.line_key(ln.kind, ln.subject) == key), None)
     if line is None:
-        _answer(s, asked, session.cannot_go(dispatch.NOT_IN_LINE))
+        _answer(s, asked, runs.cannot_go(dispatch.NOT_IN_LINE))
         return None
     why = dispatch.held_by(line.waits)
     if why is None and being_set_up and line.kind != SETUP:
@@ -1013,7 +1010,7 @@ def _named(
             rows.append(_queue_review(s, line.subject))
             return job, None
         why = NOT_THIS_RUN
-    _answer(s, asked, session.cannot_go(why))
+    _answer(s, asked, runs.cannot_go(why))
     return None
 
 
@@ -1057,7 +1054,7 @@ def take_pauses(s: Session) -> None:
     if getattr(s, "db", None) is None:  # no metrics database (or a test's stand-in session)
         return
     was = s.state.owner_pause
-    lines = _record(s, requests.take_pauses, session.serves(s), s.state, session.now()) or []
+    lines = _record(s, requests.take_pauses, runs.serves(s), s.state, session.now()) or []
     s.state.owner_pause = was  # a resume taken: the folder says when it ends (ADR 54 item 6)
     for line in lines:
         s.log(f"[{RUNNER_AGENT}] the owner's request: {line}")
@@ -1195,7 +1192,7 @@ def work_queue(
             return True
         if idle is None:
             session.set_activity(s, PICKING)
-        session.set_asked_now(s.repo, None)
+        runs.set_asked_now(s.repo, None)
         apply_owner_requests(s)
         if s.started_project and not wait:  # the round starts again, to read it (F277 D2)
             return False
@@ -1343,7 +1340,7 @@ def work_queue(
         if job.kind == REVIEW:
             if park_review(s, job.subject):  # the line goes on meanwhile (F53 D1)
                 if asked is not None:
-                    _answer(s, asked, session.cannot_go(dispatch.RESET))
+                    _answer(s, asked, runs.cannot_go(dispatch.RESET))
                 if run_now:
                     return False
                 continue

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import claude, dispatch, metrics, milestone, review_job, session, waits
+from runner import claude, dispatch, metrics, milestone, review_job, runs, session, waits
 from runner.agents import JobResult
 from runner.gates import GateResult
 from runner.report import TaskRecord
@@ -36,7 +36,7 @@ from tests.runner.test_milestone import REVIEW_DOC, _milestone_repo
 def _pre_review_session(repo: Path):
     roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
     agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = session.open_session(replace(_config(repo), agents=agents, roles=roles))
+    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
     (repo / "coucou" / "secret.py").write_text("SECRET = 1\n")
     done = repo / ".softfield" / "tasks" / "done"
     write_task(done, "m1-01-thing")
@@ -151,7 +151,7 @@ def test_a_pre_review_goes_to_the_first_due_milestone_when_claude_is_at_its_limi
     assert _pick(s, {}, monkeypatch=monkeypatch) == "m1"
     assert _pick(s, {}, limited=False, monkeypatch=monkeypatch) is None
     assert _pick(s, None, monkeypatch=monkeypatch) is None
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_milestone_with_three_pre_reviews_or_no_merge_since_gets_none(
@@ -164,7 +164,7 @@ def test_a_milestone_with_three_pre_reviews_or_no_merge_since_gets_none(
     assert _pick(s, {"m1": [long_ago]}, monkeypatch=monkeypatch) == "m1"  # a merge since
     assert _pick(s, {"m1": [later]}, monkeypatch=monkeypatch) is None  # no merge since
     assert _pick(s, {"m1": [long_ago] * 3}, monkeypatch=monkeypatch) is None  # three already
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_passed_pre_reviews_are_counted_from_the_jobs(repo, fake_clock):
@@ -179,7 +179,7 @@ def test_the_passed_pre_reviews_are_counted_from_the_jobs(repo, fake_clock):
     metrics.finish_job(s.db, other, ended=session.now().isoformat(), outcome="passed")
     found = metrics.passed_pre_reviews(s.db, s.project_id)
     assert len(found) == 1 and len(next(iter(found.values()))) == 2
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_idle_turn_runs_the_pre_review_the_pick_names(repo, fake_clock, monkeypatch):
@@ -200,13 +200,13 @@ def test_the_idle_turn_runs_the_pre_review_the_pick_names(repo, fake_clock, monk
     assert review_job._pre_review_turn(s) is False and ran == ["m1", "m1"]
     assert review_job._pre_review_turn(s) is False  # a failed one waits an hour before another
     assert ran == ["m1", "m1"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_checkpoints_finding_belongs_to_the_milestone_of_the_ticket_at_fault(repo):
     """f8 review: a checkpoint run under F9's key filed F8's findings there, so F8's review
     saw none. A finding on a ticket with no row stays the checkpoint's; a review's always do."""
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     conn = metrics.open_db(_config(repo).metrics_db)
     try:
         pid = s.project_id
@@ -237,27 +237,27 @@ def _finish(repo: Path, task_id: str) -> None:
 def test_the_last_merge_of_a_milestone_queues_no_checkpoint(repo):
     _ticket_in(repo, "done", "f9-01-first")
     _ticket_in(repo, "ready", "f9-02-last")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _merged(s, "f9-01-first")  # still building: one merge, below the count
     assert s.state.unchecked == ["f9-01-first abc123 local-m"]
     _finish(repo, "f9-02-last")
     _merged(s, "f9-02-last")
     assert session.find_row(s, session.CHECKPOINT) is None
     assert s.state.unchecked == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_lead_ticket_completing_the_milestone_drops_its_unchecked_merge(repo):
     """Else the checkpoint after the next milestone's merge reads what the review has read."""
     _ticket_in(repo, "done", "f9-01-first")
     _ticket_in(repo, "ready", "f9-02-lead")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _merged(s, "f9-01-first")
     _finish(repo, "f9-02-lead")
     lead = type("T", (), {"agent": "lead", "milestone": "f9"})()
     review_job.note_merge(s, lead, TaskRecord(id="f9-02-lead", milestone="f9", result="done"))
     assert s.state.unchecked == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_state_file_from_before_adr_53_loads_without_its_recheck(tmp_path):
@@ -290,19 +290,19 @@ def test_a_checkpoint_reason_names_only_the_unchecked_merges():
 def test_a_parked_checkpoint_left_with_nothing_leaves_no_session_to_resume(repo):
     """The next checkpoint, on other merges, must start afresh: not carry on this one's."""
     _ticket_in(repo, "done", "f9-01-first")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     key = session.job_key(session.CHECKPOINT, session.CHECKPOINT)
     s.state.interrupted[key] = {"session_id": "old", "branch": "", "cause": "limit"}
     _merged(s, "f9-01-first")
     assert s.state.unchecked == [] and key not in s.state.interrupted
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_fixes_of_a_reviews_last_round_keep_their_checkpoint(repo, capsys):
     """No round follows it, so nothing else would read them, however due the milestone looks."""
     _ticket_in(repo, "done", "f9-01-fix")
     _ticket_in(repo, "ready", "f9-02-fix")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.last_round = "f9"
     _merged(s, "f9-01-fix")
     _finish(repo, "f9-02-fix")
@@ -310,32 +310,32 @@ def test_the_fixes_of_a_reviews_last_round_keep_their_checkpoint(repo, capsys):
     row = session.find_row(s, session.CHECKPOINT)
     assert row is not None and row.reason == "after f9-01-fix and f9-02-fix merged"
     assert "no checkpoint" not in capsys.readouterr().out
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_merge_of_another_milestone_still_building_keeps_its_checkpoint_count(repo):
     _ticket_in(repo, "done", "f10-01-first")
     _ticket_in(repo, "ready", "f10-02-next")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _merged(s, "f10-01-first")
     _ticket_in(repo, "done", "f9-01-only")
     _merged(s, "f9-01-only")  # f9 is complete: its review reads this one
     assert session.find_row(s, session.CHECKPOINT) is None
     assert s.state.unchecked == ["f10-01-first abc123 local-m"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_fix_merged_while_the_review_is_stopped_at_restart_queues_no_checkpoint(repo):
     _ticket_in(repo, "done", "f9-01-first")
     _ticket_in(repo, "done", "f9-03-fix")
     _ticket_in(repo, "ready", "f9-04-waits")  # the milestone is not due: only the stop covers it
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.state.review_stop["f9"] = "restart"
     _merged(s, "f9-01-first")
     _merged(s, "f9-03-fix")
     assert session.find_row(s, session.CHECKPOINT) is None
     assert s.state.unchecked == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_fix_merged_between_two_review_rounds_queues_no_checkpoint(repo):
@@ -343,13 +343,13 @@ def test_a_fix_merged_between_two_review_rounds_queues_no_checkpoint(repo):
     _ticket_in(repo, "done", "f9-01-first")
     _ticket_in(repo, "done", "f9-03-fix")
     _ticket_in(repo, "ready", "f9-04-fix")  # the milestone is not due: being reviewed covers it
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.state.review_counts["f9"] = [3]
     _merged(s, "f9-01-first")
     _merged(s, "f9-03-fix")
     assert session.find_row(s, session.CHECKPOINT) is None
     assert s.state.unchecked == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_cards_last_merge_with_no_round_to_read_it_queues_its_checkpoint_at_once(repo):
@@ -357,20 +357,20 @@ def test_a_cards_last_merge_with_no_round_to_read_it_queues_its_checkpoint_at_on
     card's merge before a checkpoint read it, while the desk offered its sign-off."""
     _ticket_in(repo, "done", "f9-01-first")
     _ticket_in(repo, "ready", "f9-09-fix")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.state.review_counts["f9"] = [1]
     s.state.review_stop["f9"] = "review round cap (3) reached"
     _finish(repo, "f9-09-fix")
     _merged(s, "f9-09-fix")
     row = session.find_row(s, session.CHECKPOINT)
     assert row is not None and row.reason == "after f9-09-fix merged"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_lead_ticket_finishing_a_stopped_card_queues_the_checkpoint_of_its_fix(repo):
     _ticket_in(repo, "done", "f9-08-fix")
     _ticket_in(repo, "ready", "f9-09-lead")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.state.review_counts["f9"] = [1]
     s.state.review_stop["f9"] = "findings did not decrease (1 -> 1)"
     _merged(s, "f9-08-fix")
@@ -380,20 +380,20 @@ def test_a_lead_ticket_finishing_a_stopped_card_queues_the_checkpoint_of_its_fix
     review_job.note_merge(s, lead, TaskRecord(id="f9-09-lead", milestone="f9", result="done"))
     row = session.find_row(s, session.CHECKPOINT)
     assert row is not None and row.reason == "after f9-08-fix merged"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_another_cards_lone_merge_still_waits_for_the_count(repo):
     _ticket_in(repo, "done", "f9-01-first")
     _ticket_in(repo, "ready", "f9-02-next")
     _ticket_in(repo, "done", "f10-01-fix")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.state.review_counts["f10"] = [1]
     s.state.review_stop["f10"] = "review round cap (3) reached"
     _merged(s, "f9-01-first")
     assert session.find_row(s, session.CHECKPOINT) is None
     assert s.state.unchecked == ["f9-01-first abc123 local-m"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_review_stopped_by_another_milestones_finding_goes_on(repo):
@@ -414,7 +414,7 @@ def test_a_review_stopped_by_another_milestones_finding_goes_on(repo):
         review_stop={"f9": RECURRED, "f10": RECURRED, "f11": RECURRED},
     )
     save_state(state, _config(repo).runs_dir / "state.json")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert s.state.review_stop == {"f10": RECURRED, "f11": RECURRED}
     assert review_job.under_review(s.state) == {"f9"}
     assert load_state(_config(repo).runs_dir / "state.json").review_stop == s.state.review_stop
@@ -422,19 +422,19 @@ def test_a_review_stopped_by_another_milestones_finding_goes_on(repo):
     _merged(s, "f9-09-fix")
     assert session.find_row(s, session.CHECKPOINT) is None  # round 2 reads it
     assert due_reviews(repo, s.state) == ["f9"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_two_merges_of_a_milestone_still_building_queue_a_checkpoint(repo):
     for n in (1, 2):
         _ticket_in(repo, "done", f"f9-0{n}-done")
     _ticket_in(repo, "ready", "f9-03-next")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _merged(s, "f9-01-done")
     _merged(s, "f9-02-done")
     row = session.find_row(s, session.CHECKPOINT)
     assert row is not None and row.reason == "after f9-01-done and f9-02-done merged"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 # --- F329 D3: the checkpoint row names a card it reads -------------------------------------
@@ -460,20 +460,20 @@ def _building(repo: Path, *done: str) -> None:
 def test_a_checkpoint_is_named_after_the_card_of_its_oldest_merge(repo):
     """F329: row 1102 was named after the merge that queued it (F294's), not the ones it read."""
     _building(repo, "f10-01-first", "f9-01-first")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _merged(s, "f10-01-first")
     _merged(s, "f9-01-first")  # F9's merge queues it
     row = session.find_row(s, session.CHECKPOINT)
     assert row is not None and row.subject == "f10"
     assert s.state.queued[session.row_key(row)]["milestone"] == "f10"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_checkpoint_on_a_lane_cards_merge_is_named_after_that_card_as_its_list_grows(repo):
     _building(repo, "f10-01-first", "f10-02-second", "f9-01-lane")
     _card(repo, "f9", lane=True)
     _card(repo, "f10", lane=False)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _merged(s, "f10-01-first")
     _merged(s, "f10-02-second")
     before = session.find_row(s, session.CHECKPOINT)
@@ -483,7 +483,7 @@ def test_a_checkpoint_on_a_lane_cards_merge_is_named_after_that_card_as_its_list
     assert row is not None and (row.id, row.subject) == (before.id, "f9")
     assert row.reason == "after f10-01-first, f10-02-second and f9-01-lane merged"
     assert s.state.queued == {session.row_key(row): {"milestone": "f9"}}
-    session.close_session(s)
+    runs.close_session(s)
     [stored] = [r for r in _rows(repo, "work_queue") if r["kind"] == "checkpoint"]
     assert (stored["subject"], stored["reason"]) == (row.subject, row.reason)
 

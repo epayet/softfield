@@ -26,7 +26,7 @@ from runner.report import (
     sessions_dir,
     with_report,
 )
-from runner.session import close_session, open_session
+from runner.runs import close_session, open_session
 from runner.usage import ClaudeUsage
 from tests.factory_dashboard.conftest import OPUS, PROJECT, SONNET, _job, write_fixture
 from tests.factory_dashboard.test_queries import _make_lead_db, write_sonnet_ticket

@@ -581,7 +581,7 @@ def test_with_nothing_else_to_run_the_skipped_ticket_goes_on():
 
 
 def test_a_skipped_queued_job_and_a_tickets_own_work_are_passed_over():
-    """A job by its kind and subject (`session.in_flight_key`); a ticket's own last attempt or
+    """A job by its kind and subject (`runs.in_flight_key`); a ticket's own last attempt or
     escalation by the ticket's id; nothing else matches."""
     queued = [_row("planner", "f9#1", minutes_ago=20), _row("planner", "f10#2")]
     assert pick(queued, [], OPEN, NOW, skipped="planner · f9#1") == Pick(

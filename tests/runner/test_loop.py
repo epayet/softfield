@@ -37,6 +37,7 @@ from runner import (
     prompts,
     review_job,
     router,
+    runs,
     session,
     waits,
 )
@@ -240,7 +241,7 @@ def test_a_named_milestones_queue_takes_tickets_written_with_either_key(repo, mo
         return TaskRecord(id=task.id, milestone=task.milestone, result="done")
 
     monkeypatch.setattr(loop, "run_task", run_task)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert loop.work_queue(s, milestone="f3-factory-line") is False
     assert ran == ["f3-01-a", "f3-02-b"]
 
@@ -554,11 +555,11 @@ def test_a_developer_ticket_a_lead_ticket_waits_for_is_pulled_in_the_developer_p
     _on_card(repo, "f5-01-other", 5)
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "cards")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     ready = load_dir(repo / ".softfield" / "tasks" / "ready", 150)
     task = loop._next_task(s, ready, set(), set())
     assert task is not None and task.id == "f9-01-pulled"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def _claude_limited(monkeypatch, limited: bool) -> None:
@@ -579,7 +580,7 @@ def _regate_session(repo: Path, monkeypatch, *, limited: bool = False, **tickets
     _on_card(repo, "f9-01-gates", 9, **tickets)
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "cards")
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     s.state.regate["f9-01-gates"] = {"attempt": 1, "agent": "local"}
     _claude_limited(monkeypatch, limited)
     return s, load_dir(repo / ".softfield" / "tasks" / "ready", 150)
@@ -594,14 +595,14 @@ def test_a_ticket_waiting_only_for_its_gates_is_picked_before_better_tickets(rep
     assert loop._dispatch_ticket(s, task, ready).regate
     other = next(t for t in ready if t.id == "f1-01-first")
     assert not loop._dispatch_ticket(s, other, ready).regate
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_regate_ticket_is_picked_while_claude_is_limited_or_at_its_reserve(repo, monkeypatch):
     s, ready = _regate_session(repo, monkeypatch, limited=True)
     task = loop._next_task(s, ready, set(), set())
     assert task is not None and task.id == "f9-01-gates"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_regate_ticket_that_waits_waits_as_today(repo, monkeypatch):
@@ -611,7 +612,7 @@ def test_a_regate_ticket_that_waits_waits_as_today(repo, monkeypatch):
     s.state.regate["f9-01-gates"] = {"attempt": 1, "agent": "local"}
     task = loop._next_task(s, ready, {"f8-01-missing"}, {"f9-01-gates"})  # paused
     assert task is not None and task.id == "f1-01-first"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def _fast_lane(repo: Path, key: str, place: int) -> None:
@@ -630,7 +631,7 @@ def _lane_session(repo: Path, monkeypatch, *, limited: bool = False):
     _on_card(repo, "f20-01-dep", 20)
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "cards")
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     s.state.parked["f2-01-parked"] = {
         "kind": "limit",
         "branch": "",
@@ -649,7 +650,7 @@ def test_the_fast_lane_goes_before_a_due_parked_ticket_and_the_board(repo, monke
     rest = [t for t in ready if t.id != "f20-01-dep"]
     task = loop._next_task(s, rest, {"f20-01-dep"}, set())
     assert task is not None and task.id == "f9-01-lane"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_with_claude_limited_the_line_goes_on_while_the_lanes_lead_ticket_waits(repo, monkeypatch):
@@ -659,7 +660,7 @@ def test_with_claude_limited_the_line_goes_on_while_the_lanes_lead_ticket_waits(
     rest = [t for t in ready if t.id != "f20-01-dep"]
     task = loop._next_task(s, rest, {"f20-01-dep"}, set())
     assert task is not None and task.id == "f1-01-first"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def _review_fix_session(repo: Path, monkeypatch, *, agent: str = ""):
@@ -689,7 +690,7 @@ def test_a_reviews_fix_goes_after_the_lane_and_the_due_parks_before_the_board(re
     s.state.review_stop["f30"] = "clean"  # a last round's fixes go in the board's order
     task = loop._next_task(s, rest, set(), set())
     assert task is not None and task.id == "f1-01-first"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_reviews_lead_fix_is_held_by_the_weeks_pace_line_as_any(repo, monkeypatch):
@@ -700,7 +701,7 @@ def test_a_reviews_lead_fix_is_held_by_the_weeks_pace_line_as_any(repo, monkeypa
     monkeypatch.setattr(waits, "_passed_over", lambda *a: "over the week's pace line")
     task = loop._next_task(s, rest, set(), set())
     assert task is not None and task.id == "f1-01-first"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_dry_run_names_a_reviews_fix_next(repo, capsys):
@@ -752,7 +753,7 @@ def test_the_queue_goes_on_with_other_milestones_while_one_waits(repo, monkeypat
         return TaskRecord(id=task.id, milestone=task.milestone, result="done")
 
     monkeypatch.setattr(loop, "run_task", run_task)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert loop.work_queue(s) is False
     assert ran == ["m3-01-free"]
     assert "Waiting: m2-01-held waits for m1-first's sign-off" in s.report.notes
@@ -770,7 +771,7 @@ def test_a_ready_ticket_that_does_not_parse_is_set_aside_and_the_queue_goes_on(r
     git(repo, "commit", "-q", "-m", "tickets")
     ran: list[str] = []
     monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert loop.work_queue(s) is False
     assert ran == ["m1-01-good"]
     assert (tasks / "later" / "m1-02-broken.md").is_file()
@@ -812,11 +813,11 @@ def test_the_queue_stops_for_a_milestone_whose_tickets_are_all_done(repo, monkey
     _two_milestones(repo)
     ran: list[str] = []
     monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.work_queue(s, reviews=True) is False
     assert ran == ["f9-02-last"]
     assert s.report.review == "f9"
-    session.close_session(s)
+    runs.close_session(s)
     conn = metrics.open_db(_config(repo).metrics_db)
     try:
         status = conn.execute("SELECT status FROM milestones WHERE key = 'f9'").fetchone()[0]
@@ -829,7 +830,7 @@ def test_a_milestone_queue_starts_no_review_of_its_own(repo, monkeypatch):
     _two_milestones(repo)
     ran: list[str] = []
     monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert loop.work_queue(s) is False
     assert ran == ["f9-02-last", "f10-01-next"]
     assert s.report.review is None
@@ -2496,7 +2497,7 @@ def test_a_lead_ticket_stopped_during_its_check_all_keeps_its_branch(repo, monke
     monkeypatch.setattr(checks, "check_all", stopped)
     with pytest.raises(RuntimeError, match="Ctrl-C"):
         _run(repo)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert s.git.current_branch() == "main" and s.git.is_clean()
     assert s.state.interrupted == {
         "lead-ticket:m1-01-lead": {
@@ -4202,10 +4203,10 @@ def _both_choose(repo: Path, capsys) -> tuple[str | None, str | None]:
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "cards")
     capsys.readouterr()
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     ready = load_dir(s.tasks_dir("ready"), 150)
     task = loop._next_task(s, ready, set(), set())
-    session.close_session(s)
+    runs.close_session(s)
     capsys.readouterr()
     last = _dry_run(repo, capsys).strip().splitlines()[-1]
     dry = last.removeprefix("next: ")
@@ -4390,11 +4391,11 @@ def test_an_old_reserve_park_and_its_desk_item_are_cleared_at_the_start_of_a_run
             conn, project, "reserve", subject, text="…", command="…", created=THURSDAY.isoformat()
         )
     conn.close()
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert s.state.parked == {} and _state(repo).parked == {}
     items = {i["subject"]: i["resolved"] for i in _rows(repo, "owner_items")}
     assert items["m1-01-lead"] is not None and items["week"] is not None
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_support_roles_use_the_reserve_with_the_switch_off(repo, fake_model, fake_lead, fake_clock):
@@ -4455,7 +4456,7 @@ def test_a_pause_stops_the_attempt_then_holds_until_the_owner_resumes(
 ):
     """ADR 64, one project's standing run: the attempt stops, the run holds, and after the resume
     the same attempt goes on before the next ticket."""
-    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    monkeypatch.setattr(runs, "HEARTBEAT_EVERY", 0.05)
     _add_task(repo, "m1-01-thing")
     _add_task(repo, "m1-02-other")
 
@@ -4511,7 +4512,7 @@ def test_every_project_holds_for_a_pause_another_projects_request_took(repo):
     """2026-11-18: the pause sat in travel-companion's state, and Softfield's queued direction
     and its last attempt ran under it. Each project takes the factory's pause at its pick,
     and lets it go once it is resumed, whichever project the resume came from."""
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert s.db is not None and s.state.owner_pause is None
     since = THURSDAY.isoformat()
     metrics.add_usage_event(s.db, session.RUNNER_AGENT, since, metrics.OWNER_PAUSE)  # elsewhere
@@ -4521,7 +4522,7 @@ def test_every_project_holds_for_a_pause_another_projects_request_took(repo):
     metrics.add_usage_event(s.db, session.RUNNER_AGENT, since, metrics.OWNER_PAUSE, resets_at=later)
     loop.apply_owner_requests(s)
     assert s.state.owner_pause is None
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_projects_own_pause_with_no_event_is_kept(repo):
@@ -4529,10 +4530,10 @@ def test_a_projects_own_pause_with_no_event_is_kept(repo):
     until a resume: no open event is not a resume."""
     since = THURSDAY.isoformat()
     save_state(State(owner_pause=since), _config(repo).runs_dir / "state.json")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     loop.apply_owner_requests(s)
     assert s.state.owner_pause == since
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_paused_runner_with_nothing_to_do_holds_rather_than_ends(
@@ -4779,10 +4780,10 @@ def test_a_parked_ticket_keeps_claudes_reset_until_it_runs_again(
     fake_clock[0] += timedelta(minutes=30)
     (repo / "stray.txt").write_text("the owner's")
     with pytest.raises(session.RunnerError):  # a start that stops before any ticket
-        session.open_session(_config(repo))
+        runs.open_session(_config(repo))
     (repo / "stray.txt").unlink()
-    s = session.open_session(_config(repo))  # and one that is stopped before it gets there
-    session._finish_run(s, "interrupted")
+    s = runs.open_session(_config(repo))  # and one that is stopped before it gets there
+    runs._finish_run(s, "interrupted")
     assert _state(repo).parked["m1-01-lead"]["resets_at"] == resets.isoformat()
     report = _run(repo)
     assert calls == [None, "s1"]  # still tried again at once
@@ -4840,12 +4841,12 @@ def test_a_ctrl_c_leaves_no_run_alive_or_on_the_reserve(repo, fake_model, monkey
         _run(repo)
     [run] = _rows(repo, "runs")
     assert run["ended"] is None and run["reserve"] == 1  # the command hasn't exited yet
-    session.end_open_runs()  # the command's exit
+    runs.end_open_runs()  # the command's exit
     [run] = _rows(repo, "runs")
     assert run["ended"] is not None and run["verdict"] == "interrupted"
     assert (run["activity"], run["waiting_until"], run["reserve"]) == (None, None, 0)
     assert [job["outcome"] for job in _rows(repo, "jobs")] == ["interrupted"]
-    session.end_open_runs()  # a second exit finds nothing left to end
+    runs.end_open_runs()  # a second exit finds nothing left to end
     assert _rows(repo, "runs") == [run]
 
 
@@ -6269,7 +6270,7 @@ def test_a_job_interrupted_on_master_is_put_away_off_it(on_master, fake_model, m
     with pytest.raises(RuntimeError, match="Ctrl-C"):
         _run(repo)
     assert git(repo, "branch", "--show-current").strip() == "task/m1-01-lead"
-    session.close_session(session.open_session(_config(repo), None))
+    runs.close_session(runs.open_session(_config(repo), None))
     assert "return 42" in git(repo, "show", "task/m1-01-lead:coucou/thing.py")
     assert "return 42" not in (repo / "coucou" / "thing.py").read_text()
     _back_on_master(repo)
@@ -6279,9 +6280,9 @@ def test_a_session_opens_only_on_the_projects_main_branch(on_master):
     repo = on_master
     git(repo, "checkout", "-q", "-b", "main")
     with pytest.raises(session.RunnerError, match="clean master branch"):
-        session.open_session(_config(repo), None)
+        runs.open_session(_config(repo), None)
     git(repo, "checkout", "-q", "master")
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert loop.folder_not_ready(s) is None
     git(repo, "checkout", "-q", "main")
     assert loop.folder_not_ready(s) == (
@@ -6292,7 +6293,7 @@ def test_a_session_opens_only_on_the_projects_main_branch(on_master):
 def test_a_repo_on_master_whose_project_doesnt_say_so_is_refused(repo):
     git(repo, "branch", "-m", "master")
     with pytest.raises(session.RunnerError, match="clean main branch"):
-        session.open_session(_config(repo), None)
+        runs.open_session(_config(repo), None)
 
 
 def test_a_mockup_a_planner_job_drew_without_listing_it_reaches_the_reply(
@@ -7227,7 +7228,7 @@ def test_a_ticket_waits_behind_its_own_queued_last_attempt(repo, fake_model, fak
     """ADR 22 item 1: the ticket's last attempt runs from its row, never before. A row queued
     as a direction, before ADR 58, is read as the last attempt's."""
     _escalate_on_protected(repo, fake_model)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     conn = metrics.open_db(_config(repo).metrics_db)
     project = metrics.upsert_project(conn, repo.name, repo=str(repo))
     metrics.queue_job(conn, project, kind, "m1-01-thing", "failed", THURSDAY.isoformat())
@@ -7236,17 +7237,17 @@ def test_a_ticket_waits_behind_its_own_queued_last_attempt(repo, fake_model, fak
     ready = load_dir(s.tasks_dir("ready"), 150)
     assert session.waiting_rows(s, ready) == {"m1-01-thing": "waits for its last attempt"}
     assert [row.kind for row in session.open_rows(s)] == ["last-attempt"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_due_review_is_queued_with_its_reason(repo, monkeypatch):
     _two_milestones(repo)
     ran: list[str] = []
     monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.work_queue(s, reviews=True) is False
     assert loop.work_queue(s, reviews=True) is False  # still due: one row, not two
-    session.close_session(s)
+    runs.close_session(s)
     [row] = _rows(repo, "work_queue")
     assert (row["kind"], row["subject"], row["reason"]) == (
         "review",
@@ -7271,22 +7272,22 @@ def _f9_review_due(repo: Path, *, fast_lane: bool, state: str = "building") -> N
 def test_a_lane_cards_due_review_is_in_the_lane_only_while_it_is_on_the_way_in(repo):
     """F242 D1: marked fast lane and still ready or building."""
     _f9_review_due(repo, fast_lane=True)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert loop.lane_reviews(repo, s.state) == ["f9"]
-    session.close_session(s)
+    runs.close_session(s)
     (repo / ".softfield" / "cards" / "f9.md").write_text(
         "# Milestone F9: a card\n\n> **State:** needs sign-off · **Fast lane:** yes\n"
     )
     git(repo, "commit", "-q", "-am", "f9 on its way out")
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert loop.lane_reviews(repo, s.state) == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_lane_cards_review_is_queued_past_another_cards_checkpoint_but_not_its_own(repo):
     """F242 D2: another card's checkpoint or escalation doesn't hold it; one of its own does."""
     _f9_review_due(repo, fast_lane=True)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     session.enqueue(s, "checkpoint", "f10", "after f10-01")
     session.enqueue(s, "escalation", "f10-01-next", "failed")
     loop._queue_due_review(s)
@@ -7295,25 +7296,25 @@ def test_a_lane_cards_review_is_queued_past_another_cards_checkpoint_but_not_its
     ]
     rows = loop._runnable_rows(s, [], escalate=True, reviews=True)
     assert {r.subject for r in rows} == {"f10", "f10-01-next", "f9"}
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_lane_cards_review_waits_for_a_checkpoint_or_escalation_of_its_own_card(repo):
     _f9_review_due(repo, fast_lane=True)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     session.enqueue(s, "escalation", "f9-02-last", "failed")
     loop._queue_due_review(s)
     assert [r.kind for r in session.open_rows(s)] == ["escalation"]
     assert loop._holds_review(session.open_rows(s), "f9")
     assert not loop._holds_review(session.open_rows(s), "f90")
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_review_out_of_the_lane_is_not_held_by_another_cards_checkpoint_or_escalation(repo):
     """F329 D2: it replaces "no review while any checkpoint or escalation is queued"."""
     _f9_review_due(repo, fast_lane=False)
     _ticket_in(repo, "done", "f10-00-merged")
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     s.state.unchecked = ["f10-00-merged abc123 local-m"]
     session.enqueue(s, "checkpoint", "f10", "after f10-00-merged")
     session.enqueue(s, "escalation", "f10-01-next", "failed")
@@ -7325,24 +7326,24 @@ def test_a_review_out_of_the_lane_is_not_held_by_another_cards_checkpoint_or_esc
         ("escalation", "f10-01-next"),
         ("review", "f9"),
     }
-    session.close_session(s)
+    runs.close_session(s)
 
 
 @pytest.mark.parametrize("fast_lane", [False, True])
 def test_a_review_waits_for_an_escalation_or_last_attempt_of_its_own_card(repo, fast_lane):
     _f9_review_due(repo, fast_lane=fast_lane)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     session.enqueue(s, "last-attempt", "f9-02-last", "failed")
     loop._queue_due_review(s)
     assert session.find_row(s, session.REVIEW) is None
-    session.close_session(s)
+    runs.close_session(s)
 
 
 @pytest.mark.parametrize("fast_lane", [False, True])
 def test_a_queued_review_waits_for_a_checkpoint_holding_one_of_its_cards_merges(repo, fast_lane):
     """Until D1 drops the merge (the next `_queue_due_review`), the checkpoint still holds it."""
     _f9_review_due(repo, fast_lane=fast_lane)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     session.enqueue(s, "review", "f9", "F9's tickets are all done")
     session.enqueue(s, "checkpoint", "f9", "after f9-01-first")
     s.state.unchecked = ["f9-01-first abc123 local-m"]
@@ -7350,26 +7351,26 @@ def test_a_queued_review_waits_for_a_checkpoint_holding_one_of_its_cards_merges(
     assert [(r.kind, r.subject) for r in rows] == [("checkpoint", "f9")]
     assert loop._holds_review(session.open_rows(s), "f9", {"f9"})
     assert not loop._holds_review(session.open_rows(s), "f9", {"f10"})
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_due_review_drops_its_merges_and_the_checkpoint_left_with_none(repo, capsys):
     """F329 D1, ADR 38 items 3 and 4: the checkpoint's only merges were the review's."""
     _f9_review_due(repo, fast_lane=True)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     s.state.unchecked = ["f9-01-first abc123 local-m"]
     session.enqueue(s, "checkpoint", "f9", "after f9-01-first merged", milestone="f9")
     loop._queue_due_review(s)
     assert [(r.kind, r.subject) for r in session.open_rows(s)] == [("review", "f9")]
     assert s.state.unchecked == [] and s.state.queued == {}
     assert "no checkpoint: F9's review reads f9-01-first" in capsys.readouterr().out
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_due_review_leaves_the_checkpoint_its_other_merges_renamed(repo):
     _f9_review_due(repo, fast_lane=True)
     _ticket_in(repo, "done", "f10-00-merged")
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     s.state.unchecked = ["f9-01-first abc123 local-m", "f10-00-merged def456 local-m"]
     session.enqueue(s, "checkpoint", "f9", "after f9-01-first and f10-00-merged merged")
     loop._queue_due_review(s)
@@ -7377,7 +7378,7 @@ def test_a_due_review_leaves_the_checkpoint_its_other_merges_renamed(repo):
     assert checkpoint is not None
     assert (checkpoint.subject, checkpoint.reason) == ("f10", "after f10-00-merged merged")
     assert session.find_row(s, session.REVIEW, "f9") is not None
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_every_card_with_a_new_round_due_is_marked_at_the_same_pick(repo):
@@ -7389,14 +7390,14 @@ def test_every_card_with_a_new_round_due_is_marked_at_the_same_pick(repo):
         git(repo, "commit", "-q", "--allow-empty", "-m", f"{key.upper()} plan approved")
         work = f"{key.upper()}: more\n\nTask: {key}-01-a"
         git(repo, "commit", "-q", "--allow-empty", "-m", work)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.state.review_stop = {"f9": "clean", "f10": "clean", "f11": "clean"}
     assert s.db is not None and s.project_id is not None
     for key in ("f9", "f10", "f11"):
         metrics.upsert_milestone(s.db, s.project_id, key, status="review")
     loop._queue_due_review(s)
     assert [r.subject for r in session.open_rows(s)] == ["f9"]
-    session.close_session(s)
+    runs.close_session(s)
     statuses = {row["key"]: row["status"] for row in _rows(repo, "milestones")}
     assert statuses == {"f9": metrics.REVIEW_DUE, "f10": metrics.REVIEW_DUE, "f11": "review"}
 
@@ -7411,12 +7412,12 @@ def _lane_checkpoint(repo: Path, *, fast_lane: bool) -> None:
     card.write_text(f"# Milestone F9: a card\n\n> **State:** building{lane}\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "f9's card")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.state.unchecked = ["f9-01-first abc123 local-m"]
     save_state(s.state, s.state_path)
     session.enqueue(s, "planner", "f20", "the owner's note")
     session.enqueue(s, "checkpoint", "f9", "after f9-01-first merged", milestone="f9")
-    session.close_session(s)
+    runs.close_session(s)
 
 
 @pytest.mark.parametrize("fast_lane", [True, False])
@@ -7425,9 +7426,9 @@ def test_a_lane_cards_checkpoint_runs_in_the_rounds_lane_pass(repo, monkeypatch,
     _lane_checkpoint(repo, fast_lane=fast_lane)
     ran: list[tuple[str, str]] = []
     monkeypatch.setattr(loop, "run_queued", lambda s, row, **_: ran.append((row.kind, row.subject)))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     loop.work_queue(s, lane_only=True, once=True, take_tickets=False, wait=False, reviews=True)
-    session.close_session(s)
+    runs.close_session(s)
     assert ran == ([("checkpoint", "f9")] if fast_lane else [])
 
 
@@ -7461,10 +7462,10 @@ def test_a_parked_checkpoint_survives_a_restart_as_a_row_and_runs_after_its_rese
         return JobResult(ok=True, text="", duration_s=1.0, num_turns=2, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", limited)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     loop.work_queue(s, once=True)  # m1-01
     loop.work_queue(s, once=True)  # m1-02, then its checkpoint parks
-    session.close_session(s)
+    runs.close_session(s)
     [row] = _queue(repo)
     assert (row["kind"], row["not_before"], row["done"]) == ("checkpoint", resets.isoformat(), None)
     assert _state(repo).parked == {}  # the row holds it, not state.json
@@ -7522,7 +7523,7 @@ def test_an_old_state_files_parked_support_jobs_become_rows_once(repo, fake_cloc
     }
     save_state(state, state_path)
     for _ in range(2):  # a second start adds nothing
-        session.close_session(session.open_session(_config(repo)))
+        runs.close_session(runs.open_session(_config(repo)))
     rows = {(r["kind"], r["subject"]): r for r in _queue(repo)}
     assert set(rows) == {
         ("checkpoint", "m1"),
@@ -7682,7 +7683,7 @@ def test_two_stand_in_checkpoints_each_close_their_merges_and_claude_rechecks_no
     specs = _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
     roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
     agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = session.open_session(replace(_config(repo), agents=agents, roles=roles))
+    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
     head = git(repo, "rev-parse", "HEAD").strip()
 
     def merged(*tickets: str) -> None:
@@ -7708,7 +7709,7 @@ def test_two_stand_in_checkpoints_each_close_their_merges_and_claude_rechecks_no
     _, jobs = fake_lead
     fake_clock[0] = FIVE_RESETS + timedelta(minutes=1)
     assert session.find_row(s, "checkpoint") is None and jobs == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_recheck_queued_before_adr_53_is_finished_at_the_next_pick_without_a_job(
@@ -7738,13 +7739,13 @@ def test_a_recheck_queued_before_adr_53_is_finished_at_the_next_pick_without_a_j
     conn.close()
     roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
     agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = session.open_session(replace(_config(repo), agents=agents, roles=roles))
+    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
     loop.work_queue(s, escalate=False, once=True)
     _, jobs = fake_lead
     assert jobs == [] and specs == []
     assert all(r["done"] is not None for r in _queue(repo))
     assert _state(repo).queued == {}
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def _four_merges(repo: Path, fake_model) -> None:
@@ -7771,7 +7772,7 @@ def test_each_batch_of_merges_gets_its_own_stand_in_checkpoint_and_nothing_waits
     specs = _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
     roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
     agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = session.open_session(replace(_config(repo), agents=agents, roles=roles))
+    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
     for _ in range(3):  # m1-01, m1-02 and its stand-in, then m1-03
         loop.work_queue(s, escalate=False, once=True)
     assert len(specs) == 1  # one merge since: no checkpoint yet
@@ -7797,7 +7798,7 @@ def test_a_stand_in_that_fails_on_the_next_batch_parks_the_checkpoint_for_claude
     _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
     roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
     agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = session.open_session(replace(_config(repo), agents=agents, roles=roles))
+    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
     for _ in range(3):  # m1-01, m1-02 and its stand-in, then m1-03
         loop.work_queue(s, escalate=False, once=True)
     failed = _fake_copilot(monkeypatch, JobResult(ok=False, text="", duration_s=1))
@@ -7818,7 +7819,7 @@ def test_without_a_stand_in_the_next_batch_leaves_the_checkpoint_parked_for_clau
     """F151: with no stand-in to run, the row parks again and the developer tickets go on."""
     _claude_at(repo, 1.0)
     _four_merges(repo, fake_model)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     for _ in range(4):
         loop.work_queue(s, escalate=False, once=True)
     assert len(s.report.tasks) == 4 and all(t.result == "done" for t in s.report.tasks)
@@ -7854,7 +7855,7 @@ def test_a_review_at_100_percent_parks_and_a_developer_ticket_runs_meanwhile(
     ran: list[str] = []
     monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
     monkeypatch.setattr(waits, "wait_for_room", lambda *a: pytest.fail("the runner slept"))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.work_queue(s, reviews=True, once=True) is False
     assert ran == ["f10-01-next"] and s.report.review is None
     assert fake_clock[0] == THURSDAY  # nothing slept
@@ -7886,7 +7887,7 @@ def test_with_no_ticket_left_the_queue_sleeps_to_the_parked_reviews_reset(
         return merge(s, task)
 
     monkeypatch.setattr(loop, "run_task", run_task)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.work_queue(s, reviews=True) is False
     assert ran == [("f10-01-next", True), ("f10-02-after", True)]
     assert s.report.review == "f9" and fake_clock[0] > FIVE_RESETS
@@ -7915,7 +7916,7 @@ def test_a_queued_checkpoint_whose_merges_the_review_reads_runs_no_job(repo, fak
     for n in (1, 2):
         _ticket_in(repo, "done", f"f9-0{n}-done")
     _ticket_in(repo, "ready", "f9-03-last")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _merged(s, "f9-01-done")
     _merged(s, "f9-02-done")  # the count reaches 2: a checkpoint is queued
     row = session.find_row(s, session.CHECKPOINT)
@@ -7929,7 +7930,7 @@ def test_a_queued_checkpoint_whose_merges_the_review_reads_runs_no_job(repo, fak
     loop._queue_due_review(s)
     review = session.find_row(s, session.REVIEW)
     assert review is not None and review.subject == "f9"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 # --- a fresh reading of Claude's windows at the start of a session (f4-07) ---------------
@@ -8021,7 +8022,7 @@ def _probe_session(
         return probe()
 
     monkeypatch.setattr(waits, "probe", answer)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     session.enqueue(s, kind, "general#1", "a message")
     return s, probed
 
@@ -8031,7 +8032,7 @@ def test_a_queued_claude_job_alone_gets_a_fresh_reading(repo, fake_clock, monkey
     s, probed = _probe_session(repo, monkeypatch, lambda: _probe_reads(0.20), kind=kind)
     REAL_FRESH_READING(s)
     assert probed == [THURSDAY]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_planner_reply_goes_by_a_reading_five_minutes_old(repo, fake_clock, monkeypatch):
@@ -8040,7 +8041,7 @@ def test_a_planner_reply_goes_by_a_reading_five_minutes_old(repo, fake_clock, mo
     )
     REAL_FRESH_READING(s)
     assert probed == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_each_old_reading_in_one_session_gets_a_probe(repo, fake_clock, monkeypatch):
@@ -8056,7 +8057,7 @@ def test_each_old_reading_in_one_session_gets_a_probe(repo, fake_clock, monkeypa
         "claude-probe.log",
         "claude-probe-2.log",
     ]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 @pytest.mark.parametrize("paused", [THURSDAY.isoformat(), metrics.ARCHIVED])
@@ -8070,7 +8071,7 @@ def test_a_held_project_gets_a_probe_for_its_planning_alone(repo, fake_clock, mo
     session.enqueue(s, dispatch.PLANNER, "general#1", "a message")
     REAL_FRESH_READING(s)
     assert probed == [THURSDAY]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_review_queued_by_the_pick_that_starts_it_gets_a_fresh_reading(
@@ -8081,11 +8082,11 @@ def test_a_review_queued_by_the_pick_that_starts_it_gets_a_fresh_reading(
     monkeypatch.setattr(
         waits, "fresh_reading", lambda s: waiting.append([r.kind for r in session.open_rows(s)])
     )
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.work_queue(s, reviews=True) is False
     assert s.report.review == "f9"
     assert waiting == [["review"]]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_failed_probe_is_not_repeated_for_ten_minutes(repo, fake_clock, monkeypatch):
@@ -8098,7 +8099,7 @@ def test_a_failed_probe_is_not_repeated_for_ten_minutes(repo, fake_clock, monkey
     fake_clock[0] += timedelta(minutes=1)
     REAL_FRESH_READING(s)
     assert probed == [THURSDAY, THURSDAY + timedelta(minutes=10)]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_no_probe_without_claude_work(repo, fake_model, fake_clock, monkeypatch):
@@ -8106,11 +8107,11 @@ def test_no_probe_without_claude_work(repo, fake_model, fake_clock, monkeypatch)
     _add_task(repo, "m1-01-thing")
     fake_model.append(_implement)
     jobs, _ = _fresh_claude(monkeypatch, lambda: _probe_reads(0.20))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     loop.work_queue(s)  # without the review, itself Claude work, that the merge makes due
     assert [t.result for t in s.report.tasks] == ["done"]
     assert jobs == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_no_probe_when_the_reading_is_under_ten_minutes_old(repo, fake_clock, monkeypatch):
@@ -8202,7 +8203,7 @@ def test_a_lead_ticket_on_an_expired_login_waits_and_goes_once_the_login_works(
     _passes(monkeypatch)
     fake_model.append(_implement)
     login = _Login(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
 
     _picks(s)
     # Stopped in ready/, with no attempt counted, and the developer's ticket still ran
@@ -8255,7 +8256,7 @@ def test_a_planner_job_on_an_expired_login_keeps_its_row_and_says_nothing_on_its
     _lead_task(repo, "m1-01-lead")
     _passes(monkeypatch)
     login = _Login(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
 
     _picks(s)
     # The planner's job was stopped; Claude's next job waits with it and runs nothing
@@ -8285,7 +8286,7 @@ def test_a_review_parked_while_the_login_is_out_goes_when_it_works(
     _lead_task(repo, "m1-01-lead")
     _passes(monkeypatch)
     login = _Login(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _picks(s)
     assert waits.park_review(s, "m1") is True
     [row] = [r for r in session.open_rows(s) if r.kind == session.REVIEW]
@@ -8308,11 +8309,11 @@ def test_a_restart_on_a_login_still_out_holds_the_ticket_again_and_says_nothing_
     _lead_task(repo, "m1-01-lead")
     _passes(monkeypatch)
     login = _Login(monkeypatch)
-    first = session.open_session(_config(repo))
+    first = runs.open_session(_config(repo))
     _picks(first)
-    session.close_session(first)
+    runs.close_session(first)
 
-    second = session.open_session(_config(repo))
+    second = runs.open_session(_config(repo))
     assert _state(repo).parked["m1-01-lead"][session.RETRY] is True  # a restart tries it at once
     _picks(second)
     assert login.jobs == ["lead-ticket", "probe"]  # the probe goes first, and holds it again
@@ -8327,12 +8328,12 @@ def test_a_restart_after_logging_in_clears_the_item_and_runs_the_ticket(
     _lead_task(repo, "m1-01-lead")
     _passes(monkeypatch)
     login = _Login(monkeypatch)
-    first = session.open_session(_config(repo))
+    first = runs.open_session(_config(repo))
     _picks(first)
-    session.close_session(first)
+    runs.close_session(first)
 
     login.works = True
-    _picks(session.open_session(_config(repo)))  # at once: the owner may have just logged in
+    _picks(runs.open_session(_config(repo)))  # at once: the owner may have just logged in
     assert login.jobs == ["lead-ticket", "probe", "lead-ticket"]
     [item] = _login_items(repo)
     assert item["resolved"] is not None
@@ -8351,7 +8352,7 @@ def test_the_login_is_the_machines_so_another_projects_item_stands_for_this_one(
     )
     conn.commit()
     conn.close()
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert s.db is not None
     waits.check_login(s)  # the first pick asks: the other project's item says it's out
     assert login.jobs == ["probe"]
@@ -8535,7 +8536,7 @@ def test_once_and_a_milestones_queue_end_with_nothing_to_run_as_before(
     _readings_at(repo, 1.0)
     _lead_task(repo, "m1-01-lead")
     monkeypatch.setattr(loop, "_idle_wait", lambda: pytest.fail("it held"))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.work_queue(s, reviews=True, once=True) is False
     assert loop.work_queue(s, milestone="m1") is False
     assert _state(repo).parked == {}
@@ -8662,7 +8663,7 @@ def test_while_a_refused_ticket_waits_another_project_with_a_local_developer_wor
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     fake_model.append(_implement)
-    alone, local = session.open_session(_claude_alone(repo)), session.open_session(_config(other))
+    alone, local = runs.open_session(_claude_alone(repo)), runs.open_session(_config(other))
     assert loop.project_round([alone, local], _real_turn) == (False, True)  # refused
     assert loop.project_round([alone, local], _real_turn) == (False, True)
     assert refused == ["developer"]
@@ -8672,8 +8673,8 @@ def test_while_a_refused_ticket_waits_another_project_with_a_local_developer_wor
         "Idle: 1 ticket waits for Claude until Thu 15:00"
         " · 1 developer ticket waits for Claude until Thu 15:00"
     )
-    session.close_session(alone)
-    session.close_session(local)
+    runs.close_session(alone)
+    runs.close_session(local)
 
 
 def test_a_local_developer_never_waits_for_claude(repo, fake_model, fake_clock, capsys):
@@ -8711,13 +8712,13 @@ def test_an_idle_run_with_work_done_ends_its_session_at_midnight_to_report_it(
 
 def test_the_new_day_that_ends_an_idle_session_is_the_machines(repo, paris, monkeypatch):
     """F187: 22:30 and 23:10 UTC are one day in UTC, but midnight has passed in Paris."""
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     s.report.started = datetime(2026, 10, 29, 22, 30, tzinfo=UTC)
     s.report.tasks = [TaskRecord("m1-01-a", "m1", "done")]
     monkeypatch.setattr(session, "now", lambda: datetime(2026, 10, 29, 23, 10, tzinfo=UTC))
     assert loop._idle_holds(s) is False
     assert s.report.idle
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_ctrl_c_while_idle_ends_the_run_with_its_session_report(
@@ -8768,7 +8769,7 @@ def test_a_ctrl_c_while_the_run_isnt_idle_is_still_an_interrupt(repo, fake_clock
     with pytest.raises(KeyboardInterrupt):
         _run(repo)
     assert not sessions_dir(repo).exists()
-    session.end_open_runs()
+    runs.end_open_runs()
     assert _rows(repo, "runs")[-1]["verdict"] == "interrupted"
 
 
@@ -9078,7 +9079,7 @@ def test_the_lane_pass_runs_the_lane_ticket_not_the_queued_planner_reply(repo, m
     s = _lane_queue(repo, monkeypatch, ran)
     assert loop.work_queue(s, reviews=True, wait=False, once=True, lane_only=True) is False
     assert ran == ["f20-01-dep"]  # what the lane's ticket waits for is in the lane
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_lane_pass_with_no_lane_ticket_runs_nothing(repo, monkeypatch):
@@ -9092,7 +9093,7 @@ def test_the_lane_pass_with_no_lane_ticket_runs_nothing(repo, monkeypatch):
     with pytest.raises(_Ran):  # the queued pass, after it, takes the reply
         loop.work_queue(s, reviews=True, wait=False, take_tickets=False)
     assert ran == ["planner"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_queued_pass_runs_one_job_then_gives_the_lane_its_turn(repo, monkeypatch):
@@ -9111,7 +9112,7 @@ def test_the_queued_pass_runs_one_job_then_gives_the_lane_its_turn(repo, monkeyp
     monkeypatch.setattr(loop, "run_queued", run_queued)
     assert loop.work_queue(s, reviews=True, wait=False, take_tickets=False) is False
     assert ran == ["general"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def _ticket_queues(repo: Path, monkeypatch, ran: list[str], kind: str, subject: str | None):
@@ -9123,7 +9124,7 @@ def _ticket_queues(repo: Path, monkeypatch, ran: list[str], kind: str, subject: 
     _on_card(repo, "f9-02-second", 9, deps="[f9-01-first]")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "cards")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     merge = _merge_any(repo, ran)
 
     def run_task(s, task):
@@ -9149,7 +9150,7 @@ def test_a_ticket_turn_hands_back_before_a_planner_reply_queued_meanwhile(repo, 
     assert loop.work_queue(s, reviews=True, wait=False, once=True) is False
     assert ran == ["f9-01-first"]
     assert [row.kind for row in session.open_rows(s)] == [dispatch.PLANNER]  # still waiting
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_ticket_turn_still_runs_its_own_tickets_last_attempt(repo, monkeypatch):
@@ -9158,7 +9159,7 @@ def test_a_ticket_turn_still_runs_its_own_tickets_last_attempt(repo, monkeypatch
     with pytest.raises(_Ran):
         loop.work_queue(s, reviews=True, wait=False, once=True)
     assert ran == ["f9-01-first", "last-attempt f9-01-first"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_review_due_after_a_ticket_turn_waits_for_the_round(repo, monkeypatch):
@@ -9167,13 +9168,13 @@ def test_a_review_due_after_a_ticket_turn_waits_for_the_round(repo, monkeypatch)
     _two_milestones(repo)
     ran: list[str] = []
     monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.work_queue(s, reviews=True, wait=False, once=True) is False
     assert ran == ["f9-02-last"]
     assert s.report.review is None
     assert loop.work_queue(s, reviews=True, wait=False, take_tickets=False) is False
     assert s.report.review == "f9"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_project_paused_by_you_runs_its_planning_and_requests_but_not_its_tickets(
@@ -9191,7 +9192,7 @@ def test_a_project_paused_by_you_runs_its_planning_and_requests_but_not_its_tick
         metrics.finish_queued(s.db, row.id, session.now().isoformat())
 
     monkeypatch.setattr(loop, "run_queued", run_queued)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     since = THURSDAY - timedelta(minutes=30)
     _pause_project(repo, since.isoformat())
     session.enqueue(s, dispatch.PLANNER, "general", "the owner's message")
@@ -9207,7 +9208,7 @@ def test_a_project_paused_by_you_runs_its_planning_and_requests_but_not_its_tick
     assert ran == ["planner", "m1-01-thing"]
     [resumed] = [r for r in _rows(repo, "owner_requests") if r["kind"] == "resume_project"]
     assert resumed["result"] == "resumed"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_dry_run_says_an_archived_projects_tickets_are_archived(repo, capsys):
@@ -9233,7 +9234,7 @@ def test_an_archived_project_runs_its_planning_and_requests_but_not_its_tickets(
         metrics.finish_queued(s.db, row.id, session.now().isoformat())
 
     monkeypatch.setattr(loop, "run_queued", run_queued)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _pause_project(repo, metrics.ARCHIVED)
     session.enqueue(s, dispatch.PLANNER, "general", "the owner's message")
     assert loop.work_queue(s, reviews=True, wait=False, take_tickets=False) is False
@@ -9246,7 +9247,7 @@ def test_an_archived_project_runs_its_planning_and_requests_but_not_its_tickets(
     assert ran == ["planner", "m1-01-thing"]
     [done] = [r for r in _rows(repo, "owner_requests") if r["kind"] == "unarchive_project"]
     assert done["result"] == "unarchived: back in the list, last"
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_every_projects_queued_jobs_go_before_any_ticket():
@@ -9326,10 +9327,10 @@ def test_the_round_runs_the_pre_review_when_nothing_else_can_start(repo, fake_cl
     form asked (2026-11-27: F300's review parked at Claude's week, and "Next:" on the queue page
     named Copilot's pre-review of F300 for three days). The round's last pass asks it."""
     pre = _pre_reviews(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.project_round([s], _real_turn) == (False, True)
     assert pre == ["m1"]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_round_runs_a_ticket_that_can_start_and_no_pre_review(repo, fake_clock, monkeypatch):
@@ -9337,17 +9338,17 @@ def test_the_round_runs_a_ticket_that_can_start_and_no_pre_review(repo, fake_clo
     pre = _pre_reviews(monkeypatch)
     ran: list[str] = []
     monkeypatch.setattr(loop, "run_task", _merge_any(repo, ran))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert loop.project_round([s], _real_turn) == (False, True)
     assert ran == ["m1-01-thing"]
     assert pre == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_no_pre_review_while_the_owner_pauses(repo, fake_clock, monkeypatch):
     """The factory's pause, and the project's own (F124 D1): no pre-review starts."""
     pre = _pre_reviews(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.state.owner_pause = THURSDAY.isoformat()
     assert loop.project_round([s], _real_turn) == (False, False)
     assert loop._pre_review_round([s]) is False
@@ -9355,7 +9356,7 @@ def test_no_pre_review_while_the_owner_pauses(repo, fake_clock, monkeypatch):
     _pause_project(repo, THURSDAY.isoformat())
     assert loop.project_round([s], _real_turn) == (False, False)
     assert pre == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def _cant_start_items(cfg: Config) -> list[str]:
@@ -9383,7 +9384,7 @@ def _rounds_of_a_project_that_cant_start(
     finally:
         conn.close()
     other = SimpleNamespace(repo=Path("/r/other"), project_name="other", metrics_db=cfg.metrics_db)
-    real_open, real_close = session.open_session, session.close_session
+    real_open, real_close = runs.open_session, runs.close_session
 
     def open_session(c: Any) -> Any:
         if c is other:
@@ -9791,7 +9792,7 @@ def _open_items(s) -> list[str]:
 def test_a_pick_pushes_what_is_signed_off_and_doesnt_ask_again(repo, tmp_path, monkeypatch):
     """ADR 42: the runner pushes, and no tag changed means no call to the remote."""
     _signed_off_project(repo, tmp_path, monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     loop.check_push(s)
     assert git(repo, "ls-remote", "--tags", "origin").strip().endswith("refs/tags/f1-done")
     monkeypatch.setattr(
@@ -9807,7 +9808,7 @@ def test_the_activity_says_pushing_only_while_a_push_runs(repo, tmp_path, monkey
     from runner import push
 
     _signed_off_project(repo, tmp_path, monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     s.activity = "picking the next ticket"
     seen: list[str | None] = []
     real = push.push_signed_off
@@ -9836,7 +9837,7 @@ def test_a_held_push_is_a_desk_item_and_goes_when_it_clears(repo, tmp_path, monk
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "a key")
     git(repo, "tag", "-f", "f1-done")
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     loop.check_push(s)
     [text] = _open_items(s)
     assert "config.py:1" in text and key not in text
@@ -9851,7 +9852,7 @@ def test_a_held_push_is_a_desk_item_and_goes_when_it_clears(repo, tmp_path, monk
 
 def test_a_project_with_no_origin_pushes_nothing(repo, monkeypatch):
     monkeypatch.setattr("runner.push.push_signed_off", lambda *a, **k: pytest.fail("pushed"))
-    loop.check_push(session.open_session(_config(repo)))
+    loop.check_push(runs.open_session(_config(repo)))
 
 
 # --- The factory's plan (F279 D1–D4) --------------------------------------------------------
@@ -10119,7 +10120,7 @@ def _replies(monkeypatch, *cfgs: Config) -> tuple[list[session.Session], list[tu
         metrics.finish_queued(s.db, row.id, session.now().isoformat())
 
     monkeypatch.setattr(loop, "run_queued", run_queued)
-    return [session.open_session(cfg) for cfg in cfgs], ran
+    return [runs.open_session(cfg) for cfg in cfgs], ran
 
 
 def _rounds(sessions: list[session.Session]) -> None:
@@ -10128,7 +10129,7 @@ def _rounds(sessions: list[session.Session]) -> None:
         if loop.project_round(sessions, _real_turn) == (False, False):
             break
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 def test_a_starred_reply_goes_before_an_earlier_projects_unstarred_one(
@@ -10282,7 +10283,7 @@ def test_run_now_stops_the_job_in_hand_and_its_row_is_the_next_to_start(
     """F415: through `run_projects`, with a fast lane that would go first: the attempt stops at
     a beat, costing none, the row named starts, once, then the stopped ticket is at its own
     place, and the board's order hasn't changed."""
-    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    monkeypatch.setattr(runs, "HEARTBEAT_EVERY", 0.05)
     second = _second_project(repo, tmp_path_factory)
     _on_card(repo, "f9-01-lane", 1)
     _on_card(repo, "f9-02-lane", 1)
@@ -10313,7 +10314,7 @@ def test_run_now_stops_the_job_in_hand_and_its_row_is_the_next_to_start(
             state = _state(repo)
             assert state.skipped is None  # not passed over as well
             assert state.skipped_attempts == {"f9-01-lane": 2} and state.timed_out == {}
-            assert _result(repo, asked[0]) == session.RUN_NOW_STARTED
+            assert _result(repo, asked[0]) == runs.RUN_NOW_STARTED
         return _merge_any(s.repo, [])(s, task)
 
     monkeypatch.setattr(loop, "run_task", run_task)
@@ -10347,12 +10348,12 @@ def test_run_now_takes_a_queued_job_of_another_project_before_a_lane_and_a_starr
     asked = _run_now(second, f"{kind} · {subject}")
     assert loop.project_round(sessions, _real_turn) == (False, True)
     assert ran == [(second.project_name, subject)]
-    assert _result(repo, asked) == session.RUN_NOW_STARTED
+    assert _result(repo, asked) == runs.RUN_NOW_STARTED
     assert loop.project_round(sessions, _real_turn) == (False, True)
     assert loop.project_round(sessions, _real_turn) == (False, True)
     assert ran[1:] == [(first.project_name, "f9-01-lane"), (second.project_name, "f7#1")]
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 def test_run_now_queues_a_due_review_that_has_no_row_yet(
@@ -10374,9 +10375,9 @@ def test_run_now_queues_a_due_review_that_has_no_row_yet(
 
     assert loop.project_round(sessions, turn) == (False, True)
     assert (sessions[1].report.review, ran) == ("f9", [])
-    assert _result(repo, asked) == session.RUN_NOW_STARTED
+    assert _result(repo, asked) == runs.RUN_NOW_STARTED
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 @pytest.mark.parametrize(("used", "goes"), [(0.65, True), (1.0, False)])
@@ -10390,9 +10391,9 @@ def test_run_now_starts_a_lead_ticket_over_the_pace_but_not_at_claudes_limit(
     assert loop.project_round(sessions, _real_turn) == (False, True)
     assert ran == [(second.project_name, "f2-01-b") if goes else (first.project_name, "f1-01-a")]
     result = str(_result(repo, asked))
-    assert result == session.RUN_NOW_STARTED if goes else "week 100% used" in result
+    assert result == runs.RUN_NOW_STARTED if goes else "week 100% used" in result
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 def test_run_now_past_the_five_hour_mark_starts_the_lead_ticket(
@@ -10405,7 +10406,7 @@ def test_run_now_past_the_five_hour_mark_starts_the_lead_ticket(
     assert loop.project_round(sessions, _real_turn) == (False, True)
     assert ran == [(second.project_name, "f2-01-b")]
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 @pytest.mark.parametrize(
@@ -10429,7 +10430,7 @@ def test_a_run_now_that_cant_go_by_the_pick_says_why_and_the_line_goes_on(
     assert ran == [(first.project_name, "f7#1")]
     assert _result(repo, asked) == f"it can't go now: {why}"
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 def test_of_two_run_nows_the_newest_wins_whichever_project_it_is_in(
@@ -10443,7 +10444,7 @@ def test_of_two_run_nows_the_newest_wins_whichever_project_it_is_in(
     _rounds(sessions)
     assert ran == [(second.project_name, "f8#2"), (first.project_name, "f7#1")]
     assert _result(repo, older) == "another row was asked for since"
-    assert _result(repo, newer) == session.RUN_NOW_STARTED
+    assert _result(repo, newer) == runs.RUN_NOW_STARTED
 
 
 def test_a_run_now_waits_open_for_the_resume(repo, tmp_path_factory, fake_clock, monkeypatch):
@@ -10489,7 +10490,7 @@ def test_a_run_now_asked_while_a_job_ends_goes_before_that_turns_own_follow_up(
         assert loop.project_round(sessions, _real_turn) == (False, True)
     assert [subject for _, subject in ran] == ["m1-01-thing", "m2-01-far", "m1-01-thing"]
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 def test_one_projects_standing_run_takes_its_run_now_too(repo, monkeypatch):
@@ -10502,7 +10503,7 @@ def test_one_projects_standing_run_takes_its_run_now_too(repo, monkeypatch):
     asked = _run_now(_config(repo), "m1-03-thing")
     _run(repo)
     assert ran == ["m1-03-thing", "m1-01-thing", "m1-02-thing"]
-    assert _result(repo, asked) == session.RUN_NOW_STARTED
+    assert _result(repo, asked) == runs.RUN_NOW_STARTED
 
 
 # --- The owner's pause stops the job in hand (ADR 64) -----------------------------------------
@@ -10543,7 +10544,7 @@ def test_a_pause_stops_the_attempt_and_nothing_starts_until_the_resume_goes_on_w
     """ADR 64 items 1 and 3 through `run_projects`, the pause on either project's row: each
     project has a job that could go, and none starts. After the resume the reply to what the
     owner sent meanwhile goes first, then the same attempt."""
-    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    monkeypatch.setattr(runs, "HEARTBEAT_EVERY", 0.05)
     second = _second_project(repo, tmp_path_factory)
     _add_task(repo, "m1-01-thing")
     _add_task(repo, "m1-02-later", "[m1-09-not-yet]")  # no review is due
@@ -10605,7 +10606,7 @@ def test_a_pause_stops_a_claude_job_which_resumes_its_session(
 ):
     """ADR 64 items 1 and 3: a lead ticket and a reply to the owner, paused from the other
     project."""
-    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    monkeypatch.setattr(runs, "HEARTBEAT_EVERY", 0.05)
     second = _second_project(repo, tmp_path_factory)
     if kind == "planner":
         _plan_message(repo, "f7", "Shall we split it?")
@@ -10649,7 +10650,7 @@ def test_a_job_run_now_started_is_first_again_after_the_resume(
 ):
     """ADR 64 item 3: before the fast lane, as when the owner pressed it, unless they asked for
     another row during the pause."""
-    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    monkeypatch.setattr(runs, "HEARTBEAT_EVERY", 0.05)
     second = _second_project(repo, tmp_path_factory)
     _on_card(repo, "f9-01-lane", 1)
     _on_card(repo, "f9-02-later", 1, deps="[f9-09-not-yet]")
@@ -10693,7 +10694,7 @@ def test_a_projects_pause_stops_its_own_ticket_and_the_other_project_goes_on(
     repo, tmp_path_factory, monkeypatch, own
 ):
     """ADR 64 item 4."""
-    monkeypatch.setattr(session, "HEARTBEAT_EVERY", 0.05)
+    monkeypatch.setattr(runs, "HEARTBEAT_EVERY", 0.05)
     second = _second_project(repo, tmp_path_factory)
     _add_task(repo, "m1-01-thing")
     _add_task(repo, "m1-02-later", "[m1-09-not-yet]")
@@ -10763,7 +10764,7 @@ def test_a_pause_asked_during_a_turn_holds_that_turns_own_follow_up(
     assert loop.project_round(sessions, _real_turn) == (False, False)
     assert ran == [(first.project_name, "m1-01-thing")]
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 def test_no_pre_review_starts_once_a_pause_is_asked_in_any_project(
@@ -10771,13 +10772,13 @@ def test_no_pre_review_starts_once_a_pause_is_asked_in_any_project(
 ):
     pre = _pre_reviews(monkeypatch)
     second = _second_project(repo, tmp_path_factory)
-    sessions = [session.open_session(cfg) for cfg in (_config(repo), second)]
+    sessions = [runs.open_session(cfg) for cfg in (_config(repo), second)]
     loop._serve_run_now(sessions)
     _ask_of(second, "pause")  # after the round's last turn
     assert loop._pre_review_round(sessions) is False
     assert pre == []
     for s in sessions:
-        session.close_session(s)
+        runs.close_session(s)
 
 
 def test_the_resume_applies_what_the_owner_sent_before_the_same_pick_starts_a_job(
@@ -10797,18 +10798,18 @@ def test_the_resume_applies_what_the_owner_sent_before_the_same_pick_starts_a_jo
     loop.apply_owner_requests(s)
     assert s.state.owner_pause is None and _result(repo, sent) is not None
     assert ran == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_claudes_windows_are_not_probed_while_paused(repo, fake_clock, monkeypatch):
     """ADR 64: the probe is a Claude job too."""
     probed: list[object] = []
     monkeypatch.setattr(waits, "fresh_reading", lambda s: probed.append(s.repo))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     _ask_from_the_dashboard(repo, "pause")
     assert loop.project_round([s], _real_turn) == (False, False)
     assert probed == []
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_factorys_plan_lists_starred_replies_before_every_projects_other_jobs(
@@ -11162,7 +11163,7 @@ def test_a_refused_new_project_ends_no_round(repo, tmp_path_factory, fake_clock,
     _ask_from_the_dashboard(repo, "new_project", value=_new_project("Bird log", " "))
     assert loop.project_round(sessions, _real_turn) == (False, True)
     assert ran == [(cfg.project_name, "general")]
-    session.close_session(sessions[0])
+    runs.close_session(sessions[0])
 
 
 def test_the_single_projects_run_goes_on_after_it_starts_a_project(
@@ -11175,7 +11176,7 @@ def test_the_single_projects_run_goes_on_after_it_starts_a_project(
     _ask_from_the_dashboard(repo, "new_project", value=_new_project("Bird log", "Birds."))
     assert loop.work_queue(s, reviews=True, once=True, take_tickets=False) is False
     assert ran == [(cfg.project_name, "general")]
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_plan_lists_a_new_projects_setup_first_and_says_why(

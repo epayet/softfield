@@ -33,6 +33,7 @@ from runner import (
     owner,
     planner,
     planner_job,
+    runs,
     session,
     setup,
     stacks,
@@ -102,7 +103,7 @@ CHANGE = "change"  # (F14 D1)
 REORDER = "reorder"  # order (F15 D3)
 PROJECT_ORDER = "project_order"  # value: a JSON list of project names, first first (ADR 30)
 # no subject, no value, on the project's own row: its tickets wait, its planning goes (F124 D3)
-PAUSE_PROJECT, RESUME_PROJECT = session.PAUSE_PROJECT, session.RESUME_PROJECT
+PAUSE_PROJECT, RESUME_PROJECT = runs.PAUSE_PROJECT, runs.RESUME_PROJECT
 # the same, held as a pause holds and off the picker (F262 D1)
 ARCHIVE_PROJECT = "archive_project"
 UNARCHIVE_PROJECT = "unarchive_project"
@@ -112,12 +113,12 @@ NEW_PROJECT = "new_project"
 # subject: a milestone whose review stopped; no value: it runs again from round 1 (F97, 2026-11-24)
 REVIEW_AGAIN = "review_again"
 # subject: the in-flight job's key, no value (F381 D1). Taken while the job runs, by the run's
-# heartbeat (`session.take_skips`); one still open at a pick finds no job in hand
-SKIP = session.SKIP
+# heartbeat (`runs.take_skips`); one still open at a pick finds no job in hand
+SKIP = runs.SKIP
 # subject: a queue row's key (`dispatch.line_key`), no value (F415 D1): that row goes next, once.
 # The run's heartbeat stops the job in hand for it and the pick that starts its row answers it
 # (`loop.project_round`), so `apply_requests` leaves it open
-RUN_NOW = session.RUN_NOW
+RUN_NOW = runs.RUN_NOW
 _STATE_ONLY = (RESERVE, PAUSE, RESUME)  # they change state.json alone: a wait takes them
 _APPROVALS = (ACCEPT_ADR, APPROVE_PLAN)  # they commit on main: the only way drafts reach it
 _COMMITS = (
@@ -2572,7 +2573,7 @@ def _apply(
         if kind in (PAUSE, RESUME):
             return _pause(conn, state, now, kind)
         if kind == SKIP:  # a pick runs between jobs: the one it named had ended (F381 D1)
-            return session.SKIP_ENDED
+            return runs.SKIP_ENDED
         if kind == PLAN_MESSAGE:
             return _plan_message(conn, project_id, now, row, repo)
         if kind == SEND_BACK:

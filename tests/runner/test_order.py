@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from runner import loop, metrics, order, requests, session
-from runner.session import close_session, open_session
+from runner.runs import close_session, open_session
 from runner.state import State
 from runner.tasks import load_dir, parse_task, pick_next, pulls, run_order, task_place
 from tests.runner.conftest import git, write_task

@@ -144,7 +144,7 @@ def test_existing_and_read_take_either_form(tmp_path):
 
 
 def test_opening_a_session_compresses_old_folders_and_says_so(repo, capsys):
-    from runner import session
+    from runner import runs
     from tests.runner.test_loop import _config
 
     cfg = _config(repo)
@@ -153,20 +153,20 @@ def test_opening_a_session_compresses_old_folders_and_says_so(repo, capsys):
     old.write_text("x" * 5000, encoding="utf-8")
     long_ago = datetime(2020, 1, 1, tzinfo=UTC).timestamp()
     os.utime(old, (long_ago, long_ago))
-    s = session.open_session(cfg, None)
+    s = runs.open_session(cfg, None)
     assert not old.exists() and old.with_name("claude-x.log.gz").is_file()
     assert s.run_dir.is_dir()
     assert "compressed 1 old log file" in capsys.readouterr().out
 
 
 def test_a_failing_compression_never_stops_the_session(repo, monkeypatch, capsys):
-    from runner import session
+    from runner import runs
     from tests.runner.test_loop import _config
 
     def boom(*args, **kwargs):
         raise RuntimeError("nope")
 
     monkeypatch.setattr(runlogs, "compress_old_runs", boom)
-    s = session.open_session(_config(repo), None)
+    s = runs.open_session(_config(repo), None)
     assert s.run_dir.is_dir()
     assert "could not compress old run logs" in capsys.readouterr().out

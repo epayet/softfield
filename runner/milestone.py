@@ -34,6 +34,7 @@ from runner.review import (
     update_seen,
 )
 from runner.review_job import idea_answers, merge_card, record_findings, review_reason
+from runner.runs import close_session, open_session
 from runner.session import (
     CHECK_TICKETS,
     REVIEW,
@@ -43,12 +44,10 @@ from runner.session import (
     _record,
     claude_commit,
     clock,
-    close_session,
     enqueue,
     finish_row,
     job_key,
     now,
-    open_session,
     runner_commit,
     with_progress,
 )

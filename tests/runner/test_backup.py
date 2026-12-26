@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import backup, loop, session
+from runner import backup, loop, runs, session
 from runner.config import Backup, Config, ConfigError, load_config
 from runner.report import TaskRecord
 from tests.runner.conftest import THURSDAY, git, write_task
@@ -342,28 +342,28 @@ def test_a_folder_not_writable_is_one_note_and_the_run_goes_on(
 
 def test_a_long_wait_writes_a_copy_without_a_pick(repo, tmp_path, fake_clock):
     folder = tmp_path / "Dropbox"
-    s = session.open_session(_config(repo, folder))
+    s = runs.open_session(_config(repo, folder))
     session.check_backup(s)
     assert _copies(folder) == [_name(THURSDAY)]
     resumes = THURSDAY + timedelta(hours=30)
     session.wait_for_claude(s, 30 * 3600, resumes, "m1-01-lead", limit=False)
     assert len(_copies(folder)) == 2
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_a_wait_watching_a_switch_writes_a_copy_too(repo, tmp_path, fake_clock):
     folder = tmp_path / "Dropbox"
-    s = session.open_session(_config(repo, folder))
+    s = runs.open_session(_config(repo, folder))
     session.check_backup(s)
     resumes = THURSDAY + timedelta(hours=30)
     session.wait_for_claude(s, 30 * 3600, resumes, "m1-01-lead", limit=False, until=lambda: False)
     assert len(_copies(folder)) == 2
-    session.close_session(s)
+    runs.close_session(s)
 
 
 def test_the_owners_pause_writes_a_copy_while_it_holds(repo, tmp_path, fake_clock, monkeypatch):
     folder = tmp_path / "Dropbox"
-    s = session.open_session(_config(repo, folder))
+    s = runs.open_session(_config(repo, folder))
     session.check_backup(s)
     s.state.owner_pause = THURSDAY.isoformat()
     polls = [0]
@@ -377,4 +377,4 @@ def test_the_owners_pause_writes_a_copy_while_it_holds(repo, tmp_path, fake_cloc
     monkeypatch.setattr(loop, "apply_owner_requests", apply)
     assert loop._hold_for_the_owner(s)
     assert len(_copies(folder)) == 2
-    session.close_session(s)
+    runs.close_session(s)

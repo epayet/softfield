@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import claude, claude_job, session
+from runner import claude, claude_job, runs, session
 from runner.agents import JobResult, JobSpec, Reading
 from runner.claude import Progress, TransientError, UsageLimited
 from tests.runner.conftest import THURSDAY
@@ -31,7 +31,7 @@ def test_a_job_cut_off_by_a_usage_limit_resumes_its_session(repo, monkeypatch):
     """f1: a lead ticket stopped mid-way by a limit carries on where it was, after the reset."""
     done = JobResult(ok=True, text="", duration_s=1.0, num_turns=4, session_id="s1")
     calls = _limited_then(monkeypatch, UsageLimited(None, session_id="s1"), done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert claude_job.call_claude(s, _job(), "m1", "m1-01-lead") is done
     assert calls[0] == ("Do the ticket.", None)
     assert calls[1][1] == "s1" and "usage limit" in calls[1][0]
@@ -42,7 +42,7 @@ def test_a_session_that_cant_resume_starts_afresh_told_about_its_partial_work(re
     lost = JobResult(ok=False, text="No conversation found", duration_s=1.0, num_turns=0)
     done = JobResult(ok=True, text="", duration_s=1.0, num_turns=4)
     calls = _limited_then(monkeypatch, UsageLimited(None, session_id="s1"), lost, done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert claude_job.call_claude(s, _job(), "m1", "m1-01-lead") is done
     prompt, resume = calls[2]
     assert resume is None
@@ -55,7 +55,7 @@ def test_a_lead_job_starts_with_owner_md_and_exactly_its_roles_sections(repo, mo
     _lead_docs(repo, monkeypatch)
     done = JobResult(ok=True, text="", duration_s=1.0, num_turns=4)
     calls = _limited_then(monkeypatch, done, done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     claude_job.call_claude(s, JobSpec(role, "Do the job.", timeout=1), "m1", "m1-first")
     claude_job.call_claude(s, JobSpec(role, "Do the other job.", timeout=1), "m1", "m1-second")
     [(first, _), (second, _)] = calls
@@ -72,7 +72,7 @@ def test_a_lead_job_starts_with_owner_md_and_exactly_its_roles_sections(repo, mo
 def test_a_job_that_is_not_the_leads_gets_no_sections(repo, monkeypatch):
     _lead_docs(repo, monkeypatch)
     calls = _limited_then(monkeypatch, JobResult(ok=True, text="", duration_s=1.0))
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     claude_job.call_claude(s, JobSpec("narrative", "Tell it.", timeout=1), "m1", "narrative")
     assert calls[0][0] == "Tell it."
 
@@ -86,7 +86,7 @@ def test_a_resumed_session_keeps_its_system_prompt_and_one_that_cant_resume_star
     lost = JobResult(ok=False, text="No conversation found", duration_s=1.0, num_turns=0)
     done = JobResult(ok=True, text="", duration_s=1.0, num_turns=4)
     calls = _limited_then(monkeypatch, done, lost, done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     job = JobSpec("planner", "The owner's message.", timeout=1, resume="s1")
     claude_job.call_claude(s, job, "m1", "f7:1")
     claude_job.call_claude(s, job, "m1", "f7:2")
@@ -102,7 +102,7 @@ def test_a_heading_missing_from_lead_md_is_a_report_note_and_the_job_runs(repo, 
     _lead_docs(repo, monkeypatch, without="Tickets")
     done = JobResult(ok=True, text="", duration_s=1.0, num_turns=4)
     calls = _limited_then(monkeypatch, done, done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert claude_job.call_claude(s, _job(), "m1", "m1-01-lead") is done
     assert claude_job.call_claude(s, _job(), "m1", "m1-02-lead") is done
     prompt, _ = calls[0]
@@ -116,7 +116,7 @@ def test_a_heading_missing_from_lead_md_is_a_report_note_and_the_job_runs(repo, 
 def test_an_unrecognised_limit_is_retried_a_few_times_then_fails(repo, monkeypatch):
     unsure = UsageLimited(None, certain=False)
     calls = _limited_then(monkeypatch, unsure, unsure, unsure, unsure)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     result = claude_job.call_claude(s, _job(), "m1", "m1-01-lead")
     assert not result.ok
     assert len(calls) == 1 + claude_job.UNSURE_LIMIT_RETRIES
@@ -137,7 +137,7 @@ def test_a_known_limit_without_a_time_retries_every_backoff_min_without_giving_u
     limited = UsageLimited(None, session_id="s1")
     calls = _limited_then(monkeypatch, limited, limited, limited, limited, limited, done)
     slept = _sleeps(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert claude_job.call_claude(s, _job(), "m1", "m1-01-lead") is done
     assert len(calls) == 6
     assert slept == [s.cfg.backoff_min] * 5
@@ -148,7 +148,7 @@ def test_a_dropped_connection_resumes_after_short_waits(repo, monkeypatch):
     blip = TransientError("Connection error.", session_id="s1")
     calls = _limited_then(monkeypatch, blip, blip, done)
     slept = _sleeps(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert claude_job.call_claude(s, _job(), "m1", "m1-01-review") is done
     assert [resume for _, resume in calls] == [None, "s1", "s1"]
     assert slept == list(claude_job.TRANSIENT_WAITS[:2])
@@ -158,7 +158,7 @@ def test_a_connection_that_stays_down_fails_the_job(repo, monkeypatch):
     blip = TransientError("Connection error.")
     calls = _limited_then(monkeypatch, *[blip] * (len(claude_job.TRANSIENT_WAITS) + 1))
     _sleeps(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     assert not claude_job.call_claude(s, _job(), "m1", "m1-01-review").ok
     assert len(calls) == len(claude_job.TRANSIENT_WAITS) + 1
     assert any("Connection error." in note for note in s.report.notes)
@@ -174,7 +174,7 @@ def test_every_claude_job_writes_a_row_and_keeps_its_own_log(repo, monkeypatch):
         return JobResult(ok=True, text="", duration_s=1.0, usage=usage, cost_usd=0.75)
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     kinds: list[tuple[str, str | None]] = [
         ("direction", "m1-01-thing"),
         ("escalation", "m1-01-thing"),
@@ -214,7 +214,7 @@ def test_a_job_runs_and_records_the_agent_its_role_resolves_to(repo, monkeypatch
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     roles = {**ROLES, "review": ("claude-sonnet",), "checkpoint": ("claude-opus",)}
-    s = session.open_session(replace(_config(repo), roles=roles))
+    s = runs.open_session(replace(_config(repo), roles=roles))
     for role in ("review", "checkpoint"):
         claude_job.call_claude(s, JobSpec(role, "Do it.", timeout=1), "m1", role)
     assert [j["agent"] for j in _rows(repo, "jobs")] == ["claude-sonnet", "claude-opus"]
@@ -225,7 +225,7 @@ def test_a_usage_limit_pause_is_a_refusal_event(repo, monkeypatch):
     resets = session.now() + timedelta(hours=1)
     done = JobResult(ok=True, text="", duration_s=1.0, num_turns=4)
     _limited_then(monkeypatch, UsageLimited(resets, session_id="s1"), done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     claude_job.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
     [event, wait] = _rows(repo, "usage_events")  # and the runner's wait for it (f3-04)
     assert (event["agent"], event["kind"]) == ("claude-opus", "refusal")
@@ -246,7 +246,7 @@ def test_a_jobs_readings_are_usage_events_and_the_same_readings_twice_change_not
     monkeypatch.setattr(session, "now", lambda: at)
     done = JobResult(ok=True, text="", duration_s=1.0, readings=_readings(0.07, 0.79))
     _limited_then(monkeypatch, done, done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     for _ in range(2):
         claude_job.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
     events = _rows(repo, "usage_events")
@@ -263,7 +263,7 @@ def test_a_refusal_names_its_window_and_keeps_the_readings_before_it(repo, monke
     limit = UsageLimited(resets, "s1", window="five_hour", readings=_readings(1.0, 0.5))
     done = JobResult(ok=True, text="", duration_s=1.0, num_turns=4)
     _limited_then(monkeypatch, limit, done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     claude_job.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
     events = {(e["kind"], e["window"]): e for e in _rows(repo, "usage_events")}
     assert set(events) == {
@@ -286,7 +286,7 @@ def test_a_claude_job_past_10_minutes_prints_progress(repo, monkeypatch, capsys)
         return JobResult(ok=True, text="Sorted it.\nDetails.", duration_s=1.0, cost_usd=1.5)
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     claude_job.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
     out = capsys.readouterr().out
     assert "▶ [claude-opus] lead-ticket\n" in out
@@ -303,7 +303,7 @@ def test_a_claude_job_summary_comes_from_its_note(repo, monkeypatch, capsys):
         return JobResult(ok=True, text="Done, see the note.", duration_s=1.0)
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     claude_job.call_claude(
         s, _job(), "m1", "m1-01-lead", notes=(repo / "var" / "decision.json", note)
     )
@@ -316,7 +316,7 @@ def test_a_usage_limit_pause_prints_the_resume_time(repo, monkeypatch, capsys):
     monkeypatch.setattr(session, "now", lambda: fixed)
     done = JobResult(ok=True, text="", duration_s=1.0, num_turns=4)
     _limited_then(monkeypatch, UsageLimited(fixed + timedelta(hours=1)), done)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     claude_job.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
     out = capsys.readouterr().out
     assert "⏸ [claude-opus] Claude usage limit · resumes 19:01 (in 1 h 01)" in out
@@ -338,7 +338,7 @@ def test_a_claude_jobs_row_shows_its_tokens_and_steps_before_it_ends(repo, monke
         return JobResult(ok=True, text="", duration_s=1.0, num_turns=3)
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     claude_job.call_claude(s, _job(), "m1", "m1-01-lead", ticket="m1-01-lead")
     [live] = seen
     assert live["outcome"] == "running"
@@ -355,7 +355,7 @@ def test_a_claude_jobs_row_shows_its_tokens_and_steps_before_it_ends(repo, monke
 def test_a_job_that_cannot_park_waits_for_the_login_where_it_is(repo, fake_clock, monkeypatch):
     """A review `runner milestone` runs has no queue to go back to: it waits, as for a limit."""
     login = _Login(monkeypatch)
-    s = session.open_session(_config(repo))
+    s = runs.open_session(_config(repo))
     tries: list[datetime] = []
     real = login._run_claude
 

@@ -162,7 +162,7 @@ class Row:
 
     @property
     def job_key(self) -> str:
-        """The job at work here as a skip names it (F381 D1, ``session.in_flight_key``): its
+        """The job at work here as a skip names it (F381 D1, ``runner.runs.in_flight_key``): its
         ticket's id, even on its escalation or last attempt, else the row's kind and subject."""
         return self.at_work.ticket if self.at_work and self.at_work.ticket else self.key
 
@@ -170,7 +170,7 @@ class Row:
     def skippable(self) -> bool:
         """Whether Working now offers a skip of this row, or shows the one asked: not while the
         job waits for Claude, and never Copilot's pre-review, which the runner runs outside the
-        queue's turn (``session.SKIP_NOT_HERE``). A review's round can be skipped (F416)."""
+        queue's turn (``runner.runs.SKIP_NOT_HERE``). A review's round can be skipped (F416)."""
         if self.at_work is None or self.kind == PRE_REVIEW:
             return False
         return self.skipping or not self.at_work.waiting_clock
