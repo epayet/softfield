@@ -832,7 +832,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 :is(.thread-page, .proposal-page) .aside { font-size: 12.5px; color: var(--muted); }
 :is(.thread-page, .proposal-page) .stamp { font: 600 12px var(--mono); color: var(--muted); }
 :is(.thread-page, .proposal-page) textarea { font: 15px var(--body); color: var(--fg); background: var(--floor); border: 1px solid var(--rule); padding: 9px 10px; }
-:is(.thread-page, .proposal-page) textarea.comment { width: 100%; box-sizing: border-box; font-size: 14px; border-color: var(--hazard); padding: 8px; }
+.thread-page textarea.comment { width: 100%; box-sizing: border-box; font-size: 14px; border-color: var(--hazard); padding: 8px; }
 :is(.thread-page, .proposal-page) .card-head { background: var(--bay); border: 1px solid var(--rule); border-left: 6px solid var(--c, var(--hazard)); padding: 12px 16px; display: flex; flex-direction: column; }
 
 /* Thread page */
@@ -957,8 +957,8 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page .key-point > div { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .proposal-page .key-point > div > span { font-size: 14px; color: var(--ink-2); }
 .proposal-page .flag { color: var(--hazard); }
-/* F67 D2: a key point by what it asks: a look has the hazard edge, a choice the --opus one;
-    the key above the points says so */
+/* F67 D2, D7: a key point by what it asks, one box for all: information has the --muted edge,
+   a look the hazard one, a choice the --opus one; the key above the points says so */
 .proposal-page .kinds-key { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12.5px var(--mono); color: var(--muted); }
 .proposal-page .kinds-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; background: var(--muted); }
 .proposal-page .kinds-key i.attention { background: var(--hazard); }
@@ -984,9 +984,8 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page .choice-option .leads-pick { font: 600 10.5px var(--mono); color: var(--opus-ink); }
 .proposal-page .choice-option[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--opus); border-color: var(--opus); background: color-mix(in srgb, var(--opus) 10%, transparent); }
 .proposal-page .choice-option:disabled { color: var(--muted); }
-.proposal-page .choice-words { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px; border-color: var(--hazard); }
-.proposal-page .comment-box { flex-basis: 100%; flex-direction: column; gap: 3px; font-size: 16px; color: var(--muted); }  /* shown as flex by the page's script */
-.proposal-page textarea.comment { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px; border-color: var(--hazard); }  /* review page only */
+.proposal-page .comment-box { flex-basis: 100%; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }  /* shown as flex by the page's script */
+.proposal-page :is(textarea.comment, .choice-words) { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px; border-color: var(--hazard); }
 @media (max-width: 639px) { .proposal-page .kind-head { display: none; } }  /* one point at a time */
 .proposal-page #plan-changes > span { font-size: 13px; color: var(--muted); }
 .proposal-page #plan-changes ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }

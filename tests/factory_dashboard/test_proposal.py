@@ -2045,18 +2045,46 @@ def test_key_points_show_by_kind_information_first(page, planning, db_path, serv
         "6": ["YOUR CHOICE"],
     }
     assert "⚑" not in page.content()
-    # comment boxes of info, attention and choice have the same font size, padding and border
-    info_cbox = page.locator('.key-point[data-point="1"] .comment-box').first
-    attn_cbox = page.locator('.key-point[data-point="3"] .comment-box').first
-    choice_cbox = page.locator('.key-point[data-point="6"] .comment-box').first
-    for box in [info_cbox, attn_cbox, choice_cbox]:
-        assert box.evaluate("e => getComputedStyle(e).fontSize") == "16px"
-    info_ta = page.locator('.key-point[data-point="1"] textarea.comment').first
-    attn_ta = page.locator('.key-point[data-point="3"] textarea.comment').first
-    choice_ta = page.locator(".choice-words").first
-    for ta in [info_ta, attn_ta, choice_ta]:
-        assert ta.evaluate("e => getComputedStyle(e).fontSize") == "16px"
-        assert ta.evaluate("e => getComputedStyle(e).padding") == "8px"
+    assert layout_problems(page) == []
+
+
+def _style(page, selector: str, *names: str) -> list[str]:
+    """What the browser computes for the one element *selector* finds, and its drawn height."""
+    found: list[str] = page.locator(selector).evaluate(
+        "(e, names) => [...names.map(n => getComputedStyle(e)[n]), `${e.offsetHeight}px high`]",
+        list(names),
+    )
+    return found
+
+
+def test_information_has_the_box_button_and_comment_box_of_the_others(
+    page, planning, db_path, serve
+):
+    """D7: only the edge's colour and the tag tell an information point from the others, with
+    every comment box open."""
+    _kinds_page(page, planning, db_path, serve, _WIDE)
+    box = ("backgroundColor", "padding", "borderTop", "borderLeftWidth", "alignItems")
+    button = ("font", "color", "border", "padding", "backgroundColor")
+    info, look, choice = (f'.key-point[data-point="{n}"]' for n in (1, 3, 6))
+    assert _style(page, info, *box) == _style(page, look, *box)
+    assert _style(page, f"{info} .change-btn", *button) == _style(
+        page, f"{look} .change-btn", *button
+    )
+
+    page.click(f"{info} .change-btn")
+    page.click(f"{look} .change-btn")
+    page.locator(".choice-option").nth(_OTHER).click()
+    words = ("fontSize", "padding", "border", "width", "color", "backgroundColor")
+    drawn = [
+        _style(page, area, *words)
+        for area in (f"{info} textarea.comment", f"{look} textarea.comment", ".choice-words")
+    ]
+    assert drawn[0] == drawn[1] == drawn[2]
+    assert drawn[0][:2] == ["16px", "8px"]
+    assert drawn[0][2] == f"1px solid {_token(page, '--hazard')}"
+    for point in (info, look, choice):  # its label stays small, as the mock-up has it
+        assert _style(page, f"{point} .comment-box", "fontSize")[0] == "13px"
+    page.evaluate("() => window.scrollTo(0, 0)")  # out from under the sticky top bar
     assert layout_problems(page) == []
 
 
@@ -2067,30 +2095,16 @@ def test_on_a_phone_the_kinds_step_in_order_and_the_layout_holds(page, planning,
     page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
     following = page.locator(".deck-arrows button").nth(1)
     shown = page.locator(".key-point:visible")
+    title_at = set()  # where a point's box and its title start: the same at every step (D7)
     for n in range(1, 7):
         assert shown.count() == 1 and shown.get_attribute("data-point") == str(n)
         assert layout_problems(page) == [], n
+        if n != 4:  # the one without a kind has no 6 px edge
+            box, title = shown.bounding_box(), shown.locator("> div > b").bounding_box()
+            title_at.add((box["x"], box["width"], title["x"]))
         if n < 6:
             following.click()
-    # stepping from an info point to an attention point keeps the box's left edge and width
-    page.locator(".deck-arrows button").nth(0).click()  # back to point 5
-    page.locator(".deck-arrows button").nth(0).click()  # back to point 4
-    page.locator(".deck-arrows button").nth(0).click()  # back to point 3
-    page.locator(".deck-arrows button").nth(0).click()  # back to point 2
-    shown = page.locator(".key-point:visible")
-    assert shown.get_attribute("data-point") == "2"
-    info_rect = page.locator('.key-point[data-point="2"]:visible').first.bounding_box()
-    following.click()  # to point 3
-    shown = page.locator(".key-point:visible")
-    assert shown.get_attribute("data-point") == "3"
-    attn_rect = page.locator('.key-point[data-point="3"]:visible').first.bounding_box()
-    assert info_rect["x"] == attn_rect["x"]
-    assert info_rect["width"] == attn_rect["width"]
-    # back to point 6 for the rest of the test
-    for _ in range(3):
-        following.click()
-    shown = page.locator(".key-point:visible")
-    assert shown.get_attribute("data-point") == "6"
+    assert len(title_at) == 1
     page.locator(".choice-option").nth(_OTHER).click()  # its words box open
     assert page.locator(".choice-words").is_visible()
     page.evaluate("() => window.scrollTo(0, 0)")  # out from under the sticky top bar

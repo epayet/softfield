@@ -56,7 +56,7 @@
       <div class="key-point{{ ' ' ~ asks if asks }}" data-point="{{ point.n }}">
         <b>{{ point.n }}</b>
         <div>
-          {% if asks == "attention" or asks == "choice" or asks == "info" %}<div class="tags"><i class="tag">{{ "For your information" if asks == "info" else "Your choice" if asks == "choice" else "Needs a look" }}</i>{% if point.flag %}<i class="tag earlier">Changes an earlier decision</i>{% endif %}</div>{% endif %}
+          {% if asks %}<div class="tags"><i class="tag">{{ {"info": "For your information", "attention": "Needs a look", "choice": "Your choice"}[asks] }}</i>{% if point.flag %}<i class="tag earlier">Changes an earlier decision</i>{% endif %}</div>{% endif %}
           <b>{% if point.flag and not asks %}<span class="flag" title="the lead flags this one">&#9873;</span> {% endif %}{{ point.title_html | default(point.title) | safe }}</b>
           <span>{{ point.text_html | default(point.text) | safe }}</span>
         </div>
