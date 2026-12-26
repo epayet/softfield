@@ -30,3 +30,12 @@ On a phone, the whole-proposal note can be written and sent with every button re
 - At 1280 px nothing changes.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 3147
+gate_failures: []
+tokens: 3401873
+```
