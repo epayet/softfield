@@ -26,7 +26,6 @@ from factory_dashboard.board import (
     WORDS,
     Card,
     milestone_card,
-    suggester,
 )
 from factory_dashboard.coming import GENERAL
 from factory_dashboard.compare import compare
@@ -89,6 +88,19 @@ def _planted_on(text: str) -> str:
     return f"{day.day} {day:%b}"
 
 
+def suggester(origin: str, origin_from: str) -> str:
+    """Who suggested a card of this origin, the long name (F299 D4); "" for the owner."""
+    if origin == "review":
+        if not origin_from:
+            return "A review"
+        return f"{origin_from}'s review"
+    if origin == "lead":
+        return "The lead"
+    if origin == "projects":
+        return "The Projects page"
+    return ""
+
+
 def card_suggestion(repo: Path | None, thread: str) -> Suggestion | None:
     """Who suggested the card, from its doc; None for the owner's own, no doc or no checkout."""
     if repo is None or thread == GENERAL:
@@ -99,7 +111,7 @@ def card_suggestion(repo: Path | None, thread: str) -> Suggestion | None:
     except OSError:
         return None
     header = milestone_header(key, text)
-    who = suggester(header.origin, header.origin_from)[1]
+    who = suggester(header.origin, header.origin_from)
     if not who:
         return None
     # the reviewed card's short key, as D1 writes it; another project's card (M19's review can

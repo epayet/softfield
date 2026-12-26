@@ -153,18 +153,6 @@ class Card:
     code: str = ""
 
     @property
-    def suggested_by(self) -> str:
-        """The tag's short form, "F286 review"; "" for the owner's own card."""
-        return suggester(self.origin, self.origin_from)[0]
-
-    @property
-    def suggested_title(self) -> str:
-        """The tag's words whole, "Suggested by F286's review, planted by you"."""
-        who = suggester(self.origin, self.origin_from)[1]
-        planted = "edited and planted" if self.edited else "planted"
-        return f"Suggested by {who.replace('The ', 'the ', 1)}, {planted} by you" if who else ""
-
-    @property
     def kind(self) -> str:
         """What the board's filter calls it: ``bug`` for a bug, empty string otherwise."""
         return "bug" if self.bug else ""
@@ -428,22 +416,9 @@ def _card_note(
     return ""
 
 
-def suggester(origin: str, origin_from: str) -> tuple[str, str]:
-    """Who suggested a card of this origin, short and long (F299 D4); both "" for the owner."""
-    if origin == "review":
-        if not origin_from:
-            return "review", "A review"
-        return f"{origin_from} review", f"{origin_from}'s review"
-    if origin == "lead":
-        return "lead", "The lead"
-    if origin == "projects":
-        return "Projects page", "The Projects page"
-    return "", ""
-
-
 def doc_header(repo: Path | None, key: str) -> DocCard | None:
     """What the header of this full key's card doc says: the fast lane's mark (F172 D1), read
-    as ``loop.reserve_cards`` reads it, and who suggested it (F299 D3). Neither is in a table.
+    as ``loop.reserve_cards`` reads it. Neither is in a table.
     None for no checkout or no doc."""
     if repo is None:
         return None

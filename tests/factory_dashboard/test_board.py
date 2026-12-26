@@ -1407,8 +1407,8 @@ def test_a_marked_card_shows_the_fast_lane_plate_and_an_unmarked_one_doesn_t(
 
 
 def test_a_suggested_card_is_tagged_and_the_owner_s_is_not(board_db, board_client, tmp_path):
-    """F299 D4: after the key, who suggested it, " · edited" when the owner edited it, the full
-    words in the title; no tag for the owner's card, or a doc with no Origin."""
+    """F299 D7: on the board, no card says who suggested it; the key, title, growing and planted
+    to build tags show as before. The same cards that carried a tag on main show no tag."""
     repo = tmp_path / "repo"
     mark_reserve(board_db, repo, "f25-unreviewed")  # a doc with no Origin
     for key, fields in (
@@ -1423,22 +1423,20 @@ def test_a_suggested_card_is_tagged_and_the_owner_s_is_not(board_db, board_clien
             encoding="utf-8",
         )
     html = _page(board_client)
-    for link, tag, title in (
-        ("f23-planted", "F286 review", "Suggested by F286's review, planted by you"),
-        ("f24-growing", "F290 review · edited", "Suggested by F290's review, edited and planted"),
-        ("f21-parallel", "lead", "Suggested by the lead, planted by you"),
-        ("f22-research", "Projects page", "Suggested by the Projects page, planted by you"),
-        ("f20-duck-pond", None, ""),
-        ("f25-unreviewed", None, ""),
+    for link in (
+        "f23-planted",
+        "f24-growing",
+        "f20-duck-pond",
+        "f21-parallel",
+        "f22-research",
+        "f25-unreviewed",
     ):
         _, words, raw = _card(html, f"/milestones/{link}")
-        if tag is None:
-            assert "card-suggested" not in raw, link
-            continue
-        assert 'class="card-suggested"' in raw, link
-        assert tag in words, link
-        assert title in unescape(raw), link
-        assert words.index(link.split("-")[0].upper()) < words.index(tag), link
+        assert "card-suggested" not in raw, link
+        assert "F286 review" not in words, link
+        assert "F290 review" not in words, link
+        assert "lead" not in words, link
+        assert "Projects page" not in words, link
 
 
 def test_the_suggested_tag_s_colour_is_ink_in_both_themes():
@@ -1448,10 +1446,10 @@ def test_the_suggested_tag_s_colour_is_ink_in_both_themes():
     for theme in (":root {", ':root[data-theme="light"] {'):
         tokens = css.split(f"\n{theme}", 1)[1].split("\n}", 1)[0]
         assert "--suggested: var(--ink-2);" in tokens, theme
-    rule = re.search(r"^\.card-suggested \{(.*?)\}", css, re.M | re.S)
+    rule = re.search(r"^\.from-line \{(.*?)\}", css, re.M | re.S)
     assert rule
     used = set(re.findall(r"var\(--([\w-]+)\)", rule[1]))
-    assert used == {"suggested", "display", "floor"}
+    assert used == {"suggested", "mono"}
 
 
 def test_no_card_is_marked_without_a_checkout(board_db):

@@ -1301,12 +1301,8 @@ main:has(.board) { max-width: 1360px; }
   vertical-align: middle; font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
   color: var(--opus); border: 1px solid var(--opus); background: var(--floor); }
 .card-growing svg { flex: none; }
-/* a card the factory suggested (F299 D4): a dashed tag in ink, no status colour; then the line
+/* a card the factory suggested (F299 D4): the line
    under "<who> suggested" on its page and thread */
-.card-suggested { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 1px 6px 1px 3px;
-  vertical-align: middle; font: 600 10.5px var(--display); letter-spacing: .08em; text-transform: uppercase;
-  color: var(--suggested); border: 1px dashed var(--suggested); background: var(--floor); }
-.card-suggested svg { flex: none; }
 .from-line { display: flex; align-items: center; gap: 6px; font: 600 12px var(--mono); color: var(--suggested); margin: 0 0 6px; }
 .from-line svg { flex: none; }
 .suggested-label { font: 600 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 4px; }
