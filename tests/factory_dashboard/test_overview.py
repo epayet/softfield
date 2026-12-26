@@ -89,9 +89,10 @@ def row_text(row: str) -> str:
 
 
 def _away_cardlines(html: str) -> list[str]:
-    """The raw HTML of each ``<div class="cardline">`` in the away section."""
+    """The text of each ``<div class="cardline">`` in the away section."""
     away_raw = section_raw(html, "away")
-    return re.findall(r'<div class="cardline">.*?</div>', away_raw, re.S)
+    raw_lines = re.findall(r'<div class="cardline">.*?</div>', away_raw, re.S)
+    return [row_text(line) for line in raw_lines]
 
 
 def charts(html: str) -> dict[str, object]:
@@ -2836,8 +2837,7 @@ def test_the_away_panel_follows_since_and_links_each_merged_ticket(serve, db_pat
     assert "Nothing happened" not in away
     cardlines = _away_cardlines(html)
     assert len(cardlines) == 1, cardlines  # f2's only ticket merged before the stretch
-    cardline_text = unescape(re.sub(r"<[^>]+>", " ", cardlines[0]))
-    assert "1 merged" in cardline_text  # away-b alone: away-a and away-none merged before
+    assert "1 merged" in cardlines[0]  # away-b alone: away-a and away-none merged before
     assert "The earlier card" not in away
 
 
@@ -2918,8 +2918,7 @@ def test_finished_shows_time_when_same_day(client, db_path):
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
     cardlines = _away_cardlines(html)
     assert len(cardlines) == 1, cardlines
-    cardline_text = unescape(re.sub(r"<[^>]+>", " ", cardlines[0])).strip()
-    assert "08:00–08:20" in cardline_text
+    assert "08:00–08:20" in cardlines[0]
 
 
 def test_finished_shows_day_when_different_day(client, db_path):
@@ -3009,10 +3008,9 @@ def test_no_merged_by_shows_no_name_no_label_but_finished_and_took(client, db_pa
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
     cardlines = _away_cardlines(html)
     assert len(cardlines) == 1, cardlines
-    cardline_text = unescape(re.sub(r"<[^>]+>", " ", cardlines[0])).strip()
-    assert "Opus" not in cardline_text
-    assert "developer attempt" not in cardline_text
-    assert "08:00–08:10" in cardline_text
+    assert "Opus" not in cardlines[0]
+    assert "developer attempt" not in cardlines[0]
+    assert "08:00–08:10" in cardlines[0]
 
 
 def _choose_the_last_hour(page) -> None:
@@ -3337,8 +3335,7 @@ def test_away_card_shows_first_try_when_all_were_first_try(client, db_path):
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
     cardlines = _away_cardlines(html)
     assert len(cardlines) == 1, cardlines
-    cardline_text = unescape(re.sub(r"<[^>]+>", " ", cardlines[0])).strip()
-    assert "1 merged, first try" in cardline_text
+    assert "1 merged, first try" in cardlines[0]
 
 
 def test_away_panel_shows_history_link(client, db_path):
@@ -3468,9 +3465,8 @@ def test_away_card_line_has_timespan_and_cost(client, db_path):
     html = client.get("/?" + urlencode({"since": since.isoformat()})).text
     cardlines = _away_cardlines(html)
     assert len(cardlines) == 1, cardlines
-    cardline_text = unescape(re.sub(r"<[^>]+>", " ", cardlines[0])).strip()
-    assert "08:00–08:30" in cardline_text
-    assert "$2.50" in cardline_text
+    assert "08:00–08:30" in cardlines[0]
+    assert "$2.50" in cardlines[0]
 
 
 def test_away_card_says_who_needed_more_and_bugs_share_a_line(client, db_path):
