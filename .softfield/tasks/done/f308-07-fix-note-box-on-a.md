@@ -27,3 +27,10 @@ f294-this-was-a-suggestion-card-is-C3065-1: Opened note box can remain in the ph
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
