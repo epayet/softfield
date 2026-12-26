@@ -510,11 +510,11 @@ textarea[readonly] { color: var(--ink-2); border-style: dashed; }
   #allowance h2 { display: none; }
   #allowance .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 12px var(--mono);
     color: var(--ink-2); margin: 6px 0 0; }
-   #allowance .line { font-size: 12px; }
-   #allowance .line small { color: var(--muted); }
+  #allowance .line { font-size: 12px; }
+  #allowance .line small { color: var(--muted); }
   #allowance .allow > [id^="allow-"] > .line .held-line { display: block; color: var(--ink-2); }
   #allowance .allow > [id^="allow-"] > .line .held-line::before { content: none; }
-  }
+}
 .running-card { display: grid; gap: 8px; }
 .running-card + .running-card { border-top: 1px solid var(--grid); padding-top: 10px; margin-top: 10px; }
 .running-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
@@ -1035,28 +1035,22 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   /* f42: the review's dock is one 44 px row (the button at the left, the closed Reject… fold at
      the right); opened, the fold takes a row of its own. F188: the count stays off it */
   .proposal-page .dock > h2 { display: none; }
-  /* F308 D3: what was sent and the note box stack, too tall to stick over the points */
-  .proposal-page .dock:has(#add-note) { position: static; }
+  /* F308 D3: what was sent and the note box stack, too tall to stick over the points
+     (relative, not static: the panel's corner ticks hang on it) */
+  .proposal-page .dock:has(#add-note) { position: relative; }
   .proposal-page #actions:has(#add-note) { flex-direction: column; align-items: stretch; }
   .proposal-page #actions, .proposal-page .action-buttons { flex-direction: row; align-items: center; }
-   .proposal-page #actions:has(#reject[open], #approve-first[open]),
-   .proposal-page .action-buttons:has(#reject[open], #approve-first[open], .note-open:not([hidden])) { flex-wrap: wrap; }
-   .proposal-page .action-buttons { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .proposal-page #actions:has(#reject[open], #approve-first[open]),
+  .proposal-page .action-buttons:has(#reject[open], #approve-first[open], .note-open:not([hidden])) { flex-wrap: wrap; }
+  .proposal-page .action-buttons { flex: 1 1 auto; min-width: 0; overflow: hidden; }
   .proposal-page #review-count { display: none; }
   .proposal-page #primary, .proposal-page #send-back, .proposal-page :is(#reject, #approve-first):not([open]) { flex: 0 0 auto; }
   .proposal-page #reject:not([open]) { margin-left: auto; }
   .proposal-page :is(#reject, #approve-first)[open] { flex: 1 1 100%; }
   .proposal-page #approve-first .words-wide { display: none; }
-   .proposal-page #approve-first .words-phone { display: inline; }
-    .proposal-page #review-status[data-has-answer="false"] { display: none; }
-   /* the Note button and the opened note box on phone */
-   .proposal-page .action-buttons #note-btn { display: inline-flex; }
-   .proposal-page .action-buttons .comment-box.note-open {
-     flex-basis: 100%; display: flex;
-   }
-   .proposal-page .action-buttons .comment-box.note-open > span { display: block; }
-   .proposal-page .action-buttons .comment-box.note-open textarea { font-size: 16px; width: 100%; }
-  }
+  .proposal-page #approve-first .words-phone { display: inline; }
+  .proposal-page #review-status[data-has-answer="false"] { display: none; }
+}
 
 /* "New version" (app.py's /version poller): a tag hung on the right of the hazard stripe, out of
    the flow, so nothing on the page moves (f38) */

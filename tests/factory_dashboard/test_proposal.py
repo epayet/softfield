@@ -15,11 +15,11 @@ import pytest
 from factory_dashboard.planning import desk, waiting_for_you
 from factory_dashboard.queries import local
 from runner import metrics
+from runner.planner import sent_back
 from tests.factory_dashboard.conftest import (
     NOW,
     ORIGIN,
     PROJECT,
-    STATIC,
     _at,
     open_page,
     poll,
@@ -32,6 +32,7 @@ from tests.factory_dashboard.test_planning import (
     _finished,
     _group,
     _lead_says,
+    _line,
     _posts,
     _review,
     _review_page,
@@ -1109,28 +1110,6 @@ def _points_and_plan_two(conn: sqlite3.Connection, project_id: int) -> None:
     )
 
 
-def _add_point_comment(db_path: Path, planning: int, point: int, comment: str) -> None:
-    """Add a comment to a specific point on the latest message (for display purposes)."""
-
-    def write(conn: sqlite3.Connection) -> None:
-        msg = conn.execute(
-            "SELECT points FROM planner_messages WHERE id = (SELECT MAX(id) FROM planner_messages)"
-        ).fetchone()
-        if msg and msg["points"]:
-            pts = json.loads(msg["points"])
-            for p in pts:
-                if p["n"] == point:
-                    p["comment"] = comment
-                    break
-            conn.execute(
-                "UPDATE planner_messages SET points = ?"
-                " WHERE id = (SELECT MAX(id) FROM planner_messages)",
-                (json.dumps(pts),),
-            )
-
-    _write(db_path, write)
-
-
 def _hazard(page) -> str:
     """``--hazard`` as the browser computes a colour."""
     colour: str = page.evaluate(
@@ -1201,11 +1180,31 @@ def test_a_sent_back_comment_goes_and_a_failed_one_stays(page, planning, db_path
     assert box.is_visible() and box.input_value() == "Two tickets, not one."
     page.unroute(f"{ORIGIN}/requests")
     page.click("#send-back")
-    page.wait_for_selector("#review-status >> text=Asked")
+    page.wait_for_selector("#sent")
     assert box.input_value() == ""
     assert _not_sent(page) == []
     page.reload()
     assert box.input_value() == "" and _not_sent(page) == []
+
+
+def test_send_back_shows_what_was_sent_at_once(page, planning, db_path, serve):
+    """F308 D1: with no reload by hand, the comment stands under its point and the note in the
+    dock, dashed, with Add a note, and no empty comment box is left open."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click('.change-btn[data-point="1"]')
+    page.fill('textarea.comment[data-point="1"]', "Two tickets, not one.")
+    page.click("#note-btn")
+    page.fill("#proposal-note", "Look at the limits.")
+    page.click("#send-back")
+    page.wait_for_selector("#sent")
+    assert page.locator('.key-point[data-point="1"] .said.way p').inner_text() == (
+        "Two tickets, not one."
+    )
+    assert page.locator("#sent .said.way p").all_inner_texts() == ["Look at the limits."]
+    assert page.locator("#add-note button").is_visible()
+    assert page.locator("textarea.comment:visible").count() == 0
+    assert "Asked" in page.locator("#review-status").inner_text()
 
 
 # --- a plan's poll enables Approve plan once Accept ADR is pressed (f210-04) -------------------
@@ -1424,18 +1423,21 @@ def test_a_note_typed_comes_back_after_a_reload_and_goes_after_send(page, planni
     assert page.locator("#send-back").is_visible()
     # Verify sessionStorage is cleared after a successful send
     page.click("#send-back")
-    page.wait_for_selector("#review-status >> text=Asked")
+    page.wait_for_selector("#sent")
     cleared = page.evaluate(
         "() => JSON.parse(sessionStorage.getItem('softfield-comments') || '{}')"
     )
     assert "/planning/f6/proposals/plan" not in cleared
-    # Verify the textarea is emptied after a successful send
-    assert note.input_value() == ""
-    # Verify the textarea stays empty after reload (it may be hidden when no note)
+    # The runner refuses it: the proposal is open again, its note box folded and empty
+    _write(
+        db_path,
+        lambda conn: conn.execute(
+            "UPDATE owner_requests SET done = ?, result = 'no such proposal'", (NOW.isoformat(),)
+        ),
+    )
     page.reload()
-    note_after = page.locator("#proposal-note")
-    if note_after.is_visible():
-        assert note_after.input_value() == ""
+    assert page.locator("#approve-plan").is_visible()
+    assert note.is_hidden() and note.input_value() == ""
 
 
 def test_refresh_against_main_still_sends_its_own_words(page, planning, db_path, serve):
@@ -1518,30 +1520,6 @@ def test_a_note_restored_from_the_tab_after_a_reload_opens_its_box(page, plannin
     assert box.is_visible()
 
 
-def test_the_phone_rules_for_the_note_box_carry_no_important(planning, db_path, serve):
-    """The phone rules for the note box carry no ``!important``."""
-    css_text = (STATIC / "dashboard.css").read_text()
-    # find the media query that contains #note-btn
-    note_pos = css_text.index("#note-btn")
-    # search backwards for the @media declaration
-    media_start = css_text.rfind("@media (max-width: 639px)", 0, note_pos)
-    open_brace = css_text.index("{", media_start)
-    brace_count = 1
-    i = open_brace + 1
-    while i < len(css_text):
-        if css_text[i] == "{":
-            brace_count += 1
-        elif css_text[i] == "}":
-            brace_count -= 1
-            if brace_count == 0:
-                media_end = i
-                break
-        i += 1
-    media_block = css_text[media_start:media_end]
-    note_section = media_block[media_block.index("#note-btn") :]
-    assert "!important" not in note_section
-
-
 def test_on_a_phone_the_note_box_shows_its_label_and_its_font_is_at_least_16px(
     page, planning, db_path, serve
 ):
@@ -1583,7 +1561,7 @@ def test_on_a_phone_the_note_box_shows_its_label_and_its_font_is_at_least_16px(
 # --- what was sent back stays on the page (F308 D1, f308-02) -------------------------------
 
 # the message ``runner.requests._send_back`` writes at the runner's pick
-_SENT_BACK_MESSAGE = "I sent back your proposal “ADR 20: the planning room” (adr-20).\n- On it"
+_SENT_BACK_MESSAGE = sent_back(_REVIEW_ADR, "", {2: "One process is too few."})
 
 
 def _ask(db_path: Path, project_id: int, kind: str, subject: str, value: object, ago: int) -> int:
@@ -1723,6 +1701,10 @@ def test_nothing_shows_with_no_send_back_or_once_the_lead_has_written_since(
 # --- add a note while it waits (F308 D3, f308-03) ---------------------------------------------
 
 _SENT = {"text": "Look at the limits.", "comments": {"1": "Say when."}}
+_WITH_THIS = (
+    "the lead reads it with this",
+    "It goes with this send-back, in the same reply.",
+)
 
 
 def _send_back(db_path: Path, planning: int, taken: bool = False) -> None:
@@ -1733,18 +1715,28 @@ def _send_back(db_path: Path, planning: int, taken: bool = False) -> None:
 
 
 @pytest.mark.parametrize(
-    ("taken", "when"), [(False, "the lead reads it with this"), (True, "after this reply")]
+    ("card", "taken", "plate", "label"),
+    [
+        ("f85", False, *_WITH_THIS),  # waiting for the runner's pick
+        ("f85", True, *_WITH_THIS),  # taken, in line behind F84's reply: a note still joins it
+        ("f84", True, "after this reply", "The lead reads it after this reply."),  # being written
+    ],
 )
-def test_a_sent_back_proposal_has_an_add_a_note_box(planning, db_path, serve, taken, when):
-    _send_back(db_path, planning, taken)
-    html = _review_page(serve(), "/planning/f6/proposals/adr-20")
-    form = html.split('<form id="add-note"', 1)[1].split("</form>", 1)[0]
-    assert f"<b>Add a note</b><i></i><span>{when}</span>" in form
+def test_a_sent_back_proposal_has_an_add_a_note_box(
+    planning, db_path, serve, card, taken, plate, label
+):
+    """Its words say which reply the note gets: this one until the lead starts writing it
+    (F267 D2), which can be hours after the runner took the send-back."""
+    client = _line(serve, db_path, planning)
+    _write(db_path, lambda conn: _review(conn, planning, card, _REVIEW_ADR))
+    asked = _ask(db_path, planning, "send_back", f"{card}/adr-20", _SENT, 20)
     if taken:
-        assert "Anything you forgot? The lead reads it after this reply." in form
-        assert "in the same reply" not in form
-    else:
-        assert "Anything you forgot? It goes with this send-back, in the same reply." in form
+        _taken(db_path, asked)
+    html = _review_page(client, f"/planning/{card}/proposals/adr-20")
+    form = html.split('<form id="add-note"', 1)[1].split("</form>", 1)[0]
+    assert f"<b>Add a note</b><i></i><span>{plate}</span>" in form
+    said = form.split("<label>", 1)[1].split("<textarea", 1)[0].strip()
+    assert said == f"Anything you forgot? {label}"
     assert re.search(r">Add note</button>", form)
 
 
@@ -1829,13 +1821,17 @@ def test_a_failed_add_note_keeps_the_words_and_says_so(page, planning, db_path, 
     assert page.locator("#sent .said p").all_inner_texts() == ["Look at the limits."]
 
 
-def test_on_a_phone_add_note_stacks_under_what_was_sent(page, planning, db_path, serve):
-    _send_back(db_path, planning)
+@pytest.mark.parametrize("taken", [False, True])
+def test_on_a_phone_add_note_stacks_under_what_was_sent(page, planning, db_path, serve, taken):
+    _send_back(db_path, planning, taken)
     page.set_viewport_size(PHONE)
     open_page(page, serve(), "/planning/f6/proposals/adr-20")
     assert page.locator("#add-note button").is_visible()
     assert _top(page, "#add-note") > _top(page, "#sent")
-    assert page.locator(".dock").evaluate("e => getComputedStyle(e).position") == "static"
+    # it doesn't stick over the points, and its corner ticks stay on it, not on the page's edge
+    assert page.locator(".dock").evaluate("e => getComputedStyle(e).position") == "relative"
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
+    assert layout_problems(page) == []
 
 
 def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):

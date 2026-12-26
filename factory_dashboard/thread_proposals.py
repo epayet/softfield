@@ -20,6 +20,7 @@ from runner.planner import (
     PLANNING,
     RUNNER,
     SENT_BACK,
+    SENT_BACK_WORDS,
     WORKED,
     PlannerError,
     message,
@@ -30,7 +31,6 @@ from runner.requests import BUILT, Asked, read_asked
 from runner.tasks import short_key
 
 REVISING = "being revised"  # F100: an open proposal while the owner's message waits for the lead
-SENT_BACK_WORDS = "I sent back your proposal “"  # how ``planner.sent_back`` starts (F308 D1)
 
 # Each proposal kind's colour, a token from dashboard.css
 _KIND_COLOR = {
@@ -274,7 +274,8 @@ def _standing(
     sent = None
     if state in (ON_ITS_WAY, SENT_BACK):
         sent = _sent(conn, project_id, thread, about, requests)
-    return Standing(state, pending if state == ON_ITS_WAY else None, said, revising, sent)
+    waits = state == ON_ITS_WAY or (sent is not None and not sent.taken)
+    return Standing(state, pending if waits else None, said, revising, sent)
 
 
 def _build_plate(

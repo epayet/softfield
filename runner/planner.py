@@ -311,6 +311,9 @@ def proposal_of(subject: object) -> tuple[str, str]:
     return thread_key(thread), wanted
 
 
+SENT_BACK_WORDS = "I sent back your proposal “"  # how ``sent_back`` starts (F308 D1)
+
+
 def sent_back(proposal: Mapping[str, Any], text: str, comments: Mapping[int, str]) -> str:
     """The message a ``send_back`` becomes (f6 D1): the proposal, the owner's comments on its
     key points by number and title, then their words."""
@@ -320,7 +323,7 @@ def sent_back(proposal: Mapping[str, Any], text: str, comments: Mapping[int, str
         for point in (key_points if isinstance(key_points, list) else [])
         if isinstance(point, dict)
     }
-    lines = [f"I sent back your proposal “{proposal.get('title')}” ({proposal.get('id')})."]
+    lines = [f"{SENT_BACK_WORDS}{proposal.get('title')}” ({proposal.get('id')})."]
     for n, comment in comments.items():
         title = f" ({titles[n]})" if isinstance(titles.get(n), str) else ""
         lines.append(f"- On its key point {n}{title}: {comment}")

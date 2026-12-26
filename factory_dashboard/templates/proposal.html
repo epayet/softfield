@@ -110,8 +110,8 @@
          would have no status line left #}
       <form id="add-note" hx-post="/requests" hx-target="#note-status" hx-swap="innerHTML" hx-disinherit="*"
 hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ thread | tojson }}, value: JSON.stringify({text: this.elements.text.value.trim(), comments: {}})}'>
-        <div class="note-plate"><b>Add a note</b><i></i><span>{{ "after this reply" if standing.sent.taken else "the lead reads it with this" }}</span></div>
-        <label>Anything you forgot?{{ " The lead reads it after this reply." if standing.sent.taken else " It goes with this send-back, in the same reply." }}
+        <div class="note-plate"><b>Add a note</b><i></i><span>{{ "after this reply" if writing_now else "the lead reads it with this" }}</span></div>
+        <label>Anything you forgot?{{ " The lead reads it after this reply." if writing_now else " It goes with this send-back, in the same reply." }}
           <textarea name="text" rows="2"></textarea>
         </label>
         <button type="submit" class="btn go" data-sending="Sending…">Add note</button>
@@ -297,8 +297,7 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     count.textContent = (total - n) + ' agreed · ' + n + ' to change';
     var btn = document.getElementById('note-btn');
     if (btn) {
-      var noteText = document.getElementById('proposal-note').value.trim();
-      if (noteText.length > 0) btn.innerHTML = 'Note<span class="dot"></span>';
+      if (hasNote) btn.innerHTML = 'Note<span class="dot"></span>';
       else btn.textContent = 'Note\u2026';
     }
   }
@@ -336,10 +335,6 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
       box.style.display = 'flex';
     });
     var note = document.getElementById('proposal-note');
-    if (note.value.trim()) {
-      note.closest('.comment-box').hidden = false;
-      note.closest('.comment-box').style.display = 'flex';
-    }
     // F308: a note restored from the tab opens its box
     if (note.value.trim()) {
       var box = note.closest('.comment-box');
@@ -348,9 +343,12 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     }
     update();
   });
-  // a successful Send back sent them: nothing waits in the tab any more; a failed one keeps them
+  // a successful Send back sent them: nothing waits in the tab any more, and the page as it is
+  // now shows them on their way, with Add a note (F308 D1); a failed one keeps them
   sendBack.addEventListener('htmx:afterRequest', function (e) {
-    if (e.detail.successful) window.sentComments();
+    if (!e.detail.successful) return;
+    window.sentComments();
+    location.reload();
   });
   document.addEventListener('htmx:afterSwap', function (e) {
     if (e.target.id === 'review-status') {

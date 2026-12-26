@@ -12,7 +12,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.coming import _writing, reply_line
 from factory_dashboard.merges import _known_cards, _merge_words
+from factory_dashboard.overview import running_jobs
 from factory_dashboard.planning import (
     _ADR_NUMBER,
     _MOCKUP_RE,
@@ -160,6 +162,11 @@ def proposal_review(
     ).fetchone()
     drafted = (now - datetime.fromisoformat(lead[-1]["at"])).days if lead else 0
     waiting = waiting_for_you(desk(conn, project, now))
+    standing = _standing(conn, project_id, thread, proposal, lead, _known_cards(repo))
+    # F308 D3: a note joins the reply until the lead starts writing it (F267 D2), taken or not
+    writing_now = standing.sent is not None and thread == _writing(
+        reply_line(conn, project, now, [j for j in running_jobs(conn, project, now) if j.live])
+    )
     return render(
         request,
         conn,
@@ -188,7 +195,8 @@ def proposal_review(
             "changes": _plan_changes(repo, thread, kind),
             "clash": _plan_clash(repo, thread, kind),
             "word_color": _WORD_COLOR,
-            "standing": _standing(conn, project_id, thread, proposal, lead, _known_cards(repo)),
+            "standing": standing,
+            "writing_now": writing_now,
             "trail": desk_trail(waiting, request.url.path),
             "planning_count": len(waiting),
             "archived": bool(archived and archived["archived"]),
