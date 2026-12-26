@@ -105,9 +105,9 @@ def test_the_thread_s_review_shows_the_choices_made_along_the_way_and_no_none(
     assert "In short" in f8_review
     assert "It changed" in f8_review
     assert "How to test" in f8_review
-    # The whole review link names what is there
-    assert "What changed" in f8_review
-    assert "1 decision made along the way" in f8_review
+    # The whole review link names only what the thread doesn't show (F261 D7)
+    link = f8_review[f8_review.index("The whole review ›") :]
+    assert link.strip() == "The whole review › 1 decision made along the way"
     f9_review = _text(_review_section(_thread(client, "f9")))
     # f9: decisions doesn't start "None", so "Needs your answer" shows open
     assert "Needs your answer" in f9_review
@@ -162,7 +162,7 @@ def test_a_sheet_without_in_short_shows_first_sentence_of_changed(planning, db_p
     assert "<p>First sentence here.</p>" in review  # no list marker
 
 
-def test_what_changed_and_along_the_way_are_not_on_the_thread(planning, db_path, serve):
+def test_what_changed_is_on_the_thread_and_along_the_way_is_not(planning, db_path, serve):
     """The What changed fold is on the thread (closed); Decisions made along the way are not."""
     review = _drawn(
         db_path,
@@ -275,8 +275,8 @@ def test_decisions_not_none_shows_needs_your_answer_open(planning, db_path, serv
     assert review.index("Needs your answer") < review.index("In short")
 
 
-def test_a_sheet_with_done_check_shows_tally_and_your_check_not_yet(planning, db_path, serve):
-    """A sheet with ``done_check`` shows the Not done yet section when there are Not yet items."""
+def test_only_the_not_yet_lines_of_done_check_show_on_the_thread(planning, db_path, serve):
+    """F261 D6: as "Not done yet"; no count, no Met line, no Your check line."""
     done_check = (
         "- **Met:** the finished part.\n"
         "- **Your check:** the tapped line\n  on a phone.\n"
@@ -285,15 +285,43 @@ def test_a_sheet_with_done_check_shows_tally_and_your_check_not_yet(planning, db
     text = _text(_drawn(db_path, serve, "f272-done-check", done_check=done_check))
     assert "Not done yet" in text
     assert "the stored times at 0 not in UTC" in text  # Not yet words show
-    assert "finished part" not in text  # a Met line is only counted
-    assert "the tapped line" not in text  # Your check words don't show
+    assert "finished part" not in text and "1 met" not in text
+    assert "the tapped line" not in text and "your check" not in text.lower()
 
 
-def test_a_sheet_without_done_check_shows_no_tally(planning, db_path, serve):
-    """A sheet without ``done_check`` shows no Not done yet line."""
+def test_a_sheet_without_done_check_shows_no_not_done_yet(planning, db_path, serve):
     review = _drawn(db_path, serve, "f271-no-done", in_short="Short.")
     assert "In short" in review
     assert "Not done yet" not in review
+
+
+def test_not_done_yet_shows_with_a_rounds_fold_closed(page, planning, db_path, serve):
+    """F261 D6: signing off closes the card without it, so no closed fold hides it."""
+    _drawn(
+        db_path,
+        serve,
+        "f287-round",
+        round_no=2,
+        round="- Changed.",
+        in_short="Short.",
+        done_check="- **Not yet:** the phone view.",
+    )
+    open_page(page, serve(), "/planning/f287")
+    assert not page.locator("#review .in-short").is_visible()
+    assert page.locator("#review .not-done-yet").count() == 1
+    assert page.locator("#review .not-done-yet").is_visible()
+
+
+@pytest.mark.parametrize("block", ["\n<!-- /runner report -->", ""])
+def test_the_runners_report_markers_never_show(planning, db_path, serve, block):
+    """As F420's sheet is stored: its last section holds the markers of the numbers block, or
+    the first one alone once the numbers are written."""
+    lessons = f"- A lesson.\n\n<!-- runner report -->{block}"
+    on_thread = _drawn(db_path, serve, "f288-markers", lessons=lessons)
+    on_card = serve().get(f"/milestones/f288-markers?project={PROJECT}").text
+    for html in (on_thread, on_card):
+        assert "A lesson." in html
+        assert "runner report" not in html
 
 
 def test_a_refused_sign_off_keeps_its_word_under_the_button(planning, db_path, serve):

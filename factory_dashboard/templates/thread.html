@@ -161,7 +161,15 @@
         <div class="sheet">{{ review.decisions | safe }}</div>
       </details>
       {% endif %}
+      {% set not_done_yet %}
+      {% if review.not_yet %}
+      <p class="not-done-yet"><b>Not done yet</b>
+      {% for line in review.not_yet %}<span>{{ line }}</span>{% endfor %}</p>
+      {% endif %}
+      {% endset %}
       {% if review.round_no %}
+      {# F261 D6: never inside the fold, as signing off closes the card without it #}
+      {{ not_done_yet }}
       <details>
         <summary class="fold">The whole card, as it is now</summary>
       {% endif %}
@@ -171,10 +179,7 @@
         <p>{{ review.in_short }}</p>
       </div>
       {% endif %}
-      {% if review.not_yet %}
-      <p class="not-done-yet"><b>Not done yet</b>
-      {% for line in review.not_yet %}<span>{{ line }}</span>{% endfor %}</p>
-      {% endif %}
+      {% if not review.round_no %}{{ not_done_yet }}{% endif %}
       {% if review.changed %}
       <details class="part">
         <summary class="fold">What changed{% if review.changed_items %} <span class="gist">{{ review.changed_items }} point{{ "s" if review.changed_items != 1 }}</span>{% endif %}</summary>

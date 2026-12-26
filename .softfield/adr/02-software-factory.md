@@ -1318,6 +1318,7 @@ _(to fill in at the M3 review)_
 - **Q5:** see the review's numbers.
 - **Anything else:** both faults on the page came from real sheets the tests didn't copy: wrapped lines, and "None." as a bullet.
 - **Decisions affected:** F216 D13 is replaced by F261 D2; F261 D3's "or line end" now means the end of the item.
+- **Sign-off round 2 (2026-12-26):** four tickets. f261-03 (difficulty 3) and the checkpoint's fix f261-06 by Qwen at the first attempt; f261-04 (difficulty 4, two pages) by Sonnet in 9 minutes ($0.75) after one failed Qwen attempt and one the owner stopped; f261-05 (difficulty 2, lead) by Sonnet ($0.27). Four checkpoint findings, all confirmed; they missed that a second round folds "Not done yet" away. Review: two should-fix and two nits, all fixed by the review. Score 7. Real stored sheets again held what the tests' samples didn't: the runner's report markers, shown as text. F261 D6 to D9 replace D2's tally and part of D4.
 
 ### F402 (2026-12-24): A kept memory line links to where it came from ([review](../reviews/f402-each-kept-memory-line-could-show.md))
 

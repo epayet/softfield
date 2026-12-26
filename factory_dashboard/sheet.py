@@ -20,6 +20,7 @@ from factory_dashboard.coming import GENERAL
 from factory_dashboard.line import live_line, rounding
 from factory_dashboard.markup import _to_html
 from runner import memory, metrics, planner
+from runner.report import REPORT_START
 from runner.requests import PLANT, TURN_DOWN, TURNED_DOWN
 from runner.tasks import short_key
 
@@ -169,10 +170,15 @@ class Gists:
 
 
 def stored_sheet(signoff: str | None) -> dict[str, Any] | None:
-    """A milestone's stored sign-off sheet; None before one."""
+    """A milestone's stored sign-off sheet; None before one. The last section was stored with
+    the runner's numbers block that follows it, so each is cut where that block starts."""
     if not signoff:
         return None
-    return cast(dict[str, Any], json.loads(signoff))
+    sheet = cast(dict[str, Any], json.loads(signoff))
+    return {
+        key: said.split(REPORT_START)[0].rstrip() if isinstance(said, str) else said
+        for key, said in sheet.items()
+    }
 
 
 def gists(detail: "MilestoneDetail", grew: "list[Grown]") -> Gists:
@@ -560,7 +566,7 @@ def _review_gist(sheet: dict[str, Any], cost: bool, done_check: str) -> str:
     """What the card's page holds, for the link to the whole review (F261 D2, D4, D6, D7)."""
     along = _items(sheet.get("along_the_way"))
     parts = [
-        "Done when, line by line" if done_check and done_check.strip() else "",
+        "Done when, line by line" if done_check.strip() else "",
         _plural(along, "decision", "decisions") + " made along the way" if along else "",
         "what it cost" if cost else "",
     ]
@@ -580,7 +586,7 @@ class Review:
     in_short: str
     changed: str  # HTML; "" when no changed content
     changed_items: int | None  # bullet count of changed; None when no changed content
-    not_yet: list[str]  # Not yet lines from done_check, HTML; [] when none
+    not_yet: list[str]  # Not yet lines from done_check, as plain words; [] when none
     how_to_test: str  # HTML; "" for a sheet without it
     steps: int | None  # None when How to test isn't in steps
     ideas: list[str]  # its ideas as plates' HTML (F164 D4)
@@ -708,9 +714,8 @@ def _review(
     # a done sign-off on a card still ripe was refused (a dirty main, tickets left): its word
     # stays under the button after a reload (F50 D3)
     refused = last["result"] if last is not None and last["done"] and ripe else None
-    _tally, checks = _done_check(sheet.get("done_check", ""))
-    not_yet = [words for _, words in checks if _ == "Not yet"]
     done_check = sheet.get("done_check", "")
+    _, not_yet = done_when_tally(done_check)
     round_plate = _round_plate(conn, project, project_id, row["key"], now)
     return Review(
         key=row["key"],
