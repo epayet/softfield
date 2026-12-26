@@ -1,4 +1,4 @@
-# Milestone F440: Let's find opportunities to reduce noise on pages and get…
+# Milestone F440: Say it once on every page, and give the plain table pages the factory look
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-26.
