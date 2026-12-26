@@ -32,3 +32,12 @@ Read D4 and D7 in `.softfield/cards/f299-i-want-to-be-able-to-4.md`. The picture
 - nothing in `factory_dashboard/` still names `card-suggested`, `suggested_by` or `suggested_title`
 - the listed `tests:` pass, and the changed board test fails without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 891
+gate_failures: []
+tokens: 1589694
+```
