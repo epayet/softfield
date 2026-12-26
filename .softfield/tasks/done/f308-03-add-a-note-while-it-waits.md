@@ -28,3 +28,12 @@ While a proposal's send-back is on its way or with the lead, its review page has
 - Add note is outside the part of `#actions` that an on-its-way state hides.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 481
+gate_failures: []
+tokens: 13882
+```
