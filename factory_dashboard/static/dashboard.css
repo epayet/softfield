@@ -1280,6 +1280,13 @@ main:has(.board) { max-width: 1360px; }
 /* a card with an open fast lane request (F192): the plate while the runner hasn't taken it */
 .card-reserve.on-its-way { outline: 1px dashed var(--hazard); outline-offset: 0; color: var(--warn-ink); }
 .card-reserve.on-its-way.leaving i { background: var(--ghost); }
+/* a card's net code lines (F296 D4): a plate in the rules' ink, no status colour */
+.card-code { align-self: flex-start; display: inline-flex; align-items: stretch;
+  background: var(--floor); border: 1px solid var(--rule); font: 600 11px var(--mono); color: var(--fg); }
+.card-code b { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase;
+  padding: 2px 6px; background: var(--rule); }
+.card-code span { padding: 2px 7px; }
+.card-code em { font-style: normal; color: var(--muted); padding: 2px 7px 2px 0; }
 .card-review { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.35;
   padding: 5px 8px; background: var(--floor); border-left: 2px solid var(--hazard); color: var(--ink-2); }
 .card-review b { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); }
@@ -1910,7 +1917,7 @@ div.not-yet ul { margin-top: 4px; }
 .spend b { font: 600 12.5px var(--mono); }
 /* F296 D4: code added and removed to scale, in the rules' ink, removed the ghost stripe */
 .folds summary span .code { color: var(--fg); }
-.kv dd .mono { font-weight: 600; }
+#results .kv dd .mono { font-weight: 600; }
 .codebar { display: flex; height: 10px; margin: 4px 0 2px; max-width: 260px; border: 1px solid var(--rule); }
 .codebar .plus { background: var(--ink-2); }
 .codebar .minus { background: var(--ghost), var(--plate); }

@@ -26,7 +26,7 @@ from factory_dashboard.board import (
     reserve_marked,
 )
 from factory_dashboard.line import live_line
-from factory_dashboard.queries import connect
+from factory_dashboard.queries import connect, net_lines
 from runner import metrics
 from runner.planner import RUNNER
 from runner.requests import BUILT
@@ -980,6 +980,72 @@ def test_an_unknown_project_has_an_empty_board(board_db):
         conn.close()
     assert found.stages == {stage: [] for stage in STAGES}
     assert found.more_harvested == 0
+
+
+# --- the code plate (F296 D3, D4) ------------------------------------------------------------
+
+
+def _merged_code(
+    card_key: str, ticket: str, added: int, removed: int
+) -> Callable[[sqlite3.Connection, int], None]:
+    def change(conn: sqlite3.Connection, p: int) -> None:
+        metrics.upsert_ticket(
+            conn,
+            p,
+            ticket,
+            milestone_id=metrics.upsert_milestone(conn, p, card_key),
+            state="done",
+            code_added=added,
+            code_removed=removed,
+        )
+
+    return change
+
+
+def _plate(html: str, key: str) -> str:
+    """The words of this card's code plate; "" with none."""
+    slot = html.split(f'data-key="{key}"')[1].split("</a>")[0]
+    found = re.search(r'<span class="card-code">(.*?)</span>\s*\n', slot)
+    return " ".join(re.sub(r"<[^>]+>", "", found[1]).split()) if found else ""
+
+
+@pytest.mark.parametrize(("card_key", "stage"), [("m3", "harvested"), ("f1", "ripe")])
+def test_a_ripe_or_harvested_card_shows_its_net_code_lines(board_db, board_client, card_key, stage):
+    write(board_db, _merged_code(card_key, f"{card_key}-91-code", 90, 3))
+    write(board_db, _merged_code(card_key, f"{card_key}-92-code", 2, 10))
+    short = short_key(card(read(board_db), card_key.upper()).full_key)
+    assert card(read(board_db), short.upper()).stage == stage
+    assert _plate(board_client.get("/board").text, card_key) == "Code +79 lines"
+
+
+def test_a_planted_card_with_tickets_merged_shows_its_net_so_far(board_db, board_client):
+    write(board_db, _merged_code("f24-growing", "f24-01-merged", 2, 42))
+    assert card(read(board_db), "F24").stage == "planted"
+    assert _plate(board_client.get("/board").text, "f24") == "Code −40 lines so far"
+
+
+def test_a_net_of_one_line_reads_line(board_db, board_client):
+    write(board_db, _merged_code("m3", "m3-91-code", 3, 2))
+    assert _plate(board_client.get("/board").text, "m3") == "Code +1 line"
+    assert [net_lines(n) for n in (1, -1, 0, 1200)] == [
+        "+1 line",
+        "−1 line",
+        "+0 lines",
+        "+1,200 lines",
+    ]
+
+
+def test_a_card_with_nothing_counted_and_a_bug_card_show_no_plate(board_db, board_client):
+    assert 'class="card-code"' not in board_client.get("/board").text
+    write(board_db, _merged_code("bugs", "bug-05-fixed", 5, 1))
+    assert card(read(board_db), "bug-05-fixed").code == ""
+    assert 'class="card-code"' not in board_client.get("/board").text
+
+
+def test_the_bold_code_lines_row_is_scoped_to_the_milestone_page_s_results():
+    css = (STATIC / "dashboard.css").read_text()
+    rules = [line for line in css.splitlines() if ".kv dd .mono" in line]
+    assert rules == ["#results .kv dd .mono { font-weight: 600; }"]
 
 
 # --- the developers' line (F146 D1-D4) -------------------------------------------------------

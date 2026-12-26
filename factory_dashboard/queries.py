@@ -240,6 +240,11 @@ def signed(lines: int) -> str:
     return f"{'−' if lines < 0 else '+'}{abs(lines):,}"
 
 
+def net_lines(net: int) -> str:
+    """A net count of lines in words, "+79 lines" (F296 D4)."""
+    return f"{signed(net)} {'line' if abs(net) == 1 else 'lines'}"
+
+
 def _tickets(conn: sqlite3.Connection, milestone_id: int) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT * FROM tickets WHERE milestone_id = ? ORDER BY ticket", (milestone_id,)

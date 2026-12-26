@@ -37,7 +37,14 @@ from fastapi.responses import HTMLResponse
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.line import _LONG_AGO, DEVELOPER_ROLES, _natural, _when
 from factory_dashboard.overview import Running, running_jobs
-from factory_dashboard.queries import board_places, depends_on, local, place
+from factory_dashboard.queries import (
+    board_places,
+    code_lines,
+    depends_on,
+    local,
+    net_lines,
+    place,
+)
 from runner import dispatch, metrics
 from runner.config import read_protected
 from runner.milestone import Card as DocCard
@@ -142,6 +149,8 @@ class Card:
     origin: str = "owner"
     origin_from: str = ""
     edited: bool = False
+    # its merged tickets' net code lines in words; "" with nothing counted, and for a bug (F296 D4)
+    code: str = ""
 
     @property
     def suggested_by(self) -> str:
@@ -585,6 +594,10 @@ def _cards(
     # the cards whose plan was approved on its own (F350 D1): any runner line starting with
     # ``BUILT`` on the card's thread, archived or not, whatever follows it
     built = built_cards(conn, project)
+    code = {
+        key: net_lines(added - removed)
+        for key, (added, removed) in code_lines(conn, project).items()
+    }
     # each ticket's jobs: that it has one, whether one still runs, when the latest ended
     worked: set[int] = set()
     at_work: set[int] = set()
@@ -708,6 +721,7 @@ def _cards(
             thread=thread,
             setting_aside=bool(thread) and thread in setting_aside,
             built=key.lower() in built,
+            code=code.get(m["key"], ""),
             review_step=_review_step(
                 m["key"],
                 started,

@@ -187,9 +187,8 @@ def gists(detail: "MilestoneDetail", grew: "list[Grown]") -> Gists:
         if review is not None:
             cost += f", of which the review ${review.usd:,.2f}"
     if detail.code:  # F296 D4: the net only, in the rules' ink
-        net = queries.signed(detail.code[0] - detail.code[1])
-        unit = "line" if net[1:] == "1" else "lines"
-        code = Markup('<span class="code">code {} {}</span>').format(net, unit)
+        net = queries.net_lines(detail.code[0] - detail.code[1])
+        code = Markup('<span class="code">code {}</span>').format(net)
         cost = Markup(" · ").join([cost, code]) if cost else code
     now = next((g for g in grew if g.current), None)
     done = sum(1 for t in detail.tickets if t.mark == "done")
