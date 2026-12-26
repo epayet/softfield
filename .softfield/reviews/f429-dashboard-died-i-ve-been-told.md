@@ -1,6 +1,6 @@
 # Review: F429, Restart the dashboard after a reinstall, on uv.lock's versions
 
-- **Status:** review round 1 done on 2026-12-25; four findings: two fixed by the review, one left for you to plant, one noted; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

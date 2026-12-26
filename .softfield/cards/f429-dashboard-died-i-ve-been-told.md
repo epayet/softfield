@@ -1,6 +1,7 @@
 # Milestone F429: Restart the dashboard after a reinstall, on uv.lock's versions
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f429-dashboard-died-i-ve-been-told-start`. Report: [`.softfield/reviews/f429-dashboard-died-i-ve-been-told.md`](../reviews/f429-dashboard-died-i-ve-been-told.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes
