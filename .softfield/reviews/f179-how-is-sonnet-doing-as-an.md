@@ -1,6 +1,6 @@
 # Review: F179, Sonnet as the lead on easy tickets: how it does, what it saves, in reports
 
-- **Status:** review round 2 done on 2026-12-25; the four should-fix findings of round 1 are fixed, and nothing blocking or should-fix is open. Ready for sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

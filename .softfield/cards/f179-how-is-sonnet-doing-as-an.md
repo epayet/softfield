@@ -1,6 +1,7 @@
 # Milestone F179: Sonnet as the lead on easy tickets: how it does, what it saves, in reports
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f179-how-is-sonnet-doing-as-an-start`. Report: [`.softfield/reviews/f179-how-is-sonnet-doing-as-an.md`](../reviews/f179-how-is-sonnet-doing-as-an.md).
 > Planted by the owner on 2026-10-28.
 
 ## Notes
