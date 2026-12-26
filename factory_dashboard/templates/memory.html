@@ -19,16 +19,25 @@
     {% for f in part.files %}
     {% set edit = editing(f) %}
     {% set file_name = f.name.rsplit("/", 1)[-1] %}
+    {% set people = f.part == "project" and f.name == readme_name %}
+    {% set there = not people or f.path.is_file() %}
+    {% if people %}
+    <div class="mem-people"><h3>For people</h3><span class="note">no job is told this</span><span class="stripe"></span></div>
+    {% endif %}
     <div class="mem-file{% if edit and edit.saving is not none %} saving{% endif %}"{% if edit %} data-key="{{ edit.key }}"{% endif %}>
       <div class="name">{{ f.name }}</div>
       <div class="what">{{ f.what }}</div>
+      {% if there %}
       <div class="facts"><span class="who">read by {{ f.who }}</span><span class="changed">{{ changed_words(f) }}</span><span class="words{% if f.over %} over{% endif %}">{{ words(f) }}</span>{% if whose(f) %}<span class="whose">{{ whose(f) }}</span>{% endif %}</div>
+      {% endif %}
       <div class="file-bar">
+        {% if there %}
         <details{% if loop.first %} open{% endif %}><summary>Read it · as it is now</summary>
           <div class="view-tabs"><button type="button" class="on" data-view="formatted" aria-pressed="true">Formatted</button><button type="button" data-view="raw" aria-pressed="false">Raw</button></div>
           <div class="text formatted">{{ formatted_html(f) }}</div>
           <div class="text raw">{{ text_html(f) }}</div>
         </details>
+        {% endif %}
         {% if edit %}
         <button class="btn plain" type="button" data-edit onclick="memoryOpen(this)"{% if edit.held or edit.refused is not none %} disabled{% endif %}>{% if edit.refused is not none %}Editing{% else %}Edit{% endif %}</button>
         {% endif %}
@@ -53,7 +62,8 @@
       </div>
       <div class="text pending">{{ edit.saving or "" }}</div>
       <p class="saving-note">Saving at the runner's next pick</p>
-      {% if f.part == "project" %}<p class="mine">Saved on {{ project }}'s main, as a kept line is.</p>{% endif %}
+      {% if people %}<p class="mine">Saved on {{ project }}'s main.{% if on_github %} It reaches GitHub with the project's next sign-off.{% endif %}</p>
+      {% elif f.part == "project" %}<p class="mine">Saved on {{ project }}'s main, as a kept line is.</p>{% endif %}
       {% endif %}
       {% if whose(f) == "yours" %}<p class="mine">This file is yours: press Edit, or change it in any editor (<code>{{ f.name }}</code>). The next job reads it as it is.</p>{% endif %}
     </div>
@@ -86,7 +96,8 @@ function memoryFit(box) {
 function memoryOpen(button) {
   const file = button.closest(".mem-file");
   const editor = file.querySelector(".editor");
-  file.querySelector("details").open = false;
+  const read = file.querySelector("details"); // none for a README not yet written
+  if (read) read.open = false;
   editor.hidden = false;
   button.disabled = true;
   button.textContent = "Editing";

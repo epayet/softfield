@@ -3,6 +3,7 @@ job is told, factory-wide and for the project the picker names."""
 
 import json
 import re
+import subprocess
 from html import unescape
 from pathlib import Path
 
@@ -1059,7 +1060,7 @@ def test_only_the_files_the_owner_may_change_have_edit(memory_client):
         "known-range.md",
     ]
     assert _editable(parts["Shipped with Softfield"]) == []
-    assert _editable(parts["This project"]) == ["project.md"]
+    assert _editable(parts["This project"]) == ["project.md", "README.md"]
     assert "Saved on softfield's main" in unescape(parts["This project"])
 
 
@@ -1351,6 +1352,131 @@ def test_after_save_the_file_shows_saving_at_once(page, memory_client, machine, 
         assert not box.is_visible()
         assert not file.locator("[data-edit]").is_visible()
         page.reload()
+
+
+README_TEXT = (
+    "# Softfield\n\nOne person, one factory.\n\n```sh\nuv tool install softfield  # "
+    + LONG
+    + "\n```\n\n| To | Do |\n|---|---|\n| Run | `softfield run` |\n"
+)
+PEOPLE = '<div class="mem-people"><h3>For people</h3><span class="note">no job is told this</span>'
+SAVED_ON = "Saved on softfield's main."
+TO_GITHUB = "It reaches GitHub with the project's next sign-off."
+
+
+def _here(client, project: str = "softfield") -> str:
+    return unescape(_parts(client.get(f"/memory?project={project}").text)["This project"])
+
+
+def test_this_project_ends_with_the_readme_marked_for_people(memory_client, repos):
+    _write(repos["softfield"] / "README.md", "word " * 5_000)
+    here = _here(memory_client)
+    files = _files(here)
+    assert [f["name"] for f in files][-2:] == ["AGENTS.md", "README.md"]
+    readme = files[-1]
+    assert readme["who"] == "read by people who open the repo"
+    assert (readme["words"], readme["class"]) == ("5,000 words", "words")
+    assert re.fullmatch(r"changed \d{1,2} \w{3} \d{4}", readme["changed"])
+    assert here.index("AGENTS.md") < here.index(PEOPLE) < here.index(">README.md<")
+    assert here.count(PEOPLE) == 1
+    assert _editable(here)[-1] == "README.md"
+    assert SAVED_ON in here and TO_GITHUB not in here
+
+
+def test_a_readme_of_a_project_with_an_origin_reaches_github_later(memory_client, repos):
+    repo = repos["softfield"]
+    _write(repo / "README.md", "# Softfield\n")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "remote", "add", "origin", str(repo)], cwd=repo, check=True)
+    assert f"{SAVED_ON} {TO_GITHUB}</p>" in _here(memory_client)
+
+
+def test_the_picker_changes_which_readme_shows(memory_client, repos):
+    _write(repos["softfield"] / "README.md", "# Ours\n")
+    _write(repos["travel-companion"] / "README.md", "# Theirs\n")
+    ours = _parts(memory_client.get("/memory?project=softfield").text)
+    theirs = _parts(memory_client.get("/memory?project=travel-companion").text)
+    assert _files(ours["This project"])[-1]["raw"] == "# Ours\n"
+    assert _files(theirs["This project"])[-1]["raw"] == "# Theirs\n"
+    for part in ("Your preferences", "Shipped with Softfield"):
+        assert _files(ours[part]) == _files(theirs[part])
+
+
+@pytest.mark.parametrize("why", ["no folder", "not text"])
+def test_a_readme_this_machine_cant_read_is_not_shown(memory_client, repos, why):
+    repo = repos["softfield"]
+    if why == "no folder":
+        repo.rename(repo.with_name("moved"))
+    else:
+        (repo / "README.md").write_bytes(b"\xff\xfe\x00")
+    here = _here(memory_client)
+    assert "README.md" not in here and PEOPLE not in here
+
+
+def test_with_no_readme_edit_opens_an_empty_box_and_saves_it(page, memory_client, db_path):
+    here = _here(memory_client)
+    assert "No README yet: press Edit to write one" in here
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator('.mem-file[data-key="softfield/README.md"]')
+    assert file.locator("details, .facts").count() == 0
+    file.get_by_role("button", name="Edit").click()
+    box = file.locator("textarea")
+    assert box.is_visible() and box.input_value() == ""
+    box.fill("# New\n")
+    with page.expect_response("**/requests"):
+        file.locator("[data-save]").click()
+    assert _requests(db_path, "softfield/README.md") == [
+        ("save_memory", {"text": "# New\n", "base": memory.fingerprint("")})
+    ]
+    file.locator(".saving-note").wait_for()
+
+
+@pytest.mark.parametrize(
+    ("saved", "other"), [("softfield/README.md", "softfield"), ("softfield", "softfield/README.md")]
+)
+def test_a_save_on_its_way_leaves_the_other_file_to_edit(
+    page, memory_client, repos, db_path, saved, other
+):
+    _write(repos["softfield"] / "README.md", "# Softfield\n")
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator(f'.mem-file[data-key="{saved}"]')
+    file.locator("[data-edit]").click()
+    file.locator("textarea").fill("# Mine\n")
+    with page.expect_response("**/requests"):
+        file.locator("[data-save]").click()
+    page.reload()
+    assert file.locator(".text.pending").inner_text().strip() == "# Mine"
+    assert not file.locator("[data-edit]").is_visible()
+    assert page.locator(f'.mem-file[data-key="{other}"] [data-edit]').is_enabled()
+
+
+def test_a_refused_readme_save_keeps_the_text(page, memory_client, repos, db_path):
+    _write(repos["softfield"] / "README.md", "the file now\n")
+    result = "not saved: README.md changed after you opened it"
+    value = {"text": "my words\n", "base": "old"}
+    _ask(db_path, memory.SAVE_MEMORY, "softfield/README.md", value, result)
+    open_page(page, memory_client, "/memory?project=softfield")
+    file = page.locator('.mem-file[data-key="softfield/README.md"]')
+    assert file.locator(".refused").inner_text() == (
+        "Not saved: README.md changed after you opened it"
+    )
+    assert file.locator("textarea").input_value() == "my words\n"
+    assert file.locator("[data-save]").inner_text().lower() == "save again"
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_readme_fits_the_page(page, memory_client, repos, width):
+    page.set_viewport_size({"width": width, "height": 844})
+    for readme in (None, README_TEXT):
+        if readme:
+            _write(repos["softfield"] / "README.md", readme)
+        open_page(page, memory_client, "/memory?project=softfield")
+        page.evaluate("() => document.querySelectorAll('details').forEach((d) => d.open = true)")
+        assert page.evaluate("() => document.documentElement.scrollWidth") <= width
+        file = page.locator('.mem-file[data-key="softfield/README.md"]')
+        edit = file.locator("[data-edit]").bounding_box()
+        name = file.locator(".what").bounding_box()
+        assert edit["y"] >= name["y"] + name["height"] and edit["x"] >= name["x"]
 
 
 def _formatted(client, repos, text: str) -> str:

@@ -19,7 +19,7 @@ from factory_dashboard.app import Db, Project, render
 from factory_dashboard.card import memory_plate, source_link
 from factory_dashboard.markup import _LIST_LINE, _to_html, inline_html
 from factory_dashboard.sheet import _factory_project, sheet_memories
-from runner import config, memory, metrics
+from runner import config, memory, metrics, push
 from runner.requests import owners_words, refused
 
 router = APIRouter()
@@ -72,13 +72,15 @@ _OWN_KEYS = {memory.file_name(key): key for key in (memory.YOU, memory.ENGINEERI
 
 def editing(conn: sqlite3.Connection, file: memory.MemoryFile, project: str) -> Editing | None:
     """None for a file with no Edit: one shipped with Softfield, or a project's other than its
-    project.md. The file's latest ``save_memory`` request says whether it is on its way or
-    refused."""
+    project.md and README.md. The file's latest ``save_memory`` request says whether it is on
+    its way or refused."""
     if file.part == memory.YOURS:
         key = _OWN_KEYS[file.path.name]
         to = _factory_project(conn, "") or project
     elif file.part == memory.PROJECT and file.name == memory.PROJECT_FILE.as_posix():
         key = to = project
+    elif file.part == memory.PROJECT and file.name == memory.README:
+        key, to = f"{project}/{memory.README}", project
     else:
         return None
     found = Editing(
@@ -102,10 +104,31 @@ def editing(conn: sqlite3.Connection, file: memory.MemoryFile, project: str) -> 
     return found
 
 
+def readme(repo: Path | None) -> memory.MemoryFile | None:
+    """The project's README.md, for people and told to no job (F424 D2), there or not; None
+    without a folder, or when this machine can't read it."""
+    if repo is None:
+        return None
+    path = repo / memory.README
+    try:
+        there = path.is_file()
+        what = "What this project is and how to use it"
+        if not there:
+            what = "No README yet: press Edit to write one"
+        who = "people who open the repo"
+        return memory._file(path, memory.PROJECT, memory.README, what, who, None)
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
 def parts(conn: sqlite3.Connection, project: str) -> list[Part]:
     """The three parts: the factory's two from this Softfield, This project from ``project``'s
-    repo (none without one)."""
-    found = memory.files(config.HOME, _repo(conn, project))
+    repo (none without one), its README last."""
+    repo = _repo(conn, project)
+    found = memory.files(config.HOME, repo)
+    people = readme(repo)
+    if people is not None:
+        found.append(people)
     of = {part: [f for f in found if f.part == part] for part in (memory.YOURS, memory.SHIPPED)}
     return [
         Part(
@@ -385,6 +408,7 @@ def _own_project(file: memory.MemoryFile, project: str) -> str | None:
 
 @router.get("/memory", response_class=HTMLResponse)
 def memory_page(request: Request, conn: Db, project: Project) -> HTMLResponse:
+    repo = _repo(conn, project)
     return render(
         request,
         conn,
@@ -395,6 +419,8 @@ def memory_page(request: Request, conn: Db, project: Project) -> HTMLResponse:
             "picker_to": "/memory",
             "waiting": waiting_plates(conn, project),
             "parts": parts(conn, project),
+            "readme_name": memory.README,
+            "on_github": repo is not None and push.remote_of(repo) is not None,
             "changed_words": changed_words,
             "words": words,
             "whose": whose,

@@ -2518,6 +2518,13 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .mem-file .file-bar { position: relative; }
 .mem-file .file-bar summary { width: 220px; }
 .mem-file .file-bar > .btn { position: absolute; top: 0; left: 228px; }
+.mem-file .file-bar > .btn:only-child { position: static; }  /* no Read it beside it */
+/* a project's README, for people (F424 D2) */
+.mem-people { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.mem-people h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0; }
+.mem-people .note { font: 11px var(--mono); color: var(--muted); }
+.mem-people .stripe { flex: 1; min-width: 12px; height: 6px; background: var(--stripe); opacity: .4; }
+.mem-people + .mem-file { border-top: 0; }
 .mem-file .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; padding: 0 16px; min-height: 44px; cursor: pointer; }
 .mem-file .btn.go { color: var(--hazard-ink); background: var(--hazard); }
 .mem-file .btn.plain { color: var(--hazard); background: transparent; border: 1px solid var(--hazard); }
