@@ -31,3 +31,12 @@ On the Memory page, Formatted draws code blocks and tables, and joins the typed 
 - The "## Remembered" section keeps its colour and links.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 4987
+gate_failures: ['lint']
+tokens: 5091232
+```
