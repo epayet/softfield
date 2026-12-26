@@ -1,6 +1,6 @@
 # Review: F425, A project started from the Projects page can be in JavaScript
 
-- **Status:** review round 1 done on 2026-12-25; one finding, fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

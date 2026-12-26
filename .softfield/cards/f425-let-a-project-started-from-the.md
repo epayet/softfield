@@ -1,6 +1,7 @@
 # Milestone F425: A project started from the Projects page can be in JavaScript
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** yes
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** yes
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f425-let-a-project-started-from-the-start`. Report: [`.softfield/reviews/f425-let-a-project-started-from-the.md`](../reviews/f425-let-a-project-started-from-the.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes
