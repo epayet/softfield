@@ -1794,11 +1794,14 @@ def test_setup_tells_a_missing_login_or_git_email_apart(computer, capsys):
 def test_enter_at_each_question_is_claude_alone_with_a_page_of_your_own(
     computer, monkeypatch, capsys
 ):
-    computer.answers(monkeypatch, "", "", "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "", "")
     assert cli.main(["setup"]) == 0
     out = capsys.readouterr().out
-    assert len(computer.asked) == 5
-    questions = ("Who leads", "How hard", "Who writes the code?", "Whose opinions", "Which folder")
+    assert len(computer.asked) == 6
+    questions = (
+        *("Who leads", "How hard", "Who writes the code?", "Whose opinions"),
+        *("Which folder should the copies", "Which folder gets the projects"),
+    )
     places = [out.index(f"\n{words}") for words in questions]
     assert places == sorted(places)
     assert "on this same disk" in out  # no ~/Dropbox here
@@ -1823,7 +1826,7 @@ def test_enter_at_each_question_is_claude_alone_with_a_page_of_your_own(
 
 def test_the_copies_go_to_dropbox_by_default_when_there_is_one(computer, monkeypatch, capsys):
     (computer.home / "Dropbox").mkdir()
-    computer.answers(monkeypatch, "", "", "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "", "")
     assert cli.main(["setup"]) == 0
     assert "on this same disk" not in capsys.readouterr().out
     cfg = computer.config(monkeypatch)
@@ -1834,7 +1837,7 @@ def test_the_copies_go_to_dropbox_by_default_when_there_is_one(computer, monkeyp
 def test_a_local_model_develops_first_when_chosen(computer, monkeypatch, capsys):
     computer.models = ["text-embedding-nomic-embed-text-v1.5", QWEN, GEMMA]
     # 5 isn't on the list of who writes the code: asked again
-    computer.answers(monkeypatch, "", "", "5", "4", "2", "~/copies")
+    computer.answers(monkeypatch, "", "", "5", "4", "2", "~/copies", "")
     assert cli.main(["setup"]) == 0
     out = capsys.readouterr().out
     assert "  1. Claude Sonnet\n  2. Claude Opus" in out
@@ -1861,7 +1864,7 @@ def test_a_local_model_is_offered_only_when_one_can_run(
     computer, monkeypatch, capsys, missing, models
 ):
     computer.missing, computer.models = missing, models
-    computer.answers(monkeypatch, "", "", "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "", "")
     assert cli.main(["setup"]) == 0
     assert "on this computer, then Claude" not in capsys.readouterr().out
     computer.machine.unlink()
@@ -1876,6 +1879,7 @@ def test_with_every_answer_in_a_flag_nothing_is_asked(computer, monkeypatch, tmp
     computer.answers(monkeypatch)  # any question fails: nobody types
     monkeypatch.chdir(tmp_path)
     flags = ["--developer", "local", "--model", QWEN, "--opinions", "author", "--backup", "copies"]
+    flags += ["--projects", "/srv/p"]
     assert cli.main(["setup", *flags, "--lead", "sonnet", "--effort", "xhigh"]) == 0
     assert computer.asked == [] and not computer.owner.exists()
     cfg = computer.config(monkeypatch)
@@ -1896,6 +1900,8 @@ def test_with_every_answer_in_a_flag_nothing_is_asked(computer, monkeypatch, tmp
         ([*ALL_FLAGS, "--developer", "local", "--model", "typo"], ["LM Studio has no typo"]),
         ([*ALL_FLAGS, "--model", QWEN], ["--model goes with `--developer local`"]),
         ([*ALL_FLAGS, "--backup", ""], ["--backup needs a folder"]),
+        ([*ALL_FLAGS, "--projects", ""], ["--projects needs a folder"]),
+        ([*ALL_FLAGS, "--projects", "  "], ["--projects needs a folder"]),
     ],
 )
 def test_without_a_terminal_a_missing_or_wrong_flag_writes_nothing(computer, capsys, flags, says):
@@ -1978,7 +1984,7 @@ def test_the_roles_follow_who_leads_and_who_writes_the_code(computer, monkeypatc
 
 
 def test_the_lead_and_its_effort_are_asked_and_said_at_the_end(computer, monkeypatch, capsys):
-    computer.answers(monkeypatch, "2", "6", "2", "", "")  # Sonnet, max; Opus writes the code
+    computer.answers(monkeypatch, "2", "6", "2", "", "", "")  # Sonnet, max; Opus writes the code
     assert cli.main(["setup"]) == 0
     out = capsys.readouterr().out
     assert "More effort uses more of Claude's allowance" in out
@@ -2021,7 +2027,7 @@ def test_an_owner_page_already_there_is_kept_and_not_asked_about(computer, monke
     computer.owner.write_text("mine already\n")
     assert cli.main(["setup", *ALL_FLAGS[:3], "author", *ALL_FLAGS[4:]]) == 1  # it would do nothing
     assert "stands in for the author's opinions" in capsys.readouterr().out
-    computer.answers(monkeypatch, "", "", "", "")  # all but the opinions
+    computer.answers(monkeypatch, "", "", "", "", "")  # all but the opinions
     assert cli.main(["setup"]) == 0
     assert computer.owner.read_text() == "mine already\n" and computer.machine.is_file()
 
@@ -2195,10 +2201,12 @@ def _unchanged(computer: Computer, old: str) -> None:
 def test_again_asks_with_the_present_answers_as_defaults(computer, monkeypatch, capsys):
     computer.models = [GEMMA, QWEN]
     old = _settled(computer, QWEN)
-    computer.answers(monkeypatch, "", "", "", "")  # Enter at all but the opinions: a page is there
+    computer.answers(
+        monkeypatch, "", "", "", "", ""
+    )  # Enter at all but the opinions: a page is there
     assert cli.main(["setup", "--again"]) == 0
     out = capsys.readouterr().out
-    assert computer.asked == ["[1] ", "[1] ", "[4] ", "[/mnt/copies] "]
+    assert computer.asked == ["[1] ", "[1] ", "[4] ", "[/mnt/copies] ", "[~/projects] "]
     assert _new(computer) == tomllib.loads(old)
     [kept] = _kept(computer)
     assert kept.read_text() == old and str(kept) in out
@@ -2227,7 +2235,7 @@ def test_again_adds_a_local_model_and_takes_the_flags(computer, capsys):
 def test_again_keeps_a_local_model_that_nothing_serves_now(computer, monkeypatch):
     computer.missing = {"opencode"}
     old = _settled(computer, QWEN)
-    computer.answers(monkeypatch, "", "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "")
     assert cli.main(["setup", "--again"]) == 0
     assert _new(computer) == tomllib.loads(old)
 
@@ -2235,7 +2243,7 @@ def test_again_keeps_a_local_model_that_nothing_serves_now(computer, monkeypatch
 def test_again_asks_about_opinions_only_without_a_page(computer, monkeypatch):
     _settled(computer)
     computer.owner.unlink()
-    computer.answers(monkeypatch, "", "", "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "", "")
     assert cli.main(["setup", "--again"]) == 0
     assert computer.asked[3] == "[2] " and not computer.owner.exists()  # the author's, as now
 
@@ -2243,8 +2251,8 @@ def test_again_asks_about_opinions_only_without_a_page(computer, monkeypatch):
 def test_again_carries_the_tables_the_new_file_lacks(computer, capsys):
     computer.models = [QWEN]
     text = _settled(computer, QWEN)
-    extra = NOTIFY + MINE + '\n[projects]\nroot = "/srv/p"\n\n[[seen]]\nwhen = 2026-01-02\n'
-    computer.machine.write_text(text + extra)
+    extra = NOTIFY + MINE + "\n[[seen]]\nwhen = 2026-01-02\n"
+    computer.machine.write_text(text.replace('"~/projects"', '"/srv/p"') + extra)
     before = _new(computer)
     assert cli.main(["setup", "--again", *FLAGS_CLAUDE]) == 0
     out = capsys.readouterr().out
@@ -2291,12 +2299,12 @@ def test_again_keeps_the_present_lead_effort_and_developer(computer, monkeypatch
     computer.machine.write_text(old)
     flags: list[str] = []
     if terminal:
-        computer.answers(monkeypatch, "", "", "", "")
+        computer.answers(monkeypatch, "", "", "", "", "")
     else:
         flags = ["--developer", "opus", "--backup", "/mnt/copies"]
     assert cli.main(["setup", "--again", *flags]) == 0
     if terminal:
-        assert computer.asked == ["[2] ", "[5] ", "[2] ", "[/mnt/copies] "]
+        assert computer.asked == ["[2] ", "[5] ", "[2] ", "[/mnt/copies] ", "[~/projects] "]
     assert computer.machine.read_text() == old
     assert "put one back" not in capsys.readouterr().out
 
@@ -2306,7 +2314,7 @@ def test_again_lists_a_lead_and_a_developer_setup_does_not_offer(computer, monke
     text = text.replace('planner = ["claude-opus"]', 'planner = ["my.agent"]')
     text = text.replace('developer = ["claude-sonnet"]', 'developer = ["my.agent"]')
     computer.machine.write_text(text)
-    computer.answers(monkeypatch, "", "", "", "")
+    computer.answers(monkeypatch, "", "", "", "", "")
     assert cli.main(["setup", "--again"]) == 0
     assert computer.asked[:3] == ["[1] ", "[1] ", "[1] "]
     out = capsys.readouterr().out
@@ -2446,3 +2454,80 @@ def test_setup_alone_names_again_and_again_with_no_settings_is_a_first_setup(com
     assert cli.main(["setup"]) == 0
     assert "softfield setup --again" in _line(capsys.readouterr().out, "nothing was changed")
     _unchanged(computer, old)
+
+
+# --- where the dashboard's new projects go (f204-17) -------------------------------------------
+
+
+def _root(computer: Computer) -> str:
+    return str(_new(computer)["projects"]["root"])
+
+
+def test_the_projects_folder_is_the_last_question_and_is_not_made(computer, monkeypatch, capsys):
+    computer.answers(monkeypatch, "", "", "", "", "", "~/work")
+    assert cli.main(["setup"]) == 0
+    out = capsys.readouterr().out
+    assert computer.asked[-1] == "[~/projects] "
+    question = out.split("Which folder gets the projects")[1].split("\n\n")[0]
+    assert "dashboard" in question and "`softfield init` uses the folder it is run in" in question
+    assert "Projects started from the dashboard go to ~/work." in out
+    assert _root(computer) == "~/work" and not (computer.home / "work").exists()
+    assert config.projects_root() == computer.home / "work"
+    assert "# Where a project started from the dashboard" in computer.machine.read_text()
+
+
+def test_without_a_terminal_the_projects_folder_takes_its_default(computer, capsys):
+    assert cli.main(["setup", *ALL_FLAGS]) == 0
+    assert _root(computer) == "~/projects" and not (computer.home / "projects").exists()
+    assert "Projects started from the dashboard go to ~/projects." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("given", ["work", "~/work"])
+def test_the_projects_flag_is_written_whole_and_keeps_the_tilde(
+    computer, monkeypatch, tmp_path, given
+):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["setup", *ALL_FLAGS, "--projects", given]) == 0
+    assert _root(computer) == (given if given.startswith("~") else str(tmp_path / "work"))
+
+
+def _live_project(computer: Computer, repo: Path) -> None:
+    db = computer.home / ".local/share/software-factory/factory-metrics.sqlite"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    setup.register(repo, db, repo.name)
+
+
+@pytest.mark.parametrize("line", [True, False])
+def test_again_offers_the_present_projects_folder(computer, monkeypatch, line):
+    """The setting; without one, the folder the projects share."""
+    old = _settled(computer)
+    _live_project(computer, computer.home / "work" / "ducks")
+    assert '[projects]\nroot = "~/projects"' in old
+    if line:
+        old = old.replace('root = "~/projects"', 'root = "/srv/p"')
+    else:
+        old = old.split("\n# Where a project started")[0]
+    computer.machine.write_text(old)
+    computer.answers(monkeypatch, "", "", "", "", "")
+    assert cli.main(["setup", "--again"]) == 0
+    expected = "/srv/p" if line else "~/work"
+    assert computer.asked[-1] == f"[{expected}] " and _root(computer) == expected
+
+
+def test_again_keeps_or_lists_what_else_is_under_projects(computer, capsys):
+    old = _settled(computer)
+    old = old.replace('root = "~/projects"', 'root = "~/projects"\nmine = 3')
+    computer.machine.write_text(old + "\n[projects.extra]\nkept = true\n")
+    assert cli.main(["setup", "--again", *FLAGS_CLAUDE, "--projects", "/srv/new"]) == 0
+    out = capsys.readouterr().out
+    assert "was 3, now not set" in _line(out, "[projects] mine")
+    assert "[projects] root" not in out  # answered anew
+    assert _new(computer)["projects"] == {"root": "/srv/new", "extra": {"kept": True}}
+
+
+def test_a_database_that_cannot_be_read_never_stops_setup(computer):
+    db = computer.home / ".local/share/software-factory/factory-metrics.sqlite"
+    db.parent.mkdir(parents=True)
+    db.write_text("not a database, and long enough to be read as one " * 20)
+    assert cli.main(["setup", *ALL_FLAGS]) == 0
+    assert _root(computer) == "~/projects"

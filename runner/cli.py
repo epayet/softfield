@@ -377,6 +377,7 @@ def _setup(given: setup.Answers, again: bool = False) -> int:
         if done is not None:
             _say_again(done)
         print(f"The database's copies go to {answers.backup}.")
+        print(f"Projects started from the dashboard go to {answers.projects}.")
         for line in setup.who_does_what(answers):
             print(line)
     ready = setup.passes(findings)
@@ -771,7 +772,7 @@ def main(argv: list[str] | None = None) -> int:
     dashboard.add_argument("--db", type=Path, help="the database (default: [metrics] db)")
     setup_cmd = sub.add_parser(
         "setup",
-        help="make this computer ready: check what is installed, ask five questions, write its"
+        help="make this computer ready: check what is installed, ask six questions, write its"
         " settings (F204)",
     )
     setup_cmd.add_argument(
@@ -802,6 +803,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     setup_cmd.add_argument(
         "--backup", metavar="FOLDER", help="where the copies of the factory's database go"
+    )
+    setup_cmd.add_argument(
+        "--projects",
+        metavar="FOLDER",
+        help="which folder gets the projects started from the dashboard, without asking"
+        " (`init` uses the folder it is run in)",
     )
     config_cmd = sub.add_parser(
         "config", help="this computer's settings and where each one lives; `config edit` opens them"
@@ -863,7 +870,13 @@ def main(argv: list[str] | None = None) -> int:
         return _update()
     if args.command == "setup":
         flags = setup.Answers(
-            args.developer, args.model, args.opinions, args.backup, args.lead, args.effort
+            args.developer,
+            args.model,
+            args.opinions,
+            args.backup,
+            args.lead,
+            args.effort,
+            args.projects,
         )
         return _setup(flags, args.again)
     if args.command == "config":

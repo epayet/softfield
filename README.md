@@ -64,7 +64,7 @@ softfield init      # run this one in your project's folder, or in an empty one 
 
 If your shell doesn't find `softfield`, run `uv tool update-shell` and open a new one.
 
-**`softfield setup`** checks what is installed and asks five questions. It then writes this
+**`softfield setup`** checks what is installed and asks six questions. It then writes this
 computer's settings. Run again, it changes nothing in a settings file that is already there. To
 answer anew, for example to add a local model, run `softfield setup --again`: it keeps the old file
 beside the new one under a dated name, carries over the tables of your own, and lists any value you
@@ -77,6 +77,7 @@ had changed that it didn't keep.
 | Who writes the code: Claude Sonnet (the default), Claude Opus, or a local model found on this computer, then Claude | `softfield setup --again`, or `[roles]`, `[agents]` and `[local_model]` in `~/.config/softfield/factory.toml` |
 | Whose opinions on working with you the lead starts from: a short page of your own (the default), or the author's | `~/.config/softfield/owner.md`: edit it, or delete it to get the author's |
 | Which folder gets the copies of the factory's database | `softfield setup --again`, or `[backup] dir` in `~/.config/softfield/factory.toml` |
+| Which folder gets the projects started from the dashboard's Projects page (`~/projects` by default); `softfield init` uses the folder you run it in instead | `softfield setup --again`, or `[projects] root` in `~/.config/softfield/factory.toml` |
 
 ## Your first project
 
@@ -146,7 +147,8 @@ softfield config edit   # opens this computer's file in your editor, then checks
 The paths below are defaults that you can change.
 
 - **This computer:** `~/.config/softfield/factory.toml` says who does each job, how much of
-  Claude's allowance to keep for yourself, and where the database and its copies go. The file
+  Claude's allowance to keep for yourself, where the database and its copies go, and which
+  folder gets the projects started from the dashboard (`[projects] root`). The file
   explains each line. The `SOFTFIELD_CONFIG` variable points at another file.
 - **A project:** `.softfield/project.toml` holds its checks, limits and timeouts, and
   `.softfield/project.md` its own rules.

@@ -16,6 +16,7 @@ def machine(tmp_path, monkeypatch):
     path = tmp_path / "home" / "factory.toml"
     path.parent.mkdir()
     path.write_text(setup.machine_settings("qwen/qwen3-8b", str(tmp_path / "copies")))
+    monkeypatch.setenv("HOME", str(path.parent))  # never the real database or folders
     monkeypatch.setenv("SOFTFIELD_CONFIG", str(path))
     monkeypatch.delenv("VISUAL", raising=False)
     monkeypatch.delenv("EDITOR", raising=False)
@@ -58,6 +59,18 @@ def test_it_shows_the_settings_in_plain_words(machine, tmp_path, capsys):
     assert f"{tmp_path / 'copies'}, 14 kept, one every 24 hours" in out
     assert "Notifications on your phone: off" in out
     assert "project.toml" not in out
+
+
+@pytest.mark.parametrize(
+    ("line", "folder"),
+    [('root = "/srv/p"', "/srv/p"), ('root = "~/w"', "w"), (None, "projects")],
+)
+def test_it_shows_where_the_dashboards_new_projects_go(machine, capsys, line, folder):
+    text = machine.read_text().split("\n# Where a project started")[0]
+    machine.write_text(text + (f"\n[projects]\n{line}\n" if line else "\n"))
+    out = _said(capsys, ["config"])
+    shown = next(row for row in out.splitlines() if "started from the dashboard" in row)
+    assert shown.endswith(str(machine.parent / folder))  # an absolute one stays as it is
 
 
 def test_an_agents_effort_shows_beside_its_model(machine, capsys):

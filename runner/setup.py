@@ -1012,6 +1012,32 @@ class Answers:
     backup: str | None = None  # the folder the database's copies go to
     lead: str | None = None  # "opus" or "sonnet"
     effort: str | None = None  # how hard the lead thinks: one of `config.EFFORTS`, or OWN_EFFORT
+    projects: str | None = None  # the folder that gets the projects started from the dashboard
+
+
+def projects_folder() -> Path:
+    """`config.projects_root`, for `setup` and `config`: a database that can't be read stops
+    neither, and reads as no projects."""
+    try:
+        return config.projects_root()
+    except sqlite3.Error:
+        return Path(config.DEFAULT_PROJECTS_ROOT).expanduser()
+
+
+def _projects_default() -> str:
+    """The folder used today, as the settings write it, else with ``~`` for the home folder."""
+    there = config.machine_file().is_file()
+    if there and (written := _table(read_machine(), "projects").get("root")):
+        return str(written)
+    folder = projects_folder()
+    if folder.is_relative_to(Path.home()):
+        return f"~/{folder.relative_to(Path.home()).as_posix()}"
+    return str(folder)
+
+
+def _whole(folder: str) -> str:
+    """A folder as the settings keep it: the runner starts from any folder."""
+    return folder if folder.startswith("~") else os.path.abspath(folder)
 
 
 def _choice(ask: Ask, question: str, options: list[str], default: int = 0) -> int:
@@ -1042,13 +1068,16 @@ def _check_flags(given: Answers, models: list[str], own_page: bool) -> None:
         )
     if given.backup is not None and not given.backup.strip():
         raise SetupError("--backup needs a folder")
+    if given.projects is not None and not given.projects.strip():
+        raise SetupError("--projects needs a folder")
 
 
 def machine_answers(
     given: Answers, models: list[str], ask: Ask | None, present: Answers | None = None
 ) -> Answers:
     """Every answer: the flags', then ``ask``'s for the rest. Without a terminal (``ask`` None),
-    a missing lead or effort takes its default, and any other is refused with the flag to give.
+    a missing lead, effort or projects folder takes its default, and any other is refused with
+    the flag to give.
     ``models``: the local ones found. ``present``: the answers of the settings there, each
     question's default (`--again`)."""
     if present and present.model and present.model not in models:
@@ -1104,9 +1133,16 @@ def machine_answers(
             usual = DROPBOX_COPIES if synced else DISK_COPIES
             backup = ask(question, (present and present.backup) or usual).strip()
     assert backup is not None  # noqa: S101 - asked or refused above
-    if not backup.startswith("~"):
-        backup = os.path.abspath(backup)  # the runner starts from any folder
-    return Answers(developer, model, opinions, backup, lead, effort)
+    projects = given.projects
+    if projects is None:
+        projects = (present and present.projects) or _projects_default()
+        if ask is not None:
+            question = (
+                "Which folder gets the projects started from the dashboard's Projects page?"
+                "\n  `softfield init` uses the folder it is run in instead."
+            )
+            projects = ask(question, projects).strip()
+    return Answers(developer, model, opinions, _whole(backup), lead, effort, _whole(projects))
 
 
 def _lead_answers(given: Answers, ask: Ask | None, present: Answers | None) -> tuple[str, str]:
@@ -1148,6 +1184,7 @@ def machine_settings(
     lead: str = "opus",
     effort: str = OWN_EFFORT,
     developer: str = "sonnet",
+    projects: str = config.DEFAULT_PROJECTS_ROOT,
 ) -> str:
     """The machine's factory.toml in one of its two shapes (F204 D4): Claude alone, where
     ``developer`` writes the code, or with ``model``, the local one first and Sonnet at the last
@@ -1174,6 +1211,7 @@ def machine_settings(
         "last_attempt": toml([sonnet, local] if model else [coder]),
         "checkpoint": toml(list(dict.fromkeys([sonnet, leader])) if model else [sonnet]),
         "backup": toml(backup),
+        "projects": toml_value(projects),
     }
     text = (TEMPLATES / "factory.toml").read_text(encoding="utf-8")
     kept = r"\1" if model else ""
@@ -1188,6 +1226,7 @@ def _settings_for(answers: Answers) -> str:
         answers.lead or "opus",
         answers.effort or OWN_EFFORT,
         answers.developer or "sonnet",
+        answers.projects or config.DEFAULT_PROJECTS_ROOT,
     )
 
 
@@ -1274,6 +1313,7 @@ def present_answers() -> Answers:
         str(_table(data, "backup").get("dir") or DROPBOX_COPIES),
         lead,
         effort,
+        _projects_default(),
     )
 
 

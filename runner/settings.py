@@ -58,6 +58,7 @@ def _computer(cfg: config.Config) -> list[str]:
         f"Database: {cfg.metrics_db}",
         f"Its copies: {backup.dir}, {backup.keep} kept, one every {backup.every_hours:g} hours",
         f"Notifications on your phone: {notifications}",
+        f"Projects started from the dashboard go to: {setup.projects_folder()}",
     ]
 
 

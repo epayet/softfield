@@ -55,3 +55,8 @@ db = "~/.local/share/software-factory/factory-metrics.sqlite"  # plans, messages
 dir = {backup}                          # the folder the copies go to
 keep = 14                               # how many copies stay; the oldest goes first
 every_hours = 24                        # hours between two copies
+
+# Where a project started from the dashboard's Projects page gets its folder.
+# `softfield init` uses the folder you run it in instead.
+[projects]
+root = {projects}                       # the folder that gets those projects
