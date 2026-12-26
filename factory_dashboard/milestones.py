@@ -42,6 +42,7 @@ class MilestoneRow:
     claude_dollars: float
     net_savings: float
     built: bool = False
+    code_lines: int | None = None  # net; None with nothing counted (F296 D4)
 
 
 def _short(key: str) -> str:
@@ -64,6 +65,9 @@ def milestone_rows(
         trends = queries.trends(conn, project)
     if built is None:
         built = built_cards(conn, project)
+    net_code = {
+        key: added - removed for key, (added, removed) in queries.code_lines(conn, project).items()
+    }
     # Lookup table for milestone status and dates.
     milestone_meta = conn.execute(
         "SELECT m.key, m.status, m.started, m.ended, m.id, m.state FROM milestones m"
@@ -127,6 +131,7 @@ def milestone_rows(
                 claude_dollars=r.claude.dollars,
                 net_savings=s.net,
                 built=_short(r.key) in built,
+                code_lines=net_code.get(r.key),
             )
         )
 
@@ -172,6 +177,7 @@ def milestone_rows(
                     claude_dollars=0.0,
                     net_savings=0.0,
                     built=_short(m["key"]) in built,
+                    code_lines=net_code.get(m["key"]),
                 )
             )
 

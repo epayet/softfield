@@ -329,7 +329,7 @@ def test_milestone_f1_cells(milestones_client):
     """Each cell of the F1 row, checked individually against fixture data.
 
     Template columns: Key, Title, Status, Merged, Pass rate, Escalations,
-    Review rounds, Claude $, Net $.
+    Review rounds, Claude $, Code lines, Net $.
     """
     html = milestones_client.get("/milestones").text
     rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
@@ -351,7 +351,30 @@ def test_milestone_f1_cells(milestones_client):
     assert cells[5] == "1"  # escalations
     assert cells[6] == "1"  # review rounds
     assert "$7.8" in cells[7]  # claude dollars
-    assert "-$2.7" in cells[8]  # net savings
+    assert "-$2.7" in cells[9]  # net savings
+
+
+def test_code_lines_column_shows_each_milestone_s_net(milestones_client, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        for key, added, removed in (("f1", 92, 13), ("m4", 5, 45)):
+            metrics.upsert_ticket(
+                conn,
+                project,
+                f"{key}-09-lines",
+                milestone_id=metrics.upsert_milestone(conn, project, key),
+                code_added=added,
+                code_removed=removed,
+            )
+    finally:
+        conn.close()
+    html = milestones_client.get("/milestones").text
+    assert '<th class="num">Claude $</th><th class="num">Code lines</th>' in html
+    for key, shown in (("F1", "+79"), ("M4", "−40"), ("F2", "–")):
+        cells, row = _row_cells(html, key)
+        assert cells[8] == shown
+        assert f'<td class="num">{shown}</td>' in row
 
 
 def test_milestone_f2_cells(milestones_client):
