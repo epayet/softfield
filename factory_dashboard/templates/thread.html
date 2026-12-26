@@ -166,19 +166,15 @@
         <p>{{ review.in_short }}</p>
       </div>
       {% endif %}
-      {% if review.tally %}
-      <div class="tally">
-      {% for n, label in review.tally %}
-        <span><b>{{ n }}</b> {{ label }}</span>
-      {% endfor %}
-      </div>
+      {% if review.not_yet %}
+      <p class="not-done-yet"><b>Not done yet</b>
+      {% for line in review.not_yet %}<span>{{ line }}</span>{% endfor %}</p>
       {% endif %}
-      {% if review.checks %}
-      <ul class="checks">
-      {% for label, words in review.checks %}
-        <li><b>{{ label }}</b> {{ words }}</li>
-      {% endfor %}
-      </ul>
+      {% if review.changed %}
+      <details class="part">
+        <summary class="fold">What changed{% if review.changed_items %} <span class="gist">{{ review.changed_items }} point{{ "s" if review.changed_items != 1 }}</span>{% endif %}</summary>
+        <div class="sheet">{{ review.changed | safe }}</div>
+      </details>
       {% endif %}
       {% if review.how_to_test %}
       <details class="part">

@@ -155,17 +155,15 @@ def test_the_first_sentence_runs_over_wrapped_lines_and_stops_at_the_next_item(c
 
 
 def test_a_sheet_without_in_short_shows_first_sentence_of_changed(planning, db_path, serve):
-    """D3: a sheet without ``in_short`` shows the first sentence of What changed."""
+    """D3: a sheet without ``in_short`` shows the first sentence of What changed as In short."""
     changed = "- First sentence here. And more after the dot."
     review = _drawn(db_path, serve, "f263-fallback", changed=changed)
     assert "In short" in review
     assert "<p>First sentence here.</p>" in review  # no list marker
-    assert "And more" not in _text(review)
 
 
 def test_what_changed_and_along_the_way_are_not_on_the_thread(planning, db_path, serve):
-    """The whole review only: What changed and Decisions made along the way are no longer on
-    the thread."""
+    """The What changed fold is on the thread (closed); Decisions made along the way are not."""
     review = _drawn(
         db_path,
         serve,
@@ -174,7 +172,7 @@ def test_what_changed_and_along_the_way_are_not_on_the_thread(planning, db_path,
         changed="- Changed.",
         along_the_way="- **Kept the old name.**",
     )
-    assert "Changed." not in _text(review)  # the link's gist only names the section
+    assert '<details class="part">' in review  # What changed is a closed fold
     assert "Decisions made along the way" not in review
     assert "Kept the old name" not in _text(review)
 
@@ -182,11 +180,29 @@ def test_what_changed_and_along_the_way_are_not_on_the_thread(planning, db_path,
 def test_the_whole_review_link_has_a_gist(planning, db_path, serve):
     """D4: \"The whole review ›\" links to the card's page and its gist names what is there."""
     review = _drawn(
-        db_path, serve, "f265-gist", changed="- Changed.", along_the_way="- **A.**\n- **B.**"
+        db_path,
+        serve,
+        "f265-gist",
+        changed="- Changed.",
+        along_the_way="- **A.**\n- **B.**",
+        done_check="- **Met:** a.",
     )
     assert "/milestones/f265-gist" in review
-    assert "What changed" in review
+    assert "Done when, line by line" in review
     assert "2 decisions made along the way" in review
+
+
+def test_what_changed_is_a_closed_fold_with_point_count(planning, db_path, serve):
+    """What changed is a closed fold above How to test, its summary counting points."""
+    changed_four = "- A.\n- B.\n- C.\n- D."
+    review = _drawn(db_path, serve, "f276", in_short="Short.", changed=changed_four)
+    assert '<details class="part">' in review
+    assert "What changed 4 points" in _text(review)
+    changed_one = "- A."
+    review = _drawn(db_path, serve, "f277", in_short="Short.", changed=changed_one)
+    assert "What changed 1 point" in _text(review)
+    no_changed = _drawn(db_path, serve, "f278", in_short="Short.")
+    assert "What changed" not in no_changed
 
 
 def test_how_to_test_is_a_closed_fold_with_step_count(planning, db_path, serve):
@@ -214,7 +230,7 @@ def test_the_short_plate_has_no_horizontal_scroll_on_a_phone(page, planning, db_
             status="done",
             signoff={
                 "in_short": "Short.",
-                "done_check": f"- **Met:** a.\n- **Your check:** `{long}`",
+                "done_check": f"- **Met:** a.\n- **Your check:** b.\n- **Not yet:** `{long}`",
                 "how_to_test": "1. A.",
                 "along_the_way": "- **B.**",
             },
@@ -222,7 +238,9 @@ def test_the_short_plate_has_no_horizontal_scroll_on_a_phone(page, planning, db_
     )
     page.set_viewport_size({"width": 390, "height": 800})
     open_page(page, serve(), "/planning/f274")
-    assert page.locator("#review .tally").is_visible()
+    assert page.locator("#review .part").is_visible()
+    assert page.locator("#review .not-done-yet").is_visible()
+    assert long in page.inner_text("#review .not-done-yet")
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
 
@@ -252,25 +270,22 @@ def test_decisions_not_none_shows_needs_your_answer_open(planning, db_path, serv
 
 
 def test_a_sheet_with_done_check_shows_tally_and_your_check_not_yet(planning, db_path, serve):
-    """A sheet with ``done_check`` shows the tally and only its Your check and Not yet lines,
-    a wrapped line whole (as M65's sheet is written)."""
+    """A sheet with ``done_check`` shows the Not done yet section when there are Not yet items."""
     done_check = (
         "- **Met:** the finished part.\n"
         "- **Your check:** the tapped line\n  on a phone.\n"
         "- **Not yet:** the stored times at 0 not in UTC."
     )
     text = _text(_drawn(db_path, serve, "f272-done-check", done_check=done_check))
-    assert "1 met 1 your check 1 not yet" in text
-    assert "Your check the tapped line on a phone." in text
-    assert "Not yet the stored times at 0 not in UTC." in text
+    assert "Not done yet" in text
     assert "finished part" not in text  # a Met line is only counted
 
 
 def test_a_sheet_without_done_check_shows_no_tally(planning, db_path, serve):
-    """A sheet without ``done_check`` shows no tally."""
+    """A sheet without ``done_check`` shows no Not done yet line."""
     review = _drawn(db_path, serve, "f271-no-done", in_short="Short.")
     assert "In short" in review
-    assert 'class="tally"' not in review
+    assert "Not done yet" not in review
 
 
 def test_a_refused_sign_off_keeps_its_word_under_the_button(planning, db_path, serve):

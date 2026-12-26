@@ -532,11 +532,15 @@ def done_when_tally(text: str) -> tuple[str, list[str]]:
     )
 
 
-def _review_gist(sheet: dict[str, Any], cost: bool) -> str:
-    """What the card's page holds, for the link to the whole review (F261 D2, D4)."""
+def _review_gist(sheet: dict[str, Any], cost: bool, done_check: str) -> str:
+    """What the card's page holds, for the link to the whole review (F261 D2, D4, D6, D7)."""
     along = _items(sheet.get("along_the_way"))
     parts = [
-        "What changed" if sheet.get("changed", "").strip() else "",
+        "Done when, line by line"
+        if done_check and done_check.strip()
+        else "What changed"
+        if sheet.get("changed", "").strip()
+        else "",
         _plural(along, "decision", "decisions") + " made along the way" if along else "",
         "what it cost" if cost else "",
     ]
@@ -554,8 +558,9 @@ class Review:
     asked: list[dict[str, str]]  # owner's messages since last review: [{at, text}]
     decisions: str  # HTML of what waits for the owner; "" when nothing does
     in_short: str
-    tally: list[tuple[int, str]]  # Done when, as of now: (count, label)
-    checks: list[tuple[str, str]]  # its Your check and Not yet lines: (label, words)
+    changed: str  # HTML; "" when no changed content
+    changed_items: int | None  # bullet count of changed; None when no changed content
+    not_yet: list[str]  # Not yet lines from done_check, HTML; [] when none
     how_to_test: str  # HTML; "" for a sheet without it
     steps: int | None  # None when How to test isn't in steps
     ideas: list[str]  # its ideas as plates' HTML (F164 D4)
@@ -661,7 +666,9 @@ def _review(
     # a done sign-off on a card still ripe was refused (a dirty main, tickets left): its word
     # stays under the button after a reload (F50 D3)
     refused = last["result"] if last is not None and last["done"] and ripe else None
-    tally, checks = _done_check(sheet.get("done_check", ""))
+    _tally, checks = _done_check(sheet.get("done_check", ""))
+    not_yet = [words for _, words in checks if _ == "Not yet"]
+    done_check = sheet.get("done_check", "")
     round_plate = _round_plate(conn, project, project_id, row["key"], now)
     return Review(
         key=row["key"],
@@ -670,12 +677,13 @@ def _review(
         asked=sheet.get("asked", []),
         decisions="" if asks_nothing(sheet.get("decisions", "")) else html["decisions"],  # F216 D4
         in_short=_in_short(sheet),
-        tally=tally,
-        checks=checks,
+        changed=html["changed"],
+        changed_items=_items(sheet.get("changed")),
+        not_yet=not_yet,
         how_to_test=html["how_to_test"],
         steps=_items(sheet.get("how_to_test")),
         ideas=ideas,
-        gist=_review_gist(sheet, bool(_milestone_spend(conn, row["id"]))),
+        gist=_review_gist(sheet, bool(_milestone_spend(conn, row["id"])), done_check),
         ripe=ripe,
         signing_off=signing_off,
         refused=refused,
