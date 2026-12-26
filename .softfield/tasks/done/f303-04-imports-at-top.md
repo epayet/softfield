@@ -38,3 +38,10 @@ Add an `imports` check, in check-all and the gates, that fails when a file impor
 - `softfield check-all` passes its `imports` check on this ticket's branch with the settings in `.softfield/project.toml`
 - the listed `tests:` pass, and fail without the change; they build their own repo and never read Softfield's `project.toml`
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
