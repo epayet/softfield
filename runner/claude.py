@@ -75,6 +75,7 @@ class ClaudeJob:
     allowed_tools: tuple[str, ...]
     permission_mode: str = "dontAsk"  # anything not in allowed_tools is denied, no prompts
     model: str = ""  # empty: Claude Code's default
+    effort: str = ""  # the agent's `--effort`; empty: Claude Code's default
     system: str = ""  # the factory's context, appended to the system prompt (ADR 41 item 2)
     # Gets the job's progress every LIVE_EVERY seconds while it runs; called from the thread
     # that runs the job.
@@ -132,8 +133,13 @@ class LoginExpired(Exception):
 MEMORY_OFF = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 
 
-def claude_env(environ: Mapping[str, str]) -> dict[str, str]:
-    return {k: v for k, v in environ.items() if k not in STRIPPED_ENV} | MEMORY_OFF
+EFFORT_ENV = "CLAUDE_CODE_EFFORT_LEVEL"  # it wins over `--effort`
+
+
+def claude_env(environ: Mapping[str, str], effort: str = "") -> dict[str, str]:
+    """``environ`` for a job. With ``effort``, the variable that would replace it goes too."""
+    stripped = (*STRIPPED_ENV, EFFORT_ENV) if effort else STRIPPED_ENV
+    return {k: v for k, v in environ.items() if k not in stripped} | MEMORY_OFF
 
 
 # Words that suggest a limit in an error the precise patterns below don't recognise.
@@ -366,6 +372,7 @@ def run_claude(
         "--permission-mode",
         job.permission_mode,
         *(("--model", job.model) if job.model else ()),
+        *(("--effort", job.effort) if job.effort else ()),
         *(("--resume", resume) if resume else ()),
         *(("--append-system-prompt", job.system) if job.system else ()),  # ADR 41 item 2
         "--add-dir",
@@ -384,8 +391,9 @@ def run_claude(
             job.on_progress(progress(read().splitlines()))
 
     # Read as it comes, like OpenCode's (f1 D3): the stream goes into the log line by line.
+    env = claude_env(os.environ, job.effort)
     stderr, returncode = run_streaming(
-        cmd, repo, timeout, log_path, tick, env=claude_env(os.environ), stdin=subprocess.DEVNULL
+        cmd, repo, timeout, log_path, tick, env=env, stdin=subprocess.DEVNULL
     )
     stdout = read()
     if returncode is None:
@@ -472,6 +480,7 @@ class ClaudeAdapter:
             spec.prompt,
             allowed_tools(spec, repo),
             model=agent.model,
+            effort=agent.effort,
             system=spec.system,
             on_progress=on_progress,
         )

@@ -27,6 +27,8 @@ INSTRUCTIONS = Path(__file__).resolve().parent / "instructions"
 PROTECTED = Path(".softfield") / "protected-paths.txt"
 # An agent's own co-author line (F312 D3), as a commit trailer takes it: one line, name and email
 _CO_AUTHOR_RE = re.compile(r"[^<>\n]+ <[^<>@\s]+@[^<>@\s]+>")
+# The levels of Claude Code's `--effort` an agent may name; `ultracode` is left out (f204 D14)
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 class ConfigError(ValueError):
@@ -100,6 +102,19 @@ class Config:
         return self.agents[ids[0]]
 
 
+def _effort(agent_id: str, table: dict[str, Any]) -> str:
+    """The agent's ``effort``, "" without one. One that would be ignored is refused."""
+    if "effort" not in table:
+        return ""
+    if table.get("harness") != "claude":
+        raise ConfigError(f"[agents.{agent_id}] effort: only Claude Code takes one; remove it")
+    effort = table["effort"]
+    if effort not in EFFORTS:
+        levels = f"{', '.join(EFFORTS[:-1])} or {EFFORTS[-1]}"
+        raise ConfigError(f"[agents.{agent_id}] effort must be {levels}")
+    return str(effort)
+
+
 def _agent(agent_id: str, table: dict[str, Any]) -> Agent:
     rating = table.get("rating")
     if not isinstance(rating, int) or isinstance(rating, bool) or not 1 <= rating <= 10:
@@ -107,14 +122,14 @@ def _agent(agent_id: str, table: dict[str, Any]) -> Agent:
     co_author = table.get("co_author", "")
     if not isinstance(co_author, str) or (co_author and not _CO_AUTHOR_RE.fullmatch(co_author)):
         raise ConfigError(f'[agents.{agent_id}] co_author must read "Name <email>"')
+    effort = _effort(agent_id, table)
     try:
         windows = tuple(
             WindowSeed(str(w["name"]), float(w["capacity"]) if "capacity" in w else None)
             for w in table.get("windows", [])
         )
-        return Agent(
-            agent_id, str(table["harness"]), str(table["model"]), rating, windows, co_author
-        )
+        harness, model = str(table["harness"]), str(table["model"])
+        return Agent(agent_id, harness, model, rating, windows, co_author, effort)
     except (KeyError, TypeError, ValueError) as exc:
         raise ConfigError(
             f"[agents.{agent_id}] needs harness and model, and windows of name and capacity ({exc})"

@@ -713,3 +713,41 @@ def test_no_context_no_system_prompt_flag(tmp_path, monkeypatch):
     seen = _fake_claude(monkeypatch, '{"result": "ok", "session_id": "s1"}', returncode=0)
     _adapter_run(tmp_path, JobSpec("review", "Review.", 10))
     assert "--append-system-prompt" not in seen[0]
+
+
+def _fake_claude_env(monkeypatch) -> list[tuple[list[str], dict[str, str]]]:
+    """`claude -p` faked, keeping each call's command and environment."""
+    seen: list[tuple[list[str], dict[str, str]]] = []
+
+    def fake(cmd, cwd, timeout, out_path, on_tick=None, **kwargs):
+        seen.append((cmd, kwargs["env"]))
+        out_path.write_text('{"type": "result", "result": "ok"}', encoding="utf-8")
+        return "", 0
+
+    monkeypatch.setattr(claude, "run_streaming", fake)
+    return seen
+
+
+@pytest.mark.parametrize("resume", [None, "s0"])
+def test_an_agents_effort_is_passed_to_its_jobs_over_the_shells(tmp_path, monkeypatch, resume):
+    """f204-15: the variable wins over the flag, so it goes."""
+    monkeypatch.setenv("CLAUDE_CODE_EFFORT_LEVEL", "low")
+    seen = _fake_claude_env(monkeypatch)
+    agent = Agent("claude-opus", "claude", "opus", rating=9, effort="high")
+    spec = JobSpec("lead-ticket", "Do it.", 10, resume=resume)
+    ADAPTER.run(agent, spec, tmp_path, tmp_path / "log", NOW)
+    [(cmd, env)] = seen
+    assert cmd[cmd.index("--effort") + 1] == "high"
+    assert ("--resume" in cmd) == (resume is not None)
+    assert "CLAUDE_CODE_EFFORT_LEVEL" not in env
+
+
+def test_without_an_effort_the_command_and_environment_are_as_before(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_EFFORT_LEVEL", "low")
+    seen = _fake_claude_env(monkeypatch)
+    _adapter_run(tmp_path, JobSpec("review", "Review.", 10))
+    claude.probe(tmp_path, tmp_path / "log", NOW)
+    assert len(seen) == 2
+    for cmd, env in seen:
+        assert "--effort" not in cmd
+        assert env["CLAUDE_CODE_EFFORT_LEVEL"] == "low"

@@ -37,7 +37,8 @@ _NO_FILE = "softfield: there is no settings file at {} yet: run `softfield setup
 
 def _agent(cfg: config.Config, agent_id: str) -> str:
     agent = cfg.agents[agent_id]
-    return f"{agent_id} ({_PROGRAMS.get(agent.harness, agent.harness)}, {agent.model})"
+    effort = f", {agent.effort} effort" if agent.effort else ""
+    return f"{agent_id} ({_PROGRAMS.get(agent.harness, agent.harness)}, {agent.model}{effort})"
 
 
 def _computer(cfg: config.Config) -> list[str]:

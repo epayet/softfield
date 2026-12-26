@@ -123,6 +123,7 @@ class Agent:
     rating: int  # 1–10, the lead's estimate until results move it (ADR 15 item 9)
     windows: tuple[WindowSeed, ...] = ()
     co_author: str = ""  # `Name <email>` for its commits' co-author line; "": `gitops.co_author`
+    effort: str = ""  # how hard it thinks, Claude Code's `--effort`; "": its own default
 
 
 @dataclass(frozen=True)

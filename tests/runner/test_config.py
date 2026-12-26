@@ -440,6 +440,34 @@ def test_a_role_with_no_agent_is_a_config_error_when_asked_for(tmp_path):
         cfg.agent_for("checkpoint")
 
 
+def _agent_toml(harness: str, extra: str) -> str:
+    return f'[agents.one]\nharness = "{harness}"\nmodel = "m"\nrating = 5\n{extra}\n'
+
+
+@pytest.mark.parametrize("level", ["low", "medium", "high", "xhigh", "max"])
+def test_a_claude_agent_may_say_how_hard_it_thinks(tmp_path, level):
+    cfg = load_config(_repo(tmp_path, _agent_toml("claude", f'effort = "{level}"')))
+    assert cfg.agents["one"].effort == level
+
+
+def test_an_agent_without_an_effort_has_none(tmp_path):
+    assert load_config(_repo(tmp_path, _agent_toml("claude", ""))).agents["one"].effort == ""
+
+
+@pytest.mark.parametrize("value", ['"ultracode"', '"High"', '""', "3", '["high"]', "false"])
+def test_a_level_that_isnt_one_of_the_five_is_refused(tmp_path, value):
+    repo = _repo(tmp_path, _agent_toml("claude", f"effort = {value}"))
+    with pytest.raises(ConfigError, match=r"\[agents\.one\].*low, medium, high, xhigh or max"):
+        load_config(repo)
+
+
+@pytest.mark.parametrize("harness", ["opencode", "copilot"])
+def test_only_claude_code_takes_an_effort(tmp_path, harness):
+    repo = _repo(tmp_path, _agent_toml(harness, 'effort = "high"'))
+    with pytest.raises(ConfigError, match=r"\[agents\.one\].*only Claude Code takes"):
+        load_config(repo)
+
+
 def test_security_tests_and_the_leads_docs_are_protected():
     """ADR 07 items 4 and 14: developers may change tests, but not the ones guarding protected
     code, and not the lead's instructions or their own notes."""

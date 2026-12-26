@@ -21,11 +21,13 @@ rating = 5                              # how good it is, from 1 to 10: a first 
 harness = "claude"                      # the program: Claude Code
 model = "sonnet"                        # always the newest Sonnet
 rating = 7                              # how good it is, from 1 to 10: a first guess, results move it
+# effort = "high"                       # how hard it thinks: low, medium, high, xhigh or max; more is slower and uses more of your allowance
 
 [agents.claude-opus]
 harness = "claude"                      # the program: Claude Code
 model = "opus"                          # always the newest Opus
 rating = 9                              # how good it is, from 1 to 10: a first guess, results move it
+# effort = "high"                       # how hard it thinks: low, medium, high, xhigh or max; more is slower and uses more of your allowance
 
 # Who does each kind of job, by the names above, in order of preference
 [roles]

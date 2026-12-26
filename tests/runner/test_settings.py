@@ -60,6 +60,26 @@ def test_it_shows_the_settings_in_plain_words(machine, tmp_path, capsys):
     assert "project.toml" not in out
 
 
+def test_an_agents_effort_shows_beside_its_model(machine, capsys):
+    text = machine.read_text().replace('model = "opus"', 'model = "opus"\neffort = "high"')
+    machine.write_text(text)
+    out = _said(capsys, ["config"])
+    assert "claude-opus (Claude Code, opus, high effort)" in out
+    assert "claude-sonnet (Claude Code, sonnet)" in out
+
+
+@pytest.mark.parametrize("local", ["qwen/qwen3-8b", None])
+def test_the_packaged_settings_show_effort_commented_out(machine, tmp_path, local):
+    text = setup.machine_settings(local, str(tmp_path / "copies"))
+    for agent in ("claude-sonnet", "claude-opus"):
+        table = text.split(f"[agents.{agent}]")[1].split("\n[")[0]
+        [line] = [line for line in table.splitlines() if line.startswith("# effort = ")]
+        assert "think" in line and "low, medium, high, xhigh or max" in line
+    machine.write_text(text.replace("# effort = ", "effort = "))
+    agents = setup.machine_config().agents
+    assert agents["claude-sonnet"].effort == agents["claude-opus"].effort == "high"
+
+
 def test_claude_alone_shows_no_local_model(machine, tmp_path, capsys):
     machine.write_text(setup.machine_settings(None, str(tmp_path / "copies")))
     assert "Local model" not in _said(capsys, ["config"])
