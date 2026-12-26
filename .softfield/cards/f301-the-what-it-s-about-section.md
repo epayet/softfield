@@ -1,6 +1,7 @@
 # Milestone F301: A reviewed card's page opens on What changed
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f301-the-what-it-s-about-section-start`. Report: [`.softfield/reviews/f301-the-what-it-s-about-section.md`](../reviews/f301-the-what-it-s-about-section.md).
 > Planted by the owner on 2026-11-25.
 
 ## Notes

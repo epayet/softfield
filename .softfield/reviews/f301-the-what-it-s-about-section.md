@@ -1,6 +1,6 @@
 # Review: F301, A reviewed card's page opens on What changed
 
-- **Status:** review round 1 done on 2026-12-26; one finding, fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
