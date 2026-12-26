@@ -1,6 +1,6 @@
 # Review: F436, A memory suggestion shows the whole line it replaces, and what changes
 
-- **Status:** review round 1 done on 2026-12-25; four findings, three fixed by the review and one small older one left for you to plant; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

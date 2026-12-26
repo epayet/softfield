@@ -1,6 +1,7 @@
 # Milestone F436: A memory suggestion shows the whole line it replaces, and what changes
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f436-a-memory-change-suggestion-strikes-only-start`. Report: [`.softfield/reviews/f436-a-memory-change-suggestion-strikes-only.md`](../reviews/f436-a-memory-change-suggestion-strikes-only.md).
 > Planted by the owner on 2026-12-25.
 
 ## Notes
