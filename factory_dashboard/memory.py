@@ -203,6 +203,8 @@ _QUOTE_LINE = re.compile(r"> ?(.*)")
 _LEVEL = {1: "h4", 2: "h5", 3: "h6", 4: "h6"}
 
 
+# a bullet typed as * or +, which many READMEs use; ``_LIST_LINE`` knows - only
+_STAR_BULLET = re.compile(r"([ \t]*)[*+] (?=\S)")
 # an opening fence: its indent and ticks, then a language at most
 _FENCE = re.compile(r"([ \t]*)(`{3,})[^`]*")
 # the row under a table's header: |---|:---:|
@@ -323,6 +325,8 @@ def _blocks(lines: list[str]) -> Markup:
             out.append(Markup("<table>{}{}</table>").format(head, body))
             at = table_end
             continue
+        if star := _STAR_BULLET.match(line):
+            line = f"{star[1]}- {line[star.end() :]}"
         heading = _HEADING_LINE.fullmatch(line)
         quoted = _QUOTE_LINE.fullmatch(line)
         if heading:

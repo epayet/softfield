@@ -422,8 +422,8 @@ def test_read_it_opens_on_formatted_and_raw_shows_the_text_as_typed(memory_clien
     lede = _one(r'<p class="mem-lede">([^<]*)</p>', html)
     assert unescape(lede) == (
         "What every job is told, as it is now: yours, Softfield's, and this project's. You can"
-        " edit your own files and this project's rules here or by hand; for the rest, say so on"
-        " any card's thread, or press a suggestion's yellow button below."
+        " edit your own files, this project's rules and its README here or by hand; for the rest,"
+        " say so on any card's thread, or press a suggestion's yellow button below."
     )
 
 
@@ -1513,6 +1513,14 @@ def test_formatted_joins_typed_lines_into_paragraphs(memory_client, repos):
     assert _formatted(memory_client, repos, typed) == (
         "<p>one two</p><p>three</p><h5>H</h5><p>four</p><ul><li>item wrapped</li></ul>"
         "<p>five</p><blockquote><p>quote</p></blockquote><p>six</p>"
+    )
+
+
+def test_formatted_draws_star_and_plus_bullets_as_a_list(memory_client, repos):
+    typed = "Features:\n* one\n  * **two**\n+ three\n\n**bold** and *italic*\n*all of it*"
+    assert _formatted(memory_client, repos, typed) == (
+        "<p>Features:</p><ul><li>one<ul><li><strong>two</strong></li></ul></li><li>three</li></ul>"
+        "<p><strong>bold</strong> and <em>italic</em> <em>all of it</em></p>"
     )
 
 

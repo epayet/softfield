@@ -1550,6 +1550,14 @@ _(to fill in at the M3 review)_
 - **Anything else:** the ticket was written on 19 November and contradicted ADR 54, accepted six days later; it ran a month after that. As with F301 and F303, nothing checks the waiting tickets when a rule changes.
 - **Decisions affected:** ADR 48 item 4 (the setup's place) and ADR 35 item 2 (the fast lane goes before everything but a new project's setup), by F277 D1; ADR 54 item 1 holds.
 
+### F424 (2026-12-26): read and edit a project's README on the Memory page ([review](../reviews/f424-allow-reading-and-editing-a-project.md))
+
+- **Q1:** one lead ticket at difficulty 4, by Sonnet at the first attempt ($0.52, under 6 minutes); two developer tickets: f424-02 (difficulty 4) by Sonnet at the first attempt ($0.56, 7 minutes), f424-03 (difficulty 3) by Sonnet after a Qwen timeout ($0.60, 8 minutes). No checkpoint read this card. Review round 1: two should-fix, both fixed by the review, and two nits left to plant. Score 8.
+- **Q3:** Qwen 0/1 in 75 minutes.
+- **Q5:** see the review's numbers.
+- **Anything else:** joining wrapped lines into paragraphs ran `*` bullets together; the ticket and its tests only had `-` ones.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
