@@ -28,3 +28,10 @@ When a developer attempt fails the `size` or `imports` gate, block the ticket at
 - the work stays on the ticket's branch
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
