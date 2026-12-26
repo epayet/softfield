@@ -32,3 +32,12 @@ All in `tests/factory_dashboard/test_overview.py`, a long file: go to the places
 - the comments in the first test that say why there is one line stay
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 530
+gate_failures: []
+tokens: 215836
+```
