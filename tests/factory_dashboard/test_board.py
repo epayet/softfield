@@ -4014,18 +4014,25 @@ def test_the_plate_next_and_prev_step_through_lit_cards_round(page, board_db):
     page.wait_for_timeout(500)
     plate = page.locator("#find-plate")
     assert plate.is_visible()
-    lit_keys = page.evaluate(
-        "() => [...document.querySelectorAll('#field .slot.lit')].map((s) => s.dataset.key)"
-    )
-    assert len(lit_keys) >= 3
-    _next_to(page, lit_keys[0])
-    _next_to(page, lit_keys[1])
-    where = plate.locator("[data-where]").text_content()
-    assert where == "2 of 3 lit"
-    _next_to(page, lit_keys[2])
-    _next_to(page, lit_keys[0])
-    plate.get_by_role("button", name="Previous lit card").click()
-    _to(page, lit_keys[2])
+    lit = [key for key in _order(page, "planted") if key.startswith("bug-4")]
+    assert len(lit) == 3
+    assert _lit(page) == sorted(lit)
+
+    def press(name: str, place: int) -> None:
+        plate.get_by_role("button", name=name).click()
+        _to(page, lit[place - 1])
+        assert plate.locator("[data-where]").text_content() == f"{place} of 3 lit"
+
+    # round the end going on, then round the start going back
+    for place in (1, 2, 3, 1):
+        press("Next ›", place)
+    press("Previous lit card", 3)
+    # the box's Next › goes on from where the plate's presses left off
+    press("Next ›", 1)
+    press("Next ›", 2)
+    page.evaluate("() => window.scrollTo(0, 0)")
+    plate.wait_for(state="hidden")
+    _next_to(page, lit[2])
 
 
 def test_clear_on_the_plate_clears_the_box_the_light_the_tags_and_the_plate(page, board_db):
@@ -4038,13 +4045,15 @@ def test_clear_on_the_plate_clears_the_box_the_light_the_tags_and_the_plate(page
     page.wait_for_timeout(500)
     plate = page.locator("#find-plate")
     assert plate.is_visible()
+    tags = page.locator(".plot .hits").all()
+    assert [tag.is_visible() for tag in tags] == [True] * 5
     # press × on the plate
     plate.get_by_role("button", name="Clear Find").click()
     page.wait_for_timeout(200)
     assert box.input_value() == ""
     assert _lit(page) == []
     assert page.locator(".found").is_hidden()
-    assert plate.locator(".plot .hits").is_hidden()
+    assert [tag.is_hidden() for tag in tags] == [True] * 5
     assert plate.is_hidden()
 
 
