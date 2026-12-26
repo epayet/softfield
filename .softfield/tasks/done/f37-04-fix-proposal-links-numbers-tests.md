@@ -26,3 +26,12 @@ f37-in-planning-mode-it-tends-to-C4716-1: Proposal link test does not verify the
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 4507
+gate_failures: ['task-tests', 'stopped']
+tokens: 1376216
+```
