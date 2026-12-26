@@ -794,6 +794,9 @@ no `title` on any other card.
 - A "Clean-ups from reviews" card is planned as one developer ticket per line (two lines on \
 one file share one), each `refactor: true` (F366) when it keeps the behaviour, with no \
 mock-up, and its Done when is each line's change.
+- A plan whose tickets grow a file to within 10% of its `[checks]` limit \
+(.softfield/project.toml), or need code from a module that imports theirs, puts the split or \
+the move first, as its own move-only lead ticket (ADR 55 item 8).
 """
     + _PLANNER_TAIL
 )

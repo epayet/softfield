@@ -9,7 +9,7 @@ For anyone, with any agent or none. You don't need the factory to work here.
 4. The dashboard writes only through `POST /requests` (ADR 18); the runner is git's one writer.
 
 ## Tests
-5. **One test file per module:** `runner/<name>.py` → `tests/runner/test_<name>.py`, `factory_dashboard/<name>.py` → `tests/factory_dashboard/test_<name>.py`. Add to the existing file; never create a second one. Tests use temporary git repos and databases, never the real ones.
+5. **One test file per module:** `runner/<name>.py` → `tests/runner/test_<name>.py`, `factory_dashboard/<name>.py` → `tests/factory_dashboard/test_<name>.py`. Add to the existing file; never create a second one. Tests use temporary git repos and databases, never the real ones. A file that is too big is split by what it does, along the edges in item 1, the new module named for its job with its own test file and no behaviour change; never a `_helpers`, `_utils`, `_2` or `_part` module, never comments deleted to fit. An import cycle is fixed by moving the shared code down to a module both can import, never by copying it or importing inside a function.
 6. Write tests for what the task's "Done when" asks. They must fail without your change and pass with it.
 7. Change an existing test only when the task changes that behaviour. Never skip, xfail or delete a test to make it pass.
 8. A task is done when its `tests:` pass **and** the full suite still passes (`softfield check-all`).

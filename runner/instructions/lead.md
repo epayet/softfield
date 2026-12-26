@@ -22,6 +22,7 @@ Plan (with the owner) → `softfield milestone N` (unattended) → sign-off ([AD
 
 ## Plan
 - **One theme, and new ideas wait.** An idea that arrives mid-milestone goes to the next milestone (or a planted card of its own) unless it unblocks the current one: F1 grew from 32 to 58 tickets and ran past what the owner could follow. Name milestones by their theme (`f2-cloud-first`, owner 2026-10-02).
+- **Split or move first** ([ADR 55](../../.softfield/adr/55-a-file-at-its-size-limit-is-split-by-plan.md) item 8): a plan whose tickets grow a file to within 10% of its `[checks]` limit, or need code from a module that imports theirs, puts a move-only lead ticket first, as F290 did.
 - **Never let the queue hang on one lead ticket.** Keep developer tickets runnable beside a chain of lead tickets, so a Claude limit doesn't stop the factory: F1's tail (f1-53 → 54…58 → 30 → 32) stalled on one parked ticket.
 - Split the milestone into **your list** (protected paths, security, anything test-first) and **the developers' list** (everything else, one concept per ticket), plus 1–2 **stretch** tickets past the known range.
 - **Your list is tickets too** (`agent: lead`, [`runner/instructions/task-format.md`](task-format.md)), in the same queue with the same `depends_on`: the runner does them headlessly, test-first, and merges them only if `check-all` passes. Write them precisely enough for a fresh session with no memory of the plan.

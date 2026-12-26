@@ -211,6 +211,17 @@ def test_the_planner_prompt_names_the_block_the_branch_and_the_approval_rule():
     assert "counts as agreed" in text and "Challenge them" in text
 
 
+def test_the_planner_plans_a_split_or_a_move_first():
+    """ADR 55 item 8: a file near its size limit, or a cycle ahead, gets its own lead ticket
+    before the work, so the block is only the backstop."""
+    text = prompts.PLANNER.format(
+        thread="F1", card="f1", comments="", text="x", threads="none"
+    ).split("```json", 1)[0]
+    assert "within 10% of its `[checks]` limit" in text
+    assert "from a module that imports theirs" in text
+    assert "the split or the move first, as its own move-only lead ticket" in text
+
+
 def test_the_general_thread_has_no_branch_and_proposes_seeds():
     text = prompts.PLANNER_GENERAL
     assert "plan/" not in text and "change nothing" in text and "`seed`" in text
