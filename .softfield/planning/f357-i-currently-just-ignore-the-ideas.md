@@ -30,3 +30,29 @@ The planning thread behind F357's plan, oldest first, as it was when the owner a
 > Proposals:
 > - Turn down a review's idea, and the reviews read your answers (plan)
 > - F357 mock-up: turn down a review's idea, and say why (mockup)
+
+## The lead, 2026-12-07 23:28
+
+> Approved by the owner on 2026-12-07: approved plan/f357: queued f357-01-turn-down-request, f357-02-turn-down-on-the-plate, f357-03-reviews-read-your-answers, f357-04-weekly-report-reads-turn-downs; F357 goes last on the board
+
+## The runner, 2026-12-26 05:43
+
+> f357-03-reviews-read-your-answers blocked: runner/review_job.py:129: imports runner.milestone inside a function (9 here, 7 allowed); it needs a planned move of the shared code.
+> Its work is on task/f357-03-reviews-read-your-answers; its run's logs are in .softfield/var/runs/20261226-053608/f357-03-reviews-read-your-answers.
+> What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.
+
+## The lead, 2026-12-26 05:46
+
+> f357-03's work is finished and passed every check but one, so I've drafted a small move that goes first, then the ticket again. The ticket check's only remark is that 03 still has its copy in blocked, which the approval removes.
+>
+> 1. **What went wrong: my plan put the new function where it couldn't reach two names it needs**: The function that lists your last answers is in the reviews' module. It needs the names of the 'plant' and 'turn down' requests, which are in the requests' module, and that module already loads the reviews' one. To avoid the circle, the job loaded them inside its functions, twice. That made 9 such loads where the file is allowed 7, so the runner blocked it, as ADR 55 asks. Lint, types, tests and end-to-end all passed. I should have checked this when I planned it.
+>    Action: Written in the card's doc, with what I ruled out: raising the allowed number, or moving the function to the milestone module, which is in the same circle.
+> 2. **The fix: move the names first, then the same ticket again**: A new ticket, f357-05, moves three names down to the planner's module, where two other request names already live. Nothing behaves differently, and no other file has to change. Then f357-03 runs again. It starts over from main, but it names the commit that holds the finished work and its tests, so it mostly copies that.
+>    Action: Ticket f357-05 (lead, move only), then f357-03 reworked (lead).
+> 3. **One small fault in the finished work, fixed on the way**: When you plant an idea, the page adds 'From F28's review.' to your words. The first version removed that line only at the very end, so if you wrote something after it, the next review would have read it as your words. The idea's plate already removes it wherever it stands, and the review's list now has to do the same.
+>    Action: Added to f357-03, with its own Done when line.
+> 4. **The weekly report's ticket is corrected too**: f357-04 had two gaps that would have cost it an attempt. It didn't list the file that builds the report's prompt. It also didn't say that two projects can each have an idea called 'f1/2', so one could have hidden the other. It does the same job as before, and its difficulty goes from 2 to 3.
+>    Action: f357-04 reworked. It still waits for f357-03.
+>
+> Proposals:
+> - Move the request names first, then bring f357-03 back (replan)
