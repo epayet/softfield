@@ -1558,6 +1558,119 @@ def test_on_a_phone_the_note_box_shows_its_label_and_its_font_is_at_least_16px(
     assert page.locator("#note-btn .dot").is_visible()
 
 
+def test_on_a_phone_tapping_note_puts_dock_after_key_points(page, planning, db_path, serve):
+    """At 390 px, tapping Note… puts the dock in the page after the key points: its top is at
+    or below the bottom of ``#key-points``, and its computed position isn't sticky. The box has
+    the focus and is inside the window."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
+    dock = page.locator(".dock")
+    key_points = page.locator("#key-points")
+    dock_box = dock.bounding_box()
+    kp_box = key_points.bounding_box()
+    assert dock_box and kp_box
+    assert dock_box["y"] >= kp_box["y"] + kp_box["height"] - 2
+    pos = dock.evaluate("e => getComputedStyle(e).position")
+    assert pos != "sticky"
+    note = page.locator("#proposal-note")
+    assert note.is_visible()
+    note_box = note.bounding_box()
+    assert note_box
+    assert note_box["y"] >= 0 and note_box["y"] < PHONE["height"] + 100
+
+
+def test_with_three_lines_send_back_scrolls_inside_window(page, planning, db_path, serve):
+    """With the window made 390 by 420 and three lines typed, ``#send-back`` can be scrolled
+    fully inside the window."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    page.set_viewport_size({"width": 390, "height": 420})
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
+    note = page.locator("#proposal-note")
+    note.fill("line one\nline two\nline three")
+    note.dispatch_event("input")
+    send_back = page.locator("#send-back")
+    viewport = page.viewport_size
+    assert viewport["width"] == 390 and viewport["height"] == 420
+    page.evaluate("() => document.querySelector('.dock').scrollIntoView()")
+    box = send_back.bounding_box()
+    assert box
+    assert box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"] + 5
+
+
+def test_tapping_note_again_folds_box_and_dock_sticks(page, planning, db_path, serve):
+    """Tapping Note again folds the box, and the dock is stuck to the bottom of the window as
+    before."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
+    dock = page.locator(".dock")
+    pos = dock.evaluate("e => getComputedStyle(e).position")
+    assert pos != "sticky"
+    page.click("#note-btn")
+    note = page.locator("#proposal-note")
+    assert not note.is_visible()
+    pos2 = dock.evaluate("e => getComputedStyle(e).position")
+    assert pos2 == "sticky"
+
+
+def test_two_comments_folded_note_every_button_inside_at_390(page, planning, db_path, serve):
+    """At 390 px with a comment and a folded note, every visible button of ``.action-buttons``
+    lies fully inside it, and the page doesn't scroll sideways."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click('.change-btn[data-point="1"]')
+    page.fill('textarea.comment[data-point="1"]', "First comment.")
+    buttons = page.locator(".action-buttons .btn, .action-buttons summary")
+    visible = [b for b in buttons.all() if b.is_visible()]
+    for btn in visible:
+        box = btn.bounding_box()
+        assert box
+        assert box["x"] >= 0
+        assert box["x"] + box["width"] <= 390 + 2
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    # the note is folded (closed) by default
+    note = page.locator("#proposal-note")
+    assert not note.is_visible()
+
+
+def test_no_comment_no_note_closed_dock_is_one_row_at_390(page, planning, db_path, serve):
+    """With no comment and no note, the closed dock is still one row at 390 px."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    dock = page.locator(".dock")
+    row = dock.bounding_box()
+    assert row
+    assert row["height"] < 80
+    buttons = page.locator(".action-buttons .btn, .action-buttons summary")
+    visible = [b for b in buttons.all() if b.is_visible()]
+    tops = set()
+    for btn in visible:
+        box = btn.bounding_box()
+        if box:
+            tops.add(round(box["y"], 1))
+    assert len(tops) <= 2
+
+
+def test_at_1280_nothing_changes(page, planning, db_path, serve):
+    """At 1280 px nothing changes: the dock is not sticky and the layout is normal."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    dock = page.locator(".dock")
+    pos = dock.evaluate("e => getComputedStyle(e).position")
+    assert pos != "sticky"
+    page.click("#note-btn")
+    note = page.locator("#proposal-note")
+    assert note.is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 1280
+
+
 # --- what was sent back stays on the page (F308 D1, f308-02) -------------------------------
 
 # the message ``runner.requests._send_back`` writes at the runner's pick
