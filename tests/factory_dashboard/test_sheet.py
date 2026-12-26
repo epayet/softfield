@@ -195,9 +195,13 @@ def test_the_whole_review_link_has_a_gist(planning, db_path, serve):
 def test_what_changed_is_a_closed_fold_with_point_count(planning, db_path, serve):
     """What changed is a closed fold above How to test, its summary counting points."""
     changed_four = "- A.\n- B.\n- C.\n- D."
-    review = _drawn(db_path, serve, "f276", in_short="Short.", changed=changed_four)
+    review = _drawn(
+        db_path, serve, "f276", in_short="Short.", changed=changed_four, how_to_test="1. Open."
+    )
     assert '<details class="part">' in review
     assert "What changed 4 points" in _text(review)
+    assert "A." in review  # holds its points
+    assert review.index("What changed") < review.index("How to test")  # comes above How to test
     changed_one = "- A."
     review = _drawn(db_path, serve, "f277", in_short="Short.", changed=changed_one)
     assert "What changed 1 point" in _text(review)
@@ -230,6 +234,7 @@ def test_the_short_plate_has_no_horizontal_scroll_on_a_phone(page, planning, db_
             status="done",
             signoff={
                 "in_short": "Short.",
+                "changed": f"- {long}",
                 "done_check": f"- **Met:** a.\n- **Your check:** b.\n- **Not yet:** `{long}`",
                 "how_to_test": "1. A.",
                 "along_the_way": "- **B.**",
@@ -238,9 +243,10 @@ def test_the_short_plate_has_no_horizontal_scroll_on_a_phone(page, planning, db_
     )
     page.set_viewport_size({"width": 390, "height": 800})
     open_page(page, serve(), "/planning/f274")
-    assert page.locator("#review .part").is_visible()
     assert page.locator("#review .not-done-yet").is_visible()
     assert long in page.inner_text("#review .not-done-yet")
+    page.click("#review summary:has-text('What changed')")
+    assert page.locator("#review details.part[open]").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
 
@@ -278,7 +284,9 @@ def test_a_sheet_with_done_check_shows_tally_and_your_check_not_yet(planning, db
     )
     text = _text(_drawn(db_path, serve, "f272-done-check", done_check=done_check))
     assert "Not done yet" in text
+    assert "the stored times at 0 not in UTC" in text  # Not yet words show
     assert "finished part" not in text  # a Met line is only counted
+    assert "the tapped line" not in text  # Your check words don't show
 
 
 def test_a_sheet_without_done_check_shows_no_tally(planning, db_path, serve):

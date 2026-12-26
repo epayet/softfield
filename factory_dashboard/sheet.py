@@ -550,11 +550,7 @@ def _review_gist(sheet: dict[str, Any], cost: bool, done_check: str) -> str:
     """What the card's page holds, for the link to the whole review (F261 D2, D4, D6, D7)."""
     along = _items(sheet.get("along_the_way"))
     parts = [
-        "Done when, line by line"
-        if done_check and done_check.strip()
-        else "What changed"
-        if sheet.get("changed", "").strip()
-        else "",
+        "Done when, line by line" if done_check and done_check.strip() else "",
         _plural(along, "decision", "decisions") + " made along the way" if along else "",
         "what it cost" if cost else "",
     ]

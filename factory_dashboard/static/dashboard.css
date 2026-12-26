@@ -862,6 +862,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .thread-page #review .needs-answer { margin: 10px 0 4px; padding: 10px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--hazard); }
 .thread-page #review .needs-answer > b { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); display: block; margin-bottom: 4px; }
 .thread-page #review .needs-answer .sheet { font-size: 14px; }
+.thread-page #review details.part > .sheet { overflow-wrap: anywhere; }
 .thread-page .pill.asked { border: 1px dashed var(--hazard); padding: 4px 8px; font-size: 12.5px; align-self: flex-start; }
 .thread-page .message { background: var(--plate); border: 1px solid var(--rule); padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
 .thread-page .message[data-waiting] { border-style: dashed; border-color: var(--hazard); }
