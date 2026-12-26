@@ -41,3 +41,9 @@ attempts: 3
 tokens: 686812
 logs: .softfield/var/runs/20261226-165932/f419-02-one-check-for-the-factorys-code
 ```
+
+```yaml
+# --- runner ---
+result: done
+finished_by: lead
+```
