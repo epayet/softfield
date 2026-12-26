@@ -968,6 +968,9 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page .point-slot + .point-slot > .kind-head { border-top: 1px dashed var(--rule); padding-top: 12px; }
 .proposal-page .key-point.info { background: none; border: 0; padding: 0 4px; align-items: baseline; }
 .proposal-page .key-point.info > div > span { color: var(--muted); }
+/* F37 D3: a card, ticket or ADR the lead named, and the name the page added in muted ink */
+.proposal-page a.ref { display: inline-block; max-width: 100%; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.proposal-page .ref .named { color: var(--muted); }
 .proposal-page .key-point.attention { border-left: 6px solid var(--hazard); }
 .proposal-page .key-point.choice { border-left: 6px solid var(--opus); }
 .proposal-page .change-btn.link { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--warn-ink); background: none; border: 0; min-height: 44px; padding: 0 4px; }

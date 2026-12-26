@@ -13,8 +13,14 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Now, Project, render
-from factory_dashboard.coming import _writing, reply_line
-from factory_dashboard.merges import _known_cards, _merge_words
+from factory_dashboard.coming import _card_titles, _writing, reply_line
+from factory_dashboard.merges import (
+    Names,
+    _adr_titles,
+    _known_cards,
+    _merge_words,
+    _text_with_links,
+)
 from factory_dashboard.overview import running_jobs
 from factory_dashboard.planning import (
     _ADR_NUMBER,
@@ -116,6 +122,16 @@ def _by_kind(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(points, key=lambda p: (KINDS.index(_kind_of(p)), p["n"]))
 
 
+def _point_links(point: dict[str, Any], q: str, names: Names) -> dict[str, Any]:
+    """A key point with its title and text as linked HTML (``title_html`` and ``text_html``)."""
+    linked: dict[str, Any] = {}
+    if point.get("title"):
+        linked["title_html"] = _text_with_links(str(point["title"]), q, names)
+    if point.get("text"):
+        linked["text_html"] = _text_with_links(str(point["text"]), q, names)
+    return {**point, **linked}
+
+
 @router.get("/planning/{thread}/proposals/{id}", response_class=HTMLResponse)
 def proposal_review(
     request: Request, thread: str, id: str, conn: Db, project: Project, now: Now
@@ -140,7 +156,19 @@ def proposal_review(
     number = _ADR_NUMBER.match(str(proposal.get("path") or ""))
     path = str(proposal.get("path") or "")
     repo = _repo(conn, project)
-    # For old paths, only show Accept ADR when the exact file exists on main
+    q = f"?project={project}" if project else ""
+    names = Names(
+        _card_titles(conn, project_id),
+        _known_cards(repo) or set(),
+        {
+            r["ticket"]
+            for r in conn.execute(
+                "SELECT ticket FROM tickets WHERE project_id = ?", (project_id,)
+            ).fetchall()
+        },
+        _adr_titles(repo),
+    )
+    points = _by_kind([_point_links(p, q, names) for p in listed_points if isinstance(p, dict)])
     adr_number: str | None = None
     if number:
         if path.startswith("docs/adr/"):
@@ -191,6 +219,7 @@ def proposal_review(
         "proposal.html",
         {
             "active": "/planning",
+            "q": q,
             "adr_on_its_way": (
                 ", ".join(str(n) for n in sorted(accepting))
                 if accepting and not waits and _adr_waits(repo, listed)

@@ -57,8 +57,8 @@
         <b>{{ point.n }}</b>
         <div>
           {% if asks == "attention" or asks == "choice" %}<div class="tags"><i class="tag">{{ "Your choice" if asks == "choice" else "Needs a look" }}</i>{% if point.flag %}<i class="tag earlier">Changes an earlier decision</i>{% endif %}</div>{% endif %}
-          <b>{% if point.flag and not asks %}<span class="flag" title="the lead flags this one">&#9873;</span> {% endif %}{{ point.title }}</b>
-          <span>{{ point.text }}</span>
+          <b>{% if point.flag and not asks %}<span class="flag" title="the lead flags this one">&#9873;</span> {% endif %}{{ point.title_html | default(point.title) | safe }}</b>
+          <span>{{ point.text_html | default(point.text) | safe }}</span>
         </div>
         {% if asks == "choice" %}
         {# D4: the lead's pick is pressed, so leaving it agrees. Another option writes "Chose: …"
