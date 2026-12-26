@@ -1,5 +1,7 @@
 # Review: F314, Copilot's month meter shows its pace, like Claude's week
 
+- **Status:** done, signed off by the owner on 2026-12-26.
+
 **Status:** reviewed again after your messages of 1 December, no open findings; ready for sign-off.
 
 ### In short

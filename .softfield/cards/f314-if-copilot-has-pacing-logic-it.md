@@ -1,6 +1,7 @@
 # Milestone F314: Copilot's month meter shows its pace, like Claude's week
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f314-if-copilot-has-pacing-logic-it-start`. Report: [`.softfield/reviews/f314-if-copilot-has-pacing-logic-it.md`](../reviews/f314-if-copilot-has-pacing-logic-it.md).
 > Planted by the owner on 2026-11-26.
 
 ## Notes
