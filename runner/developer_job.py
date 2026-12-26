@@ -91,6 +91,7 @@ from runner.session import (
     _finish_attempt,
     _has_branch,
     _login_expired,
+    _note_unread,
     _record,
     _record_readings,
     _record_refusal,
@@ -520,6 +521,7 @@ def _copilot_direction(s: Session, task: Task, logs: Path, timeouts: Sequence[bo
         partial(_log_running, s, agent.id, DIRECTION_ROLE),
     )
     _record_readings(s, agent.id, result.readings)
+    _note_unread(s, result)
     _record_refusal(s, agent.id, result, "a direction")
     advice = result.text.strip() if result.ok else ""
     _finish_attempt(s, job_id, result, "passed" if advice else "failed")

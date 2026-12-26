@@ -1789,6 +1789,12 @@ def _record_readings(s: Session, agent: str, readings: tuple[Reading, ...]) -> N
         )
 
 
+def _note_unread(s: Session, result: JobResult) -> None:
+    """A Copilot job's month that couldn't be read, said in the run's notes."""
+    if result.unread:
+        s.report.notes.append(f"Copilot's month wasn't read: {result.unread}")
+
+
 def _note_summary(notes: tuple[Path, ...]) -> str:
     """What a job's notes say it did: decision.json's outcome, then a note's first line."""
     parts = []

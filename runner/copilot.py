@@ -23,6 +23,8 @@ PROBE_REVIEWS_PER_DAY = 3  # f1's probe; Copilot Free has 200 credits a month (f
 # Without --no-custom-instructions Copilot loads AGENTS.md; nobody answers a question.
 QUIET_FLAGS = ("--no-custom-instructions", "--no-ask-user", "--no-auto-update")
 QUOTA_PATH = "/copilot_internal/user"  # undocumented, answers on Free, may lag (f1-18)
+QUOTA_TIMEOUT = 30  # seconds
+STDERR_MAX = 200  # chars of gh's first error line, which goes in the run's notes
 _MODEL_RE = re.compile(r"\w[\w.:-]*")  # never a leading dash: it would read as a flag
 _API_PATH_RE = re.compile(r"/[\w{}.-]+(/[\w{}.-]+)*")
 # A refused model name fails at once, like a missing one: a config failure, not a limit.
@@ -76,28 +78,49 @@ def probe_review(repo: Path, prompt: str, model: str | None, today: date) -> str
     )
 
 
-def quota_reading(repo: Path) -> Reading | None:
-    """The month's chat credits used, from ``/copilot_internal/user``; None if it doesn't
-    answer as probed. Its ``percent_remaining`` is of the month's entitlement."""
+def quota_reading(repo: Path) -> Reading | str:
+    """The month's chat credits used, from ``/copilot_internal/user``; if it doesn't answer
+    as probed, one line saying why. Its ``percent_remaining`` is of the month's entitlement."""
     cmd = github_get_command(QUOTA_PATH)
     try:
         proc = subprocess.run(
-            cmd, cwd=repo, capture_output=True, text=True, timeout=30, check=False
+            cmd, cwd=repo, capture_output=True, text=True, timeout=QUOTA_TIMEOUT, check=False
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
+    except subprocess.TimeoutExpired:
+        return f"gh timed out after {QUOTA_TIMEOUT} s"
+    except OSError as exc:
+        return f"gh didn't run: {exc.strerror or type(exc).__name__}"
     if proc.returncode:
-        return None
+        first = next((line.strip() for line in proc.stderr.splitlines() if line.strip()), "")
+        return f"gh exited {proc.returncode}" + (f": {first[:STDERR_MAX]}" if first else "")
     try:
         data = json.loads(proc.stdout)
-        remaining = data["quota_snapshots"]["chat"]["percent_remaining"]
-        reset_day = date.fromisoformat(data["quota_reset_date"])
-        resets_at = datetime(reset_day.year, reset_day.month, reset_day.day, tzinfo=UTC)
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
-        return None
+    except json.JSONDecodeError:
+        return "the answer isn't JSON"
+    try:
+        remaining = _field(data, "quota_snapshots", "chat", "percent_remaining")
+        reset = _field(data, "quota_reset_date")
+    except KeyError as exc:
+        return f"the answer has no {exc.args[0]}"
+    try:
+        day = date.fromisoformat(reset) if isinstance(reset, str) else None
+    except ValueError:
+        day = None
+    if day is None:
+        return "the answer's quota_reset_date isn't a date"
     if not isinstance(remaining, int | float) or isinstance(remaining, bool):
-        return None
+        return "the answer's percent_remaining isn't a number"
+    resets_at = datetime(day.year, day.month, day.day, tzinfo=UTC)
     return Reading("month", 1 - float(remaining) / 100, resets_at)
+
+
+def _field(data: object, *keys: str) -> object:
+    """``data[k1][k2]…``; a `KeyError` naming the dotted path up to the first one missing."""
+    for depth, key in enumerate(keys, 1):
+        if not isinstance(data, dict) or key not in data:
+            raise KeyError(".".join(keys[:depth]))
+        data = data[key]
+    return data
 
 
 def classify(text: str, now: datetime) -> tuple[Refusal | None, bool]:
@@ -142,19 +165,33 @@ class CopilotAdapter:
         except subprocess.TimeoutExpired:
             proc = None
         duration = time.monotonic() - started
-        reading = quota_reading(repo)
-        readings = (reading,) if reading else ()
+        quota = quota_reading(repo)
+        readings = (quota,) if isinstance(quota, Reading) else ()
+        unread = quota if isinstance(quota, str) else ""
         model = agent.model  # `--silent` output never names the model (f2-04)
         if proc is None:
             log_path.write_text("--- timed out ---\n", encoding="utf-8")
             return JobResult(
-                False, "timed out", duration, timed_out=True, readings=readings, model=model
+                False,
+                "timed out",
+                duration,
+                timed_out=True,
+                readings=readings,
+                unread=unread,
+                model=model,
             )
         log_path.write_text(proc.stdout + "\n--- stderr ---\n" + proc.stderr, encoding="utf-8")
         if proc.returncode == 0:
             text = proc.stdout.strip()
             return JobResult(
-                True, text, duration, requests=1.0, num_turns=1, readings=readings, model=model
+                True,
+                text,
+                duration,
+                requests=1.0,
+                num_turns=1,
+                readings=readings,
+                unread=unread,
+                model=model,
             )
         error = (proc.stderr.strip() or proc.stdout.strip())[:500]
         refusal, transient = classify(proc.stderr + proc.stdout, now)
@@ -165,6 +202,7 @@ class CopilotAdapter:
             refusal=refusal,
             transient=transient,
             readings=readings,
+            unread=unread,
             model=model,
         )
 

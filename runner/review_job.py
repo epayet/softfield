@@ -35,6 +35,7 @@ from runner.session import (
     Parked,
     Session,
     _milestone_row,
+    _note_unread,
     _record,
     _record_readings,
     _record_refusal,
@@ -499,6 +500,7 @@ def _read_only_review(
         partial(_log_running, s, agent.id, job.role),
     )
     _record_readings(s, agent.id, result.readings)
+    _note_unread(s, result)
     findings: tuple[Finding, ...] = ()
     note: str | None = None
     if result.ok:

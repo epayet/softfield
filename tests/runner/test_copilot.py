@@ -5,8 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from runner import copilot
-from runner.agents import FAILURE, LIMIT, TRANSIENT, Agent, JobSpec, adapter_for
+from runner import copilot, review_job, session
+from runner.agents import (
+    FAILURE,
+    LIMIT,
+    TRANSIENT,
+    Agent,
+    JobResult,
+    JobSpec,
+    Reading,
+    adapter_for,
+)
 from runner.copilot import (
     PROBE_REVIEWS_PER_DAY,
     CopilotError,
@@ -14,6 +23,7 @@ from runner.copilot import (
     probe_review,
     review_command,
 )
+from tests.runner.test_loop import _config, _job
 
 FIXTURE = Path(__file__).parent / "fixtures" / "probes" / "copilot-review.txt"
 NOW = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
@@ -86,14 +96,27 @@ def test_probe_reviews_are_capped_per_day(tmp_path, monkeypatch):
     assert len(ran) == PROBE_REVIEWS_PER_DAY + 1
 
 
-def fake_copilot(monkeypatch, *, code=0, stdout="", stderr="", quota=QUOTA, gh_code=0):
+def fake_copilot(
+    monkeypatch,
+    *,
+    code=0,
+    stdout="",
+    stderr="",
+    quota=QUOTA,
+    gh_code=0,
+    gh_stderr="",
+    gh_raises=None,
+):
     """Fakes both subprocesses: the Copilot job, then the quota read through ``gh api``."""
     ran: list[list[str]] = []
 
     def fake_run(cmd, **kwargs):
         ran.append(cmd)
         if cmd[0] == "gh":
-            return subprocess.CompletedProcess(cmd, gh_code, stdout=json.dumps(quota), stderr="")
+            if gh_raises:
+                raise gh_raises
+            answer = quota if isinstance(quota, str) else json.dumps(quota)
+            return subprocess.CompletedProcess(cmd, gh_code, stdout=answer, stderr=gh_stderr)
         assert kwargs["stdin"] == subprocess.DEVNULL  # --no-ask-user, and nothing to answer
         if isinstance(code, BaseException):
             raise code
@@ -159,26 +182,77 @@ def test_the_quota_after_a_job_is_a_month_reading(tmp_path, monkeypatch):
     assert reading.window == "month"
     assert reading.utilization == pytest.approx(0.002)
     assert reading.resets_at == datetime(2026, 11, 1, tzinfo=UTC)
+    assert review(tmp_path).unread == ""
+
+
+CHAT = {"percent_remaining": 99.8}
 
 
 @pytest.mark.parametrize(
-    ("quota", "gh_code"),
+    ("fake", "why"),
     [
-        (QUOTA, 1),  # gh failed: not logged in, offline, a 404
-        ({"message": "Not Found"}, 0),
-        ({**QUOTA, "quota_reset_date": "soon"}, 0),
-        ({**QUOTA, "quota_snapshots": {"chat": {"percent_remaining": "lots"}}}, 0),
+        (
+            {"gh_code": 1, "gh_stderr": "\ngh: Not Found (HTTP 404)\nTry: gh auth login\n"},
+            "gh exited 1: gh: Not Found (HTTP 404)",
+        ),
+        ({"gh_code": 4}, "gh exited 4"),
+        ({"gh_raises": subprocess.TimeoutExpired("gh", 30)}, "gh timed out after 30 s"),
+        (
+            {"gh_raises": FileNotFoundError(2, "No such file or directory")},
+            "gh didn't run: No such file or directory",
+        ),
+        ({"quota": "<html>"}, "the answer isn't JSON"),
+        ({"quota": {"message": "Not Found"}}, "the answer has no quota_snapshots"),
+        (
+            {"quota": {**QUOTA, "quota_snapshots": {"chat": {}}}},
+            "the answer has no quota_snapshots.chat.percent_remaining",
+        ),
+        ({"quota": {"quota_snapshots": {"chat": CHAT}}}, "the answer has no quota_reset_date"),
+        (
+            {"quota": {**QUOTA, "quota_reset_date": "soon"}},
+            "the answer's quota_reset_date isn't a date",
+        ),
+        (
+            {"quota": {**QUOTA, "quota_snapshots": {"chat": {"percent_remaining": "lots"}}}},
+            "the answer's percent_remaining isn't a number",
+        ),
     ],
 )
-def test_a_quota_that_doesnt_answer_gives_no_reading(tmp_path, monkeypatch, quota, gh_code):
-    fake_copilot(monkeypatch, stdout="ok", quota=quota, gh_code=gh_code)
+def test_a_quota_that_doesnt_answer_says_why(tmp_path, monkeypatch, fake, why):
+    fake_copilot(monkeypatch, stdout="ok", **fake)
     result = review(tmp_path)
     assert result.ok and result.readings == ()
+    assert result.unread == why
+
+
+@pytest.mark.parametrize(
+    "code", [1, subprocess.TimeoutExpired("copilot", 60)], ids=["failed", "timed out"]
+)
+def test_a_job_that_fails_still_says_why_the_month_wasnt_read(tmp_path, monkeypatch, code):
+    fake_copilot(monkeypatch, code=code, gh_code=4)
+    assert review(tmp_path).unread == "gh exited 4"
+
+
+@pytest.mark.parametrize(
+    ("unread", "notes"),
+    [("gh exited 4", ["Copilot's month wasn't read: gh exited 4"]), ("", [])],
+)
+def test_the_runs_notes_say_why_the_month_wasnt_read(repo, monkeypatch, unread, notes):
+    class Fake:
+        def run(self, *args):
+            return JobResult(True, "{}", 1.0, unread=unread)
+
+    monkeypatch.setattr(review_job, "adapter_for", lambda harness: Fake())
+    s = session.open_session(_config(repo))
+    base = s.run_dir / "shadow"
+    review_job._read_only_review(s, AGENT, _job(), "m1", base, "a shadow", "the shadow")
+    assert [n for n in s.report.notes if "wasn't read" in n] == notes
+    session._finish_run(s, "done")
 
 
 def test_the_quota_read_is_a_plain_get(monkeypatch):
     ran = fake_copilot(monkeypatch)
-    assert copilot.quota_reading(Path(".")) is not None
+    assert isinstance(copilot.quota_reading(Path(".")), Reading)
     assert ran == [github_get_command("/copilot_internal/user")]
 
 

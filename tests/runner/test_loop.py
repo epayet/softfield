@@ -3925,6 +3925,20 @@ def test_a_copilot_direction_saying_reset_starts_the_last_attempt_from_main(
     assert "Start again: return 42." in prompt and "reset: true" not in prompt
 
 
+def test_a_copilot_direction_notes_why_the_month_wasnt_read(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _add_task(repo, "m1-01-thing")
+    cfg = _claude_out(repo, monkeypatch)
+    _fake_copilot(
+        monkeypatch,
+        JobResult(ok=True, text="Remove the stray.", duration_s=1.0, unread="gh exited 4"),
+    )
+    fake_model.extend([_stray, _stray, _undo_and_implement])
+    report = _standing(cfg)
+    assert "Copilot's month wasn't read: gh exited 4" in report.notes
+
+
 def test_the_older_last_attempt_goes_first_and_only_once_nothing_else_can_start(
     repo, fake_model, fake_clock, monkeypatch
 ):
