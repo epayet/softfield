@@ -4690,6 +4690,15 @@ def test_a_key_point_on_a_proposal_links_cards_and_tickets_and_names_what_the_le
     assert said.endswith(f"{_ADR_NAMED} says.")
     assert "Reprioritising tickets" in said
     assert "/tickets/f99-09" not in html and "/planning/f777" not in html
+    # The text <span> must use the same linked and named rendering as the title
+    after_title = inner.split("</b>", 1)[1].strip()
+    assert after_title.startswith("<span>") and after_title.endswith("</span>")
+    said_text = after_title.removeprefix("<span>").removesuffix("</span>")
+    assert said_text.startswith(_F42_LINK)
+    for named in (_F42_LINK, _F15_LINK, _F50_LINK, _TICKET_LINK, _SHORT_LINK, _ADR_NAMED):
+        assert named in said_text, f"{named} not in text"
+    assert "; f99-09 and F777 name nothing, as " in said_text
+    assert said_text.endswith(f"{_ADR_NAMED} says.")
 
 
 def test_a_key_point_with_neither_card_nor_ticket_shows_as_plain_text(planning, db_path, serve):
