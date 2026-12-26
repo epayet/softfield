@@ -52,3 +52,10 @@ Read "What we know", "Settled with the owner" and D1, D2, D3 and D5 in `.softfie
 - the thirteen cards carry the fields, and no card in `.softfield/cards/` other than F164 ends a note with "From F…'s review."
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
