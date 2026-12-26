@@ -4,7 +4,7 @@ it, a drag writes it, and the first apply of the owner's requests makes it in to
 import json
 from pathlib import Path
 
-from runner import loop, metrics, order, pick, requests, session
+from runner import factory_plan, loop, metrics, order, pick, requests, session
 from runner.runs import close_session, open_session
 from runner.state import State
 from runner.tasks import load_dir, parse_task, pick_next, pulls, run_order, task_place
@@ -125,7 +125,7 @@ def test_what_the_list_doesnt_name_comes_after_and_a_done_or_missing_line_is_ign
 def test_dry_run_prints_the_tickets_in_the_lists_order(repo, capsys):
     _board(repo, {"f7": 1, "f8": 2}, {BUG: 0})
     _listed(repo, "f8", BUG, "f7")
-    loop.dry_run_plan(_config(repo))
+    factory_plan.dry_run_plan(_config(repo))
     out = capsys.readouterr().out
     assert out.index("f8-01-a") < out.index(BUG) < out.index("f7-01-a")
 

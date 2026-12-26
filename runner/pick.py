@@ -1,7 +1,7 @@
 """Which ticket goes next, and what holds the others: the choice itself, the developers' holds,
 the fast lane's readings, the last resort's pick and the ready tickets as the line sees them. The
-scheduler, the factory's plan (`runner.loop`) and the planner's "where the work stands" read it;
-it imports neither."""
+scheduler, the factory's plan (`runner.factory_plan`) and the planner's "where the work stands"
+read it; it imports none of them."""
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime

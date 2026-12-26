@@ -36,7 +36,8 @@ callers read the metrics database, ``.softfield/tasks/`` and ``state.json``.
   pause holds them too (item 5).
 - The setup of a project being set up goes before even the lane, in every project's order (F277
   D1), and `group` puts it in the lane's group (D4); the caller runs and lists it first
-  (`loop.project_round`, `loop.factory_plan`). The owner's pause holds it too (ADR 54 item 1).
+  (`loop.project_round`, `factory_plan.factory_plan`). The owner's pause holds it too (ADR 54
+  item 1).
 - The one row the owner pressed Run this now on goes before even that setup, once (F415 D4): the
   caller takes it (`loop.project_round`), and `held_by` says what may still hold it.
 """

@@ -18,7 +18,6 @@ max_test_lines = 4000
 imports_at_top = true                   # ADR 55 item 4: own modules are imported at the top
 # Already over their limit (ADR 55 item 9): this list only shrinks
 over_limit = [
-    "runner/loop.py",
     "runner/requests.py",
     "tests/factory_dashboard/test_app.py",
     "tests/factory_dashboard/test_board.py",
@@ -42,9 +41,10 @@ over_limit = [
 "runner/cli.py" = 1                     # on purpose: FastAPI loads only for that command
 "runner/config.py" = 1
 "runner/developer_job.py" = 2
+"runner/factory_plan.py" = 1
 "runner/gitops.py" = 2
 "runner/look.py" = 4                    # on purpose: the dashboard loads only when looked at
-"runner/loop.py" = 4
+"runner/loop.py" = 3
 "runner/pick.py" = 3
 "runner/planner_job.py" = 4
 "runner/review_job.py" = 7

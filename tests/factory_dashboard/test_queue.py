@@ -992,7 +992,7 @@ def test_only_a_starred_threads_reply_rows_wear_the_star_in_its_own_project(
     """F333 D4: the star marks the reply rows of a starred thread, the rows it moved; the same
     card's checkpoint and ticket keep no star (a star moves replies, not work), and another
     project's thread with the same key keeps none. A reply row is stored as the runner stores
-    it: subject ``<thread>#<message id>``, no card (`loop._project_plan`)."""
+    it: subject ``<thread>#<message id>``, no card (`factory_plan._project_plan`)."""
 
     def reply(project: str, subject: str) -> PlanLine:
         return PlanLine(
