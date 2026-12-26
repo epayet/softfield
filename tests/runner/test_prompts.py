@@ -931,6 +931,26 @@ def test_the_review_and_lead_md_open_the_sheet_with_in_short():
     assert "except In short, 1 and 2" in sheet
 
 
+def test_the_review_and_lead_md_make_every_your_check_a_test_step():
+    """F261 D9: the thread shows the steps and not the Your check lines."""
+    text = " ".join(prompts.REVIEW.split())
+    lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
+    sheet = " ".join(lead[lead.index("## Sign-off sheet") : lead.index("## Reporting")].split())
+    for said, steps, done, after in (
+        (text, "### 2. How to test", "### 3. Done when", "### 4. Decisions"),
+        (sheet, "2. **How to test", "3. **Done when", "4. **Decisions"),
+    ):
+        how = said[said.index(steps) : said.index(done)]
+        assert "at most 5" in how
+        assert "Every **Your check:** of section 3 is covered by a step here" in how
+        assert "checks that go together share a step" in how
+        assert "before anything the tests already cover" in how
+        assert "the card's thread shows these steps and not the **Your check:** lines" in how
+        lines = said[said.index(done) : said.index(after)]
+        assert "Each line reads on its own: it names the thing" in lines
+        assert 'never points at another line or step ("step 3 above")' in lines
+
+
 def test_lead_md_and_workflow_say_the_new_sheet():
     lead = (ROOT / "runner/instructions/lead.md").read_text(encoding="utf-8")
     sheet = lead[lead.index("## Sign-off sheet") : lead.index("## Reporting")]

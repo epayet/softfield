@@ -518,9 +518,12 @@ findings above, a workflow lesson goes under 8). The sheet's headings, in this o
 mock-up; not a list, no heading inside; never left out)
 ### 1. What changed (at most 4 points of 2 lines; when the numbers' Code lines net is negative,
 one of them says how much code the milestone removed, ADR 52 item 4)
-### 2. How to test it yourself (at most 5 steps)
+### 2. How to test it yourself (at most 5 steps). Every **Your check:** of section 3 is covered
+by a step here, because the card's thread shows these steps and not the **Your check:** lines:
+checks that go together share a step, and they come before anything the tests already cover.
 ### 3. Done when, as of now: one bullet per line or group of the card's Done when, starting
-**Met:**, **Not yet:** or **Your check:**
+**Met:**, **Not yet:** or **Your check:**. Each line reads on its own: it names the thing, and
+never points at another line or step ("step 3 above").
 ### 4. Decisions waiting for you: only a draft ADR or a question for the owner, with your
 recommendation
 ### 5. Decisions made along the way: at most 5 bullets, each a choice the plan didn't make or
