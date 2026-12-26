@@ -16,6 +16,7 @@ import yaml
 
 from runner import console, dispatch, look, memory, metrics, prompts, router, shots, stacks
 from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec, check_commands
+from runner.claude_job import Parked, call_claude
 from runner.config import Config, project_checks, read_protected
 from runner.gates import NO_E2E, GateResult, run_e2e
 from runner.gitops import Git, GitError, parse_trailers
@@ -37,11 +38,9 @@ from runner.session import (
     CHECK_TICKETS,
     REVIEW,
     RUNNER_AGENT,
-    Parked,
     RunnerError,
     Session,
     _record,
-    call_claude,
     claude_commit,
     clock,
     close_session,

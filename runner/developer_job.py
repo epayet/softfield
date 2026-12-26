@@ -38,6 +38,15 @@ from runner.agents import (
     adapter_for,
     check_commands,
 )
+from runner.claude_job import (
+    LOGIN_CHECK,
+    LOGIN_HELD,
+    LOGIN_REASON,
+    Parked,
+    _login_expired,
+    _note_unread,
+    _record_readings,
+)
 from runner.config import Checks, project_checks, read_protected
 from runner.gates import (
     BLOCKED_FILE,
@@ -77,12 +86,8 @@ from runner.report import TaskRecord
 from runner.session import (
     FIVE_HOUR_KIND,
     LAST_ATTEMPT,
-    LOGIN_CHECK,
-    LOGIN_HELD,
-    LOGIN_REASON,
     PLANNER,
     RUNNER_AGENT,
-    Parked,
     Session,
     Ticker,
     _attempt_end,
@@ -90,10 +95,7 @@ from runner.session import (
     _direction_reason,
     _finish_attempt,
     _has_branch,
-    _login_expired,
-    _note_unread,
     _record,
-    _record_readings,
     _record_refusal,
     _rel,
     _row_waits,
@@ -592,7 +594,7 @@ def _log_running(s: Session, agent: str, what: str, elapsed: float) -> None:
 
 def _reset_of(s: Session, refusal: Refusal) -> datetime:
     """When a refused attempt may go again: the limit's reset, or with none given
-    ``backoff_min`` from now, as `session._park`; never at once."""
+    ``backoff_min`` from now, as `claude_job._park`; never at once."""
     at = session.now()
     resets = refusal.resets_at or at + timedelta(seconds=s.cfg.backoff_min)
     return max(resets, at + timedelta(minutes=1))

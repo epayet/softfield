@@ -11,6 +11,14 @@ from functools import partial
 from runner import allowance, console, dispatch, metrics, router, session
 from runner.agents import Agent
 from runner.claude import probe
+from runner.claude_job import (
+    LOGIN_CHECK,
+    LOGIN_HELD,
+    LOGIN_KIND,
+    LOGIN_REASON,
+    _login_asked,
+    _record_readings,
+)
 from runner.config import Config
 from runner.local_model import is_local
 from runner.session import (
@@ -19,10 +27,6 @@ from runner.session import (
     FIVE_HOUR,
     FIVE_HOUR_HELD,
     LAST_ATTEMPT,
-    LOGIN_CHECK,
-    LOGIN_HELD,
-    LOGIN_KIND,
-    LOGIN_REASON,
     QUEUED,
     RESERVE_KIND,
     RETRY,
@@ -33,9 +37,7 @@ from runner.session import (
     Session,
     _at,
     _due,
-    _login_asked,
     _record,
-    _record_readings,
     _rel,
     _resets,
     _row_name,

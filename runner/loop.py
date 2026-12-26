@@ -31,6 +31,7 @@ from runner import (
     stacks,
     waits,
 )
+from runner.claude_job import LOGIN_HELD, LOGIN_KIND
 from runner.claude_update import KIND as CLAUDE_UPDATE_KIND
 from runner.claude_update import check_update
 from runner.config import Config, read_protected
@@ -82,8 +83,6 @@ from runner.session import (
     FIVE_HOUR_KIND,
     LAST_ATTEMPT,
     LIVE,
-    LOGIN_HELD,
-    LOGIN_KIND,
     PARKED_REASON,
     PICKING,
     PLANNER,

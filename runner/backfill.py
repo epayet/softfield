@@ -132,7 +132,7 @@ class LogName:
 
 
 def claude_log_name(name: str) -> LogName | None:
-    """``claude-<kind>-<subject>[-N][-retryK].log``, as ``runner.session.call_claude`` names it."""
+    """``claude-<kind>-<subject>[-N][-retryK].log``, as ``claude_job.call_claude`` names it."""
     match = _CLAUDE_LOG_RE.match(name)
     if match is None:
         return None

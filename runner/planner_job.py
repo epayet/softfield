@@ -13,6 +13,7 @@ from factory_dashboard import reports
 from factory_dashboard.queries import display_name
 from runner import (
     allowance,
+    claude_job,
     config,
     dispatch,
     look,
@@ -27,6 +28,7 @@ from runner import (
 )
 from runner import setup as project_setup
 from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec
+from runner.claude_job import Parked
 from runner.config import Config, factorys_own
 from runner.gitops import Git, GitError, with_trailers
 from runner.session import (
@@ -38,7 +40,6 @@ from runner.session import (
     REVIEW,
     RUNNER_AGENT,
     SETUP,
-    Parked,
     Session,
     _at,
     _has_branch,
@@ -602,7 +603,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     new = branch is not None and _plan_branch(s, branch)
     pages: dict[str, str] = {}
     try:
-        result = session.call_claude(s, job, milestone, row.subject, park=True)
+        result = claude_job.call_claude(s, job, milestone, row.subject, park=True)
     except Parked:
         return
     finally:
@@ -789,7 +790,7 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
         title=f"setting up: {row.reason}",
     )
     try:
-        result = session.call_claude(
+        result = claude_job.call_claude(
             s,
             job,
             full_key(s.repo, thread),
@@ -940,7 +941,7 @@ def run_report(s: Session, row: dispatch.Queued) -> None:
     )
     agent = first_agent(s, REPORT if s.cfg.roles.get(REPORT) else REVIEW)
     try:
-        result = session.call_claude(s, job, "", row.subject, park=True, routed=agent)
+        result = claude_job.call_claude(s, job, "", row.subject, park=True, routed=agent)
     except Parked:
         return
     _commit_report(s, monday, path, ok=result.ok)

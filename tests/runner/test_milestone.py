@@ -12,6 +12,7 @@ import pytest
 
 from runner import (
     claude,
+    claude_job,
     cli,
     dispatch,
     gates,
@@ -1843,7 +1844,7 @@ LOGGED_OUT = JobResult(ok=False, text="", duration_s=1.0, login_expired=True, se
 
 @pytest.mark.parametrize(
     ("first", "until", "login"),
-    [(NO_TIME, timedelta(seconds=1), False), (LOGGED_OUT, session.LOGIN_CHECK, True)],
+    [(NO_TIME, timedelta(seconds=1), False), (LOGGED_OUT, claude_job.LOGIN_CHECK, True)],
     ids=["a limit with no time", "an expired login"],
 )
 def test_a_review_stopped_mid_round_parks_its_row_and_goes_on_from_that_round(
@@ -1863,7 +1864,7 @@ def test_a_review_stopped_mid_round_parks_its_row_and_goes_on_from_that_round(
     [row] = _rows(repo, "work_queue")
     assert row["kind"] == "review" and row["subject"] == "m1" and row["done"] is None
     assert row["not_before"] == (THURSDAY + until).isoformat()
-    assert bool(state.queued["review:m1"].get(session.LOGIN_HELD)) is login
+    assert bool(state.queued["review:m1"].get(claude_job.LOGIN_HELD)) is login
     if login:  # the next check finds the owner logged in again
         monkeypatch.setattr(waits, "probe", lambda *a: JobResult(ok=True, text="", duration_s=0))
         s = open_session(cfg, None)

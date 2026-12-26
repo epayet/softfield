@@ -8,6 +8,7 @@ refactor: true
 depends_on: []
 files:
   - runner/session.py
+  - runner/claude_job.py
   - runner/review_job.py
   - runner/waits.py
   - tests/runner/test_session.py
@@ -21,7 +22,7 @@ One function writes a finished Claude job to the database and checks for a new m
 
 ### Context
 - `.softfield/cards/f413-clean-ups-from-reviews.md`: "What I found" and D3.
-- The three blocks, each a `_record(s, metrics.finish_job, …)` followed by `tell_new_model`: the end of `def call_claude` in `runner/session.py`, `def _read_only_review` in `runner/review_job.py`, `def fresh_reading` in `runner/waits.py`.
+- The three blocks, each a `_record(s, metrics.finish_job, …)` followed by `tell_new_model`: the end of `def call_claude` in `runner/claude_job.py`, `def _read_only_review` in `runner/review_job.py`, `def fresh_reading` in `runner/waits.py`.
 - The new function is `finish_claude_job` in `runner/session.py`, beside `def tell_new_model`. It takes the session, the job row's id (None: it does nothing), the result and the outcome, and as optional keywords the note, the cached tokens and the log path. It uses `_tokens_in` and `_tokens_out`: Claude's usage has no reasoning tokens, so the numbers stay the same.
 - **Keep what each caller stores today:** only `call_claude` passes the log path, and `_read_only_review` passes no cached tokens (Copilot reports none, and its row must stay empty rather than 0).
 - Leave `_finish_attempt` alone: it stores other fields (see the card's "Ruled out").

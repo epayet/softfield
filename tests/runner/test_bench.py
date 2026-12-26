@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from factory_dashboard import queries
-from runner import bench, gates, metrics, rating_store, sandbox, session
+from runner import bench, claude_job, gates, metrics, rating_store, sandbox, session
 from runner.agents import Agent, JobResult, JobSpec, Refusal
 from runner.config import Config
 from runner.gitops import Git, with_trailers
@@ -113,7 +113,7 @@ def fake_agents(monkeypatch) -> dict[str, list[Act]]:
         pytest.fail("bench called Claude")
 
     monkeypatch.setattr(bench, "adapter_for", adapter_for)
-    monkeypatch.setattr(session, "call_claude", no_claude)
+    monkeypatch.setattr(claude_job, "call_claude", no_claude)
     file_gates = tuple(
         g
         for g in gates.GATES
@@ -270,7 +270,9 @@ def test_an_opencode_agent_edits_its_copy_never_the_main_checkout(
     fake.write_text(FAKE_OPENCODE)
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setattr(session, "call_claude", lambda *a, **k: pytest.fail("bench called Claude"))
+    monkeypatch.setattr(
+        claude_job, "call_claude", lambda *a, **k: pytest.fail("bench called Claude")
+    )
     file_gates = tuple(g for g in gates.GATES if g.__name__ in {"gate_protected", "gate_diff_size"})
     monkeypatch.setattr(gates, "GATES", file_gates)
     cfg = replace(_config(repo, copies), opencode_timeout=60)
@@ -309,7 +311,9 @@ def test_an_opencode_agent_started_from_the_main_checkout_still_edits_its_copy(
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("PWD", str(repo))  # `softfield bench` typed in the main checkout
-    monkeypatch.setattr(session, "call_claude", lambda *a, **k: pytest.fail("bench called Claude"))
+    monkeypatch.setattr(
+        claude_job, "call_claude", lambda *a, **k: pytest.fail("bench called Claude")
+    )
     file_gates = tuple(g for g in gates.GATES if g.__name__ in {"gate_protected", "gate_diff_size"})
     monkeypatch.setattr(gates, "GATES", file_gates)
     cfg = replace(_config(repo, copies), opencode_timeout=60)
@@ -681,7 +685,9 @@ def _sandboxed_bench(repo, copies, tmp_path_factory, monkeypatch, script: str):
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     # The test's main checkout is under /tmp or /dev/shm (f305), which the sandbox lets tools write
     monkeypatch.setattr(sandbox, "TOOL_DIRS", (Path("/dev/null"),))
-    monkeypatch.setattr(session, "call_claude", lambda *a, **k: pytest.fail("bench called Claude"))
+    monkeypatch.setattr(
+        claude_job, "call_claude", lambda *a, **k: pytest.fail("bench called Claude")
+    )
     file_gates = tuple(g for g in gates.GATES if g.__name__ in {"gate_protected", "gate_diff_size"})
     monkeypatch.setattr(gates, "GATES", file_gates)
     return replace(_config(repo, copies), opencode_timeout=60)

@@ -11,8 +11,9 @@ from typing import Any
 
 import yaml
 
-from runner import checks, console, messages, prompts, router, session
+from runner import checks, claude_job, console, messages, prompts, router, session
 from runner.agents import ANY, GIT_READ_COMMANDS, JobResult, JobSpec, check_commands
+from runner.claude_job import LOGIN_HELD, NOTE_FILE, Parked
 from runner.config import project_checks
 from runner.developer_job import (
     STRUCTURE_NEEDS,
@@ -33,10 +34,7 @@ from runner.report import TaskRecord
 from runner.session import (
     CHECK_TICKETS,
     CLAUDE_HEADLESS_AGENT,
-    LOGIN_HELD,
-    NOTE_FILE,
     RUNNER_AGENT,
-    Parked,
     Session,
     _catch_up,
     _clear_in_flight,
@@ -124,7 +122,7 @@ def _call_lead(
 ) -> JobResult | None:
     """A lead ticket's job on its branch; None when Claude's limit parked it."""
     try:
-        result = session.call_claude(
+        result = claude_job.call_claude(
             s, job, task.milestone, task.id, ticket=task.id, park=True, routed=routed
         )
     except Parked:
@@ -297,7 +295,7 @@ def _repair_ticket(
         commands=GIT_READ_COMMANDS,
         resume=session_id,
     )
-    session.call_claude(s, job, milestone, subject, ticket=ticket, give_up=True)
+    claude_job.call_claude(s, job, milestone, subject, ticket=ticket, give_up=True)
     return _ticket_problems(s, path) if path.is_file() else ["the repair removed it"]
 
 
@@ -374,7 +372,7 @@ def handle_escalation(s: Session, task: Task, logs: Path, reason: str) -> None:
     if earlier is None:  # only this escalation's decision counts (a parked one resumes too)
         decision_path.unlink(missing_ok=True)
     try:
-        result = session.call_claude(
+        result = claude_job.call_claude(
             s,
             job,
             task.milestone,

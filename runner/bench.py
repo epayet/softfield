@@ -60,6 +60,7 @@ from runner.agents import (
     adapter_for,
     check_commands,
 )
+from runner.claude_job import _record_readings
 from runner.config import Checks, Config, project_checks, read_protected
 from runner.developer_job import _log_running, _prompt, _read_blocked
 from runner.gates import NO_CHANGES, GateContext, GateResult, parse_blocked, run_gates
@@ -78,7 +79,6 @@ from runner.session import (
     _finish_run,
     _metrics_failed,
     _record,
-    _record_readings,
     _record_refusal,
     _start_heartbeat,
     next_number,

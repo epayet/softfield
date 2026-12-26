@@ -12,6 +12,7 @@ import pytest
 from runner import (
     checks,
     claude,
+    claude_job,
     developer_job,
     local_model,
     loop,
@@ -302,15 +303,15 @@ def test_an_expired_login_with_no_other_developer_asks_the_owner_and_costs_no_at
     s = session.open_session(_claude_alone(repo))
 
     loop.work_queue(s, reviews=True, wait=False)
-    fake_clock[0] += session.LOGIN_CHECK
+    fake_clock[0] += claude_job.LOGIN_CHECK
     loop.work_queue(s, reviews=True, wait=False)  # still out: it isn't tried again
     assert len(calls) == before + 1 and len(told) == 1
     assert (repo / ".softfield/tasks/ready/m1-01-thing.md").is_file()
     [item] = _rows(repo, "owner_items")
-    assert (item["kind"], item["resolved"]) == (session.LOGIN_KIND, None)
+    assert (item["kind"], item["resolved"]) == (claude_job.LOGIN_KIND, None)
 
     login[0] = True
-    fake_clock[0] += session.LOGIN_CHECK
+    fake_clock[0] += claude_job.LOGIN_CHECK
     loop.work_queue(s, reviews=True, wait=False)
     [task] = s.report.tasks
     assert (task.result, task.attempts) == ("done", before + 1)

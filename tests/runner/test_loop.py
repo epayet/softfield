@@ -22,6 +22,7 @@ import pytest
 from runner import (
     checks,
     claude,
+    claude_job,
     cli,
     config,
     developer_job,
@@ -8185,7 +8186,7 @@ class _Login:
 
 
 def _login_items(repo: Path) -> list[dict[str, object]]:
-    return [i for i in _rows(repo, "owner_items") if i["kind"] == session.LOGIN_KIND]
+    return [i for i in _rows(repo, "owner_items") if i["kind"] == claude_job.LOGIN_KIND]
 
 
 def _picks(s: session.Session) -> None:
@@ -8262,7 +8263,7 @@ def test_a_planner_job_on_an_expired_login_keeps_its_row_and_says_nothing_on_its
     [row] = [r for r in _rows(repo, "work_queue") if r["kind"] == "planner"]
     assert row["done"] is None and row["not_before"] is not None
     assert [m["author"] for m in _messages(repo)] == ["owner"]
-    assert [i["kind"] for i in _rows(repo, "owner_items")] == [session.LOGIN_KIND]
+    assert [i["kind"] for i in _rows(repo, "owner_items")] == [claude_job.LOGIN_KIND]
     assert len(login.told) == 1
 
     login.works = True
@@ -8288,14 +8289,16 @@ def test_a_review_parked_while_the_login_is_out_goes_when_it_works(
     _picks(s)
     assert waits.park_review(s, "m1") is True
     [row] = [r for r in session.open_rows(s) if r.kind == session.REVIEW]
-    assert s.state.queued[session.row_key(row)][session.LOGIN_HELD] is True
+    assert s.state.queued[session.row_key(row)][claude_job.LOGIN_HELD] is True
     hold = waits.claude_hold(s, session.now())
     assert hold is not None and hold.reason == "Claude's login has expired"
     login.works = True
     fake_clock[0] += timedelta(minutes=5)
     waits.check_login(s)
     [row] = [r for r in session.open_rows(s) if r.kind == session.REVIEW]
-    assert row.not_before is None and session.LOGIN_HELD not in s.state.queued[session.row_key(row)]
+    assert (
+        row.not_before is None and claude_job.LOGIN_HELD not in s.state.queued[session.row_key(row)]
+    )
     assert waits.claude_hold(s, session.now()) is None
 
 
@@ -8314,7 +8317,7 @@ def test_a_restart_on_a_login_still_out_holds_the_ticket_again_and_says_nothing_
     _picks(second)
     assert login.jobs == ["lead-ticket", "probe"]  # the probe goes first, and holds it again
     entry = _state(repo).parked["m1-01-lead"]
-    assert session.RETRY not in entry and entry[session.LOGIN_HELD] is True
+    assert session.RETRY not in entry and entry[claude_job.LOGIN_HELD] is True
     assert len(_login_items(repo)) == 1 and len(login.told) == 1
 
 
@@ -8344,7 +8347,7 @@ def test_the_login_is_the_machines_so_another_projects_item_stands_for_this_one(
     conn = metrics.open_db(_config(repo).metrics_db)
     other = metrics.upsert_project(conn, "other", repo="/elsewhere")
     metrics.upsert_owner_item(
-        conn, other, session.LOGIN_KIND, "claude", text=LOGIN_TEXT, command="", created="2026"
+        conn, other, claude_job.LOGIN_KIND, "claude", text=LOGIN_TEXT, command="", created="2026"
     )
     conn.commit()
     conn.close()
@@ -8364,25 +8367,6 @@ def test_the_login_is_the_machines_so_another_projects_item_stands_for_this_one(
     waits.check_login(s)
     [item] = _login_items(repo)
     assert item["resolved"] is not None  # whichever project's probe passes clears it
-
-
-def test_a_job_that_cannot_park_waits_for_the_login_where_it_is(repo, fake_clock, monkeypatch):
-    """A review `runner milestone` runs has no queue to go back to: it waits, as for a limit."""
-    login = _Login(monkeypatch)
-    s = session.open_session(_config(repo))
-    tries: list[datetime] = []
-    real = login._run_claude
-
-    def run_claude(job, repo_, timeout, log_path, now, resume=None):
-        tries.append(session.now())
-        login.works = len(tries) > 1
-        return real(job, repo_, timeout, log_path, now, resume)
-
-    monkeypatch.setattr(claude, "run_claude", run_claude)
-    job = JobSpec(role="review", prompt="Review.", timeout=1)
-    result = session.call_claude(s, job, "m1", "m1-review-r1")
-    assert result.ok and tries == [THURSDAY, THURSDAY + timedelta(minutes=5)]
-    assert len(_login_items(repo)) == 1 and len(login.told) == 1
 
 
 # --- F101: `runner run` holds when it has nothing to run -------------------------------------

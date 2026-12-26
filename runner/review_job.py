@@ -13,7 +13,17 @@ from typing import Any
 
 import yaml
 
-from runner import allowance, console, dispatch, metrics, prompts, router, session, waits
+from runner import (
+    allowance,
+    claude_job,
+    console,
+    dispatch,
+    metrics,
+    prompts,
+    router,
+    session,
+    waits,
+)
 from runner.agents import (
     GIT_READ_COMMANDS,
     Agent,
@@ -23,6 +33,7 @@ from runner.agents import (
     command_prefix,
     refused_command,
 )
+from runner.claude_job import Parked, _note_unread, _record_readings
 from runner.config import project_checks, read_protected
 from runner.developer_job import _log_running, block
 from runner.gates import is_test_code, is_test_file
@@ -34,12 +45,9 @@ from runner.review import Finding, ReviewFileError, parse_checkpoint
 from runner.session import (
     CHECK_TICKETS,
     CHECKPOINT,
-    Parked,
     Session,
     _milestone_row,
-    _note_unread,
     _record,
-    _record_readings,
     _record_refusal,
     _rel,
     _set_reason,
@@ -352,7 +360,7 @@ def checkpoint(s: Session, milestone: str, out: Path | None = None) -> None:
         s.state.queued.setdefault(row_key(row), {}).update(kept)
         save_state(s.state, s.state_path)
     try:
-        result = session.call_claude(
+        result = claude_job.call_claude(
             s,
             job,
             milestone,

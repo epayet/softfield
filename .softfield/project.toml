@@ -20,7 +20,6 @@ imports_at_top = true                   # ADR 55 item 4: own modules are importe
 over_limit = [
     "runner/loop.py",
     "runner/requests.py",
-    "runner/session.py",
     "tests/factory_dashboard/test_app.py",
     "tests/factory_dashboard/test_board.py",
     "tests/factory_dashboard/test_overview.py",
