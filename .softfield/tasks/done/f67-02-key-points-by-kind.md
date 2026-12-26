@@ -31,3 +31,10 @@ Follow the mock-up, `.softfield/cards/f67-mockup/review.html`, which the owner a
 - the layout check passes at 390 px
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
