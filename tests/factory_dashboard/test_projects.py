@@ -1365,11 +1365,13 @@ def test_the_logs_box_keeps_its_height_with_no_lines_one_or_fifty(
     # change the logs to one line
     docker.logs = "web-1 | first line"
     page.clock.run_for(5_001)
+    expect(box.locator("pre")).to_contain_text("web-1 | first line")
     height_one = pre_no.bounding_box()["height"]
 
     # change the logs to 50 lines
     docker.logs = "\n".join(f"web-1 | line {i}" for i in range(50))
     page.clock.run_for(5_001)
+    expect(box.locator("pre")).to_contain_text("web-1 | line 49")
     height_fifty = pre_no.bounding_box()["height"]
 
     # the height is the same at every step
