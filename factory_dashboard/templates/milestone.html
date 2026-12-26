@@ -341,7 +341,7 @@
     </tbody></table></div></details>
   {% endif %}
   {% if "lessons" in signoff_html %}
-  <details id="lessons">{{ summary("Lessons", gists.lessons) }}
+  <details id="lessons">{{ summary("Lessons and memory", gists.lessons) }}
     <div class="inside">{{ signoff_html["lessons"] | safe }}</div></details>
   {% endif %}
   {% if "clogged" in signoff_html %}

@@ -849,7 +849,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .thread-page #review details.part { border-top: 1px solid var(--grid); }
 .thread-page #review details.part > summary { list-style: none; justify-content: space-between; gap: 10px; }
 .thread-page #review details.part > summary::-webkit-details-marker { display: none; }
-.thread-page #review details.part > .idea { margin-bottom: 8px; }
+.thread-page #review details.part > .idea { margin-bottom: 8px; overflow-wrap: anywhere; }
 .thread-page #review .gist { font: 12px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 .thread-page #review .whole { display: flex; flex-direction: column; justify-content: center; min-height: 52px; margin-top: 4px; padding: 6px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 4px solid var(--ink-2); color: var(--fg); text-decoration: none; }
 .thread-page #review .whole b { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; }

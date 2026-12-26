@@ -193,6 +193,13 @@
         {% for plate in review.ideas %}{{ plate | safe }}{% endfor %}
       </details>
       {% endif %}
+      {% if review.memories or review.lessons %}
+      <details class="part" id="lessons-memory">
+        <summary class="fold">Lessons and memory{% if review.lessons_gist %} <span class="gist">{{ review.lessons_gist }}</span>{% endif %}</summary>
+        {{ review.memories | safe }}
+        {% if review.lessons %}<div class="sheet">{{ review.lessons | safe }}</div>{% endif %}
+      </details>
+      {% endif %}
       {% if review.round_no %}
       </details>
       {% endif %}

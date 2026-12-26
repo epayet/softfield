@@ -173,7 +173,15 @@ def test_milestone_detail_shows_signoff_parts_by_text(milestone_detail_client):
 
 def test_milestone_detail_follows_the_sheets_order(milestone_detail_client):
     html = milestone_detail_client.get("/milestones/f1").text
-    ids = ["decisions", "what-changed", "how-to-test", "what-next", "later", "lessons", "clogged"]
+    ids = [
+        "decisions",
+        "what-changed",
+        "how-to-test",
+        "what-next",
+        "later",
+        "lessons",
+        "clogged",
+    ]
     assert [html.index(f'id="{i}"') for i in ids] == sorted(html.index(f'id="{i}"') for i in ids)
 
 
@@ -1641,7 +1649,7 @@ def test_the_nine_folds_are_closed_with_their_gists(db_path, serve):
     assert _gist(page, "meant") == "What it was meant to do Done when: 1 met · 1 not yet"
     assert _gist(page, "later") == "Left for later 2 points"
     assert _gist(page, "findings") == "What the review caught 3: 2 fixed, 1 left as it is"
-    assert _gist(page, "lessons") == "Lessons 3"
+    assert _gist(page, "lessons") == "Lessons and memory 3"
     assert _gist(page, "clogged") == "What clogged the line 1, with its fix"
     assert _gist(page, "results") == "What it cost $4.15, of which the review $2.85"
     assert _gist(page, "tickets") == "Tickets 1 of 1 done"

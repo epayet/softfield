@@ -2528,3 +2528,115 @@ def test_another_projects_turn_down_leaves_the_idea_alone(one_idea):
     _turned(one_idea, project="elsewhere")
     idea = _the_idea(one_idea)
     assert (idea.state, idea.said) == ("plant", None)
+
+
+# --- the thread's "Lessons and memory" fold (F261 D8) ----------------------------------------
+
+
+def _lessons_fold(review: str) -> str:
+    """The fold, the last one of the plate; the memory plates hold folds of their own."""
+    start = review.index('<details class="part" id="lessons-memory">')
+    return review[start : review.index('<a class="whole"', start)]
+
+
+def _fold_summary(review: str) -> str:
+    found = re.search(r"<summary[^>]*>Lessons and memory.*?</summary>", review, re.S)
+    assert found, "no Lessons and memory fold"
+    return _text(found[0])
+
+
+def test_lessons_and_memory_is_a_closed_fold_suggestions_first(planning, db_path, serve):
+    review = _drawn(
+        db_path,
+        serve,
+        "f280-fold",
+        what_next="> An idea.",
+        lessons="- First lesson.\n> Remember (you): A rule.\n- Second lesson.",
+    )
+    assert '<details class="part" id="lessons-memory">' in review  # closed
+    assert review.index("Ideas from this review") < review.index("Lessons and memory")
+    fold = _lessons_fold(review)
+    assert fold.index('id="memory-f280-r1"') < fold.index("First lesson.")
+    assert re.search(r"<ul><li>First lesson\.</li><li>Second lesson\.</li></ul>", fold)
+    assert "data-press" in fold  # its buttons
+
+
+def test_no_lessons_and_no_suggestions_has_no_fold(planning, db_path, serve):
+    review = _drawn(db_path, serve, "f281-bare", changed="- Changed.", what_next="> An idea.")
+    assert "Lessons and memory" not in review
+
+
+def test_a_suggestion_in_any_section_shows_once_in_the_fold(planning, db_path, serve):
+    sections = ("changed", "how_to_test", "decisions", "what_next", "later", "lessons", "clogged")
+    said = {k: f"- Words.\n> Remember (you): Rule of {k}." for k in sections}
+    fold = _lessons_fold(_drawn(db_path, serve, "f282-every", **said))
+    page = _thread(serve(), "f282")
+    for n, key in enumerate(sections, start=1):
+        assert page.count(f'id="memory-f282-r{n}"') == 1, key
+        assert f'id="memory-f282-r{n}"' in fold, key
+        assert page.count(f"Rule of {key}.</q>") == 1, key
+    assert f"{len(sections)} to keep or drop" in _fold_summary(page)
+
+
+def test_an_idea_quoted_in_the_lessons_shows_in_ideas_only(planning, db_path, serve):
+    review = _drawn(db_path, serve, "f283-idea", lessons="- A lesson.\n> Quoted idea words.")
+    assert review.count("Quoted idea words.") >= 1
+    assert "Quoted idea words." not in _lessons_fold(review)
+    assert "Ideas from this review 1" in _text(review)
+
+
+@pytest.mark.parametrize(
+    ("lessons", "gist"),
+    [("- A.", "1 lesson"), ("- A.\n- B.\n- C.", "3 lessons")],
+)
+def test_with_nothing_to_keep_the_fold_counts_the_lessons(planning, db_path, serve, lessons, gist):
+    review = _drawn(db_path, serve, "f284-count", lessons=lessons)
+    assert _fold_summary(review) == f"Lessons and memory {gist}"
+
+
+@pytest.mark.parametrize(
+    ("result", "gist", "said"),
+    [
+        ("kept owner.md", "1 lesson", "Kept"),
+        ("dropped", "1 lesson", "Dropped"),
+        ("no such file", "1 to keep or drop", "no such file"),
+    ],
+)
+def test_an_answered_suggestion_still_shows(planning, db_path, serve, result, gist, said):
+    at = NOW.isoformat()
+
+    def answered(conn) -> None:
+        value = {"keep": result != "dropped", "verb": "remember", "scope": "you", "text": "A rule."}
+        pid = _project_id(conn)
+        rid = metrics.add_request(conn, pid, "remember", "f285/r1", json.dumps(value), at)
+        metrics.finish_request(conn, rid, at, result)
+
+    _write(db_path, answered)
+    review = _drawn(db_path, serve, "f285-said", lessons="- A.\n> Remember (you): A rule.")
+    assert _fold_summary(review) == f"Lessons and memory {gist}"
+    assert said.lower() in _text(_lessons_fold(review)).lower()
+
+
+def test_pressing_remember_in_the_fold_stores_it_without_scrolling_sideways(
+    page, planning, db_path, serve
+):
+    long = "a_very_long_name_" * 8
+    _drawn(db_path, serve, "f286-press", lessons=f"- `{long}`\n> Remember (you): `{long}`")
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, serve(), "/planning/f286")
+    page.click("#lessons-memory > summary")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    plate = page.locator("#lessons-memory #memory-f286-r1")
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        plate.locator(".actions .btn.go[data-press]").click()
+    assert "on-its-way" in (plate.get_attribute("class") or "")
+    assert plate.locator(".way").inner_text().startswith("On its way")
+    conn = metrics.open_db(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT subject, value, done FROM owner_requests WHERE kind = 'remember'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert [(r["subject"], r["done"]) for r in rows] == [("f286/r1", None)]
+    assert json.loads(rows[0]["value"])["keep"] is True

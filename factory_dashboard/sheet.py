@@ -115,6 +115,15 @@ def sheet_memories(sheet: dict[str, Any], key: str) -> list[memory.Suggestion]:
     return memory.suggestions(text, short_key(key))
 
 
+def _quoted(line: str) -> bool:
+    return line.strip().startswith(">")
+
+
+def _unquoted(text: str | None) -> str:
+    """``text`` without its quoted lines: the thread draws each in its own fold (F261 D8)."""
+    return "\n".join(line for line in (text or "").split("\n") if not _quoted(line))
+
+
 def asks_nothing(decisions: str) -> bool:
     """Whether a sheet's "Decisions waiting for you" starts "none", in any case, a bullet or
     not (F216 D4): it shows no plate, on the card's page or its thread."""
@@ -511,7 +520,8 @@ def _in_short(sheet: dict[str, Any]) -> str:
     own = sheet.get("in_short", "")
     if own.strip():
         return " ".join(_plain(line) for line in own.splitlines() if line.strip())
-    first, *rest = [line.strip() for line in sheet.get("changed", "").strip().splitlines()] or [""]
+    changed = _unquoted(sheet.get("changed")).strip()
+    first, *rest = [line.strip() for line in changed.splitlines()] or [""]
     wrapped = takewhile(lambda line: line and not _ITEM.match(line), rest)
     return re.split(r"(?<=\.) ", _plain(" ".join([first, *wrapped])), maxsplit=1)[0]
 
@@ -574,6 +584,9 @@ class Review:
     how_to_test: str  # HTML; "" for a sheet without it
     steps: int | None  # None when How to test isn't in steps
     ideas: list[str]  # its ideas as plates' HTML (F164 D4)
+    memories: str  # HTML of every memory suggestion's plate (F261 D8); "" with none
+    lessons: str  # HTML of the lessons, without quoted lines; "" with none
+    lessons_gist: str  # the "Lessons and memory" fold's count
     gist: str  # what the card's page holds
     ripe: bool
     signing_off: bool
@@ -638,6 +651,17 @@ def _round_plate(
     )
 
 
+def _lessons_gist(
+    conn: sqlite3.Connection, suggested: list[memory.Suggestion], lessons: int | None
+) -> str:
+    """The suggestions that wait for the owner, waiting or refused; with none, the lessons."""
+    states = [memory.state(conn, s) for s in suggested]
+    waiting = sum(1 for s in states if s == memory.WAITING or s.startswith(memory.REFUSED))
+    if waiting:
+        return f"{waiting} to keep or drop"
+    return _plural(lessons, "lesson", "lessons") if lessons else ""
+
+
 def _review(
     conn: sqlite3.Connection, project: str, project_id: int, thread: str, now: datetime
 ) -> Review | None:
@@ -659,13 +683,21 @@ def _review(
     if row is None or (sheet := stored_sheet(row["signoff"])) is None:
         return None
     ideas = [idea_plate(i) for i in review_ideas(conn, project, row["key"])]
-    memories = iter(sheet_memories(sheet, row["key"]))
     factory = _factory_project(conn, project)
-    # in reading order, so memory lines keep their numbers: "changed" is drawn only for its own
     html = {
-        key: _to_html(sheet.get(key), memories=memories, conn=conn, factory_project=factory)
-        for key in ("changed", "how_to_test", "decisions")
+        key: _to_html(_unquoted(sheet.get(key)))
+        for key in ("changed", "how_to_test", "decisions", "lessons")
     }
+    suggested = sheet_memories(sheet, row["key"])
+    quoted = [
+        line
+        for k in _IDEA_SECTIONS
+        for line in str(sheet.get(k) or "").splitlines()
+        if memory.suggestions(line, "")
+    ]
+    plates = _to_html(
+        "\n".join(quoted), memories=iter(suggested), conn=conn, factory_project=factory
+    )
     ripe = any(m["key"] == row["key"] for m in live_line(conn, project, now)["field"]["ripe"])
     last = conn.execute(
         "SELECT done, result FROM owner_requests WHERE project_id = ? AND kind = 'signoff'"
@@ -693,6 +725,9 @@ def _review(
         how_to_test=html["how_to_test"],
         steps=_items(sheet.get("how_to_test")),
         ideas=ideas,
+        memories=plates,
+        lessons=html["lessons"],
+        lessons_gist=_lessons_gist(conn, suggested, _items(sheet.get("lessons"))),
         gist=_review_gist(sheet, bool(_milestone_spend(conn, row["id"])), done_check),
         ripe=ripe,
         signing_off=signing_off,
