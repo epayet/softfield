@@ -38,3 +38,9 @@ Add a `size` check, in check-all and the gates, that fails when a Python file in
 - `softfield check-all` on Softfield's main passes with the settings in `.softfield/project.toml` (the five listed files are the only ones over)
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: blocked
+reason: the lead ticket changed nothing
+```
