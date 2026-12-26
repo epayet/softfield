@@ -1040,7 +1040,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   .proposal-page #actions:has(#add-note) { flex-direction: column; align-items: stretch; }
   .proposal-page #actions, .proposal-page .action-buttons { flex-direction: row; align-items: center; }
    .proposal-page #actions:has(#reject[open], #approve-first[open]),
-   .proposal-page .action-buttons:has(#reject[open], #approve-first[open]) { flex-wrap: wrap; }
+   .proposal-page .action-buttons:has(#reject[open], #approve-first[open], .note-open:not([hidden])) { flex-wrap: wrap; }
    .proposal-page .action-buttons { flex: 1 1 auto; min-width: 0; overflow: hidden; }
   .proposal-page #review-count { display: none; }
   .proposal-page #primary, .proposal-page #send-back, .proposal-page :is(#reject, #approve-first):not([open]) { flex: 0 0 auto; }

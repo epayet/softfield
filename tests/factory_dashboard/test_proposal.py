@@ -1377,6 +1377,22 @@ def test_the_note_box_shows_on_a_phone(page, planning, db_path, serve):
     assert page.locator("#proposal-note").evaluate("e => e.offsetWidth > 0")
 
 
+def test_on_a_phone_the_opened_note_box_takes_a_row_of_its_own(page, planning, db_path, serve):
+    """F308: at 390 px the opened box is as wide as the dock's buttons row, with every button
+    under it, not squeezed beside them."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#note-btn")
+    row = page.locator(".action-buttons").bounding_box()
+    box = page.locator("#proposal-note").locator("..").bounding_box()
+    assert row and box
+    assert box["width"] >= row["width"] - 1
+    for button in ("#approve-plan", "#approve-first > summary", "#note-btn", "#reject > summary"):
+        assert _top(page, button) >= box["y"] + box["height"], button
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
+
+
 def test_note_trims_whitespace_in_posted_text(page, planning, db_path, serve):
     """Whitespace around a note is trimmed before posting."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
