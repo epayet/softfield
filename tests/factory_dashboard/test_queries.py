@@ -526,8 +526,8 @@ def test_the_runs_and_jobs_pages_print_local_times(paris, serve, db_path):
     pages = ("/runs", "/runs/20261029-090000", "/jobs", f"/jobs/{job}", f"/projects/{PROJECT}")
     for path in pages:
         html = client.get(path).text
-        assert "2026-10-29T09:" in html, path
-        assert "2026-10-29T08:" not in html, path
+        assert "29 Oct 09:" in html, path
+        assert "2026-10-29T" not in html, path
 
 
 REVIEWER, OTHER_REVIEWER, SHADOW = "copilot-auto", "copilot-gpt", "copilot-shadow"

@@ -83,8 +83,23 @@ def shown(at: str | datetime | None, form: str | None = None) -> str:
     return moment.strftime(form) if form else moment.isoformat()
 
 
+def when(at: str | datetime | None) -> str:
+    """A stored time as a short local stamp: ``29 Oct 09:00`` (F440 D2)."""
+    moment = local(at)
+    if moment is None:
+        return ""
+    return moment.strftime("%-d %b %H:%M")
+
+
 templates.env.filters.update(
-    usd=usd, pct=pct, tokens=short, ago=ago, local=shown, agent_token=agent_token, signed=signed
+    usd=usd,
+    pct=pct,
+    tokens=short,
+    ago=ago,
+    local=shown,
+    when=when,
+    agent_token=agent_token,
+    signed=signed,
 )
 
 # Cache by path -> (mtime, first 10 hex chars of sha256).
