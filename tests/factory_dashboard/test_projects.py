@@ -1342,6 +1342,49 @@ def test_the_logs_box_shows_new_lines_after_five_seconds(page, projects_client, 
     expect(box.locator("pre")).to_contain_text("web-1 | second line")
 
 
+def test_the_logs_box_keeps_its_height_with_no_lines_one_or_fifty(
+    page, projects_client, docker, app_repo
+):
+    """F422 D: the open box is 12 lines tall from the moment it opens,
+    so lines arriving push nothing down."""
+    from playwright.sync_api import expect
+
+    docker.ps = _running()
+    docker.logs = ""
+    page.clock.install()
+    open_page(page, projects_client, "/projects")
+    logs = page.locator(f'[aria-controls="tail-{APP}"]')
+    box = page.locator(f"#tail-{APP}")
+    logs.click()
+    expect(box).to_be_visible()
+
+    # measure with no lines
+    pre_no = box.locator("pre").first
+    height_no = pre_no.bounding_box()["height"]
+
+    # change the logs to one line
+    docker.logs = "web-1 | first line"
+    page.clock.run_for(5_001)
+    height_one = pre_no.bounding_box()["height"]
+
+    # change the logs to 50 lines
+    docker.logs = "\n".join(f"web-1 | line {i}" for i in range(50))
+    page.clock.run_for(5_001)
+    height_fifty = pre_no.bounding_box()["height"]
+
+    # the height is the same at every step
+    assert height_no == pytest.approx(height_one, rel=1e-2)
+    assert height_no == pytest.approx(height_fifty, rel=1e-2)
+
+    # the height matches the 12-line calculation: 12 * 1.5em + 16px padding
+    # at 12px font: 12 * 18 + 16 = 232
+    assert height_no == pytest.approx(232, rel=1e-2)
+
+    # with 50 lines it scrolls inside
+    pre_fifty = box.locator("pre").first
+    assert pre_fifty.evaluate("el => el.scrollHeight > el.clientHeight") is True
+
+
 def test_live_idle_stays_true_after_the_box_scroll(page, projects_client, docker, app_repo):
     """F265 D9: after the box's own scroll to the bottom, liveIdle() is still true."""
     from playwright.sync_api import expect
