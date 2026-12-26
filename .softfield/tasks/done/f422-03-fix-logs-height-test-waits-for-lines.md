@@ -24,3 +24,12 @@ The logs box's height test measures the box only once the lines it is measuring 
 - the other assertions stay as they are
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 377
+gate_failures: []
+tokens: 87135
+```
