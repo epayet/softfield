@@ -46,7 +46,7 @@ from runner.gates import GateResult
 from runner.gitops import Git
 from runner.local_model import STOP_LOST, STOP_REPEATING, OpencodeRun, StreamFacts, TokenTotals
 from runner.procs import Skipped
-from runner.report import SessionReport, TaskRecord
+from runner.report import SessionReport, TaskRecord, sessions_dir
 from runner.state import State, load_state, save_state
 from runner.tasks import load_dir, milestone_order, parse_task
 from tests.runner.conftest import THURSDAY, git, write_task
@@ -184,7 +184,7 @@ def test_task_merges_on_first_attempt(repo, fake_model):
     done = repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md"
     assert "result: done" in done.read_text()
     assert "task/m1-01-thing" not in git(repo, "branch")
-    assert list((repo / ".softfield" / "sessions").glob("*.md"))
+    assert list(sessions_dir(repo).glob("*.md"))
     assert git(repo, "status", "--porcelain") == ""
     # Who did what is visible in the log (ADR 00 A4): the owner authors every commit, the
     # model that did the work is its co-author (F312 D3)
@@ -198,12 +198,10 @@ def test_task_merges_on_first_attempt(repo, fake_model):
             "Co-Authored-By: m (local) <local-m@softfield.invalid>"
         )
     )
-    # the runner's bookkeeping: the owner's, with no co-author
-    report_commit = git(repo, "log", "-1", "--format=%an%n%B")
-    assert report_commit.startswith("Test\nrunner: session")
-    assert "Co-Authored-By" not in report_commit
+    # F453 D3: a run that ends makes no commit of its own
+    assert git(repo, "rev-parse", "HEAD").strip() == merge
     # The session report is a summary (f1-06); the commits are on the run's dashboard page.
-    session = next((repo / ".softfield" / "sessions").glob("*.md")).read_text()
+    session = next(sessions_dir(repo).glob("*.md")).read_text()
     assert "`m1-01-thing`" in session and "/runs/" in session
     body = git(repo, "log", "-1", "--format=%B", merge)
     assert body.startswith("M1: thing\n\nMake the thing work.\n\n1 attempt; model ")  # F312 D2
@@ -406,7 +404,7 @@ def test_developers_may_edit_tests_and_touch_other_files_and_the_report_says_so(
     assert task.result == "done"
     assert task.outside_files == ["coucou/helper.py"]
     assert task.changed_tests == ["tests/unit/test_thing.py"]
-    text = next((repo / ".softfield" / "sessions").glob("*.md")).read_text()
+    text = next(sessions_dir(repo).glob("*.md")).read_text()
     assert "edited existing tests (review these): tests/unit/test_thing.py" in text
 
 
@@ -8435,7 +8433,7 @@ def test_every_lead_ticket_held_by_the_week_holds_the_run_which_says_what_waits_
     assert seen == [line, line, line]  # three polls: the queue didn't return
     assert jobs == [] and report.tasks == [] and not report.idle  # and it spent no Claude
     assert capsys.readouterr().out.count(line) == 1
-    assert not (repo / ".softfield" / "sessions").exists()
+    assert not sessions_dir(repo).exists()
 
 
 def test_the_run_takes_a_lead_ticket_over_the_pace_line_at_once_and_never_idles(
@@ -8724,7 +8722,7 @@ def test_an_idle_run_with_work_done_ends_its_session_at_midnight_to_report_it(
     report = _run(repo)
     assert report.idle and report.review is None
     assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
-    assert len(list((repo / ".softfield" / "sessions").glob("*.md"))) == 1
+    assert len(list(sessions_dir(repo).glob("*.md"))) == 1
 
 
 def test_the_new_day_that_ends_an_idle_session_is_the_machines(repo, paris, monkeypatch):
@@ -8746,7 +8744,7 @@ def test_a_ctrl_c_while_idle_ends_the_run_with_its_session_report(
     report = _run(repo)
     assert not report.idle and report.review is None
     assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
-    assert len(list((repo / ".softfield" / "sessions").glob("*.md"))) == 1
+    assert len(list(sessions_dir(repo).glob("*.md"))) == 1
     assert "[runner] Ended by you." in capsys.readouterr().out
     assert _rows(repo, "runs")[-1]["ended"] is not None
 
@@ -8774,7 +8772,7 @@ def test_a_ctrl_c_between_two_idle_polls_ends_the_run_with_its_session_report_to
     report = _run(repo)
     assert not report.idle and not report.restart
     assert [(t.id, t.result) for t in report.tasks] == [("m1-01-thing", "done")]
-    assert len(list((repo / ".softfield" / "sessions").glob("*.md"))) == 1
+    assert len(list(sessions_dir(repo).glob("*.md"))) == 1
     assert "[runner] Ended by you." in capsys.readouterr().out
     assert _rows(repo, "runs")[-1]["ended"] is not None
 
@@ -8785,7 +8783,7 @@ def test_a_ctrl_c_while_the_run_isnt_idle_is_still_an_interrupt(repo, fake_clock
     _ctrl_c_at_the_owners_requests(monkeypatch, lambda: True)
     with pytest.raises(KeyboardInterrupt):
         _run(repo)
-    assert not (repo / ".softfield" / "sessions").exists()
+    assert not sessions_dir(repo).exists()
     session.end_open_runs()
     assert _rows(repo, "runs")[-1]["verdict"] == "interrupted"
 

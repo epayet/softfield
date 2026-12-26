@@ -23,13 +23,17 @@ from runner.report import (
     milestone_report,
     observations,
     render,
+    sessions_dir,
     with_report,
 )
+from runner.session import close_session, open_session
 from runner.usage import ClaudeUsage
 from tests.factory_dashboard.conftest import OPUS, PROJECT, SONNET, _job, write_fixture
 from tests.factory_dashboard.test_queries import _make_lead_db, write_sonnet_ticket
+from tests.runner.conftest import git
 from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     REPORT_FILE,
+    _config,
     _on_wednesday,
     _rows,
     _run,
@@ -45,6 +49,23 @@ def test_a_sessions_title_and_address_are_local(paris):
     text = render(SessionReport(started=T0, ended=T0 + timedelta(minutes=30)))
     assert "# Session 2026-09-27 16:00" in text
     assert f"{DASHBOARD_URL}/runs/20260927-160000" in text
+
+
+@pytest.mark.parametrize("stray", [False, True])
+def test_a_closed_session_keeps_its_report_out_of_git(repo, stray):
+    """F453 D3, D4: no commit for the report; a change left over is still committed."""
+    s = open_session(_config(repo))
+    s.report.tasks.append(TaskRecord("m1-01-a", "m1", "done"))
+    if stray:
+        (repo / "stray.txt").write_text("left over\n")
+    before = git(repo, "rev-parse", "HEAD").strip()
+    close_session(s)
+    [report] = sessions_dir(repo).glob("*.md")
+    assert sessions_dir(repo) == repo / ".softfield" / "var" / "sessions"
+    assert "`m1-01-a`" in report.read_text()
+    assert git(repo, "status", "--porcelain") == ""
+    changed = git(repo, "log", "--name-only", "--format=", f"{before}..").split()
+    assert changed == (["stray.txt"] if stray else [])
 
 
 def _report() -> SessionReport:

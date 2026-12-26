@@ -18,8 +18,9 @@ import yaml
 from runner import metrics, notify
 from runner.config import project_name
 from runner.developer_job import BLOCKED_KIND, blocked_text
-from runner.gitops import Git, with_trailers
+from runner.gitops import Git
 from runner.milestone import WAITS, footer_fields, signed_off, signoff_sections
+from runner.report import sessions_dir
 from runner.state import State
 from runner.tasks import (
     STOPPED,
@@ -292,13 +293,12 @@ def verdict(
 
 
 def record_verdict(repo: Path, text: str) -> Path | None:
-    """Append the verdict to the latest session report and commit it."""
-    reports = sorted((repo / ".softfield" / "sessions").glob("*.md"))
+    """Append the verdict to the latest session report, which git ignores: no commit."""
+    reports = sorted(sessions_dir(repo).glob("*.md"))
     if not reports:
         return None
     with reports[-1].open("a", encoding="utf-8") as fh:
         fh.write(f"\n## Verdict\n\n```\n{text}```\n")
-    Git(repo).commit_all(with_trailers("runner: milestone verdict", agent="runner"))
     return reports[-1]
 
 

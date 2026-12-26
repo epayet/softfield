@@ -41,3 +41,10 @@ Read D3 and D4 in `.softfield/cards/f453-the-factory-seems-to-make-a.md`.
 - a project with no report yet records a verdict without an error
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

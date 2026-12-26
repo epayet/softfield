@@ -74,7 +74,7 @@ The owner starts a whole milestone with `softfield milestone N` ([ADR 12](../.so
 
    Every two developer merges, a short **checkpoint** review looks at what just merged and steers the next tickets. The lead's own tickets (`agent: lead`) run in the same queue, done headlessly and merged only when every check passes.
 7. **Escalation:** the headless frontier model, at most twice per task. It repairs or splits the spec, adds missing facts, does the task itself, or drafts an ADR for the owner. Its code must pass every check, or it stays on a branch. The runner commits its changes and moves the file.
-8. **Session report:** written to `.softfield/sessions/` at the end.
+8. **Session report:** written to `.softfield/var/sessions/` at the end, on this machine only.
 
 After a milestone's tasks are done, the review loop (`softfield review --milestone N` on its own) runs the staging end-to-end tests and a headless review. Blocking and should-fix findings become fix tasks or direct fixes, and nits worth a run become a quoted line the owner can plant, or are said in the report. The loop stops on the rules in `workflow.md`.
 

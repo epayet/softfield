@@ -124,7 +124,7 @@ A section with nothing to say is left out, heading and all, except In short, 1 a
 
 ## Reporting
 - The numbers come from the metrics database: `softfield report <key>` for a milestone review, the same queries as the dashboard (`factory_dashboard/queries.py`). The database isn't in git, so the review keeps a frozen snapshot.
-- The runner writes a session report to `.softfield/sessions/` after every run.
+- The runner writes a session report to `.softfield/var/sessions/` after every run: on this machine only, not in git.
 - After any session you lead, add a short narrative: what went well, what didn't, what it cost against the local model's share, and what to improve. After an interactive session that exercised the pipeline, summarise it briefly in the chat too.
 
 ## Developers' notes

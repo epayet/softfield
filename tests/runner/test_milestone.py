@@ -1282,6 +1282,31 @@ def test_a_round_that_stopped_isnt_due_until_more_is_approved_and_merged(repo, m
     assert (reviewed == last) is not usable
 
 
+def test_a_finished_review_ends_with_one_commit_its_numbers(repo, monkeypatch):
+    """F453 D3, D4: no session report or verdict commit beside them, and the review is not due
+    again until more work of the card is merged."""
+    _reviewed_f9(repo)
+    _commit(repo, "F9 plan approved")
+    _merge(repo, "f9-02-b")
+    _reviews_write(monkeypatch, REVIEW_DOC)
+    before = git(repo, "rev-parse", "HEAD").strip()
+    assert milestone.run_due_review(_config(repo), "f9") == "clean"
+    subjects = git(repo, "log", "--format=%s", f"{before}..").splitlines()
+    assert subjects == ["runner: f9 review metrics", "review F9 round 1"]
+    last = git(repo, "show", "--name-only", "--format=", "HEAD").split()
+    assert last == [".softfield/reviews/f9-metrics.md"]
+    head = git(repo, "rev-parse", "HEAD")
+    report = owner.record_verdict(repo, "VERDICT\n")
+    assert report is not None and report.parent == repo / ".softfield" / "var" / "sessions"
+    assert report.read_text().endswith("## Verdict\n\n```\nVERDICT\n```\n")
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "status", "--porcelain") == ""
+    assert _due(repo) == []
+    _commit(repo, "F9 plan approved")
+    _merge(repo, "f9-03-c")
+    assert _due(repo) == ["f9"]
+
+
 # --- what a new round is told and stores (F65 D2, D3) ----------------------------------------
 
 BEFORE, AFTER, LATER = (f"{year}-01-01T10:00:00+00:00" for year in (2000, 2100, 2101))
@@ -1951,7 +1976,7 @@ def test_a_skipped_review_keeps_its_row_its_edits_and_counts_no_round(repo, monk
     assert git(repo, "branch", "--show-current").strip() == "main"
     assert git(repo, "status", "--porcelain") == ""
     assert "reviewed.txt" in git(repo, "show", "--name-only", "interrupted/review-m1")
-    reports = (repo / ".softfield" / "sessions").glob("*.md")
+    reports = (repo / ".softfield" / "var" / "sessions").glob("*.md")
     assert any(session.SKIPPED_BY_YOU in r.read_text() for r in reports)
 
 
@@ -2202,7 +2227,7 @@ def test_a_pause_stops_a_reviews_round_which_goes_on_after_the_resume(
         assert job["note"] == metrics.PAUSED_BY_YOU
         assert git(repo, "branch", "--show-current").strip() == "main"
         assert git(repo, "status", "--porcelain") == ""
-        reports = (repo / ".softfield" / "sessions").glob("*.md")
+        reports = (repo / ".softfield" / "var" / "sessions").glob("*.md")
         assert any(metrics.PAUSED_BY_YOU in r.read_text() for r in reports)
         _press_pause(opened[0], there.project_name, kind.replace("pause", "resume"))
 

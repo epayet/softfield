@@ -451,7 +451,7 @@ the real thing is a should-fix finding on the test. If the live database lacks t
 milestone added, say so and rely on the tests: don't invent data.
 
 Read the tests as closely as the code: missing edge cases, and every existing test a
-developer edited (the session reports in .softfield/sessions/ list them).
+developer edited (the session reports in .softfield/var/sessions/ list them).
 
 The card's after pictures and its mock-up (ADR 40 item 6): {pictures}
 With pictures, open them with Read and end "What changed" in the review report with one line:

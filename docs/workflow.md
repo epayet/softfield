@@ -150,7 +150,7 @@ ADR 00 A4: every automated commit says who made it. F312 D3: the owner (the repo
 | Made by | Author | Co-author | Trailer |
 |---|---|---|---|
 | A developer (merges and task-branch WIP) | owner | the agent that ran it | `Agent: local-model` (a local model) or its id, plus `Task:`, `Model:`, `Attempts:` on merges |
-| Runner bookkeeping (session reports, verdicts, merging main into a branch) | owner | none | `Agent: runner` |
+| Runner bookkeeping (task moves, review metrics, merging main into a branch) | owner | none | `Agent: runner` |
 | A lead job (lead tickets, directions, escalations, finishes, checkpoints, reviews, planner drafts and names) | owner | the agent that ran it | `Agent: claude-headless` (plus `Task:` on a lead ticket's merge and an `implemented` escalation's commit, and `Developer:`, `Task:`, `Model:` on a finished branch's merge) |
 | A stand-in's checkpoint or pre-review (Copilot) | owner | the agent that ran it | `Agent: runner` |
 | Interactive Claude | owner | `Claude …` | none |
@@ -184,7 +184,7 @@ Evidence from milestone reports leads to an ADR, and nothing changes until the o
 
 The owner wants to learn how the frontier + local workflow performs, so every runner session leaves a report.
 
-- **Deterministic part:** the runner writes `.softfield/sessions/YYYY-MM-DD-HHMM.md` at the end of each session, with no AI involved and no Pro usage. It covers:
+- **Deterministic part:** the runner writes `.softfield/var/sessions/YYYY-MM-DD-HHMM.md` at the end of each session, with no AI involved and no Pro usage. It stays on this machine: git ignores it and no commit is made (the reports written before F453 are still in `.softfield/sessions/`). A review's verdict is added to the latest one. It covers:
   - tasks attempted, their outcomes and attempts, and wall-clock time per task and phase (warm-up, model, gates)
   - gate failures by gate, plus BLOCKED and escalation events
   - **local tokens:** input and output tokens processed by the local model, from OpenCode's JSON events

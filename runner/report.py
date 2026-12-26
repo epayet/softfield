@@ -1,5 +1,6 @@
-"""Session reports in .softfield/sessions/: what happened, what it cost, what to improve. And
-``runner report <key>``: a milestone review's numbers from the metrics database."""
+"""Session reports in .softfield/var/sessions/, on this machine only (F453 D3): what happened,
+what it cost, what to improve. And ``runner report <key>``: a milestone review's numbers from
+the metrics database."""
 
 import sqlite3
 from dataclasses import dataclass, field
@@ -180,8 +181,13 @@ def render(report: SessionReport, claude: ClaudeUsage | None = None) -> str:
     return "\n".join(lines) + "\n"
 
 
+def sessions_dir(repo: Path) -> Path:
+    """Where the session reports are: ``.softfield/var/``, which git ignores."""
+    return repo / ".softfield" / "var" / "sessions"
+
+
 def write(repo: Path, report: SessionReport, claude: ClaudeUsage | None = None) -> Path:
-    path = repo / ".softfield" / "sessions" / f"{report.started.astimezone():%Y-%m-%d-%H%M}.md"
+    path = sessions_dir(repo) / f"{report.started.astimezone():%Y-%m-%d-%H%M}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render(report, claude), encoding="utf-8")
     return path

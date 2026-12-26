@@ -255,9 +255,12 @@ def test_runner_run_reviews_a_finished_milestone_then_goes_on(in_repo, monkeypat
         "f9-02-last", "review f9", "verdict", "f10-01-next", "review f10", "verdict"
     ]  # fmt: skip
     assert "✅ READY FOR SIGN-OFF" in capsys.readouterr().out
-    reports = sorted((in_repo / ".softfield" / "sessions").glob("*.md"))
+    reports = sorted((in_repo / ".softfield" / "var" / "sessions").glob("*.md"))
     assert any("## Verdict" in r.read_text() for r in reports)
     assert git(in_repo, "status", "--porcelain") == ""
+    # F453 D3: neither the reports nor the verdicts are commits
+    subjects = git(in_repo, "log", "--format=%s")
+    assert "session report" not in subjects and "milestone verdict" not in subjects
 
 
 def test_a_review_that_changes_the_runner_restarts_runner_run(in_repo, monkeypatch):

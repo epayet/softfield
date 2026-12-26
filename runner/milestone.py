@@ -1127,8 +1127,8 @@ def review_milestone(
         finish_row(s, row)
     _write_metrics(s, milestone, base, rounds, stop)
     _record_review(s, milestone, len(rounds), told)
-    close_session(s)
-    runner_commit(s, f"runner: {milestone} review metrics")
+    runner_commit(s, f"runner: {milestone} review metrics")  # first: `_new_rounds` reads it
+    close_session(s)  # which commits only a stray change
     if s.git.current_branch() != s.git.main:
         raise RunnerError(f"review loop ended off {s.git.main}")
     return stop

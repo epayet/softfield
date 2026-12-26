@@ -34,6 +34,25 @@ def test_a_clean_milestone_is_ready_for_sign_off(repo: Path):
     assert text.rstrip().endswith("Then: softfield signoff 1")
 
 
+def test_a_verdict_goes_to_this_machines_latest_report_with_no_commit(repo: Path):
+    """F453 D3: with no report yet it records nothing, and an old one in git is left alone."""
+    old = repo / ".softfield" / "sessions" / "2026-01-01-0000.md"
+    old.parent.mkdir(parents=True)
+    old.write_text("# Session\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "an old report")
+    head = git(repo, "rev-parse", "HEAD")
+    assert owner.record_verdict(repo, "V\n") is None
+    latest = repo / ".softfield" / "var" / "sessions" / "2026-01-02-0000.md"
+    latest.parent.mkdir(parents=True)
+    latest.write_text("# Session\n")
+    assert owner.record_verdict(repo, "V\n") == latest
+    assert latest.read_text() == "# Session\n\n## Verdict\n\n```\nV\n```\n"
+    assert old.read_text() == "# Session\n"
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "status", "--porcelain") == ""
+
+
 def test_a_milestone_with_a_fix_still_to_run_is_not_ready_for_sign_off(repo: Path):
     """bug-65: F290's verdict said ready while its fix f290-09 waited in ready/, and the desk
     listed no sign-off."""
