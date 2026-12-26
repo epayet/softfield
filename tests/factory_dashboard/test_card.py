@@ -1691,6 +1691,15 @@ def test_code_lines_without_a_cost_still_draw_what_it_cost(db_path, serve):
     assert _gist(page, "results") == "What it cost code +79 lines"
 
 
+def test_a_card_with_no_sheet_yet_says_its_code_lines_in_its_results(db_path, serve):
+    _ripe_card(db_path, "f189-growing", {})
+    assert "Code lines" not in _words(serve().get("/milestones/f189-growing").text)
+    _count_code(db_path, "f189-growing", 92, 13)
+    page = serve().get("/milestones/f189-growing").text
+    assert 'id="review-wait"' in page
+    assert "Code lines +92 −13, net +79" in _words(_part(page, "results"))
+
+
 def test_nothing_counted_says_no_code_lines(db_path, serve):
     _ripe_card(db_path, "f187-utc", _F187_SHEET)
     page = serve().get("/milestones/f187-utc").text

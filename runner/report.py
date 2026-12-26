@@ -9,11 +9,13 @@ from pathlib import Path
 from factory_dashboard.queries import (
     MilestoneResults,
     Savings,
+    code_lines,
     connect,
     is_claude,
     lead_split,
     milestone_results,
     savings,
+    signed,
     trends,
 )
 from runner.config import project_name
@@ -253,28 +255,14 @@ def _results_lines(r: MilestoneResults) -> list[str]:
     ]
 
 
-def _signed(n: int) -> str:
-    return f"+{n}" if n >= 0 else f"−{-n}"
-
-
-def _code_lines(conn: sqlite3.Connection, project: str, key: str) -> tuple[int, int]:
-    """Code lines the milestone's merged tickets added and removed, as their rows keep them."""
-    row = conn.execute(
-        "SELECT coalesce(sum(t.code_added), 0), coalesce(sum(t.code_removed), 0)"
-        " FROM tickets t JOIN milestones m ON m.id = t.milestone_id"
-        " JOIN projects p ON p.id = m.project_id WHERE p.name = ? AND m.key = ?",
-        (project, key),
-    ).fetchone()
-    return row[0], row[1]
-
-
 def milestone_report(conn: sqlite3.Connection, project: str, key: str) -> str:
     """The numbers section of ``.softfield/reviews/<key>.md``, between its markers."""
     r = milestone_results(conn, project, key)
     if r is None:
         raise ReportError(f"no milestone {key} in the metrics database")
     s = savings(conn, project, key)
-    added, removed = _code_lines(conn, project, key)
+    code = code_lines(conn, project)
+    added, removed = code.get(key, (0, 0))
     lines = [
         REPORT_START,
         "## Numbers",
@@ -283,7 +271,7 @@ def milestone_report(conn: sqlite3.Connection, project: str, key: str) -> str:
         " git: a snapshot. Run it again to refresh; edit outside these markers._",
         "",
         *_results_lines(r),
-        f"| Code lines | {_signed(added)} −{removed} (net {_signed(added - removed)}) |",
+        f"| Code lines | {signed(added)} −{removed:,} (net {signed(added - removed)}) |",
         "",
         "### Savings from delegating",
         "",
@@ -319,12 +307,12 @@ def milestone_report(conn: sqlite3.Connection, project: str, key: str) -> str:
     total_net = 0
     for p in points:
         t = p.results
-        plus, minus = _code_lines(conn, project, t.key)
+        plus, minus = code.get(t.key, (0, 0))
         total_net += plus - minus
         lines.append(
             f"| {t.key} | {t.merged} | {_pass_rate(t.first_attempt, t.developer_tickets)}"
             f" | {t.attempts} | {_usd(t.claude.dollars)} | {_usd(p.savings.net)}"
-            f" | {_signed(plus - minus)} |"
+            f" | {signed(plus - minus)} |"
         )
     every = [p.results for p in points]
     first = sum(t.first_attempt for t in every)
@@ -332,7 +320,7 @@ def milestone_report(conn: sqlite3.Connection, project: str, key: str) -> str:
     lines.append(
         f"| **All** | {sum(t.merged for t in every)} | {_pass_rate(first, tried)}"
         f" | {sum(t.attempts for t in every)} | {_usd(sum(t.claude.dollars for t in every))}"
-        f" | {_usd(savings(conn, project).net)} | {_signed(total_net)} |"
+        f" | {_usd(savings(conn, project).net)} | {signed(total_net)} |"
     )
     return "\n".join([*lines, REPORT_END]) + "\n"
 
