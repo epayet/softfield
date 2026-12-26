@@ -1,4 +1,4 @@
-# Milestone F444: Clean-ups from reviews
+# Milestone F444: Clean-ups from reviews: card page copies, review page buttons, taking a pause
 
 > **State:** idea · **Origin:** review · **From:** F301 · **Edited:** no
 > Planted by the owner on 2026-12-26.
