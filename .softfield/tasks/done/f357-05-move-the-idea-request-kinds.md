@@ -28,3 +28,10 @@ Read D7 in `.softfield/cards/f357-i-currently-just-ignore-the-ideas.md`.
 - no import is added in either file, at the top or inside a function
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
