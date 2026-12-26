@@ -53,3 +53,24 @@ The planning thread behind F299's plan, oldest first, as it was when the owner a
 > Proposals:
 > - F299: a card says who suggested it (plan)
 > - F299 mock-up: a card says when the factory suggested it (mockup)
+
+## The lead, 2026-11-26 00:19
+
+> Approved by the owner on 2026-11-26: approved plan/f299: queued f299-01-plant-says-who-suggested, f299-02-suggested-tag-on-the-pages; F299 goes last on the board
+
+## The owner, 2026-12-26 11:33
+
+> Actually I'm not interested in seeing that from the board it makes the page noisier but stil interesting to see when I click on it or even from its planning page
+
+## The lead, 2026-12-26 12:14
+
+> I'm wrapping up: the new ticket passes the ticket check, and the tag comes off the board only. I couldn't open the mock-up in a browser from here.
+>
+> 1. **The tag leaves the board**: Agreed. I proposed the tag thinking suggestions would be the exception, but 39 cards on the board carry it today, 23 of them in Planted. It often sits beside "planted to build" and "growing", which tell you more. It goes from every stage, and the "edited" mark goes with it.
+>    Action: One small developer ticket removes the tag and the code only it used. The mock-up shows four of today's cards with and without it.
+> 2. **The card's page and its planning page already say it**: Both stay as they are. On F296, Show each milestone's net code lines on its card in the…, both pages have a fold titled "F286's review suggested", so you can read it without opening anything. Inside are the day you planted it, a link to that review, and "edited by you" when you changed the words. On the page of a card that has been reviewed, that fold is near the bottom, under "Behind it".
+>    Action: Nothing to build. The ticket checks that both pages still say it.
+>
+> Proposals:
+> - Take the "suggested" tag off the board (plan)
+> - The board without the tag (mockup)

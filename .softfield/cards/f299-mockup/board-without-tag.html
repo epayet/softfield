@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F299 mock-up: the board without the "suggested" tag</title>
+<style>
+  /* tokens and card rules copied from factory_dashboard/static/dashboard.css, dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --sonnet: #ffc48a;
+    --factory: #f2b10a; --good: #5fd17a; --warn-ink: var(--hazard);
+    --suggested: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.lede, .legend { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .legend { font-size: 13px; margin: 10px 0 0; }
+  a { color: var(--sonnet); text-decoration: none; }
+  .switch { display: inline-flex; margin: 8px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px;
+    padding: 10px 18px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; }
+  .version > h2, .same > h2 { font: 700 15px var(--display); letter-spacing: .08em; text-transform: uppercase; margin: 16px 0 8px; }
+  [hidden] { display: none; }
+  @media (min-width: 900px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 1fr 1fr; max-width: 900px; }
+    .version[hidden] { display: block; }
+  }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+
+  .stage { background: var(--bay); border: 1px solid var(--rule); margin-bottom: 12px; }
+  .stage-head { padding: 10px 12px; background: var(--plate); border-bottom: 1px solid var(--rule); }
+  .stage-head h3 { margin: 0; font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .stage-head span { font: 12px var(--mono); color: var(--muted); }
+  .cards { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+  .card { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-height: 44px;
+    padding: 9px 10px; background: var(--plate); border: 1px solid var(--rule);
+    border-left: 4px solid var(--factory); color: var(--fg); overflow-wrap: anywhere; }
+  .card.started { border-color: var(--opus); border-left-color: var(--factory); }
+  .card.ripe { border-color: var(--hazard); }
+  .card.built { position: relative; padding-top: 15px; }
+  .card.built::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 6px;
+    background: var(--stripe); border-bottom: 1px solid var(--hazard); }
+  .card-meta { font: 600 11px var(--mono); color: var(--muted); }
+  .card-meta b { color: var(--fg); }
+  .card-title { font: 600 14px/1.25 var(--body); }
+  .meter { display: block; height: 8px; background: var(--floor); border: 1px solid var(--rule); position: relative; }
+  .meter > span { position: absolute; inset: 1px auto 1px 1px; max-width: 100%; background: var(--factory); }
+  .card-count { font: 12px var(--mono); color: var(--muted); }
+  .card-action { align-self: flex-start; background: var(--floor); color: var(--warn-ink); padding: 4px 6px; font-size: 12px; line-height: 1.35; }
+  .card-growing, .card-built, .card-suggested { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px;
+    padding: 1px 6px; vertical-align: middle; font: 600 10.5px var(--display); letter-spacing: .08em;
+    text-transform: uppercase; background: var(--floor); }
+  .card-growing { color: var(--opus); border: 1px solid var(--opus); }
+  .card-built { color: var(--fg); border: 1px solid var(--hazard); }
+  .card-suggested { color: var(--suggested); border: 1px dashed var(--suggested); padding-left: 3px; }
+  svg { flex: none; }
+
+  .same { max-width: 900px; margin-top: 20px; }
+  .fold { background: var(--bay); border: 1px solid var(--rule); padding: 10px 12px; margin: 0 0 12px; }
+  .fold b { font: 600 12.5px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+  .from-line { display: flex; align-items: center; gap: 6px; font: 600 12px var(--mono); color: var(--suggested); margin: 8px 0 6px; }
+  .said { margin: 0; }
+  .where { font: 12px var(--mono); color: var(--muted); margin: 0 0 4px; }
+</style>
+</head>
+<body>
+<h1>The board without the tag</h1>
+<p class="lede">Four of today's cards. F356, F368 and F303 came from a review; F440 is your own.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<div class="version" data-version="today" hidden>
+  <h2>Today</h2>
+  <section class="stage">
+    <div class="stage-head"><h3>Planted</h3><span>in line for the factory, #1 first</span></div>
+    <div class="cards">
+      <div class="card"><span class="card-meta"><b>#52</b> <span>F356</span> <span class="card-suggested"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="6" r="2.2"/><path d="M6 .8v2M6 9.2v2M.8 6h2M9.2 6h2M2.3 2.3l1.4 1.4M8.3 8.3l1.4 1.4M2.3 9.7l1.4-1.4M8.3 3.7l1.4-1.4"/></g></svg>F344 review · edited</span></span>
+        <span class="card-title">Look disk: split Docker's unused image space into three kinds</span>
+        <span class="meter"></span><span class="card-count">0 of 1 ticket</span></div>
+      <div class="card built started"><span class="card-meta"><b>#54</b> <span>F368</span> <span class="card-suggested"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="6" r="2.2"/><path d="M6 .8v2M6 9.2v2M.8 6h2M9.2 6h2M2.3 2.3l1.4 1.4M8.3 8.3l1.4 1.4M2.3 9.7l1.4-1.4M8.3 3.7l1.4-1.4"/></g></svg>F350 review</span> <span class="card-built">planted to build</span> <span class="card-growing">growing</span></span>
+        <span class="card-title">"Planted to build" on the card's page, the Milestones list and its thread</span>
+        <span class="meter"><span style="width: 71%"></span></span><span class="card-count">5 of 7 tickets</span></div>
+      <div class="card"><span class="card-meta"><b>#68</b> <span>F440</span></span>
+        <span class="card-title">Say it once on every page, and give the plain table pages the factory look</span>
+        <span class="meter"></span><span class="card-count">0 of 16 tickets</span></div>
+    </div>
+  </section>
+  <section class="stage">
+    <div class="stage-head"><h3>Ripe</h3><span>needs your sign-off</span></div>
+    <div class="cards">
+      <div class="card ripe"><span class="card-meta"><span>F303</span> <span class="card-suggested"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="6" r="2.2"/><path d="M6 .8v2M6 9.2v2M.8 6h2M9.2 6h2M2.3 2.3l1.4 1.4M8.3 8.3l1.4 1.4M2.3 9.7l1.4-1.4M8.3 3.7l1.4-1.4"/></g></svg>F290 review · edited</span></span>
+        <span class="card-title">A size limit for every Python file, with splits planned, not improvised</span>
+        <span class="meter"><span style="width: 100%"></span></span><span class="card-count">7 of 7 tickets</span>
+        <span class="card-action">Read the review and sign off ›</span></div>
+    </div>
+  </section>
+</div>
+
+<div class="version" data-version="proposed">
+  <h2>Proposed</h2>
+  <section class="stage">
+    <div class="stage-head"><h3>Planted</h3><span>in line for the factory, #1 first</span></div>
+    <div class="cards">
+      <div class="card"><span class="card-meta new"><b>#52</b> <span>F356</span></span>
+        <span class="card-title">Look disk: split Docker's unused image space into three kinds</span>
+        <span class="meter"></span><span class="card-count">0 of 1 ticket</span></div>
+      <div class="card built started"><span class="card-meta new"><b>#54</b> <span>F368</span> <span class="card-built">planted to build</span> <span class="card-growing">growing</span></span>
+        <span class="card-title">"Planted to build" on the card's page, the Milestones list and its thread</span>
+        <span class="meter"><span style="width: 71%"></span></span><span class="card-count">5 of 7 tickets</span></div>
+      <div class="card"><span class="card-meta"><b>#68</b> <span>F440</span></span>
+        <span class="card-title">Say it once on every page, and give the plain table pages the factory look</span>
+        <span class="meter"></span><span class="card-count">0 of 16 tickets</span></div>
+    </div>
+  </section>
+  <section class="stage">
+    <div class="stage-head"><h3>Ripe</h3><span>needs your sign-off</span></div>
+    <div class="cards">
+      <div class="card ripe"><span class="card-meta new"><span>F303</span></span>
+        <span class="card-title">A size limit for every Python file, with splits planned, not improvised</span>
+        <span class="meter"><span style="width: 100%"></span></span><span class="card-count">7 of 7 tickets</span>
+        <span class="card-action">Read the review and sign off ›</span></div>
+    </div>
+  </section>
+  <p class="legend">The dashed green outline marks where the tag was. The Code plates are left out of both pictures: this change doesn't touch them.</p>
+</div>
+</div>
+
+<div class="same">
+  <h2>What stays, unchanged: F296</h2>
+  <p class="where">Its page, a fold near the bottom (open here)</p>
+  <div class="fold"><b>⌄ F286's review suggested, and how it grew</b>
+    <p class="from-line"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="6" r="2.2"/><path d="M6 .8v2M6 9.2v2M.8 6h2M9.2 6h2M2.3 2.3l1.4 1.4M8.3 8.3l1.4 1.4M2.3 9.7l1.4-1.4M8.3 3.7l1.4-1.4"/></g></svg><span>a factory suggestion · you planted it on 25 Nov · <a>F286's review ›</a></span></p>
+    <p class="said">Show each milestone's net code lines on its card in the board and on the milestone page beside its cost…</p></div>
+  <p class="where">Its planning page, a fold above the review (closed here)</p>
+  <div class="fold"><b>› F286's review suggested</b></div>
+</div>
+
+<script>
+  (function () {
+    const buttons = document.querySelectorAll(".switch button");
+    buttons.forEach((button) => button.addEventListener("click", () => {
+      buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+    }));
+  })();
+</script>
+</body>
+</html>
