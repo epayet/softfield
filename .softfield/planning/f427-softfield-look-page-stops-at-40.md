@@ -19,3 +19,32 @@ The planning thread behind F427's plan, oldest first, as it was when the owner a
 >
 > Proposals:
 > - softfield look page starts a long page from a heading or a position (plan)
+
+## The lead, 2026-12-25 09:35
+
+> Approved by the owner on 2026-12-25: approved plan/f427: queued f427-01-look-page-from; F427 goes last on the board
+
+## The lead, 2026-12-26 12:33
+
+> Merged F452 here: Asked: let a review read one part of a long page, by naming a section in the address, such as /memory#part-project. F424's review never reached the README at the bottom of the Memory page, because a look stops at 40,000 characters.
+> Answered: it is the same need as F427, whose option starts a look at given words or at a position.
+> Still open: whether the look should also take a section named in the address (the part after #), which F427's plan doesn't cover.
+
+## The owner, 2026-12-26 12:33
+
+> From F452, merged here:
+> Let a review read one part of a long page: `softfield look page` stops at 40,000 characters, so F424's review never reached the README at the bottom of the Memory page; let the address name a section, such as `/memory#part-project` (`runner/look.py`).
+
+## The lead, 2026-12-26 16:06
+
+> I've added the section in the address to F427's one waiting ticket, and it passes its check; the points are below.
+>
+> 1. **Yes, the address can name a section**: I'd add it to the ticket that is already queued. Today `softfield look page /memory#part-project` ignores the part after # without a word and prints the page from its top, so a review can believe it read a section it never saw. With the change it starts at that section. A section that isn't on the page is refused in one line.
+>    Action: Change the waiting ticket to take a section too.
+> 2. **For the README, words are the shorter way**: A section starts at its top and goes on until the 40,000-character cut; it doesn't jump to the last file in it. The README is the last file of the project's part, so `softfield look page /memory --from "For people"` lands right on it. That was already in the approved plan. The two also work together: with a section in the address, the words are looked for from that section on.
+>    Action: Nothing more: both are in the same ticket.
+> 3. **The ticket is waiting in the queue and could start first**: It is 23rd in the queue, so it may start while you read this. If it does, it builds the plan without the section, and the section would need a second ticket. To hold it, move F427, softfield look page starts a long page from a heading or a position, down the board or set its ticket aside.
+>    Action: Hold the ticket only if you want time to think.
+>
+> Proposals:
+> - A look can also start at a section named in the address (replan)
