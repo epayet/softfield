@@ -25,3 +25,10 @@ Tell the lead never to work around a `size` or `imports` failure, and to answer 
 - `runner/instructions/lead.md` and `prompts.PLANNER` say item 6, each in its own place, briefly
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
