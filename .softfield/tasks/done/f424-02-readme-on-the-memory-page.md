@@ -35,3 +35,12 @@ The Memory page's "This project" part ends with the project's `README.md`, marke
 - It looks as in the mock-up on a phone (390 px, nothing scrolls the page sideways) and on a wide screen, dark and light.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 403
+gate_failures: []
+tokens: 15860
+```
