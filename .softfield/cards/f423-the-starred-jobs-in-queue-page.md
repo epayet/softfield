@@ -1,6 +1,7 @@
 # Milestone F423: Starred rows on the queue page squeeze their words into a narrow column
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f423-the-starred-jobs-in-queue-page-start`. Report: [`.softfield/reviews/f423-the-starred-jobs-in-queue-page.md`](../reviews/f423-the-starred-jobs-in-queue-page.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes

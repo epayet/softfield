@@ -1,6 +1,6 @@
 # Review: F423, starred rows on the queue page take their full width
 
-- **Status:** review round 1 done on 2026-12-25; one should-fix, in the test only, fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
