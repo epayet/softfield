@@ -22,3 +22,12 @@ The picture to build: `.softfield/cards/f37-mockup/thread-names.html` (Proposed)
 - the layout check passes at 390 px
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1633
+gate_failures: []
+tokens: 5707419
+```
