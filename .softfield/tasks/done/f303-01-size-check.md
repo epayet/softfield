@@ -44,3 +44,10 @@ Add a `size` check, in check-all and the gates, that fails when a Python file in
 result: blocked
 reason: the lead ticket changed nothing
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
