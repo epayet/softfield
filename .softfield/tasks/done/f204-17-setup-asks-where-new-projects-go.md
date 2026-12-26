@@ -39,3 +39,10 @@ Read D16 and "Second follow-up of 2026-12-25" in `.softfield/cards/f204-publish-
 - README: the question's row in the "Install" table with how to change it later, the count of questions, and the folder in "Make it yours"; every other text that counts the questions is corrected
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
