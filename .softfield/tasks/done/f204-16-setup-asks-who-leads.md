@@ -37,3 +37,10 @@ Read D14, D15 and "Follow-up of 2026-12-25" in `.softfield/cards/f204-publish-so
 - README, "Install": the count of questions and the table match, each new row saying how to change it later; every other text that says "three questions" is corrected
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
