@@ -12,7 +12,7 @@ import json
 import re
 import sqlite3
 import tempfile
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -58,6 +58,22 @@ from runner.tasks import (
     short_key,
     split_frontmatter,
 )
+from runner.threads import (
+    _SWITCHED,
+    QUEUED_FOR_THE_LEAD,
+    _archive,
+    _carry_on,
+    _close_if_settled,
+    _latest,
+    _plan_message,
+    _rejected,
+    _resolve_items,
+    _send_back,
+    _settled,
+    _setup_thread,
+    _star,
+    _tell_the_lead,
+)
 
 SIGNOFF = "signoff"  # subject: the milestone key
 RESERVE = "reserve"  # subject: week, five_hour or a card's short key; value: on or off (f8 D4)
@@ -75,8 +91,6 @@ BUILD = planner.BUILD
 # the same for a plan planted to build in the fast lane: approved as FIRST (ADR 62, F380 D4)
 BUILD_FIRST = planner.BUILD_FIRST
 BUILT = "Approved on its own: you planted it to build"  # the thread's runner line (F321 D4)
-# how `_close_if_settled`'s line on a thread opens: the runner's note, stored as the lead's
-SETTLED_NOTE = re.compile(r"(?:Approved|Settled|Rejected) (?:by the owner|on its own) on \d{4}-")
 IN_THE_LANE = "; in the fast lane"  # what follows BUILT for a BUILD_FIRST (F380 D4)
 _GOES_FIRST = " goes first on the board, in the fast lane"  # an approval FIRST's last words
 # a plant's result when it asked for the lane with neither ask nor build (ADR 62 item 4)
@@ -136,8 +150,6 @@ _COMMITS = (
     *_APPROVALS,
 )
 _PROPOSAL_ID_RE = re.compile(r"[\w.-]{1,64}")
-_SWITCHED = ("on", "off")
-QUEUED_FOR_THE_LEAD = "queued for the lead"
 # f6-18's ``priority`` request, gone with the number (ADR 45): one still waiting is refused
 _RETIRED_PRIORITY = "priority"
 NO_PRIORITY = "there is no priority any more: the board orders the work, so move it on the board"
@@ -147,7 +159,6 @@ _MAX_DIFF = 1000  # parse_task needs one; pre-flight doesn't read it
 # request Try again sent anew (F48 D2): the desk reads it, the runner doesn't.
 WORDS = (PLANT, PLAN_MESSAGE, SEND_BACK)
 _MAX_REQUEST_ID = 12
-BY_YOU = "by you"  # the owner's own Archive; F31 D1's is planner.APPROVED
 CANCELLED_BY_YOU = "cancelled by you"  # a plant or a message a change cancelled (F14 D2)
 CANCELLED, CHANGED, TOO_LATE = "cancelled", "changed", "too late: already "  # a change's results
 # Each one's result when it worked (F6 D1's table): any other is a refusal. A change that is an
@@ -228,193 +239,6 @@ def _pause(conn: sqlite3.Connection, state: State, now: datetime, kind: str) -> 
     state.owner_pause = None
     metrics.add_usage_event(conn, session.RUNNER_AGENT, since, PAUSE, resets_at=now.isoformat())
     return "resumed"
-
-
-def _kept_card(repo: Path, thread: str) -> str | None:
-    """The one card ``thread``'s was merged into, when it has none on main any more: read from
-    the headings the merges wrote (F109 D2). None with a card on main, with no merge, or with
-    two kept cards (a key planted twice before f109-02: the runner can't tell which is meant)."""
-    if thread == planner.GENERAL:
-        return None
-    if milestone_file(repo, "cards", full_key(repo, thread)).is_file():
-        return None
-    kept = set()
-    for path in (repo / ".softfield" / "cards").glob("*.md"):
-        if thread in planner.merged_keys(path.read_text(encoding="utf-8")):
-            try:
-                kept.add(planner.thread_key(path.stem))
-            except planner.PlannerError:  # a README
-                continue
-    return kept.pop() if len(kept) == 1 else None
-
-
-def _plan_message(
-    conn: sqlite3.Connection,
-    project_id: int,
-    now: datetime,
-    row: sqlite3.Row,
-    repo: Path | None = None,
-) -> str:
-    """The owner's message on a thread (ADR 20 items 3 and 9): kept on the thread with its
-    comments by point, and queued as its own ``planner`` row (ADR 22 item 1), or ``setup`` row
-    on a project being set up (ADR 48 item 5); the thread's
-    reply that waited for these answers is answered. Written on the thread of a card merged
-    away (F107, 2026-10-13), it is the kept card's thread's: a job there could only answer
-    that it has no card."""
-    thread = planner.thread_key(row["subject"])
-    text, comments = planner.message(_first_words(conn, project_id, thread, row))
-    at = now.isoformat()
-    sent_on = ""
-    if repo is not None and (kept := _kept_card(repo, thread)) is not None:
-        name, there = planner.thread_name(thread), planner.thread_name(kept)
-        old = metrics.planner_thread(conn, project_id, thread, at)
-        pointer = (
-            f"Your message went to {there}'s thread, where {name} was merged: /planning/{kept}"
-        )
-        metrics.add_planner_message(conn, old["id"], "lead", at, pointer)
-        if old["archived"] is None:
-            metrics.set_thread_archived(conn, old["id"], at, planner.APPROVED)
-        _resolve_items(conn, project_id, now, [thread])
-        sent_on = f" on {there}, where {name} was merged"
-        thread = kept
-    found = metrics.planner_thread(conn, project_id, thread, at)
-    thread_id = found["id"]
-    if found["archived"] is not None:  # the owner's message opens an archived thread again
-        metrics.set_thread_archived(conn, thread_id, None)
-    said = [{"n": n, "comment": comment} for n, comment in comments.items()]
-    metrics.add_planner_message(conn, thread_id, "owner", at, text, points=said or None)
-    subject = planner.row_subject(thread, row["id"])
-    reason = f"your message on {planner.thread_name(thread)}"
-    # a project being set up answers through its setup, not a planner (ADR 48 item 5), on its
-    # first card's thread only: another card's message is a planner's, held until it joins (bug-66)
-    first = thread == _setup_thread(conn, project_id)
-    kind = dispatch.SETUP if first else planner.PLANNER
-    metrics.queue_job(conn, project_id, kind, subject, reason, at)
-    for item in metrics.open_owner_items(conn, project_id):
-        if item["kind"] == planner.PLANNING and item["subject"] == thread:
-            metrics.resolve_owner_item(conn, item["id"], at)
-    return QUEUED_FOR_THE_LEAD + sent_on
-
-
-def _setup_thread(conn: sqlite3.Connection, project_id: int) -> str | None:
-    """The thread the project's setup answers on, while one started from the Projects page
-    hasn't ended; None otherwise (``setup.setup_thread``)."""
-    row = conn.execute("SELECT repo, paused FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return None if row is None else setup.setup_thread(row[0], row[1])
-
-
-def _first_words(
-    conn: sqlite3.Connection, project_id: int, thread: str, row: sqlite3.Row
-) -> object:
-    """A message's value, or "Plan this card." for a card's first message sent with no words
-    (the box says the lead reads the card too; 2026-10-15). Written back on the request, so the
-    planner job, which reads it again, reads the same."""
-    try:
-        planner.message(row["value"])
-        return row["value"]
-    except planner.EmptyMessage:
-        found = metrics.find_thread(conn, project_id, thread)
-        if thread == planner.GENERAL or (
-            found is not None and metrics.planner_messages(conn, found["id"])
-        ):
-            raise
-    value = json.dumps({"text": planner.PLAN_THE_CARD, "comments": {}})
-    metrics.change_request(conn, row["id"], value)
-    return value
-
-
-def _carry_on(
-    conn: sqlite3.Connection, project_id: int, now: datetime, duplicate: str, kept: str, notes: str
-) -> None:
-    """f49-03 (the owner, 2026-10-13): after a merge the lead carries on on the kept card. The
-    duplicate's notes are the kept thread's next message from the owner, queued for the lead
-    as any message is, so the answer and the plan come there and no "go" is asked for."""
-    said = f"From {planner.thread_name(duplicate)}, merged here:\n{notes}"
-    _tell_the_lead(conn, project_id, now, kept, said)
-
-
-def _tell_the_lead(
-    conn: sqlite3.Connection, project_id: int, now: datetime, thread: str, said: str
-) -> None:
-    """``said`` as the thread's next message, queued for the lead as any message is."""
-    value = json.dumps({"text": said, "comments": {}})
-    at = now.isoformat()
-    request_id = metrics.add_request(conn, project_id, PLAN_MESSAGE, thread, value, at)
-    asked = metrics.find_request(conn, request_id)
-    if asked is None:  # just written
-        raise planner.PlannerError(f"the message for {planner.thread_name(thread)} is gone")
-    metrics.finish_request(conn, request_id, at, _plan_message(conn, project_id, now, asked))
-
-
-def _archive(
-    conn: sqlite3.Connection, project_id: int, now: datetime, subject: object, value: object
-) -> str:
-    """Archive a thread, or open it again (the owner, 2026-10-07): an archived thread leaves the
-    desk and its Needs-you item goes; the Planning page lists it under Archived."""
-    thread = planner.thread_key(subject)
-    name = planner.thread_name(thread)
-    if value not in _SWITCHED:
-        return f"archive is on or off, not {value!r}"
-    found = metrics.find_thread(conn, project_id, thread)
-    if found is None:
-        return f"{name} has no thread to archive"
-    at = now.isoformat()
-    if value == "off":
-        if found["archived"] is None:
-            return f"{name} is not archived"
-        metrics.set_thread_archived(conn, found["id"], None)
-        return f"{name} is open again"
-    if found["archived"] is not None:
-        return f"{name} is archived already"
-    metrics.set_thread_archived(conn, found["id"], at, BY_YOU)
-    _resolve_items(conn, project_id, now, [thread])
-    return f"archived {name}"
-
-
-def _star(repo: Path, conn: sqlite3.Connection, project_id: int, row: sqlite3.Row) -> str:
-    """Star a card's thread, or unstar it (F333 D1, D3): starred holds when the owner asked,
-    and its replies go first among the replies (`dispatch.plan`). A card with no thread yet
-    gets one, as a plant's does; a card the project doesn't have is refused."""
-    subject, value = row["subject"], row["value"]
-    if value not in _SWITCHED:
-        return f"star is on or off, not {value!r}"
-    thread = planner.thread_key(subject)
-    name = planner.thread_name(thread)
-    if thread == planner.GENERAL:
-        return "only a card's thread is starred, not the general one"
-    if not milestone_file(repo, "cards", full_key(repo, thread)).is_file():
-        return f"this project has no card {name}"
-    found = metrics.find_thread(conn, project_id, thread)
-    if value == "off":
-        if found is None or found["starred"] is None:
-            return f"{name} is not starred"
-        metrics.set_thread_starred(conn, found["id"], None)
-        return f"unstarred {name}"
-    if found is not None and found["starred"] is not None:
-        return f"{name} is starred already"
-    asked = str(row["created"])
-    found = metrics.planner_thread(conn, project_id, thread, asked)
-    metrics.set_thread_starred(conn, found["id"], asked)
-    return f"starred {name}"
-
-
-def _send_back(conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row) -> str:
-    """The owner's comments on a proposal's key points (f6 D1): they become a ``plan_message``
-    on its thread, finished at once, so the lead revises it on its next job."""
-    thread, wanted = planner.proposal_of(row["subject"])
-    text, comments = planner.message(row["value"])
-    proposal = metrics.find_proposal(conn, project_id, thread, wanted)
-    if proposal is None:
-        raise planner.PlannerError(f"{planner.thread_name(thread)} has no proposal {wanted}")
-    said = json.dumps({"text": planner.sent_back(proposal, text, comments), "comments": {}})
-    at = now.isoformat()
-    request_id = metrics.add_request(conn, project_id, PLAN_MESSAGE, thread, said, at)
-    message = metrics.find_request(conn, request_id)
-    if message is None:  # just written
-        raise planner.PlannerError(f"the message for {planner.thread_name(thread)} is gone")
-    result = _plan_message(conn, project_id, now, message)
-    metrics.finish_request(conn, request_id, at, result)
-    return result
 
 
 # --- approvals: the card's drafts reach main only here (ADR 20 items 6 and 7, f6 D4) ---------
@@ -705,15 +529,6 @@ def _merged(
             metrics.set_unread_merges(conn, kept_id, [*unread, duplicate])
     if by == "owner":
         _resolve_items(conn, project_id, now, [d for d, _, _ in merges])
-
-
-def _resolve_items(
-    conn: sqlite3.Connection, project_id: int, now: datetime, threads: list[str]
-) -> None:
-    """The threads' planning items answered: they leave Needs you."""
-    for item in metrics.open_owner_items(conn, project_id):
-        if item["kind"] == planner.PLANNING and item["subject"] in threads:
-            metrics.resolve_owner_item(conn, item["id"], now.isoformat())
 
 
 def auto_merge(
@@ -2905,99 +2720,6 @@ def _settles(row: sqlite3.Row, result: str) -> str | None:
     if row["kind"] == REJECT:
         return subject.partition("/")[0]
     return None
-
-
-def _settled(
-    proposal: dict[str, object], card: str, asked: list[sqlite3.Row], known: set[str]
-) -> bool:
-    """Approved or rejected by the owner (or applied), or a merge one of whose cards has left
-    main."""
-    if planner.proposal_state(proposal, card, asked) in (planner.APPROVED, planner.REJECTED):
-        return True
-    if proposal.get("kind") != planner.MERGE:
-        return False
-    try:
-        return not set(planner.merge_cards(proposal)) <= known
-    except planner.PlannerError:
-        return False
-
-
-def _close_if_settled(
-    repo: Path,
-    conn: sqlite3.Connection,
-    project_id: int,
-    now: datetime,
-    thread: str,
-    result: str,
-    by: str = "by the owner",
-) -> None:
-    """F31 D1: once every proposal of the thread's latest set is settled (approved, or a merge
-    whose card has left main), one lead line says so and the thread is archived as approved,
-    its item resolved. A thread with no proposals, or one still open, stays. ``by``: who
-    approved, "on its own" for a plan planted to build (ADR 57 item 4)."""
-    found = metrics.find_thread(conn, project_id, thread)
-    if found is None or found["archived"] is not None:
-        return
-    listed, asked = _latest(conn, project_id, found["id"])
-    known = planner.cards(repo)
-    if not listed or not all(_settled(p, thread, asked, known) for p in listed):
-        return
-    at = now.isoformat()
-    states = [planner.proposal_state(p, thread, asked) for p in listed]
-    if all(state == planner.REJECTED for state in states):  # nothing taken: won't do
-        why, line = (
-            planner.REJECTED,
-            f"Rejected by the owner on {now.astimezone().date().isoformat()}: won't do",
-        )
-    else:  # a reject that closes a thread with approvals isn't called one
-        said = "Settled" if result.startswith(planner.REJECTED) else "Approved"
-        why, line = (
-            planner.APPROVED,
-            f"{said} {by} on {now.astimezone().date().isoformat()}: {result}",
-        )
-    metrics.add_planner_message(conn, found["id"], "lead", at, line)
-    metrics.set_thread_archived(conn, found["id"], at, why)
-    _resolve_items(conn, project_id, now, [thread])
-
-
-type Asked = Sequence[tuple[datetime, sqlite3.Row]]
-
-
-def read_asked(conn: sqlite3.Connection, project_id: int) -> list[tuple[datetime, sqlite3.Row]]:
-    """The project's requests, oldest first, each with when it was made, parsed once: a page
-    reads them once and hands them to whatever asks about them (F324 D4)."""
-    rows = conn.execute(
-        "SELECT * FROM owner_requests WHERE project_id = ? ORDER BY id", (project_id,)
-    ).fetchall()
-    return [(datetime.fromisoformat(r["created"]), r) for r in rows]
-
-
-def _latest(
-    conn: sqlite3.Connection, project_id: int, thread_id: int, requests: Asked | None = None
-) -> tuple[list[dict[str, object]], list[sqlite3.Row]]:
-    """The proposals of the thread's latest lead message that lists some, and the owner's
-    requests made since it, out of ``requests`` (``read_asked``; read here when None)."""
-    lead = [
-        m
-        for m in metrics.planner_messages(conn, thread_id)
-        if m["author"] == "lead" and m["proposals"] not in (None, "", "[]")
-    ]
-    if not lead:
-        return [], []
-    since = datetime.fromisoformat(lead[-1]["at"])
-    listed = [p for p in json.loads(lead[-1]["proposals"]) if isinstance(p, dict) and p.get("id")]
-    if requests is None:
-        requests = read_asked(conn, project_id)
-    return listed, [r for created, r in requests if created >= since]
-
-
-def _rejected(conn: sqlite3.Connection, project_id: int, thread: str) -> set[object]:
-    """The ids of the thread's latest proposals the owner rejected (F31 D2)."""
-    found = metrics.find_thread(conn, project_id, thread)
-    if found is None:
-        return set()
-    listed, asked = _latest(conn, project_id, found["id"])
-    return {p["id"] for p in listed if planner.proposal_state(p, thread, asked) == planner.REJECTED}
 
 
 def _reject(

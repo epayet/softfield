@@ -70,10 +70,10 @@ from runner.planner import (
     proposal_state,
     thread_name,
 )
-from runner.requests import BY_YOU, Asked, _latest, read_asked
 from runner.tasks import (
     short_key,
 )
+from runner.threads import BY_YOU, Asked, _latest, read_asked
 
 router = APIRouter()
 

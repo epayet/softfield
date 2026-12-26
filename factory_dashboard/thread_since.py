@@ -22,8 +22,8 @@ from factory_dashboard.thread_proposals import (
     _state,
 )
 from runner.planner import APPROVED, OPEN, REJECTED
-from runner.requests import SETTLED_NOTE, Asked, read_asked
 from runner.tasks import short_key
+from runner.threads import SETTLED_NOTE, Asked, read_asked
 
 
 def _replaced(

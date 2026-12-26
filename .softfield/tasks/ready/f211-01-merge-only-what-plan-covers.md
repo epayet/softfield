@@ -23,7 +23,7 @@ Read `.softfield/cards/f211-a-plan-must-not-get-lost.md`: "What happened" says w
 - `runner/prompts.py`: `PLANNER` and `PLANNER_GENERAL` both hold the repeat paragraph, with "Keep the more advanced card (ready over planning over idea), else the older one". That sentence is what sent F176 into F51.
 - `tests/runner/test_prompts.py`: `test_both_planner_prompts_look_for_duplicates_and_propose_a_merge` is the test to extend.
 - `runner/planner.py`: `prompt` gets every thread as one flat list. `runner/loop.py` calls it, with `metrics.thread_cards`.
-- `runner/requests.py`: `auto_merge` applies a reply's merge, and returns why not when the merge must wait for the owner (see its plan-branch check). `BY_YOU` is the reason a thread the owner closed carries, in `archived_why`; `metrics.find_thread` reads it.
+- `runner/requests.py`: `auto_merge` applies a reply's merge, and returns why not when the merge must wait for the owner (see its plan-branch check). `BY_YOU` in `runner/threads.py` is the reason a thread the owner closed carries, in `archived_why`; `metrics.find_thread` reads it.
 - `runner/instructions/lead.md`, section "Planning room": one bullet in its style, dated, pointing at the prompt; the prompt keeps the rule.
 
 ### Done when

@@ -1612,45 +1612,6 @@ def _talked_about(repo: Path, card: str) -> None:
         conn.close()
 
 
-def test_archiving_a_thread_stamps_it_and_clears_its_needs_you_item(repo):
-    _talked_about(repo, "f7")
-    asked = _ask(repo, "archive", "f7", "on")
-    assert _apply(repo) == ["archive f7: archived F7"]
-    assert _request(repo, asked) == (NOW.isoformat(), "archived F7")
-    found = _thread_row(repo, "f7")
-    assert found["archived"] == NOW.isoformat() and found["items"] == []
-    _ask(repo, "archive", "f7", "on")
-    assert _apply(repo) == ["archive f7: F7 is archived already"]
-
-
-def test_unarchive_and_a_new_message_both_open_a_thread_again(repo):
-    _talked_about(repo, "f7")
-    _ask(repo, "archive", "f7", "on")
-    _apply(repo)
-    _ask(repo, "archive", "f7", "off")
-    assert _apply(repo) == ["archive f7: F7 is open again"]
-    assert _thread_row(repo, "f7")["archived"] is None
-    _ask(repo, "archive", "f7", "off")
-    assert _apply(repo) == ["archive f7: F7 is not archived"]
-    _ask(repo, "archive", "f7", "on")
-    _apply(repo)
-    _ask(repo, "plan_message", "f7", json.dumps({"text": "One more thing.", "comments": {}}))
-    _apply(repo)
-    assert _thread_row(repo, "f7")["archived"] is None  # replying opens it again
-
-
-def test_the_owners_archive_says_by_you_and_opening_clears_it(repo):
-    _talked_about(repo, "f7")
-    _ask(repo, "archive", "f7", "on")
-    _apply(repo)
-    assert _thread_row(repo, "f7")["archived_why"] == "by you"
-    _ask(repo, "plan_message", "f7", json.dumps({"text": "Again.", "comments": {}}))
-    _apply(repo)
-    assert _thread_row(repo, "f7")["archived_why"] is None
-
-
-# --- a thread closes once every proposal is settled (F31 D1) ---------------------------------
-
 SEED_2: dict[str, Any] = {
     "id": "seed-2",
     "kind": "seed",
@@ -1658,54 +1619,6 @@ SEED_2: dict[str, Any] = {
     "path": None,
     "key_points": [],
 }
-
-
-def test_planting_every_seed_of_the_reply_closes_the_general_thread(repo):
-    """F31 D1: one seed planted leaves the thread on the desk; the last one closes it with a
-    lead line and resolves its item. An ADR still open keeps it open."""
-    _f6(repo)
-    _seeded(repo)  # seed-1 and an ADR
-    _talked_about(repo, "general")
-    _ask(repo, "plant", "general/seed-1", json.dumps({"area": "factory"}))
-    _apply(repo)
-    assert _thread_row(repo, "general")["archived"] is None  # the ADR is still open
-    conn = metrics.open_db(_db(repo))
-    try:
-        project = metrics.upsert_project(conn, repo.name, repo=str(repo))
-        thread = metrics.planner_thread(conn, project, "general", NOW.isoformat())["id"]
-        seed_3 = {**SEED_2, "id": "seed-3", "title": "Three"}
-        metrics.add_planner_message(
-            conn, thread, "lead", NOW.isoformat(), "Two seeds.", proposals=[SEED_2, seed_3]
-        )
-    finally:
-        conn.close()
-    _ask(repo, "plant", "general/seed-2", None)
-    _apply(repo)
-    assert _thread_row(repo, "general")["archived"] is None  # seed-3 still open
-    refused = _ask(repo, "plant", "general/seed-9", None)
-    _apply(repo)
-    assert "no proposal" in str(_request(repo, refused)[1])
-    assert _thread_row(repo, "general")["archived"] is None  # a refusal settles nothing
-    asked = _ask(repo, "plant", "general/seed-3", None)
-    _apply(repo)
-    found = _thread_row(repo, "general")
-    assert found["archived"] == NOW.isoformat() and found["archived_why"] == "approved"
-    assert found["items"] == []
-    result = _request(repo, asked)[1]
-    conn = metrics.open_db(_db(repo))
-    try:
-        said = metrics.planner_messages(conn, found["id"])
-    finally:
-        conn.close()
-    assert said[-1]["author"] == "lead"
-    assert said[-1]["text"] == f"Approved by the owner on 2026-10-01: {result}"
-
-
-def test_a_thread_with_no_proposals_stays_until_the_owner_archives_it(repo):
-    _talked_about(repo, "f7")
-    _ask(repo, "approve_plan", "f7", None)
-    _apply(repo)
-    assert _thread_row(repo, "f7")["archived"] is None
 
 
 # --- the clear-out, once per database (F55 D3) -----------------------------------------------
@@ -1803,22 +1716,6 @@ def test_a_new_database_owes_no_clear_out(repo):
         conn.close()
     assert _apply(repo) == []
     assert _thread_row(repo, "f10")["archived"] is None
-
-
-@pytest.mark.parametrize(
-    ("subject", "value", "result"),
-    [
-        ("f8", "on", "F8 has no thread to archive"),
-        ("f7", "yes", "archive is on or off, not 'yes'"),
-        ("x y", "on", "a thread is a card's key or general, not 'x y'"),
-    ],
-)
-def test_an_archive_the_runner_cant_apply_says_why(repo, subject, value, result):
-    _talked_about(repo, "f7")
-    asked = _ask(repo, "archive", subject, value)
-    _apply(repo)
-    assert _request(repo, asked)[1] == result
-    assert _thread_row(repo, "f7")["archived"] is None
 
 
 # --- the thread committed with its approved plan (f20 D2) ------------------------------------

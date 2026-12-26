@@ -27,8 +27,9 @@ from runner.planner import (
     proposal_requests,
     proposal_state,
 )
-from runner.requests import BUILT, Asked, read_asked
+from runner.requests import BUILT
 from runner.tasks import short_key
+from runner.threads import Asked, read_asked
 
 REVISING = "being revised"  # F100: an open proposal while the owner's message waits for the lead
 

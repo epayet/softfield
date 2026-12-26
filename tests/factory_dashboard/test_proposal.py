@@ -1673,7 +1673,7 @@ def test_at_1280_nothing_changes(page, planning, db_path, serve):
 
 # --- what was sent back stays on the page (F308 D1, f308-02) -------------------------------
 
-# the message ``runner.requests._send_back`` writes at the runner's pick
+# the message ``runner.threads._send_back`` writes at the runner's pick
 _SENT_BACK_MESSAGE = sent_back(_REVIEW_ADR, "", {2: "One process is too few."})
 
 

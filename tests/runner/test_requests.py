@@ -26,6 +26,7 @@ from runner import (
     requests,
     session,
     setup,
+    threads,
 )
 from runner.gitops import Git, GitError
 from runner.state import State, load_state, save_state
@@ -93,30 +94,6 @@ def _later(repo: Path, *ids: str) -> None:
         write_task(repo / ".softfield" / "tasks" / "later", task_id)
     git(repo, "add", ".softfield/tasks")
     git(repo, "commit", "-q", "-m", "set aside")
-
-
-def test_requests_read_once_are_one_projects_and_answer_as_a_fresh_read(tmp_path):
-    """F324 D4: ``read_asked`` holds one project's requests, never another's, each with its time
-    parsed; ``_latest`` handed them answers as when it reads them itself."""
-    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
-    mine = metrics.upsert_project(conn, "coucou")
-    theirs = metrics.upsert_project(conn, "other")
-    early, later = NOW - timedelta(hours=2), NOW
-    metrics.add_request(conn, mine, "approve_plan", "f6", None, early.isoformat())
-    asked = metrics.add_request(conn, mine, "approve_plan", "f6", None, later.isoformat())
-    metrics.add_request(conn, theirs, "reject", "f6/plan", None, later.isoformat())
-    thread = metrics.planner_thread(conn, mine, "f6", early.isoformat())["id"]
-    at = (NOW - timedelta(hours=1)).isoformat()
-    plan = {"id": "plan", "kind": "plan"}
-    metrics.add_planner_message(conn, thread, "lead", at, "Here.", proposals=[plan])
-
-    read = requests.read_asked(conn, mine)
-    assert [(when, row["project_id"]) for when, row in read] == [(early, mine), (later, mine)]
-    listed, since = requests._latest(conn, mine, thread, read)
-    assert [row["id"] for row in since] == [asked]
-    fresh = requests._latest(conn, mine, thread)
-    assert (listed, [row["id"] for row in since]) == (fresh[0], [row["id"] for row in fresh[1]])
-    conn.close()
 
 
 def test_a_signoff_request_signs_off_as_the_command_does(repo):
@@ -800,160 +777,6 @@ def _thread(repo: Path, card: str) -> list[dict[str, object]]:
         return [dict(row) for row in metrics.planner_messages(conn, thread["id"])]
     finally:
         conn.close()
-
-
-def test_two_messages_on_one_thread_make_two_planner_rows_each_with_its_reason(repo):
-    """ADR 22 item 1: one open row per kind and subject, so each message has its own."""
-    first = _ask(repo, "plan_message", "f7", _message("Why one queue?"))
-    second = _ask(repo, "plan_message", "f7-one-queue", _message("And the switches?"))
-    general = _ask(repo, "plan_message", "general", _message("An idea."))
-    assert _apply(repo) == [
-        "plan_message f7: queued for the lead",
-        "plan_message f7-one-queue: queued for the lead",
-        "plan_message general: queued for the lead",
-    ]
-    assert _queued(repo) == [
-        ("planner", f"f7#{first}", "your message on F7", None),
-        ("planner", f"f7#{second}", "your message on F7", None),
-        ("planner", f"general#{general}", "your message on the general thread", None),
-    ]
-    assert _request(repo, first) == (NOW.isoformat(), "queued for the lead")
-    assert [(m["author"], m["text"]) for m in _thread(repo, "f7")] == [
-        ("owner", "Why one queue?"),
-        ("owner", "And the switches?"),
-    ]
-    assert _apply(repo) == []  # finished once: no second row
-
-
-def test_a_message_on_a_project_being_set_up_queues_its_setup_not_a_planner(repo):
-    """F122 D3, ADR 48 item 5: while a project started from the Projects page is set up, the
-    owner's answer on its thread is another round of its setup; once it runs, a planner's."""
-    first = _ask(repo, "plan_message", "m1", _message("Use SQLite."))
-    conn = metrics.open_db(_db(repo))
-    try:
-        metrics.set_project_paused(conn, repo.name, metrics.SETTING_UP)
-    finally:
-        conn.close()
-    assert _apply(repo) == ["plan_message m1: queued for the lead"]
-    conn = metrics.open_db(_db(repo))
-    try:
-        metrics.set_project_paused(conn, repo.name, None)
-    finally:
-        conn.close()
-    second = _ask(repo, "plan_message", "m1", _message("Plan it."))
-    _apply(repo)
-    assert _queued(repo) == [
-        (dispatch.SETUP, f"m1#{first}", "your message on M1", None),
-        ("planner", f"m1#{second}", "your message on M1", None),
-    ]
-    assert [(m["author"], m["text"]) for m in _thread(repo, "m1")] == [
-        ("owner", "Use SQLite."),
-        ("owner", "Plan it."),
-    ]
-
-
-def test_a_message_on_another_card_of_a_project_being_set_up_waits_for_a_planner(repo):
-    """bug-66: only M1's thread talks to the setup (ADR 48 item 5); a message on another card
-    or the general thread is a planner's, which the runner holds until the project joins the
-    factory (`loop.py` gives a project being set up nothing but its setup rows)."""
-    other = _ask(repo, "plan_message", "f2", _message("Also a dark mode."))
-    general = _ask(repo, "plan_message", "general", _message("And later?"))
-    first = _ask(repo, "plan_message", "m1", _message("Use SQLite."))
-    conn = metrics.open_db(_db(repo))
-    try:
-        metrics.set_project_paused(conn, repo.name, metrics.SETTING_UP)
-    finally:
-        conn.close()
-    _apply(repo)
-    assert _queued(repo) == [
-        ("planner", f"f2#{other}", "your message on F2", None),
-        ("planner", f"general#{general}", "your message on the general thread", None),
-        (dispatch.SETUP, f"m1#{first}", "your message on M1", None),
-    ]
-    assert [(m["author"], m["text"]) for m in _thread(repo, "f2")] == [
-        ("owner", "Also a dark mode.")
-    ]
-
-
-def test_a_setting_up_projects_own_series_is_the_card_that_talks_to_its_setup(repo):
-    """F133 D3: with `series = "b"` the setup listens on B1, and M1 is a card like another."""
-    toml = repo / ".softfield" / "project.toml"
-    toml.write_text('[project]\nseries = "b"\n\n' + toml.read_text())
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "series b")
-    other = _ask(repo, "plan_message", "m1", _message("Also a dark mode."))
-    first = _ask(repo, "plan_message", "b1", _message("Use SQLite."))
-    conn = metrics.open_db(_db(repo))
-    try:
-        metrics.set_project_paused(conn, repo.name, metrics.SETTING_UP)
-    finally:
-        conn.close()
-    _apply(repo)
-    assert _queued(repo) == [
-        ("planner", f"m1#{other}", "your message on M1", None),
-        (dispatch.SETUP, f"b1#{first}", "your message on B1", None),
-    ]
-
-
-def test_a_messages_comments_are_kept_with_it_by_point(repo):
-    _ask(repo, "plan_message", "f7", _message("Agreed otherwise.", p2="Why first?"))
-    _apply(repo)
-    [message] = _thread(repo, "f7")
-    assert json.loads(str(message["points"])) == [{"n": 2, "comment": "Why first?"}]
-
-
-def test_sending_answers_on_a_thread_resolves_its_planning_item(repo):
-    """ADR 20 item 9: the lead's reply waits for the owner until they answer on that thread."""
-    _item(repo, "planning", "f7")
-    _item(repo, "planning", "f8")
-    _ask(repo, "plan_message", "f7", _message("Thanks."))
-    _apply(repo)
-    assert {(kind, subject, open_) for kind, subject, _, open_ in _items(repo)} == {
-        ("planning", "f7", False),
-        ("planning", "f8", True),
-    }
-
-
-@pytest.mark.parametrize(
-    ("subject", "value", "error"),
-    [
-        ("../x", _message("Hi."), "a thread is a card's key or general, not '../x'"),
-        (None, _message("Hi."), "a thread is a card's key or general, not None"),
-        ("f7", "Hi.", "a message is JSON with its text and comments"),
-        ("general", _message(""), "a message has words or comments"),
-    ],
-)
-def test_a_message_the_runner_cant_read_is_finished_with_why_and_queues_nothing(
-    repo, subject, value, error
-):
-    asked = _ask(repo, "plan_message", subject, value)
-    _apply(repo)
-    assert _request(repo, asked) == (NOW.isoformat(), error)
-    assert _queued(repo) == []
-
-
-def test_an_empty_first_message_on_a_card_asks_the_lead_to_plan_it(repo):
-    """The owner, 2026-10-15: the box says the lead reads the card too, so an empty Send on a
-    card's new thread was meant as "plan it", not refused. Later, empty is refused again."""
-    first = _ask(repo, "plan_message", "f7", _message("  "))
-    assert _apply(repo) == ["plan_message f7: queued for the lead"]
-    assert _queued(repo) == [("planner", f"f7#{first}", "your message on F7", None)]
-    assert [(m["author"], m["text"]) for m in _thread(repo, "f7")] == [("owner", "Plan this card.")]
-    conn = metrics.open_db(_db(repo))  # the planner job reads the same words
-    try:
-        assert (
-            json.loads(
-                conn.execute("SELECT value FROM owner_requests WHERE id = ?", (first,)).fetchone()[
-                    "value"
-                ]
-            )["text"]
-            == "Plan this card."
-        )
-    finally:
-        conn.close()
-    again = _ask(repo, "plan_message", "f7", _message(""))
-    _apply(repo)
-    assert _request(repo, again) == (NOW.isoformat(), "a message has words or comments")
 
 
 # --- `approve_plan`, `accept_adr`, `send_back`: the owner approves (ADR 20 items 6–7) -------
@@ -2163,56 +1986,6 @@ def test_an_approval_waits_for_a_clean_main(repo, kind):
     assert _request(repo, asked) == (None, None)
 
 
-def _proposed(repo: Path) -> None:
-    """The lead's reply on F7, with its ADR proposal."""
-    conn = metrics.open_db(_db(repo))
-    try:
-        project = metrics.upsert_project(conn, repo.name, repo=str(repo))
-        thread = metrics.planner_thread(conn, project, "f7", NOW.isoformat())
-        proposal = {
-            "id": "adr-23",
-            "kind": "adr",
-            "title": "Parallel planners",
-            "path": ".softfield/adr/23-parallel-planners.md",
-            "key_points": [
-                {"n": 1, "title": "Two at once", "text": "Beside developers.", "flag": False},
-                {"n": 2, "title": "One branch", "text": "Each card's own.", "flag": False},
-            ],
-        }
-        metrics.add_planner_message(
-            conn, thread["id"], "lead", NOW.isoformat(), "My plan.", proposals=[proposal]
-        )
-    finally:
-        conn.close()
-
-
-def test_sending_a_proposal_back_becomes_a_message_to_the_lead(repo):
-    _proposed(repo)
-    asked = _ask(repo, "send_back", "f7/adr-23", _message("Nearly.", p2="Why not one?"))
-    assert _apply(repo) == ["send_back f7/adr-23: queued for the lead"]
-    assert _request(repo, asked) == (NOW.isoformat(), "queued for the lead")
-    [(kind, subject, reason, done)] = _queued(repo)
-    assert (kind, reason, done) == ("planner", "your message on F7", None)
-    thread, request_id = planner.request_of(str(subject))
-    assert thread == "f7"
-    conn = metrics.open_db(_db(repo))
-    try:
-        message = metrics.find_request(conn, request_id)
-    finally:
-        conn.close()
-    assert message is not None and message["kind"] == "plan_message"
-    text, comments = planner.message(message["value"])
-    assert comments == {}  # on the proposal's key points, not the reply's
-    assert text == (
-        "I sent back your proposal “Parallel planners” (adr-23).\n"
-        "- On its key point 2 (One branch): Why not one?\n\nNearly."
-    )
-    [(_, owners)] = [
-        (m["author"], m["text"]) for m in _thread(repo, "f7") if m["author"] == "owner"
-    ]
-    assert owners == text
-
-
 # --- a `merge`: one card repeats another, closed once the owner approves (f6-12) --------------
 
 KEPT = "# Milestone F10: one queue\n\n> **State:** idea\n\n## Notes\nOne queue for all.\n"
@@ -2331,7 +2104,7 @@ def test_a_merge_proposed_on_the_kept_cards_thread_with_its_plan_goes_in_one_com
     assert _archived(repo, "f10")
     line = _thread(repo, "f10")[-1]["text"]
     assert line == f"Approved by the owner on 2026-10-01: {_request(repo, asked)[1]}"
-    assert requests.SETTLED_NOTE.match(line)  # how the desk tells it from a reply (F406)
+    assert threads.SETTLED_NOTE.match(line)  # how the desk tells it from a reply (F406)
 
 
 def test_a_merge_proposed_on_the_general_thread_is_approved_there(repo):
@@ -2596,20 +2369,6 @@ def test_a_drop_waits_for_main(repo):
     asked = _ask(repo, "drop_seed", "f11")
     assert _apply(repo) == ["drop_seed f11: waits for the repo to be on main"]
     assert _request(repo, asked) == (None, None)
-
-
-def test_sending_a_merge_back_works_as_for_any_proposal(repo):
-    head = _duplicates(repo)
-    asked = _ask(repo, "send_back", "f12/merge-f12", _message("Keep F12.", p1="Not the same."))
-    assert _apply(repo) == ["send_back f12/merge-f12: queued for the lead"]
-    assert _request(repo, asked)[1] == "queued for the lead"
-    owners = [m["text"] for m in _thread(repo, "f12") if m["author"] == "owner"]
-    assert owners == [
-        "I sent back your proposal “One queue, said twice” (merge-f12).\n"
-        "- On its key point 1 (Notes): Not the same.\n\nKeep F12."
-    ]
-    assert git(repo, "rev-parse", "HEAD") == head
-    assert (repo / ".softfield" / "cards" / "f12-queue-once.md").is_file()
 
 
 # --- `priority`: f6-18's request, gone with the number (ADR 45, F222 D8) ----------------------
@@ -3102,59 +2861,6 @@ def _starred(repo: Path, card: str) -> object:
         return "no thread" if found is None else found["starred"]
     finally:
         conn.close()
-
-
-def _star_card(repo: Path, name: str = "f333-star-it") -> None:
-    (repo / ".softfield" / "cards").mkdir(parents=True, exist_ok=True)
-    (repo / ".softfield" / "cards" / f"{name}.md").write_text("# Milestone F333: Star it\n")
-
-
-def test_a_star_request_stars_a_card_with_no_thread_yet_at_the_requests_time(repo):
-    """D1: the thread row is made, as a plant's is; starred holds when the owner asked."""
-    _star_card(repo)
-    assert _starred(repo, "f333") == "no thread"
-    asked = _ask(repo, "star", "f333", "on")
-    assert _apply(repo, at=LATER_TIME) == ["star f333: starred F333"]
-    assert _starred(repo, "f333") == NOW.isoformat()
-    assert _request(repo, asked) == (LATER_TIME.isoformat(), "starred F333")
-    _ask(repo, "star", "f333-star-it", "on")
-    assert _apply(repo, at=LATER_TIME) == ["star f333-star-it: F333 is starred already"]
-    assert _starred(repo, "f333") == NOW.isoformat()
-
-
-def test_a_star_request_off_unstars_the_thread(repo):
-    _star_card(repo)
-    _ask(repo, "star", "f333", "on")
-    _ask(repo, "star", "f333", "off")
-    assert _apply(repo) == ["star f333: starred F333", "star f333: unstarred F333"]
-    assert _starred(repo, "f333") is None
-    _ask(repo, "star", "f333", "off")
-    assert _apply(repo) == ["star f333: F333 is not starred"]
-
-
-def test_a_star_request_is_refused_with_a_plain_reason(repo):
-    """D3: on or off only; a card the project doesn't have, or no card, is refused and no
-    thread is made."""
-    _star_card(repo)
-    _ask(repo, "star", "f333", "yes")
-    _ask(repo, "star", "f404", "on")
-    _ask(repo, "star", "general", "on")
-    _ask(repo, "star", "../etc", "on")
-    assert _apply(repo) == [
-        "star f333: star is on or off, not 'yes'",
-        "star f404: this project has no card F404",
-        "star general: only a card's thread is starred, not the general one",
-        "star ../etc: a thread is a card's key or general, not '../etc'",
-    ]
-    assert _starred(repo, "f333") == "no thread"
-    assert _starred(repo, "f404") == "no thread"
-    assert _starred(repo, "general") == "no thread"
-
-
-def test_the_dashboard_sends_a_star():
-    from factory_dashboard.requests import KINDS
-
-    assert requests.STAR in KINDS
 
 
 # --- a project forgotten (F273 D1-D4) ----------------------------------------------------------
@@ -4182,53 +3888,6 @@ def test_a_reject_the_runner_cant_apply_changes_nothing(repo, subject, result):
     assert git(repo, "rev-parse", "HEAD") == head
 
 
-def test_one_proposal_approved_and_one_rejected_closes_as_approved(repo):
-    """The general thread lists a merge and a seed: approving the merge leaves the seed open;
-    rejecting the seed closes the thread, as approved since something was."""
-    _duplicates(repo, thread="general")
-    seed: dict[str, Any] = {
-        "id": "seed-1",
-        "kind": "seed",
-        "title": "Ducks",
-        "path": None,
-        "key_points": [],
-    }
-    _reply(repo, "general", MERGE, seed)
-    _ask(repo, "approve_plan", "general")
-    _apply(repo)
-    assert not _archived(repo, "general")
-    asked = _ask(repo, "reject", "general/seed-1")
-    _apply(repo)
-    assert _request(repo, asked)[1] == "rejected seed-1"
-    assert _archived(repo, "general") and _why(repo, "general") == "approved"
-    # the closing line doesn't call the reject an approval
-    assert _thread(repo, "general")[-1]["text"] == (
-        "Settled by the owner on 2026-10-01: rejected seed-1"
-    )
-
-
-def test_planting_the_last_open_seed_of_a_card_thread_closes_it(repo):
-    """f303-05: a card thread's seed settles on that thread, as approving a plan does."""
-    _duplicates(repo)
-    seed: dict[str, Any] = {
-        "id": "seed-1",
-        "kind": "seed",
-        "title": "Ducks",
-        "path": None,
-        "key_points": [],
-    }
-    _reply(repo, "f12", seed, {**seed, "id": "seed-2", "title": "Geese"})
-    _ask(repo, "plant", "f12/seed-1", None)
-    _apply(repo)
-    assert not _archived(repo, "f12")  # seed-2 is still open
-    asked = _ask(repo, "plant", "f12/seed-2", None)
-    _apply(repo)
-    result = _request(repo, asked)[1]
-    assert str(result).startswith("planted ")
-    assert _archived(repo, "f12") and _why(repo, "f12") == "approved"
-    assert _thread(repo, "f12")[-1]["text"] == f"Approved by the owner on 2026-10-01: {result}"
-
-
 def test_approving_a_plan_leaves_a_rejected_merge_alone(repo):
     """Won't do (F31 D2) holds: a later Approve plan on the thread doesn't merge the cards
     the owner rejected the merge of. F12 keeps its card."""
@@ -4303,49 +3962,6 @@ def _merged_away(repo: Path) -> None:
         conn.commit()
     finally:
         conn.close()
-
-
-def test_a_message_on_a_merged_away_thread_goes_to_the_kept_card(repo):
-    """The owner wrote "Go" on F107, whose card was merged away, and the lead could only
-    answer "F107 has no card" (2026-10-13): the message is the kept thread's, and the old
-    thread says where it went."""
-    _merged_away(repo)
-    asked = _say(repo, "f12", "Go.")
-    _apply(repo)
-    assert _request(repo, asked)[1] == "queued for the lead on F10, where F12 was merged"
-    assert _owner_said(repo, "f10")[-1] == "Go."
-    assert _owner_said(repo, "f12") == []
-    pointer = _thread(repo, "f12")[-1]
-    assert pointer["author"] == "lead" and "/planning/f10" in str(pointer["text"])
-    assert "Your message went to F10" in str(pointer["text"])
-    assert _archived(repo, "f12") and not _archived(repo, "f10")
-    [subject] = [s for kind, s, _, done in _queued(repo) if kind == "planner" and done is None]
-    assert str(subject).startswith("f10#")
-
-
-def test_a_message_on_a_key_merged_into_two_cards_or_planted_again_stays_there(repo):
-    """Before f109-02 a key was reused (F64, F73, F107): with two kept cards the runner can't
-    tell which the owner means, and a key with a card again is that card's thread."""
-    _merged_away(repo)
-    docs = repo / ".softfield" / "cards"
-    other = planner.merged_card(
-        KEPT.replace("F10", "F11"), "x", "From F12: y (merged by the lead on 2026-10-02)"
-    )
-    (docs / "f11-other.md").write_text(other)
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "a second merge of F12")
-    asked = _say(repo, "f12", "Which one?")
-    _apply(repo)
-    assert _request(repo, asked)[1] == "queued for the lead"
-    assert _owner_said(repo, "f12") == ["Which one?"]
-    (docs / "f11-other.md").unlink()
-    (docs / "f12-again.md").write_text(DUPLICATE)
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "F12 planted again")
-    asked = _say(repo, "f12", "And now?")
-    _apply(repo)
-    assert _request(repo, asked)[1] == "queued for the lead"
-    assert _owner_said(repo, "f12")[-1] == "And now?"
 
 
 def test_the_merges_a_card_holds_are_read_from_the_headings_merged_card_writes():

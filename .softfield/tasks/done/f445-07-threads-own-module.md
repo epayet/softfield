@@ -38,3 +38,10 @@ Read the Decisions in `.softfield/cards/f445-split-the-three-runner-modules-over
 - no ticket in `.softfield/tasks/ready/` or `.softfield/tasks/later/` names a moved `def` beside `runner/requests.py`
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
