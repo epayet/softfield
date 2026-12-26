@@ -1,6 +1,7 @@
 # Milestone F133: Each project gets its own card letter, and the factory/product area goes
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f133-each-project-has-its-own-series-start`. Report: [`.softfield/reviews/f133-each-project-has-its-own-series.md`](../reviews/f133-each-project-has-its-own-series.md).
 > Planted by the owner on 2026-10-15.
 
 ## Notes

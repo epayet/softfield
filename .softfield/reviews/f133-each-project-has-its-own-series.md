@@ -1,6 +1,6 @@
 # Review: F133, Each project gets its own card letter, and the factory/product area goes
 
-- **Status:** review round 2 done on 2026-12-25; every finding is fixed, ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 
