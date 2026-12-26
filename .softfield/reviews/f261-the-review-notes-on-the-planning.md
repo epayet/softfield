@@ -1,6 +1,6 @@
 # Review: F261, A short review on the card's thread, with the whole review one tap away
 
-- **Status:** reviewed on 2026-12-26 (sign-off round 2, review round 1), waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

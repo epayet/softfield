@@ -1,6 +1,7 @@
 # Milestone F261: A short review on the card's thread, with the whole review one tap away
 
-> **State:** ready · **Area:** factory · **Fast lane:** yes
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f261-the-review-notes-on-the-planning-start`. Report: [`.softfield/reviews/f261-the-review-notes-on-the-planning.md`](../reviews/f261-the-review-notes-on-the-planning.md).
 > Planted by the owner on 2026-11-17.
 
 ## Notes
