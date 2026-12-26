@@ -1,4 +1,4 @@
-# Milestone F446: Split the six test files over the 4,000-line limit (test_loop.py and test_requests.py in tests/runner;…
+# Milestone F446: Split the oversized test files by what they test
 
 > **State:** idea · **Origin:** lead · **Edited:** no
 > Planted by the owner on 2026-12-26.
