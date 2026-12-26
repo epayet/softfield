@@ -992,6 +992,14 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page .said.lead .stamp { color: var(--ink-2); }
 .proposal-page .said p { margin: 0; font-size: 14px; white-space: pre-wrap; }
 .proposal-page .sent-list { display: flex; flex-direction: column; gap: 6px; }
+/* F308 D3: Add a note while the send-back waits or is with the lead, under F267's plate */
+.proposal-page #add-note { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.proposal-page .note-plate { display: flex; align-items: center; gap: 10px; margin: 0 -12px; padding: 6px 12px; background: var(--plate); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.proposal-page .note-plate b { font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+.proposal-page .note-plate i { flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+.proposal-page .note-plate span { font: 11px var(--mono); color: var(--muted); }
+.proposal-page #add-note label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+.proposal-page #add-note textarea { font-size: 16px; width: 100%; box-sizing: border-box; }
 .proposal-page #next-steps ol { margin: 0; padding-left: 18px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
 
 /* "In short" plate (F207): above the points on a thread, under the header on a proposal page */
@@ -1027,6 +1035,9 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   /* f42: the review's dock is one 44 px row (the button at the left, the closed Reject… fold at
      the right); opened, the fold takes a row of its own. F188: the count stays off it */
   .proposal-page .dock > h2 { display: none; }
+  /* F308 D3: what was sent and the note box stack, too tall to stick over the points */
+  .proposal-page .dock:has(#add-note) { position: static; }
+  .proposal-page #actions:has(#add-note) { flex-direction: column; align-items: stretch; }
   .proposal-page #actions, .proposal-page .action-buttons { flex-direction: row; align-items: center; }
    .proposal-page #actions:has(#reject[open], #approve-first[open]),
    .proposal-page .action-buttons:has(#reject[open], #approve-first[open]) { flex-wrap: wrap; }

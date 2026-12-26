@@ -102,6 +102,22 @@
         {% endfor %}
       </div>
       {% endif %}
+      {# F308 D3: more notes until the lead replies, the thread page's request (#reply); outside
+         .action-buttons, which an on-its-way state hides. standing.sent: a send-back the lead
+         hasn't answered, so an open or settled proposal has none #}
+      {% if standing.sent %}
+      {# hx-disinherit: the answer's poll must not take the form's target, or a second note
+         would have no status line left #}
+      <form id="add-note" hx-post="/requests" hx-target="#note-status" hx-swap="innerHTML" hx-disinherit="*"
+hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ thread | tojson }}, value: JSON.stringify({text: this.elements.text.value.trim(), comments: {}})}'>
+        <div class="note-plate"><b>Add a note</b><i></i><span>{{ "after this reply" if standing.sent.taken else "the lead reads it with this" }}</span></div>
+        <label>Anything you forgot? It goes with this send-back, in the same reply.
+          <textarea name="text" rows="2"></textarea>
+        </label>
+        <button type="submit" class="btn go" data-sending="Sending…">Add note</button>
+        <span id="note-status" class="aside"></span>
+      </form>
+      {% endif %}
       {% if open %}
       {% if standing.revising %}
       {# F100: the owner's message waits for the lead, who may change this draft; the buttons stay #}
@@ -225,6 +241,37 @@
   </aside>
 
 </div>
+
+{% if standing.sent %}
+<script>
+(function () {
+  var form = document.getElementById('add-note');
+  var box = form.elements.text;
+  var sent = '';
+  // An empty box asks nothing
+  form.addEventListener('htmx:beforeRequest', function (e) {
+    if (e.detail.elt !== form) return;  // the answer's own poll
+    sent = box.value.trim();
+    if (!sent) e.preventDefault();
+  });
+  // Sent: the note shows at once, dashed, at the end of the notes, as a reload draws it
+  form.addEventListener('htmx:afterRequest', function (e) {
+    if (e.detail.elt !== form || !e.detail.successful) return;
+    var note = document.createElement('div');
+    note.className = 'said way';
+    var stamp = document.createElement('span');
+    stamp.className = 'stamp';
+    stamp.textContent = 'Your note · ' + new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+    var words = document.createElement('p');
+    words.textContent = sent;
+    note.append(stamp, words);
+    document.getElementById('sent').append(note);
+    box.value = '';
+    box.style.height = '';  // grown with the words (f82-01)
+  });
+})();
+</script>
+{% endif %}
 
 <script>
 (function () {

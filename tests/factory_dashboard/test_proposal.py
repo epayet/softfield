@@ -1680,6 +1680,120 @@ def test_nothing_shows_with_no_send_back_or_once_the_lead_has_written_since(
     assert "Replaced by a newer reply" in _text(replaced)
 
 
+# --- add a note while it waits (F308 D3, f308-03) ---------------------------------------------
+
+_SENT = {"text": "Look at the limits.", "comments": {"1": "Say when."}}
+
+
+def _send_back(db_path: Path, planning: int, taken: bool = False) -> None:
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
+    asked = _ask(db_path, planning, "send_back", "f6/adr-20", _SENT, 20)
+    if taken:
+        _taken(db_path, asked)
+
+
+@pytest.mark.parametrize(
+    ("taken", "when"), [(False, "the lead reads it with this"), (True, "after this reply")]
+)
+def test_a_sent_back_proposal_has_an_add_a_note_box(planning, db_path, serve, taken, when):
+    _send_back(db_path, planning, taken)
+    html = _review_page(serve(), "/planning/f6/proposals/adr-20")
+    form = html.split('<form id="add-note"', 1)[1].split("</form>", 1)[0]
+    assert f"<b>Add a note</b><i></i><span>{when}</span>" in form
+    assert "Anything you forgot? It goes with this send-back, in the same reply." in form
+    assert re.search(r">Add note</button>", form)
+
+
+def test_no_add_a_note_box_unless_a_send_back_waits_for_the_lead(planning, db_path, serve):
+    """Open, its approval on its way, rejected, replaced, or answered by the lead: none."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
+    client = serve()
+    page_of = "/planning/f6/proposals/adr-20"
+    assert 'id="add-note"' not in _review_page(client, page_of)  # open
+    approval = _ask(db_path, planning, "accept_adr", "f6", "20", 30)
+    assert 'id="add-note"' not in _review_page(client, page_of)  # on its way, not sent back
+    _taken(db_path, approval)
+    _taken(db_path, _ask(db_path, planning, "send_back", "f6/adr-20", _SENT, 20))
+    assert 'id="add-note"' in _review_page(client, page_of)  # the check bites
+    _lead_says(db_path, planning, "f6", "Reading it now.")
+    assert 'id="add-note"' not in _review_page(client, page_of)
+
+    _write(db_path, lambda conn: _review(conn, planning, "f9", _REVIEW_MERGE))
+    _ask(db_path, planning, "reject", "f9/merge-f9", None, 20)
+    assert 'id="add-note"' not in _review_page(client, "/planning/f9/proposals/merge-f9")
+
+    def newer(conn: sqlite3.Connection) -> None:
+        found = metrics.planner_thread(conn, planning, "f6", _at(timedelta(hours=5)))["id"]
+        metrics.add_planner_message(
+            conn, found, "lead", _at(timedelta(seconds=30)), "New.", proposals=[_REVIEW_SEED]
+        )
+
+    _write(db_path, newer)
+    assert 'id="add-note"' not in _review_page(client, page_of)  # replaced
+
+
+def test_add_note_posts_a_plan_message_and_shows_it_at_once(page, planning, db_path, serve):
+    """Twice, a status poll between: each note posts, shows dashed at the end of the notes and
+    empties the box; an empty box sends nothing; a reload shows the same notes."""
+    _send_back(db_path, planning)
+    page.clock.install()
+    open_page(page, serve(), "/planning/f6/proposals/adr-20")
+    posts: list[str] = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+    button = page.locator("#add-note button")
+    box = page.locator("#add-note textarea")
+    assert button.is_visible()
+
+    box.fill("   ")
+    button.click()
+    page.wait_for_timeout(200)
+    assert posts == []
+    assert button.inner_text().lower() == "add note" and button.is_enabled()
+
+    notes = page.locator("#sent .said.way p")
+    for n, words in enumerate(("And the tests.", "One more <b>thing</b>."), start=2):
+        box.fill(words)
+        button.click()
+        page.wait_for_selector("#note-status >> text=Asked")
+        assert notes.nth(n - 1).inner_text() == words
+        assert notes.count() == n
+        assert box.input_value() == ""
+        with page.expect_response(re.compile(r"/requests/\d+")):
+            poll(page)
+    assert len(posts) == 2
+    assert [(k, s, json.loads(v)) for k, s, v in _asked(db_path, planning)[-2:]] == [
+        ("plan_message", "f6", {"text": "And the tests.", "comments": {}}),
+        ("plan_message", "f6", {"text": "One more <b>thing</b>.", "comments": {}}),
+    ]
+    page.reload()
+    assert notes.all_inner_texts() == [
+        "Look at the limits.",
+        "And the tests.",
+        "One more <b>thing</b>.",
+    ]
+
+
+def test_a_failed_add_note_keeps_the_words_and_says_so(page, planning, db_path, serve):
+    _send_back(db_path, planning, taken=True)
+    open_page(page, serve(), "/planning/f6/proposals/adr-20")
+    page.route(f"{ORIGIN}/requests", lambda route: route.fulfill(status=500, body="no"))
+    page.fill("#add-note textarea", "Keep these words.")
+    with page.expect_response(f"{ORIGIN}/requests"):
+        page.click("#add-note button")
+    page.wait_for_selector("#note-status >> text=Didn't hear back")
+    assert page.input_value("#add-note textarea") == "Keep these words."
+    assert page.locator("#sent .said p").all_inner_texts() == ["Look at the limits."]
+
+
+def test_on_a_phone_add_note_stacks_under_what_was_sent(page, planning, db_path, serve):
+    _send_back(db_path, planning)
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/f6/proposals/adr-20")
+    assert page.locator("#add-note button").is_visible()
+    assert _top(page, "#add-note") > _top(page, "#sent")
+    assert page.locator(".dock").evaluate("e => getComputedStyle(e).position") == "static"
+
+
 def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):
     """F324 D8: one GET of /planning/<card>/proposals/<id> builds one desk: the page passes its
     planning_count to render, so top_bar builds no second desk."""
