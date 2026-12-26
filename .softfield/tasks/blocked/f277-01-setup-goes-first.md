@@ -25,3 +25,9 @@ Read "What happened" and D1 to D3 in `.softfield/cards/f277-why-did-the-runner-d
 - a project not being set up is picked as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: blocked
+reason: the lead ticket changed nothing
+```
