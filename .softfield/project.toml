@@ -13,6 +13,20 @@ test_workers = 16                       # 2026-10-21 (F71): 19.5 min alone, 6.5 
 mypy = ["runner", "factory_dashboard", "tests"]
 dependency_files = ["pyproject.toml", "uv.lock"]
 dependency_dirs = ["factory_dashboard/static/vendor/"]
+max_lines = 2000                        # ADR 55 item 3: code files, and test files below
+max_test_lines = 4000
+# Already over their limit (ADR 55 item 9): this list only shrinks
+over_limit = [
+    "runner/loop.py",
+    "runner/requests.py",
+    "runner/session.py",
+    "tests/factory_dashboard/test_app.py",
+    "tests/factory_dashboard/test_board.py",
+    "tests/factory_dashboard/test_overview.py",
+    "tests/factory_dashboard/test_planning.py",
+    "tests/runner/test_loop.py",
+    "tests/runner/test_requests.py",
+]
 
 [checks.layouts]                        # one test file per module (ADR 00 A1)
 "tests/runner" = ["runner", ".py"]

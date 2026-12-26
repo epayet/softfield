@@ -399,6 +399,18 @@ class Checks:
     e2e_command: tuple[str, ...] = DEFAULT_E2E_COMMAND
     # test folder -> (module folder, module suffix): one test file per module (ADR 00 A1)
     layouts: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    # the most lines a tracked Python file may have, code and test files; 0: no check (ADR 55)
+    max_lines: int = 0
+    max_test_lines: int = 0
+    # repo-relative files already over their limit; the list only shrinks (ADR 55 item 9)
+    over_limit: tuple[str, ...] = ()
+
+
+def _line_limit(key: str, value: Any) -> int:
+    """A whole number of lines, 0 for no check."""
+    if type(value) is not int or value < 0:
+        raise ValueError(f"{key} must be a whole number of lines, 0 for no check")
+    return value
 
 
 def _e2e_command(value: Any) -> tuple[str, ...]:
@@ -477,6 +489,13 @@ def project_checks(repo: Path) -> Checks:
             e2e=tuple(table.get("e2e", default.e2e)),
             e2e_command=_e2e_command(table.get("e2e_command", default.e2e_command)),
             layouts={str(k): (str(v[0]), str(v[1])) for k, v in table.get("layouts", {}).items()},
+            max_lines=_line_limit("max_lines", table.get("max_lines", default.max_lines)),
+            max_test_lines=_line_limit(
+                "max_test_lines", table.get("max_test_lines", default.max_test_lines)
+            ),
+            over_limit=()
+            if table.get("over_limit", []) == []
+            else _words("over_limit", table["over_limit"]),
         )
     except (TypeError, IndexError, ValueError) as exc:
         raise ConfigError(f"[checks] in {PROJECT_TOML}: {exc}") from exc

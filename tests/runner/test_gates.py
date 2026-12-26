@@ -107,6 +107,66 @@ def test_layout_matches_dashboard_tests_to_its_modules(repo):
     ]
 
 
+def _sized(repo: Path, checks: str, files: dict[str, int]) -> list[str]:
+    """The size problems of ``repo`` with these ``[checks]`` and tracked files of so many lines."""
+    (repo / ".softfield" / "project.toml").write_text(f"[checks]\n{checks}")
+    for rel, lines in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("x = 1\n" * lines)
+    git(repo, "add", "-A")
+    return gates.size_problems(repo)
+
+
+def test_a_project_with_no_limits_has_no_size_check(repo: Path):
+    assert _sized(repo, "", {"coucou/big.py": 5000, "tests/test_big.py": 9000}) == []
+
+
+def test_every_line_counts_and_one_over_the_limit_is_a_problem(repo: Path):
+    (repo / "coucou" / "over.py").write_text("# a comment\n\n\n# another\n")
+    assert _sized(repo, "max_lines = 3\n", {"coucou/at.py": 3}) == [
+        "coucou/over.py: 4 lines, over the limit of 3"
+    ]
+
+
+def test_test_folders_are_held_to_their_own_limit(repo: Path):
+    checks = 'test_dirs = ["spec", "tests/unit/"]\nmax_lines = 3\nmax_test_lines = 6\n'
+    files = {"spec/a.py": 6, "tests/unit/b.py": 7, "spectacle.py": 4}
+    assert _sized(repo, checks, files) == [
+        "spectacle.py: 4 lines, over the limit of 3",
+        "tests/unit/b.py: 7 lines, over the limit of 6",
+    ]
+    # Without a limit of their own, test files have none, not the code's
+    assert _sized(repo, 'test_dirs = ["spec", "tests/unit"]\nmax_lines = 3\n', {}) == [
+        "spectacle.py: 4 lines, over the limit of 3"
+    ]
+
+
+def test_vendored_untracked_and_other_files_are_never_counted(repo: Path):
+    checks = 'max_lines = 3\ndependency_dirs = ["vendor/"]\n'
+    assert _sized(repo, checks, {"vendor/lib.py": 9, "coucou/notes.txt": 9}) == []
+    (repo / "coucou" / "scratch.py").write_text("x = 1\n" * 9)  # not in git
+    assert gates.size_problems(repo) == []
+
+
+def test_a_listed_file_is_allowed_over_and_leaves_the_list_once_under(repo: Path):
+    checks = 'max_lines = 3\nover_limit = ["coucou/big.py", "coucou/cut.py", "coucou/gone.py"]\n'
+    assert _sized(repo, checks, {"coucou/big.py": 9, "coucou/cut.py": 2}) == [
+        "coucou/cut.py: 2 lines, under the limit of 3: remove it from over_limit",
+        "coucou/gone.py: 0 lines, under the limit of 3: remove it from over_limit",
+    ]
+
+
+def test_the_size_gate_runs_after_layout_and_tells_the_developer_not_to_trim(repo: Path):
+    names = [g.__name__ for g in gates.GATES]
+    assert names.index("gate_size") == names.index("gate_layout") + 1
+    assert _sized(repo, "max_lines = 3\n", {"coucou/big.py": 4}) != []
+    assert gates.gate_size(_ctx(repo)) == GateResult(
+        "size", False, "coucou/big.py: 4 lines, over the limit of 3"
+    )
+    hint = gates.hint_for("size", Checks())
+    assert "Don't split, trim or move code" in hint
+
+
 def test_parse_blocked():
     assert parse_blocked("CATEGORY: needs-info\nWhat is X?") == "needs-info"
     assert parse_blocked("category: Needs-File\n") == "needs-file"

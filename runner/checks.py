@@ -11,7 +11,7 @@ from pathlib import Path
 
 from runner import i18n, look
 from runner.config import project_checks, suite_args
-from runner.gates import layout_problems, run_e2e
+from runner.gates import layout_problems, run_e2e, size_problems
 from runner.procs import run_bounded
 
 # Commits that touch only these skip the hook: they can't break a check.
@@ -125,6 +125,7 @@ def check_all(
         ),
         ("translations", lambda: _problems("translations", _i18n_problems(repo, timeout))),
         ("layout", lambda: _problems("layout", layout_problems(repo))),
+        ("size", lambda: _problems("size", size_problems(repo))),
         ("tests", lambda: _command(repo, "tests", tests, timeout)),
         ("e2e", lambda: _e2e(repo, timeout)),
     ]

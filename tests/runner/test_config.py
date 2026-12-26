@@ -186,6 +186,37 @@ def test_a_wrong_idea_of_a_test_is_refused(tmp_path, key, value):
         config.project_checks(repo)
 
 
+def test_size_limits_are_the_projects_or_none(tmp_path):
+    """ADR 55 item 1: a project without them has no size check."""
+    checks = config.project_checks(_repo(tmp_path, "\n[checks]\n"))
+    assert (checks.max_lines, checks.max_test_lines, checks.over_limit) == (0, 0, ())
+    other = tmp_path / "other"
+    other.mkdir()
+    checks = config.project_checks(
+        _repo(
+            other,
+            '\n[checks]\nmax_lines = 20\nmax_test_lines = 40\nover_limit = ["a.py", "b/c.py"]\n',
+        )
+    )
+    assert (checks.max_lines, checks.max_test_lines) == (20, 40)
+    assert checks.over_limit == ("a.py", "b/c.py")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        *(("max_lines", v) for v in ('"20"', "-1", "1.5", "true", "[1]")),
+        *(("max_test_lines", v) for v in ('"20"', "-1")),
+        *(("over_limit", v) for v in ('"a.py"', "[1]", '[""]', "3")),
+    ],
+)
+def test_a_wrong_size_setting_is_refused(tmp_path, key, value):
+    """Each would quietly turn off the size check, or crash it."""
+    repo = _repo(tmp_path, f"\n[checks]\n{key} = {value}\n")
+    with pytest.raises(ConfigError, match=rf"\[checks\].*{key} must"):
+        config.project_checks(repo)
+
+
 def test_a_project_with_a_broken_check_setting_doesnt_load(tmp_path):
     """The runner skips a project that doesn't load; one that loaded and broke at its first
     ticket's pre-flight stopped the run of every project."""

@@ -33,6 +33,8 @@ HINTS = {
     "max-diff": "Your diff is far bigger than the goal needs: you probably rewrote a file."
     " Make small, targeted edits instead.",
     "layout": "Keep one test file per module, named test_<module>.py, directly in its folder.",
+    "size": "Don't split, trim or move code to get under the limit: the runner blocks the ticket"
+    " and the lead plans the split.",
     "translations": "Add the missing translations to the project's .po catalogues"
     " and compile them with msgfmt.",
     "lint": "Fix the problems below.",  # after the project's fix commands: `hint_for`
@@ -259,6 +261,34 @@ def layout_problems(repo: Path) -> list[str]:
     return problems
 
 
+def size_problems(repo: Path) -> list[str]:
+    """Tracked Python files over the project's line limit, and listed ones no longer over it
+    (ADR 55 items 1-3 and 9). Every line counts."""
+    checks = project_checks(repo)
+    if not (checks.max_lines or checks.max_test_lines):
+        return []
+    test_dirs = tuple(f"{folder.rstrip('/')}/" for folder in checks.test_dirs)
+    tracked = Git(repo).run("ls-files", "-z", "--", "*.py").split("\0")
+    problems = []
+    # A listed file that is gone counts as empty, so it can't stay listed
+    for rel in sorted({*tracked, *checks.over_limit} - {""}):
+        if rel.startswith(checks.dependency_dirs):
+            continue
+        limit = checks.max_test_lines if rel.startswith(test_dirs) else checks.max_lines
+        if not limit:
+            continue
+        path = repo / rel
+        lines = len(path.read_bytes().splitlines()) if path.is_file() else 0
+        listed = rel in checks.over_limit
+        if lines > limit and not listed:
+            problems.append(f"{rel}: {lines} lines, over the limit of {limit}")
+        elif lines <= limit and listed:
+            problems.append(
+                f"{rel}: {lines} lines, under the limit of {limit}: remove it from over_limit"
+            )
+    return problems
+
+
 BLOCKED_CATEGORY_WITHIN = 5  # lines; a heading above the category is fine (ADR 04 item 2)
 
 
@@ -324,6 +354,10 @@ def gate_diff_size(ctx: GateContext) -> GateResult:
 
 def gate_layout(ctx: GateContext) -> GateResult:
     return _result("layout", layout_problems(ctx.repo))
+
+
+def gate_size(ctx: GateContext) -> GateResult:
+    return _result("size", size_problems(ctx.repo))
 
 
 def gate_test_patterns(ctx: GateContext) -> GateResult:
@@ -462,6 +496,7 @@ GATES: tuple[Callable[[GateContext], GateResult], ...] = (
     gate_dependencies,
     gate_diff_size,
     gate_layout,
+    gate_size,
     gate_test_patterns,
     gate_translations,
     gate_lint,
