@@ -53,20 +53,7 @@ The owner starts a whole milestone with `softfield milestone N` ([ADR 12](../.so
 2. **Branch** `task/<id>` from main.
 3. **Pre-flight.** Every file path in backticks in the spec must exist (or be one the task creates), and every quoted `class`/`def` must be found in those files. If not, the task escalates straight away without spending model time.
 4. **Local model.** A one-token warm-up request makes LM Studio load Qwen with the owner's settings. Then OpenCode runs with a short prompt: the rules, the task, and the commands to finish with.
-5. **Gates**, stopping at the first failure:
-   - no protected paths touched (including the tests that guard security code)
-   - no test skipped or xfailed
-   - no new dependencies
-   - diff under a 1000-line backstop
-   - test layout
-   - no test pattern that passes without testing
-   - translations
-   - lint (ruff, unless the project names its own)
-   - mypy
-   - the task's own tests
-   - the whole suite
-   - the project's end-to-end tests, when it has some
-   - the tests the task added or changed fail against main's code, so they really test the change
+5. **Gates**, stopping at the first failure: deterministic checks run in order and stop at the first failure, from protected paths to the whole test suite; see [`workflow.md#per-task-loop`](workflow.md#per-task-loop).
 6. **Pass:** squash-merge into main and move the spec to `done/`. **Fail:**
    - attempt 2 continues on the same branch, with a one-line hint and the gate output at the end of the prompt;
    - attempt 3 is Sonnet's ([ADR 58](../.softfield/adr/58-sonnet-takes-what-qwen-would-fail.md); `[roles] last-attempt` lists who takes it): it does the work itself, on the same branch, with the gate output, and the lead writes no direction. While Claude is out, the ticket waits and the line goes on; only when nothing else can start does Copilot write a direction for the local model's third try. Two different mechanical failures (lint, then translations) go straight back to the developer;

@@ -26,3 +26,12 @@ Decision D1 in `.softfield/cards/f421-clean-ups-from-reviews-4.md`.
 - the rest of the page is unchanged
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 522
+gate_failures: []
+tokens: 463136
+```
