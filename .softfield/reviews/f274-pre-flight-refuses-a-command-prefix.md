@@ -1,6 +1,6 @@
 # Review: F274, Pre-flight refuses a commands: prefix that can only match itself
 
-- **Status:** review round 1 done on 2026-12-25; one nit, nothing to fix; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-26.
 
 ## Sign-off sheet
 

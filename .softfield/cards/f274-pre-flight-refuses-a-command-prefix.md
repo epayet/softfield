@@ -1,6 +1,7 @@
 # Milestone F274: Pre-flight refuses a commands: prefix that can only match itself
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-26. Base: git tag `f274-pre-flight-refuses-a-command-prefix-start`. Report: [`.softfield/reviews/f274-pre-flight-refuses-a-command-prefix.md`](../reviews/f274-pre-flight-refuses-a-command-prefix.md).
 > Planted by the owner on 2026-11-19.
 
 ## Notes
