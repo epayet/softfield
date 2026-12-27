@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F464 mock-up: a review's code lines and commits</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --tick: #b4bec8;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --accent: #ffc48a; --mark: #7aa7ff;
+    --ghost: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255,255,255,.07) 5px 7px);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
+  .lede { color: var(--ink-2); max-width: 760px; margin: 0; }
+  .picker { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .picker button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 0 18px;
+    min-height: 44px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .picker button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 28px; }
+  .versions > div { min-width: 0; max-width: 460px; }
+  .versions h2.side { display: none; font: 700 16px var(--display); text-transform: uppercase; letter-spacing: .08em; margin: 18px 0 0; }
+  [hidden] { display: none; }
+  @media (min-width: 900px) {
+    .versions { grid-template-columns: 460px 460px; }
+    .versions > div[hidden] { display: block; }
+    .versions h2.side { display: block; }
+    .picker { display: none; }
+  }
+  .new { outline: 1px dashed var(--mark); outline-offset: 3px; }
+  .why { display: block; font: 12px/1.45 var(--mono); color: var(--mark); margin: 8px 0 0; }
+  .link { color: var(--accent); }
+
+  /* ---- the thread's review plate (thread.html, .panel and .thread-page #review) ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; position: relative; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px; background: var(--plate);
+    border-bottom: 1px solid var(--rule); font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+  .panel > h2::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .in-short { position: relative; background: var(--plate); clip-path: var(--notch); padding: 10px 14px 12px 20px; margin: 0 0 8px; }
+  .in-short::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }
+  .in-short b { font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .in-short p { margin: 4px 0 0; font-size: 16px; line-height: 1.45; }
+  details.part { border-top: 1px solid var(--grid); }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-height: 44px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; }
+  .fold::-webkit-details-marker { display: none; }
+  .gist { font: 12px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+  .row-of { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--grid); }
+  .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0;
+    background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); display: inline-flex; align-items: center; }
+  .aside { font-size: 13px; color: var(--muted); }
+  .whole { display: flex; flex-direction: column; justify-content: center; min-height: 52px; padding: 6px 12px; background: var(--plate);
+    border: 1px solid var(--rule); border-left: 4px solid var(--ink-2); }
+  .whole b { font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+  .whole span { font: 12px var(--mono); color: var(--muted); }
+
+  /* ---- the card's page (milestone.html, .card-plate and .folds) ---- */
+  .card-plate { background: var(--bay); border: 1px solid var(--rule); margin: 0 0 12px; }
+  .card-plate > header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); }
+  .card-plate > header h2 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; margin: 0; }
+  .card-plate > header .stripe { flex: 1; min-width: 12px; height: 8px; background: var(--stripe); opacity: .55; }
+  .card-plate > header .src { font: 11px var(--mono); color: var(--muted); }
+  .card-plate .body { padding: 10px 14px 12px; }
+  .card-plate ul { margin: 0; padding-left: 18px; }
+  .folds details { border-bottom: 1px solid var(--grid); }
+  .folds summary { min-height: 48px; padding: 6px 14px; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; list-style: none; cursor: pointer; }
+  .folds summary::-webkit-details-marker { display: none; }
+  .folds summary b { font: 600 12.5px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+  .folds summary b::before { content: "› "; color: var(--muted); }
+  .folds summary span { font: 12px var(--mono); color: var(--muted); }
+  .folds summary .code { color: var(--fg); }
+  .folds .inside { padding: 2px 14px 12px; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; font-size: 14px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; } .kv .mono { font: 600 13px var(--mono); }
+  .codebar { display: flex; height: 10px; margin: 4px 0 2px; max-width: 260px; border: 1px solid var(--rule); }
+  .codebar .plus { background: var(--ink-2); }
+  .codebar .minus { background: var(--ghost), var(--plate); }
+  .codenote { display: block; font-size: 12px; color: var(--muted); }
+
+  /* ---- proposed: the code part, one partial for both pages ---- */
+  .code-total { font: 600 18px var(--mono); }
+  .code-total small { font: 12px var(--mono); color: var(--muted); }
+  .code-part { padding: 0 0 10px; }
+  .code-part .codebar { max-width: none; }
+  .commits { list-style: none; margin: 10px 0 0; padding: 0; border: 1px solid var(--rule); background: var(--plate); }
+  .commits li { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 0 12px; align-items: center; padding: 6px 10px;
+    min-height: 44px; border-top: 1px solid var(--grid); }
+  .commits li:first-child { border-top: 0; }
+  .commits .name { font-size: 14px; overflow-wrap: anywhere; line-height: 1.3; }
+  .commits .sha { display: block; font: 12px var(--mono); color: var(--muted); }
+  .commits .sha.link { color: var(--accent); }
+  .commits .n { font: 600 12.5px var(--mono); text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<h1>What a review says about the code</h1>
+<p class="lede">Real numbers from two cards: F450, Approve a plan with a note, waiting for your sign-off, and F437, Claude takes developer tickets while its week has room to spare, signed off and on GitHub. The dashed blue marks and notes are the mock-up's, not the page's.</p>
+<div class="picker" role="group" aria-label="Today or Proposed">
+  <button type="button" data-pick="today" aria-pressed="false">Today</button>
+  <button type="button" data-pick="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<div data-side="today" hidden>
+  <h2 class="side">Today</h2>
+  <h3>F450's conversation, before sign-off</h3>
+  <section class="panel">
+    <h2>The review</h2>
+    <div class="in-short"><b>In short</b><p>You can approve a plan with your comments and a note: the lead works them in and the tickets are queued, with no second round.</p></div>
+    <details class="part"><summary class="fold">What changed <span class="gist">4 points</span></summary></details>
+    <details class="part"><summary class="fold">How to test <span class="gist">4 steps</span></summary></details>
+    <details class="part"><summary class="fold">Ideas from this review <span class="gist">4</span></summary></details>
+    <details class="part"><summary class="fold">Lessons and memory <span class="gist">2 lessons</span></summary></details>
+    <div class="row-of"><span class="btn">Sign off</span><span class="aside">Marks it done and tags it, at the runner's next pick.</span></div>
+    <div class="whole"><b>The whole review ›</b><span>Done when, line by line · 3 decisions made along the way · what it cost</span></div>
+  </section>
+
+  <h3>F437's page, signed off</h3>
+  <section class="card-plate"><header><h2>How to test</h2><span class="stripe"></span></header>
+    <div class="body">1. Open the Overview on your phone: Claude's week has green stripes up to a green flag…</div></section>
+  <section class="card-plate"><header><h2>What next</h2><span class="stripe"></span></header>
+    <div class="body">3 ideas</div></section>
+  <section class="card-plate folds"><header><h2>Behind it</h2><span class="stripe"></span></header>
+    <details open><summary><b>What it cost</b><span>$10.61, of which the review $2.30 · <span class="code">code +98 lines</span></span></summary>
+      <div class="inside"><dl class="kv"><dt>Review score</dt><dd>8.0/10</dd><dt>Review rounds</dt><dd>1</dd><dt>Developers, first time</dt><dd>1 of 2</dd>
+        <dt>Code lines</dt><dd><span class="mono">+133 −35, net +98</span><span class="codebar"><span class="plus" style="width:79.2%"></span><span class="minus" style="width:20.8%"></span></span><span class="codenote">added, removed: tests, docs and Markdown left out</span></dd></dl></div></details>
+  </section>
+</div>
+
+<div data-side="proposed">
+  <h2 class="side">Proposed</h2>
+  <h3>F450's conversation, before sign-off</h3>
+  <section class="panel">
+    <h2>The review</h2>
+    <div class="in-short"><b>In short</b><p>You can approve a plan with your comments and a note: the lead works them in and the tickets are queued, with no second round.</p></div>
+    <details class="part"><summary class="fold">What changed <span class="gist">4 points</span></summary></details>
+    <details class="part"><summary class="fold">How to test <span class="gist">4 steps</span></summary></details>
+    <details class="part new" open><summary class="fold">Code <span class="gist">+257 −81 · 5 commits</span></summary>
+      <div class="code-part">
+        <div class="code-total">+257 −81 <small>net +176 lines</small></div>
+        <div class="codebar"><span class="plus" style="width:76%"></span><span class="minus" style="width:24%"></span></div>
+        <span class="codenote">added, removed: tests, docs and Markdown left out</span>
+        <ul class="commits">
+          <li><span class="name"><span class="link">f450-01-note-box-above-the-keyboard</span><span class="sha">060a10b</span></span><span class="n">+5 −3</span></li>
+          <li><span class="name"><span class="link">f450-02-approve-with-a-note-in-the-runner</span><span class="sha">1b02330</span></span><span class="n">+120 −47</span></li>
+          <li><span class="name"><span class="link">f450-03-approve-with-a-note-button</span><span class="sha">a13a41f</span></span><span class="n">+45 −8</span></li>
+          <li><span class="name"><span class="link">f450-04-pages-say-approved-with-your-note</span><span class="sha">652ba7d</span></span><span class="n">+74 −17</span></li>
+          <li><span class="name"><span class="link">f450-05-fix-folded-row-cuts-buttons</span><span class="sha">1438703</span></span><span class="n">+13 −6</span></li>
+        </ul>
+        <span class="codenote" style="margin-top:6px">Each commit links to GitHub once a sign-off has pushed it.</span>
+      </div>
+    </details>
+    <details class="part"><summary class="fold">Ideas from this review <span class="gist">4</span></summary></details>
+    <details class="part"><summary class="fold">Lessons and memory <span class="gist">2 lessons</span></summary></details>
+    <div class="row-of"><span class="btn">Sign off</span><span class="aside">Marks it done and tags it, at the runner's next pick.</span></div>
+    <div class="whole"><b>The whole review ›</b><span>Done when, line by line · 3 decisions made along the way · what it cost</span></div>
+  </section>
+  <span class="why">New fold, closed when the page opens (open here to show it). Its line gives the numbers without a tap.</span>
+
+  <h3>F437's page, signed off</h3>
+  <section class="card-plate"><header><h2>How to test</h2><span class="stripe"></span></header>
+    <div class="body">1. Open the Overview on your phone: Claude's week has green stripes up to a green flag…</div></section>
+  <section class="card-plate new"><header><h2>Code</h2><span class="stripe"></span><span class="src">3 commits</span></header>
+    <div class="body code-part">
+      <div class="code-total">+133 −35 <small>net +98 lines</small></div>
+      <div class="codebar"><span class="plus" style="width:79.2%"></span><span class="minus" style="width:20.8%"></span></div>
+      <span class="codenote">added, removed: tests, docs and Markdown left out</span>
+      <ul class="commits">
+        <li><span class="name"><span class="link">f437-01-claude-takes-developer-tickets-with-room</span><span class="sha link">70b32f8 on GitHub ↗</span></span><span class="n">+82 −18</span></li>
+        <li><span class="name"><span class="link">f437-02-room-to-spare-plate</span><span class="sha link">c92503b on GitHub ↗</span></span><span class="n">+29 −5</span></li>
+        <li><span class="name"><span class="link">f437-03-green-up-to-the-pace</span><span class="sha link">c422907 on GitHub ↗</span></span><span class="n">+22 −12</span></li>
+      </ul>
+    </div></section>
+  <span class="why">New plate, after How to test and the decisions, above Sign off. Each link opens that commit's diff.</span>
+  <section class="card-plate" style="margin-top:12px"><header><h2>What next</h2><span class="stripe"></span></header>
+    <div class="body">3 ideas</div></section>
+  <section class="card-plate folds"><header><h2>Behind it</h2><span class="stripe"></span></header>
+    <details open><summary><b>What it cost</b><span class="new">$10.61, of which the review $2.30</span></summary>
+      <div class="inside"><dl class="kv"><dt>Review score</dt><dd>8.0/10</dd><dt>Review rounds</dt><dd>1</dd><dt>Developers, first time</dt><dd>1 of 2</dd></dl></div></details>
+  </section>
+  <span class="why">The code lines leave this fold: the plate above says them.</span>
+</div>
+</div>
+
+<script>
+  (function mockup() {
+    const buttons = document.querySelectorAll("[data-pick]");
+    buttons.forEach(function (b) {
+      b.addEventListener("click", function () {
+        buttons.forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+        document.querySelectorAll("[data-side]").forEach(function (s) { s.hidden = s.dataset.side !== b.dataset.pick; });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
