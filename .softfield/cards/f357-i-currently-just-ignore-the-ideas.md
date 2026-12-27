@@ -1,6 +1,7 @@
 # Milestone F357: Turn down a review's idea, with an optional reason the next reviews read
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f357-i-currently-just-ignore-the-ideas-start`. Report: [`.softfield/reviews/f357-i-currently-just-ignore-the-ideas.md`](../reviews/f357-i-currently-just-ignore-the-ideas.md).
 > Planted by the owner on 2026-12-05.
 
 ## Notes

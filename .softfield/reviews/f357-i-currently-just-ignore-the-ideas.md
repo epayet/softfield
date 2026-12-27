@@ -1,6 +1,6 @@
 # Review: F357, Turn down a review's idea, with an optional reason the next reviews read
 
-- **Status:** reviewed (round 1), waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 
