@@ -14,7 +14,7 @@ tests:
 A failing backup shows first on the Planning desk, in its own group, and its item opens the Backups bay on the Projects page.
 
 ### Context
-The picture to build is the desk in Proposed's "Failing for an hour" state in `.softfield/cards/f178-mockup/backups.html`. Read D5 in `.softfield/cards/f178-show-the-backups-on-the-dashboard.md`, then `desk` and `_blocked` in `factory_dashboard/planning.py` (the example: a group read from `owner_items` by kind) and the desk in `factory_dashboard/templates/planning.html`.
+The picture to build is the desk in Proposed's "Failing for an hour" state in `.softfield/cards/f178-mockup/backups.html`. Read D5 in `.softfield/cards/f178-show-the-backups-on-the-dashboard.md`, then `desk` in `factory_dashboard/planning.py` and `_blocked` in `factory_dashboard/blocked.py` (the example: a group read from `owner_items` by kind) and the desk in `factory_dashboard/templates/planning.html`.
 - The kind is `ITEM_KIND` in `runner/backup.py`; the item belongs to the project the runner was running.
 - The group's key is `backup`, its name "Backup failing", its colour `--fail`; the item's title is "The metrics database's daily copy is failing", its words the item's text, its link `/projects#backups`. It renders through the template's generic item branch; no button.
 - `desk`'s docstring counts the groups: keep it true.

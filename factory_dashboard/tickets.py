@@ -15,8 +15,8 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.blocked import BlockedFacts, get_blocked_info
 from factory_dashboard.board import WORDS, placed_card
-from factory_dashboard.planning import BlockedFacts, get_blocked_info
 from factory_dashboard.queries import board_places, place, place_key
 from runner import metrics
 from runner.requests import APPROVE_PLAN, QUEUE, SET_ASIDE
