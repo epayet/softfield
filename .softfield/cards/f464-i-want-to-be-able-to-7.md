@@ -1,4 +1,4 @@
-# Milestone F464: I want to be able to see lines added and removed when a…
+# Milestone F464: A review says the lines added and removed, and links its commits on GitHub
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-27.
