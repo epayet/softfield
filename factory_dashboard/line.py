@@ -1,6 +1,7 @@
-"""The factory line (f3 D11): the map at ``/floor``, and the worked example for a drawing.
-``live_line`` builds one JSON document holding every rule; ``static/factory.js`` only draws it
-(and lays it out), so its tests are on this document, plus browser tests of the map.
+"""The factory line (f3 D11): what the map at ``/floor`` (``line_page.py``) shows, and the
+worked example for a drawing. ``live_line`` builds one JSON document holding every rule;
+``static/factory.js`` only draws it (and lays it out), so its tests are on this document, plus
+browser tests of the map.
 
 - **Stations** (ids fixed): the field (seeds, planting, rows), the queue, the lead, the
   reviewers, the developer bay, the checks (the runner's gates, not an agent), merged, ripe and
@@ -20,15 +21,12 @@
   cards in its order, the map's tiles (F199 D4); a past moment has none.
 - **The queue** (F339 D5): the ready tickets and due reviews in the order of the plan the runner
   stored, with its waits; at a past ``at``, which the plan doesn't know, by ticket number.
-- **The map** (F199 D2): ``/floor`` draws the document as one ``svg#map`` on a grid, from one of
-  two tables in ``static/factory.js`` (wide or tall), sized to the screen, and replays it. The
-  Overview shows only ``glance``, its strip.
+- **The strip** (F199 D6): the Overview shows only ``glance``.
 - **A wait** (f9-01): while the live run waits instead of working, ``wait`` names the one
   machine or station it waits at and says for what (``_wait``); the floor draws it clogged.
 - **Any moment** (f3-06): ``live_line(..., at=t)`` applies the same rules to the jobs whose
   times cover ``t`` (an unfinished one until its run's last heartbeat) and to each ticket's
-  state then, rebuilt from its trips. ``replay`` is the document at ``since`` and every event
-  up to ``until``; ``static/factory.js`` only steps through it.
+  state then, rebuilt from its trips.
 - **Every project** (F132 D9): one floor, as the factory has one set of machines. Given
   ``projects`` (the factory-wide views pass ``every_project``), the field, the queue, the
   machines' crates, merged and the belts are every project's; a ticket id is unique only inside
@@ -36,33 +34,25 @@
   says its project.
 """
 
-import json
 import math
 import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import Request
+from fastapi.responses import Response
 
-from factory_dashboard import queries
-from factory_dashboard.app import render
+from factory_dashboard import board, queries
 from factory_dashboard.field import _LONG_AGO, _natural, _project_field, _when
-from factory_dashboard.overview import LIVE, every_project, live_runs, on_the_floor
-from factory_dashboard.queries import DEVELOPER_ROLES, _config, _failed_gate
-from factory_dashboard.web import Db, Now, Project
+from factory_dashboard.overview import LIVE, live_runs
+from factory_dashboard.queries import DEVELOPER_ROLES, _config
 from runner import dispatch, loop, metrics, session
 from runner.config import Config
 from runner.tasks import milestone_order, short_key
-
-if TYPE_CHECKING:
-    from factory_dashboard.board import Board  # board.py imports from here
-
-router = APIRouter()
 
 STATIONS = {
     "seeds": "Seeds",
@@ -99,9 +89,6 @@ TICKET_ROLES = ("developer", "last-attempt", "direction", "escalation", "lead-ti
 BATCH_ROLES = (*REVIEWER_ROLES, "review")
 STAND_IN = "checkpoint-stand-in"
 MACHINE_STATIONS = ("lead", "reviewers", "developers")
-EVENTS = ("trip", "check", "machine", "limit", "card", "idle")  # at one moment, in this order
-IDLE = timedelta(minutes=40)  # D10: a longer stretch with nothing working is one event
-REPLAY_LIMIT = timedelta(days=7)  # the longest stretch ``/line/replay`` serves
 SEEN = "line_seen"  # the cookie: when the owner last opened the Overview or the map
 
 type Projects = str | Sequence[str]  # one project's name, or several
@@ -733,7 +720,7 @@ def live_line(
     now: datetime,
     at: datetime | None = None,
     *,
-    cards: "Board | Mapping[str, Board] | None" = None,
+    cards: board.Board | Mapping[str, board.Board] | None = None,
     projects: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """D11's document at ``at`` (default ``now``): stations, machines with their state and
@@ -805,15 +792,15 @@ def live_line(
         **{s: sum(m["station"] == s for m in machines) for s in MACHINE_STATIONS},
     }
     if live:
-        from factory_dashboard.board import board  # board.py imports from this module
-
         # every project's cards per stage, summed (D9)
-        boards = cards if isinstance(cards, Mapping) else {project: cards} if cards else {}
+        boards: Mapping[str, board.Board] = (
+            cards if isinstance(cards, Mapping) else {project: cards} if cards else {}
+        )
         stages: dict[str, int] = {}
         more = 0
         planted: list[dict[str, Any]] = []  # the map's tiles (F199 D4): the board's order
         for name in names:
-            its = boards.get(name) or board(conn, name, now)
+            its = boards.get(name) or board.board(conn, name, now)
             for stage, listed in its.stages.items():
                 stages[stage] = stages.get(stage, 0) + len(listed)
             more += its.more_harvested
@@ -1008,176 +995,6 @@ def glance(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# --- replay (f3-06) -------------------------------------------------------------------------
-
-
-def _stages(field: dict[str, Any]) -> dict[Key, str]:
-    """Each (project, milestone)'s stage on the field: ``rows``, ``ripe`` or ``stash``."""
-    stages = {(r["project"], r["key"]): "rows" for r in field["rows"]}
-    stages |= {(m["project"], m["key"]): "ripe" for m in field["ripe"]}
-    return stages | {(m["project"], m["key"]): "stash" for m in field["stash"]}
-
-
-def _idle(
-    work: Sequence[Work], since: datetime, until: datetime
-) -> list[tuple[datetime, datetime]]:
-    """The stretches longer than ``IDLE`` with no job working, between ``since`` and ``until``."""
-    found, cursor = [], since
-    spans = sorted((w.started, w.until) for w in work if w.until is not None)
-    for start, end in [*spans, (until, until)]:
-        if end <= cursor:
-            continue
-        start = min(max(start, since), until)
-        if start - cursor > IDLE:
-            found.append((cursor, start))
-        cursor = max(cursor, min(end, until))
-        if cursor >= until:
-            break
-    return found
-
-
-def replay(
-    conn: sqlite3.Connection,
-    project: str,
-    since: datetime,
-    until: datetime,
-    *,
-    projects: Sequence[str] | None = None,
-) -> dict[str, Any]:
-    """The line's document at ``since`` (``line``), then every event after it up to ``until``
-    in time order, each ``{at, kind, ...}``:
-    - ``trip``: a crate moves, ``{crate, project, belts, to}``;
-    - ``check``: a crate's work passes or fails the checks, ``{crate, project, passed, gate}``;
-    - ``machine``: a machine changes state or crate, ``{machine, state, ticket, project,
-      reset}``;
-    - ``limit``: an agent's limit starts or ends, ``{agent, state, resets}``;
-    - ``card``: a milestone changes stage on the field, ``{card, project, stage}`` (None: off
-      it);
-    - ``idle``: nothing works for over 40 min, one event ``{until, minutes}`` (D10).
-    Times are in ``since``'s zone. ``projects`` as for ``live_line``."""
-    zone = since.tzinfo
-    names = list(projects) if projects is not None else [project]
-
-    def iso(moment: datetime) -> str:
-        return moment.astimezone(zone).isoformat()
-
-    def inside(moment: datetime) -> bool:
-        return since < moment <= until
-
-    every, work, jobs = trips(conn, names), _work(conn, names), _jobs(conn, names)
-    tickets, config = _tickets(conn, names), _machines_config(conn, names)
-    gates = {
-        r["id"]: _failed_gate(r["gates"])
-        for r in conn.execute(
-            "SELECT j.id, j.gates FROM jobs j JOIN runs r ON r.id = j.run_id"  # noqa: S608
-            f" JOIN projects p ON p.id = r.project_id WHERE {_among(names)}"
-            " AND j.gates IS NOT NULL",
-            names,
-        )
-    }
-    events: list[dict[str, Any]] = []
-    for trip in every:
-        if not inside(trip.at):
-            continue
-        at = iso(trip.at)
-        events.append(
-            {
-                "at": at,
-                "kind": "trip",
-                "crate": trip.crate,
-                "project": trip.project,
-                "belts": list(trip.belts),
-                "to": trip.to,
-            }
-        )
-        if any(belt.endswith("→checks") for belt in trip.belts):
-            passed = trip.to == "merged"
-            gate = None if passed or trip.job is None else gates.get(trip.job)
-            events.append(
-                {"at": at, "kind": "check", "crate": trip.crate, "project": trip.project,
-                 "passed": passed, "gate": gate}
-            )  # fmt: skip
-
-    type Floor = dict[str, tuple[str, str | None, str | None, str | None]]
-
-    def floor(moment: datetime) -> Floor:
-        machines = _machines(conn, config, jobs, _working(work, moment, tickets), moment)
-        return {
-            m["id"]: (
-                m["state"],
-                (m["crate"] or {}).get("ticket"),
-                m["reset"],
-                (m["crate"] or {}).get("project"),
-            )
-            for m in machines
-        }
-
-    before = floor(since)
-    on_floor = set(before)
-    claude = any(agent.startswith(queries.LEAD_PREFIX) for agent in on_floor)
-    limits = []
-    for r in conn.execute(
-        "SELECT agent, at, resets_at FROM usage_events WHERE kind = 'refusal'"
-        " AND resets_at IS NOT NULL ORDER BY at"
-    ):
-        if r["agent"] in on_floor or (claude and r["agent"].startswith(queries.LEAD_PREFIX)):
-            limits.append((r["agent"], _when(r["at"]), _when(r["resets_at"])))
-    for agent, start, end in limits:
-        for moment, state in ((start, "start"), (end, "end")):
-            if inside(moment):
-                events.append(
-                    {"at": iso(moment), "kind": "limit", "agent": agent, "state": state,
-                     "resets": iso(end)}
-                )  # fmt: skip
-
-    moments = {w.started for w in work} | {w.until for w in work if w.until is not None}
-    moments |= {moment for _, start, end in limits for moment in (start, end)}
-    for moment in sorted(m for m in moments if inside(m)):
-        after = floor(moment.astimezone(zone))
-        for machine, (state, ticket, reset, owner) in after.items():
-            if before.get(machine) != (state, ticket, reset, owner):
-                events.append(
-                    {"at": iso(moment), "kind": "machine", "machine": machine, "state": state,
-                     "ticket": ticket, "project": owner, "reset": reset}
-                )  # fmt: skip
-        before = after
-
-    def stages(moment: datetime) -> dict[Key, str]:
-        return _stages(_field(conn, names, _states(conn, names, every, moment), moment))
-
-    changes = {t.at for t in every if t.to == "merged"}
-    for r in conn.execute(
-        "SELECT m.started, m.ended FROM milestones m JOIN projects p ON p.id = m.project_id"  # noqa: S608
-        f" WHERE {_among(names)}",
-        names,
-    ):
-        changes |= {_when(r[key]) for key in ("started", "ended") if r[key]}
-    was = stages(since)
-    for moment in sorted(m for m in changes if inside(m)):
-        then = stages(moment)
-        for owner, card in sorted(
-            was.keys() | then.keys(), key=lambda c: (milestone_order(c[1]), names.index(c[0]))
-        ):
-            if was.get((owner, card)) != then.get((owner, card)):
-                events.append(
-                    {"at": iso(moment), "kind": "card", "card": card, "project": owner,
-                     "stage": then.get((owner, card))}
-                )  # fmt: skip
-        was = then
-
-    for start, end in _idle(work, since, until):
-        minutes = int((end - start).total_seconds() // 60)
-        events.append({"at": iso(start), "kind": "idle", "until": iso(end), "minutes": minutes})
-
-    events.sort(key=lambda e: (_when(e["at"]), EVENTS.index(e["kind"])))
-    return {
-        "since": since.isoformat(),
-        "until": until.isoformat(),
-        "line": live_line(conn, project, until, at=since, projects=names),
-        "events": events,
-    }
-
-
 def overnight(now: datetime, seen: str | None) -> datetime:
     """Where "overnight" starts: when the owner last opened the line (``seen``, the cookie),
     else 20:00 yesterday."""
@@ -1235,76 +1052,3 @@ def remember_look(request: Request, response: Response, now: datetime) -> None:
             httponly=True,
             samesite="lax",
         )
-
-
-# --- the routes -----------------------------------------------------------------------------
-
-
-def _context(conn: sqlite3.Connection, project: str, now: datetime) -> dict[str, Any]:
-    # the server's local time: the counts start at its midnight; the whole factory's (D9)
-    # F262 D4: an archived project leaves the floor once its last job ends
-    line = live_line(conn, project, now.astimezone(), projects=on_the_floor(conn, project, now))
-    return {"active": "/line", "line": line}
-
-
-@router.get("/line")
-def line_redirect(request: Request) -> RedirectResponse:
-    """The factory line is now the overview; /line redirects to / keeping query params."""
-
-    query = request.url.query
-    target = "/" + ("?" + query if query else "")
-    return RedirectResponse(target, status_code=307)
-
-
-@router.get("/floor", response_class=HTMLResponse)
-def floor_map(request: Request, conn: Db, project: Project, now: Now) -> Response:
-    """The map (F199 D2): the whole factory from above on one screen, refreshed from
-    ``/line/live``, and Replay (D7), which plays the stretch chosen."""
-    local = now.astimezone()
-    since, choices = stretches(request, project, local, "/floor")
-    context = {
-        **_context(conn, project, now),
-        "active": "/floor",
-        "replay": since_url("/line/replay", project, since),
-        "choices": choices,
-    }
-    response = render(request, conn, project, "floor.html", context, is_factory_wide=True)
-    remember_look(request, response, local)
-    return response
-
-
-def _moment(value: str, name: str) -> datetime:
-    try:
-        return _when(value)
-    except ValueError:
-        raise HTTPException(400, f"{name} is not an ISO time") from None
-
-
-@router.get("/line/replay")
-def line_replay(
-    request: Request,
-    conn: Db,
-    project: Project,
-    now: Now,
-    since: str | None = None,
-    until: str | None = None,
-) -> dict[str, Any]:
-    """``replay`` as JSON, read-only: from ``since`` (default overnight) to ``until`` (default
-    now), at most ``REPLAY_LIMIT`` long."""
-    end = _moment(until, "until") if until else now.astimezone()
-    start = _moment(since, "since") if since else overnight(end, request.cookies.get(SEEN))
-    if start >= end:
-        raise HTTPException(400, "since must come before until")
-    start = max(start, end - REPLAY_LIMIT)
-    return replay(conn, project, start, end, projects=every_project(conn, project))
-
-
-@router.get("/line/live", response_class=HTMLResponse)
-def line_live(request: Request, conn: Db, project: Project, now: Now) -> Response:
-    """The map and its document; only the document, as JSON, when asked with ``Accept:
-    application/json``: the page fetches it every 5 s and draws it in place (f3-17)."""
-    context = _context(conn, project, now)
-    if "application/json" in request.headers.get("accept", ""):
-        # keys sorted, as the page's own block (``tojson``): an unchanged document reads the same
-        return Response(json.dumps(context["line"], sort_keys=True), media_type="application/json")
-    return render(request, conn, project, "_partials/line.html", context, is_factory_wide=True)

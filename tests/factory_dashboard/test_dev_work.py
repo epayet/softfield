@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from factory_dashboard.board import _hours
+from factory_dashboard.board_page import _hours
 from factory_dashboard.dev_work import DevWork
 from factory_dashboard.queries import connect
 from runner import metrics

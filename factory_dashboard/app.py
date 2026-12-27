@@ -37,11 +37,11 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     from factory_dashboard import (
         agents,
         bench,
-        board,
+        board_page,
         card,
         history,
         jobs,
-        line,
+        line_page,
         memory,
         milestones,
         overview,
@@ -67,7 +67,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     app.include_router(overview.router)
     app.include_router(milestones.router)
     app.include_router(card.router)
-    app.include_router(line.router)
+    app.include_router(line_page.router)
     app.include_router(tickets.router)
     app.include_router(jobs.router)
     app.include_router(reports_page.router)
@@ -80,7 +80,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     app.include_router(planning.router)
     app.include_router(thread.router)
     app.include_router(proposal.router)
-    app.include_router(board.router)
+    app.include_router(board_page.router)
     app.include_router(queue.router)
     app.include_router(history.router)
     app.include_router(memory.router)

@@ -1,9 +1,6 @@
 """The board's cards (f5 D4–D6, ADR 19 items 1–4): every milestone and every bug ticket, in
-its growth stage. ``board`` returns plain data; ``/board`` (f5-16) draws it: a column per
-stage, a plot per stage with its count (F15 D2), and a plain GET form for the search and the
-kind (``?q=``, ``?kind=``). Its script moves cards and sends the whole order as one
-``reorder`` (F15 D1, D3), through ``POST /requests``. ``milestone_card`` is one milestone's
-card, for its page (f5-17).
+its growth stage. ``board`` returns plain data; ``/board`` (``board_page.py``) draws it.
+``milestone_card`` is one milestone's card, for its page (f5-17).
 
 - **A milestone's stage** is derived from its thread and its tickets (D4), the first that
   holds: signed off → harvested; an idea no open thread is about (nor a message of the
@@ -29,12 +26,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
-
-from factory_dashboard.app import render
 from factory_dashboard.dev_work import DevWork, _dev_resolver, _dev_work
 from factory_dashboard.field import _LONG_AGO, _natural, _when
 from factory_dashboard.overview import Running, running_jobs
@@ -48,7 +40,6 @@ from factory_dashboard.queries import (
     net_lines,
     place,
 )
-from factory_dashboard.web import Db, Now, Project
 from runner import dispatch, metrics
 from runner.approvals import BUILT
 from runner.card_docs import Card as DocCard
@@ -58,8 +49,6 @@ from runner.planner import RUNNER
 from runner.planner_job import ticket_minutes
 from runner.requests import REORDER, RESERVE
 from runner.tasks import BUGS, milestone_file, short_key
-
-router = APIRouter()
 
 STAGES = ("seed", "sprouting", "planted", "ripe", "harvested")
 # each stage's words on the page (F154 D2): its name, what a card there is doing, and what
@@ -715,55 +704,3 @@ def reserve_marked(
         for c in cards
         if c.reserve or c.lane_asked in ("on", "first")
     ]
-
-
-# --- the page (f5-16) ---------------------------------------------------------------------
-
-
-@router.get("/board", response_class=HTMLResponse)
-def board_page(
-    request: Request,
-    conn: Db,
-    project: Project,
-    now: Now,
-    q: str | None = None,
-    kind: str | None = None,
-    view: str | None = None,
-) -> HTMLResponse:
-    kind = kind if kind in KINDS else ""  # anything else shows every kind
-    view = "developers" if view == "developers" else ""  # anything else is the normal board
-    found = board(conn, project, now, q=q, kind=kind, developers=bool(view))
-    from factory_dashboard.line import live_line
-    from factory_dashboard.planning import desk, waiting_for_you
-
-    # The desk reads only the floor's ripe cards, which come from the tickets, not from ``cards``:
-    # a board narrowed by a search counts the same (F324 D6)
-    line = live_line(conn, project, now, cards=found)
-    planning_count = len(waiting_for_you(desk(conn, project, now, line=line)))
-    # the lever is a link to the other view, keeping the project, the search and the kind (D5)
-    lever = {"project": project, "q": q or "", "kind": kind, "view": "" if view else "developers"}
-    _, _, minutes = found.developers
-    return render(
-        request,
-        conn,
-        project,
-        "board.html",
-        {
-            "active": "/board",
-            "found": found,
-            "words": WORDS,
-            "search": q or "",  # ``q`` is the links' ``?project=`` in every template
-            "kind": kind,
-            "kinds": [("", "All"), ("bug", "Bugs")],
-            "view": view,
-            "lever": "/board?" + urlencode({k: v for k, v in lever.items() if v}),
-            "dev_time": _hours(minutes) if minutes else "",
-            "planning_count": planning_count,
-        },
-    )
-
-
-def _hours(minutes: float) -> str:
-    """``5 h 05 min``, or ``45 min`` under the hour (F146's mock-up)."""
-    h, m = divmod(round(minutes), 60)
-    return f"{h} h {m:02d} min" if h else f"{m} min"
