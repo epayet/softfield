@@ -34,3 +34,9 @@ Read `.softfield/adr/68-a-test-file-may-be-named-after-a-pages-script.md`.
 - Softfield's own tree passes the check
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: blocked
+reason: the lead ticket changed nothing
+```
