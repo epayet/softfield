@@ -13,6 +13,7 @@ Every page says a thing once and leads with what matters: no raw times, no rows 
 - Agents prints no "None", and Claude's per-merge numbers count only the tickets it worked on as a developer
 - no row in To sign off repeats "waits for your sign-off", no seed repeats "an idea, not asked about yet", and no ripe card repeats "Read the review and sign off"
 - Planning lists the 20 latest archived threads and links to the rest
+- a proposal's review page has no sentence on how to read it and no key to the edges, and Memory never says "This file is yours"
 - while Claude's week is under its pace, neither the Overview nor Planning writes today's pace; the dashed post on the bar still marks it
 - a card on the board with no ticket done still shows its empty bar and "0 of 2 tickets"
 - Milestones and a project's page name a card by its short key (F314), never its long one in capitals
@@ -31,7 +32,8 @@ Read on 2026-12-26 at 10:44 on the live dashboard, and in the templates. "Now" i
 | Board | a four-sentence intro; "The field" and its sentence; each stage's count drawn twice; the same action on all 27 ripe cards | the plots become the board's header, with nothing above them but its name | 12 |
 | Queue | the opened row prints its goal, its reason and its wait a second time | the page plate, carrying the three counts the page has today | 14 |
 | History | the key to the meters, inside every fold | the page plate | 14 |
-| Memory | "This file is yours" and "Saved on softfield's main", once per file | nothing: it is a reading page | 14 |
+| Memory | "This file is yours" (goes) and "Saved on softfield's main" (once), once per file today | nothing: it is a reading page | 14 |
+| A proposal's review | the sentence on how to read the points and the key to the edges (missed by the first sweep; owner, 2026-12-27) | nothing yet | 18 |
 | Reports | zero-dollar rows in Who did what | already the most themed page | Leave: small |
 | Projects | archived projects carry a full app row | nothing yet | Leave: F422 is reworking that row |
 | Jobs | times to the microsecond, 12 columns, a column of bare numbers called Link, 474 checks that Claude is back, five boxes that need the exact word | outcome lamps, the agent's colour on each row's edge | 03 |
@@ -56,6 +58,7 @@ Read on 2026-12-26 at 10:44 on the live dashboard, and in the templates. "Now" i
 - **D8, ornament** uses the ink, the rules, the hatch and the hazard stripe. A lamp or an edge in a status or agent colour appears only where it says that status or that agent, with its word beside it.
 - **D9, today's pace is drawn, not written** (owner, 2026-12-26). Under the pace, the dashed post and the green stripes on the bar say it; no line and no plate repeats it, on the Overview or on Planning, for Claude's week or Copilot's month. Over the pace the plate keeps its words, the number included, because there it explains why lead tickets wait.
 - **D10, a board card keeps its progress** (owner, 2026-12-26): the bar and "0 of 2 tickets" stay on a card with no ticket done.
+- **D11, no line explains what the page already shows** (owner, 2026-12-27, from F460). A proposal's review page loses its opening sentence and the key to the edges, on older proposals too: each point carries its tag. Memory loses "This file is yours…" altogether, where the plan had it once per part: the path, "yours" and Edit say it.
 - **Settled with the owner** (2026-12-26, "else looks good"): the bold page plate, not the calmer one; Bench off the menu, linked from Agents.
 
 ## Tickets
@@ -77,6 +80,8 @@ Read on 2026-12-26 at 10:44 on the live dashboard, and in the templates. "Now" i
 | f440-14-queue-history-memory | repeated lines on three pages; the page plate on two | lead |
 | f440-15-bench-off-the-menu | Bench linked from Agents, the address off the logo | lead |
 | f440-16-pace-is-drawn-not-written | today's pace off the Overview's and Planning's words | developer |
+| f440-17-fix-short-times-tests | a checkpoint's finding on 01's tests | developer |
+| f440-18-review-page-no-key | the review page's opening sentence and colour key go | developer |
 
 ## Facts found
 - `shown()` in `factory_dashboard/app.py` returns `isoformat()` with no form; `job.html`, `jobs.html`, `run.html`, `runs.html` and `project.html` are the only templates that call it so. `test_the_runs_and_jobs_pages_print_local_times` in `tests/factory_dashboard/test_queries.py` pins the raw form.
@@ -86,6 +91,7 @@ Read on 2026-12-26 at 10:44 on the live dashboard, and in the templates. "Now" i
 - Bench's last job started on 2026-10-06; the page holds 39 jobs.
 - Planning's page is 42,689 characters as text, most of it the Archived list, and the desk's 5-second refresh fetches the whole page each time.
 - The size check counts Python files only (`size_problems` in `runner/gates.py`), so `dashboard.css` can't trip it. No module here comes near its limit; the long test files are already listed in `over_limit`.
+- On a proposal's review page the "Your review" panel also says "Every point is agreed unless you comment on it" (`#review-status` in `factory_dashboard/templates/proposal.html`), but `dashboard.css` hides that line on a phone, so after 18 a phone no longer says it. "What happens next" there is generic too; left alone, since f112-01 (Plain words for replan) rewords it and it is where a replan says it applies at once, even while paused.
 - Ruled out: a merge with F81 (Bring the factory theme to the older pages, the Planning room first), which themed panels and buttons but removed nothing; lighting row 1 of Next in line, which repeats Now but was asked for; a grid behind the pages, taken off by F215.
 
 ## Before and after
@@ -102,6 +108,7 @@ Read on 2026-12-26 at 10:44 on the live dashboard, and in the templates. "Now" i
 - `/tickets`
 - `/milestones`
 - `/projects/softfield`
+- `/planning/f440/proposals/plan`
 
 ## Notes
 Let's find opportunities to reduce noise on pages and get somerhing cleaner. Let's make pages more endfieldy too. Let's do a sweep of current pages. For every page highlight things that could be reduced or removed. And what could be cooler

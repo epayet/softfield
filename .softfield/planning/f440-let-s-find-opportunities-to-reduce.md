@@ -46,3 +46,42 @@ The planning thread behind F440's plan, oldest first, as it was when the owner a
 > Proposals:
 > - Every changed page, today and proposed (mockup)
 > - 16 tickets: less noise on every page, and the factory look on the table pages (plan)
+
+## The lead, 2026-12-26 12:05
+
+> Approved by the owner on 2026-12-26: approved plan/f440: queued f440-01-short-times, f440-02-page-plate-on-runs, f440-03-jobs-list, f440-04-job-page, f440-05-agents-numbers, f440-06-agent-machine-plates, f440-07-tickets-list-first, f440-08-milestones-short-keys, f440-09-project-page-plates, f440-10-desk-says-it-once, f440-11-archived-latest-twenty, f440-12-board-says-it-once, f440-13-overview-one-line-each, f440-14-queue-history-memory, f440-15-bench-off-the-menu, f440-16-pace-is-drawn-not-written; F440 goes last on the board
+
+## The lead, 2026-12-27 09:01
+
+> Merged F460 here: The owner asked for two texts to go, as noise.
+> 1. On a proposal's review page: the sentence "Information first, then what needs a look, then your choices…" and the key of grey, yellow and orange edges, because each card already says what it is. Both are in factory_dashboard/templates/proposal.html (the `lede` and `kinds-key` lines under `kinded`); each point carries its own tag and each group its own heading. tests/factory_dashboard/test_proposal.py checks the key's words. No F440 ticket covers this page.
+> 2. On Memory: "This file is yours: press Edit, or change it in any editor… The next job reads it as it is." The waiting ticket f440-14-queue-history-memory only cuts it to once per part; the owner now calls it noise altogether. tests/factory_dashboard/test_memory.py uses that line to check which files are whose.
+> Still open: the change to F440's plan for both.
+
+## The owner, 2026-12-27 09:01
+
+> From F460, merged here:
+> On the reduce noise theme this is not necessary as each cars is clear on what it is: "Information first, then what needs a look, then your choices. Everything counts as agreed unless you comment or pick another option.
+>
+> grey edge: for your information
+> yellow edge: needs a look
+> orange edge: your choice" -- this is noise too: "This file is yours: press Edit, or change it in any editor (~/.config/softfield/owner.md). The next job reads it as it is."
+
+## The lead, 2026-12-27 09:08
+
+> You're right on both lines, so both go. The change is one small new ticket and an edit to the waiting Memory ticket.
+>
+> 1. **The review page loses its intro and its colour key**: Each point already carries its own tag, such as "Needs a look", so the sentence and the three edge colours only repeat it. The coloured edges, the tags and the group headings stay. Older proposals open with a similar sentence ("Every key point, in plain words…"), and I'd remove that too. My first sweep missed this page.
+>    Action: A small new developer ticket removes them.
+> 2. **Memory loses "This file is yours" altogether**: The plan only cut it to once per part. Now it goes completely: the file's path, the word "yours" and the Edit button already say it, and the page's intro says you can edit by hand. "Saved on softfield's main" stays, once instead of under each file, because nothing else there says where a change goes.
+>    Action: The waiting ticket for Queue, History and Memory is corrected.
+> 3. **On a phone, "counts as agreed" is no longer written**: On a computer, the Your review panel still says "Every point is agreed unless you comment on it". A phone hides that line to keep the buttons in one row, so there the rule would be written nowhere. I think that's fine, since you know it.
+>    Action: Nothing to do if you agree. Otherwise say so and I'll keep a short line on the phone.
+> 4. **"What happens next" is the other candidate on that page**: That panel shows much the same general steps on every review. I left it because it is where a change to queued tickets says it applies at once, even while paused, and F112, Plain words for "replan", is about to reword it.
+>    Action: Leave it for now. If you see it as noise too, say so here and I'll plan its removal after F112, Plain words for "replan", keeping that one line.
+> 5. **One waiting ticket changes**: The Memory ticket is already queued with its old text. It can't start before the page title ticket is merged, and this card is near the end of the board, so it is unlikely to start before you answer.
+>    Action: Nothing to do, unless you move this card up the board first. In that case, set the Memory ticket aside until you've approved.
+>
+> Proposals:
+> - Two more explanations go: the review page's intro and key, and Memory's "This file is yours" (replan)
+> - Mock-up: the review page added, Memory corrected (mockup)

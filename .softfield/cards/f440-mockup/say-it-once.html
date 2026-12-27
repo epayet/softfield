@@ -133,6 +133,20 @@ body.calm .page-plate div { background: none; border: 0; padding: 4px 0 4px 16px
 .stations .ok { --dot: var(--good); } .stations .no { --dot: var(--fail); }
 .stations small { display: block; color: var(--muted); }
 @media (min-width: 700px) { .one-line { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; } .one-line .desk-words { white-space: nowrap; } }
+/* a proposal's review page and Memory's Edit, copied from dashboard.css */
+.fake-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.lede { margin: 0 0 10px; color: var(--ink-2); }
+.kinds-key { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12.5px var(--mono); color: var(--muted); }
+.kinds-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; background: var(--muted); }
+.kinds-key i.attention { background: var(--hazard); } .kinds-key i.choice { background: var(--opus); }
+.kind-head { margin: 4px 0 8px; font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.key-point { background: var(--plate); border: 1px solid var(--rule); border-left: 6px solid var(--muted); padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 8px; align-items: center; }
+.key-point.attention { border-left-color: var(--hazard); }
+.key-point > b { font: 700 13px var(--mono); color: var(--muted); min-width: 26px; }
+.key-point > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.key-point > div > span { font-size: 14px; color: var(--ink-2); }
+.key-point i { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.key-point.attention i { color: var(--hazard); }
 .clip { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 </style>
 </head>
@@ -143,7 +157,7 @@ body.calm .page-plate div { background: none; border: 0; padding: 4px 0 4px 16px
   <button type="button" id="calm" aria-pressed="false">Calmer page plate</button>
 </div>
 <nav class="jump" aria-label="Pages in this mock-up">
-  <a href="#planning">Planning</a><a href="#board">Board</a><a href="#overview">Overview</a><a href="#jobs">Jobs</a><a href="#job">A job</a><a href="#runs">Runs</a><a href="#agents">Agents</a><a href="#tickets">Tickets</a><a href="#milestones">Milestones</a><a href="#project">A project</a><a href="#others">Queue, History, Memory, menu</a>
+  <a href="#planning">Planning</a><a href="#board">Board</a><a href="#overview">Overview</a><a href="#jobs">Jobs</a><a href="#job">A job</a><a href="#runs">Runs</a><a href="#agents">Agents</a><a href="#tickets">Tickets</a><a href="#milestones">Milestones</a><a href="#project">A project</a><a href="#others">Queue, History, Memory, menu</a><a href="#review">A proposal's review</a>
 </nav>
 <main>
 
@@ -349,7 +363,7 @@ body.calm .page-plate div { background: none; border: 0; padding: 4px 0 4px 16px
 <div class="version today"><span class="tag">Today</span>
   <div class="panel"><h3>Queue, a row opened</h3><p><b class="mono">f428-01</b> The Planning page builds its archived threads once…</p><p class="sub">a developer · F428 · next in the board's order</p><dl class="kv" style="margin-top:8px"><dt>Goal</dt><dd>The Planning page builds its archived threads once…</dd><dt>Why here</dt><dd>next in the board's order</dd><dt>Waits for</dt><dd>nothing: it can go</dd><dt>Pre-flight</dt><dd>no problem</dd></dl></div>
   <div class="panel"><h3>History, inside every fold</h3><p class="sub">pace that day, its flag green under it and yellow past it; past it on Claude's week, lead tickets go after the developers'</p></div>
-  <div class="panel"><h3>Memory, under every file</h3><p class="sub">This file is yours: press Edit, or change it in any editor (~/.config/softfield/owner.md). The next job reads it as it is.</p></div>
+  <div class="panel"><h3>Memory, one of your files</h3><p class="mono">~/.config/softfield/owner.md</p><p class="sub">Working with you: how you like the factory and the lead to work with you, dated</p><p class="mono sub">read by every Claude job · changed 17 Dec 2026 · 852 words of 4,000 · yours</p><p style="margin:8px 0"><span class="fake-btn">Edit</span></p><p class="sub">This file is yours: press Edit, or change it in any editor (~/.config/softfield/owner.md). The next job reads it as it is.</p></div>
   <div class="panel"><h3>Top bar</h3><p><b>SOFTFIELD</b> <span class="mono sub">127.0.0.1</span></p><p class="sub">… Reports · Jobs · Runs · Agents · Bench · Tickets</p></div>
 </div>
 <div class="version proposed"><span class="tag">Proposed</span>
@@ -357,9 +371,29 @@ body.calm .page-plate div { background: none; border: 0; padding: 4px 0 4px 16px
   <div class="panel new"><h3>Queue, a row opened</h3><p><b class="mono">f428-01</b> The Planning page builds its archived threads once…</p><p class="sub">a developer · F428 · next in the board's order</p><dl class="kv" style="margin-top:8px"><dt>Pre-flight</dt><dd>no problem</dd></dl></div>
   <p class="why">opening a row adds only what the row doesn't say.</p>
   <div class="panel new"><h3>History, once at the foot</h3><p class="sub">pace that day, its flag green under it and yellow past it; past it on Claude's week, lead tickets go after the developers'</p></div>
-  <div class="panel new"><h3>Memory, once under "Yours"</h3><p class="sub">These files are yours: press Edit, or change them in any editor. The next job reads them as they are.</p></div>
+  <div class="panel new"><h3>Memory, one of your files</h3><p class="mono">~/.config/softfield/owner.md</p><p class="sub">Working with you: how you like the factory and the lead to work with you, dated</p><p class="mono sub">read by every Claude job · changed 17 Dec 2026 · 852 words of 4,000 · yours</p><p style="margin:8px 0 0"><span class="fake-btn">Edit</span></p></div>
+  <p class="why">"This file is yours…" is gone: the path, "yours" and Edit are already there.</p>
   <div class="panel new"><h3>Top bar</h3><p><b>SOFTFIELD</b></p><p class="sub">… Reports · Jobs · Runs · Agents · Tickets</p></div>
   <p class="why">Bench leaves the menu; Agents links to it. The queue's three counts move into its page plate.</p>
+</div></div></section>
+
+<section class="sheet" id="review"><h2>/planning/f440/proposals/plan</h2><div class="versions">
+<div class="version today"><span class="tag">Today</span>
+  <p class="lede">Information first, then what needs a look, then your choices. Everything counts as agreed unless you comment or pick another option.</p>
+  <p class="kinds-key"><span><i class="info"></i>grey edge: for your information</span><span><i class="attention"></i>yellow edge: needs a look</span><span><i class="choice"></i>orange edge: your choice</span></p>
+  <h4 class="kind-head">For your information</h4>
+  <div class="key-point"><b>4</b><div><i>For your information</i><b>Board cards keep their progress</b><span>The bar and "0 of 2 tickets" stay on every card with tickets, one with none done included.</span></div></div>
+  <h4 class="kind-head">Needs a look</h4>
+  <div class="key-point attention"><b>5</b><div><i>Needs a look</i><b>Bench leaves the menu, as agreed</b><span>Its page stays and opens from a link at the foot of Agents.</span></div></div>
+</div>
+<div class="version proposed"><span class="tag">Proposed</span>
+  <div class="new">
+  <h4 class="kind-head">For your information</h4>
+  <div class="key-point"><b>4</b><div><i>For your information</i><b>Board cards keep their progress</b><span>The bar and "0 of 2 tickets" stay on every card with tickets, one with none done included.</span></div></div>
+  <h4 class="kind-head">Needs a look</h4>
+  <div class="key-point attention"><b>5</b><div><i>Needs a look</i><b>Bench leaves the menu, as agreed</b><span>Its page stays and opens from a link at the foot of Agents.</span></div></div>
+  </div>
+  <p class="why">the sentence and the colour key are gone. Each point keeps its edge and its tag.</p>
 </div></div></section>
 
 </main>
