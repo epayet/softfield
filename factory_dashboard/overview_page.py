@@ -40,7 +40,7 @@ from factory_dashboard.overview import (
     needs_you,
     notices,
     on_the_floor,
-    queue,
+    ready_count,
     running_jobs,
     unread_reports,
 )
@@ -231,13 +231,12 @@ def _project_live(
     handed in. A floor handed in may be every project's (F132 D9): only ``project``'s crates
     are its."""
     jobs = running_jobs(conn, project, now)
-    all_queued = queue(conn, project, now)
     if cards is None:
         cards = board.board(conn, project, now)
     if line is None:
         line = live_line(conn, project, now.astimezone(), cards=cards)
     reserve_cards = board.reserve_marked(conn, project, now, found=cards)
-    open_needs = needs_you(conn, project, now, jobs, all_queued)
+    open_needs = needs_you(conn, project, now, jobs, ready_count(conn, project))
     # the desk's entry stands for its answers wanted, its sign-offs, its blocked tickets and why
     # it can't start, so no lead reply (f6-09), stored sign-off row (f95-01), blocked or
     # can't-start row shows on its own
@@ -300,7 +299,7 @@ def live_bar(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
     a stopped runner and an idle one from them."""
     names = every_project(conn, project)
     jobs = running_jobs(conn, project, now)
-    open_needs = needs_you(conn, project, now, jobs, queue(conn, project, now))
+    open_needs = needs_you(conn, project, now, jobs, ready_count(conn, project))
     running = bool(jobs) or any(running_jobs(conn, p, now) for p in names if p != project)
     return render(
         request,

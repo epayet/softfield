@@ -1,7 +1,7 @@
 """What the Overview reads (ADR 13 item 3.1, f1 D3, D4, D8), its own SQL in plain functions that
-return data: the running jobs and the live runs, the queue, the changes to waiting requests,
-what needs the owner and its notices. ``overview_page.py`` draws them; the board, the floor, the
-desk and the top bar read them too, so nothing here imports a page.
+return data: the running jobs and the live runs, the count of ready tickets, the changes to
+waiting requests, what needs the owner and its notices. ``overview_page.py`` draws them; the
+board, the floor, the desk and the top bar read them too, so nothing here imports a page.
 """
 
 import json
@@ -17,7 +17,7 @@ from factory_dashboard.queries import ago
 from runner import metrics, ticket_checks
 from runner.planner_job import REPORT_ITEM
 from runner.requests import CHANGE, PLANT, READ_REPORT, owners_words
-from runner.tasks import milestone_order, short_key
+from runner.tasks import short_key
 
 if TYPE_CHECKING:
     from factory_dashboard.coming import DeskItem  # coming.py imports from here
@@ -30,9 +30,8 @@ def _age(now: datetime, at: str | None) -> timedelta | None:
     return now - datetime.fromisoformat(at) if at else None
 
 
-def _drain(key: str) -> str:
-    """The command that works through the queue: `runner run`, the standing command (ADR 17),
-    whichever milestone ``key`` the work is in."""
+def _drain() -> str:
+    """The command that works through the queue: `runner run`, the standing command (ADR 17)."""
     return "softfield run"
 
 
@@ -229,101 +228,23 @@ def runner_live(conn: sqlite3.Connection, project: str, now: datetime) -> bool:
     return bool(live_runs(conn, project, now))
 
 
-# --- the queue (D4) -----------------------------------------------------------------------
+# --- the count of ready tickets (D4) ----------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Queued:
-    ticket: str
-    title: str | None
-    kind: str | None
-    difficulty: int | None
-    milestone: str | None
-    waits_for: str | None = None
-    project: str = ""
-
-
-def queue(
-    conn: sqlite3.Connection,
-    project: str,
-    now: datetime,
-) -> list[Queued]:
-    """Tickets whose dependencies are all done first, then the waiting ones, in
-    the order ``pick_next`` would take them (the queue's place first, F222 D5).  Tickets with
-    a running job are excluded."""
-    rows = conn.execute(
-        "SELECT t.ticket, t.title, t.kind, t.difficulty, t.depends_on, m.key AS milestone"
-        " FROM tickets t"
-        " JOIN projects p ON p.id = t.project_id"
-        " LEFT JOIN milestones m ON m.id = t.milestone_id"
-        " WHERE p.name = ? AND t.state = 'ready'",
-        (project,),
-    ).fetchall()
-    # Tickets with a running job are excluded.
-    running = {
-        row["ticket"]
-        for row in conn.execute(
-            "SELECT t.ticket FROM jobs j"
-            " JOIN runs r ON r.id = j.run_id"
-            " JOIN projects p ON p.id = r.project_id"
-            " JOIN tickets t ON t.id = j.ticket_id"
-            " WHERE p.name = ? AND j.outcome = 'running'",
+def ready_count(conn: sqlite3.Connection, project: str) -> int:
+    """Tickets in state ``ready`` that have no job with outcome ``running``."""
+    return int(
+        conn.execute(
+            "SELECT COUNT(*) FROM tickets"
+            " WHERE project_id = (SELECT id FROM projects WHERE name = ?)"
+            " AND state = 'ready'"
+            " AND id NOT IN ("
+            "   SELECT ticket_id FROM jobs"
+            "   WHERE outcome = 'running'"
+            " )",
             (project,),
-        ).fetchall()
-    }
-    # Live runs whose activity starts with "waiting for Claude".
-    live = live_runs(conn, project, now)
-    waiting_claude = any(
-        act and act.startswith("waiting for Claude") for act in (r.activity for r in live)
+        ).fetchone()[0]
     )
-    # All ticket states keyed by ticket id for depends_on lookups.
-    all_states = {
-        row["ticket"]: row["state"]
-        for row in conn.execute(
-            "SELECT t.ticket, t.state FROM tickets t"
-            " JOIN projects p ON p.id = t.project_id"
-            " WHERE p.name = ?",
-            (project,),
-        ).fetchall()
-    }
-    done = {tid for tid, st in all_states.items() if st == "done"}
-    places = queries.board_places(conn, project)
-    found: list[Queued] = []
-    for r in rows:
-        if r["ticket"] in running:
-            continue
-        waits: str | None = None
-        if r["kind"] == "lead" and waiting_claude:
-            waits = "waits for Claude"
-        elif r["depends_on"]:
-            deps = json.loads(r["depends_on"])
-            for dep in deps:
-                if dep not in done:
-                    dep_state = all_states.get(dep, "unknown")
-                    if dep_state == "escalated":
-                        waits = f"waits for {dep}'s escalation"
-                    else:
-                        waits = f"waits for {dep}"
-                    break
-        found.append(
-            Queued(
-                ticket=r["ticket"],
-                title=r["title"],
-                kind=r["kind"],
-                difficulty=r["difficulty"],
-                milestone=r["milestone"],
-                waits_for=waits,
-                project=project,
-            )
-        )
-    ready_now = [q for q in found if q.waits_for is None]
-    waiting = [q for q in found if q.waits_for is not None]
-
-    def order(q: Queued) -> tuple[int, tuple[str, int], str]:
-        own = queries.place(places, queries.place_key(q.milestone, q.ticket))
-        return own, milestone_order(q.milestone or "m0"), q.ticket
-
-    return sorted(ready_now, key=order) + sorted(waiting, key=order)
 
 
 # --- changes to waiting requests (F14) ----------------------------------------------------
@@ -415,7 +336,7 @@ def needs_you(
     project: str,
     now: datetime,
     jobs: list[Running],
-    waiting: list[Queued],
+    waiting: int,
 ) -> list[Need]:
     """Open owner items, newest first; then what the dashboard sees itself: a runner whose
     heartbeat stopped mid-job (a dead runner can't write that), and a queue left waiting."""
@@ -462,16 +383,15 @@ def needs_you(
                 "runner",
                 f"The runner's heartbeat stopped{when} mid-job: a crash or a closed terminal."
                 " Rerun it; it picks up where it stopped.",
-                _drain(job.milestone) if job.milestone else None,
+                _drain() if job.milestone else None,
                 ticket=job.ticket,
                 project=project,
             )
         )
     # one runner serves every project (ADR 30): it is idle only with no project's run live
-    if waiting and not any(runner_live(conn, p, now) for p in every_project(conn, project)):
-        n = len(waiting)
-        text = f"{n} ticket{'s' if n != 1 else ''} waiting and the runner is idle."
-        command = _drain(waiting[0].milestone or "")
+    if waiting > 0 and not any(runner_live(conn, p, now) for p in every_project(conn, project)):
+        text = f"{waiting} ticket{'s' if waiting != 1 else ''} waiting and the runner is idle."
+        command = _drain()
         found.append(Need(f"{project}/queue", "queue", text, command, project=project))
     return found
 

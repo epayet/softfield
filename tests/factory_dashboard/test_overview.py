@@ -10,7 +10,6 @@ from urllib.parse import quote
 import pytest
 from fastapi.testclient import TestClient
 
-from factory_dashboard.overview import queue
 from factory_dashboard.queue import NO_PLAN
 from runner import metrics, ticket_checks
 from tests.factory_dashboard.conftest import (
@@ -712,18 +711,8 @@ def test_another_project_shows_the_same_live_part(client, db_path):
     assert 'href="/jobs/' in other and re.search(r'href="/jobs/\d+\?project=coucou"', other)
 
 
-def write_queue(conn: sqlite3.Connection, waiting_claude: bool = False) -> None:
-    """Tickets with various dependency states for queue tests.
-
-    - ``f1-10-queued`` (ready, no deps, ready now)
-    - ``f1-11-waits-done`` (ready, depends on f1-01-first which is done, ready now)
-    - ``f1-12-waits-running`` (ready, depends on f1-04-live which is running, not done)
-    - ``f1-13-waits-escalated`` (ready, depends on f1-12-escalated which is escalated)
-    - ``f1-14-lead`` (lead, no deps, ready now unless waiting_claude)
-    - ``f1-04-live`` (running, should NOT appear in queue)
-    - ``f1-05-first`` and ``f1-06-second`` (ready, no deps, ready now)
-    If ``waiting_claude`` is True, a live run with "waiting for Claude" activity is added.
-    """
+def write_queue(conn: sqlite3.Connection) -> None:
+    """Two ready tickets and a running ticket for queue count tests."""
     project = metrics.upsert_project(conn, PROJECT)
     f1 = metrics.upsert_milestone(conn, project, "f1", verdict="ready")
     metrics.upsert_run(
@@ -734,18 +723,22 @@ def write_queue(conn: sqlite3.Connection, waiting_claude: bool = False) -> None:
         verdict="3 merged, 0 not",
     )
 
-    # f1-12-escalated: escalated ticket (needed as a dependency target)
+    # f1-10-queued: ready, no deps
+    metrics.upsert_ticket(
+        conn, project, "f1-10-queued", milestone_id=f1, kind="developer", state="ready"
+    )
+    # f1-05-first: ready, no deps
     metrics.upsert_ticket(
         conn,
         project,
-        "f1-12-escalated",
+        "f1-05-first",
         milestone_id=f1,
-        kind="lead",
-        state="escalated",
-        difficulty=5,
+        kind="developer",
+        state="ready",
+        title="Queued first.",
     )
 
-    # f1-04-live: running ticket with a running job (should NOT appear in queue)
+    # f1-04-live: running ticket with a running job (not counted in ready_count)
     live = metrics.upsert_ticket(
         conn,
         project,
@@ -776,72 +769,6 @@ def write_queue(conn: sqlite3.Connection, waiting_claude: bool = False) -> None:
     )
     metrics.update_running_job(conn, job, tokens_in=42_000, steps=17)
 
-    # f1-10-queued: ready, no deps
-    metrics.upsert_ticket(
-        conn, project, "f1-10-queued", milestone_id=f1, kind="developer", state="ready"
-    )
-    # f1-11-waits-done: ready, depends on f1-01-first (done)
-    metrics.upsert_ticket(
-        conn,
-        project,
-        "f1-11-waits-done",
-        milestone_id=f1,
-        kind="developer",
-        state="ready",
-        depends_on=["f1-01-first"],
-    )
-    # f1-12-waits-running: ready, depends on f1-04-live (running, not done)
-    metrics.upsert_ticket(
-        conn,
-        project,
-        "f1-12-waits-running",
-        milestone_id=f1,
-        kind="developer",
-        state="ready",
-        depends_on=["f1-04-live"],
-    )
-    # f1-13-waits-escalated: ready, depends on f1-12-escalated (escalated)
-    metrics.upsert_ticket(
-        conn,
-        project,
-        "f1-13-waits-escalated",
-        milestone_id=f1,
-        kind="developer",
-        state="ready",
-        depends_on=["f1-12-escalated"],
-    )
-    # f1-14-lead: lead ticket, no deps
-    metrics.upsert_ticket(
-        conn,
-        project,
-        "f1-14-lead",
-        milestone_id=f1,
-        kind="lead",
-        state="ready",
-    )
-    # f1-05-first and f1-06-second: ready, no deps
-    for ticket, goal in (("f1-06-second", "Queued second."), ("f1-05-first", "Queued first.")):
-        metrics.upsert_ticket(
-            conn, project, ticket, milestone_id=f1, kind="developer", state="ready", title=goal
-        )
-
-    # Live run with "waiting for Claude" activity if requested
-    if waiting_claude:
-        live_run = metrics.upsert_run(
-            conn,
-            project,
-            "20261002-120000",
-            command="milestone f1",
-            started=_at(timedelta(minutes=5)),
-            heartbeat=_at(timedelta(seconds=10)),
-        )
-        metrics.update_run_activity(
-            conn,
-            live_run,
-            "waiting for Claude · f1-14-lead until 15:00",
-            "2026-10-02T15:00:00+00:00",
-        )
-
 
 @pytest.fixture
 def queue_client(db_path: Path) -> TestClient:
@@ -858,77 +785,6 @@ def queue_client(db_path: Path) -> TestClient:
     app = create_app(db_path, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW
     return TestClient(app, base_url="http://127.0.0.1:8765")
-
-
-@pytest.fixture
-def queue_claude_client(db_path: Path) -> TestClient:
-    """A client over the fixture plus ``write_queue`` with waiting for Claude."""
-    from factory_dashboard.app import create_app
-    from factory_dashboard.web import get_now
-
-    conn = metrics.open_db(db_path)
-    try:
-        write_queue(conn, waiting_claude=True)
-    finally:
-        conn.close()
-
-    app = create_app(db_path, PROJECT)
-    app.dependency_overrides[get_now] = lambda: NOW
-    return TestClient(app, base_url="http://127.0.0.1:8765")
-
-
-def test_with_one_project_no_plate_shows_and_the_count_reads_as_before(queue_client, db_path):
-    """F132 D3: one project, no plate anywhere, and the Queue says only the total."""
-    _plan(db_path, (PROJECT, "f1-05-first"), (PROJECT, "f1-06-second"))
-    for path in ("/", "/live"):
-        html = queue_client.get(path).text
-        assert 'class="proj"' not in html
-        assert "2 tickets waiting" in section(html, "queue")
-
-
-def waits(db_path: Path) -> dict[str, str | None]:
-    """``queue``'s tickets on the fixture database, in its order, each with its ``waits_for``."""
-    conn = metrics.open_db(db_path)
-    try:
-        return {q.ticket: q.waits_for for q in queue(conn, PROJECT, NOW)}
-    finally:
-        conn.close()
-
-
-def test_a_ticket_with_a_running_job_isnt_in_the_queue(queue_client, db_path):
-    assert "f1-04-live" not in waits(db_path)
-
-
-# Each reason on its own ticket and on no other: the whole queue, not one key.
-WAITS = {
-    "f1-10-queued": None,
-    "f1-11-waits-done": None,
-    "f1-12-waits-running": "waits for f1-04-live",
-    "f1-13-waits-escalated": "waits for f1-12-escalated's escalation",
-    "f1-14-lead": None,
-    "f1-05-first": None,
-    "f1-06-second": None,
-}
-
-
-def test_a_ticket_whose_dependency_is_ready_waits_for_that_id(queue_client, db_path):
-    # f1-12-waits-running depends on f1-04-live (running, not done)
-    assert waits(db_path) == WAITS
-
-
-def test_a_ticket_whose_dependency_is_escalated_waits_for_escalation(queue_client, db_path):
-    assert waits(db_path) == WAITS
-
-
-def test_a_lead_ticket_waits_for_claude(queue_claude_client, db_path):
-    assert waits(db_path) == WAITS | {"f1-14-lead": "waits for Claude"}
-
-
-def test_ready_now_comes_before_waiting(queue_client, db_path):
-    order = list(waits(db_path))
-    ready = [order.index(t) for t in ("f1-10-queued", "f1-05-first")]
-    waiting = [order.index(t) for t in ("f1-12-waits-running", "f1-13-waits-escalated")]
-    assert max(ready) < min(waiting)
 
 
 def test_next_in_line_li_sits_directly_in_ol_and_no_empty_n_spans(client, db_path):
@@ -1216,8 +1072,21 @@ def test_next_in_line_excludes_waits_rows(serve, db_path):
 def test_overview_queue_panel_says_no_plan_yet_when_none_is_stored(serve, db_path):
     """F339 D1: with no plan stored, the panel says the runner hasn't worked one out, and lists
     no row, though the fixture holds ready tickets and a running job."""
+    from factory_dashboard.overview import ready_count
+
+    conn = metrics.open_db(db_path)
+    try:
+        # The base fixture has no ready tickets; add two for this test
+        project = metrics.upsert_project(conn, PROJECT)
+        m1 = metrics.upsert_milestone(conn, project, "f1", verdict="ready")
+        for name in ("f1-05-first", "f1-06-second"):
+            metrics.upsert_ticket(
+                conn, project, name, milestone_id=m1, kind="developer", state="ready"
+            )
+        assert ready_count(conn, PROJECT) == 2
+    finally:
+        conn.close()
     client = serve()
-    assert list(waits(db_path)) == ["f1-05-first", "f1-06-second"]
     for path in ("/", "/live"):
         html = client.get(path).text
         assert section(html, "queue") == f"Queue {NO_PLAN}", path
@@ -3428,3 +3297,125 @@ def test_a_since_in_the_future_or_unreadable_is_the_last_look(client, page, sinc
     response = client.get(page, params={"since": since})
     assert response.status_code == 200
     assert f"since {looked:%H:%M}" in section(response.text, "away")
+
+
+def test_ready_count_excludes_running_and_other_project(db_path):
+    """A ready ticket with a running job isn't in ready_count, and another project's ready
+    ticket isn't either."""
+    from factory_dashboard.overview import ready_count
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m1 = metrics.upsert_milestone(conn, project, "m1")
+        # A ready ticket with a running job
+        ticket = metrics.upsert_ticket(
+            conn, project, "f1-ready-run", milestone_id=m1, kind="developer", state="ready"
+        )
+        run = metrics.upsert_run(conn, project, "20261002-120000")
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=ticket,
+            milestone_id=m1,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started=NOW.isoformat(),
+        )
+        metrics.update_running_job(
+            conn,
+            metrics.start_job(
+                conn,
+                run,
+                ticket_id=ticket,
+                milestone_id=m1,
+                role="developer",
+                agent=LOCAL,
+                attempt=1,
+                started=NOW.isoformat(),
+            ),
+            tokens_in=100,
+            steps=1,
+        )
+
+        # Another project's ready ticket
+        other = metrics.upsert_project(conn, "other")
+        m2 = metrics.upsert_milestone(conn, other, "m2")
+        metrics.upsert_ticket(
+            conn, other, "f2-ready", milestone_id=m2, kind="developer", state="ready"
+        )
+
+        assert ready_count(conn, PROJECT) == 0
+    finally:
+        conn.close()
+
+
+def test_copilot_runs_with_and_without_reading(db_path):
+    """With no reading, a Copilot job still running isn't counted; with a reading, a
+    finished job started after it is."""
+    from factory_dashboard.meters import _ran_unread
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m1 = metrics.upsert_milestone(conn, project, "m1")
+
+        # Copilot job that started but hasn't ended (still running)
+        run_no_end = metrics.upsert_run(conn, project, "20261002-130000")
+        job = metrics.start_job(
+            conn,
+            run_no_end,
+            ticket_id=None,
+            milestone_id=m1,
+            role="developer",
+            agent="copilot-test",
+            attempt=1,
+            started=NOW.isoformat(),
+        )
+
+        # With no reading and no ended jobs, _ran_unread returns None
+        assert _ran_unread(conn, None) is None
+
+        # End that job and count should now be 1
+        metrics.finish_job(
+            conn,
+            job,
+            ended=(NOW + timedelta(hours=1)).isoformat(),
+            outcome="done",
+            tokens_in=100,
+            steps=1,
+        )
+        assert _ran_unread(conn, None) is not None
+
+        # Add a reading and a new job that started after it
+        read_at = (NOW + timedelta(hours=2)).isoformat()
+        conn.execute(
+            'INSERT INTO usage_events (agent, at, kind, value, "window", resets_at)'
+            " VALUES (?, ?, 'reading', 0.5, 'month', ?)",
+            ("copilot-test", read_at, (NOW + timedelta(days=30)).isoformat()),
+        )
+
+        # A new job started after the reading should be counted
+        run_after = metrics.upsert_run(conn, project, "20261002-150000")
+        job_after = metrics.start_job(
+            conn,
+            run_after,
+            ticket_id=None,
+            milestone_id=m1,
+            role="developer",
+            agent="copilot-test",
+            attempt=1,
+            started=(NOW + timedelta(hours=3)).isoformat(),
+        )
+        metrics.finish_job(
+            conn,
+            job_after,
+            ended=(NOW + timedelta(hours=4)).isoformat(),
+            outcome="done",
+            tokens_in=100,
+            steps=1,
+        )
+        assert _ran_unread(conn, read_at) is not None
+    finally:
+        conn.close()

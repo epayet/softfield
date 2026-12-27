@@ -44,3 +44,12 @@ In `tests/factory_dashboard/test_overview.py`, `waits`, `WAITS`, the `queue_clau
 - every other existing test keeps its assertions
 - the listed `tests:` pass, before and after the change, except the new `ready_count` ones, which need the new function
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 5212
+gate_failures: ['task-tests']
+tokens: 9450154
+```

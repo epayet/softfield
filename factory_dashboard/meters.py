@@ -116,14 +116,21 @@ def _rate_line(
 
 
 def _ran_unread(conn: sqlite3.Connection, read_at: str | None) -> str | None:
-    """Copilot's words when its jobs finished with no reading since ``read_at`` (none: ever).
-    By their start: the job that made a reading records it just before its own end. A job still
-    running hasn't been read yet, which is no failure."""
-    count = conn.execute(
-        "SELECT COUNT(*) FROM jobs"
-        " WHERE agent LIKE 'copilot-%' AND ended IS NOT NULL AND started > ?",
-        (read_at or "",),
-    ).fetchone()[0]
+    """Copilot's words when its runs finished with no reading since ``read_at`` (none: ever).
+
+    With a reading, count jobs started after it that have ended; with no reading,
+    only jobs that have ended. By their start: the job that made a reading records it just
+    before its own end. A job still running hasn't been read yet, which is no failure."""
+    if read_at:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM jobs WHERE agent LIKE 'copilot-%' "
+            "AND started > ? AND ended IS NOT NULL",
+            (read_at,),
+        ).fetchone()[0]
+    else:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM jobs WHERE agent LIKE 'copilot-%' AND ended IS NOT NULL",
+        ).fetchone()[0]
     if not count:
         return None
     times = "time" if count == 1 else "times"
