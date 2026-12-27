@@ -1,6 +1,6 @@
 # Review: F447, Remove the import cycles between our own modules
 
-- **Status:** reviewed on 2026-12-27, round 1; three small findings, all fixed in the review. Ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 

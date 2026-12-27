@@ -1,6 +1,7 @@
 # Milestone F447: Remove the import cycles between our own modules
 
-> **State:** ready · **Origin:** lead · **Edited:** no
+> **State:** done · **Origin:** lead · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f447-remove-the-imports-of-our-own-start`. Report: [`.softfield/reviews/f447-remove-the-imports-of-our-own.md`](../reviews/f447-remove-the-imports-of-our-own.md).
 > Planted by the owner on 2026-12-26.
 
 ## Notes
