@@ -24,3 +24,27 @@ The planning thread behind F446's plan, oldest first, as it was when the owner a
 > Proposals:
 > - A test file may be named after a page's script, style sheet or template (adr)
 > - Thirteen lead tickets: move the tests of five files to the code they are about (plan)
+
+## The lead, 2026-12-26 18:45
+
+> Approved by the owner on 2026-12-26: approved plan/f446: queued f446-01-tests-named-after-scripts, f446-02-base-page-tests, f446-03-meters-own-module, f446-04-away-own-module, f446-05-plant-box-tests-to-coming, f446-06-blocked-own-module, f446-07-developers-view-own-module, f446-08-replan-before-the-scheduler, f446-09-planner-job-tests, f446-10-review-job-tests, f446-11-developer-job-tests, f446-12-lead-job-tests, f446-13-waits-tests; F446 goes last on the board
+
+## The runner, 2026-12-27 02:33
+
+> f446-01-tests-named-after-scripts blocked: the lead ticket changed nothing.
+> Its work is on task/f446-01-tests-named-after-scripts; its run's logs are in .softfield/var/runs/20261227-022831/f446-01-tests-named-after-scripts.
+> What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.
+
+## The lead, 2026-12-27 02:35
+
+> I reworked the blocked ticket and moved one step of it into the ticket after it. Pre-flight finds one thing, the blocked copy still in its folder, and approving removes that before its own check.
+>
+> 1. **What went wrong**: My plan was wrong, not the work. The ticket changed the test-naming check and Softfield's own setting for it in one step. The checks always run the released code, on the ticket's own settings. So the old check read a setting written in the new form, and failed every dashboard test file. The job had built everything and every other check passed. It then undid its work and explained why, so its branch holds nothing to keep. It cost $0.57 and 4 minutes.
+>    Action: Nothing to do; the cause is written in the card's doc.
+> 2. **The fix: the check first, its setting one ticket later**: The blocked ticket comes back and only teaches the check to read a list of folders. Softfield's setting stays as it is, so the released code can still read it. The runner restarts on the new code when that ticket is merged. The next ticket, which moves the top bar's, notifications' and style sheet's tests, then changes the setting before it moves anything. There is no extra ticket, and the other eleven don't change.
+>    Action: Two tickets changed: the blocked one reworked, the next one given the setting and the one-line rule in AGENTS.md.
+> 3. **The block hid the reason**: The job said exactly why it stopped and how to fix it, but the desk only said "the lead ticket changed nothing". F277, A project's setup goes before every other job the runner could pick, noted the same thing about its own blocked ticket. The job's own words would tell you at once whether a block is serious.
+>    Action: If you want it, plant this: "When a lead ticket is blocked because it changed nothing, show the job's own last words as the reason on the desk and on the card's thread, cut to a few lines, instead of only 'the lead ticket changed nothing'."
+>
+> Proposals:
+> - Teach the check first, change its setting in the next ticket (replan)

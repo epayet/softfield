@@ -13,8 +13,8 @@ Split the six test files over the 4,000-line limit (test_loop.py and test_reques
 - **Five files here, not six:** `tests/runner/test_requests.py` (5,873 lines) is brought under by F445, Split the runner's three oversized modules, whose tests move with its code.
 - **Most tests have a better home already.** Only `tests/factory_dashboard/test_app.py` needs the rule to bend ([ADR 68](../adr/68-a-test-file-may-be-named-after-a-pages-script.md)): most of it tests the shared page frame, a script and the style sheet, which are no Python module.
 - **Thirteen lead tickets, one after the other** (`.softfield/project.toml` and the runner are protected, and each move edits what the one before left):
-  1. `f446-01-tests-named-after-scripts`: the check accepts a script's, a style sheet's or a template's name
-  2. `f446-02-base-page-tests`: the top bar, the notifications and the look leave the app's tests
+  1. `f446-01-tests-named-after-scripts`: the check can read a list of module folders; Softfield's setting stays
+  2. `f446-02-base-page-tests`: Softfield's setting lists scripts, style sheets and templates (D9), then the top bar, the notifications and the look leave the app's tests
   3. `f446-03-meters-own-module`: Claude's and Copilot's meters leave the Overview, code and tests
   4. `f446-04-away-own-module`: While you were away gets its own module, code and tests
   5. `f446-05-plant-box-tests-to-coming`: the Plant box's tests join the module that draws it
@@ -61,6 +61,7 @@ Split the six test files over the 4,000-line limit (test_loop.py and test_reques
 - **D6: a file leaves `over_limit` in the ticket that brings it under,** since the check fails otherwise. No file is added to it.
 - **D7: each move points what it breaks** (F290 D7): a ticket in `.softfield/tasks/ready/` or `.softfield/tasks/later/`, `AGENTS.md`, `.softfield/developer.md` and `runner/instructions/` that name a moved `def`, `class` or test beside the old file name the new one, in the same commit. ADRs, card docs and done tickets keep their history.
 - **D8: the sizes are targets,** measured at the end, not conditions; what each ticket must reach is the limit.
+- **D9: the check first, its new setting one ticket later** (2026-12-27). `check-all` and the runner run the released code (`live`) on the branch's own `.softfield/project.toml`, so a setting in a new shape fails in the ticket that teaches the code to read it. `f446-01` changes the code only; `f446-02` changes the setting.
 - **Builds on** the `layout` and `size` checks (ADR 55), F143's and F290's moves, F445's modules. **Makes removable:** the five files' lines in `over_limit`; with F445's, the list is empty.
 
 ## What was checked (2026-12-26)
@@ -70,4 +71,6 @@ Split the six test files over the 4,000-line limit (test_loop.py and test_reques
 - **Away:** the counting is in `factory_dashboard/queries.py` (`away` to the end of `away_cards`), its tests in `tests/factory_dashboard/test_overview.py` and one in `tests/factory_dashboard/test_queries.py`. `display_name` sits among them but others use it: it stays.
 - **Blocked:** `factory_dashboard/tickets.py` imports `BlockedFacts` and `get_blocked_info` from the desk already.
 - **Ruled out:** test files by topic (`test_app_notifications.py`): they fit any module, so nothing would ever be split again (ADR 68).
+- **Why `f446-01` was blocked (2026-12-27):** the job (Sonnet, 4 minutes, $0.57) built the whole ticket. Its two test files passed (230 tests) and so did every check but `layout`: the old code read the first two pairs as a folder and a suffix ("no module ['factory_dashboard', '.py']/app['factory_dashboard/static', '.js']"). It undid its work and said why, so its branch holds nothing to keep.
+- **The next ticket runs on the new code:** when a job ends, `_new_code` in `runner/self_update.py` moves `live` to main and the runner restarts if its code changed.
 - **If F445 changes or is turned down,** tickets 8 to 13 wait on a ticket that never comes: they need a replan.
