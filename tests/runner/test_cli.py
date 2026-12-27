@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from importlib import metadata
@@ -30,6 +31,15 @@ def in_repo(repo, monkeypatch, machine):
     (repo / ".softfield" / "project.toml").write_text(toml + metrics_db)
     monkeypatch.chdir(repo)
     return repo
+
+
+def test_no_command_but_the_dashboards_loads_the_web():
+    """F447: the prompts read the weekly reports, whose module imported the pages, so every
+    command loaded FastAPI. A fresh process: this one may have the dashboard loaded already."""
+    loaded = "import runner.cli, sys; print(sorted({'fastapi', 'jinja2'} & set(sys.modules)))"
+    root = Path(cli.__file__).parents[1]
+    done = subprocess.run([sys.executable, "-c", loaded], cwd=root, capture_output=True, text=True)
+    assert (done.returncode, done.stdout) == (0, "[]\n"), done.stderr
 
 
 def test_softfield_lead_starts_claude_and_passes_its_arguments_on(in_repo, monkeypatch):
