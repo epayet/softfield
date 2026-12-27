@@ -28,3 +28,10 @@ D3 in `.softfield/cards/f464-i-want-to-be-able-to-7.md`.
 - ten commits cost no more git calls than one
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -6,7 +6,7 @@ A secret check reads what is about to go first, and names a file and line, never
 import json
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -28,6 +28,12 @@ _RISKY_FILE = re.compile(
     r"(^|/)(\.env(\.(?!example$)[^/]+)?|id_rsa|id_ed25519|[^/]+\.(pem|key|sqlite3?|db))$"
 )
 _HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
+# The ways ``origin`` names a GitHub repository; its owner and name are what a page needs
+_GITHUB = re.compile(
+    r"(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^/]*@)?github\.com/)"
+    r"([\w.-]+)/([\w.-]+?)(?:\.git)?/?",
+    re.ASCII,
+)
 
 Run = Callable[[list[str], Path, float, Mapping[str, str] | None], tuple[int | None, str, str]]
 
@@ -70,6 +76,31 @@ def remote_of(repo: Path, run: Run = run_bounded) -> str | None:
     """``origin`` when the repo has one: setting it is how a project opts in (the owner,
     2026-11-02, ADR 42 item 2). Without it nothing is pushed."""
     return REMOTE if _git(run, repo, "remote", "get-url", REMOTE)[0] == 0 else None
+
+
+def commit_pages(
+    repo: Path, commits: Collection[str], run: Run = run_bounded
+) -> dict[str, str] | None:
+    """Each of ``commits`` (full shas) that is on GitHub, to its page there (F464 D3). None when
+    ``origin`` isn't a GitHub repository or git can't answer. Pages call this as they're drawn:
+    local git only, "on GitHub" being what the last push or fetch left in ``origin``'s main."""
+    if not commits:
+        return {}
+    try:
+        code, url, _ = _git(run, repo, "remote", "get-url", REMOTE)
+        found = _GITHUB.fullmatch(url.strip()) if code == 0 else None
+        if found is None:
+            return None
+        pushed = f"^refs/remotes/{REMOTE}/{project_main(repo)}"
+        code, out, _ = _git(run, repo, "rev-list", "--end-of-options", pushed, *commits, "--")
+    except OSError:  # a checkout that's gone
+        return None
+    if code != 0:
+        return None
+    missing = set(out.split())
+    # Built from the owner and name alone: a token in ``origin`` never reaches a page
+    base = f"https://github.com/{found[1]}/{found[2]}/commit/"
+    return {sha: base + sha for sha in commits if sha not in missing}
 
 
 def _done_tags(run: Run, repo: Path) -> list[str]:

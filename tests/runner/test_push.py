@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from runner import push
+from runner.procs import run_bounded
 from tests.runner.conftest import git
 
 FAKE_KEY = "sk-ant-" + "abcdefghij0123456789"
@@ -176,6 +177,100 @@ def test_origin_being_set_is_what_turns_pushing_on(work: Path):
     assert push.remote_of(work) == "origin"
     git(work, "remote", "remove", "origin")
     assert push.remote_of(work) is None
+
+
+@pytest.fixture
+def pushed(work: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """The one commit ``origin/main`` has. This machine's git settings, which can rewrite an
+    address, are left out."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    git(work, "push", "-q", "origin", "main")
+    return git(work, "rev-parse", "HEAD").strip()
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "git@github.com:some-owner/the.repo.git",
+        "git@github.com:some-owner/the.repo",
+        "ssh://git@github.com/some-owner/the.repo.git",
+        "ssh://git@github.com/some-owner/the.repo",
+        "https://github.com/some-owner/the.repo.git",
+        "https://github.com/some-owner/the.repo",
+        "https://github.com/some-owner/the.repo/",
+        f"https://{FAKE_KEY}@github.com/some-owner/the.repo.git",
+        f"https://someone:{FAKE_KEY}@github.com/some-owner/the.repo",
+        f"https://someone@example.com:{FAKE_KEY}@github.com/some-owner/the.repo",
+    ],
+)
+def test_a_pushed_commit_has_its_page_on_github(work: Path, pushed: str, origin: str):
+    git(work, "remote", "set-url", "origin", origin)
+    page = f"https://github.com/some-owner/the.repo/commit/{pushed}"
+    assert push.commit_pages(work, [pushed]) == {pushed: page}
+
+
+def test_a_commit_made_after_the_last_push_has_no_page(work: Path, pushed: str):
+    later = _commit(work, "later.txt", "not pushed\n")
+    git(work, "remote", "set-url", "origin", "git@github.com:o/r.git")
+    assert set(push.commit_pages(work, [later, pushed]) or {}) == {pushed}
+    assert push.commit_pages(work, [later]) == {}
+
+
+def test_a_project_on_master_is_read_from_origin_master(work: Path, pushed: str):
+    git(work, "branch", "-m", "master")
+    (work / ".softfield").mkdir()
+    signed = _commit(work, ".softfield/project.toml", '[project]\nmain = "master"\n')
+    git(work, "push", "-q", "origin", "master")
+    git(work, "remote", "set-url", "origin", "git@github.com:o/r.git")
+    assert set(push.commit_pages(work, [signed]) or {}) == {signed}
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://github.com.example.org/o/r.git",
+        "git@github.com.example.org:o/r.git",
+        "ssh://git@github.com.example.org/o/r.git",
+        "https://github.com@example.org/o/r.git",
+        "https://example.org/github.com/o/r.git",
+        "https://gitlab.com/o/r.git",
+        "https://github.com/o",
+        "/srv/git/r.git",
+    ],
+)
+def test_an_origin_that_isnt_github_has_no_pages(work: Path, pushed: str, origin: str):
+    git(work, "remote", "set-url", "origin", origin)
+    assert push.commit_pages(work, [pushed]) is None
+
+
+def test_what_git_cant_answer_is_none(work: Path, pushed: str, tmp_path: Path):
+    git(work, "remote", "set-url", "origin", "git@github.com:o/r.git")
+    assert push.commit_pages(work, [pushed, "0" * 40]) is None  # a commit it doesn't have
+    assert push.commit_pages(work, ["--all"]) is None  # never read as an option
+    assert push.commit_pages(tmp_path / "gone", [pushed]) is None
+    git(work, "update-ref", "-d", "refs/remotes/origin/main")
+    assert push.commit_pages(work, [pushed]) is None
+    git(work, "remote", "remove", "origin")
+    assert push.commit_pages(work, [pushed]) is None
+
+
+def test_the_pages_cost_the_same_git_calls_for_one_commit_or_ten(work: Path, pushed: str):
+    commits = [_commit(work, f"{n}.txt", "x\n") for n in range(10)]
+    git(work, "remote", "set-url", "origin", "git@github.com:o/r.git")
+    calls: list[str] = []
+
+    def spy(args, cwd, timeout, env=None):
+        calls.append(args[1])
+        return run_bounded(args, cwd, timeout, env)
+
+    push.commit_pages(work, commits[:1], run=spy)
+    one, calls[:] = list(calls), []
+    push.commit_pages(work, commits, run=spy)
+    assert calls == one == ["remote", "rev-list"]  # local only: no ls-remote, no fetch
+    calls.clear()
+    assert push.commit_pages(work, [], run=spy) == {}
+    assert "rev-list" not in calls
 
 
 def test_it_says_keeps_failing_only_after_hours(tmp_path: Path):
