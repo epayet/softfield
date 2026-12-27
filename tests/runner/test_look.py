@@ -508,6 +508,7 @@ def _get_addresses() -> list[str]:
         "request_id": "1",
         "key": "f1",
         "file": "after-phone-1.png",
+        "file_id": "1",
         "monday": "2026-09-28",
     }
     return [

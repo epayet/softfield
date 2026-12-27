@@ -19,6 +19,7 @@ TABLES = {
     "usage_events",
     "owner_items",
     "owner_requests",
+    "owner_files",
     "work_queue",
     "planner_threads",
     "planner_messages",
@@ -109,7 +110,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 25 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 26 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -244,6 +245,53 @@ def test_an_older_database_gains_a_tickets_code_lines_empty_and_keeps_its_rows(t
     query = 'SELECT ticket, "commit", code_added, code_removed FROM tickets'
     assert [tuple(row) for row in conn.execute(query)] == [("f7-01", "a", None, None)]
     conn.close()
+
+
+def test_an_older_database_keeps_its_requests_and_gains_an_empty_file_table(tmp_path):
+    """F268 D2."""
+    path = tmp_path / "factory-metrics.sqlite"
+    old = sqlite3.connect(path, isolation_level=None)
+    steps = "\n".join(metrics.MIGRATIONS[:25])
+    old.executescript(f"BEGIN;\n{steps}\nPRAGMA user_version = 25;\nCOMMIT;")
+    old.execute("INSERT INTO projects (name) VALUES ('coucou')")
+    old.execute(
+        "INSERT INTO owner_requests (project_id, kind, value, created) VALUES (1, 'plant', 'v', ?)",
+        (T0,),
+    )
+    old.close()
+
+    conn = metrics.open_db(path)
+    assert [r["value"] for r in metrics.open_requests(conn, 1)] == ["v"]
+    assert _count(conn, "owner_files") == 0
+    columns = [row[1] for row in conn.execute("PRAGMA table_info(owner_files)")]
+    assert columns == ["id", "request_id", "name", "mime", "size", "bytes", "path", "created"]
+    conn.close()
+
+
+def test_a_request_keeps_its_files_and_deleting_its_project_takes_them(db, ids):
+    """F268 D1, D2: the value holds the files' ids in the order sent."""
+    files = [
+        metrics.OwnerFile("a.png", "image/png", b"\x89\x00"),
+        metrics.OwnerFile("b.log", "text/plain", b""),
+    ]
+    other = metrics.upsert_project(db, "other")
+    kept = metrics.add_request_with_files(db, other, "plant", None, {"text": "x"}, files[:1], T0)
+    asked = metrics.add_request_with_files(
+        db, ids["project"], "plan_message", "f1", {"text": "é"}, files, T1
+    )
+    rows = db.execute("SELECT * FROM owner_files WHERE request_id = ?", (asked,)).fetchall()
+    assert [tuple(r)[2:] for r in rows] == [
+        ("a.png", "image/png", 2, b"\x89\x00", None, T1),
+        ("b.log", "text/plain", 0, b"", None, T1),
+    ]
+    row = metrics.find_request(db, asked)
+    assert row is not None and (row["kind"], row["subject"], row["created"]) == (
+        "plan_message", "f1", T1,
+    )  # fmt: skip
+    assert json.loads(row["value"]) == {"text": "é", "files": [r["id"] for r in rows]}
+
+    metrics.delete_project(db, ids["project"])
+    assert [r["request_id"] for r in db.execute("SELECT * FROM owner_files")] == [kept]
 
 
 def test_only_a_projects_own_merged_and_uncounted_tickets_wait_for_their_code_lines(db):

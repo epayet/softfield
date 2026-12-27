@@ -383,6 +383,21 @@ CREATE UNIQUE INDEX jobs_key ON jobs (run_id, ifnull(ticket_id, 0), role, attemp
     WHERE {_IN_JOBS_KEY};
 """
 
+# F268 D2 (ADR 49 item 2): the files sent with a plant or a message, beside their request. A row
+# holds the bytes until the runner's pick, then the ``path`` it wrote them to.
+_V26 = """
+CREATE TABLE owner_files (
+    id INTEGER PRIMARY KEY,
+    request_id INTEGER NOT NULL REFERENCES owner_requests(id),
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    bytes BLOB,
+    path TEXT,
+    created TEXT NOT NULL
+);
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -417,6 +432,7 @@ MIGRATIONS: list[str] = [
     _V23,
     _V24,
     _V25,
+    _V26,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
@@ -657,6 +673,11 @@ def delete_project(conn: sqlite3.Connection, project_id: int) -> None:
         conn.execute(
             "DELETE FROM findings WHERE milestone_id IN"
             " (SELECT id FROM milestones WHERE project_id = ?)",
+            pid,
+        )
+        conn.execute(
+            "DELETE FROM owner_files WHERE request_id IN"
+            " (SELECT id FROM owner_requests WHERE project_id = ?)",
             pid,
         )
         # a queued job points at the job it started, so it goes before the jobs
@@ -1320,6 +1341,45 @@ def add_request(
         (project_id, kind, subject, value, created),
     ).fetchone()
     return int(row[0])
+
+
+@dataclass(frozen=True)
+class OwnerFile:
+    """A file sent with the owner's words (F268 D2), its name cleaned and its type known."""
+
+    name: str
+    mime: str
+    data: bytes
+
+
+def add_request_with_files(
+    conn: sqlite3.Connection,
+    project_id: int,
+    kind: str,
+    subject: str | None,
+    value: Mapping[str, object],
+    files: Sequence[OwnerFile],
+    created: str,
+) -> int:
+    """A request and its files in one transaction (ADR 49 item 2): its value is ``value`` as
+    JSON, its ``files`` the ids of their rows, in the order sent."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        request_id = add_request(conn, project_id, kind, subject, None, created)
+        ids = [
+            conn.execute(
+                "INSERT INTO owner_files (request_id, name, mime, size, bytes, created)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (request_id, file.name, file.mime, len(file.data), file.data, created),
+            ).lastrowid
+            for file in files
+        ]
+        change_request(conn, request_id, json.dumps({**value, "files": ids}))
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return request_id
 
 
 def last_request(conn: sqlite3.Connection, project_id: int) -> sqlite3.Row | None:

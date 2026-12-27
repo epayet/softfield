@@ -27,3 +27,10 @@ Read ADR 49 (`.softfield/adr/49-pictures-with-the-owners-words.md`) items 1, 2 a
 - a value without `files` is stored exactly as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -1,12 +1,15 @@
 """``POST /requests`` (f5 D3, ADR 18 items 2 and 3): the dashboard's only write, a request row
 for the runner, from the dashboard's own page only."""
 
+import base64
+import json
 import re
 from datetime import timedelta
 from urllib.parse import urlencode
 
 import pytest
 
+from factory_dashboard import requests
 from factory_dashboard.queries import connect
 from factory_dashboard.web import get_now
 from runner import metrics
@@ -258,8 +261,6 @@ def test_a_post_not_from_the_dashboards_page_gets_403_and_writes_nothing(
 
 
 def test_a_refused_post_never_opens_the_database_for_writing(client, monkeypatch):
-    from factory_dashboard import requests
-
     monkeypatch.setattr(requests, "writable", lambda request: pytest.fail("opened for writing"))
     assert _post(client, "kind=signoff&subject=f1", {"Origin": SAME}).status_code == 403
 
@@ -408,3 +409,250 @@ def test_reading_a_status_writes_nothing_and_needs_no_guard(client, db_path):
     before = _rows(db_path)
     assert client.get(f"/requests/{before[0]['id']}").status_code == 200
     assert _rows(db_path) == before
+
+
+# --- files with the owner's words (F268, ADR 49) -----------------------------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n\x00\xff+/ the rest"
+PDF = b"%PDF-1.7\n\x00\x01\xfe"
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+BINARY = "application/octet-stream"
+
+
+def _sent(name, data, label="image/png"):
+    """A file as the page sends it (D1)."""
+    return {"name": name, "data": f"data:{label};base64,{base64.b64encode(data).decode()}"}
+
+
+def _with_files(*files, kind="plant", subject=None):
+    return _body(kind, subject, json.dumps({"text": "Look – at this", "files": list(files)}))
+
+
+def _files(db_path):
+    conn = connect(db_path)
+    try:
+        return [dict(row) for row in conn.execute("SELECT * FROM owner_files ORDER BY id")]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(("kind", "subject"), [("plant", None), ("plan_message", "f7")])
+def test_files_are_stored_byte_for_byte_beside_their_request(client, db_path, kind, subject):
+    body = _with_files(
+        _sent("C:\\shots\\my screen é.png", PNG, "text/plain"),  # the label is never trusted
+        _sent("../../etc/spec.pdf", PDF, "application/pdf"),
+        _sent("run.log", b"a line\r\n", "text/plain"),
+        kind=kind,
+        subject=subject,
+    )
+    assert _post(client, body, HTMX).status_code == 200
+    [row] = _rows(db_path)
+    files = _files(db_path)
+    assert (row["kind"], row["subject"]) == (kind, subject)
+    assert json.loads(row["value"]) == {"text": "Look – at this", "files": [f["id"] for f in files]}
+    assert [(f["name"], f["mime"], f["size"], f["bytes"]) for f in files] == [
+        ("my-screen--.png", "image/png", len(PNG), PNG),
+        ("spec.pdf", BINARY, len(PDF), PDF),
+        ("run.log", BINARY, 8, b"a line\r\n"),
+    ]
+    for file in files:
+        assert (file["request_id"], file["path"]) == (row["id"], None)
+        assert file["created"] == NOW.isoformat()
+
+
+@pytest.mark.parametrize(
+    ("name", "kept"),
+    [
+        ("", "file"),
+        ("folder/", "file"),
+        ('a"\r\nX-Evil: 1.png', "a---X-Evil--1.png"),
+        ("x" * 100 + ".png", "x" * 76 + ".png"),  # what kind of file it is survives the cut
+    ],
+)
+def test_a_files_name_is_cleaned(client, db_path, name, kept):
+    assert _post(client, _with_files(_sent(name, PNG)), HTMX).status_code == 200
+    assert [f["name"] for f in _files(db_path)] == [kept]
+
+
+GOOD = _sent("a.png", PNG)
+
+
+@pytest.mark.parametrize(
+    ("files", "reason"),
+    [
+        ([GOOD] * 7, "6 files"),
+        ("a.png", "list"),
+        (None, "list"),
+        ({"name": "a.png"}, "list"),
+        ([GOOD, 12], "data: URL"),  # an id is the route's to give, never the page's
+        ([GOOD, {"name": "a.png"}], "data: URL"),
+        ([{"name": 3, "data": GOOD["data"]}], "data: URL"),
+        ([{"name": "a.png", "data": "https://example.com/a.png"}], "data: URL"),
+        ([{"name": "a.png", "data": "data:text/plain,hello"}], "data: URL"),
+        ([{"name": "a.png", "data": "data:image/png;base64,not*base64"}], "data: URL"),
+        ([{"name": "a.png", "data": "data:image/png;base64,é"}], "data: URL"),
+    ],
+)
+def test_files_that_cant_be_taken_are_400_and_write_nothing(client, db_path, files, reason):
+    body = _body("plant", None, json.dumps({"text": "Look", "files": files}))
+    response = _post(client, body, HTMX)
+    assert response.status_code == 400
+    assert reason in response.json()["detail"]
+    assert _rows(db_path) == [] and _files(db_path) == []
+
+
+def test_a_file_over_the_limit_is_400_and_one_at_the_limit_is_taken(client, db_path, monkeypatch):
+    assert requests.MAX_FILE_BYTES == 25 * 1024 * 1024
+    monkeypatch.setattr(requests, "MAX_FILE_BYTES", len(PNG))
+    response = _post(client, _with_files(GOOD, _sent("big.png", PNG + b"!")), HTMX)
+    assert response.status_code == 400
+    assert "big.png" in response.json()["detail"] and "25 MB" in response.json()["detail"]
+    assert _rows(db_path) == [] and _files(db_path) == []
+    assert _post(client, _with_files(*[GOOD] * 6), HTMX).status_code == 200
+    assert len(_files(db_path)) == 6
+
+
+@pytest.mark.parametrize("kind", [k for k in requests.KINDS if k not in ("plant", "plan_message")])
+def test_files_on_any_other_kind_are_400_and_write_nothing(client, db_path, kind):
+    response = _post(client, _with_files(GOOD, kind=kind, subject="f7"), HTMX)
+    assert response.status_code == 400
+    assert kind in response.json()["detail"]
+    assert _rows(db_path) == [] and _files(db_path) == []
+
+
+def test_files_from_another_site_get_403_and_write_nothing(client, db_path):
+    headers = {"HX-Request": "true", "Origin": "http://attacker.example"}
+    assert _post(client, _with_files(GOOD), headers).status_code == 403
+    assert _rows(db_path) == [] and _files(db_path) == []
+
+
+def test_a_write_that_fails_halfway_keeps_neither_the_request_nor_a_file(client, db_path):
+    conn = metrics.open_db(db_path)
+    conn.execute(
+        "CREATE TRIGGER full BEFORE INSERT ON owner_files WHEN NEW.name = 'b.png'"
+        " BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+    )
+    conn.close()
+    with pytest.raises(Exception, match="disk full"):
+        _post(client, _with_files(GOOD, _sent("b.png", PNG)), HTMX)
+    assert _rows(db_path) == [] and _files(db_path) == []
+
+
+def test_the_same_press_with_the_same_files_is_stored_once(client, db_path):
+    first = _asked(_post_at(client, 0, _with_files(GOOD)))
+    assert _asked(_post_at(client, 5, _with_files(GOOD))) == first
+    assert len(_rows(db_path)) == len(_files(db_path)) == 1
+    # the same words with another picture of the same name and size, or with none, are new
+    other = _asked(_post_at(client, 6, _with_files(_sent("a.png", PNG[:-1] + b"!"))))
+    bare = _asked(_post_at(client, 7, _body("plant", None, '{"text": "Look – at this"}')))
+    assert len({first, other, bare}) == 3
+
+
+def _served(client, db_path, name, data, label="image/png"):
+    assert _post(client, _with_files(_sent(name, data, label)), HTMX).status_code == 200
+    return client.get(f"/files/{_files(db_path)[-1]['id']}")
+
+
+@pytest.mark.parametrize(
+    ("data", "mime"),
+    [
+        (PNG, "image/png"),
+        (b"\xff\xd8\xff\xe0 jpeg", "image/jpeg"),
+        (b"GIF87a gif", "image/gif"),
+        (b"GIF89a gif", "image/gif"),
+        (b"RIFF\x04\x00\x00\x00WEBP webp", "image/webp"),
+    ],
+)
+def test_a_picture_is_served_inline_with_the_type_of_its_bytes(client, db_path, data, mime):
+    response = _served(client, db_path, "a.html", data, "text/html")
+    assert (response.status_code, response.content) == (200, data)
+    assert response.headers["content-type"] == mime
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "content-disposition" not in response.headers
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        ("a.svg", SVG),
+        ("a.html", b"<script>alert(1)</script>"),
+        ("a.png", b"<script>alert(1)</script>"),
+        ("a.wav", b"RIFF\x04\x00\x00\x00WAVE"),
+        ("spec.pdf", PDF),
+        ("empty.txt", b""),
+    ],
+)
+def test_anything_but_a_picture_is_a_download_whatever_its_label(client, db_path, name, data):
+    response = _served(client, db_path, name, data, "image/png")
+    assert (response.status_code, response.content) == (200, data)
+    assert response.headers["content-type"] == BINARY
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["content-disposition"] == f'attachment; filename="{name}"'
+
+
+def _moved(db_path, repo, path):
+    """The runner's pick (D5): the project's repo, the row's bytes emptied and its path set."""
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.upsert_project(conn, PROJECT, repo=str(repo))
+        conn.execute("UPDATE owner_files SET bytes = NULL, path = ?", (str(path),))
+    finally:
+        conn.close()
+
+
+def test_after_the_pick_the_file_at_the_rows_path_is_served(client, db_path, tmp_path):
+    repo = tmp_path / "repo"
+    folder = repo / ".softfield" / "var" / "files" / "f7"
+    folder.mkdir(parents=True)
+    _served(client, db_path, "a.svg", SVG)
+    [file] = _files(db_path)
+    stored = folder / "1-1-a.svg"
+    stored.write_bytes(SVG)
+    for path in (stored, stored.relative_to(repo)):
+        _moved(db_path, repo, path)
+        response = client.get(f"/files/{file['id']}")
+        assert (response.status_code, response.content) == (200, SVG)
+        assert response.headers["content-type"] == BINARY
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["content-disposition"] == 'attachment; filename="a.svg"'
+    # the same press again is still the same one, its bytes moved or not (F98 D2)
+    assert _post(client, _with_files(_sent("a.svg", SVG)), HTMX).status_code == 200
+    assert len(_rows(db_path)) == 1
+    stored.unlink()
+    assert client.get(f"/files/{file['id']}").status_code == 404
+
+
+def test_a_path_outside_the_projects_files_is_404(client, db_path, tmp_path):
+    repo = tmp_path / "repo"
+    files = repo / ".softfield" / "var" / "files"
+    files.mkdir(parents=True)
+    other = tmp_path / "other" / ".softfield" / "var" / "files" / "a.png"  # another project's
+    other.parent.mkdir(parents=True)
+    secret = repo / ".softfield" / "var" / "secret.png"
+    for path in (other, secret):
+        path.write_bytes(PNG)
+    (files / "link.png").symlink_to(secret)
+    _served(client, db_path, "a.png", PNG)
+    [file] = _files(db_path)
+    for path in (other, secret, files / ".." / "secret.png", files / "link.png", files, "a\0b"):
+        _moved(db_path, repo, path)
+        assert client.get(f"/files/{file['id']}").status_code == 404, path
+
+
+def test_an_unknown_file_or_one_whose_project_has_no_folder_is_404(client, db_path):
+    assert client.get("/files/999").status_code == 404
+    _served(client, db_path, "a.png", PNG)
+    conn = metrics.open_db(db_path)
+    conn.execute("UPDATE owner_files SET bytes = NULL, path = '/etc/hostname'")
+    conn.close()
+    assert client.get(f"/files/{_files(db_path)[0]['id']}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "value", ['{"text":"a","ask":true}', '{ "text" : "\\u00e9" }', "files", ""]
+)
+def test_a_value_without_files_is_stored_as_it_came(client, db_path, value):
+    body = urlencode({"kind": "plant", "value": value})
+    assert _post(client, body, HTMX).status_code == 200
+    assert [r["value"] for r in _rows(db_path)] == [value or None]
+    assert _files(db_path) == []
