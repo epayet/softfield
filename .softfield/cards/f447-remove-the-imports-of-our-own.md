@@ -50,18 +50,30 @@ Remove the imports of our own modules that sit inside functions (about 80 in run
     gates.py, gitops.py, tasks.py, config.py, agents.py
   ```
 - **D2: the dashboard reads below, pages above.** A module that counts or reads never imports one that draws a page. The routes and what only they use move to a `_page` module; the reader keeps its name, since most callers and tests want the reader:
+  A module imports only from the lines below its own, the pages also from each other.
   ```
   factory_dashboard/
-    app.py             create_app, serve, the version: imports every page at its top
-    *_page.py          NEW: overview_page, planning_page, board_page, line_page, projects_page, reports_page
-    card.py, thread.py, queue.py, memory.py and the other pages, as they are
+    app.py             create_app, serve: imports every page at its top
+    overview_page, planning_page, board_page, line_page, projects_page, reports_page    NEW pages
+    agents, bench, card, history, jobs, memory, milestones, proposal, queue, requests,
+    runs, stacks_routes, thread, tickets                                      pages, as they are
     bar.py             NEW: the top bar's status and `render`, which puts it on every page
-    projects.py, planning.py, thread_*.py, merges.py, coming.py, line.py, board.py, overview.py: readers
-    plates.py          NEW: an idea's and a memory line's plate, and the lead's text that holds them
+    projects.py
+    planning.py
+    thread_since.py
+    thread_proposals.py
+    thread_messages.py, sheet.py
+    line.py, merges.py, blocked.py
+    board.py, coming.py
+    overview.py
+    plates.py (NEW: an idea's and a memory line's plate), eligibility.py, dev_work.py,
+    away.py, meters.py, reports.py
     web.py             NEW: Db, Now, Project, the templates and their filters
-    field.py           NEW: a project's field: planted, ripe, stash
-    reports.py, queries.py, markup.py
+    queries.py, markup.py, compare.py, machine.py, field.py (NEW: planted, ripe, stash),
+    __init__.py (empty)
   ```
+  Two names in types only, under `TYPE_CHECKING`, point up: `overview.py`'s `notices` names
+  `coming.DeskItem`, and `sheet.py`'s `gists` names two of `card.py`'s classes.
 - **D3: move only,** as F290 D2: no behaviour, name, signature, prompt, template, address or test body changes. A test changes only its imports and `monkeypatch` targets, or moves file. Comments and docstrings move with their code, less the words that explain an import inside a function.
 - **D4: a cycle is fixed by moving code down** (ADR 55 item 7), never by handing a function in, by `importlib` or by a copy. The old module keeps no alias for a name it doesn't use itself.
 - **D5: a test goes with the code it is about.** A test that opens a page to see what a reader counted stays in the reader's file; one that calls a moved function goes to the new module's file.
@@ -100,3 +112,23 @@ Checked against `runner/` after F445's ten moves. Docs and tickets only; no Deci
 - **f447-04 (due reviews):** changed. `tests/runner/test_requests.py` added (it calls `milestone.due_reviews`).
 - **f447-05 (requests below the scheduler):** changed. `catch_up_plan` calls `both_added`, and `_commits` reads `_COMMITS` and `_APPROVALS`: all go down with them (D4). `_auto_merge` is the planner job's. `test_approvals.py` and `test_board.py` added.
 - **f447-06 (ticket checks):** changed. `merge_ticket` (the lead's tenth name) and `waiting_behind` (`block` calls it) added to what moves; `approvals.py`, `factory_plan.py` and three test files added.
+
+## Replan (f447-07)
+Checked against `factory_dashboard/` after F446 and the runner's half. Docs and tickets only; D2 redrawn with every module, no other Decision changed. Nothing `runner/prompts.py` or `runner/planner_job.py` import from the dashboard (`queries.py`, `reports.py`, later `field.py`) leads back to them. No target file passes 1,800 lines, and no move takes a test file past 3,600 (`tests/factory_dashboard/test_line.py` is over already, and only shrinks).
+
+**The 36 imports of our own inside functions left,** by ticket (imports under `TYPE_CHECKING` aren't counted):
+- **f447-08 (5):** `app` (`_config`, `DEVELOPER_ROLES`), `board` (`_repo`), `jobs` (`_repo`), `meters` (`_config`), `planner_job` (`_project_field`).
+- **f447-09 (2):** `markup` 2.
+- **f447-11 (6):** `reports` 6.
+- **f447-12 (3):** `board` 2 (map, desk), `line` (board).
+- **f447-13 (14):** `overview` 13, `planning` (`card_since_review`).
+- **f447-14 (6):** `app` 4 (the pages; `machine`, `overview`, `queries`; the desk; `setup_strip`), `projects` 2.
+- **Kept on purpose (2):** `runner/cli.py`, `runner/look.py`.
+
+- **f447-08 (field):** changed. `def _failed_gate` calls `def _parse_gates`, which goes with it; `meters.py` leaves the table too; only `queue._config` is patched, not `line._config`.
+- **f447-09 (plates):** changed. `reports.py` can't import `plates.py` at its top yet (a cycle through `runner/prompts.py`), and its count must not rise.
+- **f447-10 (web):** changed. `_AGENT_TOKENS` and `_static_cache` move with what reads them.
+- **f447-11 (reports page):** changed. "`reports.py` is off the table" instead of a count that depends on f447-09.
+- **f447-12 (board and map pages):** changed. `test_board.py` patches `planning.desk` too.
+- **f447-13 (overview and planning pages):** changed. `def pause_words` calls `def factory_status`, so it goes to the page; left below, the desk would reach the app, and f447-14 would make a cycle.
+- **f447-14 (bar):** changed. `test_base.py` added; `code_version` and `planning.desk` are patched by tests, so they are called through their modules.

@@ -31,6 +31,7 @@ The Overview and the Planning desk are drawn in `factory_dashboard/overview_page
 ### Context
 Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (D2–D8), and follow f447-12's commit.
 - From `factory_dashboard/overview.py` to `factory_dashboard/overview_page.py`: `router`, `def overview`, `def live`, `def live_bar`, `def away_partial`, `def _live_context`, `def _phone_facts`, `def _bar_count`, `class _ProjectLive`, `def _project_live`. All thirteen imports left in that file are inside these.
+- `def pause_words` goes with them: it calls `def factory_status`, and the desk imports `factory_dashboard/overview.py`, so it would reach the app.
 - What stays: the running jobs and runs, `def queue`, `def needs_you`, `def notices`, `def open_changes`, `unread_reports` (there since f447-11), and `def has_work`, which the top bar reads too.
 - From `factory_dashboard/planning.py` to `factory_dashboard/planning_page.py`: `router`, `def planning` and what only it uses, such as `def factory_now`. `def desk` and `def waiting_for_you` stay.
 - `def reading_order`, `def _waiting_for_lead` and `def reviewed_at`, with what they call, go from `factory_dashboard/planning.py` to `factory_dashboard/coming.py`: `factory_dashboard/thread_proposals.py` and `factory_dashboard/thread_since.py` read them, and the desk then imports `card_since_review` at the top.

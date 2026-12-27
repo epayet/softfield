@@ -31,7 +31,7 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - From `factory_dashboard/line.py` to `factory_dashboard/line_page.py`: `router`, `def line_redirect`, `def floor_map`, `def line_replay`, `def line_live`, `def _moment`, `def _context`, and `def replay` with what only it uses if nothing below needs it.
 - What stays in `factory_dashboard/line.py`: `def live_line` and what it counts with, `def glance`, and `def chosen_stretch`, `def stretches` and `def remember_look`, which other pages read.
 - `def live_line` then imports `board` at the top: `factory_dashboard/board.py` imports nothing of the map since f447-08. The page imports the desk and the map at its top.
-- D6: many tests patch `factory_dashboard.line.live_line` or call the real one: a page that from-imports it is patched where it calls it.
+- D6: many tests patch `factory_dashboard.line.live_line` or call the real one: a page that from-imports it is patched where it calls it. `tests/factory_dashboard/test_board.py` patches `planning.desk` too.
 - D5: a test that opens `/board` or `/line` to check what the reader counted stays in the reader's file. Three imports go, and both readers leave the table. Then D8: `.softfield/developer.md` says `live_line` imports the board inside the function.
 
 ### Done when

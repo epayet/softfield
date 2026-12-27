@@ -32,7 +32,7 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 
 ### Done when
 - `factory_dashboard/reports.py` imports none of `factory_dashboard/app.py`, `factory_dashboard/web.py` and `factory_dashboard/overview.py`, nor FastAPI
-- the table's total is 6 lower
+- `factory_dashboard/reports.py` is off the table
 - the tests that call the moved functions are in their new modules' test files, none renamed or edited beyond imports and patch targets
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)

@@ -33,7 +33,7 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - From `factory_dashboard/card.py`: `def memory_plate`, `def memory_vals`, `def _memory_file`, `def ask_thread`, `def _asked_state`, `def _only_one`, `def _thread_href`, `def _source_href`, `def source_link`, `def _plate_lines`, with `_CARD_WORDS` and `_REPORT_WORDS`.
 - From `factory_dashboard/sheet.py`: `class Idea`, `REPORT_IDEA`, `def idea_source`, `def _source_line`, `def idea_vals`, `def idea_plate`. `def _factory_project` goes to `factory_dashboard/queries.py`: the plates and three pages read it.
 - The new module takes `GENERAL` from `runner/planner.py` and imports no page, nor `factory_dashboard/coming.py`.
-- The two imports inside `_to_html` go, and `factory_dashboard/markup.py` leaves the table. `factory_dashboard/reports.py` keeps its imports inside functions for now, pointed at the new module where the name moved: f447-11 removes them.
+- The two imports inside `_to_html` go, and `factory_dashboard/markup.py` leaves the table. `factory_dashboard/reports.py` keeps its imports inside functions for now, pointed at the new module where the name moved: f447-11 removes them. It can't import the new module at its top yet (the plates import `runner/planner.py`, which reaches `runner/prompts.py`, which imports it back), and its count must not rise: it imports `queries` at its top already, so `_factory_project` needs no import of its own.
 - Then D8.
 
 ### Done when

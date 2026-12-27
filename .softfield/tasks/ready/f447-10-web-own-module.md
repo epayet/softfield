@@ -29,7 +29,7 @@ What every page needs of the web (the database, the clock and the project of a r
 
 ### Context
 Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (D2–D8), and follow f447-09's commit.
-- To move from `factory_dashboard/app.py`: `HERE`, `templates` with its filters and globals, `def agent_token`, `def shown`, `def when`, `def static`, `def get_db`, `def writable`, `def get_project`, `def get_now`, and `Db`, `Project` and `Now`.
+- To move from `factory_dashboard/app.py`: `HERE`, `templates` with its filters and globals, `_AGENT_TOKENS`, `_static_cache`, `def agent_token`, `def shown`, `def when`, `def static`, `def get_db`, `def writable`, `def get_project`, `def get_now`, and `Db`, `Project` and `Now`.
 - To `factory_dashboard/queries.py`: `def usd`, `def pct` and `def ago`, which need no web; the new module registers them as filters.
 - What stays: `def create_app`, `def serve`, `def from_env`, `def code_version` and the version's poller, `HOST` and `PORT`, and for now the status, `def top_bar` and `def render`.
 - `templates.env.filters.update(md=inline_html)` in `create_app` joins the other filters.

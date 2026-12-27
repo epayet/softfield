@@ -23,6 +23,7 @@ files:
 tests:
   - tests/factory_dashboard/test_app.py
   - tests/factory_dashboard/test_bar.py
+  - tests/factory_dashboard/test_base.py
   - tests/factory_dashboard/test_projects.py
   - tests/factory_dashboard/test_projects_page.py
 ---
@@ -36,7 +37,7 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - What stays in `factory_dashboard/projects.py`: `def setup_strip`, `class SetupStrip`, `def _setup_job`, `STATIONS` and what the bar needs. It imports the desk at the top.
 - From `factory_dashboard/app.py` to `factory_dashboard/bar.py`: `class Status`, `def _clock`, `def _asked`, `def factory_wide_status`, `def factory_status`, `def top_bar`, `def render`, with `PAUSING`, `PICKING` and `IDLE`. `VERSION_POLL` and `def code_version`, which `render` reads, go to `factory_dashboard/web.py`.
 - `def create_app` then imports the pages at the top of `factory_dashboard/app.py`: every page imports `render` from the bar, none from the app.
-- D6: tests patch the status and `render` on `app`: on `bar` now. uvicorn's reloader imports the app by its module's name (`def serve`): it stays.
+- D6: tests use the status on `app`: on `bar` now. `tests/factory_dashboard/test_base.py` patches `code_version`: the `/version` route and `render` call it through `web`. Tests patch `planning.desk`: `top_bar` and the Projects modules call it through `planning`. uvicorn's reloader imports the app by its module's name (`def serve`): it stays.
 - Six imports go. The table keeps two lines, `runner/cli.py` and `runner/look.py`, 1 each, with their comments.
 - Last: item 1 of `AGENTS.md` says in one sentence that a dashboard module that reads never imports one that draws a page (its name ends in `_page`); `.softfield/developer.md`'s worked example of a page names the page module and the reader; `## As built` in the card doc gives each new module's size and the table's total before and after.
 
