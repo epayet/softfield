@@ -402,12 +402,23 @@ class _Said:
     approved: bool = False  # with a note (ADR 67)
 
 
+def _with_files(s: Session, text: str, value: object) -> str:
+    """A message's words with the files its ``value`` names, for the lead to open (F268 D6):
+    this project's only, once the runner has written them."""
+    ids = planner.file_ids(value)
+    if not ids or s.project_id is None:
+        return text
+    return planner.with_files(text, _record(s, metrics.taken_files, s.project_id, ids) or [])
+
+
 def _said(s: Session, row: dispatch.Queued) -> tuple[str, _Said]:
-    """An owner's row's thread and message; PlannerError when it can't be read."""
+    """An owner's row's thread and message, the files sent with it named in its text;
+    PlannerError when it can't be read."""
     thread, request_id = planner.request_of(row.subject)
     request = _record(s, metrics.find_request, request_id)
     value = request["value"] if request else None
     text, comments = planner.message(value)
+    text = _with_files(s, text, value)
     card = thread != planner.GENERAL
     build, lane = card and planner.builds(value), card and planner.lanes(value)
     return thread, _Said(row, text, comments, build, lane, card and planner.approves(value))
@@ -665,8 +676,9 @@ def _setup_said(s: Session, subject: str) -> tuple[str, str, dict[int, str], boo
         return thread, str(runners["text"]), {}, True
     thread, request_id = planner.request_of(subject)
     request = _record(s, metrics.find_request, request_id)
-    text, comments = planner.message(request["value"] if request else None)
-    return thread, text, comments, False
+    value = request["value"] if request else None
+    text, comments = planner.message(value)
+    return thread, _with_files(s, text, value), comments, False
 
 
 def _with_adr_00(s: Session, reply: planner.Reply) -> planner.Reply:

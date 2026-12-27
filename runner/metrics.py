@@ -1382,6 +1382,32 @@ def add_request_with_files(
     return request_id
 
 
+def request_files(conn: sqlite3.Connection, request_id: int) -> list[sqlite3.Row]:
+    """The files sent with a request, in the order sent, with the bytes still held here."""
+    return conn.execute(
+        "SELECT * FROM owner_files WHERE request_id = ? ORDER BY id", (request_id,)
+    ).fetchall()
+
+
+def file_taken(conn: sqlite3.Connection, file_id: int, path: str) -> None:
+    """The runner wrote a file to ``path``, in its project's repo: its bytes leave the database
+    (ADR 49 item 3)."""
+    conn.execute("UPDATE owner_files SET path = ?, bytes = NULL WHERE id = ?", (path, file_id))
+
+
+def taken_files(conn: sqlite3.Connection, project_id: int, ids: Sequence[int]) -> list[sqlite3.Row]:
+    """Those of the files ``ids`` that are the project's and that the runner has written, by id:
+    name, mime, size and path."""
+    marks = ", ".join("?" for _ in ids)
+    return conn.execute(
+        "SELECT f.id, f.name, f.mime, f.size, f.path FROM owner_files f"  # noqa: S608 - only marks
+        " JOIN owner_requests r ON r.id = f.request_id"
+        f" WHERE r.project_id = ? AND f.path IS NOT NULL AND f.id IN ({marks})"
+        " ORDER BY f.id",
+        (project_id, *ids),
+    ).fetchall()
+
+
 def last_request(conn: sqlite3.Connection, project_id: int) -> sqlite3.Row | None:
     """The project's most recent request, finished or not."""
     row: sqlite3.Row | None = conn.execute(

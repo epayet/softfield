@@ -185,6 +185,55 @@ def message(value: object) -> tuple[str, dict[int, str]]:
     return text.strip(), dict(sorted(by_point.items()))
 
 
+# --- the files sent with a plant or a message (F268 D5 and D6, ADR 49 items 3 and 5) -----------
+
+type SentFile = sqlite3.Row | Mapping[str, Any]  # an ``owner_files`` row: name, mime, size, path
+
+
+def file_ids(value: object) -> list[int]:
+    """The ``owner_files`` ids a ``plant``'s or a ``plan_message``'s value names (F268 D1); none
+    for a value the runner can't read."""
+    try:
+        ids = _plant_data(value).get("files")
+    except PlannerError:
+        return []
+    return [n for n in ids if type(n) is int] if isinstance(ids, list) else []
+
+
+def file_size(size: int) -> str:
+    """A file's size in words: ``12 KB``."""
+    if size < 1024:
+        return f"{size} bytes"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.0f} KB"
+    return f"{size / 1024 / 1024:.1f} MB"
+
+
+def file_notes(files: Sequence[SentFile]) -> str:
+    """What a planted card's Notes say of its files; empty with none."""
+    if not files:
+        return ""
+    lines = [f"- {f['name']} ({file_size(f['size'])}): `{f['path']}`" for f in files]
+    return "\n".join(["Files (for the lead, not in git):", *lines])
+
+
+def with_files(text: str, files: Sequence[SentFile]) -> str:
+    """The owner's words for the lead's prompt, then the files they attached to them; the words
+    alone with none."""
+    if not files:
+        return text
+    count = f"{len(files)} file{'' if len(files) == 1 else 's'}"
+    lines = [f"- {f['path']} ({f['mime']}, {file_size(f['size'])})" for f in files]
+    attached = "\n".join(
+        [
+            f"The owner attached {count}:",
+            *lines,
+            "Open each one with Read before you answer; say in a point if one can't be opened.",
+        ]
+    )
+    return f"{text}\n\n{attached}".strip()
+
+
 def plan_branch(thread: str) -> str | None:
     """The card's branch its drafts go on (f6 D4): ``plan/f7``. The general thread has none."""
     return None if thread == GENERAL else f"plan/{thread}"

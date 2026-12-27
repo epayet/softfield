@@ -59,8 +59,52 @@ def _request(repo: Path, request_id: int) -> tuple[object, object]:
         conn.close()
 
 
-def _apply(repo: Path, state: State | None = None, at: datetime = NOW) -> list[str]:
-    return requests.apply_requests(repo, _db(repo), at, State() if state is None else state)
+def _apply(
+    repo: Path, state: State | None = None, at: datetime = NOW, backup: Path | None = None
+) -> list[str]:
+    settings = None if backup is None else config.Backup(backup)
+    state = State() if state is None else state
+    return requests.apply_requests(repo, _db(repo), at, state, settings)
+
+
+PNG = b"\x89PNG\r\n\x1a\n\x00\xff the rest\r\n"
+LOG = b"a line\r\n\xfe"
+
+
+def _ask_with_files(
+    repo: Path,
+    kind: str,
+    subject: str | None,
+    value: dict[str, object],
+    files: tuple[tuple[str, bytes], ...] = (("shot.png", PNG), ("run.log", LOG)),
+) -> int:
+    """The dashboard's write of a plant or a message with files (F268 D1)."""
+    conn = metrics.open_db(_db(repo))
+    try:
+        project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+        sent = [
+            metrics.OwnerFile(
+                name, "image/png" if data == PNG else "application/octet-stream", data
+            )
+            for name, data in files
+        ]
+        return metrics.add_request_with_files(
+            conn, project, kind, subject, value, sent, NOW.isoformat()
+        )
+    finally:
+        conn.close()
+
+
+def _owner_files(repo: Path, request_id: int) -> list[tuple[object, object]]:
+    """Each of a request's files: its path and what the database still holds of it."""
+    conn = metrics.open_db(_db(repo))
+    try:
+        rows = conn.execute(
+            "SELECT path, bytes FROM owner_files WHERE request_id = ? ORDER BY id", (request_id,)
+        ).fetchall()
+        return [(row["path"], row["bytes"]) for row in rows]
+    finally:
+        conn.close()
 
 
 def _items(repo: Path) -> list[tuple[object, object, object, object]]:

@@ -671,7 +671,9 @@ The owner's message:
 {text}
 
 On a card's thread, read its doc in .softfield/cards/ first: the owner's notes are there, \
-and their message may only point at them. \
+and their message may only point at them.
+A file the owner attached to a message or a card's notes is part of their note: read it as you \
+read their words.
 Before answering, look for a repeat (f6-12): read the cards in .softfield/cards/ whose state \
 is idea, planning or ready, and think of the other threads. Other threads: {threads}. A merge \
 is for a card that asks for the same change or the same question as another, even in other \

@@ -16,10 +16,13 @@ from tests.runner.test_requests import (
     KEPT,
     KEPT_PLANNED,
     LATER_TIME,
+    LOG,
     NOW,
+    PNG,
     _apply,
     _archived,
     _ask,
+    _ask_with_files,
     _card_state,
     _db,
     _ducks,
@@ -32,6 +35,7 @@ from tests.runner.test_requests import (
     _merged_away,
     _merged_with_summary,
     _message,
+    _owner_files,
     _owner_said,
     _plan,
     _queued,
@@ -771,6 +775,128 @@ def test_a_gathered_lines_words_cant_sign_the_card_off_or_count_as_lines(repo, f
     assert "\n## Decisions" not in doc and "\n>" not in doc.split("## Notes")[1]
     assert planner.gathered(doc) == (1 if first else 2)
     assert _simpler(repo, text) == f"planted already: {CLEAN_UPS}"
+
+
+# --- a plant's files (F268 D5, ADR 49 item 3) --------------------------------------------------
+
+
+def _file_lines(asked: int, key: str = "f1") -> list[str]:
+    """The Notes' bullets for `_ask_with_files`' two files."""
+    at = f".softfield/var/files/{key}/{asked}"
+    return [
+        "Files (for the lead, not in git):",
+        f"- shot.png ({len(PNG)} bytes): `{at}-1-shot.png`",
+        f"- run.log ({len(LOG)} bytes): `{at}-2-run.log`",
+    ]
+
+
+def test_a_plants_files_go_to_its_cards_folder_and_the_backup_and_its_notes_list_them(
+    repo, tmp_path_factory
+):
+    _factory(repo)
+    backup = tmp_path_factory.mktemp("Dropbox") / "backups"  # not made yet
+    other = _ask_with_files(repo, "dismiss", None, {})  # another request's files stay its own
+    asked = _ask_with_files(repo, "plant", None, {"text": "Blue ducks"})
+    head = git(repo, "rev-parse", "HEAD")
+    lines = _apply(repo, backup=backup)
+    rel = ".softfield/cards/f1-blue-ducks.md"
+    assert f"plant: planted {rel}" in lines
+    assert not any("backup" in line for line in lines)
+    names = [f"{asked}-1-shot.png", f"{asked}-2-run.log"]
+    for folder in (repo / ".softfield/var/files/f1", backup / "files" / repo.name):
+        assert sorted(p.name for p in folder.iterdir()) == names  # no half-written one either
+        assert [(folder / name).read_bytes() for name in names] == [PNG, LOG]
+    assert _owner_files(repo, asked) == [
+        (f".softfield/var/files/f1/{name}", None) for name in names
+    ]
+    assert _owner_files(repo, other) == [(None, PNG), (None, LOG)]
+    doc = git(repo, "show", f"HEAD:{rel}")
+    assert doc.endswith("## Notes\nBlue ducks\n\n" + "\n".join(_file_lines(asked)) + "\n")
+    assert git(repo, "rev-parse", "HEAD~1") == head
+    assert git(repo, "show", "--name-only", "--format=", "HEAD") == f"{rel}\n"
+    assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def test_a_plant_sent_to_the_lead_hands_its_files_on_with_its_first_message(repo):
+    _factory(repo)
+    asked = _ask_with_files(repo, "plant", None, {"text": "Blue ducks", "ask": True})
+    _apply(repo)
+    conn = metrics.open_db(_db(repo))
+    try:
+        ids = [r["id"] for r in conn.execute("SELECT id FROM owner_files ORDER BY id")]
+    finally:
+        conn.close()
+    assert _plan_messages(repo) == [{"text": "Blue ducks", "comments": {}, "files": ids}]
+    assert len(_owner_files(repo, asked)) == 2
+
+
+def test_without_a_backup_folder_a_plants_files_are_kept_and_the_log_says_so(repo):
+    _factory(repo)
+    asked = _ask_with_files(repo, "plant", None, {"text": "Blue ducks"})
+    assert _apply(repo) == [
+        "F1's files: no backup folder is set, so their copy there was skipped",
+        "plant: planted .softfield/cards/f1-blue-ducks.md",
+    ]
+    assert (repo / f".softfield/var/files/f1/{asked}-1-shot.png").read_bytes() == PNG
+    assert [kept for _, kept in _owner_files(repo, asked)] == [None, None]
+
+
+def test_a_backup_folder_that_cant_be_written_never_fails_the_plant(repo, tmp_path_factory):
+    _factory(repo)
+    backup = tmp_path_factory.mktemp("Dropbox") / "a-file"
+    backup.write_text("not a folder")
+    asked = _ask_with_files(repo, "plant", None, {"text": "Blue ducks"})
+    failed, planted = _apply(repo, backup=backup)
+    assert failed.startswith("F1's files: their backup copy failed (")
+    assert planted == "plant: planted .softfield/cards/f1-blue-ducks.md"
+    assert (repo / f".softfield/var/files/f1/{asked}-2-run.log").read_bytes() == LOG
+
+
+def test_a_plant_git_refuses_leaves_its_files_in_the_database_alone(repo, monkeypatch):
+    _factory(repo)
+    asked = _ask_with_files(repo, "plant", None, {"text": "Blue ducks"})
+    run = Git.run
+
+    def refuses(self: Git, *args: str, **more: bool) -> str:
+        if "commit" in args:
+            raise GitError("no commit")
+        return run(self, *args, **more)
+
+    monkeypatch.setattr(Git, "run", refuses)
+    _apply(repo)
+    assert _request(repo, asked)[1] == "GitError: no commit"
+    assert _owner_files(repo, asked) == [(None, PNG), (None, LOG)]
+    assert [p for p in (repo / ".softfield/var/files").rglob("*") if p.is_file()] == []
+
+
+def test_the_same_words_again_with_files_keep_them_in_the_cards_folder(repo):
+    _factory(repo)
+    _ask(repo, "plant", None, json.dumps({"text": "Blue ducks"}))
+    _apply(repo)
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask_with_files(repo, "plant", None, {"text": "Blue ducks"})
+    _apply(repo)
+    assert _request(repo, asked)[1] == (
+        "planted already: .softfield/cards/f1-blue-ducks.md;"
+        " its files are in .softfield/var/files/f1/"
+    )
+    assert (repo / f".softfield/var/files/f1/{asked}-1-shot.png").read_bytes() == PNG
+    assert git(repo, "rev-parse", "HEAD") == head
+
+
+def test_a_clean_up_lines_files_are_listed_inside_its_bullet(repo):
+    _factory(repo)
+    first = _ask_with_files(repo, "plant", None, {"text": ONE})
+    _apply(repo)
+    second = _ask_with_files(repo, "plant", None, {"text": TWO})
+    _apply(repo)
+    doc = (repo / CLEAN_UPS).read_text()
+    listed = [
+        f"- {line}\n\n" + "\n".join(f"  {said}" for said in _file_lines(asked))
+        for line, asked in ((ONE, first), (TWO, second))
+    ]
+    assert doc.endswith("## Notes\n" + "\n".join(listed) + "\n")
+    assert planner.gathered(doc) == 2
 
 
 @pytest.mark.parametrize(

@@ -786,7 +786,8 @@ def apply_owner_requests(s: Session) -> None:
         _record(s, metrics.set_board_order, s.project_id, listed)
     setting = _being_set_up(s)
     try:
-        lines = moved + requests.apply_requests(s.repo, s.cfg.metrics_db, at, s.state)
+        cfg = s.cfg
+        lines = moved + requests.apply_requests(s.repo, cfg.metrics_db, at, s.state, cfg.backup)
     except Exception as exc:
         _metrics_failed(s, exc)
         return

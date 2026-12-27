@@ -59,6 +59,7 @@ from runner.tasks import (
 )
 from runner.threads import (
     QUEUED_FOR_THE_LEAD,
+    Copies,
     _archive,
     _close_if_settled,
     _latest,
@@ -508,6 +509,7 @@ def _apply(
     state: State,
     now: datetime,
     row: sqlite3.Row,
+    copies: Copies,
 ) -> str:
     """One request, as its console command; its result, or the error that command prints."""
     kind, subject, value = row["kind"], row["subject"], row["value"]
@@ -537,7 +539,7 @@ def _apply(
         if kind == SKIP:  # a pick runs between jobs: the one it named had ended (F381 D1)
             return runs.SKIP_ENDED
         if kind == PLAN_MESSAGE:
-            return _plan_message(conn, project_id, now, row, repo)
+            return _plan_message(conn, project_id, now, row, repo, copies)
         if kind == SEND_BACK:
             return _send_back(conn, project_id, now, row)
         if kind == APPROVE_PLAN:
@@ -545,7 +547,7 @@ def _apply(
         if kind == ACCEPT_ADR:
             return _accept_adr(repo, db, conn, project_id, now, subject, value)
         if kind == PLANT:
-            return _plant(repo, conn, project_id, now, row)
+            return _plant(repo, conn, project_id, now, row, copies)
         if kind == DROP_SEED:
             return _drop_seed(repo, conn, project_id, now, subject)
         if kind == SPLIT:
@@ -957,12 +959,15 @@ def _clear_out(repo: Path, conn: sqlite3.Connection, project_id: int, now: datet
     return [f"archived the settled threads of {', '.join(names)} (F55)"] if names else []
 
 
-def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[str]:
+def apply_requests(
+    repo: Path, db: Path, now: datetime, state: State, backup: config.Backup | None = None
+) -> list[str]:
     """Apply the project's open requests, the changes then the others, each oldest first, after
     turning off the switches whose 24 hours are over: one line per request done or left to
     wait, and per switch turned off.
-    The switches are set on ``state``, for the caller to save. Nothing to do without the
-    database or the project in it, and neither is made."""
+    The switches are set on ``state``, for the caller to save. Files sent with a request are
+    copied under ``backup``'s folder too (ADR 49 item 3), or a line says they weren't. Nothing
+    to do without the database or the project in it, and neither is made."""
     if not db.is_file():
         return []
     conn = metrics.open_db(db)
@@ -975,12 +980,13 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
             lines += _clear_out(repo, conn, project, now)
         _settle_waits(conn, project, state, now)
         owner.heal_signed_off(repo, conn, project)
+        copies = Copies(backup.dir / "files" / project_name(repo) if backup else None, lines)
         # Changes go first (F14 D2), and the others are read after them: a cancelled plant or
         # message is never applied, and an edited one goes with its new words
         for row in metrics.open_requests(conn, project):
             if row["kind"] != CHANGE:
                 continue
-            result = _apply(repo, db, conn, project, state, now, row)
+            result = _apply(repo, db, conn, project, state, now, row, copies)
             if metrics.finish_request(conn, row["id"], now.isoformat(), result):
                 lines.append(f"{_what(row)}: {result}")
         # A run_now is the pick's own to answer, as it starts the row (F415 D1)
@@ -994,7 +1000,7 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
             if row["kind"] == REORDER and row["id"] != latest:
                 result = REPLACED
             else:
-                result = _apply(repo, db, conn, project, state, now, row)
+                result = _apply(repo, db, conn, project, state, now, row, copies)
             if metrics.finish_request(conn, row["id"], now.isoformat(), result):
                 lines.append(f"{_what(row)}: {result}")
                 if (thread := _settles(row, result)) is not None:

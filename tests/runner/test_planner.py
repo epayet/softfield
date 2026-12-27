@@ -1,6 +1,7 @@
 """The planning room's threads and replies (ADR 20 items 3 and 4, f6 D1–D3)."""
 
 import json
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,8 @@ from runner import (
     card_docs,
     claude,
     claude_job,
+    config,
+    loop,
     memory,
     metrics,
     planner,
@@ -30,9 +33,12 @@ from tests.runner.test_loop import (
 )
 from tests.runner.test_planner_job import _on_wednesday, _writes_the_report
 from tests.runner.test_requests import (
+    LOG,
     NOW,
+    PNG,
     _apply,
     _ask,
+    _ask_with_files,
     _card,
     _db,
     _duplicates,
@@ -2143,6 +2149,110 @@ def test_a_planner_job_reads_this_projects_drops(repo, fake_model, monkeypatch):
     [said] = seen
     assert "why: {reason} 1" in said and "why: {reason} 2" in said
     assert "{reason} 3" not in said
+
+
+# --- the files the owner sent with their words (F268 D6, ADR 49 item 5) -------------------------
+
+
+@pytest.mark.parametrize(
+    ("size", "said"),
+    [(0, "0 bytes"), (1023, "1023 bytes"), (12_400, "12 KB"), (26_214_400, "25.0 MB")],
+)
+def test_a_files_size_in_words(size, said):
+    assert planner.file_size(size) == said
+
+
+@pytest.mark.parametrize(
+    ("value", "ids"),
+    [
+        ('{"text": "Hi.", "files": [12, 13]}', [12, 13]),
+        ('{"text": "Hi."}', []),
+        ('{"files": ["12", true, null, 13]}', [13]),
+        ('{"files": 12}', []),
+        ("[12]", []),
+        ("not json", []),
+        (None, []),
+    ],
+)
+def test_a_values_files_are_the_ids_it_names(value, ids):
+    assert planner.file_ids(value) == ids
+
+
+def test_words_without_files_are_unchanged():
+    assert planner.with_files("Go on.", []) == "Go on."
+    assert planner.file_notes([]) == ""
+
+
+def test_the_planners_brief_says_a_file_is_part_of_the_note():
+    [line] = [said for said in prompts.PLANNER.splitlines() if "file the owner attached" in said]
+    assert "part of their note" in line
+
+
+def _prompts_of(repo: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    seen: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        seen.append(job.prompt)
+        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _run(repo)
+    return seen
+
+
+def test_a_planner_job_is_told_to_open_each_file_of_each_message(repo, fake_model, monkeypatch):
+    first = _ask_with_files(repo, "plan_message", "f7", {"text": "Look.", "comments": {}})
+    alone = (("b.png", PNG),)
+    second = _ask_with_files(repo, "plan_message", "f7", {"text": "And this."}, alone)
+    [said] = _prompts_of(repo, monkeypatch)
+    at = ".softfield/var/files/f7"
+    opens = "Open each one with Read before you answer; say in a point if one can't be opened."
+    assert (
+        "Message 1:\nLook.\n\nThe owner attached 2 files:\n"
+        f"- {at}/{first}-1-shot.png (image/png, {len(PNG)} bytes)\n"
+        f"- {at}/{first}-2-run.log (application/octet-stream, {len(LOG)} bytes)\n"
+        f"{opens}\n\n"
+        "Message 2:\nAnd this.\n\nThe owner attached 1 file:\n"
+        f"- {at}/{second}-1-b.png (image/png, {len(PNG)} bytes)\n{opens}"
+    ) in said
+
+
+def test_a_run_copies_a_messages_file_to_its_settings_backup_folder(
+    repo, fake_model, monkeypatch, tmp_path_factory
+):
+    folder = tmp_path_factory.mktemp("Dropbox")
+    _prompts_of(repo, monkeypatch)  # the lead's fake; nothing is asked yet
+    asked = _ask_with_files(repo, "plan_message", "f7", {"text": "Look."}, (("a.png", PNG),))
+    cfg = replace(_config(repo), backup=config.Backup(folder))
+    loop.run_session(cfg, once=False, dry_run=False, escalate=False)
+    copy = folder / "files" / cfg.project_name / f"{asked}-1-a.png"
+    assert copy.read_bytes() == PNG
+
+
+def test_a_plants_first_job_is_told_to_open_the_plants_files(repo, fake_model, monkeypatch):
+    asked = _ask_with_files(repo, "plant", None, {"text": "Blue ducks", "ask": True})
+    [said] = _prompts_of(repo, monkeypatch)
+    assert "The owner attached 2 files:\n" in said
+    assert f"- .softfield/var/files/m1/{asked}-1-shot.png (image/png, " in said
+
+
+def test_a_planner_job_without_files_or_naming_another_projects_says_nothing_of_them(
+    repo, fake_model, monkeypatch
+):
+    """Isolation: an id is looked up in the message's own project only."""
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        other = metrics.upsert_project(conn, "other", repo="/elsewhere")
+        file = metrics.OwnerFile("secret.png", "image/png", PNG)
+        metrics.add_request_with_files(conn, other, "plan_message", "f7", {}, [file], "2026-10-01")
+        conn.execute("UPDATE owner_files SET path = '.softfield/var/files/f7/1-1-secret.png'")
+        [theirs] = [r["id"] for r in conn.execute("SELECT id FROM owner_files")]
+    finally:
+        conn.close()
+    _ask(repo, "plan_message", "f7", json.dumps({"text": "Look.", "files": [theirs]}))
+    [said] = _prompts_of(repo, monkeypatch)
+    assert "The owner's message:\n\nLook.\n" in said
+    assert "secret.png" not in said and "The owner attached" not in said
 
 
 def test_only_the_whole_factorys_numbers_have_claudes_week(tmp_path):

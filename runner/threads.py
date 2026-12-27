@@ -2,11 +2,14 @@
 proposal sent back, archive, star, and whether its proposals are settled."""
 
 import json
+import os
 import re
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from runner import dispatch, metrics, planner, setup
 from runner.tasks import full_key, milestone_file
@@ -45,24 +48,108 @@ def _kept_card(repo: Path, thread: str) -> str | None:
     return kept.pop() if len(kept) == 1 else None
 
 
+# --- the files sent with a plant or a message (F268 D5, ADR 49 item 3) -------------------------
+
+FILES = ".softfield/var/files"  # not in git; a folder in it per card, and `general`
+
+
+@dataclass(frozen=True)
+class Copies:
+    """Where a pick's files are copied to, None with no backup folder set, and the run log's
+    lines, which say when a copy wasn't made."""
+
+    folder: Path | None
+    log: list[str]
+
+
+def _write_whole(path: Path, data: bytes) -> None:
+    """Under a temporary name, then renamed: Dropbox only ever sees a finished file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f".{path.name}.part")
+    try:
+        part.write_bytes(data)
+        os.replace(part, path)
+    except OSError:
+        part.unlink(missing_ok=True)
+        raise
+
+
+def write_files(
+    repo: Path, conn: sqlite3.Connection, request_id: int, card: str
+) -> list[dict[str, Any]]:
+    """The files sent with a request, written as they came to ``card``'s folder: each one's id,
+    name, size and path in the repo. The database still holds them until ``files_kept``, so a
+    request that fails in between loses none. Their names were cleaned as they were stored
+    (F268 D2)."""
+    written: list[dict[str, Any]] = []
+    try:
+        for n, file in enumerate(metrics.request_files(conn, request_id), 1):
+            if file["bytes"] is None:  # taken already; an empty file's are b""
+                continue
+            rel = f"{FILES}/{card}/{request_id}-{n}-{file['name']}"
+            _write_whole(repo / rel, file["bytes"])
+            written.append({key: file[key] for key in ("id", "name", "size")} | {"path": rel})
+    except OSError:
+        remove_files(repo, written)
+        raise
+    return written
+
+
+def remove_files(repo: Path, written: Sequence[dict[str, Any]]) -> None:
+    """The files ``write_files`` wrote for a request that then failed."""
+    for file in written:
+        (repo / file["path"]).unlink(missing_ok=True)
+
+
+def files_kept(
+    repo: Path,
+    conn: sqlite3.Connection,
+    written: Sequence[dict[str, Any]],
+    card: str,
+    copies: Copies,
+) -> None:
+    """The written files copied once to the backup folder, then out of the database. A copy that
+    fails never fails the request: the log says it."""
+    if not written:
+        return
+    whose = f"{planner.thread_name(card)}'s files"
+    if copies.folder is None:
+        copies.log.append(f"{whose}: no backup folder is set, so their copy there was skipped")
+    else:
+        try:
+            for file in written:
+                path = repo / file["path"]
+                _write_whole(copies.folder / path.name, path.read_bytes())
+        except OSError as exc:
+            copies.log.append(f"{whose}: their backup copy failed ({exc})")
+    for file in written:
+        metrics.file_taken(conn, file["id"], file["path"])
+
+
 def _plan_message(
     conn: sqlite3.Connection,
     project_id: int,
     now: datetime,
     row: sqlite3.Row,
     repo: Path | None = None,
+    copies: Copies | None = None,
 ) -> str:
     """The owner's message on a thread (ADR 20 items 3 and 9): kept on the thread with its
     comments by point, and queued as its own ``planner`` row (ADR 22 item 1), or ``setup`` row
     on a project being set up (ADR 48 item 5); the thread's
     reply that waited for these answers is answered. Written on the thread of a card merged
     away (F107, 2026-10-13), it is the kept card's thread's: a job there could only answer
-    that it has no card."""
+    that it has no card. ``repo`` and ``copies`` are given for the owner's own request, whose
+    files go to its thread's folder first; a message the runner makes has none to take."""
     thread = planner.thread_key(row["subject"])
     text, comments = planner.message(_first_words(conn, project_id, thread, row))
     at = now.isoformat()
     sent_on = ""
-    if repo is not None and (kept := _kept_card(repo, thread)) is not None:
+    kept = None if repo is None else _kept_card(repo, thread)
+    if repo is not None and copies is not None:
+        written = write_files(repo, conn, row["id"], kept or thread)
+        files_kept(repo, conn, written, kept or thread, copies)
+    if kept is not None:
         name, there = planner.thread_name(thread), planner.thread_name(kept)
         old = metrics.planner_thread(conn, project_id, thread, at)
         pointer = (
@@ -115,7 +202,10 @@ def _first_words(
             found is not None and metrics.planner_messages(conn, found["id"])
         ):
             raise
-    value = json.dumps({"text": planner.PLAN_THE_CARD, "comments": {}})
+    words: dict[str, object] = {"text": planner.PLAN_THE_CARD, "comments": {}}
+    if files := planner.file_ids(row["value"]):
+        words["files"] = files
+    value = json.dumps(words)
     metrics.change_request(conn, row["id"], value)
     return value
 

@@ -15,17 +15,21 @@ from tests.runner.test_requests import (
     DUPLICATE,
     KEPT,
     LATER_TIME,
+    LOG,
     MERGE,
     NOW,
+    PNG,
     _apply,
     _archived,
     _ask,
+    _ask_with_files,
     _db,
     _duplicates,
     _item,
     _items,
     _merged_away,
     _message,
+    _owner_files,
     _owner_said,
     _queued,
     _reply,
@@ -213,6 +217,67 @@ def test_an_empty_first_message_on_a_card_asks_the_lead_to_plan_it(repo):
     again = _ask(repo, "plan_message", "f7", _message(""))
     _apply(repo)
     assert _request(repo, again) == (NOW.isoformat(), "a message has words or comments")
+
+
+@pytest.mark.parametrize(("thread", "folder"), [("f7-one-queue", "f7"), ("general", "general")])
+def test_a_messages_files_go_to_its_threads_folder_and_the_backup_and_commit_nothing(
+    repo, tmp_path_factory, thread, folder
+):
+    """F268 D5, ADR 49 item 3."""
+    backup = tmp_path_factory.mktemp("Dropbox")
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask_with_files(repo, "plan_message", thread, {"text": "Look.", "comments": {}})
+    assert _apply(repo, backup=backup) == [f"plan_message {thread}: queued for the lead"]
+    names = [f"{asked}-1-shot.png", f"{asked}-2-run.log"]
+    for kept in (repo / ".softfield/var/files" / folder, backup / "files" / repo.name):
+        assert sorted(p.name for p in kept.iterdir()) == names
+        assert [(kept / name).read_bytes() for name in names] == [PNG, LOG]
+    paths = [f".softfield/var/files/{folder}/{name}" for name in names]
+    assert _owner_files(repo, asked) == [(path, None) for path in paths]
+    assert _owner_said(repo, folder) == ["Look."]
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def test_a_messages_files_without_a_backup_folder_are_kept_and_the_log_says_so(repo):
+    asked = _ask_with_files(repo, "plan_message", "f7", {"text": "Look.", "comments": {}})
+    assert _apply(repo) == [
+        "F7's files: no backup folder is set, so their copy there was skipped",
+        "plan_message f7: queued for the lead",
+    ]
+    assert (repo / f".softfield/var/files/f7/{asked}-1-shot.png").read_bytes() == PNG
+
+
+def test_an_empty_file_is_taken_as_any_other(repo):
+    empty = (("empty.txt", b""),)
+    asked = _ask_with_files(repo, "plan_message", "f7", {"text": "Look."}, empty)
+    _apply(repo)
+    path = f".softfield/var/files/f7/{asked}-1-empty.txt"
+    assert _owner_files(repo, asked) == [(path, None)]
+    assert (repo / path).read_bytes() == b""
+
+
+def test_a_first_message_of_files_alone_asks_to_plan_the_card_and_keeps_them(repo):
+    asked = _ask_with_files(repo, "plan_message", "f7", {"text": "", "comments": {}})
+    _apply(repo)
+    conn = metrics.open_db(_db(repo))
+    try:
+        row = metrics.find_request(conn, asked)
+        ids = [r["id"] for r in conn.execute("SELECT id FROM owner_files ORDER BY id")]
+    finally:
+        conn.close()
+    assert row is not None
+    assert json.loads(row["value"]) == {"text": "Plan this card.", "comments": {}, "files": ids}
+
+
+def test_a_message_on_a_merged_away_card_puts_its_files_with_the_kept_one(repo):
+    _merged_away(repo)
+    asked = _ask_with_files(repo, "plan_message", "f12", {"text": "Look.", "comments": {}})
+    _apply(repo)
+    assert [path for path, _ in _owner_files(repo, asked)] == [
+        f".softfield/var/files/f10/{asked}-1-shot.png",
+        f".softfield/var/files/f10/{asked}-2-run.log",
+    ]
 
 
 def _proposed(repo: Path) -> None:

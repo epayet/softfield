@@ -617,7 +617,7 @@ def _apply_requests(cfg: Config, db: Path) -> None:
         if loop.live_run(replace(cfg, metrics_db=db)) is not None:
             return
         state = load_state(state_path)
-        lines = requests.apply_requests(cfg.repo, db, session.now(), state)
+        lines = requests.apply_requests(cfg.repo, db, session.now(), state, cfg.backup)
         if lines:
             save_state(state, state_path)
     except Exception as exc:

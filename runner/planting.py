@@ -9,9 +9,11 @@ the missed steps as a session opens.
 import json
 import re
 import sqlite3
+import textwrap
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from runner import card_docs, metrics, planner, session, setup
 from runner.approvals import _drafts, _undo
@@ -19,7 +21,16 @@ from runner.board import _commit_file
 from runner.gitops import Git, GitError, with_trailers
 from runner.session import _has_branch
 from runner.tasks import full_key, milestone_file
-from runner.threads import QUEUED_FOR_THE_LEAD, _plan_message, _tell_the_lead
+from runner.threads import (
+    FILES,
+    QUEUED_FOR_THE_LEAD,
+    Copies,
+    _plan_message,
+    _tell_the_lead,
+    files_kept,
+    remove_files,
+    write_files,
+)
 
 # a plant's result when it asked for the lane with neither ask nor build (ADR 62 item 4)
 LANE_LEFT_OUT = "the fast lane left out: it is for Ask the lead or Build"
@@ -55,6 +66,19 @@ class _Planted(NamedTuple):
     already: bool = False
 
 
+# Writes a plant's files to the folder of the card whose key it is given, and returns what the
+# card's Notes say of them (F268 D5); empty for a plant with none
+type _Attach = Callable[[str], str]
+
+
+def _no_files(key: str) -> str:
+    return ""
+
+
+def _and_files(words: str, noted: str) -> str:
+    return "\n\n".join(filter(None, [words, noted]))
+
+
 def _plant_card(
     repo: Path,
     conn: sqlite3.Connection,
@@ -63,6 +87,7 @@ def _plant_card(
     thoughts: str,
     note: str,
     origin: planner.Origin | None = None,
+    attach: _Attach = _no_files,
 ) -> _Planted:
     """An idea's seed card written, committed alone and put on the board: the owner's plant
     (`_plant`) and the runner's own (`plant_missed_steps`). Nothing is left if git refuses."""
@@ -79,7 +104,7 @@ def _plant_card(
         name = f"{slug}-{n}"
     key = planner.next_key(repo, metrics.thread_cards(conn, project_id))
     full = f"{key}-{name}"
-    doc = planner.seed_card(key, title, thoughts, note, origin)
+    doc = planner.seed_card(key, title, _and_files(thoughts, attach(key)), note, origin)
     found = card_docs.card(full, doc)
     if found.state != planner.IDEA or card_docs.milestone_after(doc):
         raise planner.PlannerError(f"an idea's title can't set its card: {title!r}")
@@ -141,6 +166,7 @@ def _gather(
     line: str,
     note: str,
     origin: planner.Origin,
+    attach: _Attach,
 ) -> tuple[_Planted, bool]:
     """A ``Simpler:`` line added to the project's open clean-up card, committed alone, or
     planted on a new one (F398 D1, D2): the card, and whether this line filled it. Open: still
@@ -162,10 +188,15 @@ def _gather(
             found = (key, path, doc)
     if found is None:
         bullet = planner.clean_up_bullet(line)
-        planted = _plant_card(repo, conn, project_id, planner.CLEAN_UPS, bullet, note, origin)
+
+        def inside(key: str) -> str:  # the bullet, as `clean_up_bullet` indents a line's own
+            return textwrap.indent(attach(key), "  ")
+
+        title = planner.CLEAN_UPS
+        planted = _plant_card(repo, conn, project_id, title, bullet, note, origin, inside)
         return planted, False
     key, path, doc = found
-    changed = planner.with_clean_up(doc, line)
+    changed = planner.with_clean_up(doc, _and_files(line, attach(key)))
     _commit_file(Git(repo), path, changed, f"{key.upper()} gathers a clean-up")
     full = planner.gathered(changed) >= planner.GATHER
     return _Planted(key, path.relative_to(repo).as_posix()), full
@@ -199,14 +230,20 @@ def _send_planted(
 
 
 def _plant(
-    repo: Path, conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row
+    repo: Path,
+    conn: sqlite3.Connection,
+    project_id: int,
+    now: datetime,
+    row: sqlite3.Row,
+    copies: Copies,
 ) -> str:
     """Write the idea's seed card and commit it alone (f6 D5): the next free key in the
     project's series, the slug from its title, the owner's words under Notes. No Claude, so it
     goes on at a limit. The board has the card at once. The value's ``again`` (F48 D2) is the
     desk's: nothing here reads it. A ``Simpler:`` line gathers on a clean-up card instead
     (F398), whatever its ``ask`` and ``build`` say, and the line that fills it sends the card
-    to the lead to plan and build."""
+    to the lead to plan and build. Files sent with it go to the card's folder and are listed in
+    its Notes (F268 D5); they leave the database once the card is committed."""
     subject, value = row["subject"], row["value"]
     if subject:  # an approved seed is the lead's idea (F299 D2)
         title, thoughts = _seed(conn, project_id, str(subject))
@@ -217,13 +254,27 @@ def _plant(
     note = f"Planted by the owner on {now.astimezone().date().isoformat()}."
     line = None if subject else planner.simpler_line(value)
     full = False
-    if line is None:
-        planted = _plant_card(repo, conn, project_id, title, thoughts, note, origin)
-    else:
-        planted, full = _gather(repo, conn, project_id, line, note, origin)
+    files: list[dict[str, Any]] = []
+
+    def attach(key: str) -> str:
+        files.extend(write_files(repo, conn, row["id"], key))
+        return planner.file_notes(files)
+
+    try:
+        if line is None:
+            planted = _plant_card(repo, conn, project_id, title, thoughts, note, origin, attach)
+        else:
+            planted, full = _gather(repo, conn, project_id, line, note, origin, attach)
+    except Exception:
+        remove_files(repo, files)  # the database still holds them
+        raise
+    if planted.already:  # its doc stays as it is, but the files are kept with it
+        files = write_files(repo, conn, row["id"], planted.key)
+    files_kept(repo, conn, files, planted.key, copies)
     rel = planted.rel
     if planted.already:
-        return f"planted already: {rel}"
+        where = f"; its files are in {FILES}/{planted.key}/" if files else ""
+        return f"planted already: {rel}{where}"
     if subject:  # a seed the lead wrote
         return f"planted {rel}"
     # one the owner sends later, or a clean-up card with room: nothing runs, so no lane (ADR 62)
@@ -241,6 +292,8 @@ def _plant(
     words: dict[str, object] = {"text": planner.plant_words(value, title, thoughts), "comments": {}}
     if planner.builds(value):  # "Plant and build": the reply's plan is approved on its own
         words[planner.BUILD] = True
+    if files:  # the lead opens them as it would a message's
+        words["files"] = [file["id"] for file in files]
     return _send_planted(conn, project_id, now, row, planted, words)
 
 

@@ -33,3 +33,10 @@ Read ADR 49 items 3 and 5, and D1, D5, D6 in `.softfield/cards/f268-having-the-a
 - a plant or message without `files` is applied exactly as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

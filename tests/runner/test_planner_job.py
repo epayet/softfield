@@ -1578,6 +1578,30 @@ def test_the_owners_message_on_a_setting_up_project_runs_the_setup_again_with_it
     )
 
 
+def test_a_setups_message_with_a_file_tells_the_lead_to_open_it(repo, fake_model, monkeypatch):
+    """F268 D6: a project being set up answers through its setup, which opens files too."""
+    _started_from_the_page(repo)
+    jobs: SetupJobs = []
+    _sets_up(monkeypatch, jobs)
+    _run(repo)
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        project = metrics.find_project(conn, _config(repo).project_name)
+        assert project is not None
+        file = metrics.OwnerFile("a.png", "image/png", b"\x89PNG")
+        words = {"text": "Like this.", "comments": {}}
+        asked = metrics.add_request_with_files(
+            conn, project, "plan_message", "m1", words, [file], "2026-10-01T12:00:00+00:00"
+        )
+    finally:
+        conn.close()
+    _run(repo)
+    [_, (job, _, _)] = jobs
+    assert job.kind == "setup"
+    assert "Like this.\n\nThe owner attached 1 file:\n" in job.prompt
+    assert f"- .softfield/var/files/m1/{asked}-1-a.png (image/png, 4 bytes)\n" in job.prompt
+
+
 def test_a_setup_that_left_work_uncommitted_or_its_adr_unlisted_is_settled_by_the_runner(
     repo, fake_model, monkeypatch
 ):
