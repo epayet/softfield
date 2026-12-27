@@ -27,3 +27,12 @@ f431-clean-ups-from-reviews-6-C4869-1: ready_count excludes every ticket when an
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 536
+gate_failures: []
+tokens: 404573
+```

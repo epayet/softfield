@@ -3351,6 +3351,40 @@ def test_ready_count_excludes_running_and_other_project(db_path):
         conn.close()
 
 
+def test_ready_count_with_running_ticketless_job(db_path):
+    """A running ticketless job (ticket_id IS NULL) does not zero the ready count.
+
+    The old NOT IN subquery returned NULL for a ticketless job, making the predicate
+    unknown for every row and reporting 0 ready tickets.
+    """
+    from factory_dashboard.overview import ready_count
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m1 = metrics.upsert_milestone(conn, project, "m1")
+        # A ready ticket that should be counted
+        metrics.upsert_ticket(
+            conn, project, "f1-ready", milestone_id=m1, kind="developer", state="ready"
+        )
+        # A running ticketless job (ticket_id is None)
+        run = metrics.upsert_run(conn, project, "20261002-130000")
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=m1,
+            role="review",
+            agent=LOCAL,
+            attempt=1,
+            started=NOW.isoformat(),
+        )
+
+        assert ready_count(conn, PROJECT) == 1
+    finally:
+        conn.close()
+
+
 def test_copilot_runs_with_and_without_reading(db_path):
     """With no reading, a Copilot job still running isn't counted; with a reading, a
     finished job started after it is."""

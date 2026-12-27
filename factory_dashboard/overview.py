@@ -238,9 +238,10 @@ def ready_count(conn: sqlite3.Connection, project: str) -> int:
             "SELECT COUNT(*) FROM tickets"
             " WHERE project_id = (SELECT id FROM projects WHERE name = ?)"
             " AND state = 'ready'"
-            " AND id NOT IN ("
-            "   SELECT ticket_id FROM jobs"
-            "   WHERE outcome = 'running'"
+            " AND NOT EXISTS ("
+            "   SELECT 1 FROM jobs j"
+            "   WHERE j.ticket_id = tickets.id"
+            "   AND j.outcome = 'running'"
             " )",
             (project,),
         ).fetchone()[0]
