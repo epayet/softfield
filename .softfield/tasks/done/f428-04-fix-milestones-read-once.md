@@ -25,3 +25,12 @@ f428-clean-ups-from-reviews-5-C4724-1: Milestone trend rows ignore the canonical
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1236
+gate_failures: []
+tokens: 2254485
+```

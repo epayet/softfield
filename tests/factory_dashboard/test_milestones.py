@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from factory_dashboard.queries import Spend
 from runner import metrics
 from runner.approvals import BUILT
 from runner.planner import RUNNER
@@ -589,3 +590,44 @@ def test_a_non_built_milestone_row_has_no_planted_to_build_tag(milestones_client
             assert 'class="card-built"' not in row, (
                 "non-built milestone should not have card-built class"
             )
+
+
+def test_milestone_rows_use_db_title_over_trend_title(db_path):
+    """C4724-1: the milestone list keeps the canonical title from the milestones table,
+    not the title from the trend query, when they differ."""
+    from factory_dashboard.milestones import milestone_rows
+    from factory_dashboard.queries import MilestoneResults, Savings, Trend
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[0]
+        metrics.upsert_milestone(conn, project, "f99-db", title="DB title for f99")
+    finally:
+        conn.close()
+
+    trend = Trend(
+        results=MilestoneResults(
+            key="f99-db",
+            title="Trend title for f99",
+            tickets=1,
+            merged=1,
+            developer_tickets=1,
+            first_attempt=1,
+            attempts=1,
+            escalations=0,
+            directions=0,
+            checkpoints=0,
+            review_rounds=0,
+            findings={},
+            local=Spend(),
+            claude=Spend(),
+            agents=(),
+        ),
+        savings=Savings(),
+    )
+
+    rows = milestone_rows(metrics.open_db(db_path), PROJECT, trends=[trend])
+    row = next(r for r in rows if r.key == "f99-db")
+    assert row.title == "DB title for f99", (
+        "milestone_rows should use the title from milestones_db, not from the trend"
+    )
