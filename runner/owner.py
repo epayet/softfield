@@ -18,7 +18,6 @@ import yaml
 from runner import metrics, notify
 from runner.card_docs import WAITS, footer_fields, signed_off, signoff_sections
 from runner.config import project_name
-from runner.developer_job import BLOCKED_KIND, blocked_text
 from runner.gitops import Git
 from runner.report import sessions_dir
 from runner.state import State
@@ -33,6 +32,7 @@ from runner.tasks import (
     short_key,
     split_frontmatter,
 )
+from runner.ticket_checks import BLOCKED_KIND, blocked_text
 
 # Review stops that need the owner, not another run (docs/workflow.md, review loop).
 OWNER_STOPS = ("adr-needed", "security-unresolved", "unforeseen-cross-milestone")

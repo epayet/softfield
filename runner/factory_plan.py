@@ -11,7 +11,6 @@ from typing import Any
 
 from runner import allowance, config, dispatch, metrics, session, waits
 from runner.config import Config, read_protected
-from runner.developer_job import _held_by_red_main
 from runner.due_reviews import due_reviews
 from runner.pick import (
     _cards,
@@ -52,6 +51,7 @@ from runner.tasks import (
     stopped_ids,
     task_ids,
 )
+from runner.ticket_checks import _held_by_red_main
 from runner.waits import LEAD_COST, _claude_windows_from, _pick_windows
 
 PAUSED_WORDS = "nothing runs until you resume; what you send waits for it"  # ADR 54 item 4

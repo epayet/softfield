@@ -1,5 +1,5 @@
-"""A developer ticket's job (`runner/developer_job.py`): its log folders, its prompts, when it
-earns a direction and how check-all runs. The tests that run a ticket end to end drive
+"""A developer ticket's job (`runner/developer_job.py`): its prompts, when it earns a
+direction and how its attempts go. The tests that run a ticket end to end drive
 `work_queue`, and stay in `tests/runner/test_loop.py` (F290 D6)."""
 
 import json
@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from runner import (
-    checks,
     claude,
     claude_job,
     developer_job,
@@ -39,7 +38,6 @@ from runner.state import save_state
 from runner.tasks import parse_task
 from tests.runner.conftest import git, write_task
 from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
-    _activity,
     _add_task,
     _claude_alone,
     _config,
@@ -55,15 +53,6 @@ from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     _undo_and_implement,
     fake_model,
 )
-
-
-def test_a_requeued_task_gets_its_own_log_folder(tmp_path):
-    first = developer_job._logs_dir(tmp_path, "m1-01-thing")
-    (first / "opencode-1.jsonl").write_text("first run")
-    second = developer_job._logs_dir(tmp_path, "m1-01-thing")
-    assert first == tmp_path / "m1-01-thing"
-    assert second == tmp_path / "m1-01-thing-run2"
-    assert (first / "opencode-1.jsonl").read_text() == "first run"
 
 
 def test_retry_prompt_ends_with_the_gate_output(repo: Path):
@@ -354,22 +343,6 @@ def test_an_error_that_only_looks_like_a_limit_is_judged_as_an_attempt(
     _sonnet(monkeypatch, UsageLimited(None, certain=False), _implement)
     [task] = _run_alone(repo).tasks
     assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["no-changes"])
-
-
-def test_the_run_names_check_all_while_it_runs(repo, monkeypatch, tmp_path):
-    seen: list[object] = []
-
-    def check_all(repo_, timeout, *, task_id=None, fix=False):
-        seen.append(_activity(repo)[0])
-        return [checks.Check("tests", True, "")]
-
-    monkeypatch.setattr(checks, "check_all", check_all)
-    s = runs.open_session(_config(repo))
-    before = _activity(repo)
-    assert developer_job._check_all(s, "m1-01-lead", tmp_path, "check-all.txt")
-    assert developer_job._check_all(s, None, tmp_path, "check-all.txt")
-    assert seen == ["check-all · m1-01-lead", "check-all on main"]
-    assert _activity(repo) == before == ("picking the next ticket", None)
 
 
 def test_a_skipped_attempt_lets_the_next_ticket_go_then_keeps_its_number(

@@ -15,18 +15,6 @@ from runner import checks, claude_job, console, messages, prompts, router, sessi
 from runner.agents import ANY, GIT_READ_COMMANDS, JobResult, JobSpec, check_commands
 from runner.claude_job import LOGIN_HELD, NOTE_FILE, Parked
 from runner.config import project_checks
-from runner.developer_job import (
-    STRUCTURE_NEEDS,
-    _block_structure,
-    _check_all,
-    _check_results,
-    _is_mender,
-    _logs_dir,
-    _main_is_red,
-    _merged_line,
-    block,
-    merge_ticket,
-)
 from runner.gates import GateResult
 from runner.gitops import LOCAL_MODEL_AGENT, with_trailers
 from runner.rating_store import rate_finished
@@ -48,6 +36,18 @@ from runner.session import (
 )
 from runner.state import save_state
 from runner.tasks import Task, carry_footers, parse_task, preflight
+from runner.ticket_checks import (
+    STRUCTURE_NEEDS,
+    _block_structure,
+    _check_all,
+    _check_results,
+    _is_mender,
+    _logs_dir,
+    _main_is_red,
+    _merged_line,
+    block,
+    merge_ticket,
+)
 from runner.waits import _park_support, claude_hold
 
 

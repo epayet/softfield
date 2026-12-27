@@ -36,7 +36,7 @@ from runner.agents import (
 )
 from runner.claude_job import Parked, _note_unread, _record_readings
 from runner.config import is_test_code, is_test_file, project_checks, read_protected
-from runner.developer_job import _log_running, block
+from runner.developer_job import _log_running
 from runner.due_reviews import RESTART, due_reviews
 from runner.gitops import Git
 from runner.lead_job import _repair_ticket, _written_tickets
@@ -80,6 +80,7 @@ from runner.tasks import (
     short_key,
     ticket_prefix,
 )
+from runner.ticket_checks import block
 from runner.waits import Hold, _park_support, agent_windows, claude_hold
 
 

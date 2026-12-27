@@ -21,7 +21,7 @@ The tests of what a developer's ticket goes through (its attempts, its gates, it
 
 ### Context
 Read the Decisions in `.softfield/cards/f446-split-the-six-test-files-over.md` (D1–D8) and its Replan, and follow f446-10's commit. The code is `runner/developer_job.py`.
-- To move: a first attempt that merges, a retry's gate output and hint, a structure failure, skipped tests, formatting, an attempt that changes nothing, a timeout and what the retry is told, a stopped or lost attempt, the last attempt on Sonnet or Copilot; "a red main blocks nothing" (its lead tests too: `runner/developer_job.py` holds the red main); a developer's half of "building on the work"; "developers on Ollama Cloud", a stop during the gates; "routing" and "room to spare" where the test is about who takes an attempt.
+- To move: a first attempt that merges, a retry's gate output and hint, a structure failure, skipped tests, formatting, an attempt that changes nothing, a timeout and what the retry is told, a stopped or lost attempt, the last attempt on Sonnet or Copilot; "a red main blocks nothing" (its lead tests too: they go with the developer's; the red main is in `runner/ticket_checks.py` since F447); a developer's half of "building on the work"; "developers on Ollama Cloud", a stop during the gates; "routing" and "room to spare" where the test is about who takes an attempt.
 - Staying (D3): the dry run and the order tickets go in, wherever F445 left them; the console's tests move only when they are about a developer's ticket.
 - A test that needs both a developer's and a lead's ticket goes with the job its name is about.
 - D4, D7 as f446-09 did.

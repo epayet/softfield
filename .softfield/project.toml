@@ -36,7 +36,6 @@ over_limit = [
 "factory_dashboard/projects.py" = 2
 "factory_dashboard/reports.py" = 6
 "runner/cli.py" = 1                     # on purpose: FastAPI loads only for that command
-"runner/developer_job.py" = 1
 "runner/look.py" = 1                    # on purpose: the dashboard loads only when looked at
 "runner/planner_job.py" = 1
 

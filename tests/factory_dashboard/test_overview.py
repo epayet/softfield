@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from factory_dashboard.overview import queue
 from factory_dashboard.queue import NO_PLAN
-from runner import developer_job, metrics
+from runner import metrics, ticket_checks
 from tests.factory_dashboard.conftest import (
     LOCAL,
     NOW,
@@ -379,7 +379,7 @@ def test_a_failing_check_on_main_stops_the_line_and_still_notifies(serve_between
     client = serve_between(activity="check-all on main")
     sign_off_all(db_path)
     conn = metrics.open_db(db_path)
-    # as the runner writes it (red_main_text in runner/developer_job.py): the check as its
+    # as the runner writes it (red_main_text in runner/ticket_checks.py): the check as its
     # subject, the failing lines, the waiting ticket and its branch, and no command
     text = (
         "main fails ruff: runner/loop.py:12:1: F401 `os` imported but unused / Found 1 error."
@@ -389,7 +389,7 @@ def test_a_failing_check_on_main_stops_the_line_and_still_notifies(serve_between
     try:
         project = metrics.upsert_project(conn, PROJECT)
         metrics.upsert_owner_item(
-            conn, project, developer_job.MAIN_RED_KIND, "ruff", text=text,
+            conn, project, ticket_checks.MAIN_RED_KIND, "ruff", text=text,
             command="", created=NOW.isoformat(),
         )  # fmt: skip
     finally:

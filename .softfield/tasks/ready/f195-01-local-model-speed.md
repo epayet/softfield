@@ -7,6 +7,7 @@ agent: lead
 files:
   - runner/local_model.py
   - runner/developer_job.py
+  - runner/ticket_checks.py
   - runner/loop.py
   - runner/metrics.py
 tests:
@@ -19,7 +20,7 @@ tests:
 A local model writing far below its normal speed, or one that doesn't answer, holds its tickets until it recovers, without spending an attempt or Claude.
 
 ### Context
-Read "What real tickets showed since" and D1 to D4 in `.softfield/cards/f195-i-ve-reduced-the-context-window.md`, then `warmup` in `runner/local_model.py`; `_develop` (its warm-up and `_check_context`), the attempt loop of `run_task` and `waits_for_main` in `runner/developer_job.py`; and in `runner/loop.py`, the skipped set beside `waits_for_main`, `_idle_line`, `_held` and the pick around `_next_task`. `f70c0845` made a failed warm-up go ahead with the attempt (the `except` in `_develop`); this ticket replaces that, and `test_a_failed_warm_up_costs_no_run_and_the_attempt_goes_ahead` in `tests/runner/test_loop.py` changes with it.
+Read "What real tickets showed since" and D1 to D4 in `.softfield/cards/f195-i-ve-reduced-the-context-window.md`, then `warmup` in `runner/local_model.py`; `_develop` (its warm-up and `_check_context`), the attempt loop of `run_task` in `runner/developer_job.py`; `waits_for_main` in `runner/ticket_checks.py`; and in `runner/loop.py`, the skipped set beside `waits_for_main`, `_idle_line`, `_held` and the pick around `_next_task`. `f70c0845` made a failed warm-up go ahead with the attempt (the `except` in `_develop`); this ticket replaces that, and `test_a_failed_warm_up_costs_no_run_and_the_attempt_goes_ahead` in `tests/runner/test_loop.py` changes with it.
 
 ### Done when
 - a short generation after the warm-up, with a prompt of about 4,000 tokens that starts with a fresh nonce, records reading and writing speed in `local_readings`; `warmup` keeps its signature

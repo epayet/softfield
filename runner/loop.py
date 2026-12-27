@@ -33,14 +33,7 @@ from runner.claude_job import LOGIN_HELD, LOGIN_KIND
 from runner.claude_update import KIND as CLAUDE_UPDATE_KIND
 from runner.claude_update import check_update
 from runner.config import Config, read_protected
-from runner.developer_job import (
-    MAIN_RED_KIND,
-    _look_at_main,
-    _save_thinking,
-    look_for_mender,
-    run_task,
-    waits_for_main,
-)
+from runner.developer_job import _save_thinking, run_task
 from runner.due_reviews import _reviewed, due_reviews
 from runner.factory_plan import PAUSED_WORDS, _counted, _project_plan, dry_run_plan, store_plan
 from runner.gitops import (
@@ -134,6 +127,7 @@ from runner.tasks import (
     task_ids,
     task_place,
 )
+from runner.ticket_checks import MAIN_RED_KIND, _look_at_main, look_for_mender, waits_for_main
 from runner.ticket_moves import _move_alone, move_to_ready
 from runner.waits import (
     AT_THE_LIMIT,
