@@ -1,6 +1,7 @@
 # Milestone F445: Split the runner's three oversized modules by what each part does
 
-> **State:** ready · **Origin:** lead · **Edited:** no
+> **State:** done · **Origin:** lead · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f445-split-the-three-runner-modules-over-start`. Report: [`.softfield/reviews/f445-split-the-three-runner-modules-over.md`](../reviews/f445-split-the-three-runner-modules-over.md).
 > Planted by the owner on 2026-12-26.
 
 ## Notes

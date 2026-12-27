@@ -1,6 +1,6 @@
 # Review: F445, Split the runner's three oversized modules by what each part does
 
-- **Status:** reviewed on 2026-12-26, round 1; one finding and two nits, all fixed in the review. Ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 
