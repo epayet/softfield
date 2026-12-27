@@ -1,6 +1,7 @@
 # Milestone F419: Clean-ups from reviews
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F298 · **Edited:** no
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F298 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f419-clean-ups-from-reviews-3-start`. Report: [`.softfield/reviews/f419-clean-ups-from-reviews-3.md`](../reviews/f419-clean-ups-from-reviews-3.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes

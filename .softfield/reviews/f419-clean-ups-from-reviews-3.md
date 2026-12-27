@@ -1,6 +1,6 @@
 # Review: F419, Clean-ups from reviews
 
-- **Status:** reviewed in one round on 2026-12-26, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 
