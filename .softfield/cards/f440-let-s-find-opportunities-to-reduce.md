@@ -105,3 +105,16 @@ Read on 2026-12-26 at 10:44 on the live dashboard, and in the templates. "Now" i
 
 ## Notes
 Let's find opportunities to reduce noise on pages and get somerhing cleaner. Let's make pages more endfieldy too. Let's do a sweep of current pages. For every page highlight things that could be reduced or removed. And what could be cooler
+
+### From F460: On the reduce noise theme this is not necessary as each… (merged by the lead on 2026-12-27)
+On the reduce noise theme this is not necessary as each cars is clear on what it is: "Information first, then what needs a look, then your choices. Everything counts as agreed unless you comment or pick another option.
+
+grey edge: for your information
+yellow edge: needs a look
+orange edge: your choice" -- this is noise too: "This file is yours: press Edit, or change it in any editor (~/.config/softfield/owner.md). The next job reads it as it is."
+
+What was said on F460's thread:
+The owner asked for two texts to go, as noise.
+1. On a proposal's review page: the sentence "Information first, then what needs a look, then your choices…" and the key of grey, yellow and orange edges, because each card already says what it is. Both are in factory_dashboard/templates/proposal.html (the `lede` and `kinds-key` lines under `kinded`); each point carries its own tag and each group its own heading. tests/factory_dashboard/test_proposal.py checks the key's words. No F440 ticket covers this page.
+2. On Memory: "This file is yours: press Edit, or change it in any editor… The next job reads it as it is." The waiting ticket f440-14-queue-history-memory only cuts it to once per part; the owner now calls it noise altogether. tests/factory_dashboard/test_memory.py uses that line to check which files are whose.
+Still open: the change to F440's plan for both.
