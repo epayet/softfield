@@ -279,6 +279,9 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
       <h2>What happens next</h2>
       <ol>
         <li>Send back: your comments go to the lead as the next planner job, and it asks you again.</li>
+        {% if kind in ("plan", "mockup", "replan") %}
+        <li>Approve with a note: the lead works your comments in, then the plan is approved, unless it needs you.</li>
+        {% endif %}
         <li>Accept the ADR, then approve the plan: its drafts reach main.</li>
         {% if kind == "replan" %}
         <li>Approving this replan applies the ticket changes at once, even while paused, and resumes the line.</li>

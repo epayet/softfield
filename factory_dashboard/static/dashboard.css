@@ -1070,11 +1070,10 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   /* f42: the review's dock is one 44 px row (the button at the left, the closed Reject… fold at
      the right); opened, the fold takes a row of its own. F188: the count stays off it */
   .proposal-page .dock > h2 { display: none; }
-   /* F308 D3: what was sent and the note box stack, too tall to stick over the points
-      (relative, not static: the panel's corner ticks hang on it). F450: margin pushes it
-      below the key points so the whole box scrolls above the keyboard. */
-  .proposal-page .dock:has(#add-note),
-  .proposal-page .dock:has(.note-open:not([hidden])) { position: relative; margin-bottom: 60px; }
+  /* F308 D3, F450 D1: what was sent, or an open note box, is too tall to stick over the points: it
+     sits after them, so its buttons scroll above the keyboard (relative, not static: the panel's
+     corner ticks hang on it) */
+  .proposal-page .dock:has(#add-note, .note-open:not([hidden])) { position: relative; }
   .proposal-page #actions:has(#add-note) { flex-direction: column; align-items: stretch; }
   .proposal-page #actions, .proposal-page .action-buttons { flex-direction: row; align-items: center; }
   .proposal-page #actions:has(#reject[open], #approve-first[open]) { flex-wrap: wrap; }

@@ -1602,8 +1602,8 @@ def test_on_a_phone_tapping_note_puts_dock_after_key_points(page, planning, db_p
 
 
 def test_with_three_lines_send_back_scrolls_inside_window(page, planning, db_path, serve):
-    """With the window made 390 by 420 and three lines typed, ``#send-back`` can be scrolled
-    fully inside the window."""
+    """With the window made 390 by 420 and three lines typed, ``#approve-noted`` and
+    ``#send-back`` can be scrolled fully inside the window, together."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     page.set_viewport_size({"width": 390, "height": 420})
     open_page(page, serve(), "/planning/f6/proposals/plan")
@@ -1611,13 +1611,11 @@ def test_with_three_lines_send_back_scrolls_inside_window(page, planning, db_pat
     note = page.locator("#proposal-note")
     note.fill("line one\nline two\nline three")
     note.dispatch_event("input")
-    send_back = page.locator("#send-back")
-    viewport = page.viewport_size
-    assert viewport["width"] == 390 and viewport["height"] == 420
     page.evaluate("() => document.querySelector('.dock').scrollIntoView()")
-    box = send_back.bounding_box()
-    assert box
-    assert box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"] + 5
+    for button in ("#approve-noted", "#send-back"):
+        box = page.locator(button).bounding_box()
+        assert box, button
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 420, button
 
 
 def test_tapping_note_again_folds_box_and_dock_sticks(page, planning, db_path, serve):
@@ -1732,9 +1730,13 @@ def test_what_approving_with_a_note_does_is_said_on_a_computer_only(
 
 
 def test_no_approve_noted_on_adr_merge_or_seed_page(planning, db_path, serve):
-    """An ADR, a merge and a seed page have no ``#approve-noted`` and keep today's labels."""
+    """An ADR, a merge and a seed page have no ``#approve-noted`` and keep today's labels; only a
+    plan's page tells of it in What happens next."""
     _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
+    told = "<li>Approve with a note:"
+    assert told in _review_page(serve(), "/planning/f6/proposals/plan")
     html = _review_page(serve(), "/planning/f6/proposals/adr-20")
+    assert told not in html
     assert 'id="approve-noted"' not in html
     assert 'id="accept-adr"' in html
     _write(db_path, lambda conn: _review(conn, planning, "f9", _REVIEW_MERGE))

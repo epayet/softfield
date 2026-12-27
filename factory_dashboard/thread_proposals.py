@@ -3,7 +3,7 @@ its review page, and the card head's build plate (F321 D5)."""
 
 import json
 import sqlite3
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -114,35 +114,28 @@ def _proposals(
 
     def state_of(p: dict[str, object]) -> str:
         state = _state(p, thread, later, known)
+        if state == SENT_BACK and _noted(p, thread, later):
+            return WITH_NOTE
         return REVISING if revising and state == OPEN else state
 
-    raw = {
-        f"/planning/{thread}/proposals/{p['id']}": p
-        for p in json.loads(lead[-1]["proposals"])
-        if isinstance(p, dict) and p.get("id")
-    }
-    found = []
-    for listed in _listing(lead[-1], thread, state_of):
-        back = _noted(raw[listed.link], thread, later)
-        if listed.state == SENT_BACK and back is not None:
-            working_in = not _lead_since(conn, project_id, thread, back["created"])
-            listed = replace(listed, state=WITH_NOTE, working_in=working_in)
-        found.append(listed)
-    return found
+    noted = [r["created"] for r in later if r["kind"] == "send_back" and approves(r["value"])]
+    working = bool(noted) and not _lead_since(conn, project_id, thread, noted[-1])
+    return [
+        replace(p, working_in=working and p.state == WITH_NOTE)
+        for p in _listing(lead[-1], thread, state_of)
+    ]
 
 
 def _noted(
     proposal: Mapping[str, object],
     thread: str,
-    requests: list[sqlite3.Row] | list[sqlite3.Row | Mapping[str, Any]],
-) -> sqlite3.Row | Mapping[str, Any] | None:
-    """The proposal's latest send-back that went through, if it is "approve with a note" on a
+    requests: Sequence[sqlite3.Row | Mapping[str, Any]],
+) -> bool:
+    """Whether the proposal's latest send-back that went through is "approve with a note", on a
     kind that takes one (ADR 67 item 5)."""
     own = f"{thread}/{proposal.get('id')}"
     back = [r for r in requests if r["kind"] == "send_back" and r["subject"] == own and _worked(r)]
-    if not back or proposal.get("kind") not in NOTED_KINDS or not approves(back[-1]["value"]):
-        return None
-    return back[-1]
+    return bool(back) and proposal.get("kind") in NOTED_KINDS and approves(back[-1]["value"])
 
 
 def _state(
@@ -309,7 +302,7 @@ def _standing(
     sent = None
     if state in (ON_ITS_WAY, SENT_BACK):
         sent = _sent(conn, project_id, thread, about, requests)
-    if state == SENT_BACK and _noted(proposal, thread, about) is not None:
+    if state == SENT_BACK and _noted(proposal, thread, about):
         state = WITH_NOTE
         sent = None if sent is None else replace(sent, approved=True)
     waits = state == ON_ITS_WAY or (sent is not None and not sent.taken)

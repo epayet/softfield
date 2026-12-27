@@ -39,10 +39,10 @@ On a phone, the note box on a proposal's page can be written in and sent without
 - **Builds on:** `send_back`, "Plant and build"'s hold and approval, F308's note box and "what was sent". **Makes removable:** nothing; it adds a key and a value, no table, setting, job kind or page.
 
 ## Before and after
-- `/planning/f449/proposals/mockup-f449`, tap "Note…"
+- `/planning/f446/proposals/f446-replan-1`, tap "Note…"
 - `/planning/f449`
 
-F449's proposal has to be still open for its Note… to show; if it is settled by then, the review takes any open plan's page.
+A proposal has to be still open for its Note… to show. F449's was settled before the pictures, so round 1's review named F446's replan instead.
 
 ## Tickets
 | # | Ticket | Who | d | Depends on | What |
