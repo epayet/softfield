@@ -1,4 +1,4 @@
-# Milestone F458: When a new project is being set up, let the setup's open…
+# Milestone F458: A new project's setup asks its open questions as choices you can tap
 
 > **State:** idea · **Origin:** review · **From:** F67 · **Edited:** no
 > Planted by the owner on 2026-12-27.
