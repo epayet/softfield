@@ -424,9 +424,14 @@ def read_list(folder: Path) -> dict[str, object]:
     return listed if isinstance(listed, dict) else {}
 
 
-def _take(repo: Path, key: str, base: str, log: Callable[[str], None]) -> None:
+def card_pages(repo: Path, key: str) -> list[str]:
+    """``pages`` of the card's doc; none without a doc."""
     doc = milestone_file(repo, "cards", key)
-    addresses = pages(doc.read_text(encoding="utf-8")) if doc.is_file() else []
+    return pages(doc.read_text(encoding="utf-8")) if doc.is_file() else []
+
+
+def _take(repo: Path, key: str, base: str, log: Callable[[str], None]) -> None:
+    addresses = card_pages(repo, key)
     if not addresses:
         return
     shots = project_shots(repo)

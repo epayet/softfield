@@ -339,7 +339,7 @@ def test_a_review_reads_the_suggestions_the_owner_dropped(repo, monkeypatch):
     assert said.index("### 8. How the work went") < said.index("why: {reason} 1")
 
 
-def _review_two_rounds(repo, monkeypatch, seen_by_round):
+def _review_two_rounds(repo, monkeypatch, seen_by_round, job_does=None):
     """A review of m1 stopping clean at its second round; each round's job records the pictures
     it finds in ``seen_by_round``."""
     rounds = [
@@ -365,6 +365,8 @@ def _review_two_rounds(repo, monkeypatch, seen_by_round):
         (repo_ / out[1]).write_text(json.dumps({"findings": rounds.pop(0), "stop": None}))
         (repo_ / ".softfield" / "reviews").mkdir(parents=True, exist_ok=True)
         (repo_ / ".softfield" / "reviews" / "m1.md").write_text(REVIEW_DOC)
+        if job_does:
+            job_does(job.prompt)
         return JobResult(ok=True, text="", duration_s=1.0)
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
@@ -372,12 +374,11 @@ def _review_two_rounds(repo, monkeypatch, seen_by_round):
     return milestone.review_milestone(_config(repo), "m1", "m1-start")
 
 
-def test_each_review_round_takes_the_after_and_the_before_once(repo, monkeypatch):
-    """ADR 40 item 1: on a real server and a real worktree, with the browser replaced."""
+def _shots_repo(repo, monkeypatch, listed: str) -> None:
+    """A card m1 with ``listed`` after its doc and ``[shots]``, served for real, the browser
+    replaced: each call writes its number into its pictures."""
     (repo / ".softfield" / "cards").mkdir(parents=True)
-    (repo / ".softfield" / "cards" / "m1.md").write_text(
-        MILESTONE_DOC + "\n## Before and after\n- `/`\n- `/other`\n"
-    )
+    (repo / ".softfield" / "cards" / "m1.md").write_text(MILESTONE_DOC + listed)
     with (repo / ".softfield" / "project.toml").open("a") as toml:
         toml.write(
             "\n[shots]\nprepare = 'true'\n"
@@ -395,6 +396,11 @@ def test_each_review_round_takes_the_after_and_the_before_once(repo, monkeypatch
         return {want.file: shots.Picture(shots.TAKEN) for want in wanted}
 
     monkeypatch.setattr(shots, "_shoot", shoot)
+
+
+def test_each_review_round_takes_the_after_and_the_before_once(repo, monkeypatch):
+    """ADR 40 item 1: on a real server and a real worktree, with the browser replaced."""
+    _shots_repo(repo, monkeypatch, "\n## Before and after\n- `/`\n- `/other`\n")
     seen: list[dict[str, bytes]] = []
     assert _review_two_rounds(repo, monkeypatch, seen) == "clean"
     names = {
@@ -408,6 +414,33 @@ def test_each_review_round_takes_the_after_and_the_before_once(repo, monkeypatch
     assert seen[1]["after-wide-1.png"] != seen[0]["after-wide-1.png"]
     assert len(git(repo, "worktree", "list").splitlines()) == 1
     assert "shots" not in git(repo, "log", "--name-only", "--format=", "-5")  # never in git
+
+
+def test_a_list_the_review_adds_is_pictured_right_after_that_round(repo, monkeypatch):
+    """F85 D13: before and after, at once; a round that leaves the list alone takes none."""
+    _shots_repo(repo, monkeypatch, "")
+    card = repo / ".softfield" / "cards" / "m1.md"
+    folder = repo / shots.SHOTS_DIR / "m1"
+    asked: list[bool] = []
+    taken: list[set[str]] = []
+    take = shots.take
+
+    def take_and_note(*args):
+        take(*args)
+        taken.append({p.name for p in folder.glob("*.png")})
+
+    def job_does(prompt):
+        asked.append("lists no page under `## Before and after`" in prompt)
+        if len(asked) == 1:
+            with card.open("a") as doc:
+                doc.write("\n## Before and after\n- `/`\n")
+
+    monkeypatch.setattr(shots, "take", take_and_note)
+    assert _review_two_rounds(repo, monkeypatch, [], job_does) == "clean"
+    names = {f"{when}-{width}-1.png" for when in ("before", "after") for width in ("phone", "wide")}
+    assert asked == [True, False]
+    # before round 1's job, right after it, and before round 2's: none after round 2's
+    assert taken == [set(), names, names]
 
 
 def test_review_pictures_names_the_after_pictures_taken_and_failed(tmp_path):

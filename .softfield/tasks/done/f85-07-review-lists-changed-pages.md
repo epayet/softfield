@@ -26,3 +26,10 @@ Read D1, D2 and D13 and "Unstyled and missing pictures" in `.softfield/cards/f85
 - a review round whose job adds `## Before and after` to the card doc is followed by pictures of those pages, before and after; a round that leaves the list as it was takes none after its job
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `runner/instructions/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

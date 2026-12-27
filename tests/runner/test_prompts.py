@@ -889,7 +889,7 @@ def test_a_mockup_comes_with_a_before_and_after_list_of_pages():
 
     fields = dict(
         milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
-        checkpoints="none", out="x.json", answers="none yet",
+        checkpoints="none", out="x.json", answers="none yet", page_list="",
     )  # fmt: skip
     with_pictures = prompts.REVIEW.format(
         pictures="after pictures: a.png; mock-up: m.html", **fields
@@ -926,9 +926,23 @@ def test_the_planner_and_lead_md_say_how_to_list_a_tap():
 def test_the_review_says_what_to_do_when_a_tap_was_not_found():
     text = " ".join(prompts.REVIEW.split())
     assert "nothing had the words to tap" in text
-    assert "correct it there; the pictures are taken again before the next round" in text
-    assert 'when this round is the last, "What changed" says that picture is missing' in text
+    assert "correct it there; the pictures are taken again right after this round" in text
+    assert "before the next round" not in text
+    assert '"What changed" says that picture was taken after the review' in text
     assert "a control the work left out (a finding)" in text
+
+
+def test_the_review_lists_a_changed_page_the_plan_did_not_in_round_1_only():
+    """f85-07 (F85 D13): round 1 writes the card doc's section, when it has none."""
+    for template in (prompts.REVIEW, prompts.REVIEW_FACTORY):
+        asked = template.format(**_REVIEW_FIELDS | {"page_list": prompts.page_list("m1", 1, [])})
+        first = " ".join(asked.split())
+        assert "`## Before and after`" in first and ".softfield/cards/m1.md" in first
+        assert "lists no page" in first and "one backticked bullet" in first
+        assert 'tap "Build", then "Fast lane"' in first and "without `[shots]`" in first
+        assert "the pictures were taken after the review" in first
+    assert prompts.page_list("m1", 2, []) == ""
+    assert prompts.page_list("m1", 1, ["/"]) == ""
 
 
 def test_the_review_names_the_after_pictures_and_the_mockup_or_none(tmp_path: Path):
@@ -982,7 +996,7 @@ def test_the_review_asks_for_the_nine_headings_and_nothing_below_the_sheet():
     assert "Not a plan's decision built as written" in along
     fields = dict(
         milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
-        checkpoints="none", out="x.json", pictures="none", answers="none yet",
+        checkpoints="none", out="x.json", pictures="none", answers="none yet", page_list="",
     )  # fmt: skip
     assert "### 5. Decisions made along the way" in prompts.REVIEW.format(**fields)
 
@@ -1045,7 +1059,7 @@ def test_the_review_reads_the_real_page_before_the_tests():
     assert "lead.md" not in text and "owner.md" not in text
     fields = dict(
         milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
-        checkpoints="none", out="x.json", pictures="none", answers="none yet",
+        checkpoints="none", out="x.json", pictures="none", answers="none yet", page_list="",
     )  # fmt: skip
     assert "softfield look page" in prompts.REVIEW.format(**fields)
 
@@ -1083,7 +1097,7 @@ def test_a_new_rounds_brief_and_its_two_docs_say_what_it_writes():
 
 _REVIEW_FIELDS = dict(
     milestone="f1", round=1, max_rounds=3, scope="", tests="tests", recurring="none",
-    checkpoints="none", out="x.json", pictures="none", answers="none yet",
+    checkpoints="none", out="x.json", pictures="none", answers="none yet", page_list="",
 )  # fmt: skip
 
 

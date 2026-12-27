@@ -669,6 +669,7 @@ def review_milestone(
             (s.run_dir / "e2e.txt").write_text(e2e.output, encoding="utf-8")
             break
         shots.take(s.repo, milestone, base, s.log)  # ADR 40: for the owner's sign-off
+        listed = shots.card_pages(s.repo, milestone)
         out = s.run_dir / f"review-{milestone}-r{round_no}.json"
         scope = (
             _first_scope(s, milestone, base) if round_no == 1 else _fix_scope(s, milestone, since)
@@ -682,6 +683,7 @@ def review_milestone(
             max_rounds=cfg.review_rounds,
             scope=scope,
             pictures=review_pictures(s.repo, milestone),
+            page_list=prompts.page_list(milestone, round_no, listed),
             tests=prompts.check_line(project),
             recurring=", ".join(recurring_for_claude(seen, milestone)) or "none",
             checkpoints=_checkpoint_list(s, milestone),
@@ -720,6 +722,9 @@ def review_milestone(
             close_session(s)
             return PARKED
         _bring_findings(s, out, started)
+        # F85 D13: a list the round wrote or corrected is pictured before the owner reads the card
+        if shots.card_pages(s.repo, milestone) != listed:
+            shots.take(s.repo, milestone, base, s.log)
         try:
             round_ = parse_review(out)
         except ReviewFileError as exc:

@@ -435,6 +435,32 @@ MEMORY_SCOPES = (
     "name) or this project's name (a rule that holds there only)"
 )
 
+# F85 D1, D13: how a card's `## Before and after` lists a page, the same for planner and review
+PAGE_ENTRIES = """\
+addresses of the app's pages the card changes, one backticked bullet each (on Softfield, a \
+card's own page is `/milestones/<full key>`)"""
+PAGE_TAPS = """\
+list the page with its taps, the words on the control in double quotes: `/planning`, tap \
+"Build", then "Fast lane". List the page plain too only when the card also changes how it opens. \
+A link isn't a tap: list its address."""
+
+# F85 D13: round 1's part for a card whose plan listed no page
+_PAGE_LIST = """
+When this diff changes what a page shows (a template, a stylesheet, a page's script or view), add \
+that section to the card doc (.softfield/cards/{milestone}.md), which lists no page under \
+`## Before and after`: the {entries}. For a change that shows only in a state the page doesn't \
+open in, {taps} The runner takes the pictures right after this round; in a project without \
+`[shots]` you still write the list. Don't compare pictures you haven't seen: in a project with \
+`[shots]`, "What changed" says the pictures were taken after the review."""
+
+
+def page_list(milestone: str, round_no: int, listed: Sequence[str]) -> str:
+    """``REVIEW``'s request for the card's list of pages: round 1's, when it lists none."""
+    if round_no != 1 or listed:
+        return ""
+    return _PAGE_LIST.format(milestone=milestone, entries=PAGE_ENTRIES, taps=PAGE_TAPS)
+
+
 REVIEW = (
     """\
 You are the lead, reviewing milestone {milestone} of this project. Follow "Review" above and
@@ -458,8 +484,8 @@ With pictures, open them with Read and end "What changed" in the review report w
 "Matches the mock-up", or what differs. A clear difference is a should-fix finding; an empty
 page because the sample data lacks something is said as such. With "none", nothing changes.
 A picture that failed because nothing had the words to tap is either a wrong word in the card's
-list (correct it there; the pictures are taken again before the next round, so when this round is
-the last, "What changed" says that picture is missing) or a control the work left out (a finding).
+list (correct it there; the pictures are taken again right after this round, and "What changed"
+says that picture was taken after the review) or a control the work left out (a finding).{page_list}
 
 The hours, jobs and counts the report quotes come from the metrics database: read it with
 `softfield look sql "<one SELECT>"` (read-only; `PRAGMA table_list` shows the tables; and
@@ -778,12 +804,12 @@ down, with nothing copied from a game. The mock-up and the plan come in \
 the same reply: each UI ticket names the mock-up file in its Context as the picture to build, and \
 when the owner's comments change the mock-up, revise the tickets in the same turn. \
 Whenever you draw one, the card doc also gets a `## Before and after` section listing the \
-addresses of the app's pages the card changes, one backticked bullet each (on Softfield, a \
-card's own page is `/milestones/<full key>`): the review takes pictures of them. When the \
-mock-up draws a state the page doesn't open in (a switch on, a fold open), list the page with \
-its taps, the words on the control in double quotes: `/planning`, tap "Build", then "Fast lane". \
-List the page plain too only when the card also changes how it opens. A link isn't a tap: list \
-its address. In a project \
+"""
+    + PAGE_ENTRIES
+    + """: the review takes pictures of them. When the \
+mock-up draws a state the page doesn't open in (a switch on, a fold open), """
+    + PAGE_TAPS
+    + """ In a project \
 without `[shots]` you still write the list, and say in a point that the project can't take \
 pictures yet.
 - To redirect {card} while it runs, propose a `replan` (f6-13): on the branch it may also \
