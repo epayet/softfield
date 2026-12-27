@@ -26,3 +26,12 @@ f428-clean-ups-from-reviews-5-C4724-2: Milestone tests do not pin the one-read r
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1282
+gate_failures: []
+tokens: 1586165
+```

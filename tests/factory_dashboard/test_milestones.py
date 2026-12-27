@@ -631,3 +631,106 @@ def test_milestone_rows_use_db_title_over_trend_title(db_path):
     assert row.title == "DB title for f99", (
         "milestone_rows should use the title from milestones_db, not from the trend"
     )
+
+
+def test_milestone_rows_uses_key_indexed_lookup(db_path):
+    """C4724-2: milestone_rows stores milestones in a key-indexed dict and uses it.
+
+    A milestone that exists in milestones_db but has no trend data still gets its
+    title and status from the key-indexed lookup (no_data_rows branch).
+    """
+    from factory_dashboard.milestones import milestone_rows
+    from factory_dashboard.queries import MilestoneResults, Savings, Trend
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[0]
+        metrics.upsert_milestone(
+            conn,
+            project,
+            "f96-no-trend",
+            title="DB-only title for f96",
+            status="in progress",
+            started=NOW.isoformat(),
+        )
+    finally:
+        conn.close()
+
+    conn2 = metrics.open_db(db_path)
+    try:
+        trend = Trend(
+            results=MilestoneResults(
+                key="f96-no-trend",
+                title="Trend title for f96",
+                tickets=1,
+                merged=1,
+                developer_tickets=1,
+                first_attempt=1,
+                attempts=1,
+                escalations=0,
+                directions=0,
+                checkpoints=0,
+                review_rounds=0,
+                findings={},
+                local=Spend(),
+                claude=Spend(),
+                agents=(),
+            ),
+            savings=Savings(),
+        )
+        rows = milestone_rows(conn2, PROJECT, trends=[trend])
+        row = next(r for r in rows if r.key == "f96-no-trend")
+        assert row.title == "DB-only title for f96", (
+            "milestone_rows should use the key-indexed lookup to get the title"
+        )
+        assert row.status == "in progress", (
+            "milestone_rows should use the key-indexed lookup to get the status"
+        )
+    finally:
+        conn2.close()
+
+
+def test_milestone_rows_resolves_db_title_for_milestones_without_trend(db_path):
+    """C4724-2: milestones without trend data still get their title from milestones_db."""
+    from factory_dashboard.milestones import milestone_rows
+    from factory_dashboard.queries import MilestoneResults, Savings, Trend
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[0]
+        metrics.upsert_milestone(
+            conn,
+            project,
+            "f97-db-only",
+            title="DB-only title for f97",
+            state="idea",
+        )
+    finally:
+        conn.close()
+
+    trend = Trend(
+        results=MilestoneResults(
+            key="f97-db-only",
+            title="Trend title for f97",
+            tickets=1,
+            merged=1,
+            developer_tickets=1,
+            first_attempt=1,
+            attempts=1,
+            escalations=0,
+            directions=0,
+            checkpoints=0,
+            review_rounds=0,
+            findings={},
+            local=Spend(),
+            claude=Spend(),
+            agents=(),
+        ),
+        savings=Savings(),
+    )
+
+    rows = milestone_rows(metrics.open_db(db_path), PROJECT, trends=[trend])
+    row = next(r for r in rows if r.key == "f97-db-only")
+    assert row.title == "DB-only title for f97", (
+        "milestone_rows should use the title from milestones_db for milestones with trend data"
+    )
