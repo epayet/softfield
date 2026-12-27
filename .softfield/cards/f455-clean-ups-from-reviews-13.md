@@ -5,3 +5,4 @@
 
 ## Notes
 - Simpler: in `factory_dashboard/card.py`, `read_card_doc`, `_note` and `card_suggestion` each find and read the same card's doc; read it once and pass the text to all three, about 10 lines less. From F299's review.
+- Simpler: in factory_dashboard/templates/proposal.html, let one rule in dashboard.css show an open comment box, and remove the script's lines that set its display by hand (about 5 lines saved). From F67's review.
