@@ -412,6 +412,23 @@ def test_the_unused_share_is_the_last_readings_whichever_claude_model_read_it(tm
     assert (found.tickets, found.merged, found.dollars) == (0, 0, 0)
 
 
+@pytest.mark.parametrize(
+    ("used", "since"),
+    [
+        ([0.98, 0.99, 1.0, 1.0], 1),  # read on for days after it ran out, as real weeks are
+        ([1.0, 0.0, 0.5, 0.67], None),  # the meter fell: the week came back
+        ([1.0, 0.0, 0.98, 0.99], 3),
+    ],
+)
+def test_a_spent_week_ran_out_at_its_first_full_reading_not_its_last(tmp_path, used, since):
+    at = [_utc(24, 21), _utc(25, 5), _utc(25, 9), _utc(26, 7)]
+    readings = [(OPUS, moment, share, RESET) for moment, share in zip(at, used, strict=True)]
+    found = claude_week(_room(tmp_path, readings=readings), date(2026, 12, 21))
+    assert found is not None
+    assert found.read_at == at[-1]
+    assert found.full_since == (None if since is None else at[since])
+
+
 def test_a_week_with_no_reading_for_its_reset_has_no_claude_week(tmp_path):
     db = _room(
         tmp_path, [(FACTORY, "a-01", SONNET, _utc(22, 9), "passed", 0.4, ROOM_WHY)], ONE_READING

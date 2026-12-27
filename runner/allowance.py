@@ -255,7 +255,7 @@ def _check(
         return (
             False,
             -math.inf,
-            f"{label} refused, waiting until {_when(window.cooldown_until, now)}",
+            f"{label} refused, waiting until {when(window.cooldown_until)}",
         )
     if window.capacity is None:
         return True, math.inf, f"{label} capacity unknown, used until refused"
@@ -298,7 +298,7 @@ def _side(ok: bool) -> str:
     return "under" if ok else "over"
 
 
-def _when(at: datetime, now: datetime) -> str:
+def when(at: datetime) -> str:
     """``Mon 5 Oct 17:00``, in local time."""
     at = at.astimezone()
     return f"{at:%a} {at.day} {at:%b %H:%M}"

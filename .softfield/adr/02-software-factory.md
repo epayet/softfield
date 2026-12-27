@@ -1588,6 +1588,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the review compared every top-level definition before and after, which reads a 10,000-line move in seconds and shows only what changed. The one fault was outside the code: a waiting ticket corrected for one move and not for the next two, which pre-flight passes, as it checks a ticket's file names and not the functions it says are in them.
 - **Decisions affected:** none.
 
+### F454 (2026-12-27): the weekly report says what Claude took because it had room ([review](../reviews/f454-in-the-weekly-report-say-how.md))
+
+- **Q1:** one lead ticket (difficulty 3) by Sonnet at the first attempt ($0.81, 10 minutes). No developer ticket and no checkpoint. Review round 1: two should-fix, both fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan took the last reading of Claude's week for the moment it ran out, but Haiku's probes go on reading a spent week, up to two days later. Real readings showed it; the test's were tidier.
+- **Decisions affected:** F454 D2: the numbers also have when the week ran out.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

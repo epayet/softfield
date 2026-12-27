@@ -473,8 +473,9 @@ def test_the_report_prompt_judges_the_room_line_by_claudes_own_week(monkeypatch)
             merged=0,
             dollars=0.0,
             unused=0.0,
-            read_at=datetime(2026, 12, 18, 3, 0, tzinfo=UTC),
+            read_at=datetime(2026, 12, 19, 7, 6, tzinfo=UTC),
             resets_at=datetime(2026, 12, 21, 16, tzinfo=UTC),
+            full_since=datetime(2026, 12, 17, 21, 11, tzinfo=UTC),
         )
         week = _a_week(monday, 80, 4)
         assert week.previous is not None
@@ -486,7 +487,8 @@ def test_the_report_prompt_judges_the_room_line_by_claudes_own_week(monkeypatch)
         assert "at most 52% unused" in line
         assert "Mon 28 Dec 05:05" in line and "Tue 29 Dec 01:00" in line
         assert "the week before: 0 tickets, 0 merged, $0.00, at most 0% unused" in line
-        assert "Fri 18 Dec 12:00" in line
+        assert "ran out Fri 18 Dec 06:11 (last reading Sat 19 Dec 16:06)" in line
+        assert line.count("ran out") == 1  # this week didn't
 
         asked = " ".join(text.split("### Numbers:")[0].split())
         assert "What changed, in one bullet" in asked

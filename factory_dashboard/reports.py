@@ -36,6 +36,7 @@ MERGING_ROLES = ("developer", "last-attempt", "lead-ticket")  # a `passed` one m
 
 SITTING_GAP = timedelta(minutes=20)  # F86 D2: a gap this long or longer starts a sitting
 FIRST_MINUTES = 5.0  # F86 D2: the reading before a sitting's first press
+SPENT = 0.99  # F454: Claude's week has run out from here; some weeks end on 99%, not 100%
 PLANTING = "Planting"
 STEERING = "Steering the line"
 _CARD_KEY = re.compile(r"([a-z]+\d+)(?:-|$)")  # `f158-milestones-…` → f158, `m1` → m1
@@ -108,6 +109,7 @@ class ClaudeWeek:
     unused: float  # at most: the share left at the last reading
     read_at: datetime  # that reading's time
     resets_at: datetime
+    full_since: datetime | None = None  # when it ran out; None for a week that didn't
 
 
 @dataclass(frozen=True)
@@ -452,7 +454,8 @@ def _lead(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> li
 def claude_week(conn: sqlite3.Connection, monday: date) -> ClaudeWeek | None:
     """Claude's week that resets in the week after ``monday``'s, over every project (F454 D1,
     D2), or None with no reading for that reset. The unused share is the last reading's, not the
-    highest: the meter can fall within a week. Times are compared as datetimes."""
+    highest: the meter can fall within a week. A spent week goes on being read, so when it ran out
+    is the first of its last readings in a row at ``SPENT``. Times are compared as datetimes."""
     start = datetime.combine(monday + timedelta(days=7), time()).astimezone()
     end = datetime.combine(monday + timedelta(days=14), time()).astimezone()
     readings = [
@@ -468,6 +471,11 @@ def claude_week(conn: sqlite3.Connection, monday: date) -> ClaudeWeek | None:
     if not before:
         return None
     read_at, resets_at, used = max(before)
+    full_since = None
+    for at, _, value in sorted((r for r in before if r[1] == resets_at), reverse=True):
+        if value < SPENT:
+            break
+        full_since = at
     taken = [
         j
         for j in _every_job(conn)
@@ -488,6 +496,7 @@ def claude_week(conn: sqlite3.Connection, monday: date) -> ClaudeWeek | None:
         unused=max(0.0, 1 - used),
         read_at=read_at,
         resets_at=resets_at,
+        full_since=full_since,
     )
 
 
