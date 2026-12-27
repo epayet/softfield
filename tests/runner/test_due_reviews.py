@@ -6,7 +6,7 @@ from runner.gates import GateResult
 from runner.review import RECURRED
 from runner.state import State, load_state, save_state
 from tests.runner.conftest import git
-from tests.runner.test_loop import _config, _merged, _ticket_in
+from tests.runner.test_loop import _config, _ticket_in
 from tests.runner.test_milestone import (
     MILESTONE_DOC,
     REVIEW_DOC,
@@ -19,7 +19,7 @@ from tests.runner.test_milestone import (
     _tagged,
     milestone_ticket,
 )
-from tests.runner.test_review_job import _finish
+from tests.runner.test_review_job import _finish, _merged
 
 
 def test_a_milestone_whose_tickets_are_all_done_is_due_for_review(repo):

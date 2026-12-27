@@ -41,7 +41,7 @@ from runner import (
     ticket_checks,
     waits,
 )
-from runner.agents import Agent, JobResult, JobSpec, Reading, Refusal
+from runner.agents import Agent, JobResult, JobSpec, Reading
 from runner.claude import ClaudeJob, LoginExpired, TransientError, UsageLimited
 from runner.config import Config
 from runner.gates import GateResult
@@ -49,7 +49,7 @@ from runner.gitops import Git
 from runner.local_model import STOP_LOST, STOP_REPEATING, OpencodeRun, StreamFacts, TokenTotals
 from runner.report import SessionReport, TaskRecord, sessions_dir
 from runner.state import State, load_state, save_state
-from runner.tasks import load_dir, milestone_order, parse_task
+from runner.tasks import load_dir, milestone_order
 from tests.runner.conftest import THURSDAY, git, write_task
 from tests.runner.test_requests import _new_project, _projects_root
 
@@ -1590,84 +1590,6 @@ def test_a_red_main_state_without_said_loads_and_its_mender_stays(repo, monkeypa
     assert red is not None and red["mender"] == "m9-02-gone"
 
 
-def test_a_checkpoint_runs_after_every_two_developer_merges(repo, fake_model, fake_lead):
-    for n in (1, 2, 3):
-        _add_task(repo, f"m1-0{n}-thing")
-    script, jobs = fake_lead
-
-    def change(n: int):
-        def run(repo, prompt):
-            (repo / "coucou" / f"part{n}.py").write_text(f"PART = {n}\n")
-
-        return run
-
-    def review(job, repo_):
-        out = job.prompt.split("Write ", 1)[1].split(":", 1)[0]
-        (repo_ / out).parent.mkdir(parents=True, exist_ok=True)
-        (repo_ / out).write_text("Sound. Tightened m1-03.")
-
-    fake_model.extend([change(1), change(2), change(3)])
-    script.append(review)
-    report = _run(repo)
-    assert [t.result for t in report.tasks] == ["done"] * 3
-    assert [j.kind for j in jobs] == ["checkpoint"]
-    assert "m1-01-thing" in jobs[0].prompt and "m1-02-thing" in jobs[0].prompt
-    assert "m1-03-thing" not in jobs[0].prompt
-    assert jobs[0].model == "sonnet"
-    # f1-36, f1-37: a checkpoint queued bare file names; its commit skips the hook, so it
-    # must be able to run the pre-flight test itself.
-    assert "Bash(uv run pytest:*)" in jobs[0].allowed_tools
-    assert "Edit(.softfield/developer.md)" in jobs[0].allowed_tools  # ADR 14 item 1
-    assert LOOK not in jobs[0].allowed_tools  # ADR 28 item 4: planner and review jobs only
-    assert "Bash(softfield check-tickets:*)" in jobs[0].allowed_tools  # any project, not ours
-    assert "softfield check-tickets <its files>" in jobs[0].prompt
-    assert "Checkpoint: Sound. Tightened m1-03." in report.notes
-
-
-def _checkpoint_files_a_fix(job, repo_):
-    """Travel companion's f3-07: a checkpoint copied a fix ticket and put its finding's key in
-    `milestone:`, and the runner stopped at its next pick on that ticket."""
-    fix = write_task(repo_ / ".softfield" / "tasks" / "ready", "m1-03-fix")
-    fix.write_text(fix.read_text().replace("milestone: 1\n", "milestone: m1-C12-2\n"))
-
-
-@pytest.mark.parametrize("repaired", [True, False])
-def test_a_ticket_the_checkpoint_wrote_failing_to_parse_gets_one_repair_turn(
-    repo, fake_model, monkeypatch, repaired
-):
-    for n in (1, 2):
-        _add_task(repo, f"m1-0{n}-thing")
-    _add_task(repo, "m1-09-later", "[m1-99-never]")  # keeps the milestone building (ADR 38)
-    script, calls = _lead_sessions(monkeypatch)
-
-    def repair(job, repo_):
-        if repaired:
-            fix = repo_ / ".softfield" / "tasks" / "ready" / "m1-03-fix.md"
-            fix.write_text(fix.read_text().replace("milestone: m1-C12-2", "milestone: 1"))
-
-    def change(n: int):
-        def run(repo_, prompt):
-            (repo_ / "coucou" / f"part{n}.py").write_text(f"PART = {n}\n")
-
-        return run
-
-    fake_model.extend([change(1), change(2), *([change(3)] if repaired else [])])
-    script.extend([_checkpoint_files_a_fix, repair])
-    report = _run(repo)
-    (_, _), (fix_turn, resumed) = calls
-    assert (fix_turn.kind, resumed) == ("checkpoint", "s1")  # the checkpoint's own session
-    assert "m1-C12-2" in fix_turn.prompt and "finding's key" in fix_turn.prompt
-    assert "Edit(.softfield/tasks/ready/m1-03-fix.md)" in fix_turn.allowed_tools
-    tasks = repo / ".softfield" / "tasks"
-    if repaired:
-        assert [t.result for t in report.tasks] == ["done", "done", "done"]
-    else:
-        assert [t.result for t in report.tasks] == ["done", "done"]
-        assert "m1-C12-2" in (tasks / "blocked" / "m1-03-fix.md").read_text()
-        assert not (tasks / "ready" / "m1-03-fix.md").exists()
-    assert git(repo, "status", "--porcelain") == ""
-
-
 def _add_bug(repo: Path, task_id: str, area: str = "factory") -> None:
     path = write_task(repo / ".softfield" / "tasks" / "ready", task_id)
     path.write_text(path.read_text().replace("milestone: 1\n", f"milestone: bugs\narea: {area}\n"))
@@ -1675,129 +1597,7 @@ def _add_bug(repo: Path, task_id: str, area: str = "factory") -> None:
     git(repo, "commit", "-q", "-m", f"add {task_id}")
 
 
-def test_bug_tickets_run_under_runner_run_and_a_checkpoint_counts_them(repo, fake_model, fake_lead):
-    """ADR 19 item 2: a bug is done when it merges. Its merges count towards a checkpoint like
-    any developer merge, and no review of `bugs` ever stops the queue."""
-    _add_bug(repo, "bug-01-thing")
-    _add_bug(repo, "bug-02-other", area="product")
-    script, jobs = fake_lead
-
-    def change(n: int):
-        def run(repo, prompt):
-            (repo / "coucou" / f"part{n}.py").write_text(f"PART = {n}\n")
-
-        return run
-
-    def review(job, repo_):
-        out = job.prompt.split("Write ", 1)[1].split(":", 1)[0]
-        (repo_ / out).parent.mkdir(parents=True, exist_ok=True)
-        (repo_ / out).write_text("Sound.")
-
-    fake_model.extend([change(1), change(2)])
-    script.append(review)
-    report = _run(repo)
-    assert [(t.id, t.result) for t in report.tasks] == [
-        ("bug-01-thing", "done"),
-        ("bug-02-other", "done"),
-    ]
-    assert report.review is None
-    assert [j.kind for j in jobs] == ["checkpoint"]
-    assert "bug-01-thing" in jobs[0].prompt and "bug-02-other" in jobs[0].prompt
-    tickets = {row["ticket"]: row for row in _rows(repo, "tickets")}
-    assert (tickets["bug-01-thing"]["area"], tickets["bug-02-other"]["area"]) == (None, None)
-    [bugs] = [
-        m for m in _rows(repo, "milestones") if m["id"] == tickets["bug-01-thing"]["milestone_id"]
-    ]
-    assert bugs["key"] == "bugs"
-
-
-def test_a_bug_without_an_area_passes_preflight_and_runs(repo, fake_model):
-    path = write_task(repo / ".softfield" / "tasks" / "ready", "bug-01-thing")
-    path.write_text(path.read_text().replace("milestone: 1\n", "milestone: bugs\n"))
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "a bug")
-    fake_model.append(_implement)
-    report = _run(repo)
-    assert [t.result for t in report.tasks] == ["done"]
-
-
-def _checkpoint_writes(text: str) -> Callable[[ClaudeJob, Path], None]:
-    """A checkpoint that writes its note and ``text`` as its findings file."""
-
-    def review(job, repo_):
-        out = job.prompt.split("Write ", 1)[1].split(":", 1)[0]
-        (repo_ / out).write_text("Found one leak.")
-        found = re.search(r"(.softfield/var/runs/\S+/checkpoint-\d+\.json)", job.prompt)
-        assert found
-        (repo_ / found[1]).write_text(text)
-
-    return review
-
-
-def _two_merges(repo: Path, fake_model) -> None:
-    for n in (1, 2):
-        _add_task(repo, f"m1-0{n}-thing")
-    # a third that never runs keeps the milestone building: a finished one's review reads these
-    # merges, and has no checkpoint (ADR 38)
-    _add_task(repo, "m1-03-later", "[m1-99-never]")
-
-    def change(n: int):
-        def run(repo, prompt):
-            (repo / "coucou" / f"part{n}.py").write_text(f"PART = {n}\n")
-
-        return run
-
-    fake_model.extend([change(1), change(2)])
-
-
-def test_a_checkpoints_findings_become_rows_on_its_job(repo, fake_model, fake_lead):
-    """f1-23 (ADR 14 item 13): judging the checkpoints needs their findings recorded."""
-    _two_merges(repo, fake_model)
-    script, _ = fake_lead
-    finding = {
-        "severity": "should-fix",
-        "file": "coucou/part1.py",
-        "line": 1,
-        "summary": "A leak",
-        "detail": "PART is global.",
-        "route": "local",
-        "ticket": "m1-01-thing",
-    }
-    script.append(_checkpoint_writes(json.dumps({"findings": [finding]})))
-    _run(repo)
-    [job] = [j for j in _rows(repo, "jobs") if j["role"] == "checkpoint"]
-    [row] = _rows(repo, "findings")
-    tickets = {t["ticket"]: t["id"] for t in _rows(repo, "tickets")}
-    assert row["key"] == f"m1-C{job['id']}-1" and row["job_id"] == job["id"]
-    assert (row["severity"], row["route"], row["file"], row["line"]) == (
-        "should-fix",
-        "local",
-        "coucou/part1.py",
-        1,
-    )
-    assert (row["summary"], row["detail"]) == ("A leak", "PART is global.")
-    assert (row["ticket_id"], row["agent"]) == (tickets["m1-01-thing"], "claude-sonnet")
-
-
-def test_a_malformed_checkpoint_file_is_noted_not_fatal(repo, fake_model, fake_lead):
-    _two_merges(repo, fake_model)
-    script, _ = fake_lead
-    script.append(_checkpoint_writes("{not json"))
-    report = _run(repo)
-    assert [t.result for t in report.tasks] == ["done", "done"]
-    assert _rows(repo, "findings") == []
-    assert any(n.startswith("Checkpoint findings unusable:") for n in report.notes)
-
-
-# --- the checkpoint's shadow (f1-26, ADR 14 item 12) --------------------------------------
-
 COPILOT = Agent("copilot-auto", "copilot", "auto", 6)
-COPILOT_RESETS = datetime(2026, 11, 1, tzinfo=UTC)
-
-
-def _shadowed(repo: Path) -> Config:
-    roles = {**ROLES, "checkpoint-shadow": ("copilot-auto",)}
-    return replace(_config(repo), agents={**_config(repo).agents, COPILOT.id: COPILOT}, roles=roles)
 
 
 def _fake_copilot(monkeypatch, result: JobResult, act=None) -> list[JobSpec]:
@@ -1816,132 +1616,6 @@ def _fake_copilot(monkeypatch, result: JobResult, act=None) -> list[JobSpec]:
 
     monkeypatch.setattr(copilot, "ADAPTER", Fake())
     return specs
-
-
-def _checkpoint_changes(text: str) -> Callable[[ClaudeJob, Path], None]:
-    """A checkpoint that writes its findings and a line in developer.md."""
-    write = _checkpoint_writes(text)
-
-    def review(job, repo_):
-        write(job, repo_)
-        notes = repo_ / "docs" / "agents" / "developer.md"
-        notes.parent.mkdir(parents=True, exist_ok=True)
-        notes.write_text("- Check content, not presence.\n")
-
-    return review
-
-
-SHADOW_FINDING = {
-    "severity": "blocking",
-    "file": "coucou/part2.py",
-    "line": 1,
-    "summary": "PART is reassigned",
-    "detail": "Two modules share a name.",
-    "route": "backlog",
-    "ticket": "m1-02-thing",
-}
-
-
-def test_a_shadow_reviews_the_same_merges_and_only_the_checkpoint_acts(
-    repo, fake_model, fake_lead, monkeypatch, capsys
-):
-    _two_merges(repo, fake_model)
-    script, _ = fake_lead
-    finding = {**SHADOW_FINDING, "severity": "nit", "summary": "A nit", "ticket": "m1-01-thing"}
-    script.append(_checkpoint_changes(json.dumps({"findings": [finding]})))
-    answer = "One problem.\n```json\n" + json.dumps({"findings": [SHADOW_FINDING]}) + "\n```\n"
-    reading = Reading("month", 0.0015, COPILOT_RESETS)
-    result = JobResult(ok=True, text=answer, duration_s=1.0, num_turns=1, readings=(reading,))
-
-    def stray(repo_):  # a write the deny rules would stop; the runner drops it anyway
-        (repo_ / "coucou" / "shadow.py").write_text("X = 1\n")
-
-    specs = _fake_copilot(monkeypatch, result, stray)
-    report = loop.run_session(_shadowed(repo), once=False, dry_run=False, escalate=False)
-    assert report is not None and [t.result for t in report.tasks] == ["done", "done"]
-    # One short read-only prompt over the same merges, naming what each changed
-    [spec] = specs
-    assert spec.role == "checkpoint-shadow" and spec.read_only
-    for name in ("m1-01-thing", "m1-02-thing", "coucou/part1.py", "coucou/part2.py"):
-        assert name in spec.prompt
-    assert '"findings"' in spec.prompt
-    # Two jobs, two sets of findings, each on its own job and agent
-    jobs = {j["role"]: j for j in _rows(repo, "jobs") if j["ticket_id"] is None}
-    checkpoint, shadow = jobs["checkpoint"], jobs["checkpoint-shadow"]
-    assert (shadow["agent"], shadow["outcome"]) == ("copilot-auto", "passed")
-    assert str(shadow["routing_reason"]).startswith("copilot-auto, a shadow: copilot-auto: ")
-    [start] = [x for x in capsys.readouterr().out.splitlines() if "▶ [copilot-auto]" in x]
-    assert "▶ [copilot-auto] checkpoint-shadow · a shadow: " in start  # F345 D1
-    assert start.endswith("; reviews merges by local-m") and start.count("copilot-auto") == 1
-    found = {f["key"]: f for f in _rows(repo, "findings")}
-    assert set(found) == {f"m1-C{checkpoint['id']}-1", f"m1-S{shadow['id']}-1"}
-    mine = found[f"m1-S{shadow['id']}-1"]
-    assert (mine["job_id"], mine["agent"], mine["severity"]) == (
-        shadow["id"],
-        "copilot-auto",
-        "blocking",
-    )
-    assert found[f"m1-C{checkpoint['id']}-1"]["agent"] == "claude-sonnet"
-    # Its reading of the month's credits is kept for the allowance
-    [event] = [e for e in _rows(repo, "usage_events") if e["agent"] == "copilot-auto"]
-    assert (event["kind"], event["window"], event["value"]) == ("reading", "month", 0.0015)
-    # Only the checkpoint's changes reach the repo; nothing is acted on for the shadow
-    assert (repo / "docs" / "agents" / "developer.md").is_file()
-    assert not (repo / "coucou" / "shadow.py").exists()
-    assert git(repo, "status", "--porcelain") == ""
-    tracked = git(repo, "log", "--all", "--name-only", "--format=")
-    assert "coucou/shadow.py" not in tracked
-
-
-@pytest.mark.parametrize(
-    ("result", "outcome"),
-    [
-        (
-            JobResult(
-                ok=False,
-                text="You've hit your monthly limit.",
-                duration_s=1.0,
-                refusal=Refusal(None, None),
-            ),
-            "refused",
-        ),
-        (JobResult(ok=False, text="something broke", duration_s=1.0), "failed"),
-    ],
-)
-def test_a_shadow_that_refuses_or_fails_is_recorded_and_the_run_goes_on(
-    repo, fake_model, fake_lead, monkeypatch, result, outcome
-):
-    _two_merges(repo, fake_model)
-    _add_task(repo, "m1-03-thing")
-    fake_model.append(lambda repo_, prompt: (repo_ / "coucou" / "part3.py").write_text("P = 3\n"))
-    script, _ = fake_lead
-    script.append(_checkpoint_writes("{}"))
-    _fake_copilot(monkeypatch, result)
-    report = loop.run_session(_shadowed(repo), once=False, dry_run=False, escalate=False)
-    assert report is not None and [t.result for t in report.tasks] == ["done"] * 3
-    [shadow] = [j for j in _rows(repo, "jobs") if j["role"] == "checkpoint-shadow"]
-    assert (shadow["agent"], shadow["outcome"]) == ("copilot-auto", outcome)
-    assert result.text in str(shadow["note"])
-    assert _rows(repo, "findings") == []
-    refusals = [e for e in _rows(repo, "usage_events") if e["kind"] == "refusal"]
-    assert [e["agent"] for e in refusals] == (["copilot-auto"] if outcome == "refused" else [])
-    assert any("copilot-auto" in n and "shadow" in n for n in report.notes)
-
-
-def test_a_shadow_over_its_pace_is_skipped(repo, fake_model, fake_lead, monkeypatch):
-    """runner/allowance.py paces a shadow like any agent: one resting after a refusal waits."""
-    _two_merges(repo, fake_model)
-    script, _ = fake_lead
-    script.append(_checkpoint_writes("{}"))
-    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text="{}", duration_s=1.0))
-    conn = metrics.open_db(_config(repo).metrics_db)
-    metrics.add_usage_event(conn, "copilot-auto", session.now().isoformat(), "refusal")
-    conn.close()
-    report = loop.run_session(_shadowed(repo), once=False, dry_run=False, escalate=False)
-    assert report is not None and [t.result for t in report.tasks] == ["done", "done"]
-    assert specs == []
-    assert [j["role"] for j in _rows(repo, "jobs") if j["ticket_id"] is None] == ["checkpoint"]
-    assert any("copilot-auto" in n and "shadow" in n for n in report.notes)
 
 
 def test_an_escalations_process_note_lands_on_its_job(repo, fake_model, fake_lead):
@@ -4474,41 +4148,6 @@ def test_a_failed_attempt_steps_up_to_sonnet_which_builds_on_the_branch(
     assert "Agent: claude-sonnet" in message and "Model: sonnet" in message
 
 
-def test_the_checkpoint_after_sonnets_merges_goes_to_opus(
-    repo, fake_model, fake_clock, monkeypatch
-):
-    """ADR 15 item 9: a reviewer is always another model than the author."""
-    _readings_at(repo, 0.20)
-    _add_task(repo, "m1-01-thing")
-    _add_task(repo, "m1-02-thing")
-    _add_task(repo, "m1-09-later", "[m1-99-never]")  # keeps the milestone building (ADR 38)
-    kinds: list[str] = []
-    monkeypatch.setattr(claude, "run_claude", _claude_developer(kinds))
-    report = _routed(repo)
-    assert [t.result for t in report.tasks] == ["done", "done"]
-    assert kinds == ["developer sonnet", "developer sonnet", "checkpoint opus"]
-    checkpoint = _rows(repo, "jobs")[-1]
-    assert (checkpoint["role"], checkpoint["agent"], checkpoint["routing_reason"]) == (
-        "checkpoint",
-        "claude-opus",
-        "claude-opus, another model than the authors (claude-sonnet)",
-    )
-    assert all(job["routing_reason"] for job in _rows(repo, "jobs"))
-
-
-def test_the_checkpoint_after_local_merges_stays_on_sonnet(repo, fake_model, fake_lead, capsys):
-    _two_merges(repo, fake_model)
-    script, jobs = fake_lead
-    script.append(_checkpoint_writes("{}"))
-    roles = {**ROLES, "checkpoint": ("claude-sonnet", "claude-opus")}
-    loop.run_session(replace(_config(repo), roles=roles), once=False, dry_run=False, escalate=False)
-    assert [job.model for job in jobs] == ["sonnet"]
-    checkpoint = _rows(repo, "jobs")[-1]
-    assert checkpoint["routing_reason"] == "claude-sonnet, another model than the authors (local-m)"
-    start = "▶ [claude-sonnet] checkpoint · another model than the authors (local-m)\n"
-    assert start in capsys.readouterr().out  # F345 D1
-
-
 def test_a_developer_ticket_touching_protected_paths_is_the_leads(
     repo, fake_model, fake_lead, monkeypatch
 ):
@@ -5135,35 +4774,6 @@ def test_an_escalation_resumed_in_a_new_run_writes_its_decision_where_its_first_
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
 
 
-def test_an_interrupted_checkpoints_findings_are_read_where_its_first_prompt_said(
-    repo, fake_model, fake_clock, monkeypatch
-):
-    """F331's review: only a parked checkpoint kept its file's path, so one stopped by a Ctrl-C
-    wrote its findings in its first run's folder and the runner looked in the new run's."""
-    _two_merges(repo, fake_model)
-    outcomes = [TransientError("Connection error.", session_id="s1"), RuntimeError("Ctrl-C")]
-    calls: list[tuple[ClaudeJob, str | None, Path]] = []
-    findings = json.dumps({"findings": [{"severity": "should-fix", "summary": "A leak"}]})
-
-    def run_claude(job, repo_, timeout, log_path, now, resume=None):
-        calls.append((job, resume, log_path.parent))
-        if outcomes:
-            raise outcomes.pop(0)
-        _checkpoint_writes(findings)(calls[0][0], repo_)  # its first prompt's folder
-        return JobResult(ok=True, text="", duration_s=1.0, num_turns=2, session_id="s1")
-
-    monkeypatch.setattr(claude, "run_claude", run_claude)
-    with pytest.raises(RuntimeError, match="Ctrl-C"):
-        _run(repo)
-    _earlier_run(repo)
-    fake_clock[0] += timedelta(hours=1)
-    report = _run(repo)
-    assert calls[-1][1] == "s1" and calls[-1][2] != calls[0][2]
-    assert [row["summary"] for row in _rows(repo, "findings")] == ["A leak"]
-    assert not any("unusable" in note for note in report.notes)
-    assert _state(repo).unchecked == [] and _state(repo).queued == {}
-
-
 # --- the planning room: the owner's messages go first (ADR 20 items 1–3, f6-01) -------------
 
 
@@ -5326,22 +4936,6 @@ def _queue(repo: Path) -> list[dict[str, object]]:
 
 def _job_of(repo: Path, row: dict[str, object]) -> dict[str, object]:
     return next(j for j in _rows(repo, "jobs") if j["id"] == row["started_job"])
-
-
-def test_a_checkpoint_is_queued_with_its_merges_and_finished_with_its_job(
-    repo, fake_model, fake_lead
-):
-    _two_merges(repo, fake_model)
-    script, _ = fake_lead
-    script.append(lambda job, repo_: None)
-    _run(repo)
-    [row] = _queue(repo)
-    assert (row["kind"], row["subject"]) == ("checkpoint", "m1")
-    assert row["reason"] == "after m1-01-thing and m1-02-thing merged"
-    assert row["done"] is not None and row["not_before"] is None
-    job = _job_of(repo, row)
-    assert (job["role"], job["outcome"]) == ("checkpoint", "passed")
-    assert _state(repo).queued == {}  # nothing kept for a job that is done
 
 
 def test_a_last_attempt_and_an_escalation_are_queued_with_their_reasons(
@@ -5540,40 +5134,6 @@ def test_a_lane_cards_checkpoint_runs_in_the_rounds_lane_pass(repo, monkeypatch,
     assert ran == ([("checkpoint", "f9")] if fast_lane else [])
 
 
-def test_a_parked_checkpoint_survives_a_restart_as_a_row_and_runs_after_its_reset(
-    repo, fake_model, fake_clock, monkeypatch
-):
-    """f8 D3: parking sets the row's `not_before`; a new command finds it there."""
-    _two_merges(repo, fake_model)
-    resets = THURSDAY + timedelta(hours=1)
-    events: list[tuple[object, ...]] = []
-
-    def limited(job, repo_, timeout, log_path, now, resume=None):
-        events.append((job.kind, resume, session.now() >= resets))
-        if session.now() < resets:
-            raise UsageLimited(resets, session_id="s1")
-        return JobResult(ok=True, text="", duration_s=1.0, num_turns=2, session_id="s1")
-
-    monkeypatch.setattr(claude, "run_claude", limited)
-    s = runs.open_session(_config(repo))
-    loop.work_queue(s, once=True)  # m1-01
-    loop.work_queue(s, once=True)  # m1-02, then its checkpoint parks
-    runs.close_session(s)
-    [row] = _queue(repo)
-    assert (row["kind"], row["not_before"], row["done"]) == ("checkpoint", resets.isoformat(), None)
-    assert _state(repo).parked == {}  # the row holds it, not state.json
-    _run(repo)  # a new command: tried at once, parked again, then run after the reset
-    assert events == [
-        ("checkpoint", None, False),
-        ("checkpoint", "s1", False),
-        ("checkpoint", "s1", True),
-    ]
-    [row] = _queue(repo)
-    assert row["done"] is not None
-    assert _job_of(repo, row)["outcome"] == "passed"
-    assert _state(repo).unchecked == [] and _state(repo).queued == {}
-
-
 def test_an_old_state_files_parked_support_jobs_become_rows_once(repo, fake_clock):
     """f8 D3: a state.json from before f8-03 keeps its parked checkpoint, escalation and
     direction as queue rows; a ticket parked for a limit stays where it is."""
@@ -5676,243 +5236,6 @@ def test_a_direction_queued_before_adr_58_runs_as_the_last_attempt(repo, fake_mo
     assert _state(repo).queued == {}
 
 
-def test_with_claude_at_its_limit_copilot_does_the_checkpoint_and_its_findings_are_acted_on(
-    repo, fake_model, fake_lead, fake_clock, monkeypatch, capsys
-):
-    """ADR 16 item 9: Copilot does the checkpoint for real; its findings become fix tickets.
-    ADR 53: its checkpoint is final, so Claude never re-checks its merges."""
-    _claude_at(repo, 1.0)
-    _two_merges(repo, fake_model)
-    fix = {
-        **SHADOW_FINDING,
-        "severity": "should-fix",
-        "file": "coucou/part1.py",
-        "summary": "PART is never read",
-        "ticket": "m1-01-thing",
-    }
-    nit = {**SHADOW_FINDING, "severity": "nit", "summary": "A nit"}
-    answer = "```json\n" + json.dumps({"findings": [fix, nit]}) + "\n```"
-    conn = metrics.open_db(_config(repo).metrics_db)
-    metrics.add_usage_event(  # far past its month's pace line: emergency use goes on
-        conn,
-        COPILOT.id,
-        (THURSDAY - timedelta(hours=1)).isoformat(),
-        "reading",
-        window="month",
-        value=0.9,
-        resets_at=COPILOT_RESETS.isoformat(),
-    )
-    conn.close()
-    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text=answer, duration_s=1.0))
-    _, jobs = fake_lead
-
-    def fixes(repo_: Path, prompt: str) -> None:
-        assert "PART is never read" in prompt and "Two modules share a name." in prompt
-        assert jobs == []  # Claude's 25% untouched
-        # the stand-in's checkpoint is finished, not parked for Claude's re-check
-        assert [r for r in _queue(repo) if r["done"] is None] == []
-        assert _state(repo).unchecked == []
-        (repo_ / "coucou" / "part1.py").write_text("PART = 10\n")
-
-    fake_model.append(fixes)
-    report = _with_sonnet(repo, **{"checkpoint-stand-in": (COPILOT.id,)})
-    assert jobs == []  # no Claude checkpoint, not even after its reset
-    [spec] = specs
-    assert spec.role == "checkpoint" and spec.read_only
-    assert "m1-01-thing" in spec.prompt and "coucou/part2.py" in spec.prompt
-    [checkpoint] = [j for j in _rows(repo, "jobs") if j["role"] == "checkpoint"]
-    assert (checkpoint["agent"], checkpoint["outcome"]) == ("copilot-auto", "passed")
-    assert str(checkpoint["routing_reason"]).startswith(
-        "copilot-auto stands in for Claude (claude: 5-hour window 100% used, over its cap of 100%"
-    )
-    [start] = [x for x in capsys.readouterr().out.splitlines() if "▶ [copilot-auto]" in x]
-    assert "▶ [copilot-auto] checkpoint · stands in for Claude (claude: 5-hour" in start  # F345 D1
-    assert start.endswith("; reviews merges by local-m") and start.count("copilot-auto") == 1
-    found = {f["key"]: f for f in _rows(repo, "findings")}
-    key = f"m1-C{checkpoint['id']}-1"
-    assert set(found) == {key, f"m1-C{checkpoint['id']}-2"}
-    assert (found[key]["route"], found[key]["agent"]) == ("local", "copilot-auto")
-    assert found[f"m1-C{checkpoint['id']}-2"]["route"] == "backlog"
-    # The fix ticket was written, queued and done by a developer
-    fixed = repo / ".softfield" / "tasks" / "done" / "m1-04-fix-thing.md"
-    ticket = parse_task(fixed, 150)
-    assert (ticket.finding, ticket.agent, ticket.files) == (key, "developer", ("coucou/part1.py",))
-    assert ticket.tests == ("tests/unit/test_thing.py",)  # those of the ticket at fault
-    assert [t.result for t in report.tasks] == ["done"] * 3
-    # the fix waits for the next checkpoint, like any merge; nothing waits on the stand-in's
-    assert [m.split()[0] for m in _state(repo).unchecked] == ["m1-04-fix-thing"]
-    assert all(r["done"] is not None for r in _queue(repo))
-    assert git(repo, "status", "--porcelain") == ""
-    # F312 D1: the stand-in's subject names it; nothing says "standing in for" or "(by Claude)"
-    subjects = git(repo, "log", "--format=%s").splitlines()
-    assert "checkpoint after m1-01-thing, m1-02-thing (by copilot-auto)" in subjects
-    assert not [s for s in subjects if "standing in for" in s or "(by Claude)" in s]
-    assert not [n for n in report.notes if "standing in for" in n]
-    # F312 D3: the stand-in's checkpoint is co-authored by the agent that ran it
-    log = git(repo, "log", "--format=%an%n%s%n%b%x00").split("\0")
-    stand_in = next(c for c in log if "(by copilot-auto)" in c)
-    assert stand_in.lstrip().startswith("Test\n")
-    assert stand_in.rstrip().endswith(
-        "Co-Authored-By: Copilot <198982749+Copilot@users.noreply.github.com>"
-    )
-
-
-def test_two_stand_in_checkpoints_each_close_their_merges_and_claude_rechecks_none(
-    repo, fake_lead, fake_clock, monkeypatch
-):
-    """ADR 53 (F282, the owner, 2026-11-24): while Claude is out, a stand-in reviews each batch
-    of merges and its checkpoint is final: each row is finished, and once Claude is free
-    nothing is left for it to check."""
-    _claude_at(repo, 1.0)
-    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
-    roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
-    agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
-    head = git(repo, "rev-parse", "HEAD").strip()
-
-    def merged(*tickets: str) -> None:
-        s.state.unchecked = [f"{ticket} {head} local-m" for ticket in tickets]
-
-    for batch in (("m1-01-a", "m1-02-b"), ("m1-03-c", "m1-04-d")):
-        merged(*batch)
-        assert session.find_row(s, "checkpoint") is None  # the last one left no row
-        queued = session.enqueue(
-            s, "checkpoint", "m1", session.checkpoint_reason(s.state), milestone="m1"
-        )
-        loop.run_queued(s, queued, escalate=False)
-        assert s.state.unchecked == []
-    first, second = specs
-    assert "m1-02-b" in first.prompt and "m1-03-c" not in first.prompt
-    assert "m1-03-c" in second.prompt and "m1-02-b" not in second.prompt
-    rows = _queue(repo)
-    assert len(rows) == 2 and all(r["done"] is not None for r in rows)
-    assert [r["reason"] for r in rows] == [
-        "after m1-01-a and m1-02-b merged",
-        "after m1-03-c and m1-04-d merged",
-    ]
-    _, jobs = fake_lead
-    fake_clock[0] = FIVE_RESETS + timedelta(minutes=1)
-    assert session.find_row(s, "checkpoint") is None and jobs == []
-    runs.close_session(s)
-
-
-def test_a_recheck_queued_before_adr_53_is_finished_at_the_next_pick_without_a_job(
-    repo, fake_lead, fake_clock, monkeypatch
-):
-    """ADR 53 item 3: a checkpoint row parked for Claude's re-check, its state file still
-    holding `recheck`, is done at the next run's first pick, with no job and no stand-in."""
-    _claude_at(repo, 1.0)
-    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
-    state_path = _config(repo).runs_dir / "state.json"
-    state_path.parent.mkdir(parents=True, exist_ok=True)
-    state_path.write_text(
-        json.dumps(
-            {
-                "recheck": ["m1-01-a abc123 local-m", "m1-02-b abc123 local-m"],
-                "recheck_filed": [["m1-01-a", "coucou/part1.py"]],
-                "queued": {"checkpoint:m1": {"milestone": "m1"}},
-            }
-        )
-    )
-    conn = metrics.open_db(_config(repo).metrics_db)
-    project = metrics.upsert_project(conn, repo.name, repo=str(repo))
-    reason = "Claude re-checks m1-01-a and m1-02-b, after a stand-in"
-    created, parked = THURSDAY.isoformat(), FIVE_RESETS.isoformat()
-    metrics.queue_job(conn, project, "checkpoint", "m1", reason, created, parked)
-    conn.commit()
-    conn.close()
-    roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
-    agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
-    loop.work_queue(s, escalate=False, once=True)
-    _, jobs = fake_lead
-    assert jobs == [] and specs == []
-    assert all(r["done"] is not None for r in _queue(repo))
-    assert _state(repo).queued == {}
-    runs.close_session(s)
-
-
-def _four_merges(repo: Path, fake_model) -> None:
-    for n in range(1, 5):
-        _add_task(repo, f"m1-0{n}-thing")
-    _add_task(repo, "m1-09-later", "[m1-99-never]")  # keeps the milestone building (ADR 38)
-
-    def change(n: int):
-        def run(repo, prompt):
-            (repo / "coucou" / f"part{n}.py").write_text(f"PART = {n}\n")
-
-        return run
-
-    fake_model.extend(change(n) for n in range(1, 5))
-
-
-def test_each_batch_of_merges_gets_its_own_stand_in_checkpoint_and_nothing_waits_for_claude(
-    repo, fake_model, fake_lead, fake_clock, monkeypatch
-):
-    """F151 (2026-10-17): each batch's merges get a stand-in at the next pick. ADR 53: each
-    stand-in's checkpoint is final, so its row is finished, not parked for Claude."""
-    _claude_at(repo, 1.0)
-    _four_merges(repo, fake_model)
-    specs = _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
-    roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
-    agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
-    for _ in range(3):  # m1-01, m1-02 and its stand-in, then m1-03
-        loop.work_queue(s, escalate=False, once=True)
-    assert len(specs) == 1  # one merge since: no checkpoint yet
-    [row] = _queue(repo)
-    assert row["done"] is not None and row["reason"] == "after m1-01-thing and m1-02-thing merged"
-    loop.work_queue(s, escalate=False, once=True)  # m1-04, then the stand-in on the new batch
-    first, second = specs
-    assert "m1-02-thing" in first.prompt and "m1-03-thing" not in first.prompt
-    assert "m1-03-thing" in second.prompt and "m1-04-thing" in second.prompt
-    assert "m1-02-thing" not in second.prompt
-    assert all(r["done"] is not None for r in _queue(repo))
-    _, jobs = fake_lead
-    assert jobs == [] and s.state.unchecked == []
-
-
-def test_a_stand_in_that_fails_on_the_next_batch_parks_the_checkpoint_for_claude(
-    repo, fake_model, fake_lead, fake_clock, monkeypatch
-):
-    """F151: the first batch's stand-in passed and closed its merges (ADR 53); the next
-    batch's stand-in fails, so its row parks until Claude's reset, its merges unchecked."""
-    _claude_at(repo, 1.0)
-    _four_merges(repo, fake_model)
-    _fake_copilot(monkeypatch, JobResult(ok=True, text='{"findings": []}', duration_s=1))
-    roles = {**ROLES, "checkpoint-stand-in": (COPILOT.id,)}
-    agents = {**_config(repo).agents, COPILOT.id: COPILOT}
-    s = runs.open_session(replace(_config(repo), agents=agents, roles=roles))
-    for _ in range(3):  # m1-01, m1-02 and its stand-in, then m1-03
-        loop.work_queue(s, escalate=False, once=True)
-    failed = _fake_copilot(monkeypatch, JobResult(ok=False, text="", duration_s=1))
-    loop.work_queue(s, escalate=False, once=True)  # m1-04, then the stand-in that fails
-    assert len(failed) == 1 and "m1-04-thing" in failed[0].prompt
-    assert len(s.report.tasks) == 4 and all(t.result == "done" for t in s.report.tasks)
-    [row] = [r for r in _queue(repo) if r["done"] is None]
-    assert row["not_before"] == FIVE_RESETS.isoformat()
-    assert row["reason"] == "after m1-03-thing and m1-04-thing merged"
-    assert [m.split()[0] for m in s.state.unchecked] == ["m1-03-thing", "m1-04-thing"]
-    _, jobs = fake_lead
-    assert jobs == []
-
-
-def test_without_a_stand_in_the_next_batch_leaves_the_checkpoint_parked_for_claude(
-    repo, fake_model, fake_lead, fake_clock
-):
-    """F151: with no stand-in to run, the row parks again and the developer tickets go on."""
-    _claude_at(repo, 1.0)
-    _four_merges(repo, fake_model)
-    s = runs.open_session(_config(repo))
-    for _ in range(4):
-        loop.work_queue(s, escalate=False, once=True)
-    assert len(s.report.tasks) == 4 and all(t.result == "done" for t in s.report.tasks)
-    [row] = _queue(repo)
-    assert (row["done"], row["not_before"]) == (None, FIVE_RESETS.isoformat())
-    _, jobs = fake_lead
-    assert jobs == [] and len(s.state.unchecked) == 4
-
-
 def _a_due_review_and_two_tickets(repo: Path) -> None:
     """F9's tickets are all done, so its review is due; F10 has two developer tickets."""
     _two_milestones(repo)
@@ -5977,44 +5300,12 @@ def test_with_no_ticket_left_the_queue_sleeps_to_the_parked_reviews_reset(
     assert s.report.review == "f9" and fake_clock[0] > FIVE_RESETS
 
 
-# --- ADR 38: no checkpoint on merges the milestone's review reads ---------------------------
-
-
 def _ticket_in(repo: Path, folder: str, task_id: str) -> None:
     path = write_task(repo / ".softfield" / "tasks" / folder, task_id)
     key = task_id.split("-")[0]
     path.write_text(path.read_text().replace("milestone: 1\n", f"milestone: {key}\n"))
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", f"{task_id} in {folder}")
-
-
-def _merged(s: session.Session, task_id: str) -> None:
-    """A developer merge of ``task_id`` (already in done/), as ``_merge`` lists it."""
-    s.state.unchecked.append(f"{task_id} abc123 local-m")
-    task = type("T", (), {"agent": "developer", "milestone": task_id.split("-")[0]})()
-    review_job.note_merge(s, task, TaskRecord(id=task_id, milestone=task.milestone, result="done"))
-
-
-def test_a_queued_checkpoint_whose_merges_the_review_reads_runs_no_job(repo, fake_lead, capsys):
-    _, jobs = fake_lead
-    for n in (1, 2):
-        _ticket_in(repo, "done", f"f9-0{n}-done")
-    _ticket_in(repo, "ready", "f9-03-last")
-    s = runs.open_session(_config(repo))
-    _merged(s, "f9-01-done")
-    _merged(s, "f9-02-done")  # the count reaches 2: a checkpoint is queued
-    row = session.find_row(s, session.CHECKPOINT)
-    assert row is not None
-    path = repo / ".softfield" / "tasks"
-    (path / "ready" / "f9-03-last.md").rename(path / "done" / "f9-03-last.md")  # the last merge
-    loop.run_queued(s, row, escalate=False)
-    assert jobs == [] and s.state.unchecked == []
-    assert session.find_row(s, session.CHECKPOINT) is None
-    assert "no checkpoint: F9's review reads f9-01-done, f9-02-done" in capsys.readouterr().out
-    loop._queue_due_review(s)
-    review = session.find_row(s, session.REVIEW)
-    assert review is not None and review.subject == "f9"
-    runs.close_session(s)
 
 
 # --- a fresh reading of Claude's windows at the start of a session (f4-07) ---------------
