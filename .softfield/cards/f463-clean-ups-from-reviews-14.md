@@ -1,4 +1,4 @@
-# Milestone F463: Clean-ups from reviews
+# Milestone F463: Clean-ups from reviews: page words, messages to the lead, a card's commit
 
 > **State:** idea · **Origin:** review · **From:** F419 · **Edited:** no
 > Planted by the owner on 2026-12-27.
