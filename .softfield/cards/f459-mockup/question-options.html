@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F459 mock-up: tap an answer on a thread's question</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark */
+  :root {
+    color-scheme: dark;
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --opus-ink: #ff9640; --good: #5fd17a;
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 16px; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); }
+  h1 { font: 700 20px/1.2 var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .lede { color: var(--ink-2); max-width: 760px; margin: 0 0 10px; }
+  button { cursor: pointer; }
+  .switch { display: inline-flex; border: 1px solid var(--rule); margin: 0 0 12px; }
+  .switch button { min-height: 44px; padding: 0 16px; border: 0; background: var(--bay); color: var(--muted);
+    font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 16px; align-items: start; }
+  .version > h2 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  @media (min-width: 900px) {
+    .versions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .versions > .version[hidden] { display: block !important; }
+    #which { display: none; }
+  }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 10px 0 0; padding: 0 0 0 18px; }
+  .try { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 8px; font-size: 13px; color: var(--ink-2); }
+  .try .switch { margin: 0; }
+
+  /* ---- copied from dashboard.css: the thread page ---- */
+  .thread-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .message { background: var(--plate); border: 1px solid var(--rule); padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .message[data-waiting] { border-style: dashed; border-color: var(--hazard); }
+  .message.lead-message { background: var(--bay); border-color: var(--opus); gap: 10px; }
+  .stamp { font: 600 12px var(--mono); color: var(--muted); }
+  .stamp.owner { color: var(--hazard); } .stamp.lead { color: var(--opus); }
+  .comment-on { margin: 0; font-size: 14px; color: var(--ink-2); white-space: pre-line; }
+  .deck { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .point { background: var(--plate); border: 1px solid var(--rule); padding: 10px 12px; display: flex; gap: 10px; align-items: baseline; }
+  .point > b { font: 700 13px var(--mono); color: var(--muted); min-width: 22px; }
+  .point > div { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+  .point > div > b { font-size: 15px; }
+  .point .answer { font-size: 14px; color: var(--ink-2); }
+  .point .action { font-size: 14px; }
+  .point .action > i { font-style: normal; color: var(--opus); font-weight: 600; }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--hazard);
+    min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  textarea { width: 100%; font: 16px var(--body); color: var(--fg); background: var(--floor); border: 1px solid var(--rule); padding: 8px; }
+  .comment-box textarea { border-color: var(--hazard); }
+  .reply { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .reply label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .progress { font: 12px var(--mono); color: var(--muted); }
+  .row-of { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .aside { font-size: 12.5px; color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 0;
+    font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+
+  /* ---- proposed: the review page's choice, now on a thread's point too ---- */
+  .point.choice { border-left: 6px solid var(--opus); }
+  .tag { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--opus-ink); font-style: normal; }
+  .choice-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .choice-option { flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px;
+    text-align: left; overflow-wrap: anywhere; font: 14px var(--body); color: var(--fg); background: transparent; border: 1px solid var(--rule); border-radius: 0; }
+  .choice-option b { font: 600 13px var(--display); letter-spacing: .04em; text-transform: uppercase; }
+  .choice-option small { font-size: 13px; color: var(--muted); }
+  .choice-option .leads-pick { font: 600 10.5px var(--mono); color: var(--opus-ink); }
+  .choice-option[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--opus); border-color: var(--opus);
+    background: color-mix(in srgb, var(--opus) 10%, transparent); }
+  .choice-option:disabled { color: var(--muted); cursor: default; }
+</style>
+</head>
+<body>
+<h1>F459: tap an answer on a thread's question</h1>
+<p class="lede">The lead's reply of 25 December on F422, Run and Stop on the Projects page no longer make the page jump. Its points 1 to 3 don't change, so only point 4, the question, is drawn. Tap the options and Send in Proposed: they work.</p>
+
+<div class="switch" id="which" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<section class="version" data-version="today" hidden>
+  <h2>Today</h2>
+  <div class="thread-page">
+    <article class="message lead-message">
+      <span class="stamp lead">The lead · 2026-12-25 09:44</span>
+      <ol class="deck">
+        <li class="point"><b>4</b><div>
+          <b>Should Run still open the Logs box?</b>
+          <span class="answer">I need to correct my last answer. I said the row would show the build's last line, so you could do without the box. On a phone the line has room for about 30 characters once it is cut: you see "Building the image · 40 s", but not the build's own line. On a desktop you see both. I still recommend leaving the box closed, because then Run moves nothing, but on a phone you would tap Logs to follow the build.</span>
+          <span class="action"><i>→ </i>Choose: (a) Run leaves Logs closed (recommended), and I add a small ticket for it; (b) Run opens Logs, as the plan says now.</span>
+          <details class="comment-box"><summary class="fold">Comment…</summary><textarea rows="2" aria-label="Your comment on point 4"></textarea></details>
+        </div></li>
+      </ol>
+    </article>
+    <div class="reply">
+      <span class="progress">4 points · 0 comments</span>
+      <label>Anything else? A question, a new thought<textarea rows="2"></textarea></label>
+      <div class="row-of"><button type="button" class="btn go">Send</button><span class="aside">Every point is agreed unless you comment on it.</span></div>
+    </div>
+  </div>
+  <ul class="legend"><li>The options are in the text, and answering means opening Comment… and typing "a".</li></ul>
+</section>
+
+<section class="version" data-version="proposed">
+  <h2>Proposed</h2>
+  <div class="try"><span>Before you tap:</span>
+    <div class="switch" id="start" role="group" aria-label="What is pressed before you tap">
+      <button type="button" data-start="none" aria-pressed="true">Nothing pressed</button>
+      <button type="button" data-start="pick" aria-pressed="false">Lead's pick pressed</button>
+    </div>
+  </div>
+  <div class="thread-page">
+    <article class="message" data-waiting id="sent" hidden>
+      <span class="stamp owner">You · just now</span>
+      <p class="comment-on" id="sent-words"></p>
+      <span class="aside">Sent · the runner picks it up at its next pick</span>
+    </article>
+    <article class="message lead-message">
+      <span class="stamp lead">The lead · 2026-12-25 09:44</span>
+      <ol class="deck">
+        <li class="point choice new"><b>4</b><div>
+          <i class="tag">Your choice</i>
+          <b>Should Run still open the Logs box?</b>
+          <span class="answer">I need to correct my last answer. I said the row would show the build's last line, so you could do without the box. On a phone the line has room for about 30 characters once it is cut: you see "Building the image · 40 s", but not the build's own line. On a desktop you see both.</span>
+          <div class="choice-options" role="group" aria-label="Should Run still open the Logs box?">
+            <button type="button" class="choice-option" data-label="Leave Logs closed" aria-pressed="false"><span class="leads-pick">Lead's pick</span><b>Leave Logs closed</b><small>Run moves nothing. On a phone you tap Logs to follow the build. I add a small ticket for it.</small></button>
+            <button type="button" class="choice-option" data-label="Open Logs" aria-pressed="false"><b>Open Logs</b><small>As the plan says now: you see the build at once, and the page moves once.</small></button>
+          </div>
+          <details class="comment-box" id="own"><summary class="fold">Comment…</summary><textarea id="words" rows="2" aria-label="Your comment on point 4"></textarea></details>
+        </div></li>
+      </ol>
+    </article>
+    <div class="reply" id="reply">
+      <span class="progress new" id="progress"></span>
+      <label>Anything else? A question, a new thought<textarea rows="2" id="else"></textarea></label>
+      <div class="row-of"><button type="button" class="btn go" id="send">Send</button><span class="aside new" id="says">Every point is agreed unless you comment on it. A question you leave follows the lead's pick.</span></div>
+    </div>
+    <div class="row-of" id="again" hidden><button type="button" class="btn plain">Start this mock-up again</button></div>
+  </div>
+  <ul class="legend">
+    <li><span class="new">Dashed green</span> marks what changes.</li>
+    <li>A tap answers; a second tap on the same option takes it back. Send is still the only thing that sends.</li>
+    <li>Comment… stays, to add to your answer or to give one that isn't in the list.</li>
+    <li>An older reply keeps its options in view, but they can't be tapped any more.</li>
+  </ul>
+</section>
+</div>
+
+<script>
+(function () {
+  function all(selector) { return Array.from(document.querySelectorAll(selector)); }
+  function id(name) { return document.getElementById(name); }
+  function press(buttons, button) { buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); }); }
+  var options = all(".choice-option");
+  var start = "none";
+  var chosen = null;
+
+  function draw() {
+    press(options, chosen);
+    var answered = chosen || id("words").value.trim();
+    id("progress").textContent = "4 points · " + (answered ? 1 : 0) + " of 1 answered · 0 comments";
+  }
+  function reset() {
+    chosen = start === "pick" ? options[0] : null;
+    id("words").value = ""; id("else").value = ""; id("own").open = false;
+    id("sent").hidden = true; id("again").hidden = true; id("reply").hidden = false; id("own").hidden = false;
+    options.forEach(function (o) { o.disabled = false; });
+    draw();
+  }
+  options.forEach(function (option) {
+    option.addEventListener("click", function () {
+      chosen = chosen === option && start === "none" ? null : option;
+      draw();
+    });
+  });
+  id("words").addEventListener("input", draw);
+  id("send").addEventListener("click", function () {
+    var words = id("words").value.trim();
+    var lines = [];
+    if (chosen) lines.push("Chose: " + chosen.dataset.label);
+    if (words) lines.push(words);
+    var other = id("else").value.trim();
+    if (!lines.length && !other) { id("says").textContent = "Nothing to send yet: tap an answer or write something."; return; }
+    id("sent-words").textContent = (other ? other + "\n" : "") + (lines.length ? "On 4: " + lines.join("\n") : "");
+    id("sent").hidden = false; id("again").hidden = false; id("reply").hidden = true; id("own").hidden = true;
+    options.forEach(function (o) { o.disabled = true; o.setAttribute("aria-pressed", "false"); });
+  });
+  id("again").querySelector("button").addEventListener("click", reset);
+  all("#start button").forEach(function (button) {
+    button.addEventListener("click", function () { start = button.dataset.start; press(all("#start button"), button); reset(); });
+  });
+  all("#which button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      press(all("#which button"), button);
+      all("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+  reset();
+})();
+</script>
+</body>
+</html>
