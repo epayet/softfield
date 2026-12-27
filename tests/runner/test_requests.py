@@ -974,6 +974,33 @@ def _row(repo: Path, request_id: int) -> sqlite3.Row:
         conn.close()
 
 
+@pytest.mark.parametrize("kind", ["plant", "plan_message"])
+def test_a_cancelled_requests_files_leave_the_database(repo, kind):
+    """F268 review: no pick will take them, and the daily copies would carry them for good."""
+    subject = "f7" if kind == "plan_message" else None
+    other = _ask_with_files(repo, "plan_message", "x y", {"text": "Look."})
+    asked = _ask_with_files(repo, kind, subject, {"text": "Blue ducks"})
+    _ask(repo, "change", str(asked), CANCEL)
+    _apply(repo)
+    assert _request(repo, asked)[1] == "cancelled by you"
+    assert _owner_files(repo, asked) == []
+    # a refused one keeps its files until the owner dismisses it
+    assert requests.refused(_row(repo, other))
+    assert _owner_files(repo, other) == [(None, PNG), (None, LOG)]
+    _ask(repo, "dismiss", str(other))
+    _apply(repo)
+    assert _owner_files(repo, other) == []
+
+
+def test_an_edited_message_keeps_its_files(repo):
+    asked = _ask_with_files(repo, "plan_message", "f7", {"text": "Look.", "comments": {}})
+    named = json.loads(str(_row(repo, asked)["value"]))["files"]
+    _ask(repo, "change", str(asked), _message("Look here."))
+    _apply(repo)
+    value = json.loads(str(_row(repo, asked)["value"]))
+    assert (value["text"], value["files"]) == ("Look here.", named) and len(named) == 2
+
+
 def test_a_refused_plant_is_dismissed_once_and_keeps_its_words(repo):
     planted = _ask(repo, "plant", None, BAD_PLANT)
     _apply(repo)

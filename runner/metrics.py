@@ -1395,6 +1395,12 @@ def file_taken(conn: sqlite3.Connection, file_id: int, path: str) -> None:
     conn.execute("UPDATE owner_files SET path = ?, bytes = NULL WHERE id = ?", (path, file_id))
 
 
+def drop_files(conn: sqlite3.Connection, request_id: int) -> None:
+    """The owner cancelled or dismissed a request: its files the runner never wrote go, or the
+    database would hold them for good (ADR 49 item 3)."""
+    conn.execute("DELETE FROM owner_files WHERE request_id = ? AND path IS NULL", (request_id,))
+
+
 def taken_files(conn: sqlite3.Connection, project_id: int, ids: Sequence[int]) -> list[sqlite3.Row]:
     """Those of the files ``ids`` that are the project's and that the runner has written, by id:
     name, mime, size and path."""

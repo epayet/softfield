@@ -21,6 +21,7 @@ from runner.planner import (
     PlannerError,
     asks,
     builds,
+    file_ids,
     file_size,
     lanes,
     plant_words,
@@ -128,11 +129,15 @@ class SentFile:
     size: str
 
 
-def _sent_files(conn: sqlite3.Connection, request_id: int) -> tuple[SentFile, ...]:
-    """The files sent with a request, in the order sent; never their bytes."""
+def _sent_files(conn: sqlite3.Connection, value: object) -> tuple[SentFile, ...]:
+    """The files a plant's or a message's value names, as the lead's prompt reads them, in the
+    order sent; never their bytes. A planted card's first message names its plant's."""
+    ids = file_ids(value)
+    marks = ", ".join("?" for _ in ids)
     rows = conn.execute(
-        "SELECT id, name, mime, size FROM owner_files WHERE request_id = ? ORDER BY id",
-        (request_id,),
+        "SELECT id, name, mime, size FROM owner_files"  # noqa: S608 - only marks
+        f" WHERE id IN ({marks}) ORDER BY id",
+        ids,
     )
     found = []
     for r in rows:
@@ -383,7 +388,7 @@ def coming(conn: sqlite3.Connection, project: str, now: datetime) -> DeskGroup:
                 titled=bool(words and words.title) and _titled(r["value"]),
                 seed=bool(r["subject"]),
                 way=_plant_way(r["value"]),
-                files=_sent_files(conn, r["id"]),
+                files=_sent_files(conn, r["value"]),
             )
             change = changes.pop(str(r["id"]), None)
             if change is not None and change.cancel:
@@ -419,7 +424,7 @@ def coming(conn: sqlite3.Connection, project: str, now: datetime) -> DeskGroup:
                     change=change.id,
                     on_its_way=True,
                     way=_plant_way(late["value"]),
-                    files=_sent_files(conn, late["id"]),
+                    files=_sent_files(conn, late["value"]),
                 )
             )
 

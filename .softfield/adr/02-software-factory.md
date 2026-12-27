@@ -1610,6 +1610,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** `git show --color-moved=plain` marks every line that only moved, so a 5,000-line move is read in its few edited lines. A lead job that can't delete a file leaves it on main with a note, and no gate notices.
 - **Decisions affected:** none.
 
+### F268 (2026-12-27): files with a plant or a thread message ([review](../reviews/f268-having-the-ability-to-upload-files.md))
+
+- **Q1:** three lead tickets by Opus at the first attempt ($2.19, $3.74, $3.21, under 10 minutes each) and one developer ticket (difficulty 3, page): the local model failed twice in 56 minutes (`mypy`, then `protected-paths`), and Sonnet passed it for $0.74 in 9 minutes. No checkpoint. Review round 1: three should-fix, all fixed by the review, and one nit left to plant. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan said an emptied row keeps a file out of the daily copies, but SQLite leaves the bytes in free pages, which the online backup copies. A page and the lead's prompt each found a message's files their own way, and disagreed on a planted card's first message.
+- **Decisions affected:** ADR 49 item 3: a cancelled or dismissed request's files leave the database too.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

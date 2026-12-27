@@ -64,6 +64,24 @@ def test_with_no_copy_one_is_written_with_the_same_tables_and_rows(tmp_path):
     conn.close()
 
 
+def test_a_copy_carries_nothing_the_live_database_let_go(tmp_path):
+    """ADR 49 item 3: a file's bytes emptied at the pick are in no later copy."""
+    backups = _backups(tmp_path)
+    sent = b"the owner's picture " * 5000
+    conn = sqlite3.connect(backups.db)
+    conn.execute("PRAGMA secure_delete = OFF")  # some builds of SQLite turn it on
+    conn.execute("CREATE TABLE files (bytes BLOB)")
+    conn.execute("INSERT INTO files VALUES (?)", (sent,))
+    conn.commit()
+    conn.execute("UPDATE files SET bytes = NULL")
+    conn.commit()
+    conn.close()
+    assert sent[:20] in backups.db.read_bytes()  # still in the live one's free pages
+    path = backups.check(THURSDAY)
+    assert path is not None and sent[:20] not in path.read_bytes()
+    assert path.stat().st_size < len(sent)
+
+
 def test_a_copy_newer_than_every_hours_means_none_then_one_once_older(tmp_path):
     backups = _backups(tmp_path)
     first = backups.check(THURSDAY)

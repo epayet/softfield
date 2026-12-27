@@ -58,14 +58,14 @@ def _with_sent_files(
     """The stored messages, each owner's one with its files (F268 D4). A message names no
     request, but the job queued for it does, ``<thread>#<request>``, at the message's own time;
     messages of one pick share that time and are queued in their order."""
-    asked: dict[str, list[int]] = {}
+    asked: dict[str, list[object]] = {}  # each request's value, which names its files
     for row in conn.execute(
-        "SELECT q.created, r.id FROM work_queue q JOIN owner_requests r"
+        "SELECT q.created, r.value FROM work_queue q JOIN owner_requests r"
         " ON r.project_id = q.project_id AND q.subject = ? || '#' || r.id"
         " WHERE q.project_id = ? AND r.kind = 'plan_message' ORDER BY q.id",
         (thread, project_id),
     ):
-        asked.setdefault(row["created"], []).append(row["id"])
+        asked.setdefault(row["created"], []).append(row["value"])
     found = []
     for msg in messages:
         if msg.author == "owner" and asked.get(msg.at):

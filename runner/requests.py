@@ -393,6 +393,7 @@ def _dismiss(conn: sqlite3.Connection, project_id: int, now: datetime, subject: 
     if not refused(row):
         return f"request {wanted} wasn't refused: nothing to dismiss"
     metrics.dismiss_request(conn, row["id"], now.isoformat())
+    metrics.drop_files(conn, row["id"])
     return f"dismissed request {wanted}"
 
 
@@ -441,6 +442,7 @@ def _change(conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlit
         if data != {"cancel": True}:
             return _CHANGE_VALUE
         metrics.finish_request(conn, target["id"], now.isoformat(), CANCELLED_BY_YOU)
+        metrics.drop_files(conn, target["id"])
         return CANCELLED
     if kind == PLANT and target["subject"]:
         return "a seed's words are the lead's: it can only be cancelled"

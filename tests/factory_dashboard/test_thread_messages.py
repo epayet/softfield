@@ -1172,6 +1172,24 @@ def test_a_waiting_message_with_files_shows_a_thumb_and_a_chip(planning, db_path
     assert chip in html
 
 
+def test_a_planted_cards_first_message_shows_its_plants_files(planning, db_path, serve):
+    """The runner writes that message itself, naming the files that came with the plant."""
+
+    def write(conn: sqlite3.Connection) -> None:
+        file, at = metrics.OwnerFile("top.png", "image/png", PNG), NOW.isoformat()
+        said = {"text": "Blue ducks"}
+        metrics.add_request_with_files(conn, planning, "plant", None, said, [file], at)
+        words = json.dumps({"text": "Blue ducks", "comments": {}, "files": [1]})
+        asked = metrics.add_request(conn, planning, "plan_message", "f6", words, at)
+        row = metrics.find_request(conn, asked)
+        assert row is not None
+        metrics.finish_request(conn, asked, at, _plan_message(conn, planning, NOW, row))
+
+    _write(db_path, write)
+    shown = _files_by_message(_thread(serve(), "f6"))
+    assert shown == {"Looks good.": [], "Blue ducks": [("1", "thumb")]}
+
+
 def test_a_message_whose_request_is_done_still_shows_its_files(planning, db_path, serve):
     """Three messages one pick took, at one time: each keeps its own files, one with none."""
 

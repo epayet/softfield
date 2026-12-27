@@ -175,7 +175,7 @@ def thread_page(
                 with contextlib.suppress(PlannerError):  # one the runner will refuse: as it was
                     text, comments = message(edit["value"] if edit is not None else None)
             points = [{"n": n, "comment": c} for n, c in comments.items()]
-            files = _sent_files(conn, req["id"])
+            files = _sent_files(conn, req["value"])
             messages.append(
                 Message(
                     "owner",

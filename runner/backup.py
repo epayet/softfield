@@ -46,6 +46,9 @@ def copy(db: Path, folder: Path, at: datetime) -> Path:
         ):
             source.backup(dest)
             dest.execute("PRAGMA journal_mode = DELETE")
+            # what the live one deleted goes too: a file the runner took leaves its bytes in
+            # free pages, and each copy would carry them (ADR 49 item 3)
+            dest.execute("VACUUM")
         os.replace(part, target)
     except BaseException:
         for leftover in (part, *(Path(f"{part}{end}") for end in ("-journal", "-wal", "-shm"))):
