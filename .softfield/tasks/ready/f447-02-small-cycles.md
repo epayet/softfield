@@ -17,6 +17,10 @@ files:
   - runner/session.py
   - runner/review_job.py
   - runner/developer_job.py
+  - runner/bench.py
+  - runner/pick.py
+  - runner/router.py
+  - runner/waits.py
   - factory_dashboard/app.py
   - factory_dashboard/coming.py
   - factory_dashboard/projects.py
@@ -35,7 +39,7 @@ Fifteen imports inside functions that need only a small function moved down, or 
 
 ### Context
 Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (D1–D8).
-- `def is_local`, with `LOCAL_PROVIDER`, goes from `runner/local_model.py` to `runner/agents.py`: `def _local_model` in `runner/config.py` and `def co_author` in `runner/gitops.py` import it at the top. Its other callers import it from there.
+- `def is_local`, with `LOCAL_PROVIDER`, goes from `runner/local_model.py` to `runner/agents.py`: `def _local_model` in `runner/config.py` and `def co_author` in `runner/gitops.py` import it at the top. Its other callers (`runner/bench.py`, `developer_job.py`, `local_model.py`, `pick.py`, `router.py`, `session.py`, `waits.py`) import it from there.
 - `runner/config.py` then imports only `runner/metrics.py` and `runner/agents.py`: `runner/gitops.py` and `runner/tasks.py` import `project_main` and `project_checks` at the top.
 - `def matches_any`, `def is_test_file` and `def is_test_code`, with `TESTS_DIR`, go from `runner/gates.py` to `runner/config.py`, beside `class Checks` which they read: `def preflight` in `runner/tasks.py` imports them at the top.
 - `STAND_IN` goes from `runner/review_job.py` to `runner/session.py`, beside the other roles and kinds: `def _copilot_direction` in `runner/developer_job.py` uses it from there.

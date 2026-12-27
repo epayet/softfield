@@ -23,6 +23,7 @@ tests:
   - tests/runner/test_milestone.py
   - tests/runner/test_due_reviews.py
   - tests/runner/test_review_job.py
+  - tests/runner/test_requests.py
 ---
 
 ### Goal
@@ -35,12 +36,13 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - The new module imports `runner/card_docs.py`, `runner/config.py`, `runner/gitops.py`, `runner/review.py`, `runner/state.py` and `runner/tasks.py`, nothing higher.
 - Callers that imported these inside a function import them at the top: three in what was `runner/loop.py`, two in `runner/review_job.py`, and `forget_wrong_stops` in `def open_session`, in `runner/runs.py` since F445. Six in all. `runner/requests.py` calls `milestone.due_reviews`: from here now.
 - D6: tests patch some of these on `milestone` or `loop`: patch them where the caller now reaches them.
+- A test in `tests/runner/test_requests.py` calls `milestone.due_reviews` to check what a request did: it stays there and imports the new module.
 - D7 for each count, then D8.
 
 ### Done when
 - `runner/due_reviews.py` holds those functions and doesn't import `runner/session.py`, `runner/milestone.py` or a job module
 - no module but `runner/cli.py`, or one above `runner/loop.py`, imports `runner/milestone.py`
 - the table's total is 6 lower
-- the tests that call these functions are in `tests/runner/test_due_reviews.py`, none renamed or edited beyond imports and patch targets
+- the tests about these functions are in `tests/runner/test_due_reviews.py` (another module's test that only calls one to check its own result stays), none renamed or edited beyond imports and patch targets
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)

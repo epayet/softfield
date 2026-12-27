@@ -80,3 +80,23 @@ Remove the imports of our own modules that sit inside functions (about 80 in run
 - **Ruled out:** handing the top bar's function to `render` at start-up: fewer moves, but it hides the import where the check can't see it. A folder of pages: a second place to look, and `layout` maps one test folder to one code folder.
 - **Never blocked yet:** the check has run since 2026-12-26 00:55, and no job has failed on it. The gain is in what comes next: page tickets are the likeliest to trip it (ADR 55, Consequences).
 - **Ready tickets that name a file moved here:** 41 name one of ten dashboard files, 48 one of nine runner files (some name both). D8 corrects them.
+
+## Replan (f447-01)
+Checked against `runner/` after F445's ten moves. Docs and tickets only; no Decision changed. Every `def` the five Contexts name is in the file they say, but for `_auto_merge`, which is in the planner job.
+
+**The 36 imports of our own inside functions in `runner/`,** by ticket (imports under `TYPE_CHECKING` aren't counted):
+- **f447-02 (10):** `config` (local model), `gitops` 2, `tasks` 3, `developer_job` (review job), `look` 3 (queries).
+- **f447-03 (11):** `review_job` 5, `planner_job` 2, `pick` 2, `session`, `setup`.
+- **f447-04 (6):** `factory_plan`, `loop`, `pick`, `review_job` 2, `runs` (milestone).
+- **f447-05 (5):** `loop` 2, `planner_job` (approvals), `waits`, `runs` (planting).
+- **f447-06 (1):** `developer_job` (lead job).
+- **f447-08 (1):** `planner_job` (the dashboard's field).
+- **Kept on purpose (2):** `cli`, `look` (the dashboard's app).
+
+**F445's request modules:** `approvals` imports the loop (`keep_blocked_work`) and the planner job (`catch_up_plan`), and `requests` imports the loop (`move_to_ready`, `set_aside`, `keep_blocked_work`), the planner job (`REPORT_ITEM`) and `runs` (kinds and skips). `planting`, `board` and `threads` import none of the three. So ticket 5's moves are enough.
+
+- **f447-02 (small cycles):** changed. `bench.py`, `pick.py`, `router.py` and `waits.py` added: they import `is_local` too.
+- **f447-03 (card docs):** changed. `approvals.py`, `board.py` and `planting.py` added (they use `milestone.card` and its neighbours), with five test files that read a card through it.
+- **f447-04 (due reviews):** changed. `tests/runner/test_requests.py` added (it calls `milestone.due_reviews`).
+- **f447-05 (requests below the scheduler):** changed. `catch_up_plan` calls `both_added`, and `_commits` reads `_COMMITS` and `_APPROVALS`: all go down with them (D4). `_auto_merge` is the planner job's. `test_approvals.py` and `test_board.py` added.
+- **f447-06 (ticket checks):** changed. `merge_ticket` (the lead's tenth name) and `waiting_behind` (`block` calls it) added to what moves; `approvals.py`, `factory_plan.py` and three test files added.

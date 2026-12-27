@@ -16,6 +16,9 @@ files:
   - runner/setup.py
   - runner/owner.py
   - runner/requests.py
+  - runner/approvals.py
+  - runner/board.py
+  - runner/planting.py
   - runner/loop.py
   - runner/pick.py
   - runner/factory_plan.py
@@ -29,6 +32,11 @@ tests:
   - tests/runner/test_milestone.py
   - tests/runner/test_card_docs.py
   - tests/runner/test_review_job.py
+  - tests/runner/test_approvals.py
+  - tests/runner/test_board.py
+  - tests/runner/test_owner.py
+  - tests/runner/test_planner.py
+  - tests/runner/test_planting.py
 ---
 
 ### Goal
@@ -41,7 +49,8 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - What stays in `runner/milestone.py`: `def milestone_metrics`, `def milestone_summary` and all that takes a session.
 - The new module imports `runner/gitops.py` and `runner/tasks.py`, nothing higher.
 - Callers that imported these inside a function import them at the top: `runner/review_job.py` (5 of its 7), `runner/planner_job.py` (2), `runner/session.py`'s `def sync_cards`, `runner/setup.py`, and the two of `card` and `waits_for` that F445 moved out of `runner/loop.py`. Eleven in all.
-- `runner/requests.py` and the modules F445 took from it reach them as `milestone.card`: as `card_docs.card` now. Those that then use nothing else of `runner/milestone.py` stop importing it.
+- `runner/requests.py`, `runner/approvals.py`, `runner/board.py` and `runner/planting.py` reach them as `milestone.card`, `milestone.Card`, `milestone.milestone_doc` and `milestone.milestone_after`: through `card_docs` now. Those that then use nothing else of `runner/milestone.py` stop importing it.
+- The tests of approvals, the board, the owner, the planner and planting read a card with `milestone.card` to check their own results: they stay where they are and import `card_docs` instead.
 - `runner/review_job.py` has local variables named `card`: import the module or the name so that none is shadowed.
 - D7 for each count, then D8.
 
@@ -49,6 +58,6 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - `runner/card_docs.py` holds those functions and imports none of `runner/session.py`, `runner/loop.py`, `runner/milestone.py` or a job module
 - `runner/owner.py` doesn't import `runner/milestone.py`
 - the table's total is 11 lower
-- the tests that call these functions are in `tests/runner/test_card_docs.py`, none renamed or edited beyond imports and patch targets
+- the tests about these functions are in `tests/runner/test_card_docs.py` (another module's test that only reads a card through them stays), none renamed or edited beyond imports and patch targets
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
