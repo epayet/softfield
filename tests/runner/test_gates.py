@@ -106,6 +106,27 @@ def test_layout_matches_dashboard_tests_to_its_modules(repo):
     ]
 
 
+def test_layout_takes_a_test_named_after_a_file_of_any_listed_pair(repo):
+    """ADR 68: a page's script, style sheet or template counts as a module."""
+    (repo / ".softfield" / "project.toml").write_text(
+        '[checks.layouts]\n"tests/web" = [["web", ".py"], ["web/static", ".js"],'
+        ' ["web/templates", ".html"]]\n'
+    )
+    for rel in ("web/board.py", "web/static/notify.js", "web/templates/base.html"):
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("")
+    tests = repo / "tests" / "web"
+    tests.mkdir()
+    for name in ("test_board.py", "test_notify.py", "test_base.py"):
+        (tests / name).write_text("")
+    assert layout_problems(repo) == []
+    (tests / "test_toasts.py").write_text("")
+    assert layout_problems(repo) == [
+        "tests/web/test_toasts.py: no module web/toasts.py or web/static/toasts.js"
+        " or web/templates/toasts.html to match it"
+    ]
+
+
 def _sized(repo: Path, checks: str, files: dict[str, int]) -> list[str]:
     """The size problems of ``repo`` with these ``[checks]`` and tracked files of so many lines."""
     (repo / ".softfield" / "project.toml").write_text(f"[checks]\n{checks}")

@@ -251,6 +251,39 @@ def test_a_wrong_import_setting_is_refused(tmp_path, key, value):
         config.project_checks(repo)
 
 
+def test_a_test_folder_takes_one_layout_pair_or_a_list_of_them(tmp_path):
+    """ADR 68 item 2."""
+    toml = (
+        '\n[checks.layouts]\n"tests/a" = ["a", ".py"]\n'
+        '"tests/b" = [["b", ".py"], ["b/static", ".js"]]\n'
+    )
+    assert config.project_checks(_repo(tmp_path, toml)).layouts == {
+        "tests/a": (("a", ".py"),),
+        "tests/b": (("b", ".py"), ("b/static", ".js")),
+    }
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        *('"a"', "3", '["a"]', '["a", ".py", "b"]', '["a", 1]', "[]", "{ a = 1 }"),
+        *('[["a"]]', '[["a", ".py"], "b"]', '[["a", ".py", "x"]]', '[["a", 1]]'),
+        '[[["a", ".py"]]]',
+    ],
+)
+def test_a_wrong_layout_is_refused(tmp_path, value):
+    repo = _repo(tmp_path, f'\n[checks.layouts]\n"tests/a" = {value}\n')
+    with pytest.raises(ConfigError, match=r"\[checks\].*layouts"):
+        config.project_checks(repo)
+
+
+@pytest.mark.parametrize("value", ['"tests"', "3", '[["a", ".py"]]'])
+def test_layouts_that_are_no_table_are_refused(tmp_path, value):
+    repo = _repo(tmp_path, f"\n[checks]\nlayouts = {value}\n")
+    with pytest.raises(ConfigError, match=r"\[checks\].*layouts"):
+        config.project_checks(repo)
+
+
 def test_a_project_with_a_broken_check_setting_doesnt_load(tmp_path):
     """The runner skips a project that doesn't load; one that loaded and broke at its first
     ticket's pre-flight stopped the run of every project."""

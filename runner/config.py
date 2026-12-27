@@ -416,8 +416,8 @@ class Checks:
     e2e: tuple[str, ...] = ()
     # the argv that runs them, the `e2e` folders after it (F373 D1); never through a shell
     e2e_command: tuple[str, ...] = DEFAULT_E2E_COMMAND
-    # test folder -> (module folder, module suffix): one test file per module (ADR 00 A1)
-    layouts: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    # test folder -> (module folder, module suffix) pairs: one test file per name (ADR 00 A1, 68)
+    layouts: Mapping[str, tuple[tuple[str, str], ...]] = field(default_factory=dict)
     # the most lines a tracked Python file may have, code and test files; 0: no check (ADR 55)
     max_lines: int = 0
     max_test_lines: int = 0
@@ -516,6 +516,24 @@ def _regexes(key: str, value: Any) -> tuple[str, ...]:
     return patterns
 
 
+def _is_pair(value: Any) -> bool:
+    return isinstance(value, list) and len(value) == 2 and all(isinstance(w, str) for w in value)
+
+
+def _layouts(value: Any) -> dict[str, tuple[tuple[str, str], ...]]:
+    """A table of test folder → one ``[folder, suffix]`` pair, or a list of them (ADR 68)."""
+    wrong = ValueError("layouts must be a table of test folder = [folder, suffix], or a list")
+    if not isinstance(value, dict):
+        raise wrong
+    layouts = {}
+    for folder, entry in value.items():
+        pairs = [entry] if _is_pair(entry) else entry
+        if not isinstance(pairs, list) or not pairs or not all(map(_is_pair, pairs)):
+            raise wrong
+        layouts[folder] = tuple((module, suffix) for module, suffix in pairs)
+    return layouts
+
+
 def project_checks(repo: Path) -> Checks:
     """The project's ``[checks]``; the defaults when its project.toml has none."""
     try:
@@ -545,7 +563,7 @@ def project_checks(repo: Path) -> Checks:
             content=tuple(table.get("content", default.content)),
             e2e=tuple(table.get("e2e", default.e2e)),
             e2e_command=_e2e_command(table.get("e2e_command", default.e2e_command)),
-            layouts={str(k): (str(v[0]), str(v[1])) for k, v in table.get("layouts", {}).items()},
+            layouts=_layouts(table.get("layouts", {})),
             max_lines=_line_limit("max_lines", table.get("max_lines", default.max_lines)),
             max_test_lines=_line_limit(
                 "max_test_lines", table.get("max_test_lines", default.max_test_lines)

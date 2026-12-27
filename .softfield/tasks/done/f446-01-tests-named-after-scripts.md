@@ -38,3 +38,10 @@ Read `.softfield/adr/68-a-test-file-may-be-named-after-a-pages-script.md`.
 result: blocked
 reason: the lead ticket changed nothing
 ```
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

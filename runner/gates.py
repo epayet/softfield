@@ -42,7 +42,8 @@ HINTS = {
     "no-new-dependencies": "Undo the dependency change and use what's already installed.",
     "max-diff": "Your diff is far bigger than the goal needs: you probably rewrote a file."
     " Make small, targeted edits instead.",
-    "layout": "Keep one test file per module, named test_<module>.py, directly in its folder.",
+    "layout": "Keep one test file per module, named test_<module>.py, directly in its folder; a"
+    " module is any file [checks.layouts] lists for that folder, a script or template too.",
     # These two show in check-all's output: a ticket that fails them has no retry (ADR 55 item 6)
     "size": "Leave this check failing. Don't split, trim or move code to get under the limit: the"
     " runner blocks the ticket and the lead plans the split.",
@@ -235,9 +236,10 @@ def empty_modules(repo: Path, added: Iterable[str]) -> list[str]:
 
 
 def layout_problems(repo: Path) -> list[str]:
-    """One test file per module, named after it (ADR 00 A1, ADR 06)."""
+    """One test file per module, named after it (ADR 00 A1, ADR 06): a module is a file of any
+    of the test folder's ``[folder, suffix]`` pairs (ADR 68)."""
     problems = []
-    for tests_dir, (package, suffix) in project_checks(repo).layouts.items():
+    for tests_dir, pairs in project_checks(repo).layouts.items():
         root = repo / tests_dir
         if not root.is_dir():
             continue
@@ -249,8 +251,10 @@ def layout_problems(repo: Path) -> list[str]:
                 problems.append(f"{rel}: unit tests live directly in {tests_dir}/")
             elif not path.name.startswith("test_"):
                 problems.append(f"{rel}: unit test files are named test_<module>.py")
-            elif not (repo / package / f"{path.stem[5:]}{suffix}").is_file():
-                problems.append(f"{rel}: no module {package}/{path.stem[5:]}{suffix} to match it")
+            else:
+                modules = [f"{folder}/{path.stem[5:]}{suffix}" for folder, suffix in pairs]
+                if not any((repo / module).is_file() for module in modules):
+                    problems.append(f"{rel}: no module {' or '.join(modules)} to match it")
     return problems
 
 
