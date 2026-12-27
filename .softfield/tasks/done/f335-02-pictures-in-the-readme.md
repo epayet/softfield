@@ -33,3 +33,10 @@ Show the dashboard at work in `README.md` with three pictures, taken by a small 
 - `README.md` has "What it looks like" between "What makes it different" and "Status": the three pictures, each with alt text and a line saying what it shows, the phone's one no wider than a phone; the "Built with it" lines end that section
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -50,11 +50,29 @@ Each step is explained in [Install](#install) and [Your first project](#your-fir
 
 More in [What Softfield is](docs/what-softfield-is.md).
 
+## What it looks like
+
+The dashboard, on Softfield's own project.
+
+**The Overview:** what needs you, what is being worked on now, and what comes next.
+
+![The Overview page: a "Needs you" panel, the ticket the lead is working on now, and the queue of tickets next in line](docs/pictures/overview.png)
+
+**The Board:** every idea as a card, from seed to signed off. You choose the order.
+
+![The Board page: the job running now, then cards in five columns named Seed, Sprouting, Planted, Ripe and Harvested](docs/pictures/board.png)
+
+**Planning, on a phone:** you write what you want, and the lead answers point by point.
+
+<img src="docs/pictures/planning-phone.png" width="390" alt="A planning thread on a phone: the owner asks for the menu in another order, and the lead answers with a short summary and the first of three points">
+
 **Built with it:** Softfield itself. From late September to 26 December 2026, its factory finished
 more than 250 cards, and a model running on the author's own computer wrote about 400 of its merged
 tickets.
 
-**Status:** this is one person's factory, used every day. A first install on another computer, a
+## Status
+
+This is one person's factory, used every day. A first install on another computer, a
 Mac, was started on 24 December 2026, and no job is known to have run there yet. You are welcome
 to [try it](#start), and to expect some rough edges: see [Known gaps](#known-gaps).
 
