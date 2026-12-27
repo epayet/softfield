@@ -17,7 +17,7 @@ An app's row on the Projects page keeps one height, its buttons their places, an
 
 ### Context
 The picture to build is Proposed in `.softfield/cards/f422-mockup/app-row-steady.html`. Read "What I found", D1 to D5 and D7 in `.softfield/cards/f422-there-is-some-layout-shifting-going.md`.
-- Measure first: write the browser test, see it fail on today's row, then change the row. Follow `test_run_opens_the_logs_box_and_the_build_shows_there_without_another_press` in `tests/factory_dashboard/test_projects.py` (its `_busy` helper, `page.route` for the press) and the `set_viewport_size` calls in `tests/factory_dashboard/test_app.py`.
+- Measure first: write the browser test, see it fail on today's row, then change the row. Follow `test_run_opens_the_logs_box_and_the_build_shows_there_without_another_press` in `tests/factory_dashboard/test_projects.py` (its `_busy` helper, `page.route` for the press) and the `set_viewport_size` calls in `tests/factory_dashboard/test_base.py`.
 - The row also grows sideways today: `.proj .plate` and the Archived bay's `.crate` are grids, and `.app-row` keeps its automatic minimum width, so the uncut `.lastline` stretches it past its plate. Measure this too before the fix, with a build line of 60 characters or more at 390 px.
 - `.app-acts` is also used by the "No stack yet" row in `factory_dashboard/templates/projects.html`: leave that row as it is; the three buttons get their own `.app-keys`.
 - The switched-off look is already there: `.btn:disabled` in `factory_dashboard/static/dashboard.css`. A switched-off button carries no `hx-post`, which existing tests check.

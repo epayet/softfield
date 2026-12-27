@@ -4,9 +4,9 @@ milestone: f9-line-polish
 difficulty: 3
 depends_on: []
 files:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_base.py
 tests:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_base.py
 finding: f9-line-polish-C423-4, f9-line-polish-C423-5
 tests_only: true
 ---
@@ -16,8 +16,8 @@ Fix 2 checkpoint findings on f3-30-phone-top-bar's tests: The phone tab test scr
 
 ### Context
 By copilot-auto, standing in for the lead at a checkpoint, on the merge of `.softfield/tasks/done/f3-30-phone-top-bar.md`. It found the code right and its tests weak: change only tests. They pass on main's code, as they should. What it found is under Finding:
-- f9-line-polish-C423-4, should-fix: in `tests/factory_dashboard/test_app.py`, `test_phone_top_bar_is_compact_and_tabs_scroll`.
-- f9-line-polish-C423-5, should-fix: in `tests/factory_dashboard/test_app.py`, `test_desktop_bar_unchanged_at_1440`.
+- f9-line-polish-C423-4, should-fix: in `tests/factory_dashboard/test_base.py`, `test_phone_top_bar_is_compact_and_tabs_scroll`.
+- f9-line-polish-C423-5, should-fix: in `tests/factory_dashboard/test_base.py`, `test_desktop_bar_unchanged_at_1440`.
 - The page scrolls the current tab into view itself, in `factory_dashboard/templates/base.html`. `open_overview` in `tests/factory_dashboard/test_overview.py` serves only `/` and `/live` to the browser: a page whose tab sits past a phone's width needs its own route, built the same way.
 
 ### Finding

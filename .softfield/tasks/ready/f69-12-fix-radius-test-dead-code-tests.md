@@ -6,9 +6,9 @@ area: factory
 difficulty: 2
 depends_on: []
 files:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_dashboard.py
 tests:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_dashboard.py
 finding: f69-i-want-a-button-to-switch-C1826-2
 tests_only: true
 ---
@@ -18,7 +18,7 @@ Fix a checkpoint finding on f69-10-fix-radius-test-dead-code's tests: Radius reg
 
 ### Context
 By copilot-auto, standing in for the lead at a checkpoint, on the merge of `.softfield/tasks/done/f69-10-fix-radius-test-dead-code.md`. It found the code right and its tests weak: change only tests. They pass on main's code, as they should. What it found is under Finding:
-- f69-i-want-a-button-to-switch-C1826-2, should-fix: in `tests/factory_dashboard/test_app.py`, line 3564.
+- f69-i-want-a-button-to-switch-C1826-2, should-fix: in `tests/factory_dashboard/test_dashboard.py`, `test_no_border_radius_except_top_bar_status_dot`.
 
 ### Finding
 f69-i-want-a-button-to-switch-C1826-2: Radius regression test does not prove it rejects a stray radius

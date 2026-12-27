@@ -9,13 +9,14 @@ files:
   - factory_dashboard/app.py
 tests:
   - tests/factory_dashboard/test_app.py
+  - tests/factory_dashboard/test_base.py
 ---
 
 ### Goal
 The top bar's `Status` says whether the owner's request is on its way (`asked: bool`), and hands out no colour it no longer draws.
 
 ### Context
-Read `class Status`, `factory_status` and `factory_wide_status` in `factory_dashboard/app.py`, and `_bar` in `tests/factory_dashboard/test_app.py`.
+Read `class Status`, `factory_status` and `factory_wide_status` in `factory_dashboard/app.py`, and `_bar` in `tests/factory_dashboard/test_base.py`.
 - Since F17 the top bar's words have no colour: `Status.tone` is read only for "asked" (the dashed edge, and `factory_wide_status`'s rank), while `factory_status` still hands out "good", "warn" and "serious".
 - Replace `tone` with `asked: bool`; `_bar` changes with it. Grep the templates for `tone` before removing it.
 

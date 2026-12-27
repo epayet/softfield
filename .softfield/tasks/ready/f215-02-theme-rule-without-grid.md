@@ -8,7 +8,7 @@ files:
   - runner/instructions/author/owner.md
   - .softfield/cards/f81-assess-the-current-ui-state-of.md
 tests:
-  - tests/factory_dashboard/test_app.py
+  - tests/factory_dashboard/test_dashboard.py
 ---
 
 ### Goal
@@ -21,5 +21,5 @@ The owner, 2026-11-04, on `.softfield/cards/f215-i-m-not-a-fan-of.md`: "I'm not 
 
 ### Done when
 - neither file presents a grid as part of the theme for new work
-- no test is added: this is wording, and `tests/factory_dashboard/test_app.py` (from f215-01) already holds the page; it still passes
+- no test is added: this is wording, and `tests/factory_dashboard/test_dashboard.py` (from f215-01) already holds the page; it still passes
 - all gates pass (see `docs/workflow.md`)

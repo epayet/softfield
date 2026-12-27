@@ -3,11 +3,13 @@ import json
 import re
 import sqlite3
 from datetime import timedelta
+from html import unescape
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from factory_dashboard.app import create_app
 from runner import metrics
 from runner.dispatch import FactoryPlan, PlanLine
 from tests.factory_dashboard.conftest import (
@@ -15,6 +17,7 @@ from tests.factory_dashboard.conftest import (
     MACHINE,
     NOW,
     OPUS,
+    OTHER,
     PROJECT,
     _at,
     _job,
@@ -2372,3 +2375,378 @@ def test_pressing_keep_on_a_memory_plate_stores_it_and_shows_it_on_its_way(page,
         conn.close()
     assert [(r[0], r[1], r[3]) for r in rows] == [(PROJECT, "f180/r1", None)]
     assert json.loads(rows[0][2])["keep"] is True
+
+
+# --- f85-02: Before and after on the card's page ---------------------------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8
+CARD = "f50-pictured"
+
+
+def _pictured(
+    db_path: Path,
+    tmp_path: Path,
+    *,
+    project: str = PROJECT,
+    pictures: dict[str, dict[str, str]] | None = None,
+    pages: list[str] | None = None,
+    live: str = "",
+    factory: bool = False,
+    listed: bool = True,
+    files: tuple[str, ...] = (),
+) -> TestClient:
+    """A client over the fixture with ``project``'s checkout at ``tmp_path / project``: a card
+    ``f50-pictured`` (signed off sheet) whose picture folder holds ``files`` and, when
+    ``listed``, f85-01's ``shots.json``."""
+    repo = tmp_path / project
+    (repo / ".softfield").mkdir(parents=True)
+    toml = '[shots]\nprepare = "p"\nserve = "s {port}"\nready = "/"\n'
+    if live:
+        toml += f'live = "{live}"\n'
+    (repo / ".softfield" / "project.toml").write_text(toml, encoding="utf-8")
+    if factory:
+        (repo / "runner").mkdir()
+        (repo / "runner" / "loop.py").write_text("", encoding="utf-8")
+        (repo / "factory_dashboard").mkdir()
+        (repo / "factory_dashboard" / "app.py").write_text("", encoding="utf-8")
+    folder = repo / ".softfield" / "var" / "shots" / CARD
+    folder.mkdir(parents=True)
+    for name in files:
+        (folder / name).write_bytes(PNG)
+    if listed:
+        (folder / "shots.json").write_text(
+            json.dumps({"pages": pages or ["/board"], "base": "x", "pictures": pictures or {}}),
+            encoding="utf-8",
+        )
+    conn = metrics.open_db(db_path)
+    try:
+        project_id = metrics.upsert_project(conn, project, repo=str(repo))
+        metrics.upsert_milestone(
+            conn, project_id, CARD, title="Pictured", signoff={"changed": "It changed."}
+        )
+    finally:
+        conn.close()
+    from factory_dashboard.app import get_now
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+TAKEN = {"state": "taken", "reason": ""}
+ALL_TAKEN = {
+    f"{when}-{width}-{n}.png": TAKEN
+    for when in ("before", "after")
+    for width in ("phone", "wide")
+    for n in (1, 2)
+}
+
+
+def _panel(html: str) -> str:
+    found = re.search(r'<section class="shots" id="shots".*?</section>', html, re.DOTALL)
+    assert found, "no Before and after panel"
+    return found[0]
+
+
+def test_a_card_with_a_list_shows_the_panel_under_what_changed_one_plate_per_address(
+    db_path, tmp_path
+):
+    client = _pictured(
+        db_path, tmp_path, pages=["/board", "/memory/"], pictures=ALL_TAKEN, files=tuple(ALL_TAKEN)
+    )
+    html = client.get(f"/milestones/{CARD}").text
+    # its sheet has no How to test, so none is drawn (F216 D8): Behind it comes next
+    assert html.index('id="what-changed"') < html.index('id="shots"') < html.index('id="behind"')
+    panel = _panel(html)
+    assert panel.index("/board") < panel.index("/memory/")
+    assert panel.count('class="page-plate"') == 2
+    assert f"/milestones/{CARD}/shots/after-phone-1.png" in panel
+    assert f"/milestones/{CARD}/shots/before-wide-2.png" in panel
+    assert "Before and after" in panel
+
+
+def test_a_card_without_a_list_shows_no_panel(db_path, tmp_path):
+    client = _pictured(db_path, tmp_path, listed=False)
+    assert 'id="shots"' not in client.get(f"/milestones/{CARD}").text
+
+
+def test_the_pictures_route_serves_only_named_pngs_of_the_cards_folder(db_path, tmp_path):
+    client = _pictured(
+        db_path, tmp_path, pictures=ALL_TAKEN, files=("after-phone-1.png", "notes.txt", "x.png")
+    )
+    served = client.get(f"/milestones/{CARD}/shots/after-phone-1.png")
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/png"
+    assert served.content == PNG
+    for name in (
+        "notes.txt",
+        "x.png",
+        "after-phone-1.jpg",
+        "after-wide-1.png",  # not taken: missing
+        "..%2Fshots.json",
+        "..%2F..%2Fproject.toml",
+        "after-phone-01.png",
+        "shots.json",
+    ):
+        assert client.get(f"/milestones/{CARD}/shots/{name}").status_code == 404, name
+    assert client.get("/milestones/f99-other/shots/after-phone-1.png").status_code == 404
+
+
+def test_the_pictures_come_from_the_projects_own_folder(db_path, tmp_path):
+    client = _pictured(
+        db_path,
+        tmp_path,
+        project=OTHER,
+        pictures={"after-phone-1.png": TAKEN},
+        files=("after-phone-1.png",),
+    )
+    own = client.get(f"/milestones/{CARD}/shots/after-phone-1.png")
+    assert own.status_code == 404  # the page's project is coucou, whose folder has none
+    served = client.get(f"/milestones/{CARD}/shots/after-phone-1.png?project={OTHER}")
+    assert served.status_code == 200
+    assert (
+        f"/milestones/{CARD}/shots/after-phone-1.png?project={OTHER}"
+        in client.get(f"/milestones/{CARD}?project={OTHER}").text
+    )
+
+
+def test_a_before_recorded_as_new_says_the_page_did_not_exist(db_path, tmp_path):
+    pictures = {
+        "before-phone-1.png": {"state": "new", "reason": ""},
+        "before-wide-1.png": {"state": "new", "reason": ""},
+        "after-phone-1.png": TAKEN,
+        "after-wide-1.png": TAKEN,
+    }
+    client = _pictured(
+        db_path, tmp_path, pictures=pictures, files=("after-phone-1.png", "after-wide-1.png")
+    )
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    assert "This page didn't exist before" in panel
+    assert "before-phone-1.png" not in panel
+
+
+def test_a_picture_that_failed_shows_its_reason_in_a_dashed_plate(db_path, tmp_path):
+    pictures = {
+        "before-phone-1.png": {"state": "failed", "reason": "the app stopped with code 1"},
+        "after-phone-1.png": {"state": "failed", "reason": "it answered 500"},
+    }
+    client = _pictured(db_path, tmp_path, pictures=pictures)
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    assert "The page before couldn't be drawn" in panel
+    assert "the app stopped with code 1" in panel
+    assert "it answered 500" in panel
+    assert 'class="missing"' in panel
+    assert "<img" not in panel
+
+
+TAPPED = '/planning, tap "Build", then "Fast lane"'
+
+
+@pytest.mark.parametrize(
+    ("project", "factory", "href"),
+    [
+        (PROJECT, True, "/planning?project=coucou"),
+        (OTHER, False, "http://a:1/planning"),
+    ],
+)
+def test_a_plate_with_taps_shows_the_whole_entry_and_links_to_the_address_alone(
+    db_path, tmp_path, project, factory, href
+):
+    client = _pictured(
+        db_path, tmp_path, pages=[TAPPED], factory=factory, live="http://a:1", project=project
+    )
+    panel = _panel(client.get(f"/milestones/{CARD}?project={project}").text)
+    link = re.search(r'<a class="live" href="([^"]*)"[^>]*>(.*?)<svg', panel)
+    assert link, panel
+    assert link[1] == href
+    assert unescape(link[2]).strip() == TAPPED
+
+
+def test_a_taken_picture_with_a_reason_shows_the_picture_and_the_reason_under_it(db_path, tmp_path):
+    reason = 'nothing says "Build" to tap: pictured without it'
+    pictures = {
+        "before-phone-1.png": {"state": "taken", "reason": reason},
+        "after-phone-1.png": TAKEN,
+    }
+    client = _pictured(db_path, tmp_path, pictures=pictures, files=tuple(pictures))
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    lines = re.findall(r'<small class="why">(.*?)</small>', panel)
+    assert [unescape(line) for line in lines] == [reason]
+    assert re.search(r'<img src="[^"]*before-phone-1\.png[^>]*></a><small class="why">', panel)
+
+
+def test_the_words_of_an_entry_and_a_reason_are_escaped(db_path, tmp_path):
+    client = _pictured(
+        db_path,
+        tmp_path,
+        pages=['/board, tap "<i>Go</i>"'],
+        pictures={"before-phone-1.png": {"state": "taken", "reason": "<b>gone</b>"}},
+        files=("before-phone-1.png",),
+    )
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    assert "&lt;i&gt;Go&lt;/i&gt;" in panel
+    assert "&lt;b&gt;gone&lt;/b&gt;" in panel
+    assert "<i>" not in panel
+    assert "<b>" not in panel
+
+
+def test_a_long_entry_wraps_inside_its_plate_at_390px(page, db_path, tmp_path):
+    entry = f'/planning, tap "{"Build" * 30}", then "Fast lane"'
+    client = _pictured(db_path, tmp_path, pages=[entry], factory=True)
+    page.set_viewport_size(PHONE)
+    open_page(page, client, f"/milestones/{CARD}")
+    plate = page.locator(".page-plate").bounding_box()
+    link = page.locator(".page-plate a.live").bounding_box()
+    assert plate and link
+    assert link["x"] + link["width"] <= plate["x"] + plate["width"] + 0.5
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
+
+
+def test_a_softfield_cards_address_opens_the_dashboards_page_in_a_new_tab(db_path, tmp_path):
+    client = _pictured(db_path, tmp_path, factory=True, live="http://192.168.1.20:8000")
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    link = re.search(r'<a [^>]*href="(/board\?project=coucou)"[^>]*>', panel)
+    assert link, panel
+    assert 'target="_blank"' in link[0] and 'rel="noopener"' in link[0]
+    assert "192.168.1.20" not in panel
+
+
+def test_another_projects_address_joins_its_live_address(db_path, tmp_path):
+    client = _pictured(
+        db_path, tmp_path, pages=["/memory/"], live="http://192.168.1.20:8000/", project=OTHER
+    )
+    panel = _panel(client.get(f"/milestones/{CARD}?project={OTHER}").text)
+    link = re.search(r'<a [^>]*href="(http://192.168.1.20:8000/memory/)"[^>]*>', panel)
+    assert link, panel
+    assert 'target="_blank"' in link[0] and 'rel="noopener"' in link[0]
+
+
+def test_an_address_with_no_live_is_plain_text_and_a_foreign_address_never_a_link(
+    db_path, tmp_path
+):
+    client = _pictured(db_path, tmp_path, pages=["/memory/", "//evil.example/x"], project=OTHER)
+    panel = _panel(client.get(f"/milestones/{CARD}?project={OTHER}").text)
+    assert "/memory/" in panel
+    assert 'target="_blank"' not in panel
+
+
+def test_a_foreign_address_is_never_a_link_even_with_a_live_address(db_path, tmp_path):
+    client = _pictured(
+        db_path,
+        tmp_path,
+        pages=["//evil.example/x", "https://evil.example/", "/ok"],
+        live="http://a:1",
+        project=OTHER,
+    )
+    panel = _panel(client.get(f"/milestones/{CARD}?project={OTHER}").text)
+    assert "evil.example" not in re.findall(r'href="([^"]*)"', panel)
+    assert not any("evil.example" in href for href in re.findall(r'href="([^"]*)"', panel))
+    assert 'href="http://a:1/ok"' in panel
+
+
+def test_the_panel_has_its_switches_and_the_plans_mockup_when_the_thread_has_one(db_path, tmp_path):
+    client = _pictured(db_path, tmp_path, pictures=ALL_TAKEN, files=tuple(ALL_TAKEN))
+    plain = _panel(client.get(f"/milestones/{CARD}").text)
+    assert "The plan's mock-up" not in plain
+    for word in ("Before", "After", "Phone", "Wide"):
+        assert f">{word}</button>" in plain
+    conn = metrics.open_db(db_path)
+    try:
+        project_id = metrics.find_project(conn, PROJECT)
+        assert project_id is not None
+        thread = metrics.planner_thread(conn, project_id, "f50", NOW.isoformat())
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            NOW.isoformat(),
+            "Here.",
+            proposals=[{"id": "p1", "kind": "mockup", "title": "Mock", "path": "x"}],
+        )
+    finally:
+        conn.close()
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    assert 'href="/planning/f50/proposals/p1?project=coucou"' in panel
+    assert "The plan's mock-up" in panel
+    # a later reply with other proposals, F85's own case, doesn't lose the link
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.add_planner_message(
+            conn,
+            thread["id"],
+            "lead",
+            NOW.isoformat(),
+            "An ADR.",
+            proposals=[{"id": "adr-9", "kind": "adr", "title": "ADR 9", "path": "y"}],
+        )
+    finally:
+        conn.close()
+    panel = _panel(client.get(f"/milestones/{CARD}").text)
+    assert 'href="/planning/f50/proposals/p1?project=coucou"' in panel
+
+
+def test_a_card_without_a_sheet_shows_no_panel_even_with_a_list(db_path, tmp_path):
+    client = _pictured(db_path, tmp_path, pictures=ALL_TAKEN, files=tuple(ALL_TAKEN))
+    conn = metrics.open_db(db_path)
+    try:
+        project_id = metrics.find_project(conn, PROJECT)
+        assert project_id is not None
+        metrics.upsert_milestone(conn, project_id, "f51-unsigned", title="No sheet")
+    finally:
+        conn.close()
+    folder = tmp_path / PROJECT / ".softfield" / "var" / "shots"
+    (folder / "f51-unsigned").mkdir()
+    (folder / "f51-unsigned" / "shots.json").write_text(
+        (folder / CARD / "shots.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    assert 'id="shots"' not in client.get("/milestones/f51-unsigned").text
+
+
+def test_a_broken_project_toml_leaves_the_panel_with_plain_addresses(db_path, tmp_path):
+    client = _pictured(db_path, tmp_path, live="http://a:1")
+    (tmp_path / PROJECT / ".softfield" / "project.toml").write_text("[shots\n", encoding="utf-8")
+    response = client.get(f"/milestones/{CARD}")
+    assert response.status_code == 200
+    assert 'target="_blank"' not in _panel(response.text)
+
+
+def _shown(page) -> list[str]:
+    """The pictures the panel shows now, as their file names."""
+    hrefs = page.locator("#shots a.shot:visible").evaluate_all(
+        "links => links.map(link => link.getAttribute('href'))"
+    )
+    return [href.split("/")[-1].split("?")[0] for href in hrefs]
+
+
+def _lay_out(page) -> None:
+    page.evaluate("() => document.fonts.ready")
+    problems = layout_problems(page)
+    assert problems == [], "\n".join(problems)
+
+
+def test_on_a_phone_the_switches_flip_the_pictures(page, db_path, tmp_path):
+    client = _pictured(db_path, tmp_path, pictures=ALL_TAKEN, files=tuple(ALL_TAKEN))
+    page.set_viewport_size(PHONE)
+    open_page(page, client, f"/milestones/{CARD}")
+    assert _shown(page) == ["after-phone-1.png"]
+    assert page.locator("#shots figcaption:visible").inner_text().lower() == "after · main now"
+    _lay_out(page)
+    page.locator('#shots [data-ba="before"]').click()
+    assert _shown(page) == ["before-phone-1.png"]
+    assert page.locator('#shots [data-ba="before"]').get_attribute("aria-pressed") == "true"
+    page.locator('#shots [data-w="wide"]').click()
+    assert _shown(page) == ["before-wide-1.png"]
+
+
+def test_on_a_wide_screen_before_and_after_sit_side_by_side(page, db_path, tmp_path):
+    client = _pictured(db_path, tmp_path, pictures=ALL_TAKEN, files=tuple(ALL_TAKEN))
+    page.set_viewport_size({"width": 1440, "height": 900})
+    open_page(page, client, f"/milestones/{CARD}")
+    assert _shown(page) == ["before-wide-1.png", "after-wide-1.png"]
+    assert page.locator("#shots .switch.ba").is_hidden()
+    before = page.locator('#shots figure[data-when="before"]').bounding_box()
+    after = page.locator('#shots figure[data-when="after"]').bounding_box()
+    assert before["y"] == after["y"] and before["x"] + before["width"] <= after["x"]
+    _lay_out(page)
+    page.locator('#shots [data-w="phone"]').click()
+    assert _shown(page) == ["before-phone-1.png", "after-phone-1.png"]

@@ -10,14 +10,14 @@ files:
   - factory_dashboard/static/notify.js
   - factory_dashboard/static/dashboard.css
 tests:
-  - tests/factory_dashboard/test_app.py
+  - tests/factory_dashboard/test_notify.py
 ---
 
 ### Goal
 The notification bar's parts are found by class, not by `role="body"` and `role="actions"`, which aren't ARIA roles, and a screen reader hears the bar.
 
 ### Context
-Read `#notify-bar` in `factory_dashboard/templates/base.html` (line 165), its `[role=body]` lookups in `factory_dashboard/static/notify.js` (lines 82 and 101), its `[role=body]` and `[role=actions]` rules in `factory_dashboard/static/dashboard.css` (lines 453–478), and the `test_notification_bar_*` tests in `tests/factory_dashboard/test_app.py`.
+Read `#notify-bar` in `factory_dashboard/templates/base.html` (line 165), its `[role=body]` lookups in `factory_dashboard/static/notify.js` (lines 82 and 101), its `[role=body]` and `[role=actions]` rules in `factory_dashboard/static/dashboard.css` (lines 453–478), and the `test_notification_bar_*` tests in `tests/factory_dashboard/test_notify.py`.
 - Name the parts `class="notify-body"` and `class="notify-actions"`, and give the bar `role="status"`. The template's other `[role=status]` lookups (lines 92 and 100) are the top bar's, inside `bar`: make sure they don't find the notification bar's.
 
 ### Done when

@@ -12,6 +12,7 @@ files:
   - factory_dashboard/static/dashboard.css
 tests:
   - tests/factory_dashboard/test_app.py
+  - tests/factory_dashboard/test_base.py
   - tests/factory_dashboard/test_bench.py
   - tests/factory_dashboard/test_memory.py
 ---
@@ -23,7 +24,7 @@ Bench leaves the menu and is reached from the Agents page, and the logo no longe
 The picture to build is the top bar in Proposed under "/queue, /history, /memory and the top bar" in `.softfield/cards/f440-mockup/say-it-once.html`.
 - `more_pages` in `factory_dashboard/templates/base.html` is the menu. `factory_dashboard/static/dashboard.css` gives each page its width and its step by its place (`data-i`): with nine pages, Tickets takes place 9, with its own width, and the last step has one page less.
 - `/bench` stays, with Agents lit in the menu.
-- `tests/factory_dashboard/test_app.py` lists the menu's pages and measures the menu at several widths; `tests/factory_dashboard/test_memory.py` reads the numbered links of the panel.
+- `SUB_MENU` in `tests/factory_dashboard/test_app.py` lists the menu's pages, `tests/factory_dashboard/test_base.py` measures the menu at several widths; `tests/factory_dashboard/test_memory.py` reads the numbered links of the panel.
 
 ### Done when
 - the menu has nine pages after Board, in today's order without Bench, in the row and in the sub menu

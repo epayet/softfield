@@ -6,9 +6,9 @@ area: factory
 difficulty: 3
 depends_on: []
 files:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_base.py
 tests:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_base.py
 finding: f69-i-want-a-button-to-switch-C1826-1
 tests_only: true
 ---
@@ -18,7 +18,7 @@ Fix a checkpoint finding on f69-09-fix-theme-switch-plate-tests's tests: Theme-b
 
 ### Context
 By copilot-auto, standing in for the lead at a checkpoint, on the merge of `.softfield/tasks/done/f69-09-fix-theme-switch-plate-tests.md`. It found the code right and its tests weak: change only tests. They pass on main's code, as they should. What it found is under Finding:
-- f69-i-want-a-button-to-switch-C1826-1, should-fix: in `tests/factory_dashboard/test_app.py`, line 2971.
+- f69-i-want-a-button-to-switch-C1826-1, should-fix: in `tests/factory_dashboard/test_base.py`, `test_every_page_has_the_theme_button`.
 
 ### Finding
 f69-i-want-a-button-to-switch-C1826-1: Theme-button test still does not verify its rendered contents

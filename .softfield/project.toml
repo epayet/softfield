@@ -18,7 +18,6 @@ max_test_lines = 4000
 imports_at_top = true                   # ADR 55 item 4: own modules are imported at the top
 # Already over their limit (ADR 55 item 9): this list only shrinks
 over_limit = [
-    "tests/factory_dashboard/test_app.py",
     "tests/factory_dashboard/test_board.py",
     "tests/factory_dashboard/test_overview.py",
     "tests/factory_dashboard/test_planning.py",
@@ -41,7 +40,7 @@ over_limit = [
 
 [checks.layouts]                        # one test file per module (ADR 00 A1)
 "tests/runner" = ["runner", ".py"]
-"tests/factory_dashboard" = ["factory_dashboard", ".py"]
+"tests/factory_dashboard" = [["factory_dashboard", ".py"], ["factory_dashboard/static", ".js"], ["factory_dashboard/static", ".css"], ["factory_dashboard/templates", ".html"]]  # ADR 68
 
 # The review's before and after pictures (ADR 40 item 2). The exception to sample data (item 4):
 # a copy of the metrics database, which the review can already read. `uv run` serves the dashboard

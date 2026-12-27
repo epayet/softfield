@@ -14,6 +14,7 @@ wasn't kept: 500k input tokens.
 """
 
 import os
+import re
 import sqlite3
 import time
 from collections.abc import Callable, Iterator
@@ -39,10 +40,35 @@ def _machine_config(monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_uptime(monkeypatch):
     """The top bar never reads the real machine's uptime (F251): no plate, unless a test gives
-    ``machine.booted_at`` a start (``booted`` in test_app.py)."""
+    ``machine.booted_at`` a start (``booted``)."""
     from factory_dashboard import machine
 
     monkeypatch.setattr(machine, "booted_at", lambda now: None)
+
+
+@pytest.fixture
+def booted(monkeypatch):
+    """The machine started at ``BOOTED`` (``_no_uptime`` says it can't tell)."""
+    from factory_dashboard import machine
+
+    monkeypatch.setattr(machine, "booted_at", lambda now: BOOTED)
+
+
+@pytest.fixture
+def three_tries(tmp_path, db_path):
+    """coucou's repo, with this repo's project.toml set to ``max_attempts = 3`` (as
+    ``allowance_client_with`` in test_overview.py writes one)."""
+    repo = tmp_path / "repo"
+    (repo / ".softfield").mkdir(parents=True)
+    toml = (Path(__file__).resolve().parents[2] / ".softfield" / "project.toml").read_text()
+    toml, found = re.subn(r"^max_attempts = \d+", "max_attempts = 3", toml, flags=re.M)
+    assert found == 1
+    (repo / ".softfield" / "project.toml").write_text(toml)
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.upsert_project(conn, PROJECT, repo=str(repo))
+    finally:
+        conn.close()
 
 
 def _set_zone(name: str | None) -> None:
@@ -192,6 +218,7 @@ def dropped_looks(plate) -> dict[str, object]:
 
 PROJECT, OTHER = "coucou", "other"
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
+BOOTED = NOW - timedelta(days=6, hours=4, minutes=18)  # Sat 26 Sep 07:42 UTC, 09:42 in Paris
 LOCAL = "local-qwen3.6-35b-a3b"
 OTHER_LOCAL = "local-other"
 OPUS, SONNET = "claude-opus", "claude-sonnet"

@@ -7,7 +7,7 @@ depends_on: []
 files:
 - factory_dashboard/static/dashboard.css
 tests:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_dashboard.py
 finding: f69-i-want-a-button-to-switch-C1830-1
 ---
 

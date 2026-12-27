@@ -5,9 +5,9 @@ agent: lead
 difficulty: 1
 depends_on: []
 files:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_dashboard.py
 tests:
-- tests/factory_dashboard/test_app.py
+- tests/factory_dashboard/test_dashboard.py
 finding: f69-i-want-a-button-to-switch-C1830-2
 tests_only: true
 ---
@@ -17,7 +17,7 @@ Fix a checkpoint finding on f81-09-send-order-keeps-its-colour's tests: Send-ord
 
 ### Context
 By copilot-auto, standing in for the lead at a checkpoint, on the merge of `.softfield/tasks/done/f81-09-send-order-keeps-its-colour.md`. It found the code right and its tests weak: change only tests. They pass on main's code, as they should. What it found is under Finding:
-- f69-i-want-a-button-to-switch-C1830-2, should-fix: in `tests/factory_dashboard/test_app.py`, line 3976.
+- f69-i-want-a-button-to-switch-C1830-2, should-fix: in `tests/factory_dashboard/test_dashboard.py`, `test_the_projects_send_order_button_carries_btn_and_go`.
 
 ### Finding
 f69-i-want-a-button-to-switch-C1830-2: Send-order test does not check its disabled appearance

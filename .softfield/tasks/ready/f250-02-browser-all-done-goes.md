@@ -8,7 +8,7 @@ files:
   - factory_dashboard/overview.py
   - factory_dashboard/templates/_partials/live.html
 tests:
-  - tests/factory_dashboard/test_app.py
+  - tests/factory_dashboard/test_notify.py
   - tests/factory_dashboard/test_overview.py
 ---
 

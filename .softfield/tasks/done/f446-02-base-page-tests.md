@@ -48,3 +48,10 @@ Then the moves, from `tests/factory_dashboard/test_app.py`, by section:
 - no ticket in `.softfield/tasks/ready/` or `.softfield/tasks/later/` names a moved test beside its old file
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

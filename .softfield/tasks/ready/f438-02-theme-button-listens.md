@@ -8,7 +8,7 @@ depends_on: []
 files:
   - factory_dashboard/templates/base.html
 tests:
-  - tests/factory_dashboard/test_app.py
+  - tests/factory_dashboard/test_base.py
 ---
 
 ### Goal
@@ -20,7 +20,7 @@ D2 in `.softfield/cards/f438-clean-ups-from-reviews-8.md`. All the code is in `f
 - The block under the comment "Theme switch button (f69-01)": add `document.addEventListener("themechange", update);` and remove the `update()` call at the end of the click handler, since the click dispatches `themechange` too.
 - **Keep the last `update()` call, which runs once when the page has loaded:** without it the switch is wrong until the first change.
 
-The tests are already in `tests/factory_dashboard/test_app.py`; two of them are `test_live_system_theme_changes_sync_button_and_dispatch_themechange` and `test_the_choice_stays_on_reload`. No new test is needed.
+The tests are already in `tests/factory_dashboard/test_base.py`; two of them are `test_live_system_theme_changes_sync_button_and_dispatch_themechange` and `test_the_choice_stays_on_reload`. No new test is needed.
 
 ### Done when
 - `aria-checked` and the two titles ("Switch to the light theme", "Switch to the night theme") are set by script in one place in `factory_dashboard/templates/base.html`
