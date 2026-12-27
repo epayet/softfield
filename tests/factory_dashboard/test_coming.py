@@ -2806,3 +2806,40 @@ def test_reviewed_at_uses_its_own_projects_review(db_path, db):
     # PROJECT's m4 still has its own review from the fixture
     found = reviewed_at(db, PROJECT, "m4")
     assert found is not None
+
+
+SENT = [
+    metrics.OwnerFile("top bar.png", "image/png", PNG),
+    metrics.OwnerFile("run.log", "application/octet-stream", LOG),
+]
+
+
+def _plant_with_files(db_path: Path, project: int) -> None:
+    conn = metrics.open_db(db_path)
+    try:
+        said = {"text": "Look at this"}
+        at = _at(timedelta(minutes=5))
+        metrics.add_request_with_files(conn, project, "plant", None, said, SENT, at)
+    finally:
+        conn.close()
+
+
+def test_a_waiting_plant_with_files_shows_a_thumb_and_a_chip(planning, db_path, serve):
+    """One item per file, each a link: a thumbnail for a picture, else a chip with the name and
+    the size, in the row that shows before it is opened."""
+    _plant_with_files(db_path, planning)
+    html = _page(serve())
+    row = html.split('<details class="waiting-plant', 1)[1].split("</summary>", 1)[0]
+    assert re.findall(r'href="/files/(\d+)" class="(\w+)"', row) == [("1", "thumb"), ("2", "chip")]
+    assert '<img src="/files/1" alt="top bar.png"' in row
+    chip = '<b>LOG</b><span class="fname">run.log</span><span class="fsize">2 KB</span>'
+    assert chip in row
+    assert html.count('href="/files/') == 2
+
+
+def test_a_waiting_plants_files_have_the_dashed_edge(page, planning, db_path, serve):
+    _plant_with_files(db_path, planning)
+    open_page(page, serve(), "/planning")
+    for look in ("thumb", "chip"):
+        item = page.locator(f".waiting-plant summary .{look}")
+        assert item.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"

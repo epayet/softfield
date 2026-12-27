@@ -24,6 +24,7 @@ from factory_dashboard.coming import (
     _message_thread,
     _next_reply,
     _retried,
+    _sent_files,
     _writing,
     reply_line,
     reviewed_at,
@@ -47,7 +48,13 @@ from factory_dashboard.planning import (
 from factory_dashboard.plates import memory_plate
 from factory_dashboard.queries import _repo
 from factory_dashboard.sheet import Review, _review
-from factory_dashboard.thread_messages import Message, _messages, _names, _point_links
+from factory_dashboard.thread_messages import (
+    Message,
+    _messages,
+    _names,
+    _point_links,
+    _with_sent_files,
+)
 from factory_dashboard.thread_proposals import (
     Proposal,
     _build_plate,
@@ -141,7 +148,7 @@ def thread_page(
             " WHERE t.project_id = ? AND t.card = ? ORDER BY m.id",
             (project_id, thread),
         ).fetchall()
-        messages = _messages(rows)
+        messages = _with_sent_files(conn, project_id, thread, _messages(rows))
         proposals = _proposals(conn, project_id, thread, rows, known)
         pending = any(
             r["kind"] in REPLIES and str(r["subject"] or "").startswith(f"{thread}#")
@@ -168,8 +175,19 @@ def thread_page(
                 with contextlib.suppress(PlannerError):  # one the runner will refuse: as it was
                     text, comments = message(edit["value"] if edit is not None else None)
             points = [{"n": n, "comment": c} for n, c in comments.items()]
+            files = _sent_files(conn, req["id"])
             messages.append(
-                Message("owner", req["created"], text, points, False, True, req["id"], change)
+                Message(
+                    "owner",
+                    req["created"],
+                    text,
+                    points,
+                    False,
+                    True,
+                    req["id"],
+                    change,
+                    files=files,
+                )
             )
         # Append open send_back requests as waiting messages (D3)
         for req in conn.execute(

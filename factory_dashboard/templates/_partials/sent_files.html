@@ -1,0 +1,12 @@
+{# F268 D4: the files sent with the owner's words; a picture opens full size, the rest downloads #}
+{% if files %}
+<div class="tray">
+  {% for f in files %}
+  {% if f.picture %}
+  <a href="/files/{{ f.id }}" class="thumb"><img src="/files/{{ f.id }}" alt="{{ f.name }}" loading="lazy"></a>
+  {% else %}
+  <a href="/files/{{ f.id }}" class="chip" download><b>{{ f.ending }}</b><span class="fname">{{ f.name }}</span><span class="fsize">{{ f.size }}</span></a>
+  {% endif %}
+  {% endfor %}
+</div>
+{% endif %}

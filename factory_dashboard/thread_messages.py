@@ -3,10 +3,10 @@ page that shows them is ``thread``."""
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from factory_dashboard.coming import _card_titles
+from factory_dashboard.coming import SentFile, _card_titles, _sent_files
 from factory_dashboard.merges import Names, _adr_titles, _known_cards, _text_with_links
 from factory_dashboard.overview import Change
 
@@ -24,6 +24,7 @@ class Message:
     id: int = 0  # a waiting message's request: what a change names (F14 D1)
     change: Change | None = None  # a waiting message's open change: on its way (F14, F359)
     text_html: str | None = None  # the lead's or the runner's text as linked HTML (F37 D3)
+    files: tuple[SentFile, ...] = ()  # the owner's, sent with the message (F268 D4)
 
     @property
     def in_short(self) -> bool:
@@ -49,6 +50,28 @@ def _messages(rows: list[sqlite3.Row]) -> list[Message]:
         )
         for r in rows
     ]
+
+
+def _with_sent_files(
+    conn: sqlite3.Connection, project_id: int | None, thread: str, messages: list[Message]
+) -> list[Message]:
+    """The stored messages, each owner's one with its files (F268 D4). A message names no
+    request, but the job queued for it does, ``<thread>#<request>``, at the message's own time;
+    messages of one pick share that time and are queued in their order."""
+    asked: dict[str, list[int]] = {}
+    for row in conn.execute(
+        "SELECT q.created, r.id FROM work_queue q JOIN owner_requests r"
+        " ON r.project_id = q.project_id AND q.subject = ? || '#' || r.id"
+        " WHERE q.project_id = ? AND r.kind = 'plan_message' ORDER BY q.id",
+        (thread, project_id),
+    ):
+        asked.setdefault(row["created"], []).append(row["id"])
+    found = []
+    for msg in messages:
+        if msg.author == "owner" and asked.get(msg.at):
+            msg = replace(msg, files=_sent_files(conn, asked[msg.at].pop(0)))
+        found.append(msg)
+    return found
 
 
 def _names(conn: sqlite3.Connection, project_id: int | None, repo: Path | None) -> Names:

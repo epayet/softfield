@@ -87,6 +87,7 @@
         <span class="desk-title{% if item.cancelled %} strikethrough{% endif %}">{{ item.title }}</span>
         {% if item.way %}<span class="way-tag">{{ item.way }}</span>{% endif %}
         <span class="desk-words">{{ item.words }}</span>
+        {% with files = item.files %}{% include "_partials/sent_files.html" %}{% endwith %}
         {% with asked = {"id": item.change, "done": none} %}{% include "_partials/request.html" %}{% endwith %}
       </div>
       {% else %}
@@ -98,6 +99,7 @@
             <span class="desk-title">{{ item.title }}</span>
             {% if item.way %}<span class="way-tag">{{ item.way }}</span>{% endif %}
             {% if item.words %}<span class="desk-words">{{ item.words }}</span>{% endif %}
+            {% with files = item.files %}{% include "_partials/sent_files.html" %}{% endwith %}
             {% if item.change %}
             <span class="again">Tap to edit again</span>
             {% with asked = {"id": item.change, "done": none} %}{% include "_partials/request.html" %}{% endwith %}

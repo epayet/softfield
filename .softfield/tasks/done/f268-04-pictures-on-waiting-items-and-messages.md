@@ -28,3 +28,12 @@ The picture to build: `.softfield/cards/f268-mockup/pictures.html` (Proposed, th
 - a plant or message without `files` renders exactly as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 3919
+gate_failures: ['mypy', 'protected-paths']
+tokens: 12094017
+```

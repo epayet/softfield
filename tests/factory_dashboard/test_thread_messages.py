@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from runner import metrics
+from runner.threads import _plan_message
 from tests.factory_dashboard.conftest import (
     NOW,
     _at,
@@ -16,7 +17,7 @@ from tests.factory_dashboard.conftest import (
     requests_until,
     watch_requests,
 )
-from tests.factory_dashboard.test_coming import ASKED, _asked_changes
+from tests.factory_dashboard.test_coming import ASKED, PNG, _asked_changes
 from tests.factory_dashboard.test_planning import (
     _SEVEN_POINTS,
     MESSAGE,
@@ -1137,3 +1138,68 @@ def test_a_remember_point_with_non_memory_action_shows_action_without_plate(
     )
     # The action text is shown as-is
     assert "Not a memory line at all" in point_html, "action text should appear in the point"
+
+
+def _send(conn: sqlite3.Connection, project: int, text: str, *names: str) -> int:
+    """The owner's message on f6, with a file of each name."""
+    files = [
+        metrics.OwnerFile(n, "image/png" if n.endswith(".png") else "text/plain", PNG)
+        for n in names
+    ]
+    said = {"text": text, "comments": {}}
+    at = _at(timedelta(minutes=5))
+    return metrics.add_request_with_files(conn, project, "plan_message", "f6", said, files, at)
+
+
+def _files_by_message(html: str) -> dict[str, list[tuple[str, str]]]:
+    """Each owner's message by its words: the id and look of each file it shows."""
+    found = {}
+    for article in re.findall(r'<article class="message".*?</article>', html, re.S):
+        if said := re.search(r'<p class="said[^"]*">(.*?)</p>', article, re.S):
+            found[said[1]] = re.findall(r'href="/files/(\d+)" class="(\w+)"', article)
+    return found
+
+
+def test_a_waiting_message_with_files_shows_a_thumb_and_a_chip(planning, db_path, serve):
+    _write(db_path, lambda conn: _send(conn, planning, "Look at this", "top.png", "run.log"))
+    html = _thread(serve(), "f6")
+    shown = _files_by_message(html)
+    assert shown == {"Looks good.": [], "Look at this": [("1", "thumb"), ("2", "chip")]}
+    assert '<img src="/files/1" alt="top.png"' in html
+    chip = (
+        f'<b>LOG</b><span class="fname">run.log</span><span class="fsize">{len(PNG)} bytes</span>'
+    )
+    assert chip in html
+
+
+def test_a_message_whose_request_is_done_still_shows_its_files(planning, db_path, serve):
+    """Three messages one pick took, at one time: each keeps its own files, one with none."""
+
+    def write(conn: sqlite3.Connection) -> None:
+        asked = [
+            _send(conn, planning, "First", "top.png"),
+            metrics.add_request(
+                conn,
+                planning,
+                "plan_message",
+                "f6",
+                json.dumps({"text": "Second"}),
+                _at(timedelta(minutes=4)),
+            ),
+            _send(conn, planning, "Third", "run.log"),
+        ]
+        for request_id in asked:
+            row = metrics.find_request(conn, request_id)
+            assert row is not None
+            result = _plan_message(conn, planning, NOW, row)
+            metrics.finish_request(conn, request_id, NOW.isoformat(), result)
+
+    _write(db_path, write)
+    html = _thread(serve(), "f6")
+    assert "data-waiting" not in html
+    assert _files_by_message(html) == {
+        "Looks good.": [],
+        "First": [("1", "thumb")],
+        "Second": [],
+        "Third": [("2", "chip")],
+    }

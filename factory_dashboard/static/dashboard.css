@@ -2081,6 +2081,12 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 .tray .x { position: absolute; top: -10px; right: -10px; width: 28px; height: 28px; padding: 0; border: 1px solid var(--rule); background: var(--bay); color: var(--fg); font: 600 14px var(--mono); display: grid; place-items: center; cursor: pointer; }
 .tray .x::before { content: ""; position: absolute; inset: -8px; }  /* a 44 px tap */
 .tray .chip .x { top: 4px; right: 12px; }
+/* the files sent, on a message and a waiting plant: links, and dashed while they wait */
+.tray a.chip { text-decoration: none; }
+.message .tray { margin: 0 0 4px; }
+.message .tray .thumb { width: 96px; height: 96px; }
+.desk-item .tray { margin-top: 6px; }
+:is(.message[data-waiting], .desk-coming) .tray :is(.thumb, .chip) { border: 1px dashed var(--hazard); clip-path: none; }
 .desk-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--grid); }
 .desk-group:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
 .group-head { margin: 0; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--c, var(--muted)); display: flex; align-items: center; gap: 8px; }

@@ -21,6 +21,7 @@ from runner.planner import (
     PlannerError,
     asks,
     builds,
+    file_size,
     lanes,
     plant_words,
     thread_key,
@@ -117,6 +118,38 @@ class RefusedItem(DeskItem):
 
 
 @dataclass(frozen=True)
+class SentFile:
+    """A file sent with the owner's words (F268 D4), as a thumbnail or a chip shows it."""
+
+    id: int
+    name: str
+    picture: bool
+    ending: str  # a chip's mark: the name's ending in capitals, or FILE, as files.js has it
+    size: str
+
+
+def _sent_files(conn: sqlite3.Connection, request_id: int) -> tuple[SentFile, ...]:
+    """The files sent with a request, in the order sent; never their bytes."""
+    rows = conn.execute(
+        "SELECT id, name, mime, size FROM owner_files WHERE request_id = ? ORDER BY id",
+        (request_id,),
+    )
+    found = []
+    for r in rows:
+        _, dot, ending = r["name"].rpartition(".")
+        found.append(
+            SentFile(
+                r["id"],
+                r["name"],
+                r["mime"].startswith("image/"),
+                ending.upper() if dot and 0 < len(ending) <= 5 else "FILE",
+                file_size(r["size"]),
+            )
+        )
+    return tuple(found)
+
+
+@dataclass(frozen=True)
 class WaitingPlant(DeskItem):
     """A plant the runner hasn't taken (F14): its row opens to edit or cancel it. A change on
     its way shows, its status polling; after an edit the row still opens (F359), after a
@@ -130,6 +163,7 @@ class WaitingPlant(DeskItem):
     late: bool = False  # the runner had already taken the plant when the change was asked
     change: int | None = None  # the open change's request
     way: str = ""  # "build", "build · fast lane" or "ask · fast lane" from the plant value
+    files: tuple[SentFile, ...] = ()
 
 
 def _plant_way(value: str | None) -> str:
@@ -349,6 +383,7 @@ def coming(conn: sqlite3.Connection, project: str, now: datetime) -> DeskGroup:
                 titled=bool(words and words.title) and _titled(r["value"]),
                 seed=bool(r["subject"]),
                 way=_plant_way(r["value"]),
+                files=_sent_files(conn, r["id"]),
             )
             change = changes.pop(str(r["id"]), None)
             if change is not None and change.cancel:
@@ -384,6 +419,7 @@ def coming(conn: sqlite3.Connection, project: str, now: datetime) -> DeskGroup:
                     change=change.id,
                     on_its_way=True,
                     way=_plant_way(late["value"]),
+                    files=_sent_files(conn, late["id"]),
                 )
             )
 
