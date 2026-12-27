@@ -1,4 +1,4 @@
-# Milestone F469: In the weekly report's line on the tickets Claude took…
+# Milestone F469: The weekly report says when Claude's meter fell back within its week
 
 > **State:** idea · **Origin:** review · **From:** F454 · **Edited:** no
 > Planted by the owner on 2026-12-27.
