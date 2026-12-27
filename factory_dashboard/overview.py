@@ -27,6 +27,7 @@ from factory_dashboard.app import (
     factory_wide_status,
     render,
 )
+from factory_dashboard.away import away_cards, away_every
 from factory_dashboard.meters import (
     agent_allowances,
     claude_pace,
@@ -812,7 +813,7 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
     # f3-21: the span While you were away shows, from ?since= (an option chosen), else since
     # the owner last looked (the cookie, read before it is set again below)
     since, choices = stretches(request, project, local, "/")
-    away = queries.away_every(conn, names, since, local)
+    away = away_every(conn, names, since, local)
     response = render(
         request,
         conn,
@@ -821,7 +822,7 @@ def overview(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
         {
             "active": "/",
             "away": away,
-            "cards": queries.away_cards(conn, away.merged, since, local),
+            "cards": away_cards(conn, away.merged, since, local),
             "since": since,
             "choices": choices,
             "now": local,
@@ -878,7 +879,7 @@ def away_partial(request: Request, conn: Db, project: Project, now: Now) -> HTML
 
     local = now.astimezone()
     _, since = chosen_stretch(request, local)
-    away = queries.away_every(conn, every_project(conn, project), since, local)
+    away = away_every(conn, every_project(conn, project), since, local)
     return render(
         request,
         conn,
@@ -887,7 +888,7 @@ def away_partial(request: Request, conn: Db, project: Project, now: Now) -> HTML
         {
             "since": since,
             "away": away,
-            "cards": queries.away_cards(conn, away.merged, since, local),
+            "cards": away_cards(conn, away.merged, since, local),
             "now": local,
         },
         is_factory_wide=True,
