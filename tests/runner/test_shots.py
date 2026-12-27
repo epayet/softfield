@@ -324,6 +324,59 @@ def test_a_changed_tap_starts_the_pictures_again(app, shoot):
     assert (_folder(app) / "before-wide-1.png").read_bytes() == b"png"
 
 
+def test_pictures_are_stale_until_taken_with_todays_setup(app, shoot):
+    """F85 D14: no list, or one from before the list kept its setup."""
+    assert shots.stale(app, KEY)
+    _take(app)
+    assert not shots.stale(app, KEY)
+    listed = _list(app)
+    del listed["setup"]
+    (_folder(app) / shots.LIST_FILE).write_text(json.dumps(listed))
+    assert shots.stale(app, KEY)
+
+
+def test_a_changed_setup_makes_them_stale_and_a_comment_doesnt(app, shoot):
+    _take(app)
+    with (app / ".softfield" / "project.toml").open("a") as toml:
+        toml.write("# a comment\n")
+    assert not shots.stale(app, KEY)
+    _set_shots(app, _toml(f"{sys.executable} app.py {{port}} again"))
+    assert shots.stale(app, KEY)
+
+
+def test_a_changed_list_makes_them_stale(app, shoot):
+    _take(app)
+    _card(app, "`/second`")
+    assert shots.stale(app, KEY)
+
+
+def test_a_failed_picture_alone_isnt_stale(app, shoot):
+    _set_shots(app, _toml("exit 3 {port}"))
+    _take(app)
+    assert _list(app)["pictures"]["after-wide-1.png"]["state"] == shots.FAILED
+    assert not shots.stale(app, KEY)
+
+
+@pytest.mark.parametrize("shots_toml", ["", "\n[shots]\nready = '/'\n"], ids=["none", "broken"])
+def test_nothing_is_stale_without_a_setup_that_can_work(app, shots_toml):
+    _set_shots(app, shots_toml)
+    assert not shots.stale(app, KEY)
+
+
+def test_a_card_without_the_section_is_never_stale(app):
+    (app / ".softfield" / "cards" / f"{KEY}.md").write_text("# Nothing to see\n")
+    assert not shots.stale(app, KEY)
+
+
+def test_a_changed_setup_takes_the_before_again(app, shoot):
+    """Both sides stay on one setup (D2)."""
+    _take(app)
+    (_folder(app) / "before-wide-1.png").write_bytes(b"with the old setup")
+    _set_shots(app, _toml(f"{sys.executable} app.py {{port}} again"))
+    _take(app)
+    assert (_folder(app) / "before-wide-1.png").read_bytes() == b"png"
+
+
 def test_an_after_that_fails_leaves_no_old_picture(app, shoot, monkeypatch):
     _take(app)
     _set_shots(app, _toml("exit 3 {port}"))

@@ -29,3 +29,10 @@ Read D5 and D14 and "Unstyled and missing pictures" in `.softfield/cards/f85-whe
 - a card signed off, or still being built, gets none
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `runner/instructions/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

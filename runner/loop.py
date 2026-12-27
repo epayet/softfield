@@ -26,6 +26,7 @@ from runner import (
     router,
     runs,
     session,
+    shots,
     switches,
     waits,
 )
@@ -34,7 +35,7 @@ from runner.claude_update import KIND as CLAUDE_UPDATE_KIND
 from runner.claude_update import check_update
 from runner.config import Config, read_protected
 from runner.developer_job import _save_thinking, run_task
-from runner.due_reviews import _reviewed, due_reviews
+from runner.due_reviews import _reviewed, due_reviews, ripe_cards
 from runner.factory_plan import PAUSED_WORDS, _counted, _project_plan, dry_run_plan, store_plan
 from runner.gitops import (
     Git,
@@ -613,6 +614,17 @@ def _queue_due_review(s: Session) -> None:
     _queue_review(s, key)
 
 
+def _retake_stale_pictures(s: Session) -> None:
+    """F85 D14: the first card waiting for sign-off whose pictures no longer match its setup or
+    list gets new ones, with no Claude job. One a pick, so no pick is held up for long."""
+    waiting = ripe_cards(s.repo, s.state)
+    key = next((k for k in waiting if shots.stale(s.repo, k)), None)
+    if key is None:
+        return
+    with doing(s, f"taking the pictures of {key} again"):
+        shots.take(s.repo, key, f"{key}-start", s.log)
+
+
 def _queue_review(s: Session, key: str) -> dispatch.Queued:
     if s.project_id is not None:
         _record(s, metrics.upsert_milestone, s.project_id, key, status=metrics.REVIEW_DUE)
@@ -873,6 +885,7 @@ def work_queue(
         if reviews and not being_set_up:
             _queue_due_review(s)
             _queue_weekly_report(s)
+            _retake_stale_pictures(s)
         # After the two above: a review queued by this pick may start in it (F89)
         if s.state.owner_pause is None:  # its probe is a Claude job (ADR 54 item 1)
             waits.fresh_reading(s)

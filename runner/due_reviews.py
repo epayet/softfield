@@ -53,14 +53,25 @@ def forget_wrong_stops(repo: Path, state: State) -> list[str]:
 def due_reviews(repo: Path, state: State) -> list[str]:
     """The milestones whose review `runner run` starts, in milestone order, by full key: every
     ticket in done/, not signed off, and no review yet or a new round due (F65 D1)."""
+    keys = _built(repo)
+    rounds = _new_rounds(repo, [key for key in keys if _reviewed(repo, state, key)])
+    return [key for key in keys if key in rounds or not _reviewed(repo, state, key)]
+
+
+def ripe_cards(repo: Path, state: State) -> list[str]:
+    """The cards waiting for the owner's sign-off: built, reviewed and not signed off, in
+    milestone order, by full key."""
+    return [key for key in _built(repo) if _reviewed(repo, state, key)]
+
+
+def _built(repo: Path) -> list[str]:
+    """The milestones with every ticket in done/ and not signed off, in order, by full key."""
     names = named_keys(repo)
     building = set().union(*(_ticket_milestones(repo, folder) for folder in _BUILDING))
     built = sorted(_ticket_milestones(repo, "done") - building, key=milestone_order)
-    keys = [
+    return [
         key for key in (names.get(short, short) for short in built) if not signed_off(repo, key)
     ]
-    rounds = _new_rounds(repo, [key for key in keys if _reviewed(repo, state, key)])
-    return [key for key in keys if key in rounds or not _reviewed(repo, state, key)]
 
 
 def _new_rounds(repo: Path, keys: list[str]) -> dict[str, str]:

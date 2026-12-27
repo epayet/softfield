@@ -7,6 +7,7 @@ Playwright is a dev dependency, and the installed ``softfield`` has none: the br
 process of its own, from Softfield's own project (``python -m runner.shots``)."""
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -22,7 +23,7 @@ from typing import IO
 from urllib.parse import urlsplit
 
 from runner import procs
-from runner.config import Shots, project_shots
+from runner.config import ConfigError, Shots, project_shots
 from runner.gitops import Git
 from runner.tasks import milestone_file
 
@@ -430,6 +431,26 @@ def card_pages(repo: Path, key: str) -> list[str]:
     return pages(doc.read_text(encoding="utf-8")) if doc.is_file() else []
 
 
+def _fingerprint(shots: Shots) -> str:
+    """Of the values as read, so a comment in project.toml changes nothing (F85 D14)."""
+    return hashlib.sha256(json.dumps(asdict(shots), sort_keys=True).encode()).hexdigest()
+
+
+def stale(repo: Path, key: str) -> bool:
+    """Whether the card's pictures weren't taken with today's ``[shots]`` and list of pages
+    (F85 D14). A failed picture alone doesn't make them so; nor does a setup that can't be read,
+    and nothing here raises."""
+    try:
+        addresses = card_pages(repo, key)
+        shots = project_shots(repo) if addresses else None
+        if shots is None:
+            return False
+        listed = read_list(repo / SHOTS_DIR / key)
+        return listed.get("setup") != _fingerprint(shots) or listed.get("pages") != addresses
+    except (ConfigError, OSError, ValueError):
+        return False
+
+
 def _take(repo: Path, key: str, base: str, log: Callable[[str], None]) -> None:
     addresses = card_pages(repo, key)
     if not addresses:
@@ -440,7 +461,9 @@ def _take(repo: Path, key: str, base: str, log: Callable[[str], None]) -> None:
     folder = repo / SHOTS_DIR / key
     folder.mkdir(parents=True, exist_ok=True)
     listed = read_list(folder)
-    same = listed.get("pages") == addresses and listed.get("base") == base
+    setup = _fingerprint(shots)
+    was = (listed.get("pages"), listed.get("base"), listed.get("setup"))
+    same = was == (addresses, base, setup)
     kept = _kept_before(listed, folder) if same else {}
     after = _wanted("after", addresses)
     before = [w for w in _wanted("before", addresses) if w.file not in kept]
@@ -453,6 +476,7 @@ def _take(repo: Path, key: str, base: str, log: Callable[[str], None]) -> None:
             {
                 "pages": addresses,
                 "base": base,
+                "setup": setup,
                 "pictures": {f: asdict(p) for f, p in sorted((kept | results).items())},
             },
             indent=2,
@@ -465,9 +489,9 @@ def _take(repo: Path, key: str, base: str, log: Callable[[str], None]) -> None:
 
 
 def take(repo: Path, key: str, base: str, log: Callable[[str], None]) -> None:
-    """The card's pictures for this review round, in ``repo``'s ``.softfield/var/shots/<key>/``:
-    the after again, the before once. Nothing to do without ``[shots]`` or a list of pages, and
-    whatever goes wrong, the round goes on."""
+    """The card's pictures, for a review round or a changed setup, in ``repo``'s
+    ``.softfield/var/shots/<key>/``: the after again, the before once per setup and list. Nothing
+    to do without ``[shots]`` or a list of pages, and whatever goes wrong, the caller goes on."""
     try:
         _take(repo, key, base, log)
     except Exception as exc:

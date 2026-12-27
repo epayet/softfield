@@ -39,6 +39,7 @@ from runner import (
     runs,
     self_update,
     session,
+    shots,
     ticket_checks,
     waits,
 )
@@ -10047,3 +10048,84 @@ def test_claude_as_developer_reads_the_projects_language_guide(
     monkeypatch.setattr(claude, "run_claude", run_claude)
     _alone(repo)
     assert GUIDE.read_text(encoding="utf-8").strip() in seen[0]
+
+
+# --- pictures follow their setup until the sign-off (F85 D14) ----------------------------
+
+
+def _cards_with_pictures(repo: Path, monkeypatch, *keys: str, failing: bool = False):
+    """Each card reviewed, listing a page, in a project with ``[shots]``; the pictures
+    themselves are faked. Returns the session and the befores' commits, per round taken."""
+    cards = repo / ".softfield" / "cards"
+    cards.mkdir(parents=True, exist_ok=True)
+    for key in keys:
+        (cards / f"{key}.md").write_text(f"# {key}\n\n## Before and after\n- `/`\n")
+        _ticket_in(repo, "done", f"{key}-01-a")
+    with (repo / ".softfield" / "project.toml").open("a") as toml:
+        toml.write("\n[shots]\nprepare = 'true'\nserve = 'serve {port}'\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "cards with pictures")
+    taken: list[str] = []
+
+    def pictured(repo_, found, base, after, before, folder):
+        taken.append(base)
+        state = shots.FAILED if failing else shots.TAKEN
+        return {w.file: shots.Picture(state) for w in [*after, *before]}
+
+    monkeypatch.setattr(shots, "_round", pictured)
+    s = runs.open_session(_config(repo))
+    s.state.review_stop = {key: "clean" for key in keys}
+    return s, taken
+
+
+def _pick_once(s: session.Session) -> None:
+    loop.work_queue(s, reviews=True, wait=False, once=True, take_tickets=False)
+
+
+def test_a_ripe_card_with_no_setup_in_its_list_is_pictured_at_one_pick_only(repo, monkeypatch):
+    s, taken = _cards_with_pictures(repo, monkeypatch, "f9")
+    folder = repo / shots.SHOTS_DIR / "f9"
+    folder.mkdir(parents=True)
+    (folder / shots.LIST_FILE).write_text('{"pages": ["/"], "base": "f9-start"}')
+    _pick_once(s)
+    assert taken == ["f9-start"]
+    _pick_once(s)
+    assert taken == ["f9-start"]
+    runs.close_session(s)
+
+
+def test_a_pick_pictures_one_stale_card_only(repo, monkeypatch):
+    s, taken = _cards_with_pictures(repo, monkeypatch, "f9", "f10")
+    _pick_once(s)
+    assert taken == ["f9-start"]
+    _pick_once(s)
+    assert taken == ["f9-start", "f10-start"]
+    runs.close_session(s)
+
+
+def test_failed_pictures_with_the_same_setup_arent_taken_again(repo, monkeypatch):
+    s, taken = _cards_with_pictures(repo, monkeypatch, "f9", failing=True)
+    _pick_once(s)
+    _pick_once(s)
+    assert taken == ["f9-start"]
+    runs.close_session(s)
+
+
+@pytest.mark.parametrize("why", ["signed off", "tagged done", "still built", "not reviewed"])
+def test_a_card_that_isnt_ripe_gets_no_pictures(repo, monkeypatch, why):
+    s, taken = _cards_with_pictures(repo, monkeypatch, "f9")
+    if why == "signed off":
+        (repo / ".softfield" / "cards" / "f9.md").write_text(
+            "# f9\n\n> **Status: done.**\n\n## Before and after\n- `/`\n"
+        )
+        git(repo, "commit", "-q", "-am", "signed off")
+    elif why == "tagged done":
+        git(repo, "tag", "f9-done")
+    elif why == "still built":
+        _ticket_in(repo, "ready", "f9-02-b")
+    else:
+        s.state.review_stop = {}
+        s.state.review_counts = {"f9": [1]}
+    loop._retake_stale_pictures(s)
+    assert taken == []
+    runs.close_session(s)
