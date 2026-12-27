@@ -98,7 +98,7 @@ def test_an_agent_that_never_replayed_a_checkpoint_is_not_listed(review_client):
     assert "local-qwen3.6-35b-a3b" not in panel
 
 
-def test_without_review_replays_the_panel_says_so(client):
-    panel = _panel(client.get("/agents").text)
-    assert "No agent has replayed a checkpoint yet" in panel
-    assert "softfield bench --review" in panel
+def test_without_review_replays_there_is_no_panel(client):
+    html = client.get("/agents").text
+    assert 'id="eligibility"' not in html
+    assert "softfield bench --review" not in html

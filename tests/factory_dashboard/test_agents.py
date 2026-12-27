@@ -55,35 +55,9 @@ def charts(html: str) -> dict[str, object]:
 
 def test_efficiency_numbers_for_fixture_local_agent(serve):
     html = serve(live=False).get("/agents").text
-    eff = section(html, "efficiency")
-    assert LOCAL in eff
-    # Read the local agent's row cell by cell (raw HTML)
-    eff_raw = section_raw(html, "efficiency")
-    local_row_match = re.search(rf"<tr>.*?{re.escape(LOCAL)}.*?</tr>", eff_raw, re.S)
-    assert local_row_match, f"no row for {LOCAL}"
-    local_row = local_row_match.group(0)
-    # jobs=5
-    assert '<td class="num">5</td>' in local_row
-    # merged=2
-    assert '<td class="num">2</td>' in local_row
-    # attempt_tickets=3
-    assert '<td class="num">3</td>' in local_row
-    # first_attempt_pass=67%
-    assert "67%" in local_row
-    # attempts_per_merge=2.5
-    assert '<td class="num">2.5</td>' in local_row
-    # minutes_per_merge=25.0
-    assert '<td class="num">25.0</td>' in local_row
-    # tokens_per_merge=287500
-    assert '<td class="num">287500</td>' in local_row
-    # tokens_per_second=192
-    assert '<td class="num">192</td>' in local_row
-    # escalation_rate=33%
-    assert "33%" in local_row
-    # dollars=$0.00
-    assert "$0.00" in local_row
-    # most_failed_gate=–
-    assert "\u2013" in local_row
+    [row] = [r for r in efficiency_rows(html) if r[0] == LOCAL]
+    # jobs, merged, first time, tries, minutes and tokens a merge, to the lead, gate, spent
+    assert row[1:] == ["5", "2", "67%", "2.5", "25.0", "288k", "33%", "–", "$0.00"]
 
 
 def test_agents_roles_table_has_cell_per_pair(client):
@@ -97,11 +71,12 @@ def test_agents_roles_table_has_cell_per_pair(client):
     assert "review" in roles
 
 
-def test_empty_state_when_no_ratings(serve):
+def test_no_ratings_and_no_replays_draw_no_panel(serve):
     html = serve(live=False).get("/agents").text
-    ratings = section(html, "ratings")
-    assert "Ratings start after f1-24" in ratings
-    assert "data-chart" not in ratings
+    assert 'id="ratings"' not in html
+    assert 'id="eligibility"' not in html
+    for gone in ("Ratings start after", "softfield bench --review", "[roles]", "ADR 32", "None"):
+        assert gone not in html
 
 
 def write_ratings(conn: sqlite3.Connection) -> None:
@@ -152,17 +127,10 @@ def test_rating_chart_json_with_two_changes(rating_client):
 
 def test_claude_sonnet_shows_dashes_for_per_merge(serve):
     html = serve(live=False).get("/agents").text
-    eff = section(html, "efficiency")
-    assert SONNET in eff
-    # Find the row containing SONNET (raw HTML)
-    eff_raw = section_raw(html, "efficiency")
-    sonnet_row_match = re.search(rf"<tr>.*?{re.escape(SONNET)}.*?</tr>", eff_raw, re.S)
-    assert sonnet_row_match, f"no row for {SONNET}"
-    sonnet_row = sonnet_row_match.group(0)
-    # jobs=1
-    assert '<td class="num">1</td>' in sonnet_row
-    # merged=0, so per-merge values are dashes
-    assert "\u2013" in sonnet_row
+    [row] = [r for r in efficiency_rows(html) if r[0] == SONNET]
+    # jobs=1, merged=0, so the three per-merge cells are dashes
+    assert row[1] == "1"
+    assert row[4:7] == ["–", "–", "–"]
 
 
 def test_milestone_filter_filters_every_query(serve):
@@ -170,16 +138,9 @@ def test_milestone_filter_filters_every_query(serve):
     resp = serve(live=False).get("/agents?milestone=f1")
     assert resp.status_code == 200
     html = resp.text
-    eff = section(html, "efficiency")
-    assert LOCAL in eff
-    # Find the local agent's row (raw HTML)
-    eff_raw = section_raw(html, "efficiency")
-    local_row_match = re.search(rf"<tr>.*?{re.escape(LOCAL)}.*?</tr>", eff_raw, re.S)
-    assert local_row_match, f"no row for {LOCAL}"
-    local_row = local_row_match.group(0)
+    [row] = [r for r in efficiency_rows(html) if r[0] == LOCAL]
     # m4-01-old job drops out: jobs=4 (was 5), merged=1 (was 2)
-    assert '<td class="num">4</td>' in local_row
-    assert '<td class="num">1</td>' in local_row
+    assert row[1:3] == ["4", "1"]
 
 
 def efficiency_rows(html: str) -> list[list[str]]:
@@ -210,8 +171,99 @@ def test_a_ticket_merged_after_three_attempts_is_one_merge(serve, db_path):
     finally:
         conn.close()
     [row] = [r for r in efficiency_rows(client.get("/agents").text) if r[0] == agent]
-    # jobs, merged, tickets attempted, first-attempt pass, attempts per merge
-    assert row[1:6] == ["3", "1", "1", "0%", "3.0"]
+    # jobs, merged, first-attempt pass, attempts per merge
+    assert row[1:5] == ["3", "1", "0%", "3.0"]
+
+
+def test_the_table_has_plain_headings(client):
+    headers = re.findall(
+        r"<th[^>]*>([^<]+)</th>", section_raw(client.get("/agents").text, "efficiency")
+    )
+    assert headers[:10] == [
+        "Agent",
+        "Jobs",
+        "Merged",
+        "First time",
+        "Tries a merge",
+        "Minutes a merge",
+        "Tokens a merge",
+        "Went to the lead",
+        "Fails most on",
+        "Spent",
+    ]
+
+
+def test_tries_a_merge_leaves_lead_merges_out_and_tokens_are_short(serve, db_path):
+    """f440 D5: 1 developer ticket merged in 3 tries and 5 lead tickets is 3.0 tries a merge;
+    the lead jobs' tokens don't count."""
+    client = serve(live=False)
+    agent = "ollama-gpt-oss-120b"
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        f2 = metrics.upsert_milestone(conn, project, "f2")
+        run = metrics.upsert_run(conn, project, "20261002-120000", command="milestone f2")
+        dev = metrics.upsert_ticket(
+            conn, project, "f2-06-x", milestone_id=f2, kind="developer", merged_by=agent
+        )
+        for attempt, outcome in ((1, "failed"), (2, "failed"), (3, "passed")):
+            _job(conn, run, f2, dev, "developer", agent, attempt, outcome, tokens_in=1_866_667)
+        for n in range(5):
+            lead = metrics.upsert_ticket(
+                conn, project, f"f2-1{n}-x", milestone_id=f2, kind="lead", merged_by=agent
+            )
+            _job(conn, run, f2, lead, "lead-ticket", agent, 1, "passed", tokens_in=9_000_000)
+    finally:
+        conn.close()
+    [row] = [r for r in efficiency_rows(client.get("/agents").text) if r[0] == agent]
+    assert row[2] == "6"
+    assert row[4] == "3.0"
+    assert row[6] == "5.6M"
+
+
+def test_agents_with_no_job_in_30_days_are_folded_away(db_path: Path) -> None:
+    from datetime import timedelta
+
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        run = metrics.upsert_run(conn, project, "r-old")
+        job = metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=f1,
+            role="planner",
+            agent="ollama-old",
+            attempt=1,
+            started="2026-08-01T10:00:00+02:00",
+        )
+        metrics.finish_job(conn, job, ended="2026-08-01T10:10:00+02:00", outcome="passed")
+    finally:
+        conn.close()
+    app = create_app(db_path, PROJECT)
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+
+    app.dependency_overrides[get_now] = lambda: NOW
+    html = client.get("/agents").text
+    eff = section_raw(html, "efficiency")
+    main, fold = eff.split('<details class="fold unused">')
+    assert "ollama-old" not in main
+    assert "ollama-old" in fold
+    assert "1 agent with no job in 30 days" in fold
+    roles = section(html, "roles")
+    assert "ollama-old" not in roles
+    assert "planner" not in roles
+    at_work = len([r for r in efficiency_rows(html) if " · " not in r[0]]) - 1
+    assert f"<b>{at_work}</b><span>at work this month</span>" in html
+
+    # Within 30 days of its job, it is at work like the others, and there is no such fold.
+    app.dependency_overrides[get_now] = lambda: NOW - timedelta(days=40)
+    assert "no job in 30 days" not in client.get("/agents").text
 
 
 def test_a_job_the_owner_stopped_is_no_attempt_but_its_minutes_count(tmp_path: Path) -> None:
@@ -285,14 +337,16 @@ def test_agent_on_two_models_gets_a_row_per_model(models_client):
     are one "not recorded" group."""
     rows = efficiency_rows(models_client.get("/agents").text)
     names = [r[0] for r in rows]
-    at = names.index(SONNET)
-    sonnet = {r[0]: (r[1], r[-1]) for r in rows[at : at + 4]}
+    assert names.count(SONNET) == 1
+    sonnet = {r[0]: (r[1], r[-1]) for r in rows if r[0].startswith(SONNET)}
     assert sonnet == {
         SONNET: ("5", "$1.80"),
-        "before 2 Oct (model not recorded)": ("2", "$0.50"),
-        SONNET_45: ("1", "$0.50"),
-        SONNET_46: ("2", "$0.80"),
+        f"{SONNET} · before 2 Oct (model not recorded)": ("2", "$0.50"),
+        f"{SONNET} · {SONNET_45}": ("1", "$0.50"),
+        f"{SONNET} · {SONNET_46}": ("2", "$0.80"),
     }
+    html = models_client.get("/agents").text
+    assert '<details class="fold by-model">\n    <summary>By model</summary>' in html
 
 
 def test_agent_on_one_model_gets_no_model_rows(models_client):
@@ -1239,16 +1293,11 @@ def test_who_did_what_has_lead_ticket_and_planner_columns(client):
         "review",
         "planner",
     ]
-    for _i, col in enumerate(expected_order):
-        assert col in headers, f"missing column {col}; got {headers}"
-    # Verify order: each expected column appears after the previous one
-    last_idx = -1
-    for col in expected_order:
-        idx = headers.index(col)
-        assert idx > last_idx, (
-            f"{col} appears before {expected_order[expected_order.index(col) - 1]}"
-        )
-        last_idx = idx
+    # The roles somebody has done, in D5's order: no column for the others.
+    done = headers[1:]
+    assert {"developer", "lead-ticket", "review"} <= set(done)
+    assert "planner" not in done
+    assert done == [r for r in expected_order if r in done]
 
 
 def test_unlisted_role_column_appears_after_known_roles(lead_client):
@@ -1258,8 +1307,8 @@ def test_unlisted_role_column_appears_after_known_roles(lead_client):
     headers = re.findall(r"<th[^>]*>([^<]+)</th>", roles_raw)
     # The lead_client fixture has a "triage" role job
     assert "triage" in headers, f"unlisted role 'triage' missing; got {headers}"
-    # Verify it appears after the last known role (planner)
-    last_known = "planner"
+    # Verify it appears after the last known role anybody has done (review)
+    last_known = "review"
     last_idx = headers.index(last_known)
     triage_idx = headers.index("triage")
     assert triage_idx > last_idx, f"'triage' ({triage_idx}) not after '{last_known}' ({last_idx})"

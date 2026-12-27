@@ -5,7 +5,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -19,7 +19,7 @@ from factory_dashboard.queries import (
     is_developer_attempt,
     lead_split,
 )
-from factory_dashboard.web import Db, Project
+from factory_dashboard.web import Db, Now, Project
 from runner.ratings import MERGED_FIRST, MERGED_LATER, NOT_MERGED
 from runner.ratings import expected as rating_expected
 
@@ -55,7 +55,6 @@ class Efficiency:
     attempts_per_merge: float | None
     minutes_per_merge: float | None
     tokens_per_merge: float | None
-    tokens_per_second: float | None
     escalation_rate: float | None
     most_failed_gate: str
     dollars: float
@@ -113,6 +112,18 @@ def efficiency(
     return found
 
 
+def agents_at_work(conn: sqlite3.Connection, project: str, since: datetime) -> set[str]:
+    """Agents with at least one job since ``since``."""
+    rows = conn.execute(
+        "SELECT DISTINCT j.agent FROM jobs j"
+        " JOIN runs r ON r.id = j.run_id"
+        " JOIN projects p ON p.id = r.project_id"
+        " WHERE p.name = ? AND julianday(j.started) >= julianday(?)",
+        [project, since.isoformat()],
+    ).fetchall()
+    return {r["agent"] for r in rows}
+
+
 def _efficiency(
     conn: sqlite3.Connection,
     agent: str,
@@ -129,6 +140,15 @@ def _efficiency(
     attempt_ticket_ids = {r["ticket_id"] for r in attempt_rows if r["ticket_id"]}
     attempt_tickets = len(attempt_ticket_ids)
 
+    # Developer merges only: tickets in attempt_ticket_ids merged by this agent (D5).
+    dev_merged = len(
+        {
+            r["ticket_id"]
+            for r in rows
+            if r["ticket_id"] in attempt_ticket_ids and r["merged_by"] == agent
+        }
+    )
+
     first_pass = None
     if attempt_tickets:
         first = sum(
@@ -139,17 +159,17 @@ def _efficiency(
         )
         first_pass = round(first / attempt_tickets * 100)
 
-    attempts_per_m = round(len(attempt_rows) / merged, 1) if merged else None
+    attempts_per_m = round(len(attempt_rows) / dev_merged, 1) if dev_merged else None
 
     total_seconds = sum(_secs(r["started"], r["ended"]) for r in developer_rows)
-    minutes_per_m = round(total_seconds / 60 / merged, 1) if merged else None
+    minutes_per_m = round(total_seconds / 60 / dev_merged, 1) if dev_merged else None
 
+    # Only developer jobs' tokens (D5).
     total_tokens = sum(
-        (r["tokens_in"] or 0) + (r["tokens_cached"] or 0) + (r["tokens_out"] or 0) for r in rows
+        (r["tokens_in"] or 0) + (r["tokens_cached"] or 0) + (r["tokens_out"] or 0)
+        for r in developer_rows
     )
-    tokens_per_m = round(total_tokens / merged) if merged else None
-
-    tps = round(total_tokens / total_seconds) if total_seconds and merged else None
+    tokens_per_m = round(total_tokens / dev_merged) if dev_merged else None
 
     esc_rate = None
     if attempt_tickets and attempt_ticket_ids:
@@ -182,7 +202,6 @@ def _efficiency(
         attempts_per_merge=attempts_per_m,
         minutes_per_merge=minutes_per_m,
         tokens_per_merge=tokens_per_m,
-        tokens_per_second=tps,
         escalation_rate=esc_rate,
         most_failed_gate=most_failed or "–",
         dollars=sum(dollars(r) for r in rows),
@@ -202,7 +221,10 @@ def agents_roles(
     conn: sqlite3.Connection,
     project: str,
     milestone: str | None = None,
+    only: set[str] | None = None,
 ) -> tuple[list[str], tuple[str, ...], dict[str, dict[str, int]]]:
+    """Who did what: the agents (those in ``only``, when given), the roles one of them has done,
+    and each pair's jobs."""
     base_cond = "p.name = ?"
     base_params: list[str] = [project]
     if milestone:
@@ -216,7 +238,7 @@ def agents_roles(
         " LEFT JOIN milestones m ON m.id = j.milestone_id" + where_clause,
         base_params,
     ).fetchall()
-    agent_names = [a["agent"] for a in agents]
+    agent_names = [a["agent"] for a in agents if only is None or a["agent"] in only]
     counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for row in conn.execute(
         "SELECT j.agent, j.role FROM jobs j"  # noqa: S608
@@ -226,8 +248,9 @@ def agents_roles(
         base_params,
     ).fetchall():
         counts[row["agent"]][row["role"]] += 1
-    others = {role for by_role in counts.values() for role in by_role} - set(ROLES)
-    return agent_names, (*ROLES, *sorted(others)), dict(counts)
+    done = {role for name in agent_names for role in counts[name]}
+    roles = (*(r for r in ROLES if r in done), *sorted(done - set(ROLES)))
+    return agent_names, roles, dict(counts)
 
 
 def lead_split_data(
@@ -372,10 +395,12 @@ def agents_page(
     request: Request,
     conn: Db,
     project: Project,
+    now: Now,
     milestone: str | None = None,
 ) -> HTMLResponse:
-    eff = efficiency(conn, project, milestone)
-    agent_names, roles, counts = agents_roles(conn, project, milestone)
+    at_work = agents_at_work(conn, project, now - timedelta(days=30))
+    rows = efficiency(conn, project, milestone)
+    agent_names, roles, counts = agents_roles(conn, project, milestone, only=at_work)
     ratings = rating_data(conn, project, milestone)
     by_kind = by_kind_data(conn, project, milestone)
     lead = lead_split_data(conn, project, milestone)
@@ -386,7 +411,9 @@ def agents_page(
         "agents.html",
         {
             "active": "/agents",
-            "efficiency": eff,
+            "efficiency": [e for e in rows if e.agent in at_work and not e.model],
+            "by_model": [e for e in rows if e.model],
+            "unused": [e for e in rows if e.agent not in at_work and not e.model],
             "agent_names": agent_names,
             "roles": roles,
             "counts": counts,
@@ -395,6 +422,7 @@ def agents_page(
             "lead": lead,
             "eligible": eligibility_rows(conn, project),
             "milestone": milestone,
+            "agents_at_work": len(at_work),
         },
         is_factory_wide=True,
     )

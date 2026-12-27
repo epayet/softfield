@@ -31,3 +31,12 @@ The picture to build is the "Every number" panel in Proposed under "/agents" in 
 - "Ratings start after f1-24.", the terminal command, `[roles]` and "ADR 32" are gone from the page; an empty Eligibility or Ratings panel isn't drawn
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 3604
+gate_failures: ['task-tests', 'stopped']
+tokens: 5065441
+```

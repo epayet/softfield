@@ -1,35 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Agents · {{ project }}{% endblock %}
-{% block content %}
-<div class="page">
 
-<section id="efficiency" class="panel">
-  <h2>Efficiency{% if milestone %}, {{ milestone | upper }}{% endif %}</h2>
+{% macro numbers(rows) %}
   <div class="scroll"><table>
     <thead><tr>
-      <th>Agent</th><th class="num">Jobs</th><th class="num">Merged</th>
-      <th class="num">Attempts</th><th class="num">First %</th>
-      <th class="num">Att/merge</th><th class="num">Min/merge</th>
-      <th class="num">Tok/merge</th><th class="num">T/s</th>
-      <th class="num">Esc %</th><th>Failed gate</th><th class="num">$</th>
+      <th>Agent</th><th class="num">Jobs</th><th class="num">Merged</th><th class="num">First time</th>
+      <th class="num">Tries a merge</th><th class="num">Minutes a merge</th>
+      <th class="num">Tokens a merge</th><th class="num">Went to the lead</th>
+      <th>Fails most on</th><th class="num">Spent</th>
     </tr></thead>
     <tbody>
-    {% for e in efficiency %}
-    {% if e.model %}
-    <tr class="model">
-      <td class="mono">&nbsp;&nbsp;↳ {{ e.model }}</td>
-    {% else %}
-    <tr>
-      <td class="mono">{{ e.agent }}</td>
-    {% endif %}
+    {% for e in rows %}
+    <tr{% if e.model %} class="model"{% endif %}>
+      <td class="mono">{{ e.agent }}{% if e.model %} · {{ e.model }}{% endif %}</td>
       <td class="num">{{ e.jobs }}</td>
       <td class="num">{{ e.merged }}</td>
-      <td class="num">{{ e.attempt_tickets }}</td>
       <td class="num">{{ e.first_attempt_pass | pct if e.first_attempt_pass is not none else "–" }}</td>
-      <td class="num">{{ e.attempts_per_merge if e.merged > 0 else "–" }}</td>
-      <td class="num">{{ e.minutes_per_merge if e.merged > 0 else "–" }}</td>
-      <td class="num">{{ e.tokens_per_merge if e.merged > 0 else "–" }}</td>
-      <td class="num">{{ e.tokens_per_second if e.merged > 0 else "–" }}</td>
+      <td class="num">{{ e.attempts_per_merge if e.attempts_per_merge is not none else "–" }}</td>
+      <td class="num">{{ e.minutes_per_merge if e.minutes_per_merge is not none else "–" }}</td>
+      <td class="num">{{ e.tokens_per_merge | tokens if e.tokens_per_merge is not none else "–" }}</td>
       <td class="num">{{ e.escalation_rate | pct if e.escalation_rate is not none else "–" }}</td>
       <td>{{ e.most_failed_gate }}</td>
       <td class="num">{{ e.dollars | usd }}</td>
@@ -37,11 +26,36 @@
     {% endfor %}
     </tbody>
   </table></div>
+{% endmacro %}
+
+{% block content %}
+<div class="page">
+
+<div class="page-plate">
+  <h1>Agents</h1>
+  <div><b>{{ agents_at_work }}</b><span>at work this month</span></div>
+</div>
+
+<section id="efficiency" class="panel">
+  <h2>Every number{% if milestone %}, {{ milestone | upper }}{% endif %}</h2>
+  {{ numbers(efficiency) }}
+  {% if by_model %}
+  <details class="fold by-model">
+    <summary>By model</summary>
+    {{ numbers(by_model) }}
+  </details>
+  {% endif %}
+  {% if unused %}
+  <details class="fold unused">
+    <summary>{{ unused | length }} agent{{ "" if unused | length == 1 else "s" }} with no job in 30 days</summary>
+    {{ numbers(unused) }}
+  </details>
+  {% endif %}
 </section>
 
 {% if lead.has_non_opus %}
 <section id="lead" class="panel lead">
-  <h2>Lead tickets, by model <span class="src">ADR 32 · Sonnet up to difficulty {{ lead.easy_up_to }}</span></h2>
+  <h2>Lead tickets, by model <span class="src">Sonnet up to difficulty {{ lead.easy_up_to }}</span></h2>
   {% set them = "%d easy lead ticket%s" % (lead.tickets, "" if lead.tickets == 1 else "s") %}
   <div class="readout">
     <div class="big">{{ lead.total_saved | usd }} <small>saved by Sonnet</small></div>
@@ -109,6 +123,7 @@
   {% endif %}
 </section>
 
+{% if agent_names %}
 <section id="roles" class="panel">
   <h2>Who did what</h2>
   <div class="scroll"><table>
@@ -125,10 +140,11 @@
     </tbody>
   </table></div>
 </section>
+{% endif %}
 
+{% if eligible %}
 <section id="eligibility" class="panel">
   <h2>Eligibility</h2>
-  {% if eligible %}
   <div class="scroll"><table>
     <thead><tr><th>Agent</th><th>Role</th><th>Status</th><th class="num">Review replays</th></tr></thead>
     <tbody>
@@ -142,21 +158,17 @@
     {% endfor %}
     </tbody>
   </table></div>
-  <p class="sub">From replays of past checkpoints. The owner changes [roles] at a milestone review; this only says who qualifies.</p>
-  {% else %}
-  <p class="sub">No agent has replayed a checkpoint yet: <code>softfield bench --review &lt;milestone…&gt; --agents &lt;id…&gt;</code></p>
-  {% endif %}
+  <p class="sub">From replays of past checkpoints.</p>
 </section>
+{% endif %}
 
+{% if ratings.labels %}
 <section id="ratings" class="panel">
   <h2>Ratings over time</h2>
-  {% if ratings.labels %}
   <div class="chart" data-chart="rating"></div>
   <script type="application/json">{{ ratings | tojson }}</script>
-  {% else %}
-  <p class="sub">Ratings start after f1-24.</p>
-  {% endif %}
 </section>
+{% endif %}
 
 </div>
 {% endblock %}
