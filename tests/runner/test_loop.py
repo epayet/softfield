@@ -10111,6 +10111,23 @@ def test_failed_pictures_with_the_same_setup_arent_taken_again(repo, monkeypatch
     runs.close_session(s)
 
 
+@pytest.mark.parametrize("paused", ["factory", "project", "archived"])
+def test_no_pictures_are_taken_again_while_the_owner_pauses(repo, monkeypatch, paused):
+    """ADR 54: the folder is the owner's then; they are taken once it runs again."""
+    s, taken = _cards_with_pictures(repo, monkeypatch, "f9")
+    if paused == "factory":
+        s.state.owner_pause = THURSDAY.isoformat()
+    else:
+        _pause_project(repo, metrics.ARCHIVED if paused == "archived" else THURSDAY.isoformat())
+    loop._retake_stale_pictures(s)
+    assert taken == []
+    s.state.owner_pause = None
+    _pause_project(repo, None)
+    loop._retake_stale_pictures(s)
+    assert taken == ["f9-start"]
+    runs.close_session(s)
+
+
 @pytest.mark.parametrize("why", ["signed off", "tagged done", "still built", "not reviewed"])
 def test_a_card_that_isnt_ripe_gets_no_pictures(repo, monkeypatch, why):
     s, taken = _cards_with_pictures(repo, monkeypatch, "f9")

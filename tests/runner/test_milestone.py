@@ -339,9 +339,9 @@ def test_a_review_reads_the_suggestions_the_owner_dropped(repo, monkeypatch):
     assert said.index("### 8. How the work went") < said.index("why: {reason} 1")
 
 
-def _review_two_rounds(repo, monkeypatch, seen_by_round, job_does=None):
-    """A review of m1 stopping clean at its second round; each round's job records the pictures
-    it finds in ``seen_by_round``."""
+def _review_two_rounds(repo, monkeypatch, seen_by_round, job_does=None, base="m1-start"):
+    """A review of m1 from ``base``, stopping clean at its second round; each round's job records
+    the pictures it finds in ``seen_by_round``."""
     rounds = [
         [{"id": "m1-F1", "severity": "should-fix", "route": "claude", "summary": "Leak"}],
         [
@@ -371,7 +371,7 @@ def _review_two_rounds(repo, monkeypatch, seen_by_round, job_does=None):
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
-    return milestone.review_milestone(_config(repo), "m1", "m1-start")
+    return milestone.review_milestone(_config(repo), "m1", base)
 
 
 def _shots_repo(repo, monkeypatch, listed: str) -> None:
@@ -414,6 +414,17 @@ def test_each_review_round_takes_the_after_and_the_before_once(repo, monkeypatch
     assert seen[1]["after-wide-1.png"] != seen[0]["after-wide-1.png"]
     assert len(git(repo, "worktree", "list").splitlines()) == 1
     assert "shots" not in git(repo, "log", "--name-only", "--format=", "-5")  # never in git
+
+
+def test_a_new_sign_off_rounds_before_is_still_the_cards_start(repo, monkeypatch):
+    """F85 D2: the review reads from the round's tag, the before is from the card's first."""
+    _shots_repo(repo, monkeypatch, "\n## Before and after\n- `/`\n")
+    (repo / "built.txt").write_text("round 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "built")
+    git(repo, "tag", "m1-round-2-start")
+    assert _review_two_rounds(repo, monkeypatch, [], base="m1-round-2-start") == "clean"
+    assert shots.read_list(repo / shots.SHOTS_DIR / "m1")["base"] == "m1-start"
 
 
 def test_a_list_the_review_adds_is_pictured_right_after_that_round(repo, monkeypatch):

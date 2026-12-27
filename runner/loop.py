@@ -616,7 +616,11 @@ def _queue_due_review(s: Session) -> None:
 
 def _retake_stale_pictures(s: Session) -> None:
     """F85 D14: the first card waiting for sign-off whose pictures no longer match its setup or
-    list gets new ones, with no Claude job. One a pick, so no pick is held up for long."""
+    list gets new ones, with no Claude job. One a pick, so no pick is held up for long. None
+    while the owner pauses the factory or the project, or archived it: the folder is theirs, and
+    the after is taken from it."""
+    if s.state.owner_pause is not None or project_pause(s) is not None or project_archived(s):
+        return
     waiting = ripe_cards(s.repo, s.state)
     key = next((k for k in waiting if shots.stale(s.repo, k)), None)
     if key is None:

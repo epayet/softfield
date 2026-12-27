@@ -668,7 +668,9 @@ def review_milestone(
             stop = E2E_STOP
             (s.run_dir / "e2e.txt").write_text(e2e.output, encoding="utf-8")
             break
-        shots.take(s.repo, milestone, base, s.log)  # ADR 40: for the owner's sign-off
+        # ADR 40: for the owner's sign-off, the before always from the card's own start, not a
+        # new round's, as the page's caption says and `_retake_stale_pictures` takes it
+        shots.take(s.repo, milestone, f"{milestone}-start", s.log)
         listed = shots.card_pages(s.repo, milestone)
         out = s.run_dir / f"review-{milestone}-r{round_no}.json"
         scope = (
@@ -724,7 +726,7 @@ def review_milestone(
         _bring_findings(s, out, started)
         # F85 D13: a list the round wrote or corrected is pictured before the owner reads the card
         if shots.card_pages(s.repo, milestone) != listed:
-            shots.take(s.repo, milestone, base, s.log)
+            shots.take(s.repo, milestone, f"{milestone}-start", s.log)
         try:
             round_ = parse_review(out)
         except ReviewFileError as exc:

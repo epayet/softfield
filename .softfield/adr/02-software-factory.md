@@ -701,6 +701,7 @@ _(to fill in at the M3 review)_
 - **Q5:** see the review's numbers.
 - **Anything else:** the blocking bug was found because the card reviewed itself: the brief said "mock-up: none" while the card's doc named its mock-up. Its test used `f1` as the card's key, a key where the short and full forms are the same, so a fixture hid the bug: a test of a path rule needs a value that tells the two rules apart. A ticket's "in Chromium" Done when reached main with no browser test, and nothing noticed.
 - **Decisions affected:** none. A card that changes the card page can't picture its own panel in round 1, since the pictures are taken before its sheet exists; from round 2 on it can, half-drawn, as its After is being taken.
+- **Sign-off round 2 (2026-12-27):** four more lead tickets, all merged first time by Sonnet, no checkpoint. Two should-fix fixed by the review: pictures were taken again while the owner paused, and a later sign-off round's before came from that round's start under the caption "at the card's start".
 
 ### F186 (2026-11-04): a sign-off stays signed ([review](../reviews/f186-why-can-t-i-sign-off.md))
 
