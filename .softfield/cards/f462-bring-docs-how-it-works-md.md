@@ -1,4 +1,4 @@
-# Milestone F462: Bring docs/how-it-works.md up to date, and shorter
+# Milestone F462: How it works: a short, current page for someone who has just read the README
 
 > **State:** idea · **Origin:** lead · **Edited:** no
 > Planted by the owner on 2026-12-27.
