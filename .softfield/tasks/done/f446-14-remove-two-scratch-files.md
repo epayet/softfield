@@ -24,3 +24,10 @@ The two scratch files f446-04 left on main are gone.
 - neither file is in the repo, and no other file changed
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
