@@ -9,9 +9,9 @@ import pytest
 
 from runner import (
     approvals,
+    card_docs,
     dispatch,
     metrics,
-    milestone,
     notify,
     planner,
     planner_job,
@@ -90,7 +90,7 @@ def test_approving_a_plan_merges_its_drafts_queues_its_tickets_and_readies_the_c
     later = sorted(p.name for p in (repo / ".softfield" / "tasks" / "later").glob("*.md"))
     assert later == ["f3-09-old.md"]  # set aside by the owner: not this plan's to queue
     doc = (repo / ".softfield" / "cards" / "f7-one-queue.md").read_text()
-    assert milestone.card("f7-one-queue", doc).state == "ready"
+    assert card_docs.card("f7-one-queue", doc).state == "ready"
     assert "- The plan, drafted." in doc and "**Priority:**" not in doc
     assert (repo / ".softfield" / "cards" / "f7-mockup" / "index.html").is_file()
     # one commit on main, by the owner's request; the branch is gone, its drafts merged
@@ -214,7 +214,7 @@ def test_approving_first_puts_the_card_first_and_in_the_fast_lane_in_one_commit(
     assert _request(repo, asked) == (NOW.isoformat(), FIRST_WORDS)
     assert (repo / ORDER).read_text() == f"f7\nf9\nf8\n{BUG}\n"
     assert _stored_order(repo) == ["f7", "f9", "f8", BUG]
-    card = milestone.card("f7-one-queue", _doc(repo))
+    card = card_docs.card("f7-one-queue", _doc(repo))
     assert card.state == "ready" and card.reserve
     assert _doc(repo).count("**Fast lane:** yes") == 1
     assert git(repo, "rev-parse", "HEAD~1") == head
@@ -263,7 +263,7 @@ def test_approving_first_on_a_replan_moves_the_card_first_and_keeps_the_rest(rep
         " F7 goes first on the board, in the fast lane"
     )
     assert (repo / ORDER).read_text().splitlines()[0] == "f7"
-    card = milestone.card("f7-one-queue", _doc(repo))
+    card = card_docs.card("f7-one-queue", _doc(repo))
     assert card.state == "building" and card.reserve
     assert state.owner_pause == NOW.isoformat()  # ADR 54 item 5: the approval keeps the pause
 
@@ -625,7 +625,7 @@ def test_a_note_main_merged_into_the_card_while_its_plan_was_drafted_is_kept_and
     text = doc.read_text()
     assert "<<<<<<<" not in text and "|||||||" not in text and ">>>>>>>" not in text
     assert text.index("Why two?") < text.index("- D1 one queue.")
-    assert milestone.card("f7-one-queue", text).state == "ready"
+    assert card_docs.card("f7-one-queue", text).state == "ready"
     assert git(repo, "branch", "--show-current").strip() == "main"
     assert git(repo, "status", "--porcelain") == ""
     assert git(repo, "branch", "--list", "plan/f7") == ""
@@ -1078,7 +1078,7 @@ def test_approving_a_merge_moves_the_notes_removes_the_duplicate_and_points_its_
     )
     assert doc.startswith(kept.rstrip("\n")) and doc.endswith(moved)
     assert "\n## Notes\n" in doc and doc.count("## Notes") == 1
-    assert milestone.card("f10-one-queue", doc).state == milestone.card("f10", kept).state
+    assert card_docs.card("f10-one-queue", doc).state == card_docs.card("f10", kept).state
     assert not (repo / ".softfield" / "cards" / "f12-queue-once.md").exists()
     # one commit by the runner: the duplicate removed, the kept card changed, F12's thread kept
     assert git(repo, "rev-parse", "HEAD~1") == head
@@ -1111,7 +1111,7 @@ def test_a_merge_proposed_on_the_kept_cards_thread_with_its_plan_goes_in_one_com
     assert git(repo, "rev-parse", "HEAD~1") == head
     assert (repo / ".softfield" / "tasks" / "ready" / "f10-01-a.md").is_file()
     doc = (repo / ".softfield" / "cards" / "f10-one-queue.md").read_text()
-    assert milestone.card("f10-one-queue", doc).state == "ready" and "From F12" in doc
+    assert card_docs.card("f10-one-queue", doc).state == "ready" and "From F12" in doc
     assert not (repo / ".softfield" / "cards" / "f12-queue-once.md").exists()
     assert "/planning/f10" in str(_thread(repo, "f12")[-1]["text"])  # a thread made for it
     # F31 D1: its plan and its merge, all the reply proposed, are settled: the thread closes
@@ -1303,7 +1303,7 @@ def test_approving_a_replan_changes_its_ready_tickets_on_main_and_keeps_the_paus
     assert ready["f7-01-a"] == LESS
     # the card keeps building: a replan redirects it, it doesn't start it again
     doc = (repo / ".softfield" / "cards" / "f7-one-queue.md").read_text()
-    assert milestone.card("f7-one-queue", doc).state == "building"
+    assert card_docs.card("f7-one-queue", doc).state == "building"
     assert git(repo, "rev-parse", "HEAD~1") == head
     assert git(repo, "log", "-1", "--format=%s").strip() == "F7 plan approved"
     assert git(repo, "status", "--porcelain") == ""

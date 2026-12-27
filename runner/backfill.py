@@ -17,12 +17,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from runner import metrics, runlogs
+from runner.card_docs import _commit_time, all_footers, milestone_doc, signoff_sections
 from runner.claude import stream_model
 from runner.config import project_name
 from runner.gates import parse_blocked
 from runner.gitops import LOCAL_MODEL_AGENT, Git, GitError, parse_trailers
 from runner.local_model import parse_events, stream_facts
-from runner.milestone import _commit_time, all_footers, milestone_doc, signoff_sections
 from runner.review import ReviewFileError, parse_review
 from runner.session import CLAUDE_HEADLESS_AGENT, TICKET_FOLDERS
 from runner.state import load_state

@@ -13,6 +13,7 @@ from factory_dashboard import reports
 from factory_dashboard.queries import display_name
 from runner import (
     allowance,
+    card_docs,
     claude_job,
     config,
     dispatch,
@@ -339,8 +340,6 @@ def scores_played(
 def _all_cards(repo: Path) -> list[tuple[str, str]]:
     """Every milestone doc's card as (short key, state), as `sync_cards` reads them, in the
     queue's order (ADR 45): the list's, then what it doesn't name by card number."""
-    from runner.milestone import card  # runner.milestone imports this module
-
     found = []
     for path in sorted((repo / ".softfield" / "cards").glob("*.md")):
         try:
@@ -349,7 +348,7 @@ def _all_cards(repo: Path) -> list[tuple[str, str]]:
         except (TaskError, OSError, UnicodeDecodeError):
             continue
         if key != BUGS:
-            found.append((short_key(key), card(key, text).state, milestone_order(key)))
+            found.append((short_key(key), card_docs.card(key, text).state, milestone_order(key)))
     places = {key: n for n, key in enumerate(order.read_order(repo) or [])}
     found.sort(key=lambda c: (places.get(c[0], len(places)), c[2]))
     return [(key, state) for key, state, _ in found]
@@ -394,23 +393,22 @@ def _name_card(s: Session, thread: str, title: str) -> None:
     On any other card, nothing. A title that would set the card (its state, what it
     waits for) is ignored, with a note. The heading is the only line of main a planner's reply
     changes."""
-    from runner.milestone import card, milestone_after, milestone_doc  # it imports this module
-
     if thread == planner.GENERAL or s.git.current_branch() != s.git.main:
         return
     path = milestone_file(s.repo, "cards", full_key(s.repo, thread))
     if not path.is_file():
         return
     before = path.read_text(encoding="utf-8")
-    was = card(path.stem, before)
+    was = card_docs.card(path.stem, before)
     if was.state != planner.IDEA:
         return
     doc = planner.named_card(before, title)
     if doc is None or doc == before:
         return
     name = planner.thread_name(thread)
-    same = card(path.stem, doc) == was and milestone_after(doc) == milestone_after(before)
-    if not same or milestone_doc(doc).get("title") != title:
+    after = card_docs.milestone_after
+    same = card_docs.card(path.stem, doc) == was and after(doc) == after(before)
+    if not same or card_docs.milestone_doc(doc).get("title") != title:
         s.report.notes.append(f"The lead's title {title!r} can't be {name}'s heading: ignored.")
         return
     rel = _rel(s, path)

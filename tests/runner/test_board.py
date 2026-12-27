@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import board, dispatch, metrics, milestone, pick, requests
+from runner import board, card_docs, dispatch, metrics, pick, requests
 from runner.state import State
 from runner.tasks import load_dir
 from tests.runner.conftest import git
@@ -64,7 +64,7 @@ def test_a_reserve_request_on_a_card_marks_its_header_and_commits_it(repo):
     assert _request(repo, asked) == (NOW.isoformat(), "F142 in the fast lane")
     doc = _marked_doc(repo)
     assert doc == MARKED_CARD.replace("**Area:** factory", "**Area:** factory · **Fast lane:** yes")
-    assert milestone.card(MARKED, doc).reserve
+    assert card_docs.card(MARKED, doc).reserve
     assert git(repo, "rev-parse", "HEAD~1") == head
     assert git(repo, "log", "-1", "--format=%s").strip() == "F142 in the fast lane"
     assert git(repo, "show", "--name-only", "--format=", "HEAD").split() == [

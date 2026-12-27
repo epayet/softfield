@@ -6,17 +6,17 @@ difficulty: 2
 depends_on: []
 files:
   - runner/planner.py
-  - runner/milestone.py
+  - runner/card_docs.py
   - factory_dashboard/card.py
   - factory_dashboard/sheet.py
   - tests/runner/test_planner.py
-  - tests/runner/test_milestone.py
+  - tests/runner/test_card_docs.py
   - tests/factory_dashboard/test_card.py
   - tests/factory_dashboard/test_sheet.py
   - tests/factory_dashboard/test_reports.py
 tests:
   - tests/runner/test_planner.py
-  - tests/runner/test_milestone.py
+  - tests/runner/test_card_docs.py
   - tests/factory_dashboard/test_card.py
   - tests/factory_dashboard/test_sheet.py
   - tests/factory_dashboard/test_reports.py
@@ -28,7 +28,7 @@ A card planted from a weekly report's idea says the report suggested it, as a re
 ### Context
 Read D8 in `.softfield/cards/f456-in-the-weekly-report-show-how.md`, and D1 to D3 in `.softfield/cards/f299-i-want-to-be-able-to-4.md`. Write the tests first.
 - **The cause:** `def plant_origin` in `runner/planner.py` knows a review's idea (`f286/3`) and `projects`; a report's idea (`report-2026-12-14/1`) falls through to the owner.
-- **The reader:** `def card` in `runner/milestone.py` takes only the origins it lists.
+- **The reader:** `def card` in `runner/card_docs.py` takes only the origins it lists.
 - **The pages:** `def suggester` in `factory_dashboard/card.py` gives the name both the card's page and its thread show. `def idea_source` in `factory_dashboard/sheet.py` already writes a report's name with its week: share it.
 - **What goes:** `def _source_line` in `factory_dashboard/sheet.py` adds "From the report of the week of …" to a report idea's words because no field said it. Plants already sent keep that sentence: `def _sent_words` must still read them.
 

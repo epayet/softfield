@@ -36,6 +36,7 @@ from runner import (
     setup,
 )
 from runner.approvals import ticket_problems
+from runner.card_docs import signed_off
 from runner.config import (
     PROJECT_TOML,
     Config,
@@ -55,7 +56,6 @@ from runner.milestone import (
     review_milestone,
     run_due_review,
     run_milestone,
-    signed_off,
 )
 from runner.session import RunnerError, local_agent
 from runner.state import load_state, save_state

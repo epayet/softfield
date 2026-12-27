@@ -47,9 +47,9 @@ from factory_dashboard.queries import (
 )
 from runner import dispatch, metrics
 from runner.approvals import BUILT
+from runner.card_docs import Card as DocCard
+from runner.card_docs import card as milestone_header
 from runner.config import read_protected
-from runner.milestone import Card as DocCard
-from runner.milestone import card as milestone_header
 from runner.planner import RUNNER
 from runner.planner_job import ticket_minutes
 from runner.requests import REORDER, RESERVE

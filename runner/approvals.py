@@ -13,11 +13,11 @@ from typing import NamedTuple
 import yaml
 
 from runner import (
+    card_docs,
     developer_job,
     dispatch,
     loop,
     metrics,
-    milestone,
     notify,
     order,
     owner,
@@ -165,7 +165,7 @@ def _owners_mark(path: str, before: str | None, after: str | None) -> bool:
         return was != now and not (before is None and planner.is_proposed(after or ""))
     if _CARD_DOC_RE.fullmatch(path) and after is not None:
         done = [
-            t is not None and milestone.card(Path(path).stem, t).state == "done"
+            t is not None and card_docs.card(Path(path).stem, t).state == "done"
             for t in (before, after)
         ]
         return done[1] and not done[0]
@@ -293,7 +293,7 @@ def _merge(
             f"{names[0]} has tickets ({', '.join(tickets)}): it can't be merged away"
         )
     text = docs[0].read_text(encoding="utf-8")
-    title = milestone.milestone_doc(text).get("title") or duplicate
+    title = card_docs.milestone_doc(text).get("title") or duplicate
     source = (
         f"From {names[0]}: {title} (merged by the {by} on {now.astimezone().date().isoformat()})"
     )
@@ -688,7 +688,7 @@ def _approve_plan(
                 return f"{name} has no card in .softfield/cards/: not approved"
             text = doc.read_text(encoding="utf-8")
             # a plan of docs alone leaves a card with no ticket as it was (f196-02)
-            state_was = milestone.card(doc.stem, text).state
+            state_was = card_docs.card(doc.stem, text).state
             if state_was != _BUILDING and _has_tickets(git, None, thread):
                 doc.write_text(planner.ready_card(text), encoding="utf-8")
                 # F222 D2: a first plan's approval puts the card last in line
@@ -710,7 +710,7 @@ def _approve_plan(
                 line = _first(repo, state, thread) if going else _last(repo, state, thread)
                 (listed := order.order_path(repo)).write_text(order.order_text(line), "utf-8")
                 git.run("add", "--", listed.relative_to(repo).as_posix())
-            title = milestone.milestone_doc(doc.read_text(encoding="utf-8")).get("title")
+            title = card_docs.milestone_doc(doc.read_text(encoding="utf-8")).get("title")
             made = _export(repo, conn, project_id, thread, doc.stem, title)
             git.commit_all("; ".join([f"{name} plan approved", *merged]))
         else:

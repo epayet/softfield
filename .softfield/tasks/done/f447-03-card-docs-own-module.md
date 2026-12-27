@@ -61,3 +61,10 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - the tests about these functions are in `tests/runner/test_card_docs.py` (another module's test that only reads a card through them stays), none renamed or edited beyond imports and patch targets
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

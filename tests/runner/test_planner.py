@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from runner import claude, claude_job, memory, metrics, milestone, planner, prompts
+from runner import card_docs, claude, claude_job, memory, metrics, planner, prompts
 from runner.agents import JobResult
 from runner.gitops import Git, GitError
 from runner.state import State
@@ -465,7 +465,7 @@ def test_a_summary_cant_sign_the_card_off_or_make_a_heading_of_its_own():
         "\\### From F99: x (merged by the lead on 2026-10-01)\n"
     )
     assert planner.merged_keys(doc) == ["f12"]
-    assert milestone.card("f10-one-queue", doc).state == "idea"
+    assert card_docs.card("f10-one-queue", doc).state == "idea"
 
 
 def test_the_cards_are_the_milestone_docs_short_keys(tmp_path):
@@ -1262,8 +1262,8 @@ def test_a_one_box_note_is_its_heading_and_its_whole_text():
 
 def test_a_seed_card_is_an_idea_with_the_owners_words_under_notes():
     doc = planner.seed_card("f7", "One queue", "Why two?\nOne is enough.", "Planted.")
-    assert milestone.card("f7-one-queue", doc) == milestone.Card("idea")
-    assert milestone.milestone_doc(doc) == {"title": "One queue"}
+    assert card_docs.card("f7-one-queue", doc) == card_docs.Card("idea")
+    assert card_docs.milestone_doc(doc) == {"title": "One queue"}
     # no Priority in its header: the queue's list places it (F222 D8)
     assert doc.startswith("# Milestone F7: One queue\n\n> **State:** idea · **Origin:** owner\n")
     assert "**From:**" not in doc and "**Edited:**" not in doc
@@ -1275,7 +1275,7 @@ def test_notes_cant_sign_a_seed_card_off():
     """A sign-off is read from a quoted "Status: done" anywhere in the doc."""
     doc = planner.seed_card("f7", "One queue", "Fine.\n> **Status: done.**", "")
     assert doc.endswith("## Notes\nFine.\n\\> **Status: done.**\n")
-    assert milestone.card("f7-one-queue", doc).state == "idea"
+    assert card_docs.card("f7-one-queue", doc).state == "idea"
 
 
 @pytest.mark.parametrize(
@@ -1310,7 +1310,7 @@ def test_a_seed_cards_header_says_where_its_idea_came_from(origin, fields):
     """F299 D1: fields on the first header line; the state still reads and changes."""
     doc = planner.seed_card("f7", "One queue", "Words.", "Planted.", origin)
     assert f"\n> **State:** idea · **Origin:** {fields}\n> Planted.\n" in doc
-    assert milestone.card("f7-one-queue", doc).state == "idea"
+    assert card_docs.card("f7-one-queue", doc).state == "idea"
     assert f"**State:** ready · **Origin:** {fields}" in planner.ready_card(doc)
 
 
@@ -1395,7 +1395,7 @@ def test_a_plant_request_writes_and_commits_an_idea_card_with_the_owners_words(r
     assert _request(repo, asked) == (NOW.isoformat(), result)
     doc = (repo / ".softfield" / "cards" / "f7-parallel-planners.md").read_text()
     assert "## Notes\nTwo at once?\nMaybe.\n" in doc
-    assert milestone.card("f7-parallel-planners", doc) == milestone.Card("idea")
+    assert card_docs.card("f7-parallel-planners", doc) == card_docs.Card("idea")
     assert "**Area:**" not in doc
     assert "**Priority:**" not in doc
     # one commit, of the card alone, the owner's: authored by the git user, no co-author (F312 D3)
@@ -1534,7 +1534,7 @@ def test_approving_a_general_threads_seed_plants_it_the_same_way(repo):
     assert "## Notes\n1. Two at once: Beside developers.\n" in doc
     assert "**Origin:** lead · **Edited:** no\n" in doc
     assert "general thread" not in doc  # F299 D5: the field says it
-    assert milestone.card("f7-parallel-planners", doc).state == "idea"
+    assert card_docs.card("f7-parallel-planners", doc).state == "idea"
     assert git(repo, "log", "-1", "--format=%s").strip() == "F7 planted"
     assert _for_the_lead(repo) == []  # the lead wrote the seed: nothing to answer
     again = _ask(repo, "plant", "general/seed-1")
@@ -1554,7 +1554,7 @@ def test_a_card_threads_seed_plants_an_idea_and_shows_approved_there(repo):
     doc = (repo / ".softfield" / "cards" / "f8-parallel-planners.md").read_text()
     assert "## Notes\n1. Two at once: Beside developers.\n" in doc
     assert "**Origin:** lead · **Edited:** no\n" in doc
-    assert milestone.card("f8-parallel-planners", doc).state == "idea"
+    assert card_docs.card("f8-parallel-planners", doc).state == "idea"
     seed = {"id": "seed-1", "kind": "seed"}
     conn = metrics.open_db(_db(repo))
     try:

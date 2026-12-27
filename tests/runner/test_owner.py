@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import developer_job, metrics, milestone, owner
+from runner import card_docs, developer_job, metrics, owner
 from runner.config import project_name
 from runner.state import State
 from runner.tasks import append_footer
@@ -134,7 +134,7 @@ def test_signoff_takes_a_planning_room_card_and_a_review_with_no_status_line(rep
         "> **Status: done.** Signed off by the owner on 2026-10-01."
     )
     assert "> Planted by the owner on 2026-10-01.\n" in doc
-    assert milestone.card("f7-one-queue", doc) == milestone.Card("done")
+    assert card_docs.card("f7-one-queue", doc) == card_docs.Card("done")
     assert review.read_text().startswith(
         "# Review: F7 one queue\n\n- **Status:** done, signed off by the owner on 2026-10-01.\n"
         "\n## Sign-off sheet\n"
@@ -179,7 +179,7 @@ def test_a_card_signed_off_drops_its_reserve_mark(repo: Path, header: str, signe
         "> **Status: done.** Signed off by the owner on 2026-10-01."
     )
     assert "## Notes\n**Reserve:** stays here\n" in doc  # the header's only
-    assert not milestone.card("f7-one-queue", doc).reserve
+    assert not card_docs.card("f7-one-queue", doc).reserve
 
 
 def test_a_refused_signoff_writes_nothing(repo: Path):

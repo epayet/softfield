@@ -17,6 +17,7 @@ from pathlib import Path
 
 from runner import (
     approvals,
+    card_docs,
     config,
     dispatch,
     loop,
@@ -987,7 +988,7 @@ def _reject(
     doc = milestone_file(repo, "cards", full_key(repo, thread))
     if thread == planner.GENERAL or not doc.is_file():
         return said
-    state = milestone.card(doc.stem, doc.read_text(encoding="utf-8")).state
+    state = card_docs.card(doc.stem, doc.read_text(encoding="utf-8")).state
     tickets = list(repo.glob(f".softfield/tasks/*/{thread}-*.md"))
     if tickets or state == _BUILDING:
         return said
@@ -1032,7 +1033,7 @@ def _clear_out(repo: Path, conn: sqlite3.Connection, project_id: int, now: datet
         if card in known:
             doc = milestone_file(repo, "cards", full_key(repo, card))
             if (
-                milestone.card(doc.stem, doc.read_text(encoding="utf-8")).state
+                card_docs.card(doc.stem, doc.read_text(encoding="utf-8")).state
                 not in _SETTLED_CARDS
             ):
                 continue

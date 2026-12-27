@@ -15,6 +15,7 @@ from typing import Any, Concatenate
 
 from runner import (
     backup,
+    card_docs,
     console,
     dispatch,
     metrics,
@@ -388,12 +389,6 @@ def sync_cards(s: Session) -> None:
     idea with no tickets yet is on the board too. A doc not named by a key is left out, and a
     card whose doc is gone (merged away, dropped, deleted) leaves the board (f6-17). The
     queue's list too, as ``board_order`` (F222 D5)."""
-    from runner.milestone import (  # runner.milestone imports this module
-        card,
-        milestone_doc,
-        signoff_sections,
-    )
-
     if s.project_id is None:
         return
     present = set()
@@ -407,12 +402,16 @@ def sync_cards(s: Session) -> None:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        found = card(key, text)
+        found = card_docs.card(key, text)
         # A review's sheet too: the desk lists a milestone for sign-off once it is stored, and
         # one written outside a review job (or unread when it was written) would never be
         review = milestone_file(s.repo, "reviews", key)
         try:
-            sheet = signoff_sections(review.read_text(encoding="utf-8")) if review.is_file() else {}
+            sheet = (
+                card_docs.signoff_sections(review.read_text(encoding="utf-8"))
+                if review.is_file()
+                else {}
+            )
         except (OSError, UnicodeDecodeError):
             sheet = {}
         _record(
@@ -420,7 +419,7 @@ def sync_cards(s: Session) -> None:
             metrics.upsert_milestone,
             s.project_id,
             key,
-            title=milestone_doc(text).get("title"),
+            title=card_docs.milestone_doc(text).get("title"),
             state=found.state,
             signoff=sheet or None,
         )

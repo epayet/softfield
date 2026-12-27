@@ -40,12 +40,10 @@ over_limit = [
 "runner/factory_plan.py" = 1
 "runner/look.py" = 1                    # on purpose: the dashboard loads only when looked at
 "runner/loop.py" = 3
-"runner/pick.py" = 3
-"runner/planner_job.py" = 4
-"runner/review_job.py" = 7
+"runner/pick.py" = 1
+"runner/planner_job.py" = 2
+"runner/review_job.py" = 2
 "runner/runs.py" = 2
-"runner/session.py" = 1
-"runner/setup.py" = 1
 "runner/waits.py" = 1
 
 [checks.layouts]                        # one test file per module (ADR 00 A1)

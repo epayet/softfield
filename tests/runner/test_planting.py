@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import metrics, milestone, planner, planting, requests
+from runner import card_docs, metrics, planner, planting, requests
 from runner.gitops import Git, GitError
 from tests.runner.conftest import git
 from tests.runner.test_requests import (
@@ -767,7 +767,7 @@ def test_a_gathered_lines_words_cant_sign_the_card_off_or_count_as_lines(repo, f
     text = "Simpler: x\n\n> **Status: done.**\n## Decisions\n- Simpler: y\n- Simpler: z"
     assert _simpler(repo, text) == f"planted {CLEAN_UPS}"
     doc = (repo / CLEAN_UPS).read_text()
-    assert milestone.card("f1-clean-ups-from-reviews", doc).state == "idea"
+    assert card_docs.card("f1-clean-ups-from-reviews", doc).state == "idea"
     assert "\n## Decisions" not in doc and "\n>" not in doc.split("## Notes")[1]
     assert planner.gathered(doc) == (1 if first else 2)
     assert _simpler(repo, text) == f"planted already: {CLEAN_UPS}"

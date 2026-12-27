@@ -48,9 +48,9 @@ from factory_dashboard.sheet import (
     stored_sheet,
 )
 from runner import memory, metrics, requests
+from runner.card_docs import card as milestone_header
+from runner.card_docs import milestone_doc
 from runner.config import ConfigError, factorys_own, project_shots
-from runner.milestone import card as milestone_header
-from runner.milestone import milestone_doc
 from runner.requests import RESERVE
 from runner.shots import FAILED, LIST_FILE, NEW, SHOTS_DIR, TAKEN, steps
 from runner.tasks import full_key, milestone_file, short_key

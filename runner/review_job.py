@@ -15,6 +15,7 @@ import yaml
 
 from runner import (
     allowance,
+    card_docs,
     claude_job,
     console,
     dispatch,
@@ -73,12 +74,9 @@ from runner.state import State, save_state
 from runner.tasks import (
     BUGS,
     Task,
-    TaskError,
     milestone_file,
-    milestone_key,
     parse_task,
     short_key,
-    split_frontmatter,
     ticket_prefix,
 )
 from runner.waits import Hold, _park_support, agent_windows, claude_hold
@@ -110,40 +108,28 @@ def _name_checkpoint(s: Session) -> None:
 # --- checkpoints (ADR 12 item 8) ------------------------------------------------------
 
 
-def merge_card(done: Path, ticket: str) -> str | None:
-    """The full key of a merged ticket's milestone, from its file in ``done``."""
-    try:
-        text = (done / f"{ticket}.md").read_text(encoding="utf-8")
-        meta, _ = split_frontmatter(text)
-        return milestone_key(meta.get("milestone"))
-    except (OSError, TaskError, yaml.YAMLError, UnicodeDecodeError):
-        return None
-
-
 def _done_milestone(s: Session, ticket: str) -> str | None:
     """The short key of a merged ticket's milestone, from its file in done/."""
-    key = merge_card(s.tasks_dir("done"), ticket)
+    key = card_docs.merge_card(s.tasks_dir("done"), ticket)
     return None if key is None else short_key(key)
 
 
 def checked_cards(done: Path, unchecked: Iterable[str]) -> set[str]:
     """The short keys of the cards whose merges a checkpoint reads (F329 D2): their reviews
     wait for it. Each entry is "ticket commit agent"."""
-    keys = (merge_card(done, entry.split()[0]) for entry in unchecked)
+    keys = (card_docs.merge_card(done, entry.split()[0]) for entry in unchecked)
     return {short_key(key) for key in keys if key is not None}
 
 
 def in_lane(repo: Path, key: str) -> bool:
     """Whether the card ``key`` is in the fast lane (F242 D1): marked ``**Fast lane:** yes``
     and not on its way out (still ready or building)."""
-    from runner.milestone import card  # runner.milestone imports this module
-
     if key == BUGS:
         return False
     doc = milestone_file(repo, "cards", key)
     if not doc.is_file():
         return False
-    parsed = card(key, doc.read_text(encoding="utf-8"))
+    parsed = card_docs.card(key, doc.read_text(encoding="utf-8"))
     return parsed.reserve and parsed.state in ("ready", "building")
 
 
@@ -151,7 +137,7 @@ def checkpoint_subject(s: Session) -> str | None:
     """What a checkpoint row is named after (F329 D3): the full key of a fast-lane card whose
     merge it reads, else the card of its oldest merge; None with no merge to read."""
     done = s.tasks_dir("done")
-    keys = (merge_card(done, entry.split()[0]) for entry in s.state.unchecked)
+    keys = (card_docs.merge_card(done, entry.split()[0]) for entry in s.state.unchecked)
     cards = list(dict.fromkeys(key for key in keys if key is not None))
     return next((key for key in cards if in_lane(s.repo, key)), cards[0] if cards else None)
 
@@ -216,12 +202,12 @@ def _finishes_its_card(s: Session, milestone: str) -> bool:
     """bug-65: the merge left its card with no ticket to build, and a merge of that card is
     still unchecked: no review round reads it (`_drop_covered_merges` kept it), so its
     checkpoint runs now, not after another card's merge."""
-    from runner.milestone import _BUILDING, _ticket_milestones  # it imports this module
-
     key = short_key(milestone)
     if key == BUGS:  # no card: its merges wait for the count (ADR 19 item 2)
         return False
-    building = set().union(*(_ticket_milestones(s.repo, folder) for folder in _BUILDING))
+    building = set().union(
+        *(card_docs._ticket_milestones(s.repo, folder) for folder in card_docs._BUILDING)
+    )
     if key in building:
         return False
     return any(_done_milestone(s, entry.split()[0]) == key for entry in s.state.unchecked)
@@ -621,8 +607,6 @@ def pre_review(s: Session, milestone: str) -> bool:
     `agent: lead` ticket, or a file under a protected path) files nothing and stays `report`.
     Its findings are recorded for the review to judge. Choosing the milestone and when to run
     are the caller's. False when none may run or its job failed: nothing is written."""
-    from runner.milestone import _done_tickets  # it imports this module
-
     agents = [s.cfg.agents[agent_id] for agent_id in s.cfg.roles.get(STAND_IN, ())]
     if not agents:
         return False
@@ -634,7 +618,7 @@ def pre_review(s: Session, milestone: str) -> bool:
         s.report.notes.append(f"No pre-review of {milestone} may run now.")
         return False
     agent = routed.agent
-    tickets = sorted(_done_tickets(s.repo, milestone))
+    tickets = sorted(card_docs._done_tickets(s.repo, milestone))
     changed = _ticket_files(s, tickets)
     card = milestone_file(s.repo, "cards", milestone).relative_to(s.repo).as_posix()
     s.log("")
@@ -705,9 +689,7 @@ PRE_REVIEW_RETRY = timedelta(hours=1)  # after one that couldn't run or failed
 
 def _merged_since(repo: Path, milestone: str, since: datetime) -> bool:
     """Whether a done ticket of ``milestone`` merged after ``since``."""
-    from runner.milestone import _done_tickets  # it imports this module
-
-    tickets = _done_tickets(repo, milestone)
+    tickets = card_docs._done_tickets(repo, milestone)
     if not tickets:
         return False
     trailer = "^Task: (" + "|".join(re.escape(t) for t in tickets) + ")$"
@@ -801,8 +783,6 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     is `tests_only`, and its tests pass on main (F330). The findings are untrusted text: they go in
     the body, quoted, and only checked paths reach the frontmatter. None when no done ticket is at
     fault."""
-    from runner.milestone import signed_off  # runner.milestone imports this module
-
     first = next(iter(findings.values()))
     test_kind = first.kind == "test"
     if not _TICKET_ID_RE.fullmatch(first.ticket):
@@ -813,7 +793,7 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     except (OSError, ValueError, yaml.YAMLError):
         return None
     keep_tests = test_kind or source.tests_only  # its fix changes tests too (f317-03)
-    if not signed_off(repo, source.milestone):
+    if not card_docs.signed_off(repo, source.milestone):
         milestone = source.milestone
     places = {key: _fix_path(repo, f.file) for key, f in findings.items()}
     checks = project_checks(repo)

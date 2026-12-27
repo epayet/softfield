@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from factory_dashboard.board import _OFF, _milestone_started
+from runner.card_docs import milestone_doc
 from runner.metrics import REMOVED
-from runner.milestone import milestone_doc
 from runner.planner import MERGE, PlannerError, cards, merge_cards, merge_words
 from runner.tasks import TaskError, milestone_key, short_key
 

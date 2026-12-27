@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from runner import metrics, milestone, planner, session, setup
+from runner import card_docs, metrics, planner, session, setup
 from runner.approvals import _drafts, _undo
 from runner.board import _commit_file
 from runner.gitops import Git, GitError, with_trailers
@@ -80,10 +80,10 @@ def _plant_card(
     key = planner.next_key(repo, metrics.thread_cards(conn, project_id))
     full = f"{key}-{name}"
     doc = planner.seed_card(key, title, thoughts, note, origin)
-    found = milestone.card(full, doc)
-    if found.state != planner.IDEA or milestone.milestone_after(doc):
+    found = card_docs.card(full, doc)
+    if found.state != planner.IDEA or card_docs.milestone_after(doc):
         raise planner.PlannerError(f"an idea's title can't set its card: {title!r}")
-    if milestone.milestone_doc(doc).get("title") != title:
+    if card_docs.milestone_doc(doc).get("title") != title:
         raise planner.PlannerError(f"an idea's title can't set its card: {title!r}")
     path = repo / ".softfield" / "cards" / f"{full}.md"
     rel = path.relative_to(repo).as_posix()
@@ -156,7 +156,7 @@ def _gather(
         if (
             found is None
             and key not in threads
-            and milestone.card(path.stem, doc).state == planner.IDEA
+            and card_docs.card(path.stem, doc).state == planner.IDEA
             and planner.gathered(doc) < planner.GATHER
         ):
             found = (key, path, doc)
@@ -258,7 +258,7 @@ def _drop_seed(
     doc = milestone_file(repo, "cards", full_key(repo, thread))
     if not doc.is_file():
         return f"{name} has no card in .softfield/cards/: not removed"
-    state = milestone.card(doc.stem, doc.read_text(encoding="utf-8")).state
+    state = card_docs.card(doc.stem, doc.read_text(encoding="utf-8")).state
     if state != planner.IDEA:
         return f"{name} is {state}, not an idea: not removed"
     tickets = sorted(
@@ -376,8 +376,8 @@ def _split(
         _undo(git)  # the doc is staged: the reset removes it
         raise
     at = now.isoformat()
-    found = milestone.card(doc.stem, text)
-    title = milestone.milestone_doc(text).get("title")
+    found = card_docs.card(doc.stem, text)
+    title = card_docs.milestone_doc(text).get("title")
     metrics.upsert_milestone(conn, project_id, doc.stem, title=title, state=found.state)
     thread_id = metrics.planner_thread(conn, project_id, duplicate, at)["id"]
     metrics.set_thread_archived(conn, thread_id, None)

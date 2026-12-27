@@ -27,7 +27,7 @@ from string import ascii_lowercase
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from runner import checks, config, metrics, planner, prompts
+from runner import card_docs, checks, config, metrics, planner, prompts
 from runner.claude import MEMORY_OFF
 from runner.config import PROJECT_TOML, ConfigError, load_config
 from runner.gitops import Git, GitError
@@ -547,8 +547,6 @@ def publish_cards(folder: Path, name: str, db: Path) -> list[str]:
     puts them there at a session's start: the hand-over shouldn't wait for the runner's next
     round, which comes only between jobs (2026-10-14: the first card stayed off the desk while a
     developer job ran). Returns the keys it put there."""
-    from runner.milestone import card, milestone_doc  # runner.milestone imports the loop
-
     conn = metrics.open_db(db)
     try:
         project = metrics.upsert_project(conn, name, repo=str(folder))
@@ -559,12 +557,12 @@ def publish_cards(folder: Path, name: str, db: Path) -> list[str]:
                 text = path.read_text(encoding="utf-8")
             except (TaskError, OSError, UnicodeDecodeError):
                 continue
-            found = card(key, text)
+            found = card_docs.card(key, text)
             metrics.upsert_milestone(
                 conn,
                 project,
                 key,
-                title=milestone_doc(text).get("title"),
+                title=card_docs.milestone_doc(text).get("title"),
                 state=found.state,
             )
             published.append(key)

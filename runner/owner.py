@@ -16,10 +16,10 @@ from pathlib import Path
 import yaml
 
 from runner import metrics, notify
+from runner.card_docs import WAITS, footer_fields, signed_off, signoff_sections
 from runner.config import project_name
 from runner.developer_job import BLOCKED_KIND, blocked_text
 from runner.gitops import Git
-from runner.milestone import WAITS, footer_fields, signed_off, signoff_sections
 from runner.report import sessions_dir
 from runner.state import State
 from runner.tasks import (

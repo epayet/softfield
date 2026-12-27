@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from runner import metrics, milestone, order, pick, planner, session
+from runner import card_docs, metrics, order, pick, planner, session
 from runner.gitops import Git, GitError, with_trailers
 from runner.state import State
 from runner.tasks import (
@@ -113,7 +113,7 @@ def _card_unnumbered(path: Path, doc: str) -> str | None:
             break
     else:
         return None
-    unchanged = milestone.card(path.stem, changed + body) == milestone.card(path.stem, doc)
+    unchanged = card_docs.card(path.stem, changed + body) == card_docs.card(path.stem, doc)
     left = _OLD_CARD_NUMBER_RE.search(changed) is not None
     return changed + body if unchanged and not left else None
 
@@ -159,7 +159,7 @@ class _Placed:
     path: Path
     text: str
     tie: _Tie
-    card: milestone.Card | None = None  # a bug ticket has none
+    card: card_docs.Card | None = None  # a bug ticket has none
 
 
 def _board(repo: Path, state: State) -> dict[str, _Placed]:
@@ -176,7 +176,7 @@ def _board(repo: Path, state: State) -> dict[str, _Placed]:
         if key == BUGS:
             continue
         text = path.read_text(encoding="utf-8")
-        card = milestone.card(path.stem, text)
+        card = card_docs.card(path.stem, text)
         if card.state != "done":
             tie = (milestone_order(key), "")
             found.setdefault(short_key(key), _Placed(path, text, tie, card))
@@ -238,11 +238,11 @@ def _goes_first(repo: Path, doc: Path, thread: str) -> bool | None:
     and True; with none, False and nothing written; None when the header can't take the mark."""
     ready = repo / ".softfield" / "tasks" / "ready"
     text = doc.read_text(encoding="utf-8")
-    found = milestone.card(doc.stem, text)
+    found = card_docs.card(doc.stem, text)
     if found.state not in _RESERVE_CARD_STATES or not any(ready.glob(f"{thread}-*.md")):
         return False
     marked = _card_marked(text, True)
-    if milestone.card(doc.stem, marked) != replace(found, reserve=True):
+    if card_docs.card(doc.stem, marked) != replace(found, reserve=True):
         return None
     doc.write_text(marked, encoding="utf-8")
     return True
@@ -428,14 +428,14 @@ def _card_reserve(
     if not doc.is_file():
         return f"{name} has no card in .softfield/cards/: not marked"
     text = doc.read_text(encoding="utf-8")
-    found = milestone.card(doc.stem, text)
+    found = card_docs.card(doc.stem, text)
     if found.state not in _RESERVE_CARD_STATES:
         return f"{name} is {found.state}: only a planted card goes in the fast lane"
     said = f"{name} in the fast lane" if on else f"{name} out of the fast lane"
     if found.reserve == on:
         return f"{name} is {'' if on else 'not '}in the fast lane already"
     changed = _card_marked(text, on)
-    if milestone.card(doc.stem, changed) != replace(found, reserve=on):
+    if card_docs.card(doc.stem, changed) != replace(found, reserve=on):
         return f"{name}'s header can't take the fast lane's mark: not changed"
     _commit_file(Git(repo), doc, changed, said)
     if on:

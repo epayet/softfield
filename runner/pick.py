@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from runner import allowance, dispatch, order, router, waits
+from runner import allowance, card_docs, dispatch, order, router, waits
 from runner.agents import is_local
 from runner.config import Config, read_protected
 from runner.review_job import in_lane
@@ -209,9 +209,7 @@ def _limit_ends(windows: dispatch.Windows, at: datetime) -> list[datetime] | Non
 
 def _held(repo: Path, ready: list[Task]) -> dict[str, str]:
     """Ready tickets whose milestone waits for another's sign-off (ADR 17 item 4)."""
-    from runner.milestone import waits_for  # runner.milestone imports this module
-
-    return held_ids(ready, waits_for(repo, (t.milestone for t in ready)))
+    return held_ids(ready, card_docs.waits_for(repo, (t.milestone for t in ready)))
 
 
 def _cards(repo: Path, ready: list[Task]) -> dict[str, int]:
@@ -224,12 +222,10 @@ def reserve_cards(repo: Path, ready: list[Task]) -> set[str]:
     """The ready tickets that may use Claude's reserve (ADR 34 item 3, F172 D3): those of a
     card in the fast lane (``**Fast lane:** yes``), and every ready ticket they wait for through
     ``depends_on``, whatever its card. A dependency already done adds nothing."""
-    from runner.milestone import card  # runner.milestone imports this module
-
     marked = set()
     for key in {t.milestone for t in ready if t.milestone != BUGS}:
         doc = milestone_file(repo, "cards", key)
-        if doc.is_file() and card(key, doc.read_text(encoding="utf-8")).reserve:
+        if doc.is_file() and card_docs.card(key, doc.read_text(encoding="utf-8")).reserve:
             marked.add(short_key(key))
     by_id = {t.id: t for t in ready}
     found: set[str] = set()
