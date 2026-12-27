@@ -1067,13 +1067,15 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
    /* F308 D3: what was sent and the note box stack, too tall to stick over the points
       (relative, not static: the panel's corner ticks hang on it). F450: margin pushes it
       below the key points so the whole box scrolls above the keyboard. */
-   .proposal-page .dock:has(#add-note),
-   .proposal-page .dock:has(.note-open:not([hidden])) { position: relative; margin-bottom: 60px; }
+  .proposal-page .dock:has(#add-note),
+  .proposal-page .dock:has(.note-open:not([hidden])) { position: relative; margin-bottom: 60px; }
   .proposal-page #actions:has(#add-note) { flex-direction: column; align-items: stretch; }
   .proposal-page #actions, .proposal-page .action-buttons { flex-direction: row; align-items: center; }
-  .proposal-page #actions:has(#reject[open], #approve-first[open]),
-  .proposal-page .action-buttons:has(#reject[open], #approve-first[open], .note-open:not([hidden])) { flex-wrap: wrap; }
-  .proposal-page .action-buttons { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .proposal-page #actions:has(#reject[open], #approve-first[open]) { flex-wrap: wrap; }
+  /* f450 D1: the buttons wrap when they don't fit; the tighter gap and Note… keep the closed
+     dock's four on one row */
+  .proposal-page .action-buttons { flex: 1 1 auto; flex-wrap: wrap; min-width: 0; gap: 6px; }
+  .proposal-page .note-btn { padding: 0 8px; }
   .proposal-page #review-count { display: none; }
   .proposal-page #primary, .proposal-page #send-back, .proposal-page :is(#reject, #approve-first):not([open]) { flex: 0 0 auto; }
   .proposal-page #reject:not([open]) { margin-left: auto; }

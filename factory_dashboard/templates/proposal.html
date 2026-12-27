@@ -390,7 +390,12 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     var box = document.querySelector('.comment-box.note-open');
     box.hidden = !box.hidden;
     box.style.display = box.hidden ? '' : 'flex';
-    if (!box.hidden) box.querySelector('textarea').focus();
+    if (!box.hidden) {
+      var text = box.querySelector('textarea');
+      text.focus();
+      // focus() leaves a box that's partly in view where it is
+      text.scrollIntoView({block: 'nearest'});
+    }
     update();
   });
   document.querySelectorAll('textarea.comment').forEach(function (t) { t.addEventListener('input', update); });

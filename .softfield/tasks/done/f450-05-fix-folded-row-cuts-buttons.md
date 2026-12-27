@@ -25,3 +25,12 @@ On a phone, no button of a proposal's dock is cut off when the note box is folde
 - After tapping Note… at 390 px, the box has the focus and lies wholly inside the window.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 7834
+gate_failures: ['task-tests', 'task-tests']
+tokens: 4714459
+```

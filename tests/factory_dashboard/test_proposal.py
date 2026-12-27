@@ -1561,7 +1561,7 @@ def test_on_a_phone_the_note_box_shows_its_label_and_its_font_is_at_least_16px(
 def test_on_a_phone_tapping_note_puts_dock_after_key_points(page, planning, db_path, serve):
     """At 390 px, tapping Note… puts the dock in the page after the key points: its top is at
     or below the bottom of ``#key-points``, and its computed position isn't sticky. The box has
-    the focus and is inside the window."""
+    the focus and lies wholly inside the window."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     page.set_viewport_size(PHONE)
     open_page(page, serve(), "/planning/f6/proposals/plan")
@@ -1576,9 +1576,10 @@ def test_on_a_phone_tapping_note_puts_dock_after_key_points(page, planning, db_p
     assert pos != "sticky"
     note = page.locator("#proposal-note")
     assert note.is_visible()
+    assert note.evaluate("e => e === document.activeElement")
     note_box = note.bounding_box()
     assert note_box
-    assert note_box["y"] >= 0 and note_box["y"] < PHONE["height"] + 100
+    assert note_box["y"] >= 0 and note_box["y"] + note_box["height"] <= PHONE["height"]
 
 
 def test_with_three_lines_send_back_scrolls_inside_window(page, planning, db_path, serve):
@@ -1618,35 +1619,45 @@ def test_tapping_note_again_folds_box_and_dock_sticks(page, planning, db_path, s
 
 
 def test_two_comments_folded_note_every_button_inside_at_390(page, planning, db_path, serve):
-    """At 390 px with a comment and a folded note, every visible button of ``.action-buttons``
-    lies fully inside it, and the page doesn't scroll sideways."""
-    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    """At 390 px with two comments and a folded note, Send back reads ``"Send 2 changes and a
+    note back"`` and every visible button of ``.action-buttons`` lies fully inside it."""
+    _write(db_path, lambda conn: _points_and_plan_two(conn, planning))
     page.set_viewport_size({"width": 390, "height": 800})
     open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "First comment.")
+    page.click(".deck-arrows button:last-of-type")
+    page.click('.change-btn[data-point="2"]')
+    page.fill('textarea.comment[data-point="2"]', "Second comment.")
+    page.click("#note-btn")
+    page.fill("#proposal-note", "A folded note.")
+    page.click("#note-btn")
+    send_back = page.locator("#send-back")
+    assert "Send 2 changes and a note back" in send_back.text_content()
     buttons = page.locator(".action-buttons .btn, .action-buttons summary")
     visible = [b for b in buttons.all() if b.is_visible()]
+    action_box = page.locator(".action-buttons").bounding_box()
+    assert action_box
     for btn in visible:
         box = btn.bounding_box()
         assert box
-        assert box["x"] >= 0
-        assert box["x"] + box["width"] <= 390 + 2
+        assert box["x"] >= action_box["x"] - 1
+        assert box["x"] + box["width"] <= action_box["x"] + action_box["width"] + 2
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
-    # the note is folded (closed) by default
     note = page.locator("#proposal-note")
     assert not note.is_visible()
 
 
 def test_no_comment_no_note_closed_dock_is_one_row_at_390(page, planning, db_path, serve):
-    """With no comment and no note, the closed dock is still one row at 390 px."""
+    """With no comment and no note, the visible buttons of the closed dock share one row at
+    390 px."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     page.set_viewport_size(PHONE)
     open_page(page, serve(), "/planning/f6/proposals/plan")
     dock = page.locator(".dock")
     row = dock.bounding_box()
     assert row
-    assert row["height"] < 80
+    assert row["height"] < 70
     buttons = page.locator(".action-buttons .btn, .action-buttons summary")
     visible = [b for b in buttons.all() if b.is_visible()]
     tops = set()
@@ -1654,7 +1665,7 @@ def test_no_comment_no_note_closed_dock_is_one_row_at_390(page, planning, db_pat
         box = btn.bounding_box()
         if box:
             tops.add(round(box["y"], 1))
-    assert len(tops) <= 2
+    assert len(tops) == 1
 
 
 def test_at_1280_nothing_changes(page, planning, db_path, serve):
