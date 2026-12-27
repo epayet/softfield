@@ -7,8 +7,8 @@ from urllib.parse import urlencode
 
 import pytest
 
-from factory_dashboard.app import get_now
 from factory_dashboard.queries import connect
+from factory_dashboard.web import get_now
 from runner import metrics
 from tests.factory_dashboard.conftest import NOW, PROJECT
 

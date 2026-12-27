@@ -11,6 +11,7 @@ from factory_dashboard.away import away
 from factory_dashboard.queries import (
     SEED_DOLLARS_PER_LINE,
     Idle,
+    ago,
     board_places,
     clog,
     code_lines,
@@ -1538,3 +1539,17 @@ def test_trends_runs_same_sql_count_with_one_or_ten_leads(tmp_path):
         conn.close()
         counts.append(len(ran))
     assert counts[0] == counts[1]
+
+
+# --- ago (f94-02) --------------------------------------------------------------------------------
+
+
+def test_ago_shows_days_from_48_hours_on():
+    """F94: >= 48 h writes days with one decimal; < 48 h is unchanged."""
+    assert ago(timedelta(hours=142.2)) == "5.9 days"
+    assert ago(timedelta(hours=48)) == "2 days"
+    assert ago(timedelta(hours=47)) == "47 h"
+    assert ago(timedelta(minutes=58)) == "58 min"
+    assert ago(timedelta(hours=120)) == "5 days"
+    assert ago(timedelta(hours=48.1)) == "2 days"
+    assert ago(timedelta(hours=0)) == "0 s"

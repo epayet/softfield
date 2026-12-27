@@ -12,7 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard import stacks_routes
-from factory_dashboard.app import create_app, get_now
+from factory_dashboard.app import create_app
+from factory_dashboard.web import get_now
 from runner import config, metrics, stacks
 from runner.gitops import Git
 from runner.stacks import Result

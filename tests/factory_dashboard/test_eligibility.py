@@ -56,7 +56,8 @@ def write_review_benches(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def review_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_review_benches``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:

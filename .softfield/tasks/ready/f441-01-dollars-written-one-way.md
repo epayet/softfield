@@ -7,7 +7,7 @@ difficulty: 2
 depends_on: []
 files:
   - factory_dashboard/queries.py
-  - factory_dashboard/app.py
+  - factory_dashboard/web.py
   - factory_dashboard/reports.py
   - factory_dashboard/sheet.py
   - factory_dashboard/static/charts.js
@@ -30,8 +30,7 @@ One function writes an amount of dollars, for the pages, a milestone's report an
 
 ### Context
 D1 in `.softfield/cards/f441-clean-ups-from-reviews-10.md`.
-- Move `def usd` from `factory_dashboard/app.py` to `factory_dashboard/queries.py`, beside `def signed`. **Not the other way round:** `runner/report.py` must not import `factory_dashboard/app.py`, which loads FastAPI.
-- `factory_dashboard/app.py` keeps its `usd` template filter. `factory_dashboard/reports.py` and `tests/factory_dashboard/test_reports.py` import `usd` from its new place (mypy is strict: no import through another module).
+- `def usd` is in `factory_dashboard/queries.py`, and `factory_dashboard/web.py` registers it as the `usd` template filter. `runner/report.py` must not import `factory_dashboard/web.py`, which loads FastAPI.
 - `def _usd` in `runner/report.py` goes: the same line.
 - `def _dollars` in `runner/prompts.py` goes: it has no case for a loss, so `def week_numbers` says "Savings: $-31.48 net" today.
 - `factory_dashboard/sheet.py` writes the format by hand twice, for the cost and for the review's share: use `usd`.

@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Now, templates, writable
+from factory_dashboard.web import Db, Now, templates, writable
 from runner import metrics
 from runner.requests import (
     ACCEPT_ADR,

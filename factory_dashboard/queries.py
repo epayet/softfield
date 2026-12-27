@@ -243,6 +243,27 @@ def signed(lines: int) -> str:
     return f"{'−' if lines < 0 else '+'}{abs(lines):,}"
 
 
+def usd(dollars: float) -> str:
+    return f"-${-dollars:,.2f}" if dollars < -0.005 else f"${abs(dollars):,.2f}"
+
+
+def pct(value: float) -> str:
+    return f"{round(value)}%"
+
+
+def ago(delta: timedelta) -> str:
+    """``30 s``, ``3 min``, ``2 h``, ``5.9 days``: how long, to a glance."""
+    seconds = max(0, int(delta.total_seconds()))
+    if seconds < 90:
+        return f"{seconds} s"
+    if seconds < 90 * 60:
+        return f"{round(seconds / 60)} min"
+    if seconds >= 48 * 3600:
+        days = seconds / 3600 / 24
+        return f"{days:.1f} days".replace(".0 days", " days")
+    return f"{seconds / 3600:.1f} h".replace(".0 h", " h")
+
+
 def net_lines(net: int) -> str:
     """A net count of lines in words, "+79 lines" (F296 D4)."""
     return f"{signed(net)} {'line' if abs(net) == 1 else 'lines'}"

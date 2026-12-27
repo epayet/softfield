@@ -99,7 +99,8 @@ def write_project(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def project_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_project``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -171,7 +172,8 @@ def test_project_with_no_milestones_says_so(db_path):
 
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from runner import metrics
 
     path = db_path
@@ -196,7 +198,8 @@ def test_project_with_more_than_10_runs_shows_only_10(db_path):
 
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from runner import metrics
 
     path = db_path
@@ -1609,7 +1612,8 @@ def test_project_with_no_delegated_tickets_says_so(db_path):
 
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from runner import metrics
 
     path = db_path
@@ -1633,7 +1637,8 @@ def test_a_running_ticketless_review_names_the_card_on_projects_page(serve, db_p
     linked to its planning page (F62 D1)."""
     from datetime import timedelta
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from runner import metrics
 
     conn = metrics.open_db(db_path)
@@ -1688,7 +1693,8 @@ def test_a_running_card_of_another_project_links_to_that_projects_planning(db_pa
     not the page's own."""
     from datetime import timedelta
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from runner import metrics
 
     conn = metrics.open_db(db_path)
@@ -2441,7 +2447,8 @@ def _asked_client(
     card_title: str = "Give Coaster a stack",
 ) -> TestClient:
     """A client over the fixture plus a done plant request pointing to a milestone."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -2488,7 +2495,8 @@ def _asked_client(
 
 def _unasked_client(db_path: Path, tmp_path: Path) -> TestClient:
     """A client over the fixture plus a project without a stack and no plant request."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -2544,7 +2552,8 @@ def test_an_open_stack_plant_shows_on_its_way_and_no_button(db_path, tmp_path):
     finally:
         conn.close()
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(db_path, APP)
     app.dependency_overrides[get_now] = lambda: NOW

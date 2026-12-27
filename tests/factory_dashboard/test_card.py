@@ -90,7 +90,8 @@ def write_milestone_detail(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def milestone_detail_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_milestone_detail``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -266,7 +267,8 @@ def card_client(board_db):
     """A client over ``write_board``'s rows, plus on ``f24-growing``: a lead ticket whose
     ``priority: 0`` its card's place overrides (F173) and a developer one that waits for
     ``f24-03-next``."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(board_db)
     try:
@@ -677,7 +679,8 @@ def write_signoff_button(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def signoff_button_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_signoff_button``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -708,7 +711,8 @@ def test_a_set_aside_ticket_does_not_hide_the_signoff_button(db_path):
     even with a later ticket."""
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -788,7 +792,8 @@ def test_a_refused_sign_off_keeps_its_word_under_the_milestones_button(serve, db
 @pytest.fixture
 def card_doc_client(db_path, tmp_path):
     """A project whose repo points to a temp dir with a card doc that has Outcome and Notes."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     cards_dir = tmp_path / ".softfield" / "cards"
     cards_dir.mkdir(parents=True)
@@ -852,7 +857,8 @@ def _unreviewed(conn, pid: int) -> None:
 def card_note_only_client(db_path, tmp_path):
     """A project whose repo points to a temp dir with a card doc
     that has only Notes (no Outcome)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     cards_dir = tmp_path / ".softfield" / "cards"
     cards_dir.mkdir(parents=True)
@@ -897,7 +903,8 @@ def card_note_only_client(db_path, tmp_path):
 def card_nothing_client(db_path, tmp_path):
     """A project whose repo points to a temp dir with a card doc
     that has neither Outcome nor Notes."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     cards_dir = tmp_path / ".softfield" / "cards"
     cards_dir.mkdir(parents=True)
@@ -934,7 +941,8 @@ def card_nothing_client(db_path, tmp_path):
 def no_repo_client(db_path):
     """A project whose repo is a URL (not a local folder):
     should fall back to stored outcome."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -961,7 +969,8 @@ def no_repo_client(db_path):
 def no_signoff_client(db_path):
     """A milestone without a signoff sheet:
     should show #review-wait."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -1010,7 +1019,8 @@ def test_a_card_with_outcome_shows_it_in_about_and_folds_the_note(card_doc_clien
 def test_a_card_note_renders_backticks_as_code_and_preserves_line_breaks(db_path, tmp_path):
     """A card note with backticks renders <code> tags, and line breaks are preserved
     so two paragraphs show as two blocks."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     cards_dir = tmp_path / ".softfield" / "cards"
     cards_dir.mkdir(parents=True)
@@ -1068,7 +1078,8 @@ def test_a_card_with_only_notes_shows_the_note_open(card_note_only_client):
 def _suggested_client(db_path, tmp_path, fields: str, *, reviewed: bool) -> TestClient:
     """f1, with or without its review sheet, its doc's header carrying ``fields``; the checkout
     also has the doc of F286, the card a review suggestion comes from."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     cards_dir = tmp_path / ".softfield" / "cards"
     cards_dir.mkdir(parents=True)
@@ -1151,7 +1162,8 @@ def test_a_card_with_neither_outcome_nor_note_says_nothing_written(card_nothing_
 def card_stored_outcome_client(db_path, tmp_path):
     """A project whose repo points to a temp dir with a card doc
     that has neither Outcome nor Notes, but the milestone has a stored outcome."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     cards_dir = tmp_path / ".softfield" / "cards"
     cards_dir.mkdir(parents=True)
@@ -1195,7 +1207,8 @@ def card_stored_outcome_client(db_path, tmp_path):
 def card_done_when_only_client(db_path, tmp_path):
     """A project whose repo points to a temp dir with a card doc
     that has only Done when (no Outcome, no Notes)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     cards_dir = tmp_path / ".softfield" / "cards"
     cards_dir.mkdir(parents=True)
@@ -1236,7 +1249,8 @@ def card_done_when_only_client(db_path, tmp_path):
 def card_done_when_with_markdown_client(db_path, tmp_path):
     """A project whose repo points to a temp dir with a card doc
     that has Done when with inline code and links."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     cards_dir = tmp_path / ".softfield" / "cards"
     cards_dir.mkdir(parents=True)
@@ -1358,7 +1372,8 @@ def test_with_signoff_sheet_shows_individual_sections(milestone_detail_client):
 def _lane_client(board_db) -> TestClient:
     """``board_db``, its checkout marking F23 (planted) and F20 (a seed); F24 and F25 are
     growing and unmarked, F1 is ripe."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from tests.factory_dashboard.conftest import mark_reserve
 
     mark_reserve(board_db, board_db.parent / "repo", "f23-planted", "f20-duck-pond")
@@ -1930,7 +1945,8 @@ REMEMBER_LESSON = "> Remember (you): Keep a replan ticket after any chain of mov
 
 def _memory_client(db_path) -> TestClient:
     """``db_path`` with ``f180-mem``, whose sheet's lessons hold one Remember line for you."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     _make_milestone_with_lessons(db_path, PROJECT, "f180-mem", REMEMBER_LESSON)
     app = create_app(db_path, PROJECT)
@@ -2034,7 +2050,7 @@ def _pictured(
         )
     finally:
         conn.close()
-    from factory_dashboard.app import get_now
+    from factory_dashboard.web import get_now
 
     app = create_app(db_path, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW

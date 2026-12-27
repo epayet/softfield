@@ -10,7 +10,7 @@ from datetime import datetime
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Project, render
+from factory_dashboard.app import render
 from factory_dashboard.eligibility import eligibility_rows
 from factory_dashboard.queries import (
     EASY_LEAD_UP_TO,
@@ -19,6 +19,7 @@ from factory_dashboard.queries import (
     is_developer_attempt,
     lead_split,
 )
+from factory_dashboard.web import Db, Project
 from runner.ratings import MERGED_FIRST, MERGED_LATER, NOT_MERGED
 from runner.ratings import expected as rating_expected
 

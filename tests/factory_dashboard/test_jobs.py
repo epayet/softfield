@@ -153,7 +153,8 @@ def write_jobs(conn: sqlite3.Connection) -> None:
 def client_with_jobs(db_path: Path):
     """A client over the fixture plus jobs with gates.
     Returns (client, failed_job_id, escalation_job_id)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from runner.metrics import open_db
 
     conn = open_db(db_path)
@@ -291,7 +292,8 @@ def write_more_jobs(conn: sqlite3.Connection, count: int) -> int:
 @pytest.fixture
 def client_with_overflow(db_path: Path) -> TestClient:
     """A client over the fixture plus 205 extra jobs."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:
@@ -355,7 +357,8 @@ def write_review_job(conn: sqlite3.Connection) -> int:
 def client_with_review(db_path: Path):
     """A client over the fixture plus a review job with findings.
     Returns (client, review_job_id)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:
@@ -410,7 +413,8 @@ def test_unknown_job_id_returns_404(client_with_jobs):
 def client_with_backfilled_job(db_path: Path):
     """A client over the fixture plus a job as ``runner backfill`` writes one: its gates'
     seconds weren't kept (f1-F1). Returns (client, job_id)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from runner import metrics
 
     conn = open_db(db_path)
@@ -507,7 +511,8 @@ def test_jobs_list_shows_tokens_in_thousands(client_with_backfilled_job):
 @pytest.fixture
 def multi_project_jobs_client(db_path: Path):
     """A client with jobs in two projects."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:
@@ -573,7 +578,8 @@ def test_jobs_shows_plates_for_each_project(multi_project_jobs_client):
 @pytest.fixture
 def single_project_jobs_client(db_path: Path) -> TestClient:
     """A client with only the coucou project (no Project column on Jobs)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:

@@ -14,9 +14,9 @@ from urllib.parse import quote
 from markupsafe import Markup, escape
 
 from factory_dashboard import queries
-from factory_dashboard.app import Db, templates
 from factory_dashboard.compare import compare
 from factory_dashboard.markup import inline_html
+from factory_dashboard.web import Db, templates
 from runner import memory, planner, requests
 from runner.planner import GENERAL
 

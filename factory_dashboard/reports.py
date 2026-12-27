@@ -23,7 +23,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
-from factory_dashboard.app import Db, Now, Project, pct, render, usd
+from factory_dashboard.app import render
+from factory_dashboard.queries import pct, usd
+from factory_dashboard.web import Db, Now, Project
 from runner import allowance, memory, metrics
 from runner.config import factorys_own
 

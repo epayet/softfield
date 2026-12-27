@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Now, Project, ago, render
+from factory_dashboard.app import render
 from factory_dashboard.blocked import _blocked
 from factory_dashboard.coming import (
     GENERAL,
@@ -48,7 +48,8 @@ from factory_dashboard.merges import (
 )
 from factory_dashboard.meters import agent_allowances, claude_pace, claude_room
 from factory_dashboard.overview import open_changes, running_jobs
-from factory_dashboard.queries import _repo, local
+from factory_dashboard.queries import _repo, ago, local
+from factory_dashboard.web import Db, Now, Project
 from runner import metrics
 from runner.dispatch import SETUP
 from runner.planner import (

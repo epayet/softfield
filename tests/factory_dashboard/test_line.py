@@ -1136,7 +1136,8 @@ def test_a_replay_plays_every_projects_jobs(line_db):
 @pytest.fixture
 def line_client(line_db: Path) -> TestClient:
     """A client over ``line_db``."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(line_db, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW
@@ -1478,7 +1479,8 @@ def test_overnight_starts_when_the_line_was_last_opened_or_at_20_yesterday():
 
 
 def night_client(db: Path) -> TestClient:
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(db, PROJECT)
     app.dependency_overrides[get_now] = lambda: UNTIL
@@ -2975,7 +2977,8 @@ def _map_html(line_db) -> str:
     """The /floor page HTML with the live document."""
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(line_db, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW.astimezone()

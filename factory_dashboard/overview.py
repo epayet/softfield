@@ -18,15 +18,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
-from factory_dashboard.app import (
-    Db,
-    Now,
-    Project,
-    ago,
-    factory_status,
-    factory_wide_status,
-    render,
-)
+from factory_dashboard.app import factory_status, factory_wide_status, render
 from factory_dashboard.away import away_cards, away_every
 from factory_dashboard.meters import (
     agent_allowances,
@@ -35,7 +27,9 @@ from factory_dashboard.meters import (
     copilot_pace,
     reserve_switches,
 )
+from factory_dashboard.queries import ago
 from factory_dashboard.reports import unread_reports
+from factory_dashboard.web import Db, Now, Project
 from runner import metrics, ticket_checks
 from runner.requests import CHANGE, PLANT, owners_words
 from runner.tasks import milestone_order, short_key

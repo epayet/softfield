@@ -223,7 +223,8 @@ def test_a_waiting_job_shows_the_waiting_readout_plate(db_path):
         conn.close()
     from fastapi.testclient import TestClient as _TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(db_path, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW
@@ -845,7 +846,8 @@ def write_queue(conn: sqlite3.Connection, waiting_claude: bool = False) -> None:
 @pytest.fixture
 def queue_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_queue``'s rows (no Claude waiting)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -861,7 +863,8 @@ def queue_client(db_path: Path) -> TestClient:
 @pytest.fixture
 def queue_claude_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_queue`` with waiting for Claude."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -2525,7 +2528,8 @@ def _ago(span: timedelta) -> str:
 def _client(path: Path) -> Any:
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(path, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW
@@ -3113,7 +3117,8 @@ def test_the_overview_does_not_scroll_sideways_at_phone(page, db_path):
 
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(db_path, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW
@@ -3181,7 +3186,8 @@ def test_needs_you_rows_have_lines_under_them(page, db_path):
 
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(db_path, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW

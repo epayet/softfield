@@ -6,16 +6,16 @@ depends_on: []
 area: factory
 finding: f48-F4
 files:
-  - factory_dashboard/app.py
+  - factory_dashboard/web.py
 tests:
-  - tests/factory_dashboard/test_app.py
+  - tests/factory_dashboard/test_web.py
 ---
 
 ### Goal
 A static file rewritten within the clock's grain still gets a new `?v=` version.
 
 ### Context
-Read `def static` in `factory_dashboard/app.py` and its tests in `tests/factory_dashboard/test_app.py`.
+Read `def static` in `factory_dashboard/web.py` and its tests in `tests/factory_dashboard/test_web.py`.
 - Today the hash is cached while the file's `st_mtime` (a float) is unchanged. Key the cache on `st_mtime_ns` and the file's size instead.
 
 ### Done when

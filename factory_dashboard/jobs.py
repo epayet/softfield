@@ -9,9 +9,10 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Project, render
+from factory_dashboard.app import render
 from factory_dashboard.overview import job_card
 from factory_dashboard.queries import _failed_gate, _parse_gates, _repo
+from factory_dashboard.web import Db, Project
 
 router = APIRouter()
 

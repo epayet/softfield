@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
-from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.app import render
 from factory_dashboard.overview import running_jobs
 from factory_dashboard.stacks_routes import (
     STACK_PLANT,
@@ -26,6 +26,7 @@ from factory_dashboard.stacks_routes import (
     row_of,
     stack_of,
 )
+from factory_dashboard.web import Db, Now, Project
 from runner import config, dispatch, metrics, planner, stacks
 from runner.requests import FORGET_PROJECT, NEW_PROJECT, PROJECT_ORDER, home_path
 from runner.setup import _slug, setup_thread

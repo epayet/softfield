@@ -111,7 +111,8 @@ def write_runs(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def runs_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_runs``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:
@@ -128,7 +129,8 @@ def runs_client(db_path: Path) -> TestClient:
 @pytest.fixture
 def stopped_client(db_path: Path) -> TestClient:
     """A client with a run whose heartbeat is 3 min old (shows "stopped")."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:
@@ -228,7 +230,8 @@ def test_runs_list_checks_every_row(runs_client):
 @pytest.fixture
 def multi_project_runs_client(db_path: Path):
     """A client with runs in two projects."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:
@@ -278,7 +281,8 @@ def test_run_page_opens_for_any_project(multi_project_runs_client):
 @pytest.fixture
 def single_project_runs_client(db_path: Path) -> TestClient:
     """A client with only the coucou project (no Project column on Runs)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:

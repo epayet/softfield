@@ -34,7 +34,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.app import render
 from factory_dashboard.dev_work import DevWork, _dev_resolver, _dev_work
 from factory_dashboard.field import _LONG_AGO, _natural, _when
 from factory_dashboard.overview import Running, running_jobs
@@ -48,6 +48,7 @@ from factory_dashboard.queries import (
     net_lines,
     place,
 )
+from factory_dashboard.web import Db, Now, Project
 from runner import dispatch, metrics
 from runner.approvals import BUILT
 from runner.card_docs import Card as DocCard

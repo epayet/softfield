@@ -122,7 +122,8 @@ def write_ratings(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def rating_client(db_path: Path) -> TestClient:
     """A client over the fixture plus two rating changes."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -265,7 +266,8 @@ def write_models(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def models_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_models``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -945,15 +947,6 @@ def test_by_kind_as_rated_gap_carries_its_sign(serve, db_path):
     assert f"{LOCAL} Pages 3 50% 46% +4 as rated" in bay
 
 
-def test_an_agents_next_version_keeps_its_familys_colour():
-    from factory_dashboard.app import agent_token
-
-    assert agent_token("local-qwen3.7-35b-a3b") == "--qwen"
-    assert agent_token("ollama-nemotron-3-ultra") == "--nemo"
-    assert agent_token("claude-opus") == "--opus"
-    assert agent_token("ollama-gemma4-31b") == "--muted"
-
-
 def write_lead_tickets(conn: sqlite3.Connection) -> None:
     """On top of ``write_fixture``: one Sonnet lead ticket (d4) and one Opus lead ticket (d5).
 
@@ -1079,7 +1072,8 @@ def write_lead_tickets(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def lead_client(db_path: Path) -> TestClient:
     """A client over the fixture plus non-Opus lead tickets (Sonnet d4 + Opus d5)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:

@@ -11,7 +11,8 @@ from datetime import datetime
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Project, render
+from factory_dashboard.app import render
+from factory_dashboard.web import Db, Project
 
 router = APIRouter()
 

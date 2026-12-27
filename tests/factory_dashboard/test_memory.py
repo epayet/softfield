@@ -68,7 +68,8 @@ def repos(tmp_path: Path) -> dict[str, Path]:
 
 @pytest.fixture
 def memory_client(db_path, machine, repos) -> TestClient:
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from tests.factory_dashboard.conftest import NOW
 
     conn = metrics.open_db(db_path)

@@ -16,10 +16,11 @@ from fastapi.responses import HTMLResponse
 from markupsafe import Markup, escape
 
 from factory_dashboard import queries
-from factory_dashboard.app import Db, Project, render
+from factory_dashboard.app import render
 from factory_dashboard.markup import inline_html
 from factory_dashboard.plates import _LIST_LINE, _to_html, memory_plate, source_link
 from factory_dashboard.sheet import sheet_memories
+from factory_dashboard.web import Db, Project
 from runner import config, memory, metrics, push
 from runner.requests import owners_words, refused
 

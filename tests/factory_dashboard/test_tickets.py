@@ -45,7 +45,8 @@ def breadcrumbs(html: str) -> str:
 @pytest.fixture
 def tickets_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_tickets``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = open_db(db_path)
     try:
@@ -511,7 +512,8 @@ def write_later_priority(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def later_priority_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_later_priority``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -562,7 +564,8 @@ def test_the_tickets_page_shows_no_priority_number(later_client):
 
 
 def _board_client(db_path: Path) -> TestClient:
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from tests.factory_dashboard.conftest import write_board
 
     conn = open_db(db_path)

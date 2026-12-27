@@ -147,7 +147,8 @@ def write_milestones(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def milestones_client(db_path: Path) -> TestClient:
     """A client for the dashboard over the fixture with ``write_milestones``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:

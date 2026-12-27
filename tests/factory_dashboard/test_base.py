@@ -11,8 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard import app as app_module
-from factory_dashboard.app import create_app, get_now
+from factory_dashboard.app import create_app
 from factory_dashboard.queries import connect
+from factory_dashboard.web import get_now, templates
 from runner import metrics
 from tests.factory_dashboard.conftest import (
     NOW,
@@ -211,7 +212,8 @@ def test_changing_the_picker_reloads_with_the_project(client):
 def test_the_picker_follows_the_owner_s_project_order(db_path):
     """F193 D1: the picker lists projects by the owner's order, not by name. A tie goes by
     name. After set_project_order changes the order, the next page shows the new one."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -1151,7 +1153,7 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
 def _bar(words: str, tone: str, button: str | None, dot: str) -> str:
     """A /live answer's top bar, drawn by the real partial."""
     status = app_module.Status(words, tone, button, dot=dot)
-    partial = app_module.templates.get_template("_partials/bar_status.html")
+    partial = templates.get_template("_partials/bar_status.html")
     return partial.render(bar_status=status, project=PROJECT)
 
 

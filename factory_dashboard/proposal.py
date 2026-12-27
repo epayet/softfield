@@ -12,7 +12,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.app import render
 from factory_dashboard.coming import _card_titles, _writing, reply_line
 from factory_dashboard.merges import (
     Names,
@@ -33,6 +33,7 @@ from factory_dashboard.planning import (
 )
 from factory_dashboard.queries import _repo
 from factory_dashboard.thread_proposals import _KIND_COLOR, _has_proposals, _proposals, _standing
+from factory_dashboard.web import Db, Now, Project
 from runner import metrics
 from runner.approvals import plan_clash
 from runner.planner import KINDS, draft, plan_changes

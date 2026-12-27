@@ -807,7 +807,8 @@ def _dashed_links(html: str) -> list[str]:
 def _reserve_client(board_db: Path, tmp_path: Path) -> TestClient:
     """``board_db``, its checkout marking F23 (planted) and F20 (a seed); F24 and F25 are
     growing and unmarked, F1 is ripe."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from tests.factory_dashboard.conftest import mark_reserve
 
     mark_reserve(board_db, tmp_path / "repo", "f23-planted", "f20-duck-pond")

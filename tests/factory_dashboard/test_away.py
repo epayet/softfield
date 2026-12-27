@@ -1099,7 +1099,8 @@ def _away_factory(tmp_path: Path) -> Path:
 def _away_client(path: Path, since: datetime) -> Any:
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(path, SOFTFIELD)
     app.dependency_overrides[get_now] = lambda: NOW
@@ -1264,7 +1265,8 @@ def test_while_you_were_away_card_lines_have_lines_under_them(page, db_path):
 
     from fastapi.testclient import TestClient
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(db_path, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW

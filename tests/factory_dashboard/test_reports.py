@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard import queries
-from factory_dashboard.app import usd
+from factory_dashboard.queries import usd
 from factory_dashboard.reports import (
     PLANTING,
     STEERING,
@@ -2187,7 +2187,8 @@ def live_size(tmp_path_factory):
 
 def _live_client(path, statements: list[str] | None = None) -> TestClient:
     """The dashboard over ``path``; each SQL statement it runs is added to ``statements``."""
-    from factory_dashboard.app import create_app, get_db
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_db
 
     app = create_app(path, FACTORY)
     if statements is not None:

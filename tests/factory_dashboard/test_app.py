@@ -1,5 +1,4 @@
 import hashlib
-import os
 import re
 import sqlite3
 from datetime import timedelta
@@ -12,8 +11,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from factory_dashboard import app as app_module
-from factory_dashboard.app import HOST, PORT, Db, ago, create_app
+from factory_dashboard import web as web_module
+from factory_dashboard.app import HOST, PORT, create_app
 from factory_dashboard.queries import connect
+from factory_dashboard.web import Db
 from runner import cli, metrics
 from tests.factory_dashboard.conftest import (
     LOCAL,
@@ -127,31 +128,6 @@ def test_no_template_has_a_bare_static_link():
     for template in found:
         html = template.read_text()
         assert bare.search(html) is None, f"{template.name} has a bare /static/ link"
-
-
-def test_a_static_links_version_follows_the_files_content(tmp_path, monkeypatch, client):
-    """F48 D4: the version is the content's hash, so a file rewritten while the server runs is
-    a new URL and an unchanged one keeps its own; a path that isn't a file fails the render."""
-    link = app_module.static("dashboard.css")
-    assert re.fullmatch(r"/static/dashboard\.css\?v=[0-9a-f]{10}", link)
-    assert client.get(link).content == (STATIC / "dashboard.css").read_bytes()
-    monkeypatch.setattr(app_module, "HERE", tmp_path)
-    monkeypatch.setattr(app_module, "_static_cache", {})
-    (tmp_path / "static").mkdir()
-    one, other = tmp_path / "static" / "one.css", tmp_path / "static" / "other.css"
-    one.write_text("a")
-    other.write_text("b")
-    first = app_module.static("one.css")
-    assert first == f"/static/one.css?v={hashlib.sha256(b'a').hexdigest()[:10]}"
-    assert app_module.static("one.css") == first
-    assert app_module.static("other.css").partition("?")[2] != first.partition("?")[2]
-    one.write_text("changed")
-    os.utime(one, (1, one.stat().st_mtime + 1))  # a later write, whatever the clock's grain
-    assert app_module.static("one.css") == (
-        f"/static/one.css?v={hashlib.sha256(b'changed').hexdigest()[:10]}"
-    )
-    with pytest.raises(FileNotFoundError):
-        app_module.static("missing.css")
 
 
 FONTS = {  # family -> the weights the mock-ups use (f5-14)
@@ -278,7 +254,7 @@ def test_an_allowance_meter_above_95_percent_is_red(db_path):
     finally:
         conn.close()
     app = create_app(db_path, PROJECT)
-    app.dependency_overrides[app_module.get_now] = lambda: NOW
+    app.dependency_overrides[web_module.get_now] = lambda: NOW
     fills = _meter_fills(TestClient(app, base_url="http://127.0.0.1:8765"))
     assert fills["claude-five_hour"] == fills["copilot-month"] == "nearly-out"
 
@@ -1191,20 +1167,6 @@ def test_factory_wide_status_one_project_names_no_project(db_path):
         assert status.words == "Running: f1-04-live"
     finally:
         conn.close()
-
-
-# --- ago (f94-02) --------------------------------------------------------------------------------
-
-
-def test_ago_shows_days_from_48_hours_on():
-    """F94: >= 48 h writes days with one decimal; < 48 h is unchanged."""
-    assert ago(timedelta(hours=142.2)) == "5.9 days"
-    assert ago(timedelta(hours=48)) == "2 days"
-    assert ago(timedelta(hours=47)) == "47 h"
-    assert ago(timedelta(minutes=58)) == "58 min"
-    assert ago(timedelta(hours=120)) == "5 days"
-    assert ago(timedelta(hours=48.1)) == "2 days"
-    assert ago(timedelta(hours=0)) == "0 s"
 
 
 # --- hx-target guard (f159 review F1: bug-07) ---------------------------------------------

@@ -43,3 +43,10 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - the tests that call the moved functions are in the test files of their new modules, none renamed or edited beyond imports and patch targets
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -50,10 +50,11 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from factory_dashboard import queries
-from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.app import render
 from factory_dashboard.field import _LONG_AGO, _natural, _project_field, _when
 from factory_dashboard.overview import LIVE, every_project, live_runs, on_the_floor
 from factory_dashboard.queries import DEVELOPER_ROLES, _config, _failed_gate
+from factory_dashboard.web import Db, Now, Project
 from runner import dispatch, loop, metrics, session
 from runner.config import Config
 from runner.tasks import milestone_order, short_key

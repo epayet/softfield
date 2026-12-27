@@ -196,7 +196,8 @@ def test_copilots_month_says_it_ran_unread(serve, db_path, resets, jobs, row):
 def allowance_client_distinct_reads(db_path: Path):
     """A client over the fixture with distinct read timestamps per Claude window."""
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -341,7 +342,8 @@ def allowance_at(db_path: Path, now: datetime, readings: list[tuple[str, str, fl
     """A client at ``now`` over the fixture plus ``readings``: (agent, window, value, at,
     resets_at)."""
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from tests.factory_dashboard.conftest import write_fixture
 
     conn = metrics.open_db(db_path)
@@ -401,7 +403,8 @@ def copilot_pace_at(db_path: Path, value: float | None, resets_in: timedelta):
 def copilot_pace_client(db_path: Path, value: float | None, resets_in: timedelta):
     """``allowance_at`` with one Copilot reading, for testing ``copilot_pace``."""
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     copilot_reading(db_path, value, resets_in)
     app = create_app(db_path, PROJECT)
@@ -475,7 +478,8 @@ def allowance_client_with(db_path: Path, tmp_path: Path, switches: dict[str, str
     """``allowance_client`` with the project's repo in ``tmp_path``: this repo's project.toml,
     with ``roles`` after it, and a state.json holding ``switches``."""
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from tests.factory_dashboard.conftest import write_allowance
 
     repo = tmp_path / "repo"
@@ -527,7 +531,8 @@ def switch_row(html: str, row: str) -> tuple[str, str | None, str | None, dict[s
 def _reserve_client(board_db: Path, tmp_path: Path, *marked: str):
     """``board_db`` with Claude's and Copilot's readings, its checkout marking ``marked``."""
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from tests.factory_dashboard.conftest import mark_reserve, write_allowance
 
     conn = metrics.open_db(board_db)
@@ -730,7 +735,8 @@ def pace_client(db_path: Path, used: float, resets_in: timedelta):
     """``allowance_client`` with Claude's week read at ``used``, resetting in ``resets_in``
     (f9-29)."""
 
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
     from tests.factory_dashboard.conftest import write_allowance
 
     conn = metrics.open_db(db_path)

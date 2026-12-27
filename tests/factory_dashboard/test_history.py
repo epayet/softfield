@@ -10,7 +10,8 @@ from urllib.parse import quote
 import pytest
 from fastapi.testclient import TestClient
 
-from factory_dashboard.app import create_app, get_now
+from factory_dashboard.app import create_app
+from factory_dashboard.web import get_now
 from runner import metrics
 from tests.factory_dashboard.conftest import OTHER, PROJECT, open_page
 from tests.factory_dashboard.test_meters import assert_green_pace

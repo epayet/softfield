@@ -21,7 +21,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from factory_dashboard.app import Db, Now, Project, render
+from factory_dashboard.app import render
 from factory_dashboard.line import chosen_stretch
 from factory_dashboard.meters import (
     FIVE_HOUR_MARK,
@@ -32,6 +32,7 @@ from factory_dashboard.meters import (
 )
 from factory_dashboard.overview import every_project
 from factory_dashboard.queries import display_name, dollars, is_claude, local
+from factory_dashboard.web import Db, Now, Project
 from runner import allowance
 from runner.tasks import BUGS, short_key
 

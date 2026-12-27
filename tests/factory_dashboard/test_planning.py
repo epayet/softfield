@@ -14,8 +14,8 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 
-from factory_dashboard.app import get_db
 from factory_dashboard.planning import _open_proposals, desk, reviewed_at, waiting_for_you
+from factory_dashboard.web import get_db
 from runner import metrics
 from tests.factory_dashboard.conftest import (
     LOCAL,
@@ -517,7 +517,8 @@ def test_desk_heading_shows_the_planning_count(planning, db_path, serve):
 def test_empty_desk_heading_has_no_number_and_nothing_waits(tmp_path: Path, db_path):
     """With an empty desk, the heading reads "Your desk" with no number and "Nothing waits
     for you." still shows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     # Create a fresh database with only the project row (no desk items)
     fresh_db = tmp_path / "empty.sqlite"
@@ -1100,7 +1101,8 @@ def test_the_factory_now_tile_updates_when_a_job_starts(page, db_path):
     """F265 D1: /planning opens with nothing running ("Nothing running right now." in
     #factory-now); a job is written to the database; within a poll #factory-now reads
     "Running" and names it, without a reload. #lead-window also refreshes with gauge content."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     page.clock.install()
     fresh_db = db_path.parent / "fresh.sqlite"

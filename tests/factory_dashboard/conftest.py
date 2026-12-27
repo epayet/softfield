@@ -485,7 +485,8 @@ def write_between_jobs(
 @pytest.fixture
 def serve_between(db_path: Path) -> Callable[..., TestClient]:
     """A client over the fixture plus ``write_between_jobs``'s rows (its keyword arguments)."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     def make(**kwargs: Any) -> TestClient:
         conn = metrics.open_db(db_path)
@@ -686,7 +687,8 @@ REVIEWER, OTHER_REVIEWER = "copilot-auto", "copilot-gpt"
 def serve(db_path: Path) -> Callable[..., TestClient]:
     """A client for the dashboard over the fixture, with ``write_live``'s rows unless
     ``live=False``; the app's clock reads ``NOW``."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     def make(*, live: bool = True, heartbeat_age: timedelta = timedelta(seconds=30)) -> TestClient:
         if live:
@@ -706,7 +708,8 @@ def serve(db_path: Path) -> Callable[..., TestClient]:
 @pytest.fixture
 def milestone_detail_with_scores_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_milestone_detail_with_scores``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -926,7 +929,8 @@ def db(db_path: Path) -> Iterator[sqlite3.Connection]:
 @pytest.fixture
 def tickets_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_tickets``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -968,7 +972,8 @@ def write_allowance(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def allowance_client(db_path: Path) -> TestClient:
     """A client over the fixture plus ``write_allowance``'s rows."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -1014,7 +1019,8 @@ def write_later(conn: sqlite3.Connection) -> None:
 @pytest.fixture
 def later_client(db_path: Path) -> TestClient:
     """A client over the fixture plus one later ticket."""
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     conn = metrics.open_db(db_path)
     try:
@@ -1190,7 +1196,8 @@ def board_db(db_path: Path) -> Path:
 
 
 def _client(db: Path) -> TestClient:
-    from factory_dashboard.app import create_app, get_now
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
 
     app = create_app(db, PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW

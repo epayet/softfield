@@ -10,8 +10,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
-from factory_dashboard.app import ago
 from factory_dashboard.overview import CANCELLING, Running, open_changes
+from factory_dashboard.queries import ago
 from runner import dispatch, memory, metrics
 from runner.dispatch import SETUP
 from runner.planner import (
