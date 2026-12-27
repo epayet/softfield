@@ -39,7 +39,7 @@ from factory_dashboard.reports import (
     who_did_what,
 )
 from runner import metrics
-from tests.factory_dashboard.conftest import MACHINE, NOW, open_page
+from tests.factory_dashboard.conftest import MACHINE, open_page, token_colour
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 FACTORY = "softfield"
@@ -1024,88 +1024,39 @@ def test_an_idea_on_its_way_shows_the_dashed_plate(client, db_path, tmp_path):
     assert "Plant" not in read
 
 
-def _hazard(page) -> str:
-    """``--hazard`` as the browser computes a colour."""
-    colour: str = page.evaluate(
-        "() => { const p = document.createElement('p'); p.style.color = 'var(--hazard)';"
-        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
+def _edges(plate) -> dict[str, str]:
+    """The top and left edges of a plate, as the browser draws them: "1px solid rgb(…)"."""
+    drawn: dict[str, str] = plate.evaluate(
+        "e => { const s = getComputedStyle(e); return Object.fromEntries(['Top', 'Left'].map(x =>"
+        " [x, ['Width', 'Style', 'Color'].map(p => s[`border${x}${p}`]).join(' ')])); }"
     )
-    return colour
+    return drawn
 
 
-def _factory(page) -> str:
-    """``--factory`` as the browser computes a colour."""
-    colour: str = page.evaluate(
-        "() => { const p = document.createElement('p'); p.style.color = 'var(--factory)';"
-        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
-    )
-    return colour
+def test_a_reports_idea_on_its_way_is_drawn_dashed(page, client, tmp_path):
+    """F433: the report's own rule drew over the shared edge."""
+    plants = [(f"Write Softfield's tickets smaller. {_SOURCE}", None)]
+    open_page(page, _idea_client(tmp_path, plants=plants), "/reports/2026-10-19")
+    edges = _edges(page.locator(".report-read .idea.on-its-way"))
+    assert edges["Top"] == f"1px dashed {token_colour(page, '--hazard')}"
 
 
-def test_an_idea_on_its_way_has_a_dashed_hazard_top_edge(page, db, tmp_path):
-    """An idea on its way (a plant with result None) has computed border-top-style dashed and
-    border-top-color equal to ``--hazard``."""
-    from factory_dashboard.app import create_app, get_now
-
-    _factory_repo(tmp_path, {"2026-10-19": _IDEA_READ})
-    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
-    try:
-        project_id = metrics.upsert_project(conn, FACTORY, repo=str(tmp_path / "softfield-repo"))
-        value = {
-            "text": f"Write Softfield's tickets smaller. {_SOURCE}",
-            "ask": False,
-            "area": "factory",
-            "from": "report-2026-10-19/1",
-        }
-        metrics.add_request(
-            conn, project_id, "plant", None, json.dumps(value), _at(10, 20, 10).isoformat()
-        )
-    finally:
-        conn.close()
-    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
-    app.dependency_overrides[get_now] = lambda: NOW
-    client = TestClient(app, base_url="http://127.0.0.1:8765")
-    open_page(page, client, "/reports/2026-10-19")
-    plate = page.locator(".report-read .idea.factory").first
-    style = plate.evaluate("el => getComputedStyle(el)")
-    assert style["borderTopStyle"] == "dashed"
-    assert style["borderTopColor"] == _hazard(page)
-
-
-def test_an_idea_at_rest_has_a_factory_left_edge_and_switches_to_hazard(page, db, tmp_path):
-    """An idea at rest has a border-left-width of 4px and a border-left-color equal to
-    ``--factory``; after a click on its Fast lane switch, border-top-color equals ``--hazard``
-    and border-left-color still equals ``--factory``."""
-    from factory_dashboard.app import create_app, get_now
-
-    _factory_repo(tmp_path, {"2026-10-19": _IDEA_READ})
-    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
-    try:
-        project_id = metrics.upsert_project(conn, FACTORY, repo=str(tmp_path / "softfield-repo"))
-        value = {
-            "text": f"Write Softfield's tickets smaller. {_SOURCE}",
-            "ask": False,
-            "area": "factory",
-            "from": "report-2026-10-19/1",
-        }
-        req_id = metrics.add_request(
-            conn, project_id, "plant", None, json.dumps(value), _at(10, 20, 10).isoformat()
-        )
-        metrics.finish_request(conn, req_id, _at(10, 20, 11).isoformat(), "planted")
-    finally:
-        conn.close()
-    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
-    app.dependency_overrides[get_now] = lambda: NOW
-    client = TestClient(app, base_url="http://127.0.0.1:8765")
-    open_page(page, client, "/reports/2026-10-19")
-    plate = page.locator(".report-read .idea.factory").first
-    style = plate.evaluate("el => getComputedStyle(el)")
-    assert int(style["borderLeftWidth"].removesuffix("px")) == 4
-    assert style["borderLeftColor"] == _factory(page)
-    plate.locator("[data-lane]").click()
-    style = plate.evaluate("el => getComputedStyle(el)")
-    assert style["borderTopColor"] == _hazard(page)
-    assert style["borderLeftColor"] == _factory(page)
+def test_a_reports_plates_have_their_areas_left_edge(page, client, tmp_path):
+    """F433: a product idea and a memory line, whose colours aren't the hazard's (``--factory``
+    is the same yellow); the Fast lane switch turns the idea's other edges only."""
+    ideas = "\n### Ideas for travel-companion\n> Keep travel's tickets to one file.\n"
+    url = f"/reports/2026-10-19?scope={TRAVEL}"
+    open_page(page, _idea_client(tmp_path, _MEMORY_READ + ideas), url)
+    colour = {n: token_colour(page, f"--{n}") for n in ("rule", "product", "memory", "hazard")}
+    assert len(set(colour.values())) == 4
+    rest = f"1px solid {colour['rule']}"
+    memory = page.locator(".report-read .idea.memory")
+    assert _edges(memory) == {"Top": rest, "Left": f"4px solid {colour['memory']}"}
+    idea = page.locator(".report-read .idea.product")
+    left = f"4px solid {colour['product']}"
+    assert _edges(idea) == {"Top": rest, "Left": left}
+    idea.locator("[data-lane]").click()
+    assert _edges(idea) == {"Top": f"1px solid {colour['hazard']}", "Left": left}
 
 
 _MEMORY_READ = """# Week of 19 Oct

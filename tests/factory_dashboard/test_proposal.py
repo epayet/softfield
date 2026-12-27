@@ -23,6 +23,7 @@ from tests.factory_dashboard.conftest import (
     _at,
     open_page,
     poll,
+    token_colour,
 )
 from tests.factory_dashboard.test_coming import _line
 from tests.factory_dashboard.test_planning import (
@@ -354,7 +355,7 @@ def test_approve_first_is_disabled_while_the_cards_adr_waits(page, planning, db_
     first_btn = page.locator("#approve-first-button")
     assert plan_btn.is_disabled()
     assert first_btn.is_disabled()
-    muted = _muted(page)
+    muted = token_colour(page, "--muted")
     assert plan_btn.evaluate("e => getComputedStyle(e).color") == muted
     assert first_btn.evaluate("e => getComputedStyle(e).color") == muted
     assert plan_btn.evaluate("e => getComputedStyle(e).backgroundColor") == "rgba(0, 0, 0, 0)"
@@ -1111,21 +1112,7 @@ def _points_and_plan_two(conn: sqlite3.Connection, project_id: int) -> None:
 
 
 def _hazard(page) -> str:
-    """``--hazard`` as the browser computes a colour."""
-    colour: str = page.evaluate(
-        "() => { const p = document.createElement('p'); p.style.color = 'var(--hazard)';"
-        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
-    )
-    return colour
-
-
-def _muted(page) -> str:
-    """``--muted`` as the browser computes a colour."""
-    colour: str = page.evaluate(
-        "() => { const p = document.createElement('p'); p.style.color = 'var(--muted)';"
-        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
-    )
-    return colour
+    return token_colour(page, "--hazard")
 
 
 def _not_sent(page) -> list[tuple[str, str]]:

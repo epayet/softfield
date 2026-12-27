@@ -26,5 +26,10 @@ On a weekly report, an idea's plate and a memory line's plate look as they do on
 - **D2.** The In short bullets (`.report-read .short li`) keep their yellow left edge: they are not idea plates.
 - **Builds on** the shared `.idea` rules (F164, F380); **makes removable** the declarations D1 cuts, removed in the same ticket.
 
+## Before and after
+- `/reports/2026-12-14`
+- `/reports/2026-12-14`, tap "Fast lane"
+- `/reports/2026-12-14?scope=travel-companion`
+
 ## Tickets
 - f433-01-report-plates-keep-their-edges (developer): D1, D2

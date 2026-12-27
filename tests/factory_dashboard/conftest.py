@@ -190,6 +190,16 @@ def open_page(page, client, path, *, origin=ORIGIN) -> None:
     page.goto(f"{origin}{path}")
 
 
+def token_colour(page, name: str) -> str:
+    """The token ``name`` (``--hazard``) as the browser computes a colour."""
+    colour: str = page.evaluate(
+        "(name) => { const p = document.createElement('p'); p.style.color = `var(${name})`;"
+        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }",
+        name,
+    )
+    return colour
+
+
 def dropped_looks(plate) -> dict[str, object]:
     """What a dropped memory plate draws (F435 D5): its edge, ground and words, against the
     tokens."""
