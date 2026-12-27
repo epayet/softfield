@@ -1,6 +1,7 @@
 # Milestone F428: Clean-ups: archived threads, the Milestones list and a repeated logo test
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F324 · **Edited:** no
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F324 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f428-clean-ups-from-reviews-5-start`. Report: [`.softfield/reviews/f428-clean-ups-from-reviews-5.md`](../reviews/f428-clean-ups-from-reviews-5.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes

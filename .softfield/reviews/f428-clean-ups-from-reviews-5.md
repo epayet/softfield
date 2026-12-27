@@ -1,6 +1,6 @@
 # Review: F428, Clean-ups: archived threads, the Milestones list and a repeated logo test
 
-- **Status:** reviewed on 2026-12-27, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 
