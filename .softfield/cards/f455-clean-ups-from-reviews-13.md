@@ -1,4 +1,4 @@
-# Milestone F455: Clean-ups from reviews
+# Milestone F455: Clean-ups from reviews: a card's doc read once, open comment boxes
 
 > **State:** idea · **Origin:** review · **From:** F299 · **Edited:** no
 > Planted by the owner on 2026-12-26.
