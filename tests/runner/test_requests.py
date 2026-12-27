@@ -148,40 +148,6 @@ def test_a_signoff_request_for_a_bad_key_is_refused_before_any_file_is_read(repo
     assert git(repo, "rev-parse", "HEAD") == head and git(repo, "tag") == ""
 
 
-def test_a_queue_request_moves_the_ticket_and_commits_as_the_command_does(repo):
-    _later(repo, "m4-12-send-recovers", "f3-01-other")
-    asked = _ask(repo, "queue", "m4-12-send-recovers")
-    assert _apply(repo) == ["queue m4-12-send-recovers: queued m4-12-send-recovers"]
-    assert (repo / ".softfield" / "tasks" / "ready" / "m4-12-send-recovers.md").is_file()
-    assert not (repo / ".softfield" / "tasks" / "later" / "m4-12-send-recovers.md").exists()
-    assert (
-        repo / ".softfield" / "tasks" / "later" / "f3-01-other.md"
-    ).is_file()  # only the one asked for
-    assert git(repo, "log", "-1", "--format=%s").strip() == ("queue m4-12-send-recovers")
-    changed = git(repo, "show", "--name-only", "--no-renames", "--format=", "HEAD").split()
-    assert sorted(changed) == [
-        ".softfield/tasks/later/m4-12-send-recovers.md",
-        ".softfield/tasks/ready/m4-12-send-recovers.md",
-    ]
-    assert git(repo, "status", "--porcelain") == ""
-    assert _request(repo, asked) == (NOW.isoformat(), "queued m4-12-send-recovers")
-
-
-def test_a_queue_request_for_a_missing_ticket_is_finished_with_the_error(repo):
-    _later(repo, "m4-12-a")
-    head = git(repo, "rev-parse", "HEAD")
-    asked = _ask(repo, "queue", "m9-01-nothing")
-    [line] = _apply(repo)
-    error = "m9-01-nothing matches no ticket in .softfield/tasks/later/. Choices: m4-12-a"
-    assert line == f"queue m9-01-nothing: {error}"
-    assert _request(repo, asked)[1] == line.split(": ", 1)[1]
-    assert git(repo, "rev-parse", "HEAD") == head
-    assert _apply(repo) == []
-
-
-# --- a blocked ticket brought back: tried again, or set aside (F106 D3) -----------------------
-
-
 def _blocked(repo: Path, task_id: str, work: str | None = None) -> None:
     """A ticket the runner blocked: in blocked/ with its footer, its item open, and its work on
     ``task/<id>`` when ``work`` is given."""
@@ -196,103 +162,6 @@ def _blocked(repo: Path, task_id: str, work: str | None = None) -> None:
     git(repo, "add", ".softfield/tasks")
     git(repo, "commit", "-q", "-m", f"runner: {task_id} blocked")
     _item(repo, "blocked", task_id)
-
-
-def _moved_alone(repo: Path, task_id: str, src: str, dst: str) -> None:
-    changed = git(repo, "show", "--name-only", "--no-renames", "--format=", "HEAD").split()
-    assert sorted(changed) == sorted(
-        [f".softfield/tasks/{src}/{task_id}.md", f".softfield/tasks/{dst}/{task_id}.md"]
-    )
-    assert git(repo, "status", "--porcelain") == ""
-    moved = (repo / ".softfield" / "tasks" / dst / f"{task_id}.md").read_text()
-    assert "result: blocked" in moved and "reason: check-all failed" in moved  # footers kept
-
-
-def test_a_queue_request_tries_a_blocked_ticket_again_keeping_its_failed_work(repo):
-    _blocked(repo, "f9-01-lead", work="first try")
-    held = git(repo, "rev-parse", "task/f9-01-lead").strip()
-    asked = _ask(repo, "queue", "f9-01-lead")
-    assert _apply(repo) == ["queue f9-01-lead: queued f9-01-lead"]
-    assert (repo / ".softfield" / "tasks" / "ready" / "f9-01-lead.md").is_file()
-    assert not (repo / ".softfield" / "tasks" / "blocked" / "f9-01-lead.md").exists()
-    assert git(repo, "log", "-1", "--format=%s").strip() == "queue f9-01-lead"
-    _moved_alone(repo, "f9-01-lead", "blocked", "ready")
-    assert git(repo, "rev-parse", "blocked/f9-01-lead").strip() == held
-    assert _items(repo) == [("blocked", "f9-01-lead", "x", False)]
-    assert _request(repo, asked) == (NOW.isoformat(), "queued f9-01-lead")
-
-
-def test_a_second_try_replaces_the_older_copy_of_the_failed_work(repo):
-    _blocked(repo, "f9-01-lead", work="first try")
-    git(repo, "branch", "blocked/f9-01-lead", "main")  # an older copy, from an earlier try
-    held = git(repo, "rev-parse", "task/f9-01-lead").strip()
-    _ask(repo, "queue", "f9-01-lead")
-    assert _apply(repo) == ["queue f9-01-lead: queued f9-01-lead"]
-    assert git(repo, "rev-parse", "blocked/f9-01-lead").strip() == held
-
-
-def test_a_blocked_ticket_with_no_branch_is_tried_again_and_makes_none(repo):
-    _blocked(repo, "f9-01-lead")
-    _ask(repo, "queue", "f9-01-lead")
-    assert _apply(repo) == ["queue f9-01-lead: queued f9-01-lead"]
-    assert git(repo, "branch", "--list", "blocked/*") == ""
-
-
-def test_a_queue_request_takes_later_first(repo):
-    _later(repo, "f9-01-lead")
-    _blocked(repo, "f9-01-lead-again")
-    _ask(repo, "queue", "f9-01-lead")
-    assert _apply(repo) == ["queue f9-01-lead: queued f9-01-lead"]
-    assert (repo / ".softfield" / "tasks" / "blocked" / "f9-01-lead-again.md").is_file()
-    assert _items(repo) == [("blocked", "f9-01-lead-again", "x", True)]
-
-
-def test_a_set_aside_request_moves_a_blocked_ticket_to_later_alone(repo):
-    _blocked(repo, "f9-01-lead", work="first try")
-    _blocked(repo, "f9-02-other")
-    held = git(repo, "rev-parse", "task/f9-01-lead").strip()
-    asked = _ask(repo, "set_aside", "f9-01-lead")
-    assert _apply(repo) == ["set_aside f9-01-lead: set aside f9-01-lead"]
-    assert (repo / ".softfield" / "tasks" / "later" / "f9-01-lead.md").is_file()
-    assert not (repo / ".softfield" / "tasks" / "blocked" / "f9-01-lead.md").exists()
-    assert git(repo, "log", "-1", "--format=%s").strip() == "set aside f9-01-lead"
-    _moved_alone(repo, "f9-01-lead", "blocked", "later")
-    assert _items(repo) == [
-        ("blocked", "f9-01-lead", "x", False),
-        ("blocked", "f9-02-other", "x", True),
-    ]
-    assert "task/f9-01-lead" in git(repo, "branch")  # the work stays where it was
-    # and is copied, for a queue from later/ that starts the lead ticket again from main
-    assert git(repo, "rev-parse", "blocked/f9-01-lead").strip() == held
-    assert _request(repo, asked) == (NOW.isoformat(), "set aside f9-01-lead")
-
-
-@pytest.mark.parametrize(
-    ("folder", "subject", "said"),
-    [
-        ("ready", "f9-03-ticket", "isn't in .softfield/tasks/blocked/"),
-        ("done", "f9-03-ticket", "isn't in .softfield/tasks/blocked/"),
-        (None, "f9-09-nothing", "matches no ticket in .softfield/tasks/blocked/"),
-        (None, "", "a set_aside request names its ticket"),
-        (None, None, "a set_aside request names its ticket"),
-    ],
-)
-def test_a_set_aside_request_for_a_ticket_not_blocked_is_refused_and_moves_nothing(
-    repo, folder, subject, said
-):
-    _blocked(repo, "f9-01-lead")
-    if folder is not None:
-        write_task(repo / ".softfield" / "tasks" / folder, "f9-03-ticket")
-        git(repo, "add", ".softfield/tasks")
-        git(repo, "commit", "-q", "-m", folder)
-    head = git(repo, "rev-parse", "HEAD")
-    asked = _ask(repo, "set_aside", subject)
-    [line] = _apply(repo)
-    assert said in line
-    assert _request(repo, asked)[1] == line.split(": ", 1)[1]
-    assert git(repo, "rev-parse", "HEAD") == head and git(repo, "status", "--porcelain") == ""
-    assert (repo / ".softfield" / "tasks" / "blocked" / "f9-01-lead.md").is_file()
-    assert _items(repo) == [("blocked", "f9-01-lead", "x", True)]
 
 
 # --- a review round dropped: a card's waiting tickets set aside (F65 D6) ----------------------
@@ -410,47 +279,6 @@ def test_a_round_drop_with_nothing_to_drop_changes_nothing(repo, subject, said):
     assert git(repo, "rev-parse", "HEAD") == head and git(repo, "status", "--porcelain") == ""
 
 
-@pytest.mark.parametrize("switch", ["week", "five_hour"])
-def test_a_reserve_request_turns_its_switch_on_for_24_hours_and_off(repo, switch):
-    """ADR 22 item 4, f8 D4: the switch is kept in state.json, with the time it went on."""
-    state = State()
-    asked = _ask(repo, "reserve", switch, "on")
-    [line] = _apply(repo, state)
-    assert line.startswith(f"reserve {switch}: ") and "on until Fri 12:00" in line
-    assert state.switches == {switch: NOW.isoformat()}
-    assert _request(repo, asked) == (NOW.isoformat(), line.split(": ", 1)[1])
-    assert session.switch_on(state, switch, NOW + timedelta(hours=23, minutes=59))
-    assert not session.switch_on(state, switch, NOW + timedelta(hours=24))
-    other = {"week": "five_hour", "five_hour": "week"}[switch]
-    assert not session.switch_on(state, other, NOW)  # one switch per window
-    _ask(repo, "reserve", switch, "off")
-    [line] = _apply(repo, state)
-    assert line.endswith("is off") and state.switches == {}
-
-
-def test_turning_a_switch_on_again_starts_its_24_hours_again(repo):
-    state = State(switches={"week": (NOW - timedelta(hours=20)).isoformat()})
-    _ask(repo, "reserve", "week", "on")
-    _apply(repo, state)
-    assert state.switches == {"week": NOW.isoformat()}
-
-
-def test_an_old_5_hour_answer_is_an_unknown_request_and_sets_no_switch(repo):
-    """f8-10: the reserve switches replace f5-10's Yes and No; one still open is finished."""
-    asked = _ask(repo, "five_hour", value="yes")
-    conn = metrics.open_db(_db(repo))
-    try:
-        project = metrics.find_project(conn, repo.name)
-        assert project is not None
-        assert requests.take_switches(conn, project, State(), NOW) == []  # not a switch now
-    finally:
-        conn.close()
-    state = State()
-    assert _apply(repo, state) == ["five_hour yes: unknown request: five_hour"]
-    assert _request(repo, asked) == (NOW.isoformat(), "unknown request: five_hour")
-    assert state.switches == {}
-
-
 @pytest.mark.parametrize(
     ("kind", "subject", "value", "error"),
     [
@@ -487,29 +315,6 @@ def test_a_switch_on_for_24_hours_reads_off_and_asks_nothing(repo):
     assert _items(repo) == []
 
 
-@pytest.mark.parametrize(
-    ("switch", "answered"),
-    [
-        ("week", {("reserve", "m1-01-lead"), ("reserve", "week")}),
-        ("five_hour", {("five-hour", "m1-02-lead"), ("reserve", "five_hour")}),
-    ],
-)
-def test_turning_a_switch_on_answers_the_items_that_wait_for_it(repo, switch, answered):
-    """ADR 22 item 4: each ticket's item names the switch that lets it run."""
-    for kind, subject in (
-        ("reserve", "m1-01-lead"),
-        ("reserve", "week"),
-        ("five-hour", "m1-02-lead"),
-        ("reserve", "five_hour"),
-    ):
-        _item(repo, kind, subject)
-    parked = State(parked={"m1-01-lead": {"kind": "reserve"}, "m1-02-lead": {"kind": "five-hour"}})
-    _ask(repo, "reserve", switch, "on")
-    _apply(repo, parked)
-    resolved = {(kind, subject) for kind, subject, _, open_ in _items(repo) if not open_}
-    assert resolved == answered
-
-
 def test_a_tickets_wait_item_goes_once_the_ticket_is_no_longer_parked(repo):
     """A ticket's reserve item stayed in Needs you a day after the ticket merged (f8-03,
     2026-10-06): an item about a ticket that no longer waits for it is answered."""
@@ -539,25 +344,6 @@ def test_another_projects_requests_are_left_alone(repo):
 def test_without_a_database_there_is_nothing_to_apply_and_none_is_made(repo):
     assert _apply(repo) == []
     assert not _db(repo).exists()
-
-
-def test_a_wait_takes_only_the_switches_and_leaves_the_rest_for_the_pick(repo):
-    """While the run sleeps for the owner's 25% it takes the switches alone: a queue or a
-    sign-off commits, and waits for the pick."""
-    asked = _ask(repo, "reserve", "five_hour", "on")
-    _ask(repo, "queue", "m4-12-a")
-    conn = metrics.open_db(_db(repo))
-    project = metrics.find_project(conn, repo.name)
-    assert project is not None
-    state = State()
-    try:
-        [line] = requests.take_switches(conn, project, state, NOW)
-        assert requests.take_switches(conn, project, state, NOW) == []
-        assert [r["kind"] for r in metrics.open_requests(conn, project)] == ["queue"]
-    finally:
-        conn.close()
-    assert _request(repo, asked) == (NOW.isoformat(), line.split(": ", 1)[1])
-    assert session.switch_on(state, "five_hour", NOW)
 
 
 # --- `plan_message`: the owner's message to the lead (ADR 20 items 3 and 9, f6 D1) ------------
@@ -863,120 +649,12 @@ def _changed(repo: Path) -> list[str]:
     return sorted(git(repo, "show", "--name-only", "--format=", "HEAD").split())
 
 
-# --- pause and resume (ADR 22 item 5, f5-18) --------------------------------------------------
-
-
 def _pauses(repo: Path) -> list[tuple[object, object]]:
     """The runner's pause usage events: since, and until (None while it holds)."""
     conn = metrics.open_db(_db(repo))
     try:
         rows = conn.execute("SELECT * FROM usage_events WHERE kind = 'pause' ORDER BY id")
         return [(r["at"], r["resets_at"]) for r in rows]
-    finally:
-        conn.close()
-
-
-def test_a_pause_stored_in_utc_answers_in_local_time(repo, paris):
-    state = State()
-    _ask(repo, "pause")
-    _apply(repo, state, datetime(2026, 10, 29, 8, 0, tzinfo=UTC))
-    _ask(repo, "pause")
-    again = datetime(2026, 10, 29, 8, 5, tzinfo=UTC)
-    assert _apply(repo, state, again) == ["pause: already paused, since 09:00"]
-    assert state.owner_pause == "2026-10-29T08:00:00+00:00"
-
-
-def test_a_pause_request_holds_the_runner_until_a_resume_request(repo):
-    state = State()
-    paused = _ask(repo, "pause")
-    assert _apply(repo, state) == ["pause: paused: nothing runs until you resume"]
-    assert state.owner_pause == NOW.isoformat() and state.paused_until is None
-    assert _request(repo, paused) == (NOW.isoformat(), "paused: nothing runs until you resume")
-    # Paused again: still since the first, which is when the line stopped.
-    _ask(repo, "pause")
-    later = NOW + timedelta(minutes=5)
-    assert _apply(repo, state, later) == ["pause: already paused, since 12:00"]
-    assert state.owner_pause == NOW.isoformat()
-    assert _pauses(repo) == [(NOW.isoformat(), None)]  # open: "Stopped for you" while it holds
-    resumed = _ask(repo, "resume")
-    end = NOW + timedelta(minutes=20)
-    assert _apply(repo, state, end) == ["resume: resumed"]
-    assert state.owner_pause is None
-    assert _request(repo, resumed) == (end.isoformat(), "resumed")
-    assert _pauses(repo) == [(NOW.isoformat(), end.isoformat())]
-    _ask(repo, "resume")
-    assert _apply(repo, state, end) == ["resume: not paused"]
-    assert _pauses(repo) == [(NOW.isoformat(), end.isoformat())]
-
-
-def test_the_pause_is_the_factorys_whichever_project_takes_the_request(repo):
-    """2026-11-16 and 2026-11-18: the top bar sends Pause and Resume with the project on screen.
-    The pause sat in travel-companion's state while Softfield's direction ran, and three resumes
-    sent from coaster-ranker answered "not paused". The open pause event is the factory's."""
-    here, elsewhere = State(), State()  # two projects' states, one metrics database
-    _ask(repo, "pause")
-    _apply(repo, here)
-    _ask(repo, "pause")
-    later = NOW + timedelta(minutes=5)
-    assert _apply(repo, elsewhere, later) == ["pause: already paused, since 12:00"]
-    assert elsewhere.owner_pause == NOW.isoformat()
-    _ask(repo, "resume")
-    end = NOW + timedelta(minutes=20)
-    assert _apply(repo, State(), end) == ["resume: resumed"]  # a third project's
-    assert _pauses(repo) == [(NOW.isoformat(), end.isoformat())]
-
-
-def test_a_pause_outlives_the_state_files_reload(repo):
-    """A restart reads state.json again: the pause is in it, so the runner stays paused."""
-    path = repo / ".softfield" / "var" / "runs" / "state.json"
-    state = load_state(path)
-    _ask(repo, "pause")
-    _apply(repo, state)
-    save_state(state, path)
-    assert load_state(path).owner_pause == NOW.isoformat()
-
-
-def test_the_pause_and_resume_requests_are_taken_during_a_wait(repo):
-    """`take_switches`: a wait applies a resume as it does a switch; the rest waits for the
-    pick, which may commit."""
-    state = State(owner_pause=NOW.isoformat())
-    conn = metrics.open_db(_db(repo))
-    try:
-        project = metrics.upsert_project(conn, repo.name, repo=str(repo))
-        metrics.add_request(conn, project, "queue", "m4-12", None, NOW.isoformat())
-        metrics.add_request(conn, project, "resume", None, None, NOW.isoformat())
-        assert requests.take_switches(conn, project, state, NOW) == ["resume: resumed"]
-        assert state.owner_pause is None
-        assert [r["kind"] for r in metrics.open_requests(conn, project)] == ["queue"]
-    finally:
-        conn.close()
-
-
-def test_the_newest_pause_or_resume_of_the_projects_is_the_one_taken(repo):
-    """ADR 64: whichever project's row it is on; other requests, and other projects', wait."""
-    state = State()
-    conn = metrics.open_db(_db(repo))
-    try:
-        here, there, far = (
-            metrics.upsert_project(conn, name) for name in (repo.name, "elsewhere", "far")
-        )
-        at = NOW.isoformat()
-        for project, kind in (
-            (there, "pause"),
-            (here, "resume"),
-            (there, "pause"),
-            (far, "resume"),
-        ):
-            metrics.add_request(conn, project, kind, None, None, at)
-        metrics.add_request(conn, here, "queue", "m4-12", None, at)
-        assert requests.take_pauses(conn, {here, there}, state, NOW) == [
-            f"pause: {requests.SENT_SINCE}",
-            f"resume: {requests.SENT_SINCE}",
-            "pause: paused: nothing runs until you resume",
-        ]
-        assert state.owner_pause == at and metrics.open_pause(conn) == at
-        assert [r["kind"] for r in metrics.open_requests(conn, here)] == ["queue"]
-        assert [r["kind"] for r in metrics.open_requests(conn, far)] == ["resume"]
     finally:
         conn.close()
 
@@ -1995,19 +1673,6 @@ def test_an_approved_seeds_plant_is_cancelled_but_not_edited(repo):
     assert _request(repo, cancel)[1] == "cancelled"
     assert _row(repo, seed)["value"] is None
     assert _request(repo, seed)[1] == "cancelled by you"
-
-
-def test_a_wait_leaves_a_change_for_the_pick(repo):
-    plant = _ask(repo, "plant", None, _idea("Blue ducks"))
-    change = _ask(repo, "change", str(plant), CANCEL)
-    conn = metrics.open_db(_db(repo))
-    try:
-        project = metrics.find_project(conn, repo.name)
-        assert project is not None
-        assert requests.take_switches(conn, project, State(), NOW) == []
-    finally:
-        conn.close()
-    assert _request(repo, change) == (None, None) and _request(repo, plant) == (None, None)
 
 
 def test_a_requests_value_is_changed_only_while_it_is_open(repo):

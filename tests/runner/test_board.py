@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from runner import board, card_docs, dispatch, metrics, pick, requests
+from runner import board, card_docs, dispatch, metrics, pick, requests, switches
 from runner.state import State
 from runner.tasks import load_dir
 from tests.runner.conftest import git
@@ -195,7 +195,7 @@ def test_a_card_reserve_waits_for_main_and_isnt_taken_by_a_wait(repo):
     try:
         project = metrics.find_project(conn, repo.name)
         assert project is not None
-        assert requests.take_switches(conn, project, State(), NOW) == []  # it commits
+        assert switches.take_switches(conn, project, State(), NOW) == []  # it commits
     finally:
         conn.close()
     git(repo, "checkout", "-q", "-b", "elsewhere")

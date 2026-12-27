@@ -54,6 +54,7 @@ from runner.session import (
     wait_for_claude,
 )
 from runner.state import State, save_state
+from runner.switches import take_switches
 from runner.tasks import Task
 
 # --- routing (f1-25, runner/router.py) ----------------------------------------------------
@@ -446,8 +447,6 @@ def _five_hour_switched(s: Session) -> bool:
 def _take_switches(s: Session, at: datetime) -> None:
     """During a wait, the owner's requests that change state.json alone (`take_switches`):
     the switches, the pause and the resume. A switch turned on frees what waited for it."""
-    from runner.requests import take_switches  # runner.requests imports this module
-
     if s.project_id is None:
         return
     was_on = {switch: switch_on(s.state, switch, at) for switch in SWITCHES}
@@ -461,7 +460,7 @@ def _take_switches(s: Session, at: datetime) -> None:
 
 
 def _five_hour_switched_on(s: Session) -> None:
-    """The owner turned the 5-hour switch on: what waited for it goes now. `runner.requests`
+    """The owner turned the 5-hour switch on: what waited for it goes now. `runner.switches`
     answered the items."""
     for entry in s.state.parked.values():
         if entry.get(FIVE_HOUR_HELD):

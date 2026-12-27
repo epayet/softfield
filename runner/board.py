@@ -250,7 +250,7 @@ def _goes_first(repo: Path, doc: Path, thread: str) -> bool | None:
 
 def _bug_in_later(repo: Path, wanted: str) -> bool:
     """Whether ``wanted`` names a bug ticket in .softfield/tasks/later/ (what Queue then moves
-    first, ``loop.move_to_ready``)."""
+    first, ``ticket_moves.move_to_ready``)."""
     path = repo / ".softfield" / "tasks" / LATER / f"{wanted}.md"
     return wanted.startswith("bug-") and path.is_file()
 

@@ -648,6 +648,25 @@ def test_a_card_line_both_sides_changed_still_clashes_and_leaves_the_branch_as_i
     assert git(repo, "status", "--porcelain") == ""
 
 
+def test_both_added_keeps_each_sides_added_lines_ours_first():
+    text = "a\n<<<<<<< ours\nnote\n||||||| base\n=======\nplan\n>>>>>>> theirs\nb\n"
+    assert approvals.both_added(text) == "a\nnote\nplan\nb\n"
+
+
+def test_both_added_refuses_a_conflict_on_a_line_the_base_held():
+    text = "<<<<<<< ours\na queue\n||||||| base\none queue\n=======\ntwo queues\n>>>>>>> theirs\n"
+    assert approvals.both_added(text) is None
+
+
+def test_both_added_refuses_an_unfinished_conflict():
+    assert approvals.both_added("<<<<<<< ours\nnote\n||||||| base\n=======\nplan\n") is None
+
+
+def test_both_added_puts_theirs_first_when_asked():
+    text = "<<<<<<< plan\nplan\n||||||| base\n=======\nnote\n>>>>>>> main\n"
+    assert approvals.both_added(text, theirs_first=True) == "note\nplan\n"
+
+
 def test_a_ticket_with_a_bare_path_refuses_the_approval_with_the_problem_named(repo):
     _card(repo)
     _plan(

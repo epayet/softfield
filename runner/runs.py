@@ -1,7 +1,7 @@
 """A run's life (F445 D1): opening it, its heartbeat, the owner's skip, pause and Run this now
 stopping the job in hand, putting an interrupted job away, and closing it. It imports
-`runner/claude_job.py` and `runner/session.py`; no job module imports it. A name the tests patch
-on the session is reached as ``session.now()`` (F445 D4)."""
+`runner/claude_job.py`, `runner/planting.py` and `runner/session.py`; no job module imports it. A
+name the tests patch on the session is reached as ``session.now()`` (F445 D4)."""
 
 import sqlite3
 import threading
@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from runner import backup, claude_job, dispatch, metrics, procs, prompts, runlogs, session
+from runner import backup, claude_job, dispatch, metrics, planting, procs, prompts, runlogs, session
 from runner import report as report_mod
 from runner.agents import ANY, Agent, JobSpec
 from runner.config import Config
@@ -557,8 +557,6 @@ def offer_missed_steps(s: Session) -> None:
     if s.db is None:
         return
     try:
-        from runner import planting  # its imports reach the scheduler, which imports this module
-
         name = s.cfg.project_name
         said = planting.plant_missed_steps(s.repo, s.cfg.metrics_db, s.db, name, session.now())
     except Exception as exc:

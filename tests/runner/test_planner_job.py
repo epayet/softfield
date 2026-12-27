@@ -1,5 +1,5 @@
 """The planner's and the setup's jobs (`runner/planner_job.py`): where the work stands, a
-merged ticket's minutes, and a plan's clash both sides added. Planner jobs the queue runs are
+merged ticket's minutes, and a build's plan approved or held. Planner jobs the queue runs are
 in `test_loop.py`."""
 
 import json
@@ -442,22 +442,3 @@ def test_a_message_on_a_card_waiting_for_sign_off_reaches_the_lead_as_feedback(
     _run(repo, once=True)  # the planner's job only, not the ready ticket after it
     assert ("waits for the owner's sign-off" in " ".join(prompts[0].split())) is waits
     assert ("> - Photos show." in prompts[0]) is waits
-
-
-def test_both_added_keeps_each_sides_added_lines_ours_first():
-    text = "a\n<<<<<<< ours\nnote\n||||||| base\n=======\nplan\n>>>>>>> theirs\nb\n"
-    assert planner_job.both_added(text) == "a\nnote\nplan\nb\n"
-
-
-def test_both_added_refuses_a_conflict_on_a_line_the_base_held():
-    text = "<<<<<<< ours\na queue\n||||||| base\none queue\n=======\ntwo queues\n>>>>>>> theirs\n"
-    assert planner_job.both_added(text) is None
-
-
-def test_both_added_refuses_an_unfinished_conflict():
-    assert planner_job.both_added("<<<<<<< ours\nnote\n||||||| base\n=======\nplan\n") is None
-
-
-def test_both_added_puts_theirs_first_when_asked():
-    text = "<<<<<<< plan\nplan\n||||||| base\n=======\nnote\n>>>>>>> main\n"
-    assert planner_job.both_added(text, theirs_first=True) == "note\nplan\n"

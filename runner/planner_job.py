@@ -29,6 +29,7 @@ from runner import (
 )
 from runner import setup as project_setup
 from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec
+from runner.approvals import auto_merge, catch_up_plan
 from runner.claude_job import Parked
 from runner.config import Config, factorys_own
 from runner.gitops import Git, GitError, with_trailers
@@ -40,7 +41,6 @@ from runner.session import (
     PLANNER,
     REPORT,
     REVIEW,
-    RUNNER_AGENT,
     SETUP,
     Session,
     _at,
@@ -71,64 +71,6 @@ from runner.tasks import (
 from runner.waits import _park_support, claude_hold
 
 # --- plan branches (f6 D4) -------------------------------------------------------------------
-
-
-def catch_up_plan(git: Git, branch: str, card: str) -> bool:
-    """Merge main into the card's plan branch, staying on it (f6 D4). A clash only in the card's
-    own doc, where each conflict is text both sides added at one place (a note main merged in, the
-    plan's new sections), keeps both, main's first: before this, every merged note left its plan
-    refused for good (F210, F211, F231, F235 on 2026-11-09). False, back on main with the branch
-    as it was, on any other clash."""
-    git.checkout(branch)
-    doc = milestone_file(git.repo, "cards", full_key(git.repo, card))
-    who = git.identity()
-    message = with_trailers(f"runner: merge {git.main} into {branch}", agent=RUNNER_AGENT)
-    try:
-        git.run(*who, "-c", "merge.conflictStyle=diff3", "merge", "-q", "--no-verify",
-                "--no-edit", "-m", message, git.main)  # fmt: skip
-        return True
-    except GitError:
-        pass
-    rel = doc.relative_to(git.repo).as_posix()
-    unmerged = git.run("diff", "--name-only", "--diff-filter=U").split()
-    # merging main into the branch, git's "theirs" is main
-    text = doc.read_text(encoding="utf-8") if unmerged == [rel] else ""
-    both = both_added(text, theirs_first=True) if text else None
-    if both is None:
-        git.run("merge", "--abort", check=False)
-        git.checkout(git.main)
-        return False
-    doc.write_text(both, encoding="utf-8")
-    git.run("add", "--", rel)
-    git.run(*who, "commit", "-q", "--no-verify", "--no-edit")
-    return True
-
-
-def both_added(text: str, theirs_first: bool = False) -> str | None:
-    """A file with diff3 conflict marks, each conflict settled as both sides' lines, ours first
-    unless ``theirs_first``; None when a conflict changed a line its base held (then both edits
-    can't stand)."""
-    out: list[str] = []
-    sides: dict[str, list[str]] = {"ours": [], "theirs": []}
-    part = ""  # "", then "ours", "base", "theirs" inside a conflict
-    for line in text.splitlines(keepends=True):
-        if line.startswith("<<<<<<< ") and part == "":
-            part = "ours"
-        elif line.startswith("||||||| ") and part == "ours":
-            part = "base"
-        elif line.rstrip("\r\n") == "=======" and part == "base":
-            part = "theirs"
-        elif line.startswith(">>>>>>> ") and part == "theirs":
-            first, then = ("theirs", "ours") if theirs_first else ("ours", "theirs")
-            out += sides[first] + sides[then]
-            sides, part = {"ours": [], "theirs": []}, ""
-        elif part == "base":
-            return None
-        elif part:
-            sides[part].append(line)
-        else:
-            out.append(line)
-    return None if part else "".join(out)
 
 
 def _plan_branch(s: Session, branch: str) -> bool:
@@ -225,8 +167,6 @@ def _auto_merge(s: Session, reply: planner.Reply, thread: str) -> planner.Reply:
     """F49 D1: the reply's merges, applied on main now (the planner job left it there): each
     one applied is stored as such, so the owner is never asked; one the runner can't apply
     waits for the owner's Approve, and the reply says why."""
-    from runner.approvals import auto_merge  # runner.approvals imports this module
-
     if s.db is None or s.project_id is None or s.git.current_branch() != s.git.main:
         return reply
     proposals, why = [], []

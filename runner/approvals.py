@@ -16,15 +16,14 @@ from runner import (
     card_docs,
     developer_job,
     dispatch,
-    loop,
     metrics,
     notify,
     order,
     owner,
     planner,
-    planner_job,
     session,
     setup,
+    ticket_moves,
 )
 from runner.agents import Agent
 from runner.board import (
@@ -39,7 +38,7 @@ from runner.board import (
 from runner.config import project_name
 from runner.gitops import Git, GitError, with_trailers
 from runner.planner import BUILD, BUILD_FIRST, PLAN_MESSAGE
-from runner.session import _has_branch
+from runner.session import RUNNER_AGENT, _has_branch
 from runner.state import State
 from runner.tasks import (
     LATER,
@@ -425,9 +424,10 @@ def _brought_back(repo: Path, changes: list[tuple[str, str]], card: str) -> dict
 def _unblock(git: Git, brought: Mapping[str, str]) -> None:
     """After the plan branch's merge: each blocked copy's runner footers carried onto the ticket
     the replan wrote again, and the copy removed (``git rm``), whether the branch removed it or not:
-    a planner job can't. Its failed work is kept as for a Try again (``loop.keep_blocked_work``)."""
+    a planner job can't. Its failed work is kept as for a Try again
+    (``ticket_moves.keep_blocked_work``)."""
     for blocked, back in brought.items():
-        loop.keep_blocked_work(git, Path(blocked).stem)
+        ticket_moves.keep_blocked_work(git, Path(blocked).stem)
         source = Path(git.repo, blocked)
         if not source.is_file():  # the branch removed it: main's copy holds the footers
             git.run("checkout", "-q", "HEAD", "--", blocked)
@@ -519,6 +519,64 @@ def _settle_clash(git: Git, put_back: Mapping[str, str]) -> bool:
         git.run("checkout", "-q", "--theirs", "--", path)
         git.run("add", "--", path)
     return True
+
+
+def catch_up_plan(git: Git, branch: str, card: str) -> bool:
+    """Merge main into the card's plan branch, staying on it (f6 D4). A clash only in the card's
+    own doc, where each conflict is text both sides added at one place (a note main merged in, the
+    plan's new sections), keeps both, main's first: before this, every merged note left its plan
+    refused for good (F210, F211, F231, F235 on 2026-11-09). False, back on main with the branch
+    as it was, on any other clash."""
+    git.checkout(branch)
+    doc = milestone_file(git.repo, "cards", full_key(git.repo, card))
+    who = git.identity()
+    message = with_trailers(f"runner: merge {git.main} into {branch}", agent=RUNNER_AGENT)
+    try:
+        git.run(*who, "-c", "merge.conflictStyle=diff3", "merge", "-q", "--no-verify",
+                "--no-edit", "-m", message, git.main)  # fmt: skip
+        return True
+    except GitError:
+        pass
+    rel = doc.relative_to(git.repo).as_posix()
+    unmerged = git.run("diff", "--name-only", "--diff-filter=U").split()
+    # merging main into the branch, git's "theirs" is main
+    text = doc.read_text(encoding="utf-8") if unmerged == [rel] else ""
+    both = both_added(text, theirs_first=True) if text else None
+    if both is None:
+        git.run("merge", "--abort", check=False)
+        git.checkout(git.main)
+        return False
+    doc.write_text(both, encoding="utf-8")
+    git.run("add", "--", rel)
+    git.run(*who, "commit", "-q", "--no-verify", "--no-edit")
+    return True
+
+
+def both_added(text: str, theirs_first: bool = False) -> str | None:
+    """A file with diff3 conflict marks, each conflict settled as both sides' lines, ours first
+    unless ``theirs_first``; None when a conflict changed a line its base held (then both edits
+    can't stand)."""
+    out: list[str] = []
+    sides: dict[str, list[str]] = {"ours": [], "theirs": []}
+    part = ""  # "", then "ours", "base", "theirs" inside a conflict
+    for line in text.splitlines(keepends=True):
+        if line.startswith("<<<<<<< ") and part == "":
+            part = "ours"
+        elif line.startswith("||||||| ") and part == "ours":
+            part = "base"
+        elif line.rstrip("\r\n") == "=======" and part == "base":
+            part = "theirs"
+        elif line.startswith(">>>>>>> ") and part == "theirs":
+            first, then = ("theirs", "ours") if theirs_first else ("ours", "theirs")
+            out += sides[first] + sides[then]
+            sides, part = {"ours": [], "theirs": []}, ""
+        elif part == "base":
+            return None
+        elif part:
+            sides[part].append(line)
+        else:
+            out.append(line)
+    return None if part else "".join(out)
 
 
 def _export(
@@ -622,9 +680,7 @@ def _approve_plan(
     drafted: list[tuple[str, str]] = []
     if planned and branch is not None:
         # a note main merged into the card while the plan was drafted is kept with it, not refused
-        if planner.merged_tree(repo, branch) is None and planner_job.catch_up_plan(
-            git, branch, thread
-        ):
+        if planner.merged_tree(repo, branch) is None and catch_up_plan(git, branch, thread):
             git.checkout(git.main)
         changes = _drafts(git, branch)
         if replan:

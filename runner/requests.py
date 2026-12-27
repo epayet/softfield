@@ -2,7 +2,7 @@
 
 The dashboard only writes a request row. The runner applies it, with the code of its console
 command: at each pick, while a wait for the owner's 25% or their resume sleeps
-(`take_switches`), and at the start of every ``runner`` command while no run is live. Each
+(`switches.take_switches`), and at the start of every ``runner`` command while no run is live. Each
 request is finished once, with its result or its error, and never retried. Git and .softfield/tasks/
 keep one writer, and the run state.json, whose reserve switches (ADR 22 item 4) and pause
 (item 5) the requests set.
@@ -10,7 +10,7 @@ keep one writer, and the run state.json, whose reserve switches (ADR 22 item 4) 
 
 import json
 import sqlite3
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -21,7 +21,6 @@ from runner import (
     config,
     dispatch,
     due_reviews,
-    loop,
     memory,
     metrics,
     owner,
@@ -31,6 +30,8 @@ from runner import (
     session,
     setup,
     stacks,
+    switches,
+    ticket_moves,
 )
 from runner.approvals import _accept_adr, _answered_block, _approve_plan
 from runner.board import (
@@ -46,6 +47,7 @@ from runner.gitops import Git, GitError, with_trailers
 from runner.planting import _PROPOSAL_ID_RE, _drop_seed, _plant, _split
 from runner.session import _has_branch
 from runner.state import State
+from runner.switches import _APPROVALS, _commits, _pause, _switch, _what
 from runner.tasks import (
     LATER,
     TaskError,
@@ -56,7 +58,6 @@ from runner.tasks import (
     short_key,
 )
 from runner.threads import (
-    _SWITCHED,
     QUEUED_FOR_THE_LEAD,
     _archive,
     _close_if_settled,
@@ -69,15 +70,16 @@ from runner.threads import (
     _star,
 )
 
-SIGNOFF = "signoff"  # subject: the milestone key
-RESERVE = "reserve"  # subject: week, five_hour or a card's short key; value: on or off (f8 D4)
-QUEUE = "queue"  # subject: the ticket id, in later/ or blocked/ (F106 D3)
-# subject: a blocked ticket's id, moved to later/ (F106 D3); or a card's short key with the
-SET_ASIDE = "set_aside"  # value ROUND: its tickets not yet started all move there (F65 D6)
-ROUND = "round"
+# Defined below the waits, in `runner/switches.py`, each with its subject and value
+SIGNOFF, QUEUE, SET_ASIDE = switches.SIGNOFF, switches.QUEUE, switches.SET_ASIDE
+RESERVE, PAUSE, RESUME = switches.RESERVE, switches.PAUSE, switches.RESUME
+ACCEPT_ADR, REJECT, CHANGE = switches.ACCEPT_ADR, switches.REJECT, switches.CHANGE
+DROP_SEED, SPLIT = switches.DROP_SEED, switches.SPLIT
+REORDER, PROJECT_ORDER = switches.REORDER, switches.PROJECT_ORDER
+NEW_PROJECT = switches.NEW_PROJECT
+ROUND = "round"  # a SET_ASIDE's value: the card's tickets not yet started (F65 D6)
 PLAN_MESSAGE = planner.PLAN_MESSAGE  # subject: the thread; value: {text, comments} (f6 D1)
 SEND_BACK = "send_back"  # subject: <thread>/<proposal id>; value: {text, comments}
-ACCEPT_ADR = "accept_adr"  # subject: the card; value: the ADR's number
 APPROVE_PLAN = planner.APPROVE_PLAN  # subject: the thread; its plan and its merges (f6-12)
 FIRST = approvals.FIRST  # an approval's value: the card also goes first, in the fast lane (F224)
 # an approval's value: the runner's own, for a plan planted to build (ADR 57)
@@ -90,30 +92,18 @@ PLANT = planner.PLANT
 REMEMBER = memory.REMEMBER
 # subject: a memory file's key (`memory.editable`); value: {text, base}, the file whole (F401 D2)
 SAVE_MEMORY = memory.SAVE_MEMORY
-DROP_SEED = "drop_seed"  # subject: the idea card's short key; no value (f6-17)
-SPLIT = "split"  # subject: a merged-away card's short key; value: the card it joined (F311 D2)
 ARCHIVE = "archive"  # subject: the thread; value: on or off (the owner, 2026-10-07)
 STAR = "star"  # subject: the card's short key; value: on or off (F333 D3)
-PAUSE = "pause"  # no subject, no value (f5-18); the runner's usage event while it holds too
-RESUME = "resume"
 DISMISS = "dismiss"  # subject: a refused request's id; no value (F31 D9)
 READ_REPORT = "read_report"  # subject: a weekly report's Monday; no value (F59 D14)
-REJECT = "reject"  # subject: <thread>/<proposal id>; no value: won't do (F31 D2)
 # subject: a review's idea's id; value: {text, why}: the owner doesn't want it (F357 D1)
 TURN_DOWN, TURNED_DOWN = planner.TURN_DOWN, planner.TURNED_DOWN
-# subject: an open plant's or plan_message's request id; value: its new words, or {cancel: true}
-CHANGE = "change"  # (F14 D1)
-# no subject; value: a JSON list, the open cards' short keys and bug ticket ids in the board's
-REORDER = "reorder"  # order (F15 D3)
-PROJECT_ORDER = "project_order"  # value: a JSON list of project names, first first (ADR 30)
 # no subject, no value, on the project's own row: its tickets wait, its planning goes (F124 D3)
 PAUSE_PROJECT, RESUME_PROJECT = runs.PAUSE_PROJECT, runs.RESUME_PROJECT
 # the same, held as a pause holds and off the picker (F262 D1)
 ARCHIVE_PROJECT = "archive_project"
 UNARCHIVE_PROJECT = "unarchive_project"
 FORGET_PROJECT = "forget_project"  # an archived project leaves every list; nothing is deleted
-# on Softfield's own row; value: {name, idea, built_with, app} (F122 D2, ADR 48 item 1)
-NEW_PROJECT = "new_project"
 # subject: a milestone whose review stopped; no value: it runs again from round 1 (F97, 2026-11-24)
 REVIEW_AGAIN = "review_again"
 # subject: the in-flight job's key, no value (F381 D1). Taken while the job runs, by the run's
@@ -123,21 +113,6 @@ SKIP = runs.SKIP
 # The run's heartbeat stops the job in hand for it and the pick that starts its row answers it
 # (`loop.project_round`), so `apply_requests` leaves it open
 RUN_NOW = runs.RUN_NOW
-_STATE_ONLY = (RESERVE, PAUSE, RESUME)  # they change state.json alone: a wait takes them
-_APPROVALS = (ACCEPT_ADR, APPROVE_PLAN)  # they commit on main: the only way drafts reach it
-_COMMITS = (
-    SIGNOFF,
-    QUEUE,
-    SET_ASIDE,
-    PLANT,
-    DROP_SEED,
-    SPLIT,
-    REORDER,
-    REJECT,
-    REMEMBER,
-    SAVE_MEMORY,
-    *_APPROVALS,
-)
 REPLACED = "replaced by a later order"
 # f6-18's ``priority`` request, gone with the number (ADR 45): one still waiting is refused
 _RETIRED_PRIORITY = "priority"
@@ -164,68 +139,6 @@ _WORD_KEYS = {PLANT: ("title", "thoughts", "text"), PLAN_MESSAGE: ("text", "comm
 _CHANGE_VALUE = 'a change is JSON with the new words, or {"cancel": true}'
 
 type _Row = sqlite3.Row | Mapping[str, object]
-
-
-def _what(row: sqlite3.Row) -> str:
-    """A request in a console line: ``signoff f4-always-on``, ``reserve week``; an idea's
-    ``plant`` alone, its words being the owner's to read on the card."""
-    if row["kind"] == PLANT and not row["subject"]:
-        return PLANT
-    # its value is the whole board, every project, or the owner's idea
-    if row["kind"] in (REORDER, PROJECT_ORDER, NEW_PROJECT):
-        return str(row["kind"])
-    if row["kind"] in (CHANGE, SAVE_MEMORY):  # its value is the owner's words too
-        return " ".join(filter(None, [row["kind"], row["subject"]]))
-    return " ".join(str(part) for part in (row["kind"], row["subject"] or row["value"]) if part)
-
-
-def _switch(
-    conn: sqlite3.Connection,
-    project_id: int,
-    state: State,
-    now: datetime,
-    switch: object,
-    value: object,
-) -> str:
-    """A reserve switch turned on (for 24 hours) or off; the items the owner acted on are
-    answered: the switch's own lapse item and, when on, the tickets parked for it."""
-    if switch not in session.SWITCHES:
-        return f"a reserve switch is {' or '.join(session.SWITCHES)}, not {switch!r}"
-    if value not in _SWITCHED:
-        return f"a reserve switch is turned on or off, not {value!r}"
-    name, on = str(switch), value == "on"
-    parked = session.FIVE_HOUR_KIND if name == session.FIVE_HOUR else session.RESERVE_KIND
-    for row in metrics.open_owner_items(conn, project_id):
-        kind, subject = row["kind"], row["subject"]
-        lapsed = kind == session.RESERVE_KIND and subject == name
-        waiting = on and kind == parked and subject not in session.SWITCHES
-        if lapsed or waiting:
-            metrics.resolve_owner_item(conn, row["id"], now.isoformat())
-    return f"Claude's reserve: {session.set_switch(state, name, on, now)}"
-
-
-SENT_SINCE = "a newer pause or resume was sent since"
-
-
-def _pause(conn: sqlite3.Connection, state: State, now: datetime, kind: str) -> str:
-    """The owner pauses the factory, or resumes it (ADR 22 item 5): the pick takes nothing
-    while ``state`` holds the pause. The hold is a ``pause`` usage event from when it took to
-    the resume, open meanwhile: what clogged the line counts it as stopped for the owner.
-    The pause is the factory's: an open event, from any project's request, is the one there is
-    (2026-11-18: the top bar sends it with the project on screen)."""
-    since = metrics.open_pause(conn) or state.owner_pause
-    if kind == PAUSE:
-        if since is not None:
-            state.owner_pause = since
-            return f"already paused, since {datetime.fromisoformat(since).astimezone():%H:%M}"
-        state.owner_pause = now.isoformat()
-        metrics.add_usage_event(conn, session.RUNNER_AGENT, state.owner_pause, PAUSE)
-        return "paused: nothing runs until you resume"
-    if since is None:
-        return "not paused"
-    state.owner_pause = None
-    metrics.add_usage_event(conn, session.RUNNER_AGENT, since, PAUSE, resets_at=now.isoformat())
-    return "resumed"
 
 
 _REMEMBER_VALUE = 'a remember request is JSON with "keep" true or false, and the suggestion'
@@ -568,11 +481,6 @@ def _reserve(
     return _card_reserve(repo, conn, project_id, state, now, subject, value)
 
 
-def _commits(kind: str, subject: object) -> bool:
-    """Whether a request commits: a reserve request on a card does, its switches don't."""
-    return kind in _COMMITS or (kind == RESERVE and subject not in session.SWITCHES)
-
-
 def _waits(repo: Path, kind: str, subject: object = None, value: object = None) -> str | None:
     """Why a request that commits must wait, if it must: a queue commits on the branch it is
     on, and a sign-off or an approval commits the whole tree, so none goes anywhere but a main
@@ -617,11 +525,11 @@ def _apply(
                 return f"a {kind} request names its ticket"
             if kind == QUEUE:
                 from_later = _bug_in_later(repo, str(subject))
-                said, ticket = "queued", loop.move_to_ready(repo, str(subject))
+                said, ticket = "queued", ticket_moves.move_to_ready(repo, str(subject))
                 if from_later:  # F222 D2: a queued bug goes last in line
                     _queue_last(repo, conn, project_id, state, ticket)
             else:
-                said, ticket = "set aside", loop.set_aside(repo, str(subject))
+                said, ticket = "set aside", ticket_moves.set_aside(repo, str(subject))
             _answered_block(conn, project_id, now, ticket)
             return f"{said} {ticket}"
         if kind == RESERVE:
@@ -882,7 +790,7 @@ def _drop_round(
     git = Git(repo)
     moved: list[str] = []
     for path in waiting:
-        loop.keep_blocked_work(git, path.stem)  # a lead ticket starts again from main
+        ticket_moves.keep_blocked_work(git, path.stem)  # a lead ticket starts again from main
         later = tasks / LATER / path.name
         git.move(path, later)
         moved += [p.relative_to(repo).as_posix() for p in (path, later)]
@@ -1098,45 +1006,3 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
         return lines
     finally:
         conn.close()
-
-
-def take_pauses(
-    conn: sqlite3.Connection, projects: Collection[int], state: State, now: datetime
-) -> list[str]:
-    """The newest of the open pauses and resumes of ``projects`` applied to ``state``, all of them
-    finished: the pause is the factory's, whichever project's row it is on, so it is taken before
-    any project's job starts (ADR 64). An older one never took: two pauses taken at one ``now``
-    would share their event's time, and the first's resume would end the second."""
-    asked = [
-        row
-        for kind in (PAUSE, RESUME)
-        for row in metrics.open_requests_of(conn, kind)
-        if row["project_id"] in projects
-    ]
-    lines = []
-    newest = max((int(row["id"]) for row in asked), default=None)
-    for row in sorted(asked, key=lambda r: int(r["id"])):
-        result = _pause(conn, state, now, row["kind"]) if row["id"] == newest else SENT_SINCE
-        if metrics.finish_request(conn, row["id"], now.isoformat(), result):
-            lines.append(f"{_what(row)}: {result}")
-    return lines
-
-
-def take_switches(
-    conn: sqlite3.Connection, project_id: int, state: State, now: datetime
-) -> list[str]:
-    """The open requests that change ``state`` alone (a switch, a pause, a resume) applied
-    and finished, for a wait that sleeps for the owner's 25% or their resume; the others wait
-    for the pick, which may commit."""
-    lines = []
-    for row in metrics.open_requests(conn, project_id):
-        kind = row["kind"]
-        if kind not in _STATE_ONLY or _commits(kind, row["subject"]):  # a card's mark commits
-            continue
-        if kind == RESERVE:
-            result = _switch(conn, project_id, state, now, row["subject"], row["value"])
-        else:
-            result = _pause(conn, state, now, kind)
-        if metrics.finish_request(conn, row["id"], now.isoformat(), result):
-            lines.append(f"{_what(row)}: {result}")
-    return lines

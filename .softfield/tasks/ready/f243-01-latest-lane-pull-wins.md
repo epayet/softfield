@@ -6,9 +6,11 @@ difficulty: 3
 depends_on: []
 files:
   - runner/requests.py
+  - runner/switches.py
   - runner/board.py
 tests:
   - tests/runner/test_requests.py
+  - tests/runner/test_switches.py
   - tests/runner/test_board.py
 ---
 
@@ -16,7 +18,7 @@ tests:
 When the owner pulls a fast lane or "use reserve" lever and pulls it back before the runner takes it, the runner applies only the latest pull: the card or switch stays as it was, and nothing is committed.
 
 ### Context
-Read D1 in `.softfield/cards/f243-i-can-t-undo-a-fast.md`. In `runner/requests.py`, read `apply_requests` (how an older open `REORDER` finishes as `REPLACED`, F15 D4), `take_switches`, `_reserve` and `_switch`; in `runner/board.py`, read `_card_reserve`. Follow the existing switch tests in `tests/runner/test_requests.py` and the card's in `tests/runner/test_board.py`. `runner/**` is protected: tests first.
+Read D1 in `.softfield/cards/f243-i-can-t-undo-a-fast.md`. In `runner/requests.py`, read `apply_requests` (how an older open `REORDER` finishes as `REPLACED`, F15 D4) and `_reserve`; in `runner/switches.py`, `take_switches` and `_switch`; in `runner/board.py`, read `_card_reserve`. Follow the existing switch tests in `tests/runner/test_switches.py` and the card's in `tests/runner/test_board.py`. `runner/**` is protected: tests first.
 
 ### Done when
 - with two open `reserve` requests on the same card, `on` then `off`, on a card not marked, `apply_requests` finishes the first as `REPLACED` and the second as "taken back: F… stays out of the fast lane"; the card's doc is unchanged and no commit is made

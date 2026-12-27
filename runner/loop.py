@@ -15,15 +15,18 @@ import yaml
 
 from runner import (
     allowance,
+    board,
     config,
     dispatch,
     metrics,
     notify,
     order,
     push,
+    requests,
     router,
     runs,
     session,
+    switches,
     waits,
 )
 from runner.claude_job import LOGIN_HELD, LOGIN_KIND
@@ -98,7 +101,6 @@ from runner.session import (
     RunnerError,
     Session,
     _due,
-    _has_branch,
     _metrics_failed,
     _record,
     _rel,
@@ -122,10 +124,8 @@ from runner.state import save_state
 from runner.tasks import (
     LATER,
     Task,
-    TaskError,
     blocked_ids,
     early_for,
-    find_ticket,
     load_dir,
     parse_task,
     pulls,
@@ -134,6 +134,7 @@ from runner.tasks import (
     task_ids,
     task_place,
 )
+from runner.ticket_moves import _move_alone, move_to_ready
 from runner.waits import (
     AT_THE_LIMIT,
     FULL,
@@ -378,7 +379,7 @@ def _hold_for_the_owner(s: Session) -> bool:
     (and the switches) every ``HOLD_POLL_S`` seconds; what else they send waits for the resume
     (`apply_owner_requests`), so the folder is theirs. The hold ends at the resume, once the
     folder is a clean main (item 6, `resume_waits`), and says meanwhile why it still holds.
-    It is no limit's `wait`: the pause's own usage event (`runner.requests`) counts it as
+    It is no limit's `wait`: the pause's own usage event (`runner.switches`) counts it as
     stopped for the owner. False, and no hold, when the run has no project row to read a
     resume from: it ends instead."""
     since = datetime.fromisoformat(str(s.state.owner_pause)).astimezone()
@@ -721,15 +722,13 @@ def sync_pause(s: Session) -> bool:
 
 def take_pauses(s: Session) -> None:
     """The owner's pauses and resumes sent from any project the run serves, taken now
-    (`requests.take_pauses`), and this project's hold brought up to date (`sync_pause`, which
+    (`switches.take_pauses`), and this project's hold brought up to date (`sync_pause`, which
     alone ends it: on a clean main). Asked before anything can start: a pause used to wait for
     its own project's turn, so an earlier project's job could start first (ADR 64)."""
-    from runner import requests  # it imports this module
-
     if getattr(s, "db", None) is None:  # no metrics database (or a test's stand-in session)
         return
     was = s.state.owner_pause
-    lines = _record(s, requests.take_pauses, runs.serves(s), s.state, session.now()) or []
+    lines = _record(s, switches.take_pauses, runs.serves(s), s.state, session.now()) or []
     s.state.owner_pause = was  # a resume taken: the folder says when it ends (ADR 54 item 6)
     for line in lines:
         s.log(f"[{RUNNER_AGENT}] the owner's request: {line}")
@@ -757,8 +756,6 @@ def apply_owner_requests(s: Session) -> None:
     `sync_pause` alone: on a clean main (item 6).
 
     Says in ``s.started_project`` whether a ``new_project`` request made one (F277 D2)."""
-    from runner import board, requests  # they import this module
-
     s.started_project = False
     take_pauses(s)
     if (was := s.state.owner_pause) is not None:
@@ -1402,55 +1399,6 @@ def queue_ticket(cfg: Config, wanted: str) -> str:
     if (run := live_run(cfg)) is not None:
         raise RunnerError(f"run {run} is running; queue {wanted} once it has stopped")
     return move_to_ready(cfg.repo, wanted)
-
-
-def move_to_ready(repo: Path, wanted: str) -> str:
-    """`queue_ticket`'s move and commit, for a caller that is git's one writer: the command
-    once no run is live, or the run itself applying the owner's request (f5 D2). A ticket in
-    later/ first, else one in blocked/, tried again (F106 D3): its ``task/<id>`` is copied to
-    ``blocked/<id>`` first, since a lead ticket starts again from main and resets its branch."""
-    tasks = repo / ".softfield" / "tasks"
-    try:
-        src = find_ticket(tasks, LATER, wanted)
-    except TaskError as later:
-        try:
-            src = find_ticket(tasks, "blocked", wanted)
-        except TaskError:
-            raise later from None
-    git = Git(repo)
-    if src.parent.name == "blocked":
-        keep_blocked_work(git, src.stem)
-    _move_alone(git, src, tasks / "ready", f"queue {src.stem}")
-    return src.stem
-
-
-def keep_blocked_work(git: Git, task_id: str) -> None:
-    """A ticket leaving blocked/ (tried again, set aside, or brought back by a replan): its
-    ``task/<id>`` copied to ``blocked/<id>``, replacing an older copy, since a lead ticket
-    starts again from main and resets its branch (F106 D3)."""
-    if _has_branch(git, f"task/{task_id}"):
-        git.run("branch", "-f", f"blocked/{task_id}", f"task/{task_id}")
-
-
-def set_aside(repo: Path, wanted: str) -> str:
-    """A blocked ticket moved to later/ in a commit of its own, the owner's ``set_aside``
-    request (F106 D3); its branch stays as it is, copied too (``keep_blocked_work``) for when
-    it is queued again from later/."""
-    src = find_ticket(repo / ".softfield" / "tasks", "blocked", wanted)
-    git = Git(repo)
-    keep_blocked_work(git, src.stem)
-    later = repo / ".softfield" / "tasks" / LATER
-    _move_alone(git, src, later, f"set aside {src.stem}")
-    return src.stem
-
-
-def _move_alone(git: Git, src: Path, folder: Path, message: str) -> None:
-    """A ticket moved to ``folder``, the move alone committed. Tasks only: the commit skips the
-    hook."""
-    dst = folder / src.name
-    git.move(src, dst)
-    paths = (src.relative_to(git.repo).as_posix(), dst.relative_to(git.repo).as_posix())
-    git.run("commit", "-q", "--no-verify", "-m", message, "--", *paths)
 
 
 def set_aside_unreadable(s: Session) -> None:
