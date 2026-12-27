@@ -6,8 +6,11 @@ depends_on: [f440-02-page-plate-on-runs]
 files:
   - factory_dashboard/tickets.py
   - factory_dashboard/templates/tickets.html
+  - factory_dashboard/templates/jobs.html
+  - factory_dashboard/templates/_partials/pick.html
 tests:
   - tests/factory_dashboard/test_tickets.py
+  - tests/factory_dashboard/test_jobs.py
 ---
 
 ### Goal
@@ -18,6 +21,8 @@ The picture to build is Proposed under "/tickets" in `.softfield/cards/f440-mock
 - In `factory_dashboard/templates/tickets.html` the Set aside section is a panel inside the Tickets panel, above the list. Its rows, their Queue buttons and their `answer-` boxes move as they are.
 - The fold is a `<details class="panel details-section">`, as Archived in `factory_dashboard/templates/planning.html`. Keep the id `later`.
 - `short_key` is already imported in `factory_dashboard/tickets.py`.
+- The Jobs page has the same select list, the `pick` macro at the top of `factory_dashboard/templates/jobs.html`. Both pages use one macro: move it to `factory_dashboard/templates/_partials/pick.html` and import it in both, never a copy.
+- `def list_jobs` in `factory_dashboard/jobs.py` has the condition that takes a short or a long key. In `factory_dashboard/tickets.py` the list and the set-aside rows each filter by `m.key = ?`: both take the short key.
 
 ### Done when
 - the page plate opens the page, with the number of tickets set aside when there are any
