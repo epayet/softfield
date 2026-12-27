@@ -36,9 +36,11 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.dev_work import DevWork, _dev_resolver, _dev_work
-from factory_dashboard.line import _LONG_AGO, DEVELOPER_ROLES, _natural, _when
+from factory_dashboard.field import _LONG_AGO, _natural, _when
 from factory_dashboard.overview import Running, running_jobs
 from factory_dashboard.queries import (
+    DEVELOPER_ROLES,
+    _repo,
     board_places,
     code_lines,
     depends_on,
@@ -313,8 +315,6 @@ def _cards(
 ) -> list[tuple[Card, datetime]]:
     """Every card of the project's, with when it was harvested. ``now`` tells which jobs are
     live. ``developers`` fills each card's ``developers`` (F146)."""
-    from factory_dashboard.planning import _repo  # planning.py imports this module
-
     repo = _repo(conn, project)
     protected: list[str] = []
     if repo is not None:

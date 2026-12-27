@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from factory_dashboard import reports
+from factory_dashboard.field import _project_field
 from factory_dashboard.queries import display_name
 from runner import (
     allowance,
@@ -206,8 +207,6 @@ def waiting_sheet(
 ) -> dict[str, str] | None:
     """The sign-off sheet of the thread's card while it waits for sign-off (F65 D4), else None.
     Which cards wait is the dashboard's own rule, its field's ripe ones."""
-    from factory_dashboard.line import _project_field  # it imports runner.loop, which imports this
-
     (name,) = conn.execute("SELECT name FROM projects WHERE id = ?", (project_id,)).fetchone()
     tickets = conn.execute(
         "SELECT ticket, state FROM tickets WHERE project_id = ?", (project_id,)

@@ -20,7 +20,7 @@ from fastapi.responses import HTMLResponse
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.board import built_cards
-from factory_dashboard.line import _natural
+from factory_dashboard.field import _natural
 from runner import metrics
 from runner.tasks import TaskError, short_key
 

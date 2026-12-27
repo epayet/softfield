@@ -48,7 +48,7 @@ from factory_dashboard.merges import (
 )
 from factory_dashboard.meters import agent_allowances, claude_pace, claude_room
 from factory_dashboard.overview import open_changes, running_jobs
-from factory_dashboard.queries import local
+from factory_dashboard.queries import _repo, local
 from runner import metrics
 from runner.dispatch import SETUP
 from runner.planner import (
@@ -946,13 +946,6 @@ def _resolve_mockup_path(path: str) -> str | None:
     if match:
         return f".softfield/cards/{match.group(1)}-mockup/{match.group(2)}"
     return None
-
-
-def _repo(conn: sqlite3.Connection, project: str) -> Path | None:
-    """The project's checkout; None when ``projects.repo`` isn't a folder here (a URL)."""
-    row = conn.execute("SELECT repo FROM projects WHERE name = ?", (project,)).fetchone()
-    repo = Path(row["repo"]) if row and row["repo"] else None
-    return repo if repo and repo.is_dir() else None
 
 
 def _adr_waits(

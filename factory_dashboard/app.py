@@ -29,7 +29,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from factory_dashboard import machine
 from factory_dashboard.markup import inline_html
-from factory_dashboard.queries import local, signed
+from factory_dashboard.queries import DEVELOPER_ROLES, _config, local, signed
 from runner import metrics
 from runner.usage import short
 
@@ -374,7 +374,6 @@ def factory_status(conn: sqlite3.Connection, project: str, now: datetime) -> Sta
     """Stopped with no live run; else the owner's pause (held, asked, or a resume asked), a
     wait for Claude, the job running, what the run does between jobs, or idle with no work."""
     from factory_dashboard import machine, overview, queries  # overview imports this module
-    from factory_dashboard.line import DEVELOPER_ROLES, _config  # line imports this module
 
     runs = overview.live_runs(conn, project, now)
     if not runs:

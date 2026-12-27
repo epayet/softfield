@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import overload
 
+from runner.config import Config, load_config
 from runner.metrics import STOPPED_SHORT
 from runner.tasks import BUGS, milestone_order, short_key
 from runner.usage import CACHE_READ_WEIGHT, OUTPUT_WEIGHT
@@ -47,6 +48,7 @@ SEED_TOKENS_PER_LINE = 3_500_000 / 1979
 SEED_DOLLARS_PER_LINE = SEED_TOKENS_PER_LINE * DOLLARS_PER_TOKEN
 LEAD_PREFIX = "claude-"  # Claude's agents, whose jobs cost dollars, whatever their role
 LOCAL_ROLES = ("developer", "last-attempt")  # a developer's attempts at a ticket
+DEVELOPER_ROLES = ("developer", "last-attempt")
 LEAD_ROLES = ("lead-ticket", "direction", "escalation", "checkpoint", "review", "narrative")
 UNKNOWN_AGENT = "backfill-unknown"  # D6
 PAUSE = "pause"  # the runner's usage event while the owner pauses it (`runner.requests`)
@@ -838,6 +840,40 @@ def eligibility(conn: sqlite3.Connection, project: str) -> list[Eligibility]:
 
 
 # --- the queue's places (F222 D5) ----------------------------------------------------------
+
+
+def _repo(conn: sqlite3.Connection, project: str) -> Path | None:
+    """The project's checkout; None when ``projects.repo`` isn't a folder here (a URL)."""
+    row = conn.execute("SELECT repo FROM projects WHERE name = ?", (project,)).fetchone()
+    repo = Path(row["repo"]) if row and row["repo"] else None
+    return repo if repo and repo.is_dir() else None
+
+
+def _config(conn: sqlite3.Connection, project: str) -> Config | None:
+    """The project's ``.softfield/project.toml``, or None when its repo can't be read."""
+    row = conn.execute("SELECT repo FROM projects WHERE name = ?", (project,)).fetchone()
+    if row is None or not row["repo"]:
+        return None
+    try:
+        return load_config(Path(row["repo"]))
+    except (OSError, ValueError, KeyError, TypeError):  # missing, unreadable or invalid
+        return None
+
+
+def _parse_gates(gates_json: str | None) -> list[dict[str, object]] | None:
+    if not gates_json:
+        return None
+    return json.loads(gates_json)  # type: ignore[no-any-return]
+
+
+def _failed_gate(gates_json: str | None) -> str | None:
+    gates = _parse_gates(gates_json)
+    if gates:
+        for gate in gates:
+            if gate.get("ok") is False:
+                name: object | None = gate.get("name")
+                return str(name) if name is not None else None
+    return None
 
 
 def depends_on(ticket: sqlite3.Row) -> tuple[str, ...]:

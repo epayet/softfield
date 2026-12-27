@@ -224,10 +224,8 @@ class Switch:
 
 def _runner_state(conn: sqlite3.Connection, project: str) -> tuple["Config | None", State | None]:
     """The project's config and the runner's state.json (in the config's ``runs_dir``, found as
-    ``line._config`` finds the config): None for each that can't be read."""
-    from factory_dashboard.line import _config  # line.py imports LIVE from here
-
-    config = _config(conn, project)
+    ``queries._config`` finds the config): None for each that can't be read."""
+    config = queries._config(conn, project)
     try:
         state = load_state(config.runs_dir / "state.json") if config else None
     except (OSError, ValueError):  # unreadable: shown off, as the runner's own would be lost

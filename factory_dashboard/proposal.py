@@ -26,12 +26,12 @@ from factory_dashboard.planning import (
     _ADR_NUMBER,
     _MOCKUP_RE,
     _adr_waits,
-    _repo,
     _resolve_mockup_path,
     desk,
     desk_trail,
     waiting_for_you,
 )
+from factory_dashboard.queries import _repo
 from factory_dashboard.thread_proposals import _KIND_COLOR, _has_proposals, _proposals, _standing
 from runner import metrics
 from runner.approvals import plan_clash

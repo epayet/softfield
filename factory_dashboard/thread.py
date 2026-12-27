@@ -38,12 +38,12 @@ from factory_dashboard.planning import (
     _closing,
     _open_proposals,
     _open_star_requests,
-    _repo,
     desk,
     desk_trail,
     reviewed_at,
     waiting_for_you,
 )
+from factory_dashboard.queries import _repo
 from factory_dashboard.sheet import Review, _factory_project, _review
 from factory_dashboard.thread_messages import Message, _messages, _names, _point_links
 from factory_dashboard.thread_proposals import (

@@ -29,9 +29,10 @@ from factory_dashboard.board import (
 )
 from factory_dashboard.coming import GENERAL
 from factory_dashboard.compare import compare
-from factory_dashboard.line import _natural, planned, ready_tickets
+from factory_dashboard.field import _natural
+from factory_dashboard.line import planned, ready_tickets
 from factory_dashboard.markup import _to_html, inline_html
-from factory_dashboard.planning import _repo
+from factory_dashboard.queries import _repo
 from factory_dashboard.sheet import (
     _IDEA_SECTIONS,
     CaughtRow,

@@ -606,7 +606,7 @@ def _live_context(
     project is picked. ``cards`` are the projects' boards by name and ``line`` the floor
     (every project's, F132 D9), when handed in; else each is built once here (F228)."""
     from factory_dashboard.board import board  # board.py imports from here
-    from factory_dashboard.line import _config, glance, live_line  # line.py imports from here
+    from factory_dashboard.line import glance, live_line  # line.py imports from here
 
     names = every_project(conn, project)
     # F262 D4: an archived project's needs and its running job still show; its lanes don't
@@ -631,7 +631,7 @@ def _live_context(
     job_pills: dict[int, str | None] = {}
     for job in jobs:
         tries = job.role in ("developer", "last-attempt") and job.project
-        config = _config(conn, job.project) if tries else None
+        config = queries._config(conn, job.project) if tries else None
         job_pills[job.job] = attempt_words(job, config.max_attempts if config else None)
     status = factory_wide_status(conn, project, now)
     leading = status.project or project

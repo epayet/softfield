@@ -1,6 +1,5 @@
 """The Jobs list (ADR 13 item 2, f1 D2)."""
 
-import json
 import sqlite3
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -12,6 +11,7 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard.app import Db, Project, render
 from factory_dashboard.overview import job_card
+from factory_dashboard.queries import _failed_gate, _parse_gates, _repo
 
 router = APIRouter()
 
@@ -69,22 +69,6 @@ class JobDetail:
     ticket: str | None
     milestone_key: str | None
     project: str
-
-
-def _parse_gates(gates_json: str | None) -> list[dict[str, object]] | None:
-    if not gates_json:
-        return None
-    return json.loads(gates_json)  # type: ignore[no-any-return]
-
-
-def _failed_gate(gates_json: str | None) -> str | None:
-    gates = _parse_gates(gates_json)
-    if gates:
-        for gate in gates:
-            if gate.get("ok") is False:
-                name: object | None = gate.get("name")
-                return str(name) if name is not None else None
-    return None
 
 
 def get_job_detail(conn: sqlite3.Connection, job_id: int) -> JobDetail | None:
@@ -293,8 +277,6 @@ def job_page(job_id: int, request: Request, conn: Db, project: Project) -> HTMLR
     detail = get_job_detail(conn, job_id)
     if detail is None:
         return HTMLResponse(status_code=404, content="Not found")
-    from factory_dashboard.planning import _repo  # planning.py imports this module
-
     detail = replace(detail, log_path=shown_log_path(_repo(conn, detail.project), detail.log_path))
     return render(
         request,

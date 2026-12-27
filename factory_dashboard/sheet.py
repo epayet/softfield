@@ -17,7 +17,8 @@ from markupsafe import Markup
 from factory_dashboard import queries
 from factory_dashboard.app import templates
 from factory_dashboard.coming import GENERAL
-from factory_dashboard.line import live_line, rounding
+from factory_dashboard.field import rounding
+from factory_dashboard.line import live_line
 from factory_dashboard.markup import _to_html
 from runner import memory, metrics, planner
 from runner.config import factorys_own
