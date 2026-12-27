@@ -1,6 +1,7 @@
 # Milestone F85: Real before and after pictures of the changed pages when you sign a card off
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f85-when-i-sign-off-a-task-start`. Report: [`.softfield/reviews/f85-when-i-sign-off-a-task.md`](../reviews/f85-when-i-sign-off-a-task.md).
 > Planted by the owner on 2026-10-09.
 
 ## Notes

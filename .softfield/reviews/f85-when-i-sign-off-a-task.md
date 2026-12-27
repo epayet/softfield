@@ -1,6 +1,6 @@
 # Review: F85, real before and after pictures when you sign a card off
 
-- **Status:** reviewed (sign-off round 2, review round 2), waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 
