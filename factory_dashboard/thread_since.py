@@ -9,8 +9,7 @@ from datetime import datetime
 from functools import partial
 from itertools import pairwise
 
-from factory_dashboard.coming import _when
-from factory_dashboard.planning import reviewed_at
+from factory_dashboard.coming import _when, reviewed_at
 from factory_dashboard.thread_messages import Message, _messages
 from factory_dashboard.thread_proposals import (
     REPLACED,

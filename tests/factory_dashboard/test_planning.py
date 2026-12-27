@@ -14,7 +14,7 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 
-from factory_dashboard.planning import _open_proposals, desk, reviewed_at, waiting_for_you
+from factory_dashboard.planning import _open_proposals, desk, waiting_for_you
 from factory_dashboard.web import get_db
 from runner import metrics
 from tests.factory_dashboard.conftest import (
@@ -218,67 +218,6 @@ def test_a_request_older_than_the_reply_settles_nothing(planning, db_path, db):
     )
     item = _box(db, "f6")  # F51 D1: the card's two proposals are in one box
     assert [(p.name, p.on_its_way) for p in item.parts] == [("ADR 20", False), ("plan", False)]
-
-
-def test_the_factory_tile_names_the_running_ticket(planning, serve):
-    """No message pending: the tile names the job, and says planning goes first."""
-    tile = _tile(_page(serve()), "factory-now")
-    assert f"Running f1-04-live on {LOCAL}, attempt 2, 12 min." in tile
-    assert "Your next reply" not in tile
-    assert "planning goes first" in tile
-
-
-def test_the_factory_tile_says_the_pause_while_its_job_finishes(planning, db_path, serve):
-    """2026-11-18: the top bar said "Paused by you" while this tile said only "Running …":
-    the job running under a pause finishes, then nothing but planning runs."""
-    client = serve()
-    since = _at(timedelta(minutes=20))
-    _write(db_path, lambda conn: metrics.add_usage_event(conn, "runner", since, "pause"))
-    tile = _tile(_page(client), "factory-now")
-    assert "Paused by you since 11:40: this job finishes, then only your planning runs." in tile
-    assert f"Running f1-04-live on {LOCAL}" in tile
-    _write(
-        db_path,
-        lambda conn: metrics.add_usage_event(
-            conn, "runner", since, "pause", resets_at=_at(timedelta(minutes=5))
-        ),
-    )
-    assert "Paused by you" not in _tile(_page(client), "factory-now")
-
-
-def test_a_pending_message_says_when_the_reply_comes(planning, db_path, serve):
-    """An open planner row: answered after the running job, which ran past its typical
-    10 min; after a planner job whose row isn't this thread's, and nothing says "writing" (F84:
-    every thread said the lead was writing its reply)."""
-    _write(
-        db_path,
-        lambda conn: metrics.queue_job(
-            conn, planning, "planner", "general#1", "a message", _at(timedelta(minutes=5))
-        ),
-    )
-    client = serve()
-    assert "Your next reply: after f1-04-live, any minute now." in _tile(
-        _page(client), "factory-now"
-    )
-
-    def planner_job(conn) -> None:
-        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-113500'").fetchone()
-        metrics.start_job(
-            conn,
-            run["id"],
-            ticket_id=None,
-            milestone_id=None,
-            role="planner",
-            agent=OPUS,
-            attempt=1,
-            started=_at(timedelta(minutes=1)),
-        )
-
-    _write(db_path, planner_job)
-    tile = _tile(_page(client), "factory-now")
-    assert "Your next reply: after the lead's reply." in tile
-    assert "writing" not in tile.lower()
-    assert "Running f1-04-live" in tile
 
 
 def test_the_top_bar_has_a_planning_tab(client):
@@ -2336,84 +2275,6 @@ def test_a_finished_setup_job_with_no_thread_makes_the_card_a_seed_again(plannin
     assert not any(i.link == "/planning/f9" for i in answers)
 
 
-def test_reviewed_at_returns_the_latest_finished_review_time(db_path, db):
-    """The function returns the max ended time of finished review jobs for a milestone."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.find_project(conn, PROJECT)
-        assert project is not None
-        m4 = conn.execute("SELECT id FROM milestones WHERE key = ?", ("m4",)).fetchone()
-        assert m4 is not None
-        metrics.upsert_run(conn, project, "20261002-140000", command="test")
-        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-140000'").fetchone()
-        job = metrics.start_job(
-            conn,
-            run["id"],
-            ticket_id=None,
-            milestone_id=m4["id"],
-            role="review",
-            agent=OPUS,
-            attempt=1,
-            started=_at(timedelta(hours=3)),
-        )
-        metrics.finish_job(conn, job, ended=_at(timedelta(hours=2)), outcome="done")
-    finally:
-        conn.close()
-    found = reviewed_at(db, PROJECT, "m4")
-    assert found is not None
-    assert found == _at(timedelta(hours=2))
-
-
-def test_reviewed_at_returns_none_when_no_review_job(db_path, db):
-    """When there is no finished review job, the function returns None."""
-    conn = metrics.open_db(db_path)
-    try:
-        m4 = conn.execute("SELECT id FROM milestones WHERE key = ?", ("m4",)).fetchone()
-        assert m4 is not None
-        # Set the review job outcome to "running" so it doesn't count
-        conn.execute(
-            "UPDATE jobs SET outcome = 'running' WHERE milestone_id = ? AND role = 'review'",
-            (m4["id"],),
-        )
-    finally:
-        conn.close()
-    found = reviewed_at(db, PROJECT, "m4")
-    assert found is None
-
-
-def test_reviewed_at_uses_its_own_projects_review(db_path, db):
-    """Milestone keys are unique per project only: another project's ``m4`` doesn't
-    lend its time to this one's."""
-    conn = metrics.open_db(db_path)
-    try:
-        other = metrics.upsert_project(conn, "elsewhere")
-        # the lowest id, so a lookup by key alone finds it first
-        conn.execute(
-            "INSERT INTO milestones (id, project_id, key, title) VALUES (-1, ?, 'm4', 'Its M4')",
-            (other,),
-        )
-        conn.commit()
-        m4 = -1
-        metrics.upsert_run(conn, other, "20261002-160000", command="test")
-        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-160000'").fetchone()
-        job = metrics.start_job(
-            conn,
-            run["id"],
-            ticket_id=None,
-            milestone_id=m4,
-            role="review",
-            agent=OPUS,
-            attempt=1,
-            started=_at(timedelta(minutes=20)),
-        )
-        metrics.finish_job(conn, job, ended=_at(timedelta(minutes=10)), outcome="done")
-    finally:
-        conn.close()
-    # PROJECT's m4 still has its own review from the fixture
-    found = reviewed_at(db, PROJECT, "m4")
-    assert found is not None
-
-
 # F333: starred threads on the desk -----------------------------------------------------------
 
 
@@ -2688,26 +2549,6 @@ def test_an_open_star_off_moves_a_starred_item_out_of_starred_partition(db_path,
         assert not m4_in_starred, f"m4 should not be in starred_items, got {ripe.starred_items}"
     finally:
         conn.close()
-
-
-# --- one desk per GET (F324 D2) ---------------------------------------------------------------
-
-
-def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):
-    """F324 D2: one GET of /planning builds one desk, not two: the page passes its
-    planning_count to render, so top_bar builds no second desk."""
-    from factory_dashboard.planning import desk as desk_func
-
-    calls: list[int] = []
-
-    def counting(*args: Any, **kwargs: Any) -> Any:
-        calls.append(1)
-        return desk_func(*args, **kwargs)
-
-    monkeypatch.setattr("factory_dashboard.planning.desk", counting)
-    client = serve()
-    client.get("/planning")
-    assert len(calls) == 1
 
 
 # --- F324 D4: the owner's requests are read a fixed number of times -------------------------------

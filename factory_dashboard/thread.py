@@ -26,6 +26,7 @@ from factory_dashboard.coming import (
     _retried,
     _writing,
     reply_line,
+    reviewed_at,
 )
 from factory_dashboard.merges import (
     _known_cards,
@@ -41,7 +42,6 @@ from factory_dashboard.planning import (
     _open_star_requests,
     desk,
     desk_trail,
-    reviewed_at,
     waiting_for_you,
 )
 from factory_dashboard.plates import memory_plate

@@ -1,44 +1,44 @@
-"""The planning room's desk (f6-06, F6 D6): ``/planning`` is the owner's desk.
+"""The planning room's desk (f6-06, F6 D6), the owner's: ``/planning`` (``planning_page.py``)
+draws it.
 
-- Two tiles: the factory now, with when the next reply is expected (planner jobs go first, so a
-  pending message is answered once the running job is done, D1), and the lead's 5-hour window.
 - ``desk(conn, project)``: what waits for the owner, in six groups (D6, and F31 D9's "Didn't go
   through" first); the Overview's Needs you and the top bar's count reuse its items' words and
   links (f6-09).
-- "Plant an idea": a ``plant`` request through ``POST /requests``, the dashboard's only write.
+- What the thread and proposal pages share with it: the way from one waiting page to the next,
+  and whether a plan waits for its ADR.
 """
 
 import json
 import re
 import sqlite3
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
-
-from factory_dashboard.app import render
 from factory_dashboard.blocked import _blocked
 from factory_dashboard.coming import (
     GENERAL,
-    REPLIES,
     DeskGroup,
     DeskItem,
     Part,
     Place,
     _acted_on,
+    _asked,
     _card_titles,
     _held,
+    _last_messages,
     _next_reply,
     _refused,
     _thread_title,
+    _waiting_for_lead,
+    _waiting_order,
     _when,
     _writing,
-    coming,
+    reading_order,
     reply_line,
+    reviewed_at,
 )
 from factory_dashboard.line import live_line
 from factory_dashboard.merges import (
@@ -46,12 +46,10 @@ from factory_dashboard.merges import (
     _known_cards,
     _merge_words,
 )
-from factory_dashboard.meters import agent_allowances, claude_pace, claude_room
-from factory_dashboard.overview import open_changes, running_jobs
-from factory_dashboard.queries import _repo, ago, local
-from factory_dashboard.web import Db, Now, Project
+from factory_dashboard.overview import running_jobs
+from factory_dashboard.queries import _repo, ago
+from factory_dashboard.thread_since import card_since_review
 from runner import metrics
-from runner.dispatch import SETUP
 from runner.planner import (
     APPLIED,
     APPROVED,
@@ -70,79 +68,10 @@ from runner.planner import (
 from runner.tasks import (
     short_key,
 )
-from runner.threads import BY_YOU, Asked, _latest, read_asked
-
-router = APIRouter()
+from runner.threads import Asked, _latest, read_asked
 
 _ADR_NUMBER = re.compile(r"(?:\.softfield/adr|docs/adr)/(\d+)-")
 _NEXT_PICK = "on its way · the runner applies it at its next pick"
-
-# F210 D8: a card's proposals read ADR, mock-up, plan or replan, merge, seed; anything else last
-_READING = {"adr": 0, "mockup": 1, "plan": 2, "replan": 2, "merge": 3, "seed": 4}
-
-
-def reading_order[T](
-    items: Iterable[T], proposal_of: Callable[[T], Mapping[str, object]]
-) -> list[T]:
-    """``items`` in a card's reading order (F210 D8), by the kind of each one's proposal dict;
-    items of the same kind keep their order."""
-    return sorted(
-        items, key=lambda item: _READING.get(str(proposal_of(item).get("kind")), len(_READING))
-    )
-
-
-def _asked(conn: sqlite3.Connection, project_id: int) -> list[str]:
-    """The cards an open ``plan_message`` request names, the runner not yet having stored the
-    message; a message the owner cancelled (F14) waits for no reply. Also the cards from open
-    ``send_back`` requests (subject: ``<card>/<proposal id>``)."""
-    cancelled = {s for s, change in open_changes(conn, project_id).items() if change.cancel}
-    rows = conn.execute(
-        "SELECT id, kind, subject FROM owner_requests"
-        " WHERE project_id = ? AND kind IN ('plan_message', 'send_back') AND done IS NULL"
-        " ORDER BY id",
-        (project_id,),
-    ).fetchall()
-    return [
-        str(r["subject"]).partition("/")[0] if r["kind"] == "send_back" else str(r["subject"])
-        for r in rows
-        if r["subject"] and str(r["id"]) not in cancelled
-    ]
-
-
-def _last_messages(conn: sqlite3.Connection, project_id: int) -> list[sqlite3.Row]:
-    """Each thread's latest message, oldest first."""
-    return conn.execute(
-        "SELECT t.card, m.at, m.author, t.archived FROM planner_threads t"
-        " JOIN planner_messages m ON m.id = ("
-        "   SELECT max(id) FROM planner_messages WHERE thread_id = t.id)"
-        " WHERE t.project_id = ? ORDER BY m.id",
-        (project_id,),
-    ).fetchall()
-
-
-def _waiting_order(
-    conn: sqlite3.Connection, project_id: int, last: list[sqlite3.Row]
-) -> dict[str, None]:
-    """The cards the lead owes a reply, in order: the owner's (or the runner's, ADR 29) message
-    is the thread's latest and a planner job about it is open, or an open ``plan_message``
-    request names the card. Cards with an open ``setup`` job are included too, whether or not
-    the card has a thread or messages."""
-    jobs = [
-        (r["kind"], str(r["subject"] or "").split("#")[0])  # ``m1#1602``: an owner's message
-        for r in metrics.open_jobs(conn, project_id)
-        if r["kind"] in REPLIES
-    ]
-    planned = {card for _, card in jobs}
-    return dict.fromkeys(
-        [r["card"] for r in last if r["author"] in ("owner", "runner") and r["card"] in planned]
-        + [card for kind, card in jobs if kind == SETUP]
-        + _asked(conn, project_id)
-    )
-
-
-def _waiting_for_lead(conn: sqlite3.Connection, project_id: int) -> set[str]:
-    """The thread cards whose owner's message waits for the lead (F74, F100)."""
-    return set(_waiting_order(conn, project_id, _last_messages(conn, project_id)))
 
 
 def _replies(
@@ -478,19 +407,6 @@ def _closing(
     return on_its_way
 
 
-def reviewed_at(conn: sqlite3.Connection, project: str, key: str) -> str | None:
-    """When the latest finished review job of the milestone ended, or None."""
-    row = conn.execute(
-        "SELECT max(j.ended) AS ended FROM jobs j"
-        " JOIN milestones ms ON ms.id = j.milestone_id"
-        " JOIN projects p ON p.id = ms.project_id"
-        " WHERE p.name = ? AND ms.key = ? AND j.role = 'review'"
-        " AND j.outcome != 'running' AND j.ended IS NOT NULL",
-        (project, key),
-    ).fetchone()
-    return row["ended"] if row is not None and row["ended"] else None
-
-
 def _reviewed_words(reviewed: datetime, now: datetime) -> str:
     return f"reviewed {ago(now - reviewed)} ago · waits for your sign-off"
 
@@ -553,67 +469,6 @@ def _cant_start(conn: sqlite3.Connection, project: str, project_id: int) -> list
         for row in metrics.open_owner_items(conn, project_id)
         if row["kind"] == metrics.CANT_START
     ]
-
-
-def _put_aside(conn: sqlite3.Connection, project_id: int) -> dict[str, str]:
-    """F73 D1: the threads the owner archived themselves while their latest lead message that
-    lists proposals still has one open, each with what waits in it: ``1 ADR, 1 plan``."""
-    rows = conn.execute(
-        "SELECT t.card, m.at, m.proposals FROM planner_threads t"
-        " JOIN planner_messages m ON m.id = ("
-        "   SELECT max(id) FROM planner_messages WHERE thread_id = t.id AND author = 'lead'"
-        "   AND proposals IS NOT NULL AND proposals != '[]')"
-        " WHERE t.project_id = ? AND t.archived IS NOT NULL AND t.archived_why = ?",
-        (project_id, BY_YOU),
-    ).fetchall()
-    requests = read_asked(conn, project_id)
-    waiting: dict[str, str] = {}
-    for row in rows:
-        since = _when(row["at"])
-        later = [r for created, r in requests if created > since]
-        kinds: dict[str, int] = {}
-        for proposal in json.loads(row["proposals"]):
-            if not isinstance(proposal, dict) or not proposal.get("id") or proposal.get(APPLIED):
-                continue
-            if proposal_state(proposal, row["card"], later) in (OPEN, ON_ITS_WAY):
-                kind = str(proposal.get("kind") or "proposal")
-                name = {"adr": "ADR", "mockup": "mock-up"}.get(kind, kind)
-                kinds[name] = kinds.get(name, 0) + 1
-        if kinds:
-            waiting[row["card"]] = ", ".join(
-                f"{n} {name}{'s' if n > 1 else ''}" for name, n in kinds.items()
-            )
-    return waiting
-
-
-def archived_lists(
-    conn: sqlite3.Connection, project: str, now: datetime
-) -> tuple[list[DeskItem], list[DeskItem]]:
-    """The archived threads, then those set aside: archived by the owner with a proposal still
-    open, to come back to (F73 D1). Each thread is in one list only, the most recently archived
-    first (the owner, 2026-10-07). A message from the owner opens one again."""
-    project_id = metrics.find_project(conn, project)
-    if project_id is None:
-        return ([], [])
-    titles = _card_titles(conn, project_id)
-    waiting = _put_aside(conn, project_id)
-    rows = conn.execute(
-        "SELECT card, archived, archived_why FROM planner_threads"
-        " WHERE project_id = ? AND archived IS NOT NULL ORDER BY archived DESC, id DESC",
-        (project_id,),
-    ).fetchall()
-    archived_items: list[DeskItem] = []
-    aside_items: list[DeskItem] = []
-    for r in rows:
-        when = ago(now - _when(r["archived"]))
-        title, link = _thread_title(r["card"], titles), f"/planning/{r['card']}"
-        if r["card"] in waiting:
-            words = f"{waiting[r['card']]} · set aside {when} ago"
-            aside_items.append(DeskItem("set aside", title, words, link))
-        else:
-            words = " · ".join(filter(None, [r["archived_why"], f"archived {when} ago"]))
-            archived_items.append(DeskItem("archived", title, words, link))
-    return archived_items, aside_items
 
 
 def waiting_for_you(groups: list[DeskGroup]) -> list[DeskItem]:
@@ -713,9 +568,6 @@ def _since_the_review(
     """A solid ripe row whose card has a review time says when it was reviewed, and in
     ``since`` when the lead replied after that and whether the sign-off stands (F406 D3).
     Before ``_with_proposals``, which adds the proposals' words to the row's."""
-    # thread_since.py imports planning — import here to avoid circular import
-    from factory_dashboard.thread_since import card_since_review
-
     rows = conn.execute("SELECT key FROM milestones WHERE project_id = ?", (project_id,))
     keys = {short_key(r["key"]): r["key"] for r in rows}
     result: list[DeskItem] = []
@@ -854,79 +706,6 @@ def desk(
         ),
         DeskGroup("seeds", "Seeds, not asked about yet", "--ink-2", seeds),
     ]
-
-
-# --- the tiles ----------------------------------------------------------------------------
-
-
-def factory_now(conn: sqlite3.Connection, project: str, now: datetime) -> dict[str, object]:
-    """The tile: the running job, the reply being written and the replies in line after it
-    (F84 D6), or when the next reply is expected."""
-    jobs = [j for j in running_jobs(conn, project, now) if j.live]
-    project_id = metrics.find_project(conn, project)
-    pending = project_id is not None and any(
-        r["kind"] in REPLIES for r in metrics.open_jobs(conn, project_id)
-    )
-    working = [j for j in jobs if j.role not in REPLIES]
-    places = reply_line(conn, project, now, jobs)
-    thread = _writing(places)
-    writing: dict[str, object] | None = None
-    if thread is not None and project_id is not None:
-        line = [p for p in places.values() if p.place > 0]
-        ends = [p.done for p in line if p.done is not None]
-        writing = {
-            "thread": thread,
-            "title": _thread_title(thread, _card_titles(conn, project_id)),
-            "elapsed": places[thread].elapsed,
-            "count": len(line),
-            "all": max(ends) if line and len(ends) == len(line) else None,
-        }
-    paused = metrics.open_pause(conn)  # the whole factory's, as the top bar says (2026-11-18)
-    return {
-        "paused": None if paused is None else f"{local(paused):%H:%M}",
-        "running": working[0] if working else None,
-        "writing": writing,
-        "next_reply": _next_reply(
-            conn, project, jobs, pending, _held(conn, project_id, now), thread
-        ),
-    }
-
-
-@router.get("/planning", response_class=HTMLResponse)
-def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
-    """The owner's desk: the two tiles, what waits for the owner, and Plant an idea."""
-    window = next(
-        (a for a in agent_allowances(conn, now) if a.label == "Claude" and a.window == "five_hour"),
-        None,
-    )
-    week = next(
-        (a for a in agent_allowances(conn, now) if a.label == "Claude" and a.window == "seven_day"),
-        None,
-    )
-    c = coming(conn, project, now)
-    pace = claude_pace(conn, project, now)
-    groups = desk(conn, project, now)
-    planning_count = len(waiting_for_you(groups))
-    archived, set_aside = archived_lists(conn, project, now)
-    return render(
-        request,
-        conn,
-        project,
-        "planning.html",
-        {
-            "active": "/planning",
-            "factory": factory_now(conn, project, now),
-            "window": window,
-            "week": week,
-            "pace": pace,
-            "room": claude_room(conn, project, now),
-            "coming": c,
-            "groups": groups,
-            "planning_count": planning_count,
-            "archived": archived,
-            "set_aside": set_aside,
-        },
-    )
 
 
 # --- proposal review (f6-08) ----------------------------------------------------------------

@@ -7,9 +7,8 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from factory_dashboard.coming import _when
+from factory_dashboard.coming import _waiting_for_lead, _when, reading_order
 from factory_dashboard.merges import _gone_merge
-from factory_dashboard.planning import _waiting_for_lead, reading_order
 from factory_dashboard.thread_messages import Message
 from runner import metrics
 from runner.approvals import BUILT, NOTED

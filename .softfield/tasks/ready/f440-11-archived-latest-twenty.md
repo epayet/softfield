@@ -4,7 +4,7 @@ milestone: f440-let-s-find-opportunities-to-reduce
 difficulty: 3
 depends_on: [f428-01-archived-lists-built-once, f440-10-desk-says-it-once]
 files:
-  - factory_dashboard/planning.py
+  - factory_dashboard/planning_page.py
   - factory_dashboard/templates/planning.html
 tests:
   - tests/factory_dashboard/test_planning.py
@@ -15,7 +15,7 @@ The Planning page lists the 20 latest archived threads, with a link to all of th
 
 ### Context
 The picture to build is the open Archived fold in Proposed under "/planning" in `.softfield/cards/f440-mockup/say-it-once.html`. Read D3 and D6 in `.softfield/cards/f440-let-s-find-opportunities-to-reduce.md`.
-- f428-01 leaves one function in `factory_dashboard/planning.py` that returns the archived threads, latest first, and those set aside. The page shows the first 20 of the first list; the function still returns them all.
+- `def archived_lists` in `factory_dashboard/planning_page.py` is the one function that returns the archived threads, latest first, and those set aside. The page shows the first 20 of the first list; the function still returns them all.
 - The desk's 5-second refresh in `factory_dashboard/templates/planning.html` fetches this whole page, so all the archived rows travel each time today. Its address doesn't change.
 
 ### Done when

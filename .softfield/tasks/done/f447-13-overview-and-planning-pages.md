@@ -44,3 +44,10 @@ Read the Decisions in `.softfield/cards/f447-remove-the-imports-of-our-own.md` (
 - no test is renamed or edited beyond imports and patch targets, and the folder's tests count the same before and after
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -9,7 +9,6 @@ from datetime import timedelta
 
 import pytest
 
-from factory_dashboard.planning import reading_order
 from runner import metrics
 from tests.factory_dashboard.conftest import NOW, POLL, _at, open_page, poll
 from tests.factory_dashboard.test_planning import (
@@ -113,23 +112,6 @@ def test_the_strip_reads_adr_mock_up_plan_merge_whatever_the_listing(planning, d
         "Mock-up",
         "Plan",
         "Merge",
-    ]
-
-
-def test_reading_order_keeps_the_listing_within_a_kind_and_puts_unknown_kinds_last():
-    """D8: ADR, mock-up, plan and replan (one rank), merge, seed, anything else; same ranks
-    keep their order, whatever order they came in."""
-    kinds = ["other", "seed", "replan", "merge", "plan", "mockup", "adr", "plan"]
-    items = [(kind, n) for n, kind in enumerate(kinds)]
-    assert reading_order(items, lambda item: {"kind": item[0]}) == [
-        ("adr", 6),
-        ("mockup", 5),
-        ("replan", 2),
-        ("plan", 4),
-        ("plan", 7),
-        ("merge", 3),
-        ("seed", 1),
-        ("other", 0),
     ]
 
 

@@ -7,6 +7,7 @@ refactor: true
 depends_on: []
 files:
   - factory_dashboard/overview.py
+  - factory_dashboard/overview_page.py
   - factory_dashboard/meters.py
   - tests/factory_dashboard/test_overview.py
   - tests/factory_dashboard/test_meters.py
@@ -28,7 +29,7 @@ Copilot's runs, in `def _agent_allowances` of `factory_dashboard/meters.py` (its
 
 The ready tickets:
 - `class Queued` and `def queue` (lines 264 to 358) go. In their place, `ready_count(conn, project) -> int`: one SQL count of the project's tickets in state `ready` that have no job with outcome `running`.
-- `def needs_you` takes `waiting: int`; its two callers, `def _project_live` and `def live_bar`, pass `ready_count(conn, project)`.
+- `def needs_you` takes `waiting: int`; its two callers, `def _project_live` and `def live_bar` in `factory_dashboard/overview_page.py`, pass `ready_count(conn, project)`.
 - `def _drain` ignores its `key`: drop the argument at its two calls.
 - Remove the imports nothing uses any more, and make the docstrings that speak of the queue's list say the count.
 - Leave `factory_dashboard/queue.py` alone: its `queue` is the page's route.

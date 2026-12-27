@@ -1,11 +1,13 @@
 """The desk's Coming side (f6-20, F14, F31 D9): what the owner sent that is on its way, a waiting
 plant's edit and cancel, and Didn't go through, with the classes the desk's items are, and the
-reply line (F84) that says where a waiting thread's reply stands. Imports no page module
-(F143 D4): ``planning.py`` and ``thread.py`` import from here."""
+reply line (F84) that says where a waiting thread's reply stands. Also what the desk and a
+thread's own readers share: a card's reading order, the threads that wait for the lead, and when
+a card was reviewed. Imports no page module (F143 D4): ``planning.py`` and ``thread.py`` import
+from here."""
 
 import json
 import sqlite3
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import NamedTuple
@@ -49,6 +51,9 @@ _TYPICAL = 20  # finished jobs of the running one's role and agent that make its
 _MINUTE = timedelta(minutes=1)
 _LOOKING = "a ticket blocked on"  # the reason of a planner row that looks at a blocked ticket
 _MAX_REQUEST_ID = 12
+
+# F210 D8: a card's proposals read ADR, mock-up, plan or replan, merge, seed; anything else last
+_READING = {"adr": 0, "mockup": 1, "plan": 2, "replan": 2, "merge": 3, "seed": 4}
 
 
 @dataclass(frozen=True)
@@ -437,6 +442,86 @@ def _acted_on(
                 words = "archiving at the runner's next pick"  # F75: the runner will archive it
         found.append(replace(item, words=words, on_its_way=True, since=None) if words else item)
     return found
+
+
+# --- what the desk and a thread's readers share -------------------------------------------
+
+
+def reading_order[T](
+    items: Iterable[T], proposal_of: Callable[[T], Mapping[str, object]]
+) -> list[T]:
+    """``items`` in a card's reading order (F210 D8), by the kind of each one's proposal dict;
+    items of the same kind keep their order."""
+    return sorted(
+        items, key=lambda item: _READING.get(str(proposal_of(item).get("kind")), len(_READING))
+    )
+
+
+def _asked(conn: sqlite3.Connection, project_id: int) -> list[str]:
+    """The cards an open ``plan_message`` request names, the runner not yet having stored the
+    message; a message the owner cancelled (F14) waits for no reply. Also the cards from open
+    ``send_back`` requests (subject: ``<card>/<proposal id>``)."""
+    cancelled = {s for s, change in open_changes(conn, project_id).items() if change.cancel}
+    rows = conn.execute(
+        "SELECT id, kind, subject FROM owner_requests"
+        " WHERE project_id = ? AND kind IN ('plan_message', 'send_back') AND done IS NULL"
+        " ORDER BY id",
+        (project_id,),
+    ).fetchall()
+    return [
+        str(r["subject"]).partition("/")[0] if r["kind"] == "send_back" else str(r["subject"])
+        for r in rows
+        if r["subject"] and str(r["id"]) not in cancelled
+    ]
+
+
+def _last_messages(conn: sqlite3.Connection, project_id: int) -> list[sqlite3.Row]:
+    """Each thread's latest message, oldest first."""
+    return conn.execute(
+        "SELECT t.card, m.at, m.author, t.archived FROM planner_threads t"
+        " JOIN planner_messages m ON m.id = ("
+        "   SELECT max(id) FROM planner_messages WHERE thread_id = t.id)"
+        " WHERE t.project_id = ? ORDER BY m.id",
+        (project_id,),
+    ).fetchall()
+
+
+def _waiting_order(
+    conn: sqlite3.Connection, project_id: int, last: list[sqlite3.Row]
+) -> dict[str, None]:
+    """The cards the lead owes a reply, in order: the owner's (or the runner's, ADR 29) message
+    is the thread's latest and a planner job about it is open, or an open ``plan_message``
+    request names the card. Cards with an open ``setup`` job are included too, whether or not
+    the card has a thread or messages."""
+    jobs = [
+        (r["kind"], str(r["subject"] or "").split("#")[0])  # ``m1#1602``: an owner's message
+        for r in metrics.open_jobs(conn, project_id)
+        if r["kind"] in REPLIES
+    ]
+    planned = {card for _, card in jobs}
+    return dict.fromkeys(
+        [r["card"] for r in last if r["author"] in ("owner", "runner") and r["card"] in planned]
+        + [card for kind, card in jobs if kind == SETUP]
+        + _asked(conn, project_id)
+    )
+
+
+def _waiting_for_lead(conn: sqlite3.Connection, project_id: int) -> set[str]:
+    """The thread cards whose owner's message waits for the lead (F74, F100)."""
+    return set(_waiting_order(conn, project_id, _last_messages(conn, project_id)))
+
+
+def reviewed_at(conn: sqlite3.Connection, project: str, key: str) -> str | None:
+    """When the latest finished review job of the milestone ended, or None."""
+    row = conn.execute(
+        "SELECT max(j.ended) AS ended FROM jobs j"
+        " JOIN milestones ms ON ms.id = j.milestone_id"
+        " JOIN projects p ON p.id = ms.project_id"
+        " WHERE p.name = ? AND ms.key = ? AND j.role = 'review'"
+        " AND j.outcome != 'running' AND j.ended IS NOT NULL",
+        (project, key),
+    ).fetchone()
+    return row["ended"] if row is not None and row["ended"] else None
 
 
 # --- the tiles ----------------------------------------------------------------------------

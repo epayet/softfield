@@ -5,7 +5,8 @@ database, served at 127.0.0.1 by ``softfield dashboard`` (or at ``--host``, a LA
 - What every page needs of the web (``Db``, ``Project``, ``Now``, ``templates``) is in
   ``web.py``.
 - A page is a module with an ``APIRouter``, included in ``create_app``; it renders a template
-  extending ``templates/base.html`` with ``render``. ``overview.py`` is the worked example.
+  extending ``templates/base.html`` with ``render``. ``overview_page.py`` is the worked
+  example.
 """
 
 import hashlib
@@ -44,8 +45,8 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
         line_page,
         memory,
         milestones,
-        overview,
-        planning,
+        overview_page,
+        planning_page,
         projects,
         proposal,
         queue,
@@ -64,7 +65,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     hosts = list(dict.fromkeys([HOST, "localhost", host]))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.mount("/static", StaticFiles(directory=web.HERE / "static"), name="static")
-    app.include_router(overview.router)
+    app.include_router(overview_page.router)
     app.include_router(milestones.router)
     app.include_router(card.router)
     app.include_router(line_page.router)
@@ -77,7 +78,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     app.include_router(agents.router)
     app.include_router(bench.router)
     app.include_router(requests.router)
-    app.include_router(planning.router)
+    app.include_router(planning_page.router)
     app.include_router(thread.router)
     app.include_router(proposal.router)
     app.include_router(board_page.router)
