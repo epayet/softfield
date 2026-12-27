@@ -23,6 +23,7 @@ from runner.state import State, load_state, save_state
 from runner.tasks import parse_task
 from tests.runner.conftest import THURSDAY, git, write_task
 from tests.runner.test_developer_job import _routed
+from tests.runner.test_lead_job import _lead_sessions
 from tests.runner.test_loop import (
     COPILOT,
     FIVE_RESETS,
@@ -37,7 +38,6 @@ from tests.runner.test_loop import (
     _fake_copilot,
     _implement,
     _job_of,
-    _lead_sessions,
     _queue,
     _readings_at,
     _rows,

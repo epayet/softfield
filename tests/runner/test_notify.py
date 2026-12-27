@@ -17,8 +17,8 @@ from runner.claude import ClaudeJob
 from runner.state import State
 from runner.tasks import append_footer
 from tests.runner.conftest import git, write_task
+from tests.runner.test_lead_job import _blocks_then_looks
 from tests.runner.test_loop import (
-    _blocks_then_looks,
     _lead_task,
     _passes,
     _plan_message,

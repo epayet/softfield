@@ -12,14 +12,11 @@ from runner import claude, claude_job, runs, session
 from runner.agents import JobResult, JobSpec, Reading
 from runner.claude import Progress, TransientError, UsageLimited
 from tests.runner.conftest import THURSDAY
+from tests.runner.test_lead_job import OWNER_MD, ROLE_SECTIONS, _headings, _lead_docs
 from tests.runner.test_loop import (
-    OWNER_MD,
-    ROLE_SECTIONS,
     ROLES,
     _config,
-    _headings,
     _job,
-    _lead_docs,
     _limited_then,
     _Login,
     _login_items,

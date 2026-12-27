@@ -30,17 +30,15 @@ from runner.procs import Skipped
 from runner.prompts import PLANNER_APPROVED, PLANNER_BUILD
 from runner.state import State
 from tests.runner.conftest import THURSDAY, git, write_task
+from tests.runner.test_lead_job import OWNER_MD, _headings, _lead_docs
 from tests.runner.test_loop import (
     IDEA,
     LOOK,
-    OWNER_MD,
     ROLES,
     _ask_from_the_dashboard,
     _back_on_master,
     _claude_at,
     _config,
-    _headings,
-    _lead_docs,
     _lead_task,
     _lead_writes,
     _messages,

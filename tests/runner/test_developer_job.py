@@ -49,11 +49,9 @@ from runner.report import SessionReport, sessions_dir
 from runner.state import State, load_state, save_state
 from runner.tasks import load_dir, parse_task
 from tests.runner.conftest import THURSDAY, git, write_task
+from tests.runner.test_lead_job import _HIDDEN, _STRUCTURE, GUIDE
 from tests.runner.test_loop import (
-    _HIDDEN,
-    _STRUCTURE,
     COPILOT,
-    GUIDE,
     LAST_TRY,
     LINE_47,
     MONDAY,
