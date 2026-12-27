@@ -26,7 +26,6 @@ from runner.gitops import Git
 from runner.local_model import TokenTotals
 from tests.runner.conftest import git, write_task
 from tests.runner.test_loop import (
-    REAL_FRESH_READING,
     _activity,
     _add_task,
     _config,
@@ -34,6 +33,7 @@ from tests.runner.test_loop import (
     _limited_then,
     _rows,
 )
+from tests.runner.test_waits import REAL_FRESH_READING
 
 # --- a Claude agent's new model, told once (F407 D4) ---------------------------------------
 

@@ -6,12 +6,11 @@ from runner import loop, pick, runs, session
 from runner.tasks import load_dir
 from tests.runner.conftest import git
 from tests.runner.test_loop import (
-    _card_ticket,
     _config,
     _f9_review_due,
-    _marked,
     _milestone_doc,
 )
+from tests.runner.test_waits import _card_ticket, _marked
 
 
 def test_reserve_cards_follows_the_ready_tickets_only(repo):

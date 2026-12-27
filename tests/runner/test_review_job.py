@@ -32,7 +32,6 @@ from tests.runner.test_loop import (
     _add_bug,
     _add_task,
     _claude_at,
-    _claude_developer,
     _config,
     _earlier_run,
     _fake_copilot,
@@ -44,9 +43,9 @@ from tests.runner.test_loop import (
     _run,
     _state,
     _ticket_in,
-    _with_sonnet,
 )
 from tests.runner.test_milestone import REVIEW_DOC, _milestone_repo
+from tests.runner.test_waits import _claude_developer, _with_sonnet
 
 
 def _pre_review_session(repo: Path):

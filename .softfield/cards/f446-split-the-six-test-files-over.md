@@ -86,3 +86,35 @@ Checked against `tests/runner/test_loop.py` as it stands (10,148 lines, from 11,
 - **f446-12 (lead job):** changed. Two parked escalations under "A card may use Claude's reserve" added, and its share of the sections f446-11 splits is named. `tests/runner/test_lead_job.py` about 1,250.
 - **f446-13 (waits):** changed. The 5-hour window's tests sit under "room to spare", their own header holding helpers only; "Claude alone" runs on into the rounds, the desk and the push, which stay; the expired login goes to `tests/runner/test_claude_job.py`, F445's module for it. `tests/runner/test_waits.py` about 1,250, `tests/runner/test_claude_job.py` about 620.
 - **`tests/runner/test_loop.py`:** about 3,550 at the end, against D1's 3,000: under 4,000, so no ticket added. What is left is the scheduler's own, and tests of no job (the session's rows, the pictures, the end-to-end command, the push).
+
+## As built
+Lines after the thirteen tickets (2026-12-27), against D1's estimates.
+
+| test file | lines | D1 about |
+|---|---|---|
+| `tests/factory_dashboard/test_app.py` | 862 | 1,500 |
+| `tests/factory_dashboard/test_base.py` | 2,921 | 2,600 |
+| `tests/factory_dashboard/test_notify.py` | 1,041 | 1,000 |
+| `tests/factory_dashboard/test_dashboard.py` | 569 | 500 |
+| `tests/factory_dashboard/test_card.py` | 2,376 | 2,750 |
+| `tests/factory_dashboard/test_overview.py` | 3,455 | 3,500 |
+| `tests/factory_dashboard/test_meters.py` | 1,959 | 1,900 |
+| `tests/factory_dashboard/test_away.py` | 1,409 | 1,350 |
+| `tests/factory_dashboard/test_planning.py` | 2,639 | 2,900 |
+| `tests/factory_dashboard/test_coming.py` | 2,561 | 2,300 |
+| `tests/factory_dashboard/test_proposal.py` | 2,521 | 2,200 |
+| `tests/factory_dashboard/test_blocked.py` | 699 | 700 |
+| `tests/factory_dashboard/test_board.py` | 3,413 | 3,250 |
+| `tests/factory_dashboard/test_dev_work.py` | 669 | 650 |
+| `tests/factory_dashboard/test_order.py` | 219 | 400 |
+| `tests/runner/test_loop.py` | 3,935 | 3,000 |
+| `tests/runner/test_planner_job.py` | 1,804 | 1,700 |
+| `tests/runner/test_review_job.py` | 1,713 | 1,950 |
+| `tests/runner/test_developer_job.py` | 2,512 | 2,500 |
+| `tests/runner/test_lead_job.py` | 1,168 | 1,200 |
+| `tests/runner/test_waits.py` | 1,068 | 2,000 |
+| `tests/runner/test_claude_job.py` (F445's, not in D1) | 837 | |
+
+- **`over_limit` is gone** from `.softfield/project.toml`: no file is over its limit.
+- **`tests/runner/test_loop.py` has 65 lines to spare,** not the 450 the Replan expected (about 3,550). The next ticket that adds a few tests to it can fail `size`, so it needs one more move first.
+- **f446-13:** parking a job at a limit went to `tests/runner/test_claude_job.py` with the expired login (F445's module for both). `_lead_docs`, `_headings`, `OWNER_MD` and `ROLE_SECTIONS` went there too, from `tests/runner/test_lead_job.py`: they are about the brief `runner/claude_job.py` gives a job, and the two test files would have imported each other. `_with_sonnet`, `_claude_developer`, `_alone`, `_card_ticket`, `_marked`, `LINE_47` and `REAL_FRESH_READING` went to `tests/runner/test_waits.py`.

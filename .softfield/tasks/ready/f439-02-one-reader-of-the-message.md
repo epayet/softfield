@@ -24,7 +24,7 @@ D2 in `.softfield/cards/f439-clean-ups-from-reviews-9.md`. All the code is in `r
 - `def _setup_said` keeps its first round (a subject with no `#`: no message) and calls `_said` for the rest; pass it the row. `prompts.setup_prompt` takes the comments as a `dict`.
 - `def _waiting` skips the runner's messages before it calls `_said`: keep that.
 
-New tests go in `tests/runner/test_planner_job.py`, not in `tests/runner/test_loop.py`, which is over its size limit.
+New tests go in `tests/runner/test_planner_job.py`, not in `tests/runner/test_loop.py`, which is close to its size limit.
 
 ### Done when
 - `metrics.find_planner_message` and `metrics.find_request` are each called in one place in `runner/planner_job.py`

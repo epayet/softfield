@@ -1,6 +1,9 @@
 """Running one Claude job (`runner/claude_job.py`), on a real temporary git repo with Claude
-faked: its prompts, retries and waits, its row, readings and notes, and the expired login."""
+faked: its prompts, retries and waits, its row, readings and notes, parking it at a limit, and the
+expired login."""
 
+import re
+import tempfile
 import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -8,20 +11,70 @@ from pathlib import Path
 
 import pytest
 
-from runner import claude, claude_job, runs, session
+from runner import claude, claude_job, loop, metrics, prompts, runs, session, waits
 from runner.agents import JobResult, JobSpec, Reading
-from runner.claude import Progress, TransientError, UsageLimited
-from tests.runner.conftest import THURSDAY
-from tests.runner.test_lead_job import OWNER_MD, ROLE_SECTIONS, _headings, _lead_docs
+from runner.claude import LoginExpired, Progress, TransientError, UsageLimited
+from runner.tasks import load_dir
+from tests.runner.conftest import THURSDAY, git
 from tests.runner.test_loop import (
     ROLES,
+    _add_task,
     _config,
+    _escalate_on_protected,
+    _implement,
     _job,
+    _lead_task,
+    _lead_writes,
     _limited_then,
-    _Login,
-    _login_items,
+    _messages,
+    _passes,
+    _plan_message,
     _rows,
+    _run,
+    _state,
 )
+
+OWNER_MD = "# The owner\n\n- Low ceremony.\n"
+# lead.md's `## ` headings, as the real one has them
+LEAD_HEADINGS = (
+    "The owner",
+    "Authority",
+    "Phases: plan, then one command",
+    "Plan",
+    "Planning room",
+    "Tickets",
+    "Known range",
+    "Your own work",
+    "Escalations (headless or interactive)",
+    "Review",
+    "Sign-off sheet",
+    "Reporting",
+    "Developers' notes",
+    "ADRs",
+)
+ESCALATIONS = "Escalations (headless or interactive)"
+ROLE_SECTIONS = {
+    "planner": ["Authority", "Plan", "Planning room", "Tickets"],
+    "lead-ticket": ["Your own work", "Tickets"],
+    "escalation": ["Known range", ESCALATIONS, "Your own work"],
+    "checkpoint": ["Review", "Sign-off sheet", "Reporting"],
+    "review": ["Review", "Sign-off sheet", "Reporting"],
+}
+
+
+def _lead_docs(repo: Path, monkeypatch, without: str | None = None) -> None:
+    """The factory's files, under a stand-in Softfield: the owner's preferences and a lead.md
+    with every real heading (but ``without``)."""
+    home = Path(tempfile.mkdtemp(dir=repo.parent))
+    (home / prompts.OWNER_DOC).parent.mkdir(parents=True)
+    (home / prompts.OWNER_DOC).write_text(OWNER_MD)
+    body = "".join(f"## {h}\nWhat {h} says.\n\n" for h in LEAD_HEADINGS if h != without)
+    (home / prompts.LEAD_DOC).write_text("# The lead\n\nThe model.\n\n" + body)
+    monkeypatch.setattr("runner.config.HOME", home)
+
+
+def _headings(prompt: str) -> list[str]:
+    return re.findall(r"^## (.+)$", prompt, re.MULTILINE)
 
 
 def test_a_job_cut_off_by_a_usage_limit_resumes_its_session(repo, monkeypatch):
@@ -366,3 +419,419 @@ def test_a_job_that_cannot_park_waits_for_the_login_where_it_is(repo, fake_clock
     result = claude_job.call_claude(s, job, "m1", "m1-review-r1")
     assert result.ok and tries == [THURSDAY, THURSDAY + timedelta(minutes=5)]
     assert len(_login_items(repo)) == 1 and len(login.told) == 1
+
+
+# --- parking a job at a limit (ADR 15 item 10, ADR 16 item 4) --------------------------------
+
+
+def test_a_limited_lead_ticket_parks_a_local_ticket_runs_and_it_resumes_after_the_reset(
+    repo, fake_model, fake_clock, monkeypatch, capsys
+):
+    """f1-03, 2026-09-30: a limit pause idled the GPU for 15 min (ADR 15 item 10)."""
+    _lead_task(repo, "m1-01-lead")
+    _add_task(repo, "m1-02-thing")
+    _passes(monkeypatch)
+    resets = THURSDAY + timedelta(hours=1)
+    events: list[str] = []
+    resumed: list[tuple[str | None, str, str, str]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        if not events:
+            events.append("lead limited")
+            _lead_writes(repo_, "lead")
+            raise UsageLimited(resets, session_id="s1")
+        events.append("lead resumed")
+        branch = git(repo_, "rev-parse", "--abbrev-ref", "HEAD").strip()
+        last = git(repo_, "log", "-1", "--format=%s").strip()
+        resumed.append((resume, job.prompt, branch, last))
+        assert (repo_ / "coucou" / "lead.py").is_file()  # its work, kept on its branch
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=3, session_id="s1")
+
+    def local(repo_: Path, prompt: str) -> None:
+        events.append("local ran")
+        assert session.now() < resets  # while the lead ticket waits
+        _implement(repo_, prompt)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    fake_model.append(local)
+    report = _run(repo)
+    assert events == ["lead limited", "local ran", "lead resumed"]
+    [(resume, prompt, branch, last)] = resumed
+    assert resume == "s1" and "usage limit" in prompt
+    assert (branch, last) == ("task/m1-01-lead", "wip m1-01-lead (parked)")
+    assert [(t.id, t.result) for t in report.tasks] == [
+        ("m1-02-thing", "done"),
+        ("m1-01-lead", "done"),
+    ]
+    assert fake_clock[0] > resets  # it slept until the reset, with nothing else to run
+    state = _state(repo)
+    assert state.parked == {} and state.interrupted == {} and state.in_flight is None
+    assert git(repo, "status", "--porcelain") == ""
+    first = _rows(repo, "jobs")[0]
+    assert (first["role"], first["outcome"], first["note"]) == ("lead-ticket", "failed", "parked")
+    out = capsys.readouterr().out
+    assert "⏸ [claude-opus] Claude usage limit, m1-01-lead parked · resumes 13:00" in out
+
+
+def test_a_restart_tries_a_ticket_parked_for_a_limit_again_at_once(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """2026-10-01: the owner reset the allowance, pressed Ctrl-C and restarted, and the runner
+    still waited out the reset it had stored. A restart asks Claude again; still limited, the
+    ticket parks again on the reset Claude names."""
+    _lead_task(repo, "m1-01-lead")
+    _passes(monkeypatch)
+    resets = THURSDAY + timedelta(hours=2)
+    calls: list[tuple[str | None, datetime]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        calls.append((resume, session.now()))
+        if len(calls) == 1:
+            _lead_writes(repo_, "lead")
+            raise UsageLimited(resets, session_id="s1")
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=3, session_id="s1")
+
+    class CtrlC(Exception):
+        pass
+
+    def ctrl_c(seconds: float) -> None:
+        raise CtrlC
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr("time.sleep", ctrl_c)
+    with pytest.raises(CtrlC):
+        _run(repo)
+    assert _state(repo).parked["m1-01-lead"]["resets_at"] == resets.isoformat()
+    report = _run(repo)
+    assert calls == [(None, THURSDAY), ("s1", THURSDAY)]  # resumed without waiting
+    assert [(t.id, t.result) for t in report.tasks] == [("m1-01-lead", "done")]
+    assert _state(repo).parked == {}
+
+
+def test_a_parked_ticket_keeps_claudes_reset_until_it_runs_again(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """f1-51: f1-22's stored reset said 23:00 while Claude's refusal said 01:40: a start that
+    never reached the ticket had written its own time over it."""
+    _lead_task(repo, "m1-01-lead")
+    _passes(monkeypatch)
+    resets = THURSDAY + timedelta(hours=2)
+    calls: list[str | None] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        calls.append(resume)
+        if len(calls) == 1:
+            _lead_writes(repo_, "lead")
+            raise UsageLimited(resets, session_id="s1")
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=3, session_id="s1")
+
+    class CtrlC(Exception):
+        pass
+
+    def ctrl_c(seconds: float) -> None:
+        raise CtrlC
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr("time.sleep", ctrl_c)
+    with pytest.raises(CtrlC):
+        _run(repo)
+    fake_clock[0] += timedelta(minutes=30)
+    (repo / "stray.txt").write_text("the owner's")
+    with pytest.raises(session.RunnerError):  # a start that stops before any ticket
+        runs.open_session(_config(repo))
+    (repo / "stray.txt").unlink()
+    s = runs.open_session(_config(repo))  # and one that is stopped before it gets there
+    runs._finish_run(s, "interrupted")
+    assert _state(repo).parked["m1-01-lead"]["resets_at"] == resets.isoformat()
+    report = _run(repo)
+    assert calls == [None, "s1"]  # still tried again at once
+    assert [(t.id, t.result) for t in report.tasks] == [("m1-01-lead", "done")]
+
+
+def test_a_checkpoint_refused_by_a_limit_parks_and_developer_tickets_go_on(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """ADR 16 item 4: it parks like a lead ticket instead of sleeping inside its job, and
+    resumes first after the reset."""
+    for n in (1, 2, 3):
+        _add_task(repo, f"m1-0{n}-thing")
+    _add_task(repo, "m1-09-later", "[m1-99-never]")  # keeps the milestone building (ADR 38)
+    resets = THURSDAY + timedelta(hours=1)
+    events: list[tuple[object, ...]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        events.append((job.kind, resume, session.now() > resets))
+        if resume is None:
+            raise UsageLimited(resets, session_id="s1")
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=2, session_id="s1")
+
+    def change(n: int):
+        def run(repo_: Path, prompt: str) -> None:
+            events.append(("local", n))
+            (repo_ / "coucou" / f"part{n}.py").write_text(f"PART = {n}\n")
+
+        return run
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    fake_model.extend([change(1), change(2), change(3)])
+    report = _run(repo)
+    assert events == [
+        ("local", 1),
+        ("local", 2),
+        ("checkpoint", None, False),
+        ("local", 3),  # the queue went on
+        ("checkpoint", "s1", True),  # then the checkpoint resumed its session, after the reset
+    ]
+    assert [t.result for t in report.tasks] == ["done"] * 3
+    state = _state(repo)
+    assert state.parked == {} and state.interrupted == {} and state.unchecked == []
+    first = next(j for j in _rows(repo, "jobs") if j["role"] == "checkpoint")
+    assert (first["outcome"], first["note"]) == ("failed", "parked")
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_an_escalation_refused_by_a_limit_parks_and_free_tickets_go_on(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _escalate_on_protected(repo, fake_model)
+    _add_task(repo, "m1-03-free")
+    resets = THURSDAY + timedelta(hours=1)
+    events: list[tuple[object, ...]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        events.append((job.kind, resume, session.now() > resets))
+        if job.kind == "escalation" and resume is None:
+            raise UsageLimited(resets, session_id="s1")
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=2, session_id="s1")
+
+    def free(repo_: Path, prompt: str) -> None:
+        events.append(("local", "m1-03-free"))
+        (repo_ / "coucou" / "free.py").write_text("FREE = 1\n")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    fake_model.append(free)
+    loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
+    assert events == [
+        ("escalation", None, False),
+        ("local", "m1-03-free"),
+        ("escalation", "s1", True),
+    ]
+    state = _state(repo)
+    assert state.parked == {} and state.escalations == {"m1-01-thing": 1}
+    assert git(repo, "status", "--porcelain") == ""
+
+
+# --- an expired login holds Claude's jobs (bug-59) ------------------------------------------
+
+LOGIN_RESULT = "Failed to authenticate: OAuth session expired and could not be refreshed"
+LOGIN_TEXT = "Claude's login has expired: log in again on this machine."
+PLANNER_REPLY = 'Here.\n```json\n{"points": []}\n```'
+
+
+class _Login:
+    """Headless Claude behind a login that works or not: what ran, in order, and every word
+    to the owner's phone."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.works = False
+        self.jobs: list[str] = []
+        self.told: list[str] = []
+        monkeypatch.setattr(claude, "run_claude", self._run_claude)
+        monkeypatch.setattr(session, "_notify", lambda s, words, path: self.told.append(words))
+
+    def _run_claude(self, job, repo_, timeout, log_path, now, resume=None):
+        self.jobs.append(job.kind)
+        if not self.works:
+            raise LoginExpired(LOGIN_RESULT)
+        if job.kind == "lead-ticket":
+            _lead_writes(repo_, "lead")
+        return JobResult(
+            ok=True,
+            text=PLANNER_REPLY if job.kind == "planner" else "ok",
+            duration_s=1.0,
+            session_id="s1",
+        )
+
+
+def _login_items(repo: Path) -> list[dict[str, object]]:
+    return [i for i in _rows(repo, "owner_items") if i["kind"] == claude_job.LOGIN_KIND]
+
+
+def _picks(s: session.Session) -> None:
+    """The picks until nothing can run, as `softfield run`'s turn makes them."""
+    loop.work_queue(s, reviews=True, wait=False)
+
+
+def test_a_lead_ticket_on_an_expired_login_waits_and_goes_once_the_login_works(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _lead_task(repo, "m1-01-lead")
+    _add_task(repo, "m1-02-thing")
+    _passes(monkeypatch)
+    fake_model.append(_implement)
+    login = _Login(monkeypatch)
+    s = runs.open_session(_config(repo))
+
+    _picks(s)
+    # Stopped in ready/, with no attempt counted, and the developer's ticket still ran
+    assert login.jobs == ["lead-ticket"]
+    assert [(t.id, t.result) for t in s.report.tasks] == [("m1-02-thing", "done")]
+    tasks = repo / ".softfield" / "tasks"
+    assert (tasks / "ready" / "m1-01-lead.md").is_file()
+    assert not list((tasks / "blocked").glob("*.md"))
+    [job] = [j for j in _rows(repo, "jobs") if j["role"] == "lead-ticket"]
+    assert (job["outcome"], job["note"]) == ("failed", "parked")
+    # One item, in words, with no command, and one notification
+    [item] = _login_items(repo)
+    assert (item["text"], item["command"], item["resolved"]) == (LOGIN_TEXT, "", None)
+    assert len(login.told) == 1
+    # While it waits, the run says what for, and doesn't sleep as for a limit
+    ready = load_dir(s.tasks_dir("ready"), 150)
+    line = loop._idle_line(s, ready, set(), {})
+    assert "1 ticket waits for Claude's login" in line and "1 expired Claude login" in line
+    assert waits._wait_for_reset(s, ready, session.open_rows(s)) is False
+
+    fake_clock[0] += timedelta(minutes=4, seconds=59)
+    _picks(s)
+    assert login.jobs == ["lead-ticket"]  # no probe within 5 minutes of the last word
+
+    fake_clock[0] += timedelta(seconds=1)
+    _picks(s)
+    assert login.jobs == ["lead-ticket", "probe"]  # still out: it keeps waiting
+    assert (tasks / "ready" / "m1-01-lead.md").is_file()
+    [item] = _login_items(repo)
+    assert item["resolved"] is None and len(login.told) == 1
+
+    login.works = True
+    _picks(s)
+    assert login.jobs == ["lead-ticket", "probe"]  # the next probe's 5 minutes aren't up
+
+    fake_clock[0] += timedelta(minutes=5)
+    _picks(s)
+    assert login.jobs == ["lead-ticket", "probe", "probe", "lead-ticket"]
+    assert (tasks / "done" / "m1-01-lead.md").is_file()
+    [item] = _login_items(repo)
+    assert item["resolved"] is not None and len(login.told) == 1
+    assert _state(repo).parked == {} and _state(repo).interrupted == {}
+    assert git(repo, "branch", "--show-current").strip() == "main"
+
+
+def test_a_planner_job_on_an_expired_login_keeps_its_row_and_says_nothing_on_its_thread(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _plan_message(repo, "f7", "Why one queue?")
+    _lead_task(repo, "m1-01-lead")
+    _passes(monkeypatch)
+    login = _Login(monkeypatch)
+    s = runs.open_session(_config(repo))
+
+    _picks(s)
+    # The planner's job was stopped; Claude's next job waits with it and runs nothing
+    assert login.jobs == ["planner"]
+    [row] = [r for r in _rows(repo, "work_queue") if r["kind"] == "planner"]
+    assert row["done"] is None and row["not_before"] is not None
+    assert [m["author"] for m in _messages(repo)] == ["owner"]
+    assert [i["kind"] for i in _rows(repo, "owner_items")] == [claude_job.LOGIN_KIND]
+    assert len(login.told) == 1
+
+    login.works = True
+    fake_clock[0] += timedelta(minutes=5)
+    _picks(s)
+    assert login.jobs == ["planner", "probe", "planner", "lead-ticket"]
+    [row] = [r for r in _rows(repo, "work_queue") if r["kind"] == "planner"]
+    assert row["done"] is not None
+    assert [m["author"] for m in _messages(repo)] == ["owner", "lead"]
+    assert _state(repo).queued == {}
+    [item] = _login_items(repo)
+    assert item["resolved"] is not None
+
+
+def test_a_review_parked_while_the_login_is_out_goes_when_it_works(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    """A support job Claude can't take meanwhile is held for the login too, not for a limit."""
+    _lead_task(repo, "m1-01-lead")
+    _passes(monkeypatch)
+    login = _Login(monkeypatch)
+    s = runs.open_session(_config(repo))
+    _picks(s)
+    assert waits.park_review(s, "m1") is True
+    [row] = [r for r in session.open_rows(s) if r.kind == session.REVIEW]
+    assert s.state.queued[session.row_key(row)][claude_job.LOGIN_HELD] is True
+    hold = waits.claude_hold(s, session.now())
+    assert hold is not None and hold.reason == "Claude's login has expired"
+    login.works = True
+    fake_clock[0] += timedelta(minutes=5)
+    waits.check_login(s)
+    [row] = [r for r in session.open_rows(s) if r.kind == session.REVIEW]
+    assert (
+        row.not_before is None and claude_job.LOGIN_HELD not in s.state.queued[session.row_key(row)]
+    )
+    assert waits.claude_hold(s, session.now()) is None
+
+
+def test_a_restart_on_a_login_still_out_holds_the_ticket_again_and_says_nothing_new(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _lead_task(repo, "m1-01-lead")
+    _passes(monkeypatch)
+    login = _Login(monkeypatch)
+    first = runs.open_session(_config(repo))
+    _picks(first)
+    runs.close_session(first)
+
+    second = runs.open_session(_config(repo))
+    assert _state(repo).parked["m1-01-lead"][session.RETRY] is True  # a restart tries it at once
+    _picks(second)
+    assert login.jobs == ["lead-ticket", "probe"]  # the probe goes first, and holds it again
+    entry = _state(repo).parked["m1-01-lead"]
+    assert session.RETRY not in entry and entry[claude_job.LOGIN_HELD] is True
+    assert len(_login_items(repo)) == 1 and len(login.told) == 1
+
+
+def test_a_restart_after_logging_in_clears_the_item_and_runs_the_ticket(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _lead_task(repo, "m1-01-lead")
+    _passes(monkeypatch)
+    login = _Login(monkeypatch)
+    first = runs.open_session(_config(repo))
+    _picks(first)
+    runs.close_session(first)
+
+    login.works = True
+    _picks(runs.open_session(_config(repo)))  # at once: the owner may have just logged in
+    assert login.jobs == ["lead-ticket", "probe", "lead-ticket"]
+    [item] = _login_items(repo)
+    assert item["resolved"] is not None
+
+
+def test_the_login_is_the_machines_so_another_projects_item_stands_for_this_one(
+    repo, fake_model, fake_clock, monkeypatch
+):
+    _lead_task(repo, "m1-01-lead")
+    _passes(monkeypatch)
+    login = _Login(monkeypatch)
+    conn = metrics.open_db(_config(repo).metrics_db)
+    other = metrics.upsert_project(conn, "other", repo="/elsewhere")
+    metrics.upsert_owner_item(
+        conn, other, claude_job.LOGIN_KIND, "claude", text=LOGIN_TEXT, command="", created="2026"
+    )
+    conn.commit()
+    conn.close()
+    s = runs.open_session(_config(repo))
+    assert s.db is not None
+    waits.check_login(s)  # the first pick asks: the other project's item says it's out
+    assert login.jobs == ["probe"]
+    fake_clock[0] += timedelta(minutes=5)
+    _picks(s)
+    assert login.jobs == ["probe", "probe", "lead-ticket"]
+    [item] = _login_items(repo)
+    assert item["project_id"] == other and item["resolved"] is None
+    assert login.told == []
+
+    login.works = True
+    fake_clock[0] += timedelta(minutes=5)
+    waits.check_login(s)
+    [item] = _login_items(repo)
+    assert item["resolved"] is not None  # whichever project's probe passes clears it

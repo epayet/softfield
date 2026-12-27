@@ -53,15 +53,12 @@ from tests.runner.test_lead_job import _HIDDEN, _STRUCTURE, GUIDE
 from tests.runner.test_loop import (
     COPILOT,
     LAST_TRY,
-    LINE_47,
     MONDAY,
     ROLES,
     _activity,
     _add_task,
-    _alone,
     _claude_alone,
     _claude_at,
-    _claude_developer,
     _closed_by,
     _config,
     _earlier_run,
@@ -81,6 +78,7 @@ from tests.runner.test_loop import (
     _stray,
     _undo_and_implement,
 )
+from tests.runner.test_waits import LINE_47, _alone, _claude_developer
 
 
 def test_retry_prompt_ends_with_the_gate_output(repo: Path):

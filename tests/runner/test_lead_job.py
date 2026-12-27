@@ -3,8 +3,6 @@ checks and merge, the look at a blocked one, an escalation's decision and requeu
 of a ticket a Claude job wrote."""
 
 import json
-import re
-import tempfile
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -20,6 +18,14 @@ from runner.gitops import Git
 from runner.state import State, load_state, save_state
 from runner.tasks import parse_task
 from tests.runner.conftest import THURSDAY, git, write_task
+from tests.runner.test_claude_job import (
+    OWNER_MD,
+    ROLE_SECTIONS,
+    _headings,
+    _lead_docs,
+    _Login,
+    _login_items,
+)
 from tests.runner.test_loop import (
     LOOK,
     ROLES,
@@ -34,8 +40,6 @@ from tests.runner.test_loop import (
     _lead_implements,
     _lead_task,
     _limited_then,
-    _Login,
-    _login_items,
     _logs_of,
     _messages,
     _passes,
@@ -792,49 +796,6 @@ def test_a_requeue_that_says_reset_starts_from_main(repo, fake_model, fake_lead)
     script.extend([_requeue(True), lambda job, repo_: None])
     loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
-
-
-OWNER_MD = "# The owner\n\n- Low ceremony.\n"
-# lead.md's `## ` headings, as the real one has them
-LEAD_HEADINGS = (
-    "The owner",
-    "Authority",
-    "Phases: plan, then one command",
-    "Plan",
-    "Planning room",
-    "Tickets",
-    "Known range",
-    "Your own work",
-    "Escalations (headless or interactive)",
-    "Review",
-    "Sign-off sheet",
-    "Reporting",
-    "Developers' notes",
-    "ADRs",
-)
-ESCALATIONS = "Escalations (headless or interactive)"
-ROLE_SECTIONS = {
-    "planner": ["Authority", "Plan", "Planning room", "Tickets"],
-    "lead-ticket": ["Your own work", "Tickets"],
-    "escalation": ["Known range", ESCALATIONS, "Your own work"],
-    "checkpoint": ["Review", "Sign-off sheet", "Reporting"],
-    "review": ["Review", "Sign-off sheet", "Reporting"],
-}
-
-
-def _lead_docs(repo: Path, monkeypatch, without: str | None = None) -> None:
-    """The factory's files, under a stand-in Softfield: the owner's preferences and a lead.md
-    with every real heading (but ``without``)."""
-    home = Path(tempfile.mkdtemp(dir=repo.parent))
-    (home / prompts.OWNER_DOC).parent.mkdir(parents=True)
-    (home / prompts.OWNER_DOC).write_text(OWNER_MD)
-    body = "".join(f"## {h}\nWhat {h} says.\n\n" for h in LEAD_HEADINGS if h != without)
-    (home / prompts.LEAD_DOC).write_text("# The lead\n\nThe model.\n\n" + body)
-    monkeypatch.setattr("runner.config.HOME", home)
-
-
-def _headings(prompt: str) -> list[str]:
-    return re.findall(r"^## (.+)$", prompt, re.MULTILINE)
 
 
 def test_a_lead_tickets_prompt_starts_with_the_brief_then_names_its_ticket(
