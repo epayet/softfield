@@ -10,9 +10,10 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, render, shown
 from factory_dashboard.board import built_cards
-from factory_dashboard.card import _note, card_suggestion, memory_plate
+from factory_dashboard.card import _note, card_suggestion
 from factory_dashboard.coming import (
     _MAX_REQUEST_ID,
     GENERAL,
@@ -43,8 +44,9 @@ from factory_dashboard.planning import (
     reviewed_at,
     waiting_for_you,
 )
+from factory_dashboard.plates import memory_plate
 from factory_dashboard.queries import _repo
-from factory_dashboard.sheet import Review, _factory_project, _review
+from factory_dashboard.sheet import Review, _review
 from factory_dashboard.thread_messages import Message, _messages, _names, _point_links
 from factory_dashboard.thread_proposals import (
     Proposal,
@@ -196,7 +198,7 @@ def thread_page(
             # a remember point's line is its memory plate, numbered as memory.waiting does
             lines = memory.reply_suggestions(msg.points, f"{thread}/m{rows[i]['id']}")
             for j, s in lines.items():
-                factory = _factory_project(conn, project)
+                factory = queries._factory_project(conn, project)
                 plate = memory_plate(s, memory.state(conn, s), factory, conn)
                 points[j] = {**points[j], "memory_plate": plate}
             messages[i] = replace(msg, points=points, text_html=text_html)

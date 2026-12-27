@@ -15,10 +15,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from markupsafe import Markup, escape
 
+from factory_dashboard import queries
 from factory_dashboard.app import Db, Project, render
-from factory_dashboard.card import memory_plate, source_link
-from factory_dashboard.markup import _LIST_LINE, _to_html, inline_html
-from factory_dashboard.sheet import _factory_project, sheet_memories
+from factory_dashboard.markup import inline_html
+from factory_dashboard.plates import _LIST_LINE, _to_html, memory_plate, source_link
+from factory_dashboard.sheet import sheet_memories
 from runner import config, memory, metrics, push
 from runner.requests import owners_words, refused
 
@@ -76,7 +77,7 @@ def editing(conn: sqlite3.Connection, file: memory.MemoryFile, project: str) -> 
     its way or refused."""
     if file.part == memory.YOURS:
         key = _OWN_KEYS[file.path.name]
-        to = _factory_project(conn, "") or project
+        to = queries._factory_project(conn, "") or project
     elif file.part == memory.PROJECT and file.name == memory.PROJECT_FILE.as_posix():
         key = to = project
     elif file.part == memory.PROJECT and file.name == memory.README:
@@ -160,7 +161,7 @@ def parts(conn: sqlite3.Connection, project: str) -> list[Part]:
 def waiting_plates(conn: sqlite3.Connection, project: str) -> list[str]:
     """Every suggestion still waiting (``memory.waiting``), each drawn with the review's plate;
     the reports and the backfill are read from the factory's own repo."""
-    factory = _factory_project(conn, "")
+    factory = queries._factory_project(conn, "")
     repo = _repo(conn, factory) if factory else None
     return [
         memory_plate(s, memory.state(conn, s), factory or project, conn, link_source=True)

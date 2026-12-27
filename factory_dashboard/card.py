@@ -1,8 +1,8 @@
 """A card's page, ``/milestones/{key}`` (f5-17, after
 ``.softfield/cards/f5-board-mockup/Card.dc.html``): its stage on the board and its place,
 how far it has grown, then what the page showed before, its tickets now in run order. With it
-the fast lane lever, the before and after pictures, the card's doc and note, and the memory
-suggestion's plate. The list, ``/milestones``, is ``milestones.py``.
+the fast lane lever, the before and after pictures, and the card's doc and note. The list,
+``/milestones``, is ``milestones.py``.
 """
 
 import json
@@ -16,10 +16,9 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
-from markupsafe import Markup, escape
 
 from factory_dashboard import queries
-from factory_dashboard.app import Db, Now, Project, render, templates
+from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.board import (
     RESERVABLE,
     STAGES,
@@ -28,17 +27,15 @@ from factory_dashboard.board import (
     milestone_card,
 )
 from factory_dashboard.coming import GENERAL
-from factory_dashboard.compare import compare
 from factory_dashboard.field import _natural
 from factory_dashboard.line import planned, ready_tickets
-from factory_dashboard.markup import _to_html, inline_html
+from factory_dashboard.plates import _to_html
 from factory_dashboard.queries import _repo
 from factory_dashboard.sheet import (
     _IDEA_SECTIONS,
     CaughtRow,
     SpendRow,
     _caught,
-    _factory_project,
     _milestone_spend,
     _review,
     asks_nothing,
@@ -48,7 +45,7 @@ from factory_dashboard.sheet import (
     sheet_memories,
     stored_sheet,
 )
-from runner import memory, metrics, requests
+from runner import metrics
 from runner.card_docs import card as milestone_header
 from runner.card_docs import milestone_doc
 from runner.config import ConfigError, factorys_own, project_shots
@@ -163,205 +160,6 @@ def read_card_doc(repo: Path | None, thread: str) -> AboutDoc | None:
         done_when_html=_to_html(doc.get("done_when")),
         note=note,
         suggested=card_suggestion(repo, thread),
-    )
-
-
-def memory_vals(suggestion: memory.Suggestion, keep: bool, factory_project: str) -> str:
-    """The JSON ``hx-vals`` of a memory Keep (``keep`` true) or Drop: a ``remember`` request
-    whose value is ``{keep, verb, scope, text, old}`` (D3), to the factory's project for its
-    own scopes, else to the named project."""
-    value = {
-        "keep": keep,
-        "verb": suggestion.verb,
-        "scope": suggestion.scope,
-        "text": suggestion.text,
-        "old": suggestion.old,
-    }
-    return json.dumps(
-        {
-            "kind": memory.REMEMBER,
-            "subject": suggestion.id,
-            "project": factory_project
-            if suggestion.scope in memory.OWN_FILES
-            else suggestion.scope,
-            "value": json.dumps(value),
-        }
-    )
-
-
-def _memory_file(scope: str) -> str:
-    """The file a scope writes, as the plate's tag names it."""
-    if scope in memory.OWN_FILES:
-        return memory.OWN_FILES[scope]
-    return "project.md"
-
-
-def ask_thread(source: str) -> str:
-    """The thread an Ask the lead goes to: a reply's (``<thread>/m<n>``) thread, a card's own
-    thread for a review's, and ``general`` for the backfill's and a report's."""
-    if source == "backfill" or source.startswith("report-"):
-        return "general"
-    if found := memory.THREAD_SOURCE.fullmatch(source):
-        return found[1]
-    return source
-
-
-def _asked_state(conn: Db, suggestion: memory.Suggestion) -> tuple[str | None, str]:
-    """Whether the owner already asked the lead about this suggestion (F180-20 D16): the first
-    words of the value's ``text`` from the latest open ``plan_message`` request whose value's
-    ``about`` is the suggestion's id, and the thread it went to. Returns ``(None, "")`` when
-    nothing was asked."""
-    row = conn.execute(
-        "SELECT value FROM owner_requests "
-        "WHERE kind = ? AND done IS NULL "
-        "AND json_extract(value, '$.about') = ? "
-        "ORDER BY id DESC LIMIT 1",
-        (requests.PLAN_MESSAGE, suggestion.id),
-    ).fetchone()
-    if row is None:
-        return None, ""
-    try:
-        value = json.loads(row[0])
-    except (json.JSONDecodeError, TypeError):
-        return None, ""
-    text = value.get("text", "")
-    if not text:
-        return None, ""
-    # The text starts with the quoted line ("> ...\\n\\n"), then the owner's words.
-    # Skip the quoted prefix to get the owner's first words.
-    lines = text.split("\n")
-    first_words = ""
-    for line in lines:
-        stripped = line.strip()
-        if stripped and not stripped.startswith("> "):
-            first_words = stripped
-            break
-    if not first_words:
-        return None, ""
-    return first_words, ask_thread(suggestion.source)
-
-
-_CARD_WORDS = re.compile(r"([a-z]+\d+)'s (review|thread)", re.I)
-_REPORT_WORDS = re.compile(r"the report of (\d{4}-\d{2}-\d{2})")
-
-
-def _only_one(rows: list[Any]) -> Any | None:
-    """The first of the (key, project) ``rows`` when they are all one project's, else None:
-    a key is unique per project only, and a link never guesses which."""
-    return rows[0] if len({row[1] for row in rows}) == 1 else None
-
-
-def _thread_href(thread: str, project: str) -> str:
-    return f"/planning/{quote(thread)}?project={quote(project)}"
-
-
-def _source_href(conn: Db, words: str, project: str | None, message: int | None) -> str | None:
-    """The page "from <words>" names, None when there is none or it can't be told."""
-    if found := _REPORT_WORDS.fullmatch(words):
-        return f"/reports/{found[1]}"
-    card = _CARD_WORDS.fullmatch(words)
-    if card is None and words != "the general thread":
-        return None
-    key = card[1].lower() if card else GENERAL
-    if card and card[2].lower() == "review":
-        row = _only_one(
-            conn.execute(
-                "SELECT m.key, p.name FROM milestones m JOIN projects p ON p.id = m.project_id"
-                " WHERE (m.key = ? OR m.key LIKE ?) AND p.name = coalesce(?, p.name)"
-                " ORDER BY m.id",
-                (key, f"{key}-%", project),
-            ).fetchall()
-        )
-        return f"/milestones/{quote(row[0])}?project={quote(row[1])}" if row else None
-    if message is not None:
-        row = conn.execute(
-            "SELECT t.card, p.name FROM planner_messages m"
-            " JOIN planner_threads t ON t.id = m.thread_id"
-            " JOIN projects p ON p.id = t.project_id WHERE m.id = ? AND t.card = ?",
-            (message, key),
-        ).fetchone()
-        return _thread_href(key, row[1]) if row else None
-    if card is None:  # every project has a general thread: the file's own, else the factory's
-        owner = project or _factory_project(conn, "")
-        return _thread_href(GENERAL, owner) if owner else None
-    row = _only_one(
-        conn.execute(
-            "SELECT t.card, p.name FROM planner_threads t JOIN projects p ON p.id = t.project_id"
-            " WHERE t.card = ? AND p.name = coalesce(?, p.name)",
-            (key, project),
-        ).fetchall()
-    )
-    return _thread_href(key, row[1]) if row else None
-
-
-def source_link(conn: Db, words: str, project: str | None, message: int | None = None) -> Markup:
-    """A memory line's "from <words>" (``memory.source_words``) as HTML, linked to the review,
-    thread or report it names, else plain. ``project``: the one whose project.md holds the
-    line; None (the owner's own files, a plate) links only a key that one project has.
-    ``message``: a plate's thread message, which names its project exactly."""
-    said = f"from {words}"
-    href = _source_href(conn, words, project, message)
-    return Markup('<a href="{}">{}</a>').format(href, said) if href else escape(said)
-
-
-def _plate_lines(
-    conn: Db, suggestion: memory.Suggestion, state: str
-) -> tuple[Markup | None, Markup | None, str]:
-    """A plate's "Now" words, its "Would become" words, and why the old line can't be found
-    (F436 D4, D6). All empty for a Remember, and for a kept or dropped one, whose file has
-    moved on."""
-    if suggestion.verb == "remember" or state in (memory.KEPT, memory.DROPPED):
-        return None, None, ""
-    change = suggestion.verb == "change"
-    new = memory.bare(suggestion.text)  # as the runner writes it
-    try:
-        line = memory.current_line(conn, suggestion)
-    except memory.Refused as exc:
-        start = Markup("<del>{} …</del>").format(inline_html(memory.bare(suggestion.old)))
-        return start, inline_html(new) if change else None, str(exc)
-    now, becomes = compare(line, new)  # a Forget's new line is empty
-    return now, becomes if change else None, ""
-
-
-def memory_plate(
-    suggestion: memory.Suggestion,
-    state: str,
-    factory_project: str,
-    conn: Db,
-    *,
-    link_source: bool = False,
-) -> str:
-    """The memory suggestion drawn as a plate (``_partials/memory_line.html``), as HTML.
-    ``link_source``: when True, ``from_html`` is a link; when False, plain words."""
-    asked_text, asked_thread = _asked_state(conn, suggestion)
-    thread = ask_thread(suggestion.source)
-    ask_project = factory_project if suggestion.scope in memory.OWN_FILES else suggestion.scope
-    said = memory.THREAD_SOURCE.fullmatch(suggestion.source)
-    words = memory.source_words(suggestion.source)
-    from_html = (
-        source_link(conn, words, None, int(said[2]) if said else None)
-        if link_source
-        else escape(f"from {words}")
-    )
-    now_html, next_html, lost = _plate_lines(conn, suggestion, state)
-    return templates.get_template("_partials/memory_line.html").render(
-        now_html=now_html,
-        next_html=next_html,
-        lost=lost,
-        memory=suggestion,
-        text_html=inline_html(suggestion.text),
-        old_html=inline_html(suggestion.old),
-        state=state,
-        why=memory.drop_reason(conn, suggestion),
-        refused=state.startswith(memory.REFUSED),
-        file=_memory_file(suggestion.scope),
-        from_html=from_html,
-        vals_keep=memory_vals(suggestion, True, factory_project),
-        vals_drop=memory_vals(suggestion, False, factory_project),
-        asked_text=asked_text,
-        asked_thread=asked_thread,
-        thread=thread,
-        ask_project=ask_project,
     )
 
 
@@ -722,7 +520,7 @@ def milestone_detail(
     signoff_html: dict[str, str] = {}
     ideas = iter(review_ideas(conn, project, key)) if detail.signoff else None
     memories = iter(sheet_memories(detail.signoff, key)) if detail.signoff else None
-    factory = _factory_project(conn, project) if detail.signoff else project
+    factory = queries._factory_project(conn, project) if detail.signoff else project
     if detail.signoff:
         for k in _IDEA_SECTIONS:
             if k in detail.signoff:

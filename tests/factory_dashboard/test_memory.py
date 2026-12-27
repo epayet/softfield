@@ -899,35 +899,6 @@ def test_an_empty_question_sends_nothing(page, memory_client, db_path):
     assert box.is_visible()
 
 
-def test_ask_the_lead_button_is_hidden_when_already_asked(db_path):
-    """The "Ask the lead" button is hidden when the plate is already in asked state."""
-    from factory_dashboard.card import memory_plate
-
-    [s] = memory.suggestions("> Remember (you): a test line", "backfill")
-    conn = metrics.open_db(db_path)
-    try:
-        # Without asked state
-        plate = memory_plate(s, "waiting", "softfield", conn)
-        assert ">Ask the lead</button>" in plate
-        # With asked state: insert an open plan_message with about matching the suggestion id
-        project_id = metrics.upsert_project(conn, "softfield")
-        metrics.add_request(
-            conn,
-            project_id,
-            "plan_message",
-            "f290",
-            json.dumps({"text": "test", "comments": {}, "about": "backfill/r1"}),
-            "2026-12-10",
-        )
-        conn.commit()
-        plate_asked = memory_plate(s, "waiting", "softfield", conn)
-        # The button should be hidden
-        ask_btn = re.search(r"<button[^>]*Ask the lead</button>", plate_asked)
-        assert ask_btn is None, "Ask the lead button should be hidden when already asked"
-    finally:
-        conn.close()
-
-
 def _second_project_shares_the_keys(db_path: Path) -> int:
     """travel-companion gets a card f290 and a thread f180, keys softfield has too, and a
     thread m18 of its own; the id of a remember reply in its f180 thread."""

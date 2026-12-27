@@ -27,8 +27,8 @@ from factory_dashboard.app import Db, Now, Project, pct, render, usd
 from runner import allowance, memory, metrics
 from runner.config import factorys_own
 
-if TYPE_CHECKING:  # sheet.py imports the runner, which imports this module
-    from factory_dashboard.sheet import Idea
+if TYPE_CHECKING:  # plates.py imports the runner, which imports this module
+    from factory_dashboard.plates import Idea
 
 router = APIRouter()
 
@@ -791,7 +791,8 @@ def ideas_from_read(
     """Ideas from the read's section for ``scope``, each with its state from
     ``owner_requests``. Ideas under "Ideas for the factory" target the factory's
     own project; under "Ideas for <project>", that project."""
-    from factory_dashboard.sheet import Idea, _factory_project, _update_idea_states
+    from factory_dashboard.plates import Idea
+    from factory_dashboard.sheet import _update_idea_states
 
     heading = f"Ideas for {scope}" if scope else "Ideas for the factory"
     at = next((i for i, b in enumerate(blocks) if b.kind == "h" and b.text == heading), None)
@@ -809,7 +810,7 @@ def ideas_from_read(
     ideas: list[Idea] = []
     for n, (project, text) in enumerate(idea_blocks, 1):
         if factory is None:
-            factory = _factory_project(conn, _FACTORY_NAME)
+            factory = queries._factory_project(conn, _FACTORY_NAME)
         target = factory if project == _FACTORY_NAME else project
         ideas.append(
             Idea(
@@ -1246,8 +1247,7 @@ def _page(
         for p in every
         if p in archived_names
     ]
-    from factory_dashboard.card import memory_plate
-    from factory_dashboard.sheet import _factory_project, idea_plate
+    from factory_dashboard.plates import idea_plate, memory_plate
 
     read, missing, ideas = None, NO_READ, []
     if repo and day in written:
@@ -1256,7 +1256,7 @@ def _page(
         if blocks is None:
             missing = f"No read for {name or 'the whole factory'} this week: numbers only"
         else:
-            factory = _factory_project(conn, _FACTORY_NAME)
+            factory = queries._factory_project(conn, _FACTORY_NAME)
             plates = iter(
                 memory_plate(s, memory.state(conn, s), factory, conn)
                 for s in read_memories(text, name or WHOLE_FACTORY, day)
@@ -1278,7 +1278,7 @@ def _page(
         else None
     )
     owner = shown.owner
-    own = None if name else _factory_project(conn, _FACTORY_NAME)
+    own = None if name else queries._factory_project(conn, _FACTORY_NAME)
     day_index = mondays.index(day) if day in mondays else None
     prev_week = (
         weeks[day_index + 1] if day_index is not None and day_index + 1 < len(weeks) else None

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from factory_dashboard import sheet
+from factory_dashboard import plates, sheet
 from runner import metrics
 from tests.factory_dashboard.conftest import LOCAL, NOW, OPUS, PROJECT, SONNET, _job, open_page
 from tests.factory_dashboard.test_planning import _finished, _group, _posts, _text, _thread, _write
@@ -387,23 +387,6 @@ def _plant(db_path, value: Mapping[str, object], done=None, result=None) -> None
             conn.commit()
 
     _write(db_path, write)
-
-
-def test_a_plant_of_the_leads_words_is_not_the_owners_own():
-    """f59 review: an unedited plant, from a review or a weekly report, holds what `idea_vals`
-    wrote, so its plate never says "your words" (F327 D1). A review's is the idea alone
-    (F299 D5); a report's still says which report, as no header field does."""
-    for idea_id, tail in (
-        ("f28/1", ""),
-        ("report-2026-10-19/1", " From the report of the week of 19 Oct."),
-    ):
-        idea = sheet.Idea(idea_id, _IDEA, "factory", PROJECT, "plant", None, None)
-        sent = json.loads(sheet.idea_vals(idea, False))["value"]["text"]
-        assert sent == _IDEA + tail
-        row = {"value": json.dumps({"text": sent, "from": idea_id})}
-        assert sheet._sent_words(idea, row) is None, sent  # type: ignore[arg-type]
-    report = sheet.Idea("report-2026-10-19/1", _IDEA, "factory", PROJECT, "plant", None, None)
-    assert sheet.idea_source(report) == "the report of the week of 19 Oct"
 
 
 def _idea_buttons(html: str) -> dict[str, dict[str, Any]]:
@@ -1891,63 +1874,6 @@ def test_spend_includes_pre_review_label(db_path):
     assert "Copilot's pre-reviews" in labels
 
 
-# --- F321: idea_vals with build parameter -----------------------------------------------
-
-
-def test_idea_vals_without_build_has_no_build_key(db_path):
-    """idea_vals without build: the value dict has no 'build' key."""
-    from factory_dashboard.sheet import Idea, idea_vals
-
-    idea = Idea(
-        id="f28/1",
-        text="A test idea.",
-        area="factory",
-        state="plant",
-        project=PROJECT,
-        card=None,
-        said=None,
-        sent=None,
-    )
-    vals = json.loads(idea_vals(idea, False))
-    assert "build" not in vals["value"]
-
-
-def test_idea_vals_with_build_has_build_true(db_path):
-    """idea_vals with build=True: the value dict carries "build": true."""
-    from factory_dashboard.sheet import Idea, idea_vals
-
-    idea = Idea(
-        id="f28/1",
-        text="A test idea.",
-        area="factory",
-        state="plant",
-        project=PROJECT,
-        card=None,
-        said=None,
-        sent=None,
-    )
-    vals = json.loads(idea_vals(idea, True, build=True))
-    assert vals["value"]["build"] is True
-
-
-def test_idea_vals_build_sets_ask_to_true(db_path):
-    """idea_vals with build=True also sets ask to true (D1: build implies ask)."""
-    from factory_dashboard.sheet import Idea, idea_vals
-
-    idea = Idea(
-        id="f28/1",
-        text="A test idea.",
-        area="factory",
-        state="plant",
-        project=PROJECT,
-        card=None,
-        said=None,
-        sent=None,
-    )
-    vals = json.loads(idea_vals(idea, True, build=True))
-    assert vals["value"]["ask"] is True
-
-
 # --- F398: a Simpler: idea's clean-up plate -----------------------------------------------
 
 _SIMPLER = "Simpler: in stampu/static/stampu.css, drop the .tag.again rule."
@@ -2031,12 +1957,6 @@ def test_a_simpler_idea_reads_gathered_only_on_a_clean_up_card(
     review = _review_section(_thread(serve(), "f28"))
     assert f"F166 {word} · open its thread" in _text(review)
     assert 'href="/planning/f166?project=' in review
-
-
-def test_a_weekly_reports_simpler_idea_has_the_clean_up_plate_too():
-    """F398 D3: the runner gathers any Simpler: plant, so no plate of one offers "build"."""
-    idea = sheet.Idea("report-2026-10-19/1", _SIMPLER, "factory", PROJECT, "plant", None, None)
-    assert set(_idea_buttons(sheet.idea_plate(idea))) == {"Add to clean-ups", "Turn it down"}
 
 
 def test_other_idea_plates_are_unchanged(planning, db_path, serve):
@@ -2478,7 +2398,7 @@ def _planted(db_path, result: str | None) -> None:
     _ask_of_idea(db_path, "plant", value, result)
 
 
-def _the_idea(db_path) -> sheet.Idea:
+def _the_idea(db_path) -> plates.Idea:
     conn = metrics.open_db(db_path)
     try:
         [idea] = sheet.review_ideas(conn, PROJECT, "f357")

@@ -15,90 +15,17 @@ from typing import TYPE_CHECKING, Any, cast
 from markupsafe import Markup
 
 from factory_dashboard import queries
-from factory_dashboard.app import templates
 from factory_dashboard.coming import GENERAL
 from factory_dashboard.field import rounding
 from factory_dashboard.line import live_line
-from factory_dashboard.markup import _to_html
+from factory_dashboard.plates import Idea, _to_html, idea_plate
 from runner import memory, metrics, planner
-from runner.config import factorys_own
 from runner.report import REPORT_START
 from runner.requests import PLANT, TURN_DOWN, TURNED_DOWN
 from runner.tasks import short_key
 
 if TYPE_CHECKING:  # card.py imports this module
     from factory_dashboard.card import Grown, MilestoneDetail
-
-
-@dataclass(frozen=True)
-class Idea:
-    """One idea from a review's sign-off sheet (D1, D2, D3)."""
-
-    id: str
-    text: str
-    area: str  # "product" or "factory"
-    project: str  # where it plants
-    state: str  # "plant", "on its way", "planted", "refused", "turned down"
-    card: str | None  # the planted card's short key, else None
-    said: str | None  # a refusal's words, or a turn-down's why ("" when none), else None
-    sent: str | None = None  # F327: the plant's words when the owner changed them, else None
-    gathered: bool = False  # F398: planted on a clean-up card, not on one of its own
-    lane: bool = False  # F380: its plant asked for the fast lane
-
-    @property
-    def is_simpler(self) -> bool:
-        """Whether the runner gathers it on a clean-up card (F398 D3), wherever it is shown."""
-        return planner.is_simpler(self.text)
-
-
-REPORT_IDEA = "report-"  # a weekly report's idea's id: `report-2026-10-19/1` (F59 D7)
-
-
-def idea_source(idea: Idea) -> str:
-    """Where an idea comes from, as its plant's last line says it: ``F28's review``, or for a
-    weekly report's ``the report of the week of 19 Oct`` (f59-04)."""
-    origin = idea.id.split("/")[0]
-    if origin.startswith(REPORT_IDEA):
-        with contextlib.suppress(ValueError):
-            monday = datetime.fromisoformat(origin.removeprefix(REPORT_IDEA))
-            return f"the report of the week of {monday.day} {monday:%b}"
-    return f"{origin.upper()}'s review"
-
-
-def _source_line(idea: Idea) -> str:
-    """What a planted idea's words end with: nothing for a review's, whose card says it in its
-    header (F299 D5); which report for a report's, as no field does; which review for a
-    Simpler: line's, as a clean-up card gathers several reviews' and its header names one."""
-    said = idea.is_simpler or idea.id.startswith(REPORT_IDEA)
-    return f" From {idea_source(idea)}." if said else ""
-
-
-def idea_vals(idea: Idea, ask: bool, *, build: bool = False) -> str:
-    """The JSON ``hx-vals`` of an idea's Plant (``ask`` false) or Plant and ask the lead: a
-    ``plant`` request whose value is ``{text, ask, area, from}`` (D4), to the idea's project.
-    When ``build`` is true, the value also carries ``"build": true`` (D1).
-    For a Simpler: line the value is ``{text, area, from}`` only (F398 D3)."""
-    value: dict[str, object] = {
-        "text": idea.text + _source_line(idea),
-        "area": idea.area,
-        "from": idea.id,
-    }
-    if not idea.is_simpler:
-        value["ask"] = ask
-        if build:
-            value["build"] = True
-    return json.dumps({"kind": "plant", "project": idea.project, "value": value})
-
-
-def idea_plate(idea: Idea) -> str:
-    """The idea drawn as a plate (``_partials/idea.html``), as HTML."""
-    return templates.get_template("_partials/idea.html").render(
-        idea=idea,
-        source_line=_source_line(idea),
-        vals_plant=idea_vals(idea, False),
-        vals_ask=idea_vals(idea, True),
-        vals_build=idea_vals(idea, True, build=True),
-    )
 
 
 _IDEA_SECTIONS = (  # a sheet's sections, in reading order, that hold quoted lines
@@ -334,25 +261,6 @@ def _milestone_spend(conn: sqlite3.Connection, milestone_id: int) -> list[SpendR
     ]
 
 
-def _factory_project(conn: sqlite3.Connection, review_project: str) -> str:
-    """The factory's own project: the registered project whose repo folder holds the
-    factory's code (``runner/loop.py`` and ``factory_dashboard/app.py``); the review's
-    own project when no such project exists."""
-    try:
-        rows = conn.execute("SELECT repo, name FROM projects").fetchall()
-    except Exception:
-        return review_project
-    for row in rows:
-        repo = row["repo"]
-        if not repo:
-            continue
-        with contextlib.suppress(Exception):
-            p = Path(repo)
-            if factorys_own(p):
-                return str(row["name"])
-    return review_project
-
-
 def _normalise_idea_text(text: str) -> str:
     """Whitespace collapsed, one final full stop dropped."""
     norm = re.sub(r"\s+", " ", text).strip()
@@ -381,7 +289,7 @@ def review_ideas(
 
     ideas: list[Idea] = []
     n = 0
-    factory = _factory_project(conn, project)
+    factory = queries._factory_project(conn, project)
 
     for section_key in _IDEA_SECTIONS:
         section_text = sheet.get(section_key, "")
@@ -686,7 +594,7 @@ def _review(
     if row is None or (sheet := stored_sheet(row["signoff"])) is None:
         return None
     ideas = review_ideas(conn, project, row["key"])
-    factory = _factory_project(conn, project)
+    factory = queries._factory_project(conn, project)
     html = {
         key: _to_html(_unquoted(sheet.get(key)))
         for key in ("changed", "how_to_test", "decisions", "lessons")

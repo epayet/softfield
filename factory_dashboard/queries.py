@@ -8,6 +8,7 @@ lead's when its role is one of ``LEAD_ROLES``, so Sonnet doing a developer's tic
 developer (factory-f1 finding 5).
 """
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -18,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import overload
 
-from runner.config import Config, load_config
+from runner.config import Config, factorys_own, load_config
 from runner.metrics import STOPPED_SHORT
 from runner.tasks import BUGS, milestone_order, short_key
 from runner.usage import CACHE_READ_WEIGHT, OUTPUT_WEIGHT
@@ -847,6 +848,25 @@ def _repo(conn: sqlite3.Connection, project: str) -> Path | None:
     row = conn.execute("SELECT repo FROM projects WHERE name = ?", (project,)).fetchone()
     repo = Path(row["repo"]) if row and row["repo"] else None
     return repo if repo and repo.is_dir() else None
+
+
+def _factory_project(conn: sqlite3.Connection, review_project: str) -> str:
+    """The factory's own project: the registered project whose repo folder holds the
+    factory's code (``runner/loop.py`` and ``factory_dashboard/app.py``); the review's
+    own project when no such project exists."""
+    try:
+        rows = conn.execute("SELECT repo, name FROM projects").fetchall()
+    except Exception:
+        return review_project
+    for row in rows:
+        repo = row["repo"]
+        if not repo:
+            continue
+        with contextlib.suppress(Exception):
+            p = Path(repo)
+            if factorys_own(p):
+                return str(row["name"])
+    return review_project
 
 
 def _config(conn: sqlite3.Connection, project: str) -> Config | None:

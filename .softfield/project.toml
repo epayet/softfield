@@ -25,7 +25,6 @@ over_limit = [
 "factory_dashboard/app.py" = 4
 "factory_dashboard/board.py" = 2
 "factory_dashboard/line.py" = 1
-"factory_dashboard/markup.py" = 2
 "factory_dashboard/overview.py" = 13
 "factory_dashboard/planning.py" = 1
 "factory_dashboard/projects.py" = 2
