@@ -144,27 +144,39 @@ function memoryDropping(button) {
 // Ask the lead (F180-20 D16): opens a box for the owner's question, sends it as a
 // plan_message to the suggestion's thread, quoting the line first.
 
-function memoryAsk(button) {
-  // Opens the Ask the lead box on the plate.
-  const plate = button.closest('.idea');
-  const box = plate.querySelector('textarea[data-ask-box]');
-  // Build the quoted line from the plate's data attributes.
+function memoryAskQuote(plate) {
+  // Build the quoted line from the plate's data attributes, followed by a blank line,
+  // or an empty string when the plate has no words.
   const verb = plate.dataset.verb || '';
   const scope = plate.dataset.scope || '';
   const q = plate.querySelector('q');
   const text = q ? q.textContent : '';
   const line = verb && scope ? `> ${verb.charAt(0).toUpperCase() + verb.slice(1)} (${scope}): ${text}` : (text ? `> ${text}` : '');
-  box.value = line ? line + '\n\n' : '';
-  box.hidden = false;
-  box.focus();
-  button.hidden = true;
-  // Show the hint and the send button.
+  return line ? line + '\n\n' : '';
+}
+
+function memoryAsking(plate, on) {
+  // Show or hide the Ask the lead box, its hint, Send and Cancel, and the Ask button.
+  const box = plate.querySelector('textarea[data-ask-box]');
+  box.hidden = !on;
+  const askBtn = plate.querySelector('[data-view][onclick="memoryAsk(this)"]');
+  if (askBtn) askBtn.hidden = on;
   const hint = plate.querySelector('[data-ask-hint]');
-  if (hint) hint.hidden = false;
+  if (hint) hint.hidden = !on;
   const askSend = plate.querySelector('[data-ask-send]');
-  if (askSend) askSend.hidden = false;
+  if (askSend) askSend.hidden = !on;
   const askCancel = plate.querySelector('[data-ask-cancel]');
-  if (askCancel) askCancel.hidden = false;
+  if (askCancel) askCancel.hidden = !on;
+}
+
+function memoryAsk(button) {
+  // Opens the Ask the lead box on the plate.
+  const plate = button.closest('.idea');
+  const box = plate.querySelector('textarea[data-ask-box]');
+  const quote = memoryAskQuote(plate);
+  box.value = quote;
+  box.focus();
+  memoryAsking(plate, true);
 }
 
 function memoryAskChanged(box) {
@@ -182,12 +194,7 @@ function memoryAskSend(button) {
   const trimmed = box.value.trim();
   if (!trimmed) return;
   // Build the plan_message value.
-  const verb = plate.dataset.verb || '';
-  const scope = plate.dataset.scope || '';
-  const q = plate.querySelector('q');
-  const text = q ? q.textContent : '';
-  const line = verb && scope ? `> ${verb.charAt(0).toUpperCase() + verb.slice(1)} (${scope}): ${text}` : (text ? `> ${text}` : '');
-  const quoted = line ? line + '\n\n' : '';
+  const quoted = memoryAskQuote(plate);
   const ownerWords = trimmed.startsWith(quoted) ? trimmed.slice(quoted.length) : trimmed;
   const fullText = quoted ? quoted + ownerWords : trimmed;
   const suggestionId = plate.dataset.id || '';
@@ -205,26 +212,16 @@ function memoryAskSend(button) {
     },
   });
   // Close the box.
-  box.hidden = true;
   box.value = '';
-  plate.querySelector('[data-view][onclick="memoryAsk(this)"]').hidden = false;
-  const hint = plate.querySelector('[data-ask-hint]');
-  if (hint) hint.hidden = true;
-  plate.querySelector('[data-ask-send]').hidden = true;
-  plate.querySelector('[data-ask-cancel]').hidden = true;
+  memoryAsking(plate, false);
 }
 
 function memoryAskCancel(button) {
   // Cancel closes the Ask the lead box.
   const plate = button.closest('.idea');
   const box = plate.querySelector('textarea[data-ask-box]');
-  box.hidden = true;
   box.value = '';
-  plate.querySelector('[data-view][onclick="memoryAsk(this)"]').hidden = false;
-  const hint = plate.querySelector('[data-ask-hint]');
-  if (hint) hint.hidden = true;
-  plate.querySelector('[data-ask-send]').hidden = true;
-  plate.querySelector('[data-ask-cancel]').hidden = true;
+  memoryAsking(plate, false);
 }
 
 // F380: the Fast lane switch on the idea plate.

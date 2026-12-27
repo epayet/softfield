@@ -30,3 +30,12 @@ D4 in `.softfield/cards/f432-clean-ups-from-reviews-7.md`. All the code is in `f
 - existing tests keep their assertions
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 837
+gate_failures: []
+tokens: 718454
+```

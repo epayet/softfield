@@ -900,6 +900,78 @@ def test_an_empty_question_sends_nothing(page, memory_client, db_path):
     assert box.is_visible()
 
 
+def test_cancel_hides_the_box_and_asks_again_opens_on_quote(page, memory_client):
+    """On the plate #memory-f290-r1: Ask the lead, then Cancel, hides the box,
+    Send and the hint and shows Ask the lead again; pressing it again opens
+    the box on the quoted line alone."""
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-f290-r1")
+    ask_btn = plate.get_by_role("button", name="Ask the lead")
+    box = plate.locator("textarea[data-ask-box]")
+    send_btn = plate.get_by_role("button", name="Send")
+    hint = plate.locator("[data-ask-hint]")
+    # Open the box
+    ask_btn.click()
+    assert box.is_visible()
+    assert send_btn.is_visible()
+    assert hint.is_visible()
+    assert not ask_btn.is_visible()
+    # Cancel
+    plate.get_by_role("button", name="Cancel").click()
+    assert not box.is_visible()
+    assert not send_btn.is_visible()
+    assert not hint.is_visible()
+    assert ask_btn.is_visible()
+    # Press Ask the lead again
+    ask_btn.click()
+    assert box.is_visible()
+    value = box.input_value()
+    assert value == "> Remember (engineering): a move is proved by a check anyone can run\n\n"
+
+
+def test_send_posts_quote_once_with_words(page, memory_client, db_path):
+    """Words typed after the quote, then Send, post a text that is exactly
+    the quoted line, a blank line and those words, the quote once; the box
+    is then hidden and Ask the lead shows again."""
+    open_page(page, memory_client, "/memory?project=softfield")
+    plate = page.locator("#memory-f290-r1")
+    ask_btn = plate.get_by_role("button", name="Ask the lead")
+    box = plate.locator("textarea[data-ask-box]")
+    send_btn = plate.get_by_role("button", name="Send")
+    # Open the box
+    ask_btn.click()
+    assert box.is_visible()
+    # Type words after the quote
+    box.fill("What does this mean for the factory?")
+    # Send
+    with page.expect_response(lambda r: r.url.endswith("/requests")):
+        send_btn.click()
+    # Check the request value
+    conn = metrics.open_db(db_path)
+    try:
+        row = conn.execute(
+            "SELECT kind, subject, value FROM owner_requests "
+            "WHERE done IS NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert row[0] == "plan_message"
+        value = json.loads(row[2])
+        quote = "> Remember (engineering): a move is proved by a check anyone can run\n\n"
+        expected_text = quote + "What does this mean for the factory?"
+        assert value["text"] == expected_text
+        # The quote appears exactly once
+        assert (
+            value["text"].count(
+                "Remember (engineering): a move is proved by a check anyone can run"
+            )
+            == 1
+        )
+    finally:
+        conn.close()
+    # The box should be hidden and Ask the lead should show again
+    assert not box.is_visible()
+    assert ask_btn.is_visible()
+
+
 def _second_project_shares_the_keys(db_path: Path) -> int:
     """travel-companion gets a card f290 and a thread f180, keys softfield has too, and a
     thread m18 of its own; the id of a remember reply in its f180 thread."""
