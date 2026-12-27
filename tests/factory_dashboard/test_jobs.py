@@ -182,7 +182,7 @@ def client_with_jobs(db_path: Path):
 def test_no_filter_shows_all_jobs_newest_first(client_with_jobs):
     client, _, _ = client_with_jobs
     html = client.get("/jobs").text
-    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
     tbody_rows = [r for r in rows if 'href="/jobs/' in r]
     assert len(tbody_rows) == 12
     expected_order = [12, 6, 4, 11, 9, 8, 7, 5, 3, 2, 1, 10]
@@ -197,7 +197,7 @@ def test_filter_by_agent_and_role_shows_only_matching(client_with_jobs):
     client, _, _ = client_with_jobs
     resp = client.get("/jobs?agent=claude-opus&role=escalation")
     html = resp.text
-    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
     tbody_rows = [r for r in rows if "<td" in r]
     assert len(tbody_rows) == 1
     row = tbody_rows[0]
@@ -222,20 +222,21 @@ def test_unknown_filter_value_shows_no_jobs_and_keeps_form(client_with_jobs):
 def test_failed_attempt_shows_failed_gate_name(client_with_jobs):
     client, _, _ = client_with_jobs
     html = client.get("/jobs").text
-    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
     tbody_rows = [r for r in rows if "thead" not in r.lower()]
     for row in tbody_rows:
         link_match = re.search(r'href="/jobs/(\d+)"', row)
         if link_match:
             job_id = int(link_match.group(1))
             if job_id == 4:
-                cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
-                text = " ".join(re.sub(r"<[^>]+>", " ", c).strip() for c in cells)
-                assert "tests" in text
+                # The failed gate name stands beside the failed pill
+                assert "failed" in row
+                assert "tests" in row
             else:
+                # Other jobs show their outcome pill
                 cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
                 text = " ".join(re.sub(r"<[^>]+>", " ", c).strip() for c in cells)
-                assert text.strip().endswith("–")
+                assert "passed" in text or "running" in text
 
 
 def test_running_job_shows_running_outcome(client_with_jobs):
@@ -500,12 +501,12 @@ def test_job_page_shows_the_gz_path_when_only_the_compressed_log_exists(
     assert rel + ".gz" in section(html, "session")
 
 
-def test_jobs_list_shows_tokens_in_thousands(client_with_backfilled_job):
+def test_jobs_list_shows_minutes(client_with_backfilled_job):
     client, job_id = client_with_backfilled_job
     html = client.get("/jobs").text
-    row = next(r for r in re.findall(r"<tr>(.*?)</tr>", html, re.S) if f"/jobs/{job_id}" in r)
+    row = next(r for r in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S) if f"/jobs/{job_id}" in r)
     cells = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row)]
-    assert cells[8:10] == ["200k", "12k"]
+    assert cells[-1] == "20.0"
 
 
 @pytest.fixture
@@ -549,7 +550,7 @@ def multi_project_jobs_client(db_path: Path):
 
 def test_jobs_shows_every_project_newest_first(multi_project_jobs_client):
     html = multi_project_jobs_client.get("/jobs").text
-    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
     tbody_rows = [r for r in rows if "<td" in r and "<th" not in r]
     assert len(tbody_rows) >= 13
     # The newest job (from coucou, 2026-09-30) should come first
@@ -560,7 +561,7 @@ def test_jobs_shows_every_project_newest_first(multi_project_jobs_client):
 
 def test_jobs_shows_plates_for_each_project(multi_project_jobs_client):
     html = multi_project_jobs_client.get("/jobs").text
-    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
     tbody_rows = [r for r in rows if "<td" in r and "<th" not in r]
     projects_in_rows: dict[str, bool] = {}
     proj_count = 0
@@ -594,7 +595,7 @@ def single_project_jobs_client(db_path: Path) -> TestClient:
 
 def test_with_one_project_jobs_has_no_project_column(single_project_jobs_client):
     html = single_project_jobs_client.get("/jobs").text
-    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
     thead = [r for r in rows if "<th" in r]
     assert not any("Project" in r for r in thead), "single project should not show Project column"
     tbody = [r for r in rows if "<td" in r and "<th" not in r]
@@ -664,16 +665,16 @@ def test_ticket_cell_names_the_card_for_ticketless_review(client_with_jobs, db_p
 
     html = client.get("/jobs").text
     ticket_cells: dict[str, str] = {}
-    for row in re.findall(r"<tr>(.*?)</tr>", html, re.S):
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
         link = re.search(r'href="/jobs/(\d+)', row)
         cells = re.findall(r'<td class="id">(.*?)</td>', row, re.S)
-        if link and len(cells) == 2:
-            ticket_cells[link.group(1)] = cells[1].strip()
+        if link and cells:
+            ticket_cells[link.group(1)] = cells[0].strip()
 
     conn = open_db(db_path)
     try:
         conn.row_factory = sqlite3.Row
-        jobs, _ = list_jobs(conn, PROJECT)
+        jobs, _, _ = list_jobs(conn, PROJECT)
     finally:
         conn.close()
 
@@ -691,3 +692,228 @@ def test_ticket_cell_names_the_card_for_ticketless_review(client_with_jobs, db_p
     )
     # A ticketless job of another role has the bare dash
     assert ticket_cells[str(other_job.id)] == "–"
+
+
+def test_jobs_page_shows_page_plate(client_with_jobs):
+    """The Jobs page starts with a page plate carrying the job count."""
+    client, _, _ = client_with_jobs
+    html = client.get("/jobs").text
+    assert 'class="page-plate"' in html
+    assert "<h1>Jobs</h1>" in html
+
+
+def test_jobs_page_left_out_line_when_probe_jobs_exist(client_with_jobs, db_path):
+    """Probe jobs are left out and counted (D3)."""
+    client, _, _ = client_with_jobs
+
+    # Add a probe job
+    conn = open_db(db_path)
+    try:
+        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
+            "id"
+        ]
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20260930-100000'").fetchone()["id"]
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=f1,
+            role="probe",
+            agent="claude-haiku",
+            attempt=1,
+            started="2026-09-30T10:45:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            conn.execute("SELECT MAX(id) AS id FROM jobs").fetchone()["id"],
+            ended="2026-09-30T10:45:01+02:00",
+            outcome="passed",
+        )
+    finally:
+        conn.close()
+
+    html = client.get("/jobs").text
+    # The probe job is neither listed nor counted
+    assert "<td>probe</td>" not in html
+    assert "<b>12</b>" in html
+    assert "1 check that Claude is back is left out" in section(html, "jobs")
+
+
+def test_jobs_page_all_link_shows_probe_jobs(client_with_jobs, db_path):
+    """Setting all=1 lists probe jobs too."""
+    client, _, _ = client_with_jobs
+
+    # Add a probe job
+    conn = open_db(db_path)
+    try:
+        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
+            "id"
+        ]
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20260930-100000'").fetchone()["id"]
+        job_id = metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=f1,
+            role="probe",
+            agent="claude-haiku",
+            attempt=1,
+            started="2026-09-30T10:45:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            job_id,
+            ended="2026-09-30T10:45:01+02:00",
+            outcome="passed",
+        )
+    finally:
+        conn.close()
+
+    html = client.get("/jobs?all=1").text
+    assert "<td>claude-haiku</td>" in html
+    assert "left out" not in html
+
+
+def test_jobs_filter_role_probe_lists_them(client_with_jobs, db_path):
+    """role=probe lists only probe jobs."""
+    client, _, _ = client_with_jobs
+
+    # Add a probe job
+    conn = open_db(db_path)
+    try:
+        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
+            "id"
+        ]
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20260930-100000'").fetchone()["id"]
+        job_id = metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=f1,
+            role="probe",
+            agent="claude-haiku",
+            attempt=1,
+            started="2026-09-30T10:45:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            job_id,
+            ended="2026-09-30T10:45:01+02:00",
+            outcome="passed",
+        )
+    finally:
+        conn.close()
+
+    html = client.get("/jobs?role=probe").text
+    assert "<td>claude-haiku</td>" in html
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
+    tbody_rows = [r for r in rows if 'href="/jobs/' in r]
+    assert len(tbody_rows) == 1
+    assert '<option value="probe" selected>' in html
+    assert "left out" not in html
+
+
+def test_jobs_page_has_select_filters(client_with_jobs):
+    """Agent, Role and Outcome are select lists with 'any' first."""
+    client, _, _ = client_with_jobs
+    html = client.get("/jobs").text
+    # Agent select
+    assert '<select name="agent"' in html
+    assert '<option value="">any</option>' in html
+    # Role select
+    assert '<select name="role"' in html
+    # Outcome select
+    assert '<select name="outcome"' in html
+    # Card and Ticket stay as text inputs
+    assert '<input type="text" name="milestone"' in html
+    assert '<input type="text" name="ticket"' in html
+
+
+def test_jobs_page_shows_outcome_pills(client_with_jobs):
+    """Outcome is a pill: green for passed, red for failed."""
+    client, _, _ = client_with_jobs
+    html = client.get("/jobs").text
+    # Passed jobs show a green pill
+    assert 'class="pill good"' in html
+    # Failed job shows a red pill
+    assert 'class="pill critical"' in html
+
+
+def test_jobs_page_has_agent_colour_edge(client_with_jobs):
+    """Each row carries the agent's colour as a left edge."""
+    client, _, _ = client_with_jobs
+    html = client.get("/jobs").text
+    # The table has the edge class
+    assert 'class="edge"' in html
+    # Each row has a --who style
+    rows = re.findall(r'<tr style="[^"]*--who: var\([^)]+\)[^"]*"', html)
+    assert len(rows) == len(re.findall(r'href="/jobs/', html))
+
+
+def test_jobs_page_keeps_filters_in_all_link(client_with_jobs, db_path):
+    """The 'show all' link keeps active filters."""
+    client, _, _ = client_with_jobs
+
+    # Add a probe job
+    conn = open_db(db_path)
+    try:
+        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
+            "id"
+        ]
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20260930-100000'").fetchone()["id"]
+        job_id = metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=f1,
+            role="probe",
+            agent="claude-haiku",
+            attempt=1,
+            started="2026-09-30T10:45:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            job_id,
+            ended="2026-09-30T10:45:01+02:00",
+            outcome="passed",
+        )
+    finally:
+        conn.close()
+
+    html = client.get("/jobs?agent=claude-opus").text
+    # No check by this agent: nothing is left out
+    assert "left out" not in html
+
+    html = client.get("/jobs?agent=claude-haiku&outcome=passed").text
+    href = f"/jobs?project={PROJECT}&amp;agent=claude-haiku&amp;outcome=passed&amp;all=1"
+    assert f'href="{href}"' in html
+
+
+@pytest.mark.parametrize("key", ["F314", "f314", "f314-say-why"])
+def test_card_filter_takes_a_short_or_long_key(client_with_jobs, db_path, key):
+    client, _, _ = client_with_jobs
+    conn = open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        card = metrics.upsert_milestone(conn, project, "f314-say-why")
+        run = metrics.upsert_run(conn, project, "20260930-100000")
+        job = metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=card,
+            role="review",
+            agent=OPUS,
+            attempt=1,
+            started="2026-09-30T10:45:00+02:00",
+        )
+    finally:
+        conn.close()
+
+    html = client.get(f"/jobs?milestone={key}").text
+    assert re.findall(r'href="/jobs/(\d+)', html) == [str(job)]
+    assert "No jobs match" in client.get("/jobs?milestone=f31").text

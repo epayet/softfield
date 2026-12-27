@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
@@ -156,14 +157,21 @@ def list_jobs(
     agent: str | None = None,
     role: str | None = None,
     outcome: str | None = None,
-) -> tuple[list[JobRow], int]:
-    """All jobs across every project, newest first. Returns (rows, total_count)."""
+    all_jobs: bool = False,
+) -> tuple[list[JobRow], int, int]:
+    """All jobs across every project, newest first. Returns (rows, total_count, left_out).
+
+    Probe jobs (the runner's checks that Claude is back) are left out unless
+    ``role='probe'`` is set or ``all_jobs`` is True.
+    """
     conditions: list[str] = []
     params: list[object] = []
 
     if milestone:
-        conditions.append("m.key = ?")
-        params.append(milestone)
+        # The long key, or the short one (F314) it starts with.
+        key = milestone.strip().lower()
+        conditions.append("(m.key = ? OR substr(m.key, 1, ?) = ?)")
+        params.extend([key, len(key) + 1, f"{key}-"])
     if ticket:
         conditions.append("t.ticket = ?")
         params.append(ticket)
@@ -179,15 +187,32 @@ def list_jobs(
 
     where = " AND ".join(conditions) if conditions else "1=1"
 
+    # Probe jobs are excluded by default (D3).
+    hide_probes = not all_jobs and not role
+    probe_where = f"{where} AND j.role != 'probe'" if hide_probes else where
+
     count_sql = (
         f"SELECT COUNT(*) AS n FROM jobs j "  # noqa: S608
         f"JOIN runs r ON r.id = j.run_id "
         f"JOIN projects p ON p.id = r.project_id "
         f"LEFT JOIN tickets t ON t.id = j.ticket_id "
         f"LEFT JOIN milestones m ON m.id = j.milestone_id "
-        f"WHERE {where}"
+        f"WHERE {probe_where}"
     )
     total = conn.execute(count_sql, params).fetchone()["n"]
+
+    # Count probe jobs left out.
+    left_out = 0
+    if hide_probes:
+        probe_count_sql = (
+            f"SELECT COUNT(*) AS n FROM jobs j "  # noqa: S608
+            f"JOIN runs r ON r.id = j.run_id "
+            f"JOIN projects p ON p.id = r.project_id "
+            f"LEFT JOIN tickets t ON t.id = j.ticket_id "
+            f"LEFT JOIN milestones m ON m.id = j.milestone_id "
+            f"WHERE {where} AND j.role = 'probe'"
+        )
+        left_out = conn.execute(probe_count_sql, params).fetchone()["n"]
 
     query_sql = (
         f"SELECT j.id, j.started, j.ended, j.role, j.agent, j.attempt, "  # noqa: S608
@@ -198,7 +223,7 @@ def list_jobs(
         f"JOIN projects p ON p.id = r.project_id "
         f"LEFT JOIN tickets t ON t.id = j.ticket_id "
         f"LEFT JOIN milestones m ON m.id = j.milestone_id "
-        f"WHERE {where} "
+        f"WHERE {probe_where} "
         f"ORDER BY j.started DESC, j.id DESC "
         f"LIMIT 201"
     )
@@ -233,7 +258,17 @@ def list_jobs(
             )
         )
 
-    return jobs, total
+    return jobs, total, left_out
+
+
+def filter_options(conn: sqlite3.Connection) -> dict[str, list[str]]:
+    """Distinct agent, role and outcome values for the filter selects."""
+    queries = {
+        "agents": "SELECT DISTINCT agent FROM jobs ORDER BY agent",
+        "roles": "SELECT DISTINCT role FROM jobs ORDER BY role",
+        "outcomes": "SELECT DISTINCT outcome FROM jobs ORDER BY outcome",
+    }
+    return {name: [r[0] for r in conn.execute(sql) if r[0]] for name, sql in queries.items()}
 
 
 @router.get("/jobs", response_class=HTMLResponse)
@@ -247,11 +282,29 @@ def jobs_page(
     agent: Annotated[str | None, Query()] = None,
     role: Annotated[str | None, Query()] = None,
     outcome: Annotated[str | None, Query()] = None,
+    every: Annotated[str, Query(alias="all")] = "",
 ) -> HTMLResponse:
-    jobs, total = list_jobs(
-        conn, project, milestone=milestone, ticket=ticket, agent=agent, role=role, outcome=outcome
+    jobs, total, left_out = list_jobs(
+        conn,
+        project,
+        milestone=milestone,
+        ticket=ticket,
+        agent=agent,
+        role=role,
+        outcome=outcome,
+        all_jobs=every == "1",
     )
     more = max(0, total - 200)
+
+    filters = {
+        "milestone": milestone,
+        "ticket": ticket,
+        "agent": agent,
+        "role": role,
+        "outcome": outcome,
+    }
+    kept = {name: value for name, value in filters.items() if value}
+    all_href = "/jobs?" + urlencode({"project": project, **kept, "all": "1"})
 
     return render(
         request,
@@ -263,11 +316,14 @@ def jobs_page(
             "jobs": jobs,
             "total": total,
             "more": more,
+            "left_out": left_out,
             "milestone_filter": milestone,
             "ticket_filter": ticket,
             "agent_filter": agent,
             "role_filter": role,
             "outcome_filter": outcome,
+            "filter_options": filter_options(conn),
+            "all_href": all_href,
         },
         is_factory_wide=True,
     )

@@ -1,48 +1,49 @@
 {% extends "base.html" %}
+{% from "_partials/page_plate.html" import page_plate %}
+{% macro pick(label, name, values, chosen) %}
+<label>{{ label }}
+  <select name="{{ name }}">
+    <option value="">any</option>
+    {% if chosen and chosen not in values %}<option value="{{ chosen }}" selected>{{ chosen }}</option>{% endif %}
+    {% for value in values %}
+    <option value="{{ value }}"{% if chosen == value %} selected{% endif %}>{{ value }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
 {% block title %}Jobs · {{ project }}{% endblock %}
 {% block content %}
 <div class="page">
 
-<section id="jobs" class="panel">
-  <h2>Jobs <span class="src">newest first</span></h2>
+{{ page_plate("Jobs", [("{:,}".format(total), "jobs" if total != 1 else "job")]) }}
 
+<section id="jobs" class="panel">
   <form class="filters" method="get">
-    <label>Milestone
+    <label>Card
       <input type="text" name="milestone" value="{{ milestone_filter or '' }}">
     </label>
     <label>Ticket
       <input type="text" name="ticket" value="{{ ticket_filter or '' }}">
     </label>
-    <label>Agent
-      <input type="text" name="agent" value="{{ agent_filter or '' }}">
-    </label>
-    <label>Role
-      <input type="text" name="role" value="{{ role_filter or '' }}">
-    </label>
-    <label>Outcome
-      <input type="text" name="outcome" value="{{ outcome_filter or '' }}">
-    </label>
+    {{ pick("Agent", "agent", filter_options.agents, agent_filter) }}
+    {{ pick("Role", "role", filter_options.roles, role_filter) }}
+    {{ pick("Outcome", "outcome", filter_options.outcomes, outcome_filter) }}
     <button>Show</button>
   </form>
 
   {% if jobs %}
-  <div class="scroll"><table>
-    <thead><tr>{% if many_projects %}<th>Project</th>{% endif %}<th>Started</th><th>Link</th><th>Ticket</th><th>Role</th><th>Agent</th><th>Attempt</th><th>Outcome</th><th>Min</th><th>In</th><th>Out</th><th>Failed gate</th></tr></thead>
+  <div class="scroll"><table class="edge">
+    <thead><tr><th>Started</th>{% if many_projects %}<th>Project</th>{% endif %}<th>Ticket or card</th><th>Role</th><th>Agent</th><th>Outcome</th><th class="num">Minutes</th></tr></thead>
     <tbody>
       {% for job in jobs %}
-      <tr>
+      <tr style="--who: var({{ job.agent | agent_token }})">
+        <td class="time"><a href="/jobs/{{ job.id }}?project={{ job.project | urlencode }}">{{ (job.started | when) or job.started }}</a></td>
         {% if many_projects %}<td class="proj">{% with name=job.project %}{% include "_partials/project_plate.html" %}{% endwith %}</td>{% endif %}
-        <td class="time">{{ job.started | when }}</td>
-        <td class="id"><a href="/jobs/{{ job.id }}?project={{ job.project | urlencode }}">{{ job.id }}</a></td>
         <td class="id">{% if job.ticket %}<a href="/tickets/{{ job.ticket }}?project={{ job.project | urlencode }}">{{ job.ticket }}</a>{% elif job.card %}<a href="/planning/{{ job.card.key | lower }}?project={{ job.project | urlencode }}">{{ job.card.key }}</a>{% else %}–{% endif %}</td>
         <td>{{ job.role }}</td>
         <td>{{ job.agent }}</td>
-        <td class="num">{{ job.attempt }}</td>
-        <td>{{ job.outcome }}</td>
+        <td>{% if job.outcome == 'passed' %}<span class="pill good">{{ job.outcome }}</span>{% elif job.outcome == 'failed' %}<span class="pill critical">{{ job.outcome }}</span>{% if job.failed_gate %} <span class="sub">{{ job.failed_gate }}</span>{% endif %}{% else %}<span class="pill">{{ job.outcome }}</span>{% endif %}</td>
         <td class="num">{{ "%.1f" | format(job.minutes) if job.minutes is not none else "–" }}</td>
-        <td class="num">{% if job.tokens_in %}{{ job.tokens_in | tokens }}{% else %}–{% endif %}</td>
-        <td class="num">{% if job.tokens_out %}{{ job.tokens_out | tokens }}{% else %}–{% endif %}</td>
-        <td>{{ job.failed_gate or "–" }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -50,8 +51,11 @@
   {% if more %}
   <p class="sub">Showing 200 of {{ total }}: {{ more }} more</p>
   {% endif %}
-  {% else %}
+  {% elif not left_out %}
   <p class="sub">No jobs match</p>
+  {% endif %}
+  {% if left_out %}
+  <p class="sub left-out">{{ "{:,}".format(left_out) }} {{ "check that Claude is back is" if left_out == 1 else "checks that Claude is back are" }} left out · <a href="{{ all_href }}">show {{ "it" if left_out == 1 else "them" }} ›</a></p>
   {% endif %}
 </section>
 

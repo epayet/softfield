@@ -29,3 +29,12 @@ The picture to build is Proposed under "/jobs" in `.softfield/cards/f440-mockup/
 - the link to all jobs keeps the filters that are set, and the plate's number is the jobs that match
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 5601
+gate_failures: ['stopped', 'lint']
+tokens: 6670463
+```

@@ -394,6 +394,8 @@ span.proj::after, a.proj::after { bottom: -1px; right: -1px; border-width: 0 1px
 /* F84 D5: the one reply the lead is writing, in the planner's colour (a status, so the agent's
    colour); !important, over the dashed edge of a row on its way */
 .writing { border-left: 3px solid var(--opus) !important; }
+/* The agent's colour on a jobs row's left edge (f440-03). */
+.edge td:first-child { border-left: 3px solid var(--who, var(--rule)); }
 .writing-label { align-self: flex-start; font: 600 10.5px var(--display); letter-spacing: .12em;
   text-transform: uppercase; color: var(--hazard-ink); background: var(--opus); padding: 1px 7px;
   margin-bottom: 4px; clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
