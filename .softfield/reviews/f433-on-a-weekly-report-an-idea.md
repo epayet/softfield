@@ -1,6 +1,6 @@
 # Review: F433, A weekly report's plates show the same edges as a review's
 
-- **Status:** reviewed on 2026-12-27, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 

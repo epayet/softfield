@@ -1,6 +1,7 @@
 # Milestone F433: A weekly report's plates show the same edges as a review's
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F380 · **Edited:** no
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F380 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f433-on-a-weekly-report-an-idea-start`. Report: [`.softfield/reviews/f433-on-a-weekly-report-an-idea.md`](../reviews/f433-on-a-weekly-report-an-idea.md).
 > Planted by the owner on 2026-12-25.
 
 ## Notes
