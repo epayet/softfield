@@ -4,7 +4,7 @@ its review page, and the card head's build plate (F321 D5)."""
 import json
 import sqlite3
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from factory_dashboard.coming import _when
@@ -12,10 +12,13 @@ from factory_dashboard.merges import _gone_merge
 from factory_dashboard.planning import _waiting_for_lead, reading_order
 from factory_dashboard.thread_messages import Message
 from runner import metrics
-from runner.approvals import BUILT
+from runner.approvals import BUILT, NOTED
 from runner.planner import (
     APPROVED,
+    APPROVED_WITH_WORDS,
     HELD,
+    NOTE_ITEM,
+    NOTED_KINDS,
     ON_ITS_WAY,
     OPEN,
     PLANNING,
@@ -24,6 +27,7 @@ from runner.planner import (
     SENT_BACK_WORDS,
     WORKED,
     PlannerError,
+    approves,
     message,
     proposal_requests,
     proposal_state,
@@ -32,6 +36,7 @@ from runner.tasks import short_key
 from runner.threads import Asked, read_asked
 
 REVISING = "being revised"  # F100: an open proposal while the owner's message waits for the lead
+WITH_NOTE = "approved with a note"  # ADR 67: said instead of "sent back"
 
 # Each proposal kind's colour, a token from dashboard.css
 _KIND_COLOR = {
@@ -51,6 +56,7 @@ class BuildPlate:
     held: str = ""
     approved_at: str = ""
     queued: int = 0  # the card's tickets still ready
+    kind: str = "built"  # "built" for plant-to-build, "noted" for approved with a note
 
 
 @dataclass(frozen=True)
@@ -58,10 +64,11 @@ class Proposal:
     kind: str
     title: str
     color: str
-    state: str  # F31 D3: open, on its way, approved, rejected or sent back; F100: being revised
+    state: str  # F31 D3, F100, ADR 67: where it stands
     link: str
     points: int = 0  # its key points (F210 D3)
     message_id: int | None = None  # the lead message that introduced this proposal
+    working_in: bool = False  # approved with a note, which the lead hasn't answered
 
     @property
     def step(self) -> str:
@@ -109,7 +116,33 @@ def _proposals(
         state = _state(p, thread, later, known)
         return REVISING if revising and state == OPEN else state
 
-    return _listing(lead[-1], thread, state_of)
+    raw = {
+        f"/planning/{thread}/proposals/{p['id']}": p
+        for p in json.loads(lead[-1]["proposals"])
+        if isinstance(p, dict) and p.get("id")
+    }
+    found = []
+    for listed in _listing(lead[-1], thread, state_of):
+        back = _noted(raw[listed.link], thread, later)
+        if listed.state == SENT_BACK and back is not None:
+            working_in = not _lead_since(conn, project_id, thread, back["created"])
+            listed = replace(listed, state=WITH_NOTE, working_in=working_in)
+        found.append(listed)
+    return found
+
+
+def _noted(
+    proposal: Mapping[str, object],
+    thread: str,
+    requests: list[sqlite3.Row] | list[sqlite3.Row | Mapping[str, Any]],
+) -> sqlite3.Row | Mapping[str, Any] | None:
+    """The proposal's latest send-back that went through, if it is "approve with a note" on a
+    kind that takes one (ADR 67 item 5)."""
+    own = f"{thread}/{proposal.get('id')}"
+    back = [r for r in requests if r["kind"] == "send_back" and r["subject"] == own and _worked(r)]
+    if not back or proposal.get("kind") not in NOTED_KINDS or not approves(back[-1]["value"]):
+        return None
+    return back[-1]
 
 
 def _state(
@@ -177,6 +210,7 @@ class Sent:
     comments: dict[int, str]
     notes: list[Note]
     with_note: bool  # the send-back carried words of its own
+    approved: bool = False  # it was "approve with a note" (ADR 67)
 
     @property
     def counts(self) -> str:
@@ -245,8 +279,8 @@ def _sent(
             words, _ = message(r["value"])
         except PlannerError:
             continue
-        if words.startswith(SENT_BACK_WORDS):
-            continue  # the send-back's own message, at the runner's pick
+        if words.startswith(SENT_BACK_WORDS) or words.startswith(APPROVED_WITH_WORDS):
+            continue  # the send-back's or approve-with-note's own message, at the runner's pick
         later.append(Note(words, r["created"], r["done"] is not None))
     notes = sorted(notes + later, key=lambda note: _when(note.at))
     return Sent(row["created"], taken, comments, notes, bool(text))
@@ -275,6 +309,9 @@ def _standing(
     sent = None
     if state in (ON_ITS_WAY, SENT_BACK):
         sent = _sent(conn, project_id, thread, about, requests)
+    if state == SENT_BACK and _noted(proposal, thread, about) is not None:
+        state = WITH_NOTE
+        sent = None if sent is None else replace(sent, approved=True)
     waits = state == ON_ITS_WAY or (sent is not None and not sent.taken)
     return Standing(state, pending if waits else None, said, revising, sent)
 
@@ -288,11 +325,12 @@ def _build_plate(
         return None
     for item in metrics.open_owner_items(conn, project_id):
         if item["kind"] == PLANNING and item["subject"] == thread:
-            _, found, why = str(item["text"] or "").partition(HELD)
+            text = str(item["text"] or "")
+            _, found, why = text.partition(HELD)
             if found:
-                return BuildPlate(held=why)
+                return BuildPlate(held=why, kind="noted" if text.startswith(NOTE_ITEM) else "built")
     said = [msg for msg in messages if msg.author == RUNNER]
-    if not said or not said[-1].text.startswith(BUILT):
+    if not said or (not said[-1].text.startswith(BUILT) and not said[-1].text.startswith(NOTED)):
         return None
     rows = conn.execute(
         "SELECT m.key FROM tickets t JOIN milestones m ON m.id = t.milestone_id"
@@ -300,4 +338,5 @@ def _build_plate(
         (project_id,),
     ).fetchall()
     queued = sum(short_key(r["key"]) == thread for r in rows)
-    return BuildPlate(approved_at=said[-1].at, queued=queued)
+    kind = "noted" if said[-1].text.startswith(NOTED) else "built"
+    return BuildPlate(approved_at=said[-1].at, queued=queued, kind=kind)

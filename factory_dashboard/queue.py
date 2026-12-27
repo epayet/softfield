@@ -22,7 +22,7 @@ from factory_dashboard.line import DEVELOPER_ROLES, WAITING_ON, _config
 from factory_dashboard.overview import Change, Running, attempt_words, open_changes, running_jobs
 from runner import metrics
 from runner.dispatch import held_by, is_starred, line_key
-from runner.planner import GENERAL, PlannerError, asks, builds, thread_key
+from runner.planner import GENERAL, PlannerError, approves, asks, builds, thread_key
 from runner.requests import (
     ACCEPT_ADR,
     APPROVE_PLAN,
@@ -118,6 +118,12 @@ WAY: dict[str, Way] = {
 BRING_BACK = Way("Bring back {key}", "nothing runs", link=_THREAD)  # an archive whose value is off
 UNSTAR = Way("Unstar {key}", "its replies take their place again", link=_THREAD)  # a star, off
 TO_ALL = Way("Your message on the General thread", "the lead answers it", True, _THREAD)
+APPROVE_WITH_NOTE = Way(  # a send_back with "approve": true (ADR 67)
+    "Approved with a note · {key}, {title}",
+    "the lead works it in, then its tickets join the line",
+    True,
+    _THREAD,
+)
 KEPT = "a new card, kept as an idea"  # a plant that doesn't ask the lead
 BUILT = "a new card the lead plans; approved on its own"  # a plant to build (ADR 57)
 # A change marks its request's row; priority is retired; a skip acts within a minute, not at the
@@ -475,6 +481,8 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
             way = BRING_BACK
         elif kind == STAR and value == "off":
             way, becomes = UNSTAR, UNSTAR.becomes
+        elif kind == SEND_BACK and approves(value):
+            way, becomes = APPROVE_WITH_NOTE, APPROVE_WITH_NOTE.becomes
         card = _card(subject)
         if kind == PLAN_MESSAGE and card == GENERAL:
             way = TO_ALL

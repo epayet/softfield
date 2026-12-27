@@ -127,7 +127,13 @@
       {% if standing.sent %}
       {# F308 D1: what was sent, as sent; each note dashed until the runner takes it #}
       <div id="sent" class="sent-list">
-        <span class="aside mono">Sent back {{ standing.sent.at | local("%H:%M") }} · {{ standing.sent.counts }}</span>
+        {% set sent_at = standing.sent.at | local("%H:%M") %}
+        {% if standing.sent.approved %}
+        <span class="aside mono">Approved with {{ standing.sent.counts }} {{ sent_at }}</span>
+        <span class="aside">The lead works it in, then the tickets are queued.</span>
+        {% else %}
+        <span class="aside mono">Sent back {{ sent_at }} · {{ standing.sent.counts }}</span>
+        {% endif %}
         {% for note in standing.sent.notes %}
         <div class="said {{ 'lead' if note.taken else 'way' }}"><span class="stamp">Your note · {{ note.at | local("%H:%M") }}</span><p>{{ note.text }}</p></div>
         {% endfor %}
@@ -142,7 +148,7 @@
       <form id="add-note" hx-post="/requests" hx-target="#note-status" hx-swap="innerHTML" hx-disinherit="*"
 hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ thread | tojson }}, value: JSON.stringify({text: this.elements.text.value.trim(), comments: {}})}'>
         <div class="note-plate"><b>Add a note</b><i></i><span>{{ "after this reply" if writing_now else "the lead reads it with this" }}</span></div>
-        <label>Anything you forgot?{{ " The lead reads it after this reply." if writing_now else " It goes with this send-back, in the same reply." }}
+        <label>Anything you forgot?{{ " The lead reads it after this reply." if writing_now else " It goes with this " ~ ("approval" if standing.sent.approved else "send-back") ~ ", in the same reply." }}
           <textarea name="text" rows="2"></textarea>
         </label>
         <button type="submit" class="btn go" data-sending="Sending…">Add note</button>

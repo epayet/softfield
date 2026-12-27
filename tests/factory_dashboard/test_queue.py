@@ -1598,3 +1598,21 @@ def test_a_run_now_shows_before_the_answer_and_a_lost_one_gives_the_button_back(
     assert page.locator("#row-3 .run-tag").count() == 0
     assert "run-next" not in (page.get_attribute("#row-3", "class") or "")
     assert page.inner_text("#row-3 .send-fail") == "Didn't reach the factory: press again."
+
+
+def test_a_send_back_with_approve_true_shows_approved_with_a_note_on_queue(db_path: Path) -> None:
+    """An approve-with-note send_back has its own row; a plain one shows as before."""
+    store(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        for subject, approve in (("f279/plan", True), ("f280/plan", False)):
+            said = json.dumps({"text": "Look at the limits.", "comments": {}, "approve": approve})
+            metrics.add_request(conn, project, "send_back", subject, said, AT.isoformat())
+        noted, plain = pending(conn)
+    finally:
+        conn.close()
+    assert noted.what.startswith("Approved with a note · F279, ")
+    assert noted.becomes == "the lead works it in, then its tickets join the line"
+    assert plain.what == "Sent back on F280: plan"
+    assert plain.becomes == "the lead revises it"

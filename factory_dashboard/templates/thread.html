@@ -102,14 +102,18 @@
       {% if proposals %}
       {% include "_partials/card_steps.html" %}
       {% endif %}
-      {# F321 D5: a plan planted to build says it was approved on its own, or why it is held #}
-      {% if build_plate and build_plate.held %}
+      {# F321 D5: a plan planted to build says it was approved on its own, or why it is held;
+         ADR 67: one approved with a note says that instead #}
+      {% set noted = build_plate and build_plate.kind == "noted" %}
+      {% if proposals and proposals | selectattr("working_in") | list %}
+      <p id="steps-note" class="aside card-head-note">You approved this with changes: the lead is working them in, then its tickets are queued.</p>
+      {% elif build_plate and build_plate.held %}
       <div id="steps-note" class="card-head-note">
-        <div class="hold"><b>Planted to build · held for you</b>{{ build_plate.held }}</div>
+        <div class="hold"><b>{{ "Approved with your note" if noted else "Planted to build" }} · held for you</b>{{ build_plate.held }}</div>
       </div>
       {% elif build_plate %}
       <div id="steps-note" class="card-head-note">
-        <div class="built"><div><b>Planted to build</b><span>Approved on its own on {{ build_plate.approved_at | local("%d %b at %H:%M") }}{% if build_plate.queued %}: {{ build_plate.queued }} ticket{{ "s" if build_plate.queued > 1 }} queued, last on the board. Drag it up on the board to go sooner{% endif %}.</span></div></div>
+        <div class="built"><div><b>{{ "Approved with your note" if noted else "Planted to build" }}</b><span>{{ "On" if noted else "Approved on its own on" }} {{ build_plate.approved_at | local("%d %b at %H:%M") }}{% if build_plate.queued %}: {{ build_plate.queued }} ticket{{ "s" if build_plate.queued > 1 }} queued, last on the board. Drag it up on the board to go sooner{% endif %}.</span></div></div>
       </div>
       {% elif proposals %}
       <p id="steps-note" class="aside card-head-note">{% if proposals | selectattr("state", "equalto", "being revised") | list %}The lead is revising these after your message. {% endif %}Nothing becomes a ticket until you approve it.</p>

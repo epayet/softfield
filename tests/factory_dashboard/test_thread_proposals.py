@@ -623,3 +623,68 @@ def test_a_built_thread_shows_the_card_built_tag_when_card_meta_is_absent(planni
     assert "planted to build" in stamp_text, (
         "built thread with no card_meta should have planted to build text in stamp"
     )
+
+
+_WORKING_IN = (
+    "You approved this with changes: the lead is working them in, then its tickets are queued."
+)
+
+
+def _sent_back(db_path, project_id: int, approve: bool, result: str | None) -> None:
+    """f6's plan, sent back 20 min ago with a note."""
+    _write(db_path, lambda conn: _review(conn, project_id, "f6", _REVIEW_PLAN))
+    said = json.dumps({"text": "Look at the limits.", "comments": {}, "approve": approve})
+    _finished(db_path, project_id, "send_back", "f6/plan", said, result)
+
+
+@pytest.mark.parametrize("result", [None, "queued for the lead"])
+def test_a_plan_approved_with_a_note_says_so_on_its_thread_until_the_lead_replies(
+    planning, db_path, serve, result
+):
+    _sent_back(db_path, planning, True, result)
+    client = serve()
+    card = _text(_card_section(_thread(client, "f6")))
+    assert _WORKING_IN in card
+    assert "approved with a note" in card and "sent back" not in card
+
+    def reply(conn):
+        thread = metrics.planner_thread(conn, planning, "f6", NOW.isoformat())
+        metrics.add_planner_message(conn, thread["id"], "lead", NOW.isoformat(), "One question.")
+
+    _write(db_path, reply)
+    card = _text(_card_section(_thread(client, "f6")))
+    assert _WORKING_IN not in card and "sent back" not in card
+
+
+def test_a_plain_send_back_shows_as_sent_back_on_its_thread(planning, db_path, serve):
+    _sent_back(db_path, planning, False, "queued for the lead")
+    card = _text(_card_section(_thread(serve(), "f6")))
+    assert "sent back" in card and "Nothing becomes a ticket" in card
+    assert "approved" not in card
+
+
+def test_a_plan_approved_with_a_note_shows_when_and_what_is_queued(db_path, planning, serve):
+    def write(conn):
+        _seven_points(conn, planning)
+        _runner_says(conn, planning, "Approved with your note")
+        card = metrics.upsert_milestone(conn, planning, "f6", title="Card f6")
+        for ticket in ("f6-01-one", "f6-02-two"):
+            metrics.upsert_ticket(conn, planning, ticket, milestone_id=card, state="ready")
+
+    _write(db_path, write)
+    card = " ".join(_text(_card_section(_thread(serve(), "f6"))).split())
+    assert re.search(r"Approved with your note ?On \d\d \w{3} at \d\d:\d\d: 2 tickets", card)
+    assert "Planted to build" not in card
+
+
+def test_a_held_plan_approved_with_a_note_says_why(db_path, planning, serve):
+    held = "The lead worked your note into F6 · held for you: the plan drafts ADR 57"
+
+    def write(conn):
+        _seven_points(conn, planning)
+        _owner_item(conn, planning, held)
+
+    _write(db_path, write)
+    card = " ".join(_text(_card_section(_thread(serve(), "f6"))).split())
+    assert "Approved with your note · held for you the plan drafts ADR 57" in card
+    assert "Planted to build" not in card

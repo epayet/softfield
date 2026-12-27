@@ -2246,3 +2246,27 @@ def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):
 
     assert serve().get("/planning/f6/proposals/adr-20").status_code == 200
     assert len(desk_calls) == 1
+
+
+@pytest.mark.parametrize("result", [None, "queued for the lead"])
+@pytest.mark.parametrize(
+    ("text", "comments", "counts"),
+    [
+        ("Look at the limits.", {}, "a note"),
+        ("", {"1": "Keep both.", "2": "Log it."}, "2 comments"),
+        ("Look at the limits.", {"1": "Keep both.", "2": "Log it."}, "2 comments and a note"),
+    ],
+)
+def test_a_plan_approved_with_a_note_never_says_sent_back(
+    planning, db_path, serve, result, text, comments, counts
+):
+    """While the request waits and once the lead has it (F450 D6)."""
+    _write(db_path, lambda conn: _points_and_plan(conn, planning))
+    said = json.dumps({"text": text, "comments": comments, "approve": True})
+    _finished(db_path, planning, "send_back", "f6/plan", said, result)
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    assert re.search(rf"Approved with {counts} \d\d:\d\d<", html)
+    assert "The lead works it in, then the tickets are queued." in html
+    assert "Sent back" not in html and ">sent back<" not in html
+    assert html.count("Look at the limits.") == (1 if text else 0)
+    assert html.count("Keep both.") == (1 if comments else 0)

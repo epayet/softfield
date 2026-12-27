@@ -33,3 +33,12 @@ A plan approved with a note says so on its page, its thread and the Queue page, 
 - A plain send-back and a plan planted to build show as today on all three pages.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 7443
+gate_failures: ['lint', 'mypy']
+tokens: 17701689
+```
