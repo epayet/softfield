@@ -20,8 +20,12 @@ The picture to build is the row of plates in Proposed under "/agents" in `.softf
 - The numbers come from what f440-05 left in `factory_dashboard/agents.py`: the efficiency rows, and the role counts of `def agents_roles`. Compute nothing twice.
 - What an agent does is said from the roles it has jobs in, most first, in plain words, not from a list of agent names.
 - The colour is the agent's token, as in `factory_dashboard/templates/agents.html`'s other panels; the notch and readouts are in `factory_dashboard/static/dashboard.css`.
+- f440-05 wrote the page plate's markup by hand in `factory_dashboard/templates/agents.html`: D1 wants the one macro, `page_plate` in `factory_dashboard/templates/_partials/page_plate.html`, as `factory_dashboard/templates/runs.html` calls it.
+- Its two folds, "By model" and the agents with no job in 30 days, are `<details class="fold …">`, and no rule in `factory_dashboard/static/dashboard.css` styles `.fold` on this page: they show as the browser's bare text.
 
 ### Done when
+- the page plate comes from the `page_plate` macro, and says the same as now
+- the two folds' summaries have the factory look, from the tokens, and are at least 44 px high on a phone
 - one plate per agent with a job in the last 30 days, the one that spent the most first, above every table
 - a plate has the agent's name, at most three kinds of work, and up to four readouts: the first three it has of Merged, First time, Reviews, Replies to you, Checkpoints, Minutes a merge, then Spent, always, "$0" included
 - an agent that only answers the runner's checks says so in words

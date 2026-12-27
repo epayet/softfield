@@ -2,7 +2,7 @@
 id: f390-03-live-box-on-the-job-page
 milestone: f390-having-the-possibility-to-watch-a
 difficulty: 4
-depends_on: [f390-01-job-transcript-reader, f390-02-tail-stays-at-bottom-shared, f265-09-logs-box-scroll-holds-nothing]
+depends_on: [f390-01-job-transcript-reader, f390-02-tail-stays-at-bottom-shared, f265-09-logs-box-scroll-holds-nothing, f440-20-fix-job-page-says-refused-once]
 files:
   - factory_dashboard/jobs.py
   - factory_dashboard/templates/job.html
