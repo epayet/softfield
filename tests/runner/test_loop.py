@@ -19,7 +19,6 @@ from runner import (
     claude,
     dispatch,
     factory_plan,
-    gates,
     loop,
     metrics,
     planner,
@@ -32,7 +31,7 @@ from runner import (
     waits,
 )
 from runner.agents import Agent, JobResult, JobSpec
-from runner.claude import ClaudeJob, UsageLimited
+from runner.claude import UsageLimited
 from runner.config import Config
 from runner.gates import GateResult
 from runner.report import SessionReport, TaskRecord, sessions_dir
@@ -566,15 +565,6 @@ def _escalate_on_protected(repo, fake_model) -> None:
     _add_task(repo, "m1-01-thing")
     _add_task(repo, "m1-02-after", "[m1-01-thing]")
     fake_model.extend([_stray, _stray, _stray])
-
-
-def _after(repo: Path, prompt: str) -> None:
-    """m1-02-after's work, once m1-01-thing is done."""
-    (repo / "coucou" / "after.py").write_text("")
-
-
-def _logs_of(job: ClaudeJob) -> str:
-    return job.prompt.split("Run logs: ", 1)[1].split("/ ", 1)[0]
 
 
 def _limited_then(monkeypatch, *outcomes):
@@ -1240,111 +1230,6 @@ def _started_from_the_page(
     finally:
         conn.close()
     return project
-
-
-# --- a project whose main branch isn't called main (F121 D1) --------------------------------
-
-
-def _back_on_master(repo: Path) -> None:
-    assert git(repo, "branch", "--show-current").strip() == "master"
-    assert git(repo, "status", "--porcelain") == ""
-    assert git(repo, "branch", "--list", "main") == ""  # nothing made one
-
-
-def test_a_project_on_master_has_its_tickets_developed_on_it(on_master, fake_model):
-    """Branched from master, caught up with it, gated on its diff from it, merged into it."""
-    repo = on_master
-    _add_task(repo, "m1-01-thing")
-    bases: list[str] = []
-
-    def stray(repo_, prompt):
-        bases.append(git(repo_, "merge-base", "HEAD", "master"))
-        assert git(repo_, "branch", "--show-current").strip() == "task/m1-01-thing"
-        _stray(repo_, prompt)
-
-    def fix(repo_, prompt):
-        assert "coucou/secret.py" in prompt  # the gate read the diff from master
-        _undo_and_implement(repo_, prompt)
-
-    fake_model.extend([stray, fix])
-    before = git(repo, "rev-parse", "master")
-    report = _run(repo, once=True)
-    [task] = report.tasks
-    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["protected-paths"])
-    assert bases == [before]
-    assert git(repo, "show", "master:coucou/thing.py").endswith("return 42\n")
-    assert git(repo, "merge-base", "--is-ancestor", task.commit, "master") == ""
-    _back_on_master(repo)
-
-
-def test_a_lead_ticket_and_an_escalation_land_on_master(
-    on_master, fake_model, fake_lead, monkeypatch
-):
-    repo = on_master
-    _escalate_on_protected(repo, fake_model)
-    fake_model.append(_after)
-    script, jobs = fake_lead
-
-    def finish(job, repo_):
-        assert "you are on master" in job.prompt and "on main" not in job.prompt
-        diff = (repo_ / _logs_of(job) / "last.diff").read_text()
-        assert "coucou/secret.py" in diff and "project.toml" not in diff
-        git(repo_, "checkout", "-q", "task/m1-01-thing")
-        assert (repo_ / ".softfield" / "tasks" / "escalated" / "m1-01-thing.md").is_file()
-        _undo_and_implement(repo_, "")
-        (repo_ / _logs_of(job) / "decision.json").write_text('{"outcome": "finish"}')
-
-    def lead(job, repo_):
-        (repo_ / "coucou" / "lead.py").write_text("LEAD = 1\n")
-
-    script.extend([finish, lead])
-    _passes(monkeypatch)
-    loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
-    _lead_task(repo, "m1-03-lead")
-    loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
-    assert [j.kind for j in jobs][:2] == ["escalation", "lead-ticket"]
-    done = sorted(p.stem for p in (repo / ".softfield" / "tasks" / "done").glob("*.md"))
-    assert done == ["m1-01-thing", "m1-02-after", "m1-03-lead"]
-    assert git(repo, "show", "master:coucou/lead.py") == "LEAD = 1\n"
-    _back_on_master(repo)
-
-
-def test_a_job_interrupted_on_master_is_put_away_off_it(on_master, fake_model, monkeypatch):
-    repo = on_master
-    _lead_task(repo, "m1-01-lead")
-
-    def cut(job, repo_, timeout, log_path, now, resume=None):
-        _implement(repo_, "")
-        raise RuntimeError("Ctrl-C")
-
-    monkeypatch.setattr(claude, "run_claude", cut)
-    with pytest.raises(RuntimeError, match="Ctrl-C"):
-        _run(repo)
-    assert git(repo, "branch", "--show-current").strip() == "task/m1-01-lead"
-    runs.close_session(runs.open_session(_config(repo), None))
-    assert "return 42" in git(repo, "show", "task/m1-01-lead:coucou/thing.py")
-    assert "return 42" not in (repo / "coucou" / "thing.py").read_text()
-    _back_on_master(repo)
-
-
-def test_a_session_opens_only_on_the_projects_main_branch(on_master):
-    repo = on_master
-    git(repo, "checkout", "-q", "-b", "main")
-    with pytest.raises(session.RunnerError, match="clean master branch"):
-        runs.open_session(_config(repo), None)
-    git(repo, "checkout", "-q", "master")
-    s = runs.open_session(_config(repo), None)
-    assert loop.folder_not_ready(s) is None
-    git(repo, "checkout", "-q", "main")
-    assert loop.folder_not_ready(s) == (
-        "the folder is on main, not master: go back to master, then resume"
-    )
-
-
-def test_a_repo_on_master_whose_project_doesnt_say_so_is_refused(repo):
-    git(repo, "branch", "-m", "master")
-    with pytest.raises(session.RunnerError, match="clean main branch"):
-        runs.open_session(_config(repo), None)
 
 
 # --- support jobs are queued before they run (ADR 22 item 1, f8-03) --------------------------
@@ -2612,63 +2497,6 @@ def test_a_card_committed_outside_the_run_reaches_the_board_at_the_next_round(mo
     monkeypatch.setattr(loop, "sync_tickets", lambda s: synced.append("tickets"))
     loop.run_projects(lambda: [cfg], lambda cfg, key, served: False)  # type: ignore[list-item]
     assert synced == ["tickets", "cards"]  # once, when main moved from a to b
-
-
-def test_end_to_end_tests_run_only_where_the_project_names_them(tmp_path, monkeypatch):
-    """2026-10-15: every review outside Coucou stopped on "end-to-end tests fail" (no
-    tests/e2e, and no --browser in their pytest). `[checks] e2e` names them; none skips."""
-    ran: list[list[str]] = []
-
-    def bounded(cmd, cwd, timeout):
-        ran.append(cmd)
-        return 0, "1 passed", ""
-
-    monkeypatch.setattr(gates, "run_bounded", bounded)
-    assert gates.run_e2e(tmp_path, 60) == GateResult("e2e", True, gates.NO_E2E)
-    (tmp_path / ".softfield").mkdir()
-    (tmp_path / ".softfield/project.toml").write_text('[checks]\ne2e = ["tests/e2e"]\n')
-    assert gates.run_e2e(tmp_path, 60).ok
-    assert ran == [
-        [
-            *[
-                "uv",
-                "run",
-                "pytest",
-                "-q",
-                "-m",
-                "e2e",
-                "--browser",
-                "chromium",
-                "--browser",
-                "webkit",
-                "tests/e2e",
-            ]
-        ]
-    ]
-
-
-@pytest.mark.parametrize("code", [0, 1, None])
-def test_end_to_end_tests_run_the_projects_command_and_name_it(tmp_path, monkeypatch, code):
-    """F373 D1, D4: the project's argv with its folders after it, no shell in between, and the
-    output's first line is that command, passed, failed or timed out."""
-    ran: list[list[str]] = []
-
-    def bounded(cmd, cwd, timeout):
-        ran.append(cmd)
-        return code, "x" * 5000, ""
-
-    monkeypatch.setattr(gates, "run_bounded", bounded)
-    (tmp_path / ".softfield").mkdir()
-    (tmp_path / ".softfield/project.toml").write_text(
-        '[checks]\ne2e = ["tests/e2e", "web/e2e"]\ne2e_command = ["run-e2e", "; rm -rf x"]\n'
-    )
-    result = gates.run_e2e(tmp_path, 60)
-    assert ran == [["run-e2e", "; rm -rf x", "tests/e2e", "web/e2e"]]
-    assert result.ok == (code == 0)
-    first, rest = result.output.split("\n", 1)
-    assert first == "run-e2e '; rm -rf x' tests/e2e web/e2e"
-    assert rest.startswith("timed out after 60s\n") == (code is None)
-    assert rest.endswith("x" * 4000)
 
 
 def _signed_off_project(repo: Path, tmp_path: Path, monkeypatch) -> Path:

@@ -14,6 +14,7 @@ from runner import (
     claude,
     claude_job,
     dispatch,
+    loop,
     metrics,
     procs,
     requests,
@@ -936,3 +937,26 @@ def test_a_crash_keeps_no_conversation(repo, in_hand):
     s = in_hand
     runs._recover(s.git, s.state, s.state_path, s.cfg.agents)
     assert s.state.skipped_sessions == {} and s.state.timed_out == {"m1-01-thing": 1}
+
+
+# --- a project whose main branch isn't called main (F121 D1) --------------------------------
+
+
+def test_a_session_opens_only_on_the_projects_main_branch(on_master):
+    repo = on_master
+    git(repo, "checkout", "-q", "-b", "main")
+    with pytest.raises(session.RunnerError, match="clean master branch"):
+        runs.open_session(_config(repo), None)
+    git(repo, "checkout", "-q", "master")
+    s = runs.open_session(_config(repo), None)
+    assert loop.folder_not_ready(s) is None
+    git(repo, "checkout", "-q", "main")
+    assert loop.folder_not_ready(s) == (
+        "the folder is on main, not master: go back to master, then resume"
+    )
+
+
+def test_a_repo_on_master_whose_project_doesnt_say_so_is_refused(repo):
+    git(repo, "branch", "-m", "master")
+    with pytest.raises(session.RunnerError, match="clean main branch"):
+        runs.open_session(_config(repo), None)

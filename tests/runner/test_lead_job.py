@@ -31,7 +31,6 @@ from tests.runner.test_loop import (
     ROLES,
     _add_bug,
     _add_task,
-    _after,
     _closed_by,
     _config,
     _earlier_run,
@@ -40,7 +39,6 @@ from tests.runner.test_loop import (
     _lead_implements,
     _lead_task,
     _limited_then,
-    _logs_of,
     _messages,
     _passes,
     _rows,
@@ -49,6 +47,15 @@ from tests.runner.test_loop import (
     _stray,
     _undo_and_implement,
 )
+
+
+def _after(repo: Path, prompt: str) -> None:
+    """m1-02-after's work, once m1-01-thing is done."""
+    (repo / "coucou" / "after.py").write_text("")
+
+
+def _logs_of(job: ClaudeJob) -> str:
+    return job.prompt.split("Run logs: ", 1)[1].split("/ ", 1)[0]
 
 
 def _repair(s: session.Session, repo: Path, monkeypatch) -> list[str]:
@@ -1147,6 +1154,65 @@ def test_an_escalation_resumed_in_a_new_run_writes_its_decision_where_its_first_
     assert session_id == "s1" and first_run != second_run
     assert "another run" not in resumed.prompt and second_run.name not in resumed.prompt
     assert (repo / ".softfield" / "tasks" / "done" / "m1-01-thing.md").is_file()
+
+
+# --- a project whose main branch isn't called main (F121 D1) --------------------------------
+
+
+def _back_on_master(repo: Path) -> None:
+    assert git(repo, "branch", "--show-current").strip() == "master"
+    assert git(repo, "status", "--porcelain") == ""
+    assert git(repo, "branch", "--list", "main") == ""  # nothing made one
+
+
+def test_a_lead_ticket_and_an_escalation_land_on_master(
+    on_master, fake_model, fake_lead, monkeypatch
+):
+    repo = on_master
+    _escalate_on_protected(repo, fake_model)
+    fake_model.append(_after)
+    script, jobs = fake_lead
+
+    def finish(job, repo_):
+        assert "you are on master" in job.prompt and "on main" not in job.prompt
+        diff = (repo_ / _logs_of(job) / "last.diff").read_text()
+        assert "coucou/secret.py" in diff and "project.toml" not in diff
+        git(repo_, "checkout", "-q", "task/m1-01-thing")
+        assert (repo_ / ".softfield" / "tasks" / "escalated" / "m1-01-thing.md").is_file()
+        _undo_and_implement(repo_, "")
+        (repo_ / _logs_of(job) / "decision.json").write_text('{"outcome": "finish"}')
+
+    def lead(job, repo_):
+        (repo_ / "coucou" / "lead.py").write_text("LEAD = 1\n")
+
+    script.extend([finish, lead])
+    _passes(monkeypatch)
+    loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
+    _lead_task(repo, "m1-03-lead")
+    loop.run_session(_config(repo), once=False, dry_run=False, escalate=True)
+    assert [j.kind for j in jobs][:2] == ["escalation", "lead-ticket"]
+    done = sorted(p.stem for p in (repo / ".softfield" / "tasks" / "done").glob("*.md"))
+    assert done == ["m1-01-thing", "m1-02-after", "m1-03-lead"]
+    assert git(repo, "show", "master:coucou/lead.py") == "LEAD = 1\n"
+    _back_on_master(repo)
+
+
+def test_a_job_interrupted_on_master_is_put_away_off_it(on_master, fake_model, monkeypatch):
+    repo = on_master
+    _lead_task(repo, "m1-01-lead")
+
+    def cut(job, repo_, timeout, log_path, now, resume=None):
+        _implement(repo_, "")
+        raise RuntimeError("Ctrl-C")
+
+    monkeypatch.setattr(claude, "run_claude", cut)
+    with pytest.raises(RuntimeError, match="Ctrl-C"):
+        _run(repo)
+    assert git(repo, "branch", "--show-current").strip() == "task/m1-01-lead"
+    runs.close_session(runs.open_session(_config(repo), None))
+    assert "return 42" in git(repo, "show", "task/m1-01-lead:coucou/thing.py")
+    assert "return 42" not in (repo / "coucou" / "thing.py").read_text()
+    _back_on_master(repo)
 
 
 # --- a guide per language (F121 D7) ------------------------------------------------------

@@ -107,7 +107,7 @@ Lines after the thirteen tickets (2026-12-27), against D1's estimates.
 | `tests/factory_dashboard/test_board.py` | 3,413 | 3,250 |
 | `tests/factory_dashboard/test_dev_work.py` | 669 | 650 |
 | `tests/factory_dashboard/test_order.py` | 219 | 400 |
-| `tests/runner/test_loop.py` | 3,935 | 3,000 |
+| `tests/runner/test_loop.py` | 3,763 | 3,000 |
 | `tests/runner/test_planner_job.py` | 1,804 | 1,700 |
 | `tests/runner/test_review_job.py` | 1,713 | 1,950 |
 | `tests/runner/test_developer_job.py` | 2,512 | 2,500 |
@@ -116,5 +116,5 @@ Lines after the thirteen tickets (2026-12-27), against D1's estimates.
 | `tests/runner/test_claude_job.py` (F445's, not in D1) | 837 | |
 
 - **`over_limit` is gone** from `.softfield/project.toml`: no file is over its limit.
-- **`tests/runner/test_loop.py` has 65 lines to spare,** not the 450 the Replan expected (about 3,550). The next ticket that adds a few tests to it can fail `size`, so it needs one more move first.
+- **`tests/runner/test_loop.py` has 237 lines to spare** after one more move (`f446-15-room-in-the-loop-tests`; the thirteen left 65, not the 450 the Replan expected). That move took seven tests about other modules to `tests/runner/test_gates.py`, `tests/runner/test_runs.py`, `tests/runner/test_developer_job.py` and `tests/runner/test_lead_job.py`, whose lines above are from before it.
 - **f446-13:** parking a job at a limit went to `tests/runner/test_claude_job.py` with the expired login (F445's module for both). `_lead_docs`, `_headings`, `OWNER_MD` and `ROLE_SECTIONS` went there too, from `tests/runner/test_lead_job.py`: they are about the brief `runner/claude_job.py` gives a job, and the two test files would have imported each other. `_with_sonnet`, `_claude_developer`, `_alone`, `_card_ticket`, `_marked`, `LINE_47` and `REAL_FRESH_READING` went to `tests/runner/test_waits.py`.

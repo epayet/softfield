@@ -37,3 +37,10 @@ Read D2, D3, D4 and D7 in `.softfield/cards/f446-split-the-six-test-files-over.m
 - no ticket in `.softfield/tasks/ready/` or `.softfield/tasks/later/` names a moved test beside its old file
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

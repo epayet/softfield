@@ -31,12 +31,12 @@ from runner.prompts import PLANNER_APPROVED, PLANNER_BUILD
 from runner.state import State
 from tests.runner.conftest import THURSDAY, git, write_task
 from tests.runner.test_claude_job import OWNER_MD, _headings, _lead_docs
+from tests.runner.test_lead_job import _back_on_master
 from tests.runner.test_loop import (
     IDEA,
     LOOK,
     ROLES,
     _ask_from_the_dashboard,
-    _back_on_master,
     _claude_at,
     _config,
     _lead_task,

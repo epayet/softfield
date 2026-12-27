@@ -49,7 +49,7 @@ from runner.report import SessionReport, sessions_dir
 from runner.state import State, load_state, save_state
 from runner.tasks import load_dir, parse_task
 from tests.runner.conftest import THURSDAY, git, write_task
-from tests.runner.test_lead_job import _HIDDEN, _STRUCTURE, GUIDE
+from tests.runner.test_lead_job import _HIDDEN, _STRUCTURE, GUIDE, _back_on_master
 from tests.runner.test_loop import (
     COPILOT,
     LAST_TRY,
@@ -2487,6 +2487,35 @@ def test_a_direction_queued_before_adr_58_runs_as_the_last_attempt(repo, fake_mo
     [row] = _queue(repo)
     assert (row["kind"], row["done"] is not None) == ("direction", True)
     assert _state(repo).queued == {}
+
+
+# --- a project whose main branch isn't called main (F121 D1) --------------------------------
+
+
+def test_a_project_on_master_has_its_tickets_developed_on_it(on_master, fake_model):
+    """Branched from master, caught up with it, gated on its diff from it, merged into it."""
+    repo = on_master
+    _add_task(repo, "m1-01-thing")
+    bases: list[str] = []
+
+    def stray(repo_, prompt):
+        bases.append(git(repo_, "merge-base", "HEAD", "master"))
+        assert git(repo_, "branch", "--show-current").strip() == "task/m1-01-thing"
+        _stray(repo_, prompt)
+
+    def fix(repo_, prompt):
+        assert "coucou/secret.py" in prompt  # the gate read the diff from master
+        _undo_and_implement(repo_, prompt)
+
+    fake_model.extend([stray, fix])
+    before = git(repo, "rev-parse", "master")
+    report = _run(repo, once=True)
+    [task] = report.tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["protected-paths"])
+    assert bases == [before]
+    assert git(repo, "show", "master:coucou/thing.py").endswith("return 42\n")
+    assert git(repo, "merge-base", "--is-ancestor", task.commit, "master") == ""
+    _back_on_master(repo)
 
 
 # --- a guide per language (F121 D7) ------------------------------------------------------

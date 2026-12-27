@@ -917,3 +917,60 @@ def test_empty_modules_are_flagged(tmp_path: Path):
         "coucou/empty.py: a new module with no code in it",
         "coucou/empty.js: a new module with no code in it",
     ]
+
+
+def test_end_to_end_tests_run_only_where_the_project_names_them(tmp_path, monkeypatch):
+    """2026-10-15: every review outside Coucou stopped on "end-to-end tests fail" (no
+    tests/e2e, and no --browser in their pytest). `[checks] e2e` names them; none skips."""
+    ran: list[list[str]] = []
+
+    def bounded(cmd, cwd, timeout):
+        ran.append(cmd)
+        return 0, "1 passed", ""
+
+    monkeypatch.setattr(gates, "run_bounded", bounded)
+    assert gates.run_e2e(tmp_path, 60) == GateResult("e2e", True, gates.NO_E2E)
+    (tmp_path / ".softfield").mkdir()
+    (tmp_path / ".softfield/project.toml").write_text('[checks]\ne2e = ["tests/e2e"]\n')
+    assert gates.run_e2e(tmp_path, 60).ok
+    assert ran == [
+        [
+            *[
+                "uv",
+                "run",
+                "pytest",
+                "-q",
+                "-m",
+                "e2e",
+                "--browser",
+                "chromium",
+                "--browser",
+                "webkit",
+                "tests/e2e",
+            ]
+        ]
+    ]
+
+
+@pytest.mark.parametrize("code", [0, 1, None])
+def test_end_to_end_tests_run_the_projects_command_and_name_it(tmp_path, monkeypatch, code):
+    """F373 D1, D4: the project's argv with its folders after it, no shell in between, and the
+    output's first line is that command, passed, failed or timed out."""
+    ran: list[list[str]] = []
+
+    def bounded(cmd, cwd, timeout):
+        ran.append(cmd)
+        return code, "x" * 5000, ""
+
+    monkeypatch.setattr(gates, "run_bounded", bounded)
+    (tmp_path / ".softfield").mkdir()
+    (tmp_path / ".softfield/project.toml").write_text(
+        '[checks]\ne2e = ["tests/e2e", "web/e2e"]\ne2e_command = ["run-e2e", "; rm -rf x"]\n'
+    )
+    result = gates.run_e2e(tmp_path, 60)
+    assert ran == [["run-e2e", "; rm -rf x", "tests/e2e", "web/e2e"]]
+    assert result.ok == (code == 0)
+    first, rest = result.output.split("\n", 1)
+    assert first == "run-e2e '; rm -rf x' tests/e2e web/e2e"
+    assert rest.startswith("timed out after 60s\n") == (code is None)
+    assert rest.endswith("x" * 4000)
