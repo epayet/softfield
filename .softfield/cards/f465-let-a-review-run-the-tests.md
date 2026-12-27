@@ -1,4 +1,4 @@
-# Milestone F465: Let a review run the tests in parallel: its brief gives a…
+# Milestone F465: A review runs the tests in parallel, as every other check does
 
 > **State:** idea · **Origin:** review · **From:** F453 · **Edited:** yes
 > Planted by the owner on 2026-12-27.
