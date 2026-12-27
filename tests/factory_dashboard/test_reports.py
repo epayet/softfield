@@ -39,7 +39,7 @@ from factory_dashboard.reports import (
     who_did_what,
 )
 from runner import metrics
-from tests.factory_dashboard.conftest import MACHINE, open_page
+from tests.factory_dashboard.conftest import MACHINE, NOW, open_page
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 FACTORY = "softfield"
@@ -1022,6 +1022,90 @@ def test_an_idea_on_its_way_shows_the_dashed_plate(client, db_path, tmp_path):
     assert "On its way" in read
     assert "planted at the runner's next pick" in read
     assert "Plant" not in read
+
+
+def _hazard(page) -> str:
+    """``--hazard`` as the browser computes a colour."""
+    colour: str = page.evaluate(
+        "() => { const p = document.createElement('p'); p.style.color = 'var(--hazard)';"
+        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
+    )
+    return colour
+
+
+def _factory(page) -> str:
+    """``--factory`` as the browser computes a colour."""
+    colour: str = page.evaluate(
+        "() => { const p = document.createElement('p'); p.style.color = 'var(--factory)';"
+        " document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }"
+    )
+    return colour
+
+
+def test_an_idea_on_its_way_has_a_dashed_hazard_top_edge(page, db, tmp_path):
+    """An idea on its way (a plant with result None) has computed border-top-style dashed and
+    border-top-color equal to ``--hazard``."""
+    from factory_dashboard.app import create_app, get_now
+
+    _factory_repo(tmp_path, {"2026-10-19": _IDEA_READ})
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, FACTORY, repo=str(tmp_path / "softfield-repo"))
+        value = {
+            "text": f"Write Softfield's tickets smaller. {_SOURCE}",
+            "ask": False,
+            "area": "factory",
+            "from": "report-2026-10-19/1",
+        }
+        metrics.add_request(
+            conn, project_id, "plant", None, json.dumps(value), _at(10, 20, 10).isoformat()
+        )
+    finally:
+        conn.close()
+    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    open_page(page, client, "/reports/2026-10-19")
+    plate = page.locator(".report-read .idea.factory").first
+    style = plate.evaluate("el => getComputedStyle(el)")
+    assert style["borderTopStyle"] == "dashed"
+    assert style["borderTopColor"] == _hazard(page)
+
+
+def test_an_idea_at_rest_has_a_factory_left_edge_and_switches_to_hazard(page, db, tmp_path):
+    """An idea at rest has a border-left-width of 4px and a border-left-color equal to
+    ``--factory``; after a click on its Fast lane switch, border-top-color equals ``--hazard``
+    and border-left-color still equals ``--factory``."""
+    from factory_dashboard.app import create_app, get_now
+
+    _factory_repo(tmp_path, {"2026-10-19": _IDEA_READ})
+    conn = metrics.open_db(tmp_path / "factory-metrics.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, FACTORY, repo=str(tmp_path / "softfield-repo"))
+        value = {
+            "text": f"Write Softfield's tickets smaller. {_SOURCE}",
+            "ask": False,
+            "area": "factory",
+            "from": "report-2026-10-19/1",
+        }
+        req_id = metrics.add_request(
+            conn, project_id, "plant", None, json.dumps(value), _at(10, 20, 10).isoformat()
+        )
+        metrics.finish_request(conn, req_id, _at(10, 20, 11).isoformat(), "planted")
+    finally:
+        conn.close()
+    app = create_app(tmp_path / "factory-metrics.sqlite", FACTORY)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    open_page(page, client, "/reports/2026-10-19")
+    plate = page.locator(".report-read .idea.factory").first
+    style = plate.evaluate("el => getComputedStyle(el)")
+    assert int(style["borderLeftWidth"].removesuffix("px")) == 4
+    assert style["borderLeftColor"] == _factory(page)
+    plate.locator("[data-lane]").click()
+    style = plate.evaluate("el => getComputedStyle(el)")
+    assert style["borderTopColor"] == _hazard(page)
+    assert style["borderLeftColor"] == _factory(page)
 
 
 _MEMORY_READ = """# Week of 19 Oct

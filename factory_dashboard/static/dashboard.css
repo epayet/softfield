@@ -2507,10 +2507,7 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .report-projects .report-none { color: var(--muted); margin: 0; }
 .report-read p, .report-read ul { margin: 0 0 8px; max-width: 72ch; }
 .report-read h3 { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
-.report-read .idea { border: 1px solid var(--rule); border-left: 3px solid var(--hazard); background: var(--plate);
-  padding: 8px 10px; margin: 6px 0 10px; max-width: 72ch; }
-.report-read .idea q { display: block; quotes: none; }
-.report-read .idea.declined { border-left-color: var(--rule); background: var(--bay); }  /* grey, as on every other page */
+.report-read .idea { margin-bottom: 10px; max-width: 72ch; }
 .report-read .report-none { color: var(--muted); }
 /* F59 D15: In short is open, a plate a bullet; the other sections fold */
 .report-read .short { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 10px; }

@@ -25,3 +25,12 @@ Read `.softfield/cards/f433-on-a-weekly-report-an-idea.md` (D1, D2).
 - `.report-read .idea` in `dashboard.css` sets no border, background or padding, and `.report-read .idea q` and `.report-read .idea.declined` are gone
 - the listed `tests:` pass, and the new tests fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2423
+gate_failures: []
+tokens: 5923306
+```
