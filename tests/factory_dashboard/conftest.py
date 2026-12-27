@@ -1189,6 +1189,20 @@ def board_db(db_path: Path) -> Path:
     return db_path
 
 
+def _client(db: Path) -> TestClient:
+    from factory_dashboard.app import create_app, get_now
+
+    app = create_app(db, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url=ORIGIN)
+
+
+@pytest.fixture
+def board_client(board_db: Path) -> TestClient:
+    """A client over ``board_db``."""
+    return _client(board_db)
+
+
 @pytest.fixture
 def planning(db_path: Path) -> int:
     """``write_planning``'s rows in the fixture database; the project's id."""

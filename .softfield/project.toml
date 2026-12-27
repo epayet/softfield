@@ -18,7 +18,6 @@ max_test_lines = 4000
 imports_at_top = true                   # ADR 55 item 4: own modules are imported at the top
 # Already over their limit (ADR 55 item 9): this list only shrinks
 over_limit = [
-    "tests/factory_dashboard/test_board.py",
     "tests/runner/test_loop.py",
 ]
 

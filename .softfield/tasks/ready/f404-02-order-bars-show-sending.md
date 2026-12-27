@@ -11,7 +11,7 @@ files:
   - factory_dashboard/templates/board.html
   - factory_dashboard/templates/projects.html
 tests:
-  - tests/factory_dashboard/test_board.py
+  - tests/factory_dashboard/test_order.py
   - tests/factory_dashboard/test_projects.py
 area: factory
 ---
@@ -26,7 +26,7 @@ The board's and the Projects page's "Send new order" show they are sending, give
 - The two Sends: `[data-order="send"]` in `factory_dashboard/static/board.js` and in `factory_dashboard/static/projects.js`, each writing "Sending…" and "Not sent: the dashboard didn't take it. Your moves are kept; try again." itself today; the bars are in `factory_dashboard/templates/board.html` and `factory_dashboard/templates/projects.html`.
 - The board's Set aside (also `Order.send`, in board.js) shows its own press: it passes no `press` and only gains the limit.
 - The server already takes the same reorder within 60 s once (F98 D2), so "they won't be sent twice" is true; nothing changes server side.
-- Tests: `test_a_refused_send_keeps_the_moves_and_a_second_press_sends_them` in `tests/factory_dashboard/test_board.py` pins today's refusal words; the F98 tests in `tests/factory_dashboard/test_coming.py` show how to hold a request (`press_and_hold`) and shorten the limit (`window.sendingTimeout`).
+- Tests: `test_a_refused_send_keeps_the_moves_and_a_second_press_sends_them` in `tests/factory_dashboard/test_order.py` pins today's refusal words; the F98 tests in `tests/factory_dashboard/test_coming.py` show how to hold a request (`press_and_hold`) and shorten the limit (`window.sendingTimeout`).
 
 ## Done when
 - Pressed, either Send reads "Sending…" with the `sending` class (F98's belt and dashed edge), disabled; the bar's line says "Sending to the factory…"; Cancel is disabled; a drag or a ⋯ move does nothing until the answer.
