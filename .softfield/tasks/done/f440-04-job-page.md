@@ -28,3 +28,12 @@ The picture to build is Proposed under "/jobs/4681" in `.softfield/cards/f440-mo
 - at 390 px wide the stations wrap and the page doesn't scroll sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1735
+gate_failures: []
+tokens: 4624102
+```

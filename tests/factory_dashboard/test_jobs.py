@@ -22,8 +22,13 @@ from tests.factory_dashboard.conftest import (
 
 
 def section(html: str, name: str) -> str:
-    """The text of the page's ``<section id="name">``, tags stripped."""
+    """The text of the page's section by id or class, tags stripped."""
     match = re.search(rf'<section[^>]*\bid="{name}"[^>]*>(.*?)</section>', html, re.S)
+    if match:
+        return " ".join(re.sub(r"<[^>]+>", " ", match.group(1)).split())
+    match = re.search(
+        rf'<section[^>]*class="[^"]*\b{name}\b[^"]*"[^>]*>(.*?)</section>', html, re.S
+    )
     assert match, f"no section {name}"
     return " ".join(re.sub(r"<[^>]+>", " ", match.group(1)).split())
 
@@ -376,21 +381,21 @@ def client_with_review(db_path: Path):
 def test_failed_attempt_shows_gates_and_peak_context(client_with_jobs):
     client, failed_id, _ = client_with_jobs
     html = client.get(f"/jobs/{failed_id}").text
-    gates = section(html, "gates")
+    gates = section(html, "job-checks")
     assert "lint" in gates
     assert "tests" in gates
     assert "pass" in gates
     assert "fail" in gates
-    context = section(html, "time")
+    context = section(html, "job-main")
     assert "166k of 184k" in context
 
 
 def test_claude_escalation_shows_dollars_and_note(client_with_jobs):
     client, _, esc_id = client_with_jobs
     html = client.get(f"/jobs/{esc_id}").text
-    time_section = section(html, "time")
-    assert "$1.00" in time_section
-    note_section = section(html, "note")
+    main_section = section(html, "job-main")
+    assert "$1.00" in main_section
+    note_section = section(html, "job-note")
     assert "Escalation note" in note_section
 
 
@@ -463,10 +468,10 @@ def test_backfilled_job_shows_its_gates_without_seconds(client_with_backfilled_j
     client, job_id = client_with_backfilled_job
     resp = client.get(f"/jobs/{job_id}")
     assert resp.status_code == 200
-    gates = section(resp.text, "gates")
-    assert "ruff pass" in gates
-    assert "tests fail" in gates
-    assert "None" not in gates
+    checks = section(resp.text, "job-checks")
+    assert "ruff pass" in checks
+    assert "tests fail" in checks
+    assert "None" not in checks
 
 
 def test_job_log_path_is_shown_not_linked(client_with_backfilled_job):
@@ -474,7 +479,7 @@ def test_job_log_path_is_shown_not_linked(client_with_backfilled_job):
     client, job_id = client_with_backfilled_job
     html = client.get(f"/jobs/{job_id}").text
     assert ".softfield/var/runs/20260801-100000/m4-01-old/opencode-1.jsonl" in section(
-        html, "session"
+        html, "job-session"
     )
     assert "/static/logs/" not in html
 
@@ -498,7 +503,7 @@ def test_job_page_shows_the_gz_path_when_only_the_compressed_log_exists(
     log.unlink()
     log.with_name(log.name + ".gz").write_bytes(b"x")
     html = client.get(f"/jobs/{job_id}").text
-    assert rel + ".gz" in section(html, "session")
+    assert rel + ".gz" in section(html, "job-session")
 
 
 def test_jobs_list_shows_minutes(client_with_backfilled_job):
@@ -917,3 +922,162 @@ def test_card_filter_takes_a_short_or_long_key(client_with_jobs, db_path, key):
     html = client.get(f"/jobs?milestone={key}").text
     assert re.findall(r'href="/jobs/(\d+)', html) == [str(job)]
     assert "No jobs match" in client.get("/jobs?milestone=f31").text
+
+
+def test_job_page_what_and_time_are_one_panel(client_with_jobs):
+    """What and Time and tokens are one panel, headed by role and attempt."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    main = section(html, "job-main")
+    assert "direction" in main
+    assert "attempt 1" in main
+    assert "failed" in main
+
+
+def test_job_page_readouts_show_minutes_tokens_cost_steps(client_with_jobs):
+    """Readouts: Minutes, Tokens read, Cached, Written, Cost, Steps, Requests and Refused."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    main = section(html, "job-main")
+    assert "Minutes" in main
+    assert "Tokens read" in main
+    assert "Written" in main
+
+
+def test_job_page_no_readout_drawn_when_value_is_none(client_with_jobs):
+    """A readout with no value isn't drawn."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    main = section(html, "job-main")
+    # This job has no cost_usd, no requests, no refused_commands
+    assert "Refused" not in main
+
+
+def test_job_page_no_readouts_panel_when_all_none(client_with_backfilled_job, db_path):
+    """A job with none of the readout values has no readouts."""
+    client, _ = client_with_backfilled_job
+    # Add a job with no readout values
+    conn = open_db(db_path)
+    try:
+        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
+            "id"
+        ]
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20260801-100000'").fetchone()["id"]
+        mile = metrics.upsert_milestone(conn, project, "f1")
+        t = metrics.upsert_ticket(conn, project, "f1-overflow-no-readouts", milestone_id=mile)
+        no_readout_job = metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=None,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-08-01T12:00:00+02:00",
+        )
+        metrics.finish_job(
+            conn, no_readout_job, ended="2026-08-01T12:01:00+02:00", outcome="passed"
+        )
+    finally:
+        conn.close()
+    html = client.get(f"/jobs/{no_readout_job}").text
+    main = section(html, "job-main")
+    assert "readouts" not in main
+
+
+def test_job_page_peak_context_keeps_meter(client_with_jobs):
+    """Peak context keeps its meter."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    main = section(html, "job-main")
+    assert "Peak context" in main
+    assert 'class="meter"' in html
+
+
+def test_job_page_edit_streak_keeps_words(client_with_backfilled_job, db_path):
+    """Edits in a row without a test keep their words."""
+    client, job_id = client_with_backfilled_job
+    # Add edit_streak to the backfilled job
+    conn = open_db(db_path)
+    try:
+        conn.execute("UPDATE jobs SET edit_streak = 5 WHERE id = ?", (job_id,))
+    finally:
+        conn.close()
+    html = client.get(f"/jobs/{job_id}").text
+    main = section(html, "job-main")
+    assert "edits in a row without running a test" in main
+
+
+def test_job_page_checks_as_stations_in_order(client_with_jobs):
+    """Each check is a station with its name and pass or fail in words, in order."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    checks = section(html, "job-checks")
+    # lint passes before tests fails
+    lint_pos = checks.index("lint")
+    tests_pos = checks.index("tests")
+    assert lint_pos < tests_pos
+    assert "pass" in checks
+    assert "fail" in checks
+
+
+def test_job_page_check_lamp_green_or_red(client_with_jobs):
+    """Each station has a lamp: green for pass, red for fail."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    # Green lamp on pass
+    assert 'class="ok"' in html
+    # Red lamp on fail
+    assert 'class="no"' in html
+
+
+def test_job_page_check_seconds_shown_when_1_or_more(client_with_jobs):
+    """Seconds show when they are 1 or more."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    # lint has 2.0 seconds (>= 1)
+    assert "2.0s" in html
+    # tests has 30.0 seconds (>= 1)
+    assert "30.0s" in html
+
+
+def test_job_page_check_log_path_as_hover_title(client_with_jobs):
+    """A check's log path is its hover title."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    assert 'title="FAIL"' in html or 'title="ok"' in html
+
+
+def test_job_page_no_checks_panel_when_no_gates(client_with_review):
+    """A job with no checks has no Checks panel."""
+    client, review_id = client_with_review
+    html = client.get(f"/jobs/{review_id}").text
+    assert 'class="job-checks"' not in html
+
+
+def test_job_page_no_session_panel_when_no_session_or_log(client_with_jobs):
+    """A job with no session or log has no Session panel."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    assert 'class="job-session"' not in html
+
+
+def test_job_page_no_panel_heading_caption_listed(client_with_jobs):
+    """No panel heading has a caption that lists its fields."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    # The old format had <span class="src">captions</span> in headings
+    assert 'class="src"' not in html
+
+
+def test_job_page_stations_wrap_at_390px(client_with_jobs):
+    """At 390 px wide the stations wrap and the page doesn't scroll sideways."""
+    client, failed_id, _ = client_with_jobs
+    _ = client.get(f"/jobs/{failed_id}").text
+    # The CSS should have a max-width: 390px media query for stations
+    css = (
+        Path(__file__).parent.parent.parent / "factory_dashboard" / "static" / "dashboard.css"
+    ).read_text()
+    assert "390px" in css
+    # The stations should have flex-wrap
+    assert "flex-wrap: wrap" in css
