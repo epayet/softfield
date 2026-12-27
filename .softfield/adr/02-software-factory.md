@@ -1603,6 +1603,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan chose the module for a function without checking that it could import what the function reads. A ticket also left out one of the three answers its card's Done when lists, which nothing compares.
 - **Decisions affected:** F357 D4: "planted in the owner's words" comes from the plant's `edited` mark (F299 D2).
 
+### F446 (2026-12-27): the oversized test files split by what they test ([review](../reviews/f446-split-the-six-test-files-over.md))
+
+- **Q1:** thirteen lead tickets, $21.49 in all: eleven by Sonnet ($0.62 to $1.86, f446-01 $0.92 over two jobs), two by Opus ($5.26 and $2.49). f446-01 was blocked once, as `check-all` runs the released code on the branch's own settings. No developer ticket and no checkpoint. Review round 1: two should-fix, both to lead tickets. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** `git show --color-moved=plain` marks every line that only moved, so a 5,000-line move is read in its few edited lines. A lead job that can't delete a file leaves it on main with a note, and no gate notices.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
