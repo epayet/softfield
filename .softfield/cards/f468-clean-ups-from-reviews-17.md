@@ -1,4 +1,4 @@
-# Milestone F468: Clean-ups from reviews
+# Milestone F468: Clean-ups from reviews: page words, one test client, dates written once
 
 > **State:** idea · **Origin:** review · **From:** F446 · **Edited:** no
 > Planted by the owner on 2026-12-27.
