@@ -1,4 +1,4 @@
-# Milestone F466: Clean-ups from reviews
+# Milestone F466: Clean-ups from reviews: a merge's last steps, one merge search, table tests
 
 > **State:** idea · **Origin:** review · **From:** F453 · **Edited:** no
 > Planted by the owner on 2026-12-27.
