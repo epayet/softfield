@@ -1,6 +1,6 @@
 import pytest
 
-from runner import card_docs, milestone
+from runner import card_docs, due_reviews
 from runner.card_docs import (
     Card,
     card,
@@ -219,10 +219,10 @@ def test_another_milestones_short_done_tag_signs_nothing_off(repo):
     git(repo, "tag", "f1-done")
     assert not card_docs.signed_off(repo, "f1")
     assert not card_docs.signed_off(repo, "f1-new-thing")
-    assert milestone.due_reviews(repo, State()) == ["f1-new-thing"]
+    assert due_reviews.due_reviews(repo, State()) == ["f1-new-thing"]
     git(repo, "tag", "f1-new-thing-done")
     assert card_docs.signed_off(repo, "f1")
-    assert milestone.due_reviews(repo, State()) == []
+    assert due_reviews.due_reviews(repo, State()) == []
 
 
 @pytest.mark.parametrize("doc", ["# F9\n\n> **Status: planned**\n", None])

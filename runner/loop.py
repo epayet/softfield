@@ -38,6 +38,7 @@ from runner.developer_job import (
     run_task,
     waits_for_main,
 )
+from runner.due_reviews import _reviewed, due_reviews
 from runner.factory_plan import PAUSED_WORDS, _counted, _project_plan, dry_run_plan, store_plan
 from runner.gitops import (
     Git,
@@ -595,8 +596,6 @@ def _queue_due_review(s: Session) -> None:
     checkpoint's list first (F329 D1). A review waits only for a job of its own card
     (`_holds_review`, F329 D2); a fast-lane card's is queued first (F242 D2). Every reviewed
     card with a new round due is marked, queued or not: none waits for sign-off (F65 D7)."""
-    from runner.milestone import _reviewed, due_reviews  # runner.milestone imports this module
-
     due = due_reviews(s.repo, s.state)
     if s.project_id is not None:
         for key in due:

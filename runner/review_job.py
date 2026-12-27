@@ -37,6 +37,7 @@ from runner.agents import (
 from runner.claude_job import Parked, _note_unread, _record_readings
 from runner.config import is_test_code, is_test_file, project_checks, read_protected
 from runner.developer_job import _log_running, block
+from runner.due_reviews import RESTART, due_reviews
 from runner.gitops import Git
 from runner.lead_job import _repair_ticket, _written_tickets
 from runner.planner import PLANT, TURN_DOWN, TURNED_DOWN
@@ -154,8 +155,6 @@ def _drop_covered_merges(s: Session) -> bool:
     milestone's review is due, or stopped at `restart` with its fix tickets to come. Not the
     fixes of a review's last round: no round reads those, so they keep their checkpoint. One
     log line says so. True when it dropped any."""
-    from runner.milestone import RESTART, due_reviews  # runner.milestone imports this module
-
     covered = {short_key(key) for key in due_reviews(s.repo, s.state)}
     covered |= {short_key(key) for key, stop in s.state.review_stop.items() if stop == RESTART}
     covered |= under_review(s.state)  # its next round reads them (F191 D7)
@@ -708,8 +707,6 @@ def pre_review_pick(
     runner and the dry run alike (ADR 44 item 9): Claude at its real limit, and the first
     milestone in `due_reviews` order with fewer than three passed pre-reviews (``passed``: their
     start times by key) and a merge since the last. None with no ``passed`` (no database)."""
-    from runner.milestone import due_reviews  # it imports this module
-
     if passed is None or waits._held_at_the_limit(windows, at) is None:
         return None
     for key in due_reviews(repo, state):

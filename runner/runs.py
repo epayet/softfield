@@ -16,6 +16,7 @@ from runner import backup, claude_job, dispatch, metrics, procs, prompts, runlog
 from runner import report as report_mod
 from runner.agents import ANY, Agent, JobSpec
 from runner.config import Config
+from runner.due_reviews import forget_wrong_stops
 from runner.gitops import LOCAL_MODEL_AGENT, Git, with_trailers
 from runner.local_model import LIVE_EVERY
 from runner.report import SessionReport
@@ -62,8 +63,6 @@ def open_session(cfg: Config, command: str | None = "run") -> Session:
     ]
     for key in asked:
         del state.parked[key]
-    from runner.milestone import forget_wrong_stops  # runner.milestone imports this module
-
     reopened = forget_wrong_stops(cfg.repo, state)
     # A ticket parked for a limit is tried again at once: the owner may have reset the
     # allowance before restarting (2026-10-01). Still limited, it parks on Claude's new reset.

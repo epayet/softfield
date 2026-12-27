@@ -396,35 +396,6 @@ def test_another_cards_lone_merge_still_waits_for_the_count(repo):
     runs.close_session(s)
 
 
-def test_a_review_stopped_by_another_milestones_finding_goes_on(repo):
-    """bug-65: the stops the bug recorded go when the runner starts. F290's review is under way
-    again (its fix runs with no checkpoint) and due once the fix is done; a real one stays, and
-    so does a signed-off card's."""
-    from runner.milestone import due_reviews
-    from runner.review import RECURRED
-
-    _ticket_in(repo, "done", "f9-01-first")
-    _ticket_in(repo, "ready", "f9-09-fix")
-    _ticket_in(repo, "done", "f10-01-first")
-    _ticket_in(repo, "done", "f11-01-first")
-    git(repo, "tag", "f11-done")
-    state = State(
-        finding_seen={"m3-F7": 3, "f9-F1": 1, "f10-F2": 3, "f11-F1": 1},
-        review_counts={"f9": [1], "f10": [1, 1, 1], "f11": [1]},
-        review_stop={"f9": RECURRED, "f10": RECURRED, "f11": RECURRED},
-    )
-    save_state(state, _config(repo).runs_dir / "state.json")
-    s = runs.open_session(_config(repo))
-    assert s.state.review_stop == {"f10": RECURRED, "f11": RECURRED}
-    assert review_job.under_review(s.state) == {"f9"}
-    assert load_state(_config(repo).runs_dir / "state.json").review_stop == s.state.review_stop
-    _finish(repo, "f9-09-fix")
-    _merged(s, "f9-09-fix")
-    assert session.find_row(s, session.CHECKPOINT) is None  # round 2 reads it
-    assert due_reviews(repo, s.state) == ["f9"]
-    runs.close_session(s)
-
-
 def test_two_merges_of_a_milestone_still_building_queue_a_checkpoint(repo):
     for n in (1, 2):
         _ticket_in(repo, "done", f"f9-0{n}-done")

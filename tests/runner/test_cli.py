@@ -13,7 +13,8 @@ import pytest
 
 from runner import cli, loop, metrics, owner, procs, rating_store, runs, session, setup, waits
 from runner.config import load_config
-from runner.milestone import PARKED, RESTART
+from runner.due_reviews import RESTART
+from runner.milestone import PARKED
 from runner.report import SessionReport
 from runner.state import load_state, save_state
 from tests.runner.conftest import git, write_task

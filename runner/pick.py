@@ -11,6 +11,7 @@ from typing import Any
 from runner import allowance, card_docs, dispatch, order, router, waits
 from runner.agents import is_local
 from runner.config import Config, read_protected
+from runner.due_reviews import due_reviews
 from runner.review_job import in_lane
 from runner.session import (
     CHECKPOINT,
@@ -250,8 +251,6 @@ def lane_reviews(repo: Path, state: State) -> list[str]:
     """The full keys of the due reviews of cards in the fast lane (F242 D1), in milestone order:
     marked ``**Fast lane:** yes`` and not on its way out (still ready or building), whether or
     not they have a ready ticket. Their reviews go with the lane."""
-    from runner.milestone import due_reviews  # runner.milestone imports this module
-
     return [key for key in due_reviews(repo, state) if in_lane(repo, key)]
 
 

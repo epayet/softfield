@@ -12,6 +12,7 @@ from typing import Any
 from runner import allowance, config, dispatch, metrics, session, waits
 from runner.config import Config, read_protected
 from runner.developer_job import _held_by_red_main
+from runner.due_reviews import due_reviews
 from runner.pick import (
     _cards,
     _dispatch_tickets,
@@ -296,8 +297,6 @@ def _project_plan(cfg: Config, at: datetime) -> _ProjectPlan:
     state.json parked as the row the run makes of it. A queued job waits only at Claude's real
     limit, "waits for Claude's reset, <when>" (ADR 50 items 3 and 4, F279 D10): the pace line
     and the marks never hold it."""
-    from runner.milestone import due_reviews  # runner.milestone imports this module
-
     tasks = cfg.repo / ".softfield" / "tasks"
     ready = load_dir(tasks / "ready", cfg.default_max_diff)
     done = task_ids(tasks / "done")

@@ -20,10 +20,10 @@ from runner import (
     card_docs,
     config,
     dispatch,
+    due_reviews,
     loop,
     memory,
     metrics,
-    milestone,
     owner,
     planner,
     planner_job,
@@ -892,7 +892,7 @@ def _drop_round(
         _answered_block(conn, project_id, now, path.stem)
     if running:
         return f"set aside {named}: {finishes}"
-    if any(short_key(due) == key for due in milestone.due_reviews(repo, state)):
+    if any(short_key(due) == key for due in due_reviews.due_reviews(repo, state)):
         return f"set aside {named}: a review of the merged part of {name} comes first"
     return f"set aside {named}: {name} is back for your sign-off"
 
@@ -916,7 +916,7 @@ def _review_again(
     key = milestone_arg(repo, subject)
     if state.review_stop.pop(key, None) is None:
         return f"{key}: {REVIEW_NOT_STOPPED}"
-    state.review_counts[key] = []  # no rounds: due again (`milestone.due_reviews`)
+    state.review_counts[key] = []  # no rounds: due again (`due_reviews.due_reviews`)
     for row in metrics.open_owner_items(conn, project_id):
         if row["kind"] == "review-stop" and row["subject"] == key:
             metrics.resolve_owner_item(conn, row["id"], now.isoformat())

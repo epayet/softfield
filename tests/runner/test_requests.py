@@ -15,9 +15,9 @@ from runner import (
     cli,
     config,
     dispatch,
+    due_reviews,
     memory,
     metrics,
-    milestone,
     planner,
     requests,
     session,
@@ -2273,7 +2273,7 @@ def test_a_review_again_request_forgets_a_stopped_review_so_it_is_due_from_round
         "review_again f9: f9's review runs again from round 1 at the next pick"
     ]
     assert state.review_stop == {} and state.review_counts == {"f9": []}
-    assert milestone.due_reviews(repo, state) == ["f9"]
+    assert due_reviews.due_reviews(repo, state) == ["f9"]
     assert _items(repo) == [("review-stop", "f9", "x", False), ("review-stop", "f8", "x", True)]
     assert _request(repo, asked)[0] == NOW.isoformat()
     assert git(repo, "rev-parse", "HEAD") == head  # nothing in git changes

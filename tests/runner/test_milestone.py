@@ -16,6 +16,7 @@ from runner import (
     claude_job,
     cli,
     dispatch,
+    due_reviews,
     gates,
     loop,
     metrics,
@@ -80,7 +81,7 @@ def test_a_milestone_stops_for_a_restart_before_the_review(repo, monkeypatch):
     monkeypatch.setattr(
         milestone, "review_milestone", lambda *a: pytest.fail("reviewed with stale code")
     )
-    assert milestone.run_milestone(_config(repo), "m1", "HEAD") == milestone.RESTART
+    assert milestone.run_milestone(_config(repo), "m1", "HEAD") == due_reviews.RESTART
 
 
 def test_no_review_while_tickets_wait_behind_a_blocked_one(repo, monkeypatch):
@@ -669,53 +670,6 @@ def milestone_ticket(repo, folder: str, task_id: str, key: str) -> None:
     path.write_text(path.read_text().replace("milestone: 1\n", f"milestone: {key}\n"))
 
 
-def test_a_milestone_whose_tickets_are_all_done_is_due_for_review(repo):
-    milestone_ticket(repo, "done", "f9-01-a", "f9")
-    milestone_ticket(repo, "done", "f9-02-b", "f9")
-    milestone_ticket(repo, "later", "f9-03-aside", "f9")  # set aside: not part of the build
-    milestone_ticket(repo, "done", "f10-01-c", "f10")
-    milestone_ticket(repo, "ready", "f10-02-d", "f10")
-    milestone_ticket(repo, "done", "f11-01-e", "f11")
-    milestone_ticket(repo, "escalated", "f11-02-f", "f11")
-    milestone_ticket(repo, "done", "bug-01-g", "bugs")  # ADR 19: no review, no sign-off
-    assert milestone.due_reviews(repo, State()) == ["f9"]
-
-
-def test_a_due_review_goes_by_the_milestones_full_key(repo):
-    (repo / ".softfield" / "cards").mkdir(parents=True)
-    (repo / ".softfield" / "cards" / "f9-always-on.md").write_text(MILESTONE_DOC)
-    milestone_ticket(repo, "done", "f9-01-a", "f9")
-    assert milestone.due_reviews(repo, State()) == ["f9-always-on"]
-
-
-def test_a_reviewed_or_signed_off_milestone_isnt_due_again(repo):
-    milestone_ticket(repo, "done", "f9-01-a", "f9")
-    assert milestone.due_reviews(repo, State(review_stop={"f9": "clean"})) == []
-    # A review a restart cut short carries on, from the rounds in state.json.
-    restarted = State(review_counts={"f9": [2]}, review_stop={"f9": milestone.RESTART})
-    assert milestone.due_reviews(repo, restarted) == ["f9"]
-    reviews = repo / ".softfield" / "reviews"
-    reviews.mkdir(parents=True)
-    (reviews / "f9.md").write_text(REVIEW_DOC)  # reviewed interactively
-    assert milestone.due_reviews(repo, State()) == []
-    assert milestone.due_reviews(repo, State(review_counts={"f9": [3]})) == ["f9"]  # a Ctrl-C
-    (reviews / "f9.md").unlink()
-    git(repo, "tag", "f9-done")
-    assert milestone.due_reviews(repo, State()) == []
-
-
-def test_a_review_stopped_for_end_to_end_tests_the_project_doesnt_name_is_due_again(repo):
-    """F135 D2: F28's and F19's reviews stopped on a `tests/e2e` the split removed. With no
-    end-to-end tests in `[checks]`, that stop can only be stale: the review runs again."""
-    milestone_ticket(repo, "done", "f9-01-a", "f9")
-    stopped = State(review_stop={"f9": milestone.E2E_STOP})
-    assert milestone.due_reviews(repo, stopped) == ["f9"]
-    assert milestone.due_reviews(repo, State(review_stop={"f9": "clean"})) == []
-    toml = repo / ".softfield" / "project.toml"
-    toml.write_text(toml.read_text().replace("[checks]\n", '[checks]\ne2e = ["tests/e2e"]\n'))
-    assert milestone.due_reviews(repo, stopped) == []  # a real failure waits for the owner
-
-
 def test_a_review_with_no_end_to_end_tests_goes_on_to_claudes_round(repo, monkeypatch, capsys):
     """F135 D1: no end-to-end tests in `[checks]`, so nothing runs and the round goes on."""
     _milestone_repo(repo)
@@ -891,7 +845,7 @@ def _save(repo, state: State) -> None:
 
 
 def _due(repo) -> list[str]:
-    return milestone.due_reviews(repo, load_state(_state_path(repo)))
+    return due_reviews.due_reviews(repo, load_state(_state_path(repo)))
 
 
 def _tagged(repo, tag: str) -> str:
@@ -953,63 +907,6 @@ def test_two_approvals_before_the_review_make_one_round_that_reads_both(repo, ba
     assert all(f"`git show {sha[:9]}`" in scope for sha in merges) and "f9-01-a" not in scope
 
 
-@pytest.mark.parametrize("folder", ["ready", "blocked", "escalated"])
-def test_no_new_round_while_a_ticket_of_the_card_is_building(repo, folder):
-    _reviewed_f9(repo)
-    _commit(repo, "F9 plan approved")
-    _merge(repo, "f9-02-b")
-    milestone_ticket(repo, folder, "f9-03-c", "f9")
-    assert _due(repo) == []
-
-
-def test_an_approval_that_built_nothing_makes_no_round(repo):
-    _reviewed_f9(repo)
-    _commit(repo, "F9 plan approved")  # docs alone
-    milestone_ticket(repo, "later", "f9-02-b", "f9")
-    _commit(repo, "runner: f9-02-b set aside")
-    assert _due(repo) == []
-
-
-def test_a_reviews_own_last_fixes_make_no_round(repo):
-    _commit(repo, "F9 plan approved")  # the first plan, before the review
-    _reviewed_f9(repo)
-    _merge(repo, "f9-02-fix")
-    assert _due(repo) == []
-
-
-def test_another_cards_approval_or_merge_makes_no_round(repo):
-    """F5's name starts F59's."""
-    git(repo, "tag", "f5-start")
-    _merge(repo, "f5-01-a")
-    _merge(repo, "f59-01-a")
-    _commit(repo, "review F5 round 1")
-    _commit(repo, "review F59 round 1")
-    _save(repo, State(review_stop={"f5": "clean", "f59": "clean"}))
-    _commit(repo, "F59 plan approved")
-    _merge(repo, "f5-02-fix")  # F59 approved, F5 merged
-    assert _due(repo) == []
-    _merge(repo, "f59-02-b")
-    assert _due(repo) == ["f59"]
-
-
-def test_a_review_with_no_round_commit_has_no_new_round(repo):
-    _merge(repo, "f9-01-a")
-    _save(repo, State(review_stop={"f9": "review output unusable: x"}))
-    _commit(repo, "review F9 round 1, its findings unread")
-    _commit(repo, "F9 plan approved")
-    _merge(repo, "f9-02-b")
-    assert _due(repo) == []
-
-
-def test_a_signed_off_card_has_no_new_round_and_its_log_is_never_read(repo, monkeypatch):
-    _reviewed_f9(repo)
-    _commit(repo, "F9 plan approved")
-    _merge(repo, "f9-02-b")
-    git(repo, "tag", "f9-done")
-    monkeypatch.setattr(milestone, "_commits", lambda *a: pytest.fail("read the log"))
-    assert _due(repo) == []
-
-
 def test_a_parked_or_restarted_round_goes_on_from_its_own_tag(repo, bases):
     last = _reviewed_f9(repo)
     _commit(repo, "F9 plan approved")
@@ -1019,43 +916,12 @@ def test_a_parked_or_restarted_round_goes_on_from_its_own_tag(repo, bases):
     assert _due(repo) == ["f9"]
     milestone.run_due_review(cfg, "f9")
     _commit(repo, "review F9 round 1")  # and restarted after one
-    _save(repo, State(review_counts={"f9": [1]}, review_stop={"f9": milestone.RESTART}))
+    _save(repo, State(review_counts={"f9": [1]}, review_stop={"f9": due_reviews.RESTART}))
     assert _due(repo) == ["f9"]
     milestone.run_due_review(cfg, "f9")
     assert bases == ["f9-round-2-start"] * 3 and _tagged(repo, bases[0]) == last
     assert load_state(_state_path(repo)).review_counts == {"f9": [1]}
     assert git(repo, "tag", "--list", "f9-round-*").split() == ["f9-round-2-start"]
-
-
-@pytest.mark.parametrize("usable", [True, False])
-def test_a_round_that_stopped_isnt_due_until_more_is_approved_and_merged(repo, monkeypatch, usable):
-    """Also when it stopped with no round's commit: its findings couldn't be read."""
-    last = _reviewed_f9(repo)
-    _commit(repo, "F9 plan approved")
-    _merge(repo, "f9-02-b")
-
-    def run_claude(job, repo_, timeout, log_path, now, resume=None):
-        if usable:
-            _review_writes(job, repo_, [])
-            (repo_ / ".softfield" / "reviews" / "f9.md").write_text(REVIEW_DOC)
-        return JobResult(ok=True, text="", duration_s=1.0)
-
-    monkeypatch.setattr(claude, "run_claude", run_claude)
-    monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
-    cfg = _config(repo)
-    stop = milestone.run_due_review(cfg, "f9")
-    assert stop == "clean" if usable else stop.startswith("review output unusable")
-    assert _tagged(repo, "f9-round-2-start") == last
-    assert _due(repo) == []
-    _commit(repo, "F9 plan approved")
-    assert _due(repo) == []
-    _merge(repo, "f9-03-c")
-    assert _due(repo) == ["f9"]
-    reviewed = git(repo, "log", "-1", "--grep=^review F9 round 1$", "--format=%H").strip()
-    milestone.run_due_review(cfg, "f9")
-    # a stop with no commit read nothing: the next round still starts at the last review
-    assert _tagged(repo, "f9-round-3-start" if usable else "f9-round-2-start") == reviewed
-    assert (reviewed == last) is not usable
 
 
 def test_a_finished_review_ends_with_one_commit_its_numbers(repo, monkeypatch):
@@ -1184,7 +1050,7 @@ def test_a_round_that_wrote_nothing_leaves_the_last_rounds_number(repo, monkeypa
     first = _sheet(repo)
     _built_more(repo, "f9-03-c")
     monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", False, "boom"))
-    assert milestone.run_due_review(_config(repo), "f9") == milestone.E2E_STOP
+    assert milestone.run_due_review(_config(repo), "f9") == due_reviews.E2E_STOP
     assert git(repo, "tag", "--list", "f9-round-3-start").strip()
     assert _sheet(repo) == first and first["round_no"] == 2
 
@@ -1322,10 +1188,10 @@ def _round_2_once_the_fix_is_done(repo, cfg, prompts: list[str], *, park: bool) 
     state = load_state(cfg.runs_dir / "state.json")
     assert "m1" not in state.review_stop and state.review_counts["m1"] == [1]
     assert all(row["done"] is not None for row in _rows(repo, "work_queue"))
-    assert milestone.due_reviews(repo, state) == []  # the fix is still in ready/
+    assert due_reviews.due_reviews(repo, state) == []  # the fix is still in ready/
     git(repo, "mv", ".softfield/tasks/ready/m1-05-fix.md", ".softfield/tasks/done/")
     git(repo, "commit", "-q", "-m", "m1-05-fix: done")
-    assert milestone.due_reviews(repo, state) == ["m1"]
+    assert due_reviews.due_reviews(repo, state) == ["m1"]
     assert milestone.review_milestone(cfg, "m1", "m1-start", park=park) == "clean"
     assert len(prompts) == 2 and "Round 2" in prompts[1]
 
@@ -1424,7 +1290,7 @@ def test_a_restart_with_no_round_left_stops_instead_of_restarting_again(repo, mo
     state_path = cfg.runs_dir / "state.json"
     state = load_state(state_path)
     state.review_counts["m1"] = [3, 2, 1]
-    state.review_stop["m1"] = milestone.RESTART
+    state.review_stop["m1"] = due_reviews.RESTART
     save_state(state, state_path)
     monkeypatch.setattr(milestone, "run_e2e", lambda *a: GateResult("e2e", True, ""))
     assert milestone.review_milestone(cfg, "m1", "m1-start") == "review rounds used up"

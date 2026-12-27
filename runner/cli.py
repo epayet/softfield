@@ -45,12 +45,12 @@ from runner.config import (
     machine_metrics_db,
     project_name,
 )
+from runner.due_reviews import RESTART
 from runner.gates import layout_problems
 from runner.gitops import Git, GitError
 from runner.loop import run_session
 from runner.milestone import (
     PARKED,
-    RESTART,
     milestone_metrics,
     milestone_summary,
     review_milestone,
