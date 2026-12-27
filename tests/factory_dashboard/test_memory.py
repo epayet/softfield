@@ -1529,6 +1529,12 @@ def test_formatted_draws_images_as_their_words_in_italics(memory_client, repos):
     assert _formatted(memory_client, repos, typed) == (
         "<p><em>a cat</em></p><ul><li><em>dog</em> <code>![as](typed)</code></li></ul>"
     )
+    # an <img> tag, for a width Markdown can't give; its words are escaped, and so is one without
+    typed = '<img src="p.png" width="390" alt="a <b> & c">\n\n`<img alt="d">` <img src="e.png">'
+    assert _formatted(memory_client, repos, typed) == (
+        "<p><em>a &lt;b&gt; &amp; c</em></p>"
+        '<p><code>&lt;img alt="d"&gt;</code> &lt;img src="e.png"&gt;</p>'
+    )
 
 
 def test_formatted_shows_a_script_tag_as_text_in_code_and_cells(memory_client, repos):

@@ -28,9 +28,9 @@ Each step is explained in [Install](#install) and [Your first project](#your-fir
 
 ## What makes it different
 
-- **You stay in control.** You approve every plan, order the work and sign off the result, from
-  your phone on your home network if you like. A program runs the checks before each merge, and no
-  model can talk its way past it.
+- **You stay in control.** You approve every plan, unless you plant an idea to be built without
+  asking. You order the work and sign off the result, from your phone on your home network if you
+  like. A program runs the checks before each merge, and no model can talk its way past it.
 - **You see it before it is built.** A change to a page comes with a mock-up, today beside
   proposed. A big decision is written down as a short record (an ADR) and waits for your yes.
 - **It learns your taste.** Your preferences are plain text files that the jobs read. As you work,

@@ -210,15 +210,17 @@ _FENCE = re.compile(r"([ \t]*)(`{3,})[^`]*")
 # the row under a table's header: |---|:---:|
 _TABLE_RULE = re.compile(r"\|(?:[ \t]*:?-+:?[ \t]*(?:\||$))+")
 _CELL_END = re.compile(r"(?<!\\)\|")
-# a code span, kept as typed, or an image and its words
-_IMAGE = re.compile(r"(`[^`]+`)|!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)")
+# a code span, kept as typed, or an image and its words: Markdown's, or an <img> tag's alt
+_IMAGE = re.compile(
+    r"(`[^`]+`)|!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)|<img\s(?:[^>]*\s)?alt=\"([^\"]*)\"[^>]*>"
+)
 # stand for <em> and </em> while ``inline_html`` and ``_to_html`` escape the text around them
 _EM, _END_EM = "\x01", "\x02"
 
 
 def _no_images(text: str) -> str:
     """``text`` with each image as its words, marked for italics."""
-    return _IMAGE.sub(lambda found: found[1] or f"{_EM}{found[2]}{_END_EM}", text)
+    return _IMAGE.sub(lambda found: found[1] or f"{_EM}{found[2] or found[3] or ''}{_END_EM}", text)
 
 
 def _italics(html: str) -> Markup:
