@@ -31,3 +31,10 @@ Read the Decisions in `.softfield/cards/f446-split-the-six-test-files-over.md`, 
 - `## Replan (f446-08)` in the card doc lists each ticket checked and what changed, or "unchanged", with the size expected of each file
 - `tests/runner/test_tasks.py` passes, so every ready ticket passes pre-flight
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -11,6 +11,10 @@ files:
   - tests/runner/conftest.py
   - .softfield/project.toml
   - .softfield/developer.md
+  - tests/runner/test_developer_job.py
+  - tests/runner/test_notify.py
+  - tests/runner/test_planner.py
+  - tests/runner/test_report.py
 tests:
   - tests/runner/test_loop.py
   - tests/runner/test_planner_job.py
@@ -24,7 +28,8 @@ Read the Decisions in `.softfield/cards/f446-split-the-six-test-files-over.md` (
 - Sections to move: "the planning room: the owner's messages go first", "one job answers every message waiting on its thread (F267 D2)", "a project started from the Projects page is set up by the lead", "the weekly report (F59 D5, D6)", with a planner reply's merges, its titles, its mock-ups and its plan branch.
 - Staying (D3): which project's reply goes first, a starred reply, a setup that goes before every other job, Run this now, the pause.
 - "a project whose main branch isn't called main (F121 D1)" sits between them: only its test about plans moves (`test_a_project_on_master_has_its_plans_drafted_from_it`).
-- D4: `_config`, `_rows`, `fake_model` and the other helpers several files import. A fixture goes to `tests/runner/conftest.py`; `tests/runner/test_planner_job.py` may import the rest from `tests/runner/test_loop.py`, never the reverse.
+- Also move `test_a_planners_jobs_carry_the_sections_as_their_system_prompt`, under "building on the work".
+- D4 says which helper goes where: here `fake_model` and `fake_lead` go to `tests/runner/conftest.py`, and `_on_wednesday` and `_writes_the_report` move with the report. Point their importers at the new places. `tests/runner/test_planner_job.py` may import from `tests/runner/test_loop.py`, never the reverse.
 - D7: the tickets and `.softfield/developer.md` that name a moved test.
 
 ### Done when
