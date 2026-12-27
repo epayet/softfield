@@ -28,10 +28,10 @@ from factory_dashboard.meters import (
     reserve_switches,
 )
 from factory_dashboard.queries import ago
-from factory_dashboard.reports import unread_reports
 from factory_dashboard.web import Db, Now, Project
 from runner import metrics, ticket_checks
-from runner.requests import CHANGE, PLANT, owners_words
+from runner.planner_job import REPORT_ITEM
+from runner.requests import CHANGE, PLANT, READ_REPORT, owners_words
 from runner.tasks import milestone_order, short_key
 
 if TYPE_CHECKING:
@@ -405,6 +405,22 @@ REPORT = "report"  # the runner's owner item when a weekly report landed (F59 D1
 def _week_of(monday: str) -> str:
     day = date.fromisoformat(monday)
     return f"Week of {day.day} {day:%b}"
+
+
+# --- a new report on the desk (f59-14, F59 D14) -------------------------------------------
+
+
+def unread_reports(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """The (project, Monday) of every open ``report`` item the owner hasn't opened: one with a
+    ``read_report`` waiting for the runner is opened already."""
+    rows = conn.execute(
+        "SELECT p.name, i.subject FROM owner_items i JOIN projects p ON p.id = i.project_id"
+        " WHERE i.kind = ? AND i.resolved IS NULL AND NOT EXISTS (SELECT 1 FROM owner_requests r"
+        " WHERE r.project_id = i.project_id AND r.kind = ? AND r.subject = i.subject"
+        " AND r.done IS NULL)",
+        (REPORT_ITEM, READ_REPORT),
+    ).fetchall()
+    return {(row[0], row[1]) for row in rows}
 
 
 @dataclass(frozen=True)

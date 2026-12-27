@@ -49,7 +49,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
         projects,
         proposal,
         queue,
-        reports,
+        reports_page,
         requests,
         runs,
         stacks_routes,
@@ -70,7 +70,7 @@ def create_app(db: Path, project: str, host: str = HOST) -> FastAPI:
     app.include_router(line.router)
     app.include_router(tickets.router)
     app.include_router(jobs.router)
-    app.include_router(reports.router)
+    app.include_router(reports_page.router)
     app.include_router(projects.router)
     app.include_router(stacks_routes.router)
     app.include_router(runs.router)
