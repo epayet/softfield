@@ -1,6 +1,6 @@
 # Review: F446, Split the oversized test files by what they test
 
-- **Status:** reviewed on 2026-12-27, two rounds: the first round's two small fixes are merged, nothing is open, and it is ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 
