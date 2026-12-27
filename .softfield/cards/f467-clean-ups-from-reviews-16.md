@@ -1,4 +1,4 @@
-# Milestone F467: Clean-ups from reviews
+# Milestone F467: Clean-ups from reviews: Milestones order, theme colours, top bar status
 
 > **State:** idea · **Origin:** review · **From:** F428 · **Edited:** no
 > Planted by the owner on 2026-12-27.
