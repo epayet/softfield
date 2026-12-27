@@ -1,4 +1,4 @@
-# Milestone F457: When a lead ticket is blocked because it changed nothing,…
+# Milestone F457: A ticket blocked with nothing changed says why, in the job's own words
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-27.
