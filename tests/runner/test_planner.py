@@ -2189,3 +2189,28 @@ def test_the_report_job_reads_every_projects_drops(repo, fake_model, monkeypatch
     for n in (1, 2, 3):
         assert f"why: {{reason}} {n}" in job.prompt
     assert "at most one suggestion" in job.prompt
+    assert "turned down" not in job.prompt
+
+
+def test_the_report_job_reads_the_weeks_turned_down_ideas(repo, fake_model, monkeypatch):  # noqa: F811
+    """f357-04: of every project, asked in the report's week (26 Oct)."""
+    _on_wednesday(repo, monkeypatch)
+    conn = metrics.open_db(_config(repo).metrics_db)
+    try:
+        for name, at, why in (
+            (_config(repo).project_name, "2026-10-28T12:00:00+00:00", "{ours}"),
+            ("bird-log", "2026-10-29T12:00:00+00:00", "theirs"),
+            ("bird-log", "2026-11-03T12:00:00+00:00", "too-late"),
+        ):
+            project = metrics.upsert_project(conn, name)
+            value = json.dumps({"text": "An idea.", "why": why})
+            metrics.add_request(conn, project, planner.TURN_DOWN, f"f1/{why}", value, at)
+    finally:
+        conn.close()
+    jobs: list[Any] = []
+    _writes_the_report(monkeypatch, jobs)
+    _run(repo)
+    [job] = jobs
+    assert f'- {_config(repo).project_name}, f1/{{ours}}, turned down: "{{ours}}"' in job.prompt
+    assert '- bird-log, f1/theirs, turned down: "theirs" — An idea.' in job.prompt
+    assert "too-late" not in job.prompt

@@ -4,9 +4,10 @@ findings, the merges a review covers, and fix tickets. Checkpoints the queue run
 
 import json
 import re
+import time
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -810,9 +811,17 @@ def test_the_stand_in_prompt_asks_for_the_kind_of_fix_with_a_real_example_path()
 # --- the owner's answers to review ideas, read by the next reviews (F357 D4) ---
 
 
-def _ask(conn, kind: str, value: object, *, subject=None, result=None, project="coucou") -> None:
+def _ask(
+    conn,
+    kind: str,
+    value: object,
+    *,
+    subject=None,
+    result=None,
+    project="coucou",
+    at="2026-12-10T10:00:00+00:00",
+) -> None:
     """A request as the dashboard writes it; open unless it has a ``result``."""
-    at = "2026-12-10T10:00:00+00:00"
     pid = metrics.upsert_project(conn, project)
     row = metrics.add_request(conn, pid, kind, subject, json.dumps(value), at)
     if result is not None:
@@ -896,6 +905,50 @@ def test_only_the_last_twenty_ideas_answered_on_the_project(answers_db):
     lines = review_job.idea_answers(answers_db, "coucou").splitlines()
     assert [line.split(",")[0] for line in lines] == [f"- f1/{n}" for n in range(22, 2, -1)]
     assert lines[0].endswith("Idea 22 again")
+
+
+def test_a_weeks_turn_downs_are_every_projects_each_named(answers_db):
+    """f357-04: an idea's id is unique in one project only."""
+    _turn_down(answers_db, "f1/2", "Ours.", "too\nbig")
+    _turn_down(answers_db, "f1/2", "Theirs.", project="other")
+    _plant(answers_db, "f1/3", "A planted one")
+    assert review_job.turned_down_in(answers_db, date(2026, 12, 7)) == [
+        '- coucou, f1/2, turned down: "too big" — Ours.',
+        "- other, f1/2, turned down: no reason given — Theirs.",
+    ]
+
+
+def test_an_idea_of_another_week_or_planted_since_is_not_the_weeks(answers_db):
+    _turn_down(answers_db, "f1/1", "The week before", at="2026-12-02T10:00:00+00:00")
+    _turn_down(answers_db, "f1/2", "The week after", at="2026-12-16T10:00:00+00:00")
+    _turn_down(answers_db, "f1/3", "Planted after all")
+    _plant(answers_db, "f1/3", "Planted after all", at="2026-12-20T10:00:00+00:00")
+    _turn_down(answers_db, "f1/4", "Refused", result="a turn_down request is JSON")
+    _turn_down(answers_db, "f1/5", "Still down")
+    _plant(answers_db, "f1/5", "Still down", result="no such area")
+    assert review_job.turned_down_in(answers_db, date(2026, 12, 7)) == [
+        "- coucou, f1/5, turned down: no reason given — Still down"
+    ]
+
+
+def test_every_turn_down_of_the_week_is_listed_past_the_reviews_twenty(answers_db):
+    for n in range(1, 26):
+        _turn_down(answers_db, f"f1/{n}", f"Idea {n}")
+    assert len(review_job.turned_down_in(answers_db, date(2026, 12, 7))) == 25
+
+
+@pytest.mark.parametrize("zone", ["Pacific/Auckland", "America/Los_Angeles"])
+def test_the_turn_downs_week_is_the_local_one(answers_db, monkeypatch, zone):
+    # Sunday 6 Dec 20:00 UTC is Monday in Auckland and still Sunday in Los Angeles
+    _turn_down(answers_db, "f1/1", "On the edge", at="2026-12-06T20:00:00+00:00")
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    try:
+        listed = review_job.turned_down_in(answers_db, date(2026, 12, 7))
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert len(listed) == (1 if zone == "Pacific/Auckland" else 0)
 
 
 def test_the_review_job_reads_the_answers_of_its_own_project_only(repo, monkeypatch):

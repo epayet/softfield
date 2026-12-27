@@ -4,15 +4,17 @@ the pre-review, fix tickets, findings and the merges they cover (docs/workflow.m
 import json
 import re
 import sqlite3
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from factory_dashboard import reports
 from runner import (
     allowance,
     card_docs,
@@ -919,21 +921,44 @@ def _idea_answer(row: sqlite3.Row) -> tuple[str, str] | None:
     return idea, f"- {idea}, turned down: {reason} — {' '.join(text.split())}"
 
 
-def idea_answers(conn: sqlite3.Connection, project: str) -> str:
-    """The owner's last answers to the ideas posted to ``project``, newest first, one line each,
-    for its reviews to weigh new ideas against. An idea's latest answer is its only one."""
+def _latest_answers(conn: sqlite3.Connection, project: str) -> Iterator[tuple[sqlite3.Row, str]]:
+    """Each idea posted to ``project`` that the owner answered, as its latest answer's request
+    and line, newest first. An idea's latest answer is its only one."""
     rows = conn.execute(
         "SELECT r.* FROM owner_requests r JOIN projects p ON p.id = r.project_id"
         " WHERE p.name = ? AND r.kind IN (?, ?) ORDER BY r.id DESC",
         (project, PLANT, TURN_DOWN),
     )
-    answers: dict[str, str] = {}
+    seen: set[str] = set()
     for row in rows:
-        if answer := _idea_answer(row):
-            answers.setdefault(*answer)
-        if len(answers) == ANSWERS_SHOWN:
-            break
-    return "\n".join(answers.values()) or "none yet"
+        if (answer := _idea_answer(row)) and answer[0] not in seen:
+            seen.add(answer[0])
+            yield row, answer[1]
+
+
+def idea_answers(conn: sqlite3.Connection, project: str) -> str:
+    """The owner's last answers to the ideas posted to ``project``, newest first, one line each,
+    for its reviews to weigh new ideas against."""
+    latest = islice(_latest_answers(conn, project), ANSWERS_SHOWN)
+    return "\n".join(line for _, line in latest) or "none yet"
+
+
+def turned_down_in(conn: sqlite3.Connection, monday: date) -> list[str]:
+    """Every project's ideas turned down in the week of ``monday``, and not planted since, one
+    line each with its project, for the weekly report (F357). An idea's id is unique in one
+    project only, so they are read project by project."""
+    names = conn.execute(
+        "SELECT DISTINCT p.name FROM owner_requests r JOIN projects p ON p.id = r.project_id"
+        " WHERE r.kind = ? ORDER BY p.name",
+        (TURN_DOWN,),
+    ).fetchall()
+    return [
+        f"- {name}, {line.removeprefix('- ')}"
+        for (name,) in names
+        for row, line in _latest_answers(conn, name)
+        if row["kind"] == TURN_DOWN
+        and reports.monday_of(datetime.fromisoformat(row["created"])) == monday
+    ]
 
 
 def review_reason(key: str) -> str:

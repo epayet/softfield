@@ -35,3 +35,10 @@ Read `.softfield/cards/f357-i-currently-just-ignore-the-ideas.md` (Plan, D4, D7)
 - `idea_answers` still gives a review what it did
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

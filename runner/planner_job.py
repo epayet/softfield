@@ -34,6 +34,7 @@ from runner.claude_job import Parked
 from runner.config import Config, factorys_own
 from runner.gitops import Git, GitError, with_trailers
 from runner.pick import _dispatch_tickets
+from runner.review_job import turned_down_in
 from runner.session import (
     CHECK_TICKETS,
     CLAUDE,
@@ -880,11 +881,11 @@ def run_report(s: Session, row: dispatch.Queued) -> None:
     except Exception as exc:  # the numbers are the report's ground: none, no report
         s.report.notes.append(f"The report of {row.subject} can't run: its numbers failed: {exc}.")
         return
+    drops = _record(s, memory.drops, None, 40) or []
+    turned = _record(s, turned_down_in, monday) or []
     job = JobSpec(
         role=REPORT,
-        prompt=prompts.report_prompt(
-            monday, path, scopes, files, _record(s, memory.drops, None, 40) or []
-        ),
+        prompt=prompts.report_prompt(monday, path, scopes, files, drops, turned),
         timeout=s.cfg.claude_timeout,
         edit=(f"{REPORTS}/*",),
         commands=(*GIT_READ_COMMANDS, look.COMMAND),

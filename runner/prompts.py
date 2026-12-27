@@ -970,12 +970,21 @@ and no Memory section when nothing is worth it.
 
 The memory files:
 {memory}
-{dropped}
+{dropped}{turned_down}
 The numbers below are computed from the metrics database: quote them, never change them. To \
 find out why, read the database with `softfield look sql "<one SELECT>"`, the week's \
 milestone reviews in .softfield/reviews/ and the blocked tickets in .softfield/tasks/blocked/.
 """
 )
+# F357: only in a week with an idea turned down (`review_job.turned_down_in`).
+TURNED_DOWN_IDEAS = """
+## Ideas the owner turned down this week
+Ideas from reviews and reports, each with its project and the owner's reason. When a pattern \
+shows, you may add at most one `> Remember (<scope>):` line from them under `### Memory`, a rule \
+about which ideas to suggest: only when two or more of these reasons say the same thing, and \
+never one that would hold back a security finding. Otherwise add none from them.
+{lines}
+"""
 # F294 D8 (ADR 58 item 7): only in a week with a last attempt.
 LAST_ATTEMPTS = """
 The last attempts (attempt 3, which Sonnet takes since ADR 58) are below by who took them. \
@@ -1113,11 +1122,14 @@ def report_prompt(
     scopes: Sequence[tuple[str, Week]],
     files: Sequence[tuple[str, MemoryFile]] = (),
     drops: Sequence[Drop] = (),
+    turned_down: Sequence[str] = (),
 ) -> str:
     """The weekly report's prompt (``REPORT``): the week of ``monday``, written to ``path``, with
     each scope's numbers, the whole factory's first, the memory ``files`` by scope
-    (``memory.scoped_files``) and the suggestions the owner dropped (``memory.drops``)."""
+    (``memory.scoped_files``), the suggestions the owner dropped (``memory.drops``) and the lines
+    of the week's ideas they turned down."""
     dropped = dropped_lines(drops)
+    ideas = TURNED_DOWN_IDEAS.format(lines="\n".join(turned_down)) if turned_down else ""
     head = REPORT.format(
         week=_short_day(monday),
         monday=f"Monday {_short_day(monday)}",
@@ -1125,6 +1137,7 @@ def report_prompt(
         path=path,
         memory="\n".join(_memory_line(scope, file) for scope, file in files) or "none",
         dropped=dropped + DROPPED_REPEATED if dropped else "",
+        turned_down=ideas,
     )
     if any(week.last_attempts for _, week in scopes):
         head += LAST_ATTEMPTS

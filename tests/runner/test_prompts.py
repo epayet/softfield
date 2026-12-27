@@ -573,6 +573,23 @@ def test_the_report_prompt_shows_the_drops_and_asks_for_one_rule_from_repeated_r
     assert "Remember line about how to suggest" in said and "idea for the factory" in said
 
 
+def test_the_report_prompt_lists_the_turned_down_ideas_and_asks_for_one_repeated_rule():
+    """f357-04."""
+    monday = date(2026, 10, 19)
+    scopes = [("The whole factory", _a_week(monday, 80, 4))]
+    plain = prompts.report_prompt(monday, "r.md", scopes)
+    assert prompts.report_prompt(monday, "r.md", scopes, turned_down=[]) == plain
+    assert "turned down" not in plain
+    lines = ['- coucou, f1/2, turned down: "{too} big" — Ours.', "- other, f1/2, x"]
+    text = prompts.report_prompt(monday, "r.md", scopes, turned_down=lines)
+    assert "\n".join(lines) + "\n" in text
+    assert text.index("{too} big") < text.index("### Numbers: The whole factory")
+    said = " ".join(text.split())
+    assert "at most one `> Remember" in said
+    assert "only when two or more of these reasons say the same thing" in said
+    assert "Otherwise add none" in said
+
+
 def test_the_report_prompt_lists_every_memory_file_and_asks_for_the_memory_lines():
     """f180-08 (ADR 59 items 2, 4, 7): each file a suggestion writes, with its scope, words
     and budget, and a `### Memory` section in the line forms."""
