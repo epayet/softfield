@@ -25,12 +25,10 @@ from runner.tasks import milestone_key
 from tests.runner.conftest import git, write_task
 from tests.runner.test_loop import (
     _config,
-    _on_wednesday,
     _plan_message,
     _run,
-    _writes_the_report,
-    fake_model,  # noqa: F401  (a fixture)
 )
+from tests.runner.test_planner_job import _on_wednesday, _writes_the_report
 from tests.runner.test_requests import (
     NOW,
     _apply,
@@ -2131,7 +2129,7 @@ def test_a_planner_reply_holds_the_dropped_lines_or_is_unchanged(thread):
     assert "at most one suggestion" not in said  # the weekly report's alone
 
 
-def test_a_planner_job_reads_this_projects_drops(repo, fake_model, monkeypatch):  # noqa: F811
+def test_a_planner_job_reads_this_projects_drops(repo, fake_model, monkeypatch):
     _dropped(repo)
     _plan_message(repo, "f7", "Why so late?")
     seen: list[str] = []
@@ -2179,7 +2177,7 @@ def test_only_the_whole_factorys_numbers_have_claudes_week(tmp_path):
         assert numbers.previous is not None and numbers.previous.claude is None
 
 
-def test_the_report_job_reads_every_projects_drops(repo, fake_model, monkeypatch):  # noqa: F811
+def test_the_report_job_reads_every_projects_drops(repo, fake_model, monkeypatch):
     _on_wednesday(repo, monkeypatch)
     _dropped(repo)
     jobs: list[Any] = []
@@ -2192,7 +2190,7 @@ def test_the_report_job_reads_every_projects_drops(repo, fake_model, monkeypatch
     assert "turned down" not in job.prompt
 
 
-def test_the_report_job_reads_the_weeks_turned_down_ideas(repo, fake_model, monkeypatch):  # noqa: F811
+def test_the_report_job_reads_the_weeks_turned_down_ideas(repo, fake_model, monkeypatch):
     """f357-04: of every project, asked in the report's week (26 Oct)."""
     _on_wednesday(repo, monkeypatch)
     conn = metrics.open_db(_config(repo).metrics_db)

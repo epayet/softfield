@@ -17,18 +17,15 @@ from runner.claude import ClaudeJob
 from runner.state import State
 from runner.tasks import append_footer
 from tests.runner.conftest import git, write_task
-from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
+from tests.runner.test_loop import (
     _blocks_then_looks,
     _lead_task,
-    _on_wednesday,
     _passes,
     _plan_message,
     _run,
-    _sent_while_writing,
-    _writes_the_report,
-    fake_model,
 )
 from tests.runner.test_owner import _db, _review
+from tests.runner.test_planner_job import _on_wednesday, _sent_while_writing, _writes_the_report
 from tests.runner.test_requests import NOW, _apply, _ask, _card, _plan, _ticket
 
 HOME = "http://192.168.1.42:8765"

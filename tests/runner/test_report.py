@@ -31,15 +31,12 @@ from runner.usage import ClaudeUsage
 from tests.factory_dashboard.conftest import OPUS, PROJECT, SONNET, _job, write_fixture
 from tests.factory_dashboard.test_queries import _make_lead_db, write_sonnet_ticket
 from tests.runner.conftest import git
-from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
-    REPORT_FILE,
+from tests.runner.test_loop import (
     _config,
-    _on_wednesday,
     _rows,
     _run,
-    _writes_the_report,
-    fake_model,
 )
+from tests.runner.test_planner_job import REPORT_FILE, _on_wednesday, _writes_the_report
 
 T0 = datetime(2026, 9, 27, 14, 0, tzinfo=UTC)
 

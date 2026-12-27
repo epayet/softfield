@@ -37,7 +37,7 @@ from runner.report import SessionReport
 from runner.state import save_state
 from runner.tasks import parse_task
 from tests.runner.conftest import git, write_task
-from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
+from tests.runner.test_loop import (
     _add_task,
     _claude_alone,
     _config,
@@ -51,7 +51,6 @@ from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
     _state,
     _stray,
     _undo_and_implement,
-    fake_model,
 )
 
 
@@ -201,7 +200,7 @@ def _refused_part_way(resets: datetime):
 
 def test_a_refused_attempt_with_no_other_developer_waits_for_the_reset_and_costs_none(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     fake_clock,
     monkeypatch,
 ):
@@ -233,7 +232,7 @@ def test_a_refused_attempt_with_no_other_developer_waits_for_the_reset_and_costs
 
 def test_a_second_attempt_refused_keeps_its_number_and_the_gate_output_across_a_restart(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     fake_clock,
     monkeypatch,
 ):
@@ -253,7 +252,7 @@ def test_a_second_attempt_refused_keeps_its_number_and_the_gate_output_across_a_
 
 def test_a_refused_last_attempt_waits_as_the_last_attempt_and_is_not_tried_before_the_reset(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     fake_clock,
     monkeypatch,
 ):
@@ -275,7 +274,7 @@ def test_a_refused_last_attempt_waits_as_the_last_attempt_and_is_not_tried_befor
 @pytest.mark.parametrize("before", [0, 2], ids=["first attempt", "last attempt"])
 def test_an_expired_login_with_no_other_developer_asks_the_owner_and_costs_no_attempt(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     fake_clock,
     monkeypatch,
     before,
@@ -312,7 +311,7 @@ def test_an_expired_login_with_no_other_developer_asks_the_owner_and_costs_no_at
 
 def test_an_expired_login_hands_the_last_attempt_to_the_local_model(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     fake_clock,
     monkeypatch,
 ):
@@ -334,7 +333,7 @@ def test_an_expired_login_hands_the_last_attempt_to_the_local_model(
 
 def test_an_error_that_only_looks_like_a_limit_is_judged_as_an_attempt(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     fake_clock,
     monkeypatch,
 ):
@@ -347,7 +346,7 @@ def test_an_error_that_only_looks_like_a_limit_is_judged_as_an_attempt(
 
 def test_a_skipped_attempt_lets_the_next_ticket_go_then_keeps_its_number(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
 ):
     """F381's Done when: the attempt stops, its work kept on its branch; the next ticket in line
     runs in the same run; then the skipped one goes on as the same attempt, told it was paused,
@@ -440,7 +439,7 @@ def _stopped_ticket(repo: Path, monkeypatch, *steps) -> list[tuple[str | None, s
 
 def test_a_stopped_attempt_goes_on_in_its_conversation_after_a_restart(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     monkeypatch,
 ):
     calls = _stopped_ticket(repo, monkeypatch, _implement)
@@ -459,7 +458,7 @@ def test_a_stopped_attempt_goes_on_in_its_conversation_after_a_restart(
 
 def test_an_attempt_stopped_twice_keeps_its_conversation(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     monkeypatch,
 ):
     calls = _stopped_ticket(repo, monkeypatch, _edit_then_stopped, _implement)
@@ -499,7 +498,7 @@ def _forget(repo: Path) -> None:
 @pytest.mark.parametrize("change", [_edit_ticket, _clash, _drop_branch, _other_agent, _forget])
 def test_a_stopped_attempt_starts_a_new_conversation_when_the_old_one_no_longer_fits(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     monkeypatch,
     change,
 ):
@@ -515,7 +514,7 @@ def test_a_stopped_attempt_starts_a_new_conversation_when_the_old_one_no_longer_
 
 def test_a_session_opencode_lost_falls_back_to_a_new_conversation_in_the_same_attempt(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     monkeypatch,
 ):
     calls = _stopped_ticket(repo, monkeypatch, _no_session, _implement)
@@ -531,7 +530,7 @@ def test_a_session_opencode_lost_falls_back_to_a_new_conversation_in_the_same_at
 
 def test_the_attempt_after_a_resumed_one_that_failed_starts_a_new_conversation(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     monkeypatch,
 ):
     calls = _stopped_ticket(repo, monkeypatch, _stray, _undo_and_implement)
@@ -543,7 +542,7 @@ def test_the_attempt_after_a_resumed_one_that_failed_starts_a_new_conversation(
 
 def test_in_softfield_runs_round_the_next_ticket_goes_after_a_skip(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
 ):
     """F381 D4 under `softfield run`, whose ticket turn ends after one ticket: the pick that ends
     the turn starts nothing, so it doesn't use the skip up, and the next round passes it over."""
@@ -570,7 +569,7 @@ def test_in_softfield_runs_round_the_next_ticket_goes_after_a_skip(
 
 def test_a_skipped_last_attempt_goes_on_as_the_last_attempt(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
     monkeypatch,
 ):
     """F381 D3: its queued row comes back, so attempt 3 is still the last attempt's agent's, with
@@ -602,7 +601,7 @@ def test_a_skipped_last_attempt_goes_on_as_the_last_attempt(
 
 def test_a_skipped_local_last_attempt_keeps_the_stopped_ones_log(
     repo,
-    fake_model,  # noqa: F811 - the fixture imported above
+    fake_model,
 ):
     """It goes on in the same logs folder, with the same number: the stopped log stays."""
     _add_task(repo, "m1-01-thing")

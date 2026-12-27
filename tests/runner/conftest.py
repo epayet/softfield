@@ -1,12 +1,16 @@
 import json
 import subprocess
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from runner import runs, session, setup, waits
+from runner import claude, developer_job, gates, local_model, runs, session, setup, waits
+from runner.agents import JobResult
+from runner.claude import ClaudeJob
+from runner.local_model import OpencodeRun, TokenTotals
 
 
 @pytest.fixture(autouse=True)
@@ -278,6 +282,66 @@ def _no_claude_update(monkeypatch):
 
     monkeypatch.setattr("runner.loop.check_update", lambda s: None)
     monkeypatch.setattr("runner.claude_update.run_bounded", refused)
+
+
+class Script(list[Callable[[Path, str], object]]):
+    """The scripted runs, in order, and the model each call asked for."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.models: list[str] = []
+
+
+@pytest.fixture
+def fake_model(monkeypatch):
+    """Scripted 'model': each call runs the next function against the repo."""
+    script = Script()
+
+    def run_opencode(repo, model, title, prompt, timeout, log_path, **live):
+        script.models.append(model)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(prompt)
+        run = script.pop(0)(repo, prompt)
+        if isinstance(run, OpencodeRun):
+            return run
+        return OpencodeRun(exit_code=0, duration_s=1.0, tokens=TokenTotals(1000, 50, 10, 2))
+
+    monkeypatch.setattr(local_model, "run_opencode", run_opencode)
+    monkeypatch.setattr(developer_job, "warmup", lambda *a: 0.1)
+    monkeypatch.setattr(developer_job, "loaded_context_length", lambda *a: None)
+    file_gates = tuple(
+        g
+        for g in gates.GATES
+        if g.__name__
+        in {
+            "gate_protected",
+            "gate_no_new_skips",
+            "gate_dependencies",
+            "gate_diff_size",
+            "gate_layout",
+        }
+    )
+    monkeypatch.setattr(gates, "GATES", file_gates)
+    return script
+
+
+@pytest.fixture
+def fake_lead(monkeypatch):
+    """Scripted headless Claude: each call runs the next function with the job and the repo.
+    The lead's look at a ticket the runner blocked (f106-04) isn't scripted: it answers
+    nothing and isn't listed."""
+    script: list[Callable[[ClaudeJob, Path], None]] = []
+    jobs: list[ClaudeJob] = []
+
+    def run_claude(job, repo, timeout, log_path, now, resume=None):
+        if job.kind == "planner" and "This message is the runner's" in job.prompt:
+            return JobResult(ok=True, text="", duration_s=1.0)
+        jobs.append(job)
+        script.pop(0)(job, repo)
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    return script, jobs
 
 
 @pytest.fixture(autouse=True)
