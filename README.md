@@ -3,20 +3,60 @@
 Softfield aims to let one person run a software factory on their own computer: you decide what
 gets built, agents build it, and a program with no AI in it decides what reaches main.
 
-**In one line:** other tools sell capable coding agents, and increasingly a supervisor for them.
-Softfield is the management layer: mechanical gates, routing measured on your own work, and an
-owner who governs, with any agent underneath.
+## Start
 
-- **A program accepts the work, not a model:** the checks run before anything is merged.
-- **Routing measured on your own work:** you decide which model takes which attempt, from results.
-- **The process improves itself:** lessons from reviews become checks and instructions.
-- **The owner holds the authority:** you approve plans, order the work and sign it off.
+```sh
+uv tool install git+https://github.com/epayet/softfield
+softfield setup        # a few questions, then this computer's settings
+
+cd my-project          # a repo you have, or an empty folder
+softfield init         # Claude opens and sets the project up with you
+softfield create       # adds it to the factory, if Claude hasn't already
+
+softfield run          # the factory works; leave it open
+softfield dashboard    # in another terminal: plan, approve and follow
+```
+
+You need [git, uv and a Claude subscription with Claude Code](#what-you-need). On Windows, do it
+all inside WSL2.
+
+**Know this first:** the agents run commands on your computer with your rights, and the dashboard
+has no password.
+
+Afterwards, `softfield` alone says where things are, and `softfield --help` lists every command.
+Each step is explained in [Install](#install) and [Your first project](#your-first-project).
+
+## What makes it different
+
+- **You stay in control.** You approve every plan, order the work and sign off the result, from
+  your phone on your home network if you like. A program runs the checks before each merge, and no
+  model can talk its way past it.
+- **You see it before it is built.** A change to a page comes with a mock-up, today beside
+  proposed. A big decision is written down as a short record (an ADR) and waits for your yes.
+- **It learns your taste.** Your preferences are plain text files that the jobs read. As you work,
+  the lead suggests new lines; you keep, change or drop each one.
+- **It improves itself, and your projects.** Each review looks for lessons, and they become checks
+  and instructions for the next jobs. You accept the changes to how it works. Softfield is built by
+  its own factory.
+- **Local first.** Your projects, plans and decisions are files in git on your computer. A new
+  project starts there and stays there until you give it a remote. Only what the agents read goes
+  to the models you chose.
+- **One subscription goes a long way.** A Claude subscription is enough. Add a model running on
+  your own computer and it writes the code first, which saves your allowance for planning and
+  reviews.
+- **You choose the agents.** Claude leads; you set which model writes the code, takes the last
+  attempt or checks the work. Every attempt's result is recorded, so you choose from your own
+  numbers.
 
 More in [What Softfield is](docs/what-softfield-is.md).
 
+**Built with it:** Softfield itself. From late September to 26 December 2026, its factory finished
+more than 250 cards, and a model running on the author's own computer wrote about 400 of its merged
+tickets.
+
 **Status:** this is one person's factory, used every day. A first install on another computer, a
 Mac, was started on 24 December 2026, and no job is known to have run there yet. You are welcome
-to [try it](#install), and to expect some rough edges: see [Known gaps](#known-gaps).
+to [try it](#start), and to expect some rough edges: see [Known gaps](#known-gaps).
 
 ## How it works
 
@@ -56,11 +96,8 @@ command line: the checks are your own commands. Python with uv needs the least s
 
 ## Install
 
-```sh
-uv tool install git+https://github.com/epayet/softfield
-softfield setup
-softfield init      # run this one in your project's folder, or in an empty one for a new project
-```
+The commands are under [Start](#start). Run `softfield init` in your project's folder, or in an
+empty one for a new project.
 
 If your shell doesn't find `softfield`, run `uv tool update-shell` and open a new one.
 
@@ -242,7 +279,7 @@ break the running factory. With the runner off, `softfield update` does the same
 ## Working on Softfield
 
 Start with [`AGENTS.md`](AGENTS.md): the code and test rules, for anyone, with any agent or none.
-You don't need to run the factory to work here, but do the first two [Install](#install) steps
+You don't need to run the factory to work here, but do the first two [Start](#start) commands
 once: the checks read the settings `softfield setup` writes, and the commit hook calls the installed
 `softfield`.
 

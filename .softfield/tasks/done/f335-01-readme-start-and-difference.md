@@ -30,3 +30,10 @@ Open `README.md` with the commands a newcomer needs and the owner's own points o
 - "What sets it apart" in `docs/what-softfield-is.md` also covers the four things it lacks, folded into its points where one fits; its "Compared with" section is unchanged and the page stays at about 60 lines
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
