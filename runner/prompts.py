@@ -3,12 +3,12 @@
 import re
 import shlex
 from collections.abc import Callable, Mapping, Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from factory_dashboard.queries import LeadRow
-from factory_dashboard.reports import Week
-from runner import config
+from factory_dashboard.reports import ClaudeWeek, Week
+from runner import allowance, config
 from runner.memory import Drop, MemoryFile, source_words
 from runner.tasks import Task
 
@@ -983,6 +983,15 @@ Under What changed, in one or two bullets, compare each one's dollars per ticket
 escalations that followed, against the $1.59 per ticket they cost before ADR 58, and say \
 whether Sonnet is worth it.
 """
+# F454 D4: only in a week with a reading of Claude's allowance; ``points`` is ``allowance.ROOM``.
+ROOM_LINE = """
+The developer tickets Claude took because its week had room are below. Under What changed, in \
+one bullet, give these numbers beside the week before's, and end by saying whether {points} \
+points looks right, too far from the pace or too close to it: much left unused means Claude \
+could start sooner (a line closer than {points}); a week that ran out well before its reset with \
+such tickets in it means it started too soon (a line further than {points}); one week alone is a \
+hint, not a reason to change it.
+"""
 # F179 D7: only in a week with a lead ticket that Opus didn't take.
 LEAD_SPLIT = """
 The week's lead tickets are below by agent and difficulty. Under What changed, in one or two \
@@ -1007,6 +1016,20 @@ def _dollars(value: float) -> str:
 def _attempts(week: Week) -> str:
     attempts, passed = sum(week.attempts.values()), sum(week.passed.values())
     return f"{passed} of {attempts}, {passed / attempts:.0%}" if attempts else "none"
+
+
+def _moment(at: datetime) -> str:
+    """``Mon 28 Dec 17:00``, in local time."""
+    at = at.astimezone()
+    return f"{at:%a} {at.day} {at:%b %H:%M}"
+
+
+def _claude_numbers(found: ClaudeWeek) -> str:
+    return (
+        f"{found.tickets} tickets, {found.merged} merged, {_dollars(found.dollars)}, at most"
+        f" {found.unused:.0%} unused at the reset of {_moment(found.resets_at)} (last reading"
+        f" {_moment(found.read_at)})"
+    )
 
 
 def week_numbers(week: Week) -> str:
@@ -1050,6 +1073,13 @@ def week_numbers(week: Week) -> str:
             )
         )
     lines += [_lead_line(row, then.lead) for row in week.lead]  # F179 D7
+    if week.claude:  # F454 D1, D2
+        old = _claude_numbers(then.claude) if then.claude else "no reading"
+        lines.append(
+            "- Developer tickets Claude took because it had room, over Claude's own week (the 7"
+            f" days up to its reset, not Monday to Sunday): {_claude_numbers(week.claude)}"
+            f"{before(old)}"
+        )
     return "\n".join(lines)
 
 
@@ -1102,6 +1132,8 @@ def report_prompt(
     )
     if any(week.last_attempts for _, week in scopes):
         head += LAST_ATTEMPTS
+    if any(week.claude for _, week in scopes):
+        head += ROOM_LINE.format(points=round(allowance.ROOM * 100))
     if any(row.agent != "claude-opus" for _, week in scopes for row in week.lead):
         head += LEAD_SPLIT
     numbers = [f"### Numbers: {name}\n\n{week_numbers(week)}\n" for name, week in scopes]

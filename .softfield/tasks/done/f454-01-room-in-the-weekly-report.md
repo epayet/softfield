@@ -42,3 +42,10 @@ Read "What I found" and D1 to D4 in `.softfield/cards/f454-in-the-weekly-report-
 - the router's reasons read as before: `tests/runner/test_router.py` keeps its assertions
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

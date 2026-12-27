@@ -5,7 +5,7 @@ import json
 import re
 import sqlite3
 import time
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -27,6 +27,7 @@ from factory_dashboard.reports import (
     _every_job,
     by_project,
     charts,
+    claude_week,
     monday_of,
     owner_time,
     read_blocks,
@@ -328,6 +329,96 @@ def test_a_ticket_only_stopped_is_no_last_attempt(tmp_path, agent, cost, rows):
     found = week(db, [FACTORY], date(2026, 11, 2))
     assert found.attempts == {}
     assert [(r.attempts, r.passed, r.dollars) for r in found.last_attempts] == [(0, 0, cost)] * rows
+
+
+# --- the tickets Claude took as it had room (f454-01) -------------------------------------
+
+ROOM_WHY = "claude-sonnet takes attempt 1, as Claude has room (36 points under today's pace): ok"
+RESET = datetime(2026, 12, 28, 16, tzinfo=UTC)
+
+
+def _utc(day: int, hour: int) -> datetime:
+    return datetime(2026, 12, day, hour, tzinfo=UTC)
+
+
+def _room(tmp_path, jobs=(), readings=()):
+    """softfield and travel-companion: ``jobs`` as ``(project, ticket, agent, started, outcome,
+    cost, routing_reason)`` developer attempts, ``readings`` of Claude's week as ``(agent, at,
+    used, resets_at)``."""
+    path = tmp_path / "factory-metrics.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        projects = {name: metrics.upsert_project(conn, name) for name in BOTH}
+        runs = {n: metrics.upsert_run(conn, p, "20261221-090000") for n, p in projects.items()}
+        for attempt, (project, key, agent, started, outcome, cost, why) in enumerate(jobs, 1):
+            ticket = metrics.upsert_ticket(conn, projects[project], key, kind="developer")
+            job = metrics.start_job(
+                conn, runs[project], ticket_id=ticket, milestone_id=None, role="developer",
+                agent=agent, attempt=attempt, started=started.isoformat(), routing_reason=why,
+            )  # fmt: skip
+            ended = (started + timedelta(minutes=10)).isoformat()
+            metrics.finish_job(conn, job, ended=ended, outcome=outcome, cost_usd=cost)
+        for agent, at, used, resets_at in readings:
+            metrics.add_usage_event(
+                conn, agent, at.isoformat(), "reading", window="seven_day", value=used,
+                resets_at=resets_at.isoformat(),
+            )  # fmt: skip
+    finally:
+        conn.close()
+    return queries.connect(path)
+
+
+ONE_READING = [(SONNET, _utc(27, 9), 0.6, RESET)]
+
+
+def test_claudes_week_is_the_seven_days_up_to_its_reset(tmp_path):
+    jobs = [
+        (FACTORY, "a-01", SONNET, _utc(21, 10), "passed", 9.0, ROOM_WHY),  # the week before's
+        (TRAVEL, "a-02", SONNET, _utc(28, 10), "passed", 0.5, ROOM_WHY),
+    ]
+    found = claude_week(_room(tmp_path, jobs, ONE_READING), date(2026, 12, 21))
+    assert found is not None
+    assert (found.tickets, found.merged) == (1, 1)
+    assert found.dollars == pytest.approx(0.5)
+    assert found.resets_at == RESET
+
+
+def test_a_ticket_taken_twice_is_one_and_an_unmarked_attempt_is_none(tmp_path):
+    jobs = [
+        (FACTORY, "a-01", SONNET, _utc(22, 9), "failed", 0.4, ROOM_WHY),
+        (FACTORY, "a-01", SONNET, _utc(22, 10), "passed", 0.5, ROOM_WHY),
+        (FACTORY, "a-02", SONNET, _utc(22, 11), "passed", 3.0, "claude-sonnet takes attempt 1"),
+        (FACTORY, "a-03", SONNET, _utc(22, 12), "passed", 3.0, None),
+    ]
+    found = claude_week(_room(tmp_path, jobs, ONE_READING), date(2026, 12, 21))
+    assert found is not None
+    assert (found.tickets, found.merged) == (1, 1)
+    assert found.dollars == pytest.approx(0.9)
+
+
+def test_the_unused_share_is_the_last_readings_whichever_claude_model_read_it(tmp_path):
+    later = timezone(timedelta(hours=10))  # its text sorts after the others', its time doesn't
+    readings = [
+        (SONNET, _utc(23, 9), 0.72, RESET),
+        (OPUS, _utc(27, 8), 0.48, RESET),
+        (SONNET, _utc(27, 7).astimezone(later), 0.0, RESET),
+        (QWEN, _utc(27, 9), 0.9, RESET),  # not Claude's
+        (OPUS, _utc(28, 17), 0.03, RESET + timedelta(days=7)),  # the next week's
+    ]
+    found = claude_week(_room(tmp_path, readings=readings), date(2026, 12, 21))
+    assert found is not None
+    assert found.unused == pytest.approx(0.52)
+    assert found.read_at == _utc(27, 8)
+    assert (found.tickets, found.merged, found.dollars) == (0, 0, 0)
+
+
+def test_a_week_with_no_reading_for_its_reset_has_no_claude_week(tmp_path):
+    db = _room(
+        tmp_path, [(FACTORY, "a-01", SONNET, _utc(22, 9), "passed", 0.4, ROOM_WHY)], ONE_READING
+    )
+    assert claude_week(db, date(2026, 12, 14)) is None
+    assert claude_week(db, date(2026, 12, 28)) is None
+    assert week(db, BOTH, date(2026, 12, 21)).claude is None  # only report_scopes fills it
 
 
 def _mondays_since(first: date) -> list[date]:

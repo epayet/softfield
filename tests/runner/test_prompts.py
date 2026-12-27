@@ -3,15 +3,16 @@
 import inspect
 import re
 import shlex
+import time
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from factory_dashboard.queries import LeadRow
-from factory_dashboard.reports import LastAttempts, Week
-from runner import memory, milestone, prompts, shots
+from factory_dashboard.reports import ClaudeWeek, LastAttempts, Week
+from runner import allowance, memory, milestone, prompts, shots
 from runner.config import Checks
 from runner.prompts import local_prompt
 from runner.tasks import parse_task
@@ -450,6 +451,59 @@ def test_the_report_prompt_says_nothing_of_a_split_in_a_week_with_no_lead_ticket
     before = replace(week.previous, lead=[LeadRow("difficulty 4 or below", "claude-sonnet", 2)])
     text = prompts.report_prompt(monday, "r.md", [("x", replace(week, previous=before))])
     assert "lead tickets," not in text.lower() and "how Sonnet did" not in text
+
+
+def test_the_report_prompt_judges_the_room_line_by_claudes_own_week(monkeypatch):
+    """F454 D2, D4: the tickets taken as Claude had room, beside the week before's, in local
+    time, and one bullet's ask with the line's points."""
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        monday = date(2026, 12, 21)
+        now = ClaudeWeek(
+            tickets=15,
+            merged=14,
+            dollars=7.24,
+            unused=0.52,
+            read_at=datetime(2026, 12, 27, 20, 5, tzinfo=UTC),
+            resets_at=datetime(2026, 12, 28, 16, tzinfo=UTC),
+        )
+        then = ClaudeWeek(
+            tickets=0,
+            merged=0,
+            dollars=0.0,
+            unused=0.0,
+            read_at=datetime(2026, 12, 18, 3, 0, tzinfo=UTC),
+            resets_at=datetime(2026, 12, 21, 16, tzinfo=UTC),
+        )
+        week = _a_week(monday, 80, 4)
+        assert week.previous is not None
+        week = replace(week, claude=now, previous=replace(week.previous, claude=then))
+        text = prompts.report_prompt(monday, "r.md", [("The whole factory", week)])
+        [line] = [t for t in text.splitlines() if "because it had room" in t and t[:2] == "- "]
+        assert "Claude's own week" in line
+        assert "15 tickets, 14 merged, $7.24" in line
+        assert "at most 52% unused" in line
+        assert "Mon 28 Dec 05:05" in line and "Tue 29 Dec 01:00" in line
+        assert "the week before: 0 tickets, 0 merged, $0.00, at most 0% unused" in line
+        assert "Fri 18 Dec 12:00" in line
+
+        asked = " ".join(text.split("### Numbers:")[0].split())
+        assert "What changed, in one bullet" in asked
+        assert "15 points" in asked and "one week alone is a hint" in asked
+        assert "closer than 15" in asked and "further than 15" in asked
+        monkeypatch.setattr(allowance, "ROOM", 0.2)
+        moved = prompts.report_prompt(monday, "r.md", [("x", week)])
+        assert "20 points" in moved and "15 points" not in moved
+
+        assert week.previous is not None
+        alone = replace(week, previous=replace(week.previous, claude=None))
+        assert "the week before: no reading" in prompts.week_numbers(alone)
+        silent = prompts.report_prompt(monday, "r.md", [("x", replace(week, claude=None))])
+        assert "had room" not in silent and "points" not in silent
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 def _memory_file(path: str, words: int) -> memory.MemoryFile:

@@ -28,6 +28,7 @@ from typing import NamedTuple
 SWEEP = 0.1  # the last tenth of a fixed window
 MARGIN = 1 / 7  # the pace line runs a day of the week ahead (ADR 25)
 ROOM = 0.15  # this far under the pace line there is room to spare (ADR 66): a rule, no setting
+AS_ROOM = "as Claude has room"  # marks such a job's `routing_reason`: the weekly report finds it
 COOLDOWN = timedelta(hours=1)  # after a refusal with no reset given
 EPS = 1e-9
 

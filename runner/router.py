@@ -108,7 +108,7 @@ def route(
         if ticket is None or ticket.lead_only:
             raise LeadOnly(f"{ticket.id if ticket else 'this job'} is the lead's work, not {role}")
         if role == LAST_ATTEMPT or room:
-            why = f", as Claude has room ({room})" if room else " in the direction's place"
+            why = f", {allowance.AS_ROOM} ({room})" if room else " in the direction's place"
             place = f"takes attempt {attempt}{why}"
             return _first_listed(ticket, attempt, candidates, windows, costs, now, refused, place)
         return _developer(

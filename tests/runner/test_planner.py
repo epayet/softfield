@@ -1,13 +1,23 @@
 """The planning room's threads and replies (ADR 20 items 3 and 4, f6 D1–D3)."""
 
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from runner import card_docs, claude, claude_job, memory, metrics, planner, prompts
+from runner import (
+    allowance,
+    card_docs,
+    claude,
+    claude_job,
+    memory,
+    metrics,
+    planner,
+    planner_job,
+    prompts,
+)
 from runner.agents import JobResult
 from runner.gitops import Git, GitError
 from runner.state import State
@@ -2135,6 +2145,38 @@ def test_a_planner_job_reads_this_projects_drops(repo, fake_model, monkeypatch):
     [said] = seen
     assert "why: {reason} 1" in said and "why: {reason} 2" in said
     assert "{reason} 3" not in said
+
+
+def test_only_the_whole_factorys_numbers_have_claudes_week(tmp_path):
+    """F454 D2: the allowance is shared, so it is on the whole factory's week and the week
+    before, and on no project's."""
+    conn = metrics.open_db(tmp_path / "m.sqlite")
+    try:
+        for name in ("softfield", "bird-log"):
+            project = metrics.upsert_project(conn, name)
+            run = metrics.upsert_run(conn, project, "20261221-090000")
+            ticket = metrics.upsert_ticket(conn, project, "a-01", kind="developer")
+            metrics.start_job(
+                conn, run, ticket_id=ticket, milestone_id=None, role="developer",
+                agent="claude-sonnet", attempt=1, started="2026-12-22T10:00:00+00:00",
+                routing_reason=f"claude-sonnet takes attempt 1, {allowance.AS_ROOM} (ok): ok",
+            )  # fmt: skip
+        for day in (20, 27):
+            metrics.add_usage_event(
+                conn, "claude-opus", f"2026-12-{day}T10:00:00+00:00", "reading",
+                window="seven_day", value=0.5, resets_at=f"2026-12-{day + 1}T16:00:00+00:00",
+            )  # fmt: skip
+        scopes = planner_job.report_scopes(conn, "softfield", date(2026, 12, 21))
+    finally:
+        conn.close()
+    (_, whole), *projects = scopes
+    assert whole.claude is not None and whole.claude.tickets == 2
+    assert whole.previous is not None and whole.previous.claude is not None
+    assert whole.previous.claude.tickets == 0
+    assert len(projects) == 2
+    for _, numbers in projects:
+        assert numbers.claude is None
+        assert numbers.previous is not None and numbers.previous.claude is None
 
 
 def test_the_report_job_reads_every_projects_drops(repo, fake_model, monkeypatch):  # noqa: F811

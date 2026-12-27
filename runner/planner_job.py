@@ -833,9 +833,15 @@ def report_scopes(
     conn: sqlite3.Connection, project: str, monday: date
 ) -> list[tuple[str, reports.Week]]:
     """The week's numbers for the whole factory, then for each project with jobs that week,
-    in the owner's order (F59 D3, D5)."""
+    in the owner's order (F59 D3, D5). The whole factory's alone has Claude's own week and the
+    one before (F454 D2)."""
     projects = [p.name for p in metrics.projects_in_order(conn)] or [project]
-    scopes = [(reports.WHOLE_FACTORY, reports.week(conn, projects, monday))]
+    whole = reports.week(conn, projects, monday)
+    before = whole.previous
+    if before is not None:
+        before = replace(before, claude=reports.claude_week(conn, before.monday))
+    whole = replace(whole, claude=reports.claude_week(conn, monday), previous=before)
+    scopes = [(reports.WHOLE_FACTORY, whole)]
     for name in projects:
         numbers = reports.week(conn, [name], monday)
         if numbers.jobs:

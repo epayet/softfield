@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
 from factory_dashboard.app import Db, Now, Project, pct, render, usd
-from runner import memory, metrics
+from runner import allowance, memory, metrics
 from runner.config import factorys_own
 
 if TYPE_CHECKING:  # sheet.py imports the runner, which imports this module
@@ -98,6 +98,19 @@ class LastAttempts:
 
 
 @dataclass(frozen=True)
+class ClaudeWeek:
+    """The developer tickets Claude took as it had room (ADR 66), over its own week: the seven
+    days up to its reset (F454 D1, D2)."""
+
+    tickets: int
+    merged: int
+    dollars: float
+    unused: float  # at most: the share left at the last reading
+    read_at: datetime  # that reading's time
+    resets_at: datetime
+
+
+@dataclass(frozen=True)
 class Week:
     """One week's numbers, by agent or role where named; ``previous`` is the week before,
     with no ``previous`` of its own."""
@@ -120,6 +133,9 @@ class Week:
     # fills it, for the report's brief: the page shows none, and ``lead_split`` reads the jobs
     # for each ticket, which the page may not (F59 D10).
     lead: list[queries.LeadRow] = field(default_factory=list)
+    # Filled by the report's brief only, on the whole factory's numbers (F454 D2): Claude's
+    # allowance is shared, so no project has it. None with no reading for that week's reset.
+    claude: ClaudeWeek | None = None
 
     @property
     def rate(self) -> float | None:
@@ -431,6 +447,48 @@ def _lead(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> li
                 blocking=sums.blocking + row.blocking,
             )
     return [found[key] for key in sorted(found)]
+
+
+def claude_week(conn: sqlite3.Connection, monday: date) -> ClaudeWeek | None:
+    """Claude's week that resets in the week after ``monday``'s, over every project (F454 D1,
+    D2), or None with no reading for that reset. The unused share is the last reading's, not the
+    highest: the meter can fall within a week. Times are compared as datetimes."""
+    start = datetime.combine(monday + timedelta(days=7), time()).astimezone()
+    end = datetime.combine(monday + timedelta(days=14), time()).astimezone()
+    readings = [
+        (queries._time(r["at"]), queries._time(r["resets_at"]), float(r["value"]))
+        for r in conn.execute(
+            "SELECT at, resets_at, value FROM usage_events WHERE kind = 'reading'"
+            " AND \"window\" = 'seven_day' AND agent LIKE ? AND value IS NOT NULL"
+            " AND resets_at IS NOT NULL",
+            (f"{queries.LEAD_PREFIX}%",),
+        )
+    ]
+    before = [r for r in readings if start <= r[1] < end and r[0] < r[1]]
+    if not before:
+        return None
+    read_at, resets_at, used = max(before)
+    taken = [
+        j
+        for j in _every_job(conn)
+        if allowance.AS_ROOM in (j["routing_reason"] or "")
+        and j["started"] is not None
+        and resets_at - allowance.WEEK <= queries._time(j["started"]) < resets_at
+    ]
+    return ClaudeWeek(
+        tickets=len({j["ticket_id"] for j in taken}),
+        merged=len(
+            {
+                j["ticket_id"]
+                for j in taken
+                if j["outcome"] == "passed" and j["role"] in MERGING_ROLES
+            }
+        ),
+        dollars=sum(queries.dollars(j) for j in taken),
+        unused=max(0.0, 1 - used),
+        read_at=read_at,
+        resets_at=resets_at,
+    )
 
 
 def week(conn: sqlite3.Connection, projects: list[str], monday: date) -> Week:
