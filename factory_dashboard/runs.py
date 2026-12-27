@@ -1,6 +1,7 @@
 """The Runs list and a single run's detail (ADR 13 item 3, f1 D3).
 
-- ``/runs``: newest first, run dir, command, start, minutes, verdict, jobs.
+- ``/runs``: newest first, start, command, how it went, jobs, minutes; runs with no job are
+  left out and counted, unless ``all=1``.
 - ``/runs/{run_dir}``: the same facts, its jobs in order (links to ``/jobs/{n}``)
   and the tickets it touched (links to ``/tickets/{id}``).
 """
@@ -8,8 +9,9 @@
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard.bar import render
@@ -80,15 +82,20 @@ class _JobRef:
     attempt: int
 
 
-def get_run(conn: sqlite3.Connection, run_dir: str, *, now: datetime) -> dict[str, object] | None:
-    """A single run by its ``run_dir``, with jobs and tickets. Found in any project."""
+def get_run(
+    conn: sqlite3.Connection, run_dir: str, project: str, *, now: datetime
+) -> dict[str, object] | None:
+    """A single run by its ``run_dir``, with jobs and tickets: ``project``'s, else any project's
+    (two projects' runs can share a name, f440 D7)."""
     row = conn.execute(
         "SELECT r.id, r.run_dir, r.command, r.started, r.ended, r.heartbeat, r.verdict, "
         "p.name AS project_name "
         "FROM runs r "
         "JOIN projects p ON p.id = r.project_id "
-        "WHERE r.run_dir = ?",
-        (run_dir,),
+        "WHERE r.run_dir = ? "
+        "ORDER BY p.name = ? DESC, r.id "
+        "LIMIT 1",
+        (run_dir, project),
     ).fetchone()
     if row is None:
         return None
@@ -149,11 +156,18 @@ def runs_page(
     conn: Db,
     project: Project,
     now: Now,
+    every: Annotated[str, Query(alias="all")] = "",
 ) -> HTMLResponse:
     runs = list_runs(conn, project, now=now)
-    return render(
-        request, conn, project, "runs.html", {"active": "/runs", "runs": runs}, is_factory_wide=True
-    )
+    worked = [run for run in runs if run["job_count"]]
+    listed = runs if every == "1" else worked  # f440 D3: left out, and counted
+    context = {
+        "active": "/runs",
+        "runs": listed,
+        "with_work": len(worked),
+        "left_out": len(runs) - len(listed),
+    }
+    return render(request, conn, project, "runs.html", context, is_factory_wide=True)
 
 
 @router.get("/runs/{run_dir}", response_class=HTMLResponse)
@@ -164,7 +178,7 @@ def run_page(
     project: Project,
     now: Now,
 ) -> HTMLResponse:
-    run = get_run(conn, run_dir, now=now)
+    run = get_run(conn, run_dir, project, now=now)
     if run is None:
         return HTMLResponse(status_code=404, content="Not found")
     return render(

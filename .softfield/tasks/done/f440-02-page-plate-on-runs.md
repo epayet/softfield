@@ -32,3 +32,10 @@ The picture to build is Proposed under "/runs" in `.softfield/cards/f440-mockup/
 - with two projects' runs of the same name, each row opens its own project's run; an address with no project, or another one's, still opens a run of that name
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

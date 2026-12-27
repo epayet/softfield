@@ -1,30 +1,33 @@
 {% extends "base.html" %}
+{% from "_partials/page_plate.html" import page_plate %}
 {% block title %}Runs · {{ project }}{% endblock %}
 {% block content %}
 <div class="page">
 
+{{ page_plate("Runs", [("{:,}".format(with_work), "run with work" if with_work == 1 else "runs with work")]) }}
+
 <section id="runs" class="panel">
-  <h2>Runs <span class="src">newest first</span></h2>
   {% if runs %}
   <div class="scroll"><table>
-    <thead><tr>{% if many_projects %}<th>Project</th>{% endif %}<th>Run</th><th>Command</th><th>Started</th><th>Min</th><th>Verdict</th><th>Jobs</th><th>Status</th></tr></thead>
+    <thead><tr><th>Started</th>{% if many_projects %}<th>Project</th>{% endif %}<th>Command</th><th>How it went</th><th>Jobs</th><th>Minutes</th></tr></thead>
     <tbody>
       {% for run in runs %}
       <tr>
+        <td class="time"><a href="/runs/{{ run.run_dir }}?project={{ run.project | urlencode }}">{{ (run.started | when) or run.run_dir }}</a></td>
         {% if many_projects %}<td class="proj">{% with name=run.project %}{% include "_partials/project_plate.html" %}{% endwith %}</td>{% endif %}
-        <td class="id"><a href="/runs/{{ run.run_dir }}?project={{ run.project | urlencode }}">{{ run.run_dir }}</a></td>
         <td>{{ run.command or "–" }}</td>
-        <td class="time">{{ run.started | when }}</td>
-        <td class="num">{{ "%.1f" | format(run.minutes) if run.minutes is not none else "–" }}</td>
-        <td>{{ run.verdict or run.status or "–" }}</td>
+        <td>{% if run.verdict %}{{ run.verdict }}{% elif run.status == "running" %}<span class="pill running">running</span>{% elif run.status == "stopped" %}<span class="pill critical">stopped</span>{% else %}–{% endif %}</td>
         <td class="num">{{ run.job_count }}</td>
-        <td>{{ run.status or "–" }}</td>
+        <td class="num">{{ "%.1f" | format(run.minutes) if run.minutes is not none else "–" }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table></div>
-  {% else %}
+  {% elif not left_out %}
   <p class="sub">No runs yet.</p>
+  {% endif %}
+  {% if left_out %}
+  <p class="sub left-out">{{ "{:,}".format(left_out) }} {{ "run that had nothing to do is" if left_out == 1 else "runs that had nothing to do are" }} left out · <a href="/runs{{ q }}&amp;all=1">show {{ "it" if left_out == 1 else "them" }} ›</a></p>
   {% endif %}
 </section>
 

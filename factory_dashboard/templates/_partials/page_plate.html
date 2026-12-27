@@ -1,0 +1,9 @@
+{# The page plate (f440 D1): a page's name as its one h1, up to three real counts as
+   (value, words) pairs, and an optional short note. #}
+{% macro page_plate(name, numbers=[], note="") %}
+<div class="page-plate">
+  <h1>{{ name }}</h1>
+  {% for value, words in numbers %}<div><b>{{ value }}</b><span>{{ words }}</span></div>{% endfor %}
+  {% if note %}<p>{{ note }}</p>{% endif %}
+</div>
+{% endmacro %}
