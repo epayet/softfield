@@ -26,22 +26,19 @@ over_limit = [
 ]
 
 [checks.imports_in_functions]           # ADR 55 item 5: each file's count; it only goes down
-"factory_dashboard/app.py" = 7
+"factory_dashboard/app.py" = 5
 "factory_dashboard/board.py" = 3
-"factory_dashboard/coming.py" = 1
 "factory_dashboard/jobs.py" = 1
 "factory_dashboard/line.py" = 1
 "factory_dashboard/markup.py" = 2
 "factory_dashboard/overview.py" = 14
 "factory_dashboard/planning.py" = 1
-"factory_dashboard/projects.py" = 4
+"factory_dashboard/projects.py" = 2
 "factory_dashboard/reports.py" = 6
 "runner/cli.py" = 1                     # on purpose: FastAPI loads only for that command
-"runner/config.py" = 1
-"runner/developer_job.py" = 2
+"runner/developer_job.py" = 1
 "runner/factory_plan.py" = 1
-"runner/gitops.py" = 2
-"runner/look.py" = 4                    # on purpose: the dashboard loads only when looked at
+"runner/look.py" = 1                    # on purpose: the dashboard loads only when looked at
 "runner/loop.py" = 3
 "runner/pick.py" = 3
 "runner/planner_job.py" = 4
@@ -49,7 +46,6 @@ over_limit = [
 "runner/runs.py" = 2
 "runner/session.py" = 1
 "runner/setup.py" = 1
-"runner/tasks.py" = 3
 "runner/waits.py" = 1
 
 [checks.layouts]                        # one test file per module (ADR 00 A1)

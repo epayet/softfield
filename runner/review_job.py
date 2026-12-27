@@ -34,9 +34,8 @@ from runner.agents import (
     refused_command,
 )
 from runner.claude_job import Parked, _note_unread, _record_readings
-from runner.config import project_checks, read_protected
+from runner.config import is_test_code, is_test_file, project_checks, read_protected
 from runner.developer_job import _log_running, block
-from runner.gates import is_test_code, is_test_file
 from runner.gitops import Git
 from runner.lead_job import _repair_ticket, _written_tickets
 from runner.planner import PLANT, TURN_DOWN, TURNED_DOWN
@@ -45,6 +44,7 @@ from runner.review import Finding, ReviewFileError, parse_checkpoint
 from runner.session import (
     CHECK_TICKETS,
     CHECKPOINT,
+    STAND_IN,
     Session,
     _milestone_row,
     _record,
@@ -298,9 +298,6 @@ def record_findings(
             resolved=finding.resolved,
             agent=agent,
         )
-
-
-STAND_IN = "checkpoint-stand-in"  # who does the checkpoint when Claude can't (ADR 16 item 9)
 
 
 def _authors(s: Session, merged: Iterable[str]) -> list[Agent]:

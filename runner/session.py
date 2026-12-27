@@ -26,6 +26,7 @@ from runner import (
 from runner.agents import (
     Agent,
     JobResult,
+    is_local,
 )
 from runner.config import Config, read_protected
 from runner.gitops import (
@@ -36,7 +37,6 @@ from runner.gitops import (
 )
 from runner.local_model import (
     TokenTotals,
-    is_local,
     stream_facts,
 )
 from runner.report import SessionReport, TaskRecord
@@ -61,6 +61,7 @@ from runner.tasks import (
 
 RUNNER_AGENT = "runner"
 CLAUDE_HEADLESS_AGENT = "claude-headless"
+STAND_IN = "checkpoint-stand-in"  # who does the checkpoint when Claude can't (ADR 16 item 9)
 
 
 class RunnerError(RuntimeError):

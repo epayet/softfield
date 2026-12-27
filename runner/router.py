@@ -34,9 +34,8 @@ from datetime import datetime
 from typing import NamedTuple
 
 from runner import allowance
-from runner.agents import Agent
+from runner.agents import Agent, is_local
 from runner.gates import touching_protected
-from runner.local_model import is_local
 from runner.ratings import may_review
 
 LAST_ATTEMPT = "last-attempt"

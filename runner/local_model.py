@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from runner import sandbox
-from runner.agents import Agent, JobResult, JobSpec, Refusal
+from runner.agents import LOCAL_PROVIDER, Agent, JobResult, JobSpec, Refusal, is_local
 from runner.claude import usage_limit_reset
 from runner.config import HOME, PROJECT_TOML, read_tables
 
@@ -28,7 +28,6 @@ from runner.procs import LIVE_EVERY as LIVE_EVERY
 from runner.procs import run_streaming as run_streaming
 from runner.prompts import LONG_FILE, developer_instructions
 
-LOCAL_PROVIDER = "lmstudio"
 # f4-05: OpenCode killed a shell call at 120 s, check-all included; 20 min is [timeouts] gate
 SHELL_TIMEOUT_ENV = {"OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS": "1200000"}
 # Beats a repo's own opencode.json, where OPENCODE_CONFIG doesn't (probed, ADR 41)
@@ -392,11 +391,6 @@ def run_opencode(
         errors=stream_errors(lines),
         stopped=stopped,
     )
-
-
-def is_local(agent: Agent) -> bool:
-    """Whether the agent's model is LM Studio's (``lmstudio/…``) rather than a cloud one."""
-    return agent.model.split("/", 1)[0] == LOCAL_PROVIDER
 
 
 # Errors that pass: the daemon down or restarting, an overload, a server error.

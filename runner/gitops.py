@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
-from runner.agents import Agent
+from runner.agents import Agent, is_local
+from runner.config import project_main
 
 # Who made a commit (ADR 00 A4, F312 D3). Every automated commit carries an ``Agent:`` trailer
 # and is authored by the repo's git user, the owner; the agent that did the work, if any, is a
@@ -52,8 +53,6 @@ def co_author(agent: Agent) -> str:
         return f"Claude {name} <{CLAUDE_EMAIL}>"
     if agent.harness == "copilot":
         return COPILOT_CO_AUTHOR
-    from runner.local_model import is_local  # it imports much of the runner
-
     where = "local" if is_local(agent) else "cloud"
     model = agent.model.split("/", 1)[-1]  # without its provider (`lmstudio/`, `ollama/`)
     return f"{model} ({where}) <{agent.id}@softfield.invalid>"
@@ -92,8 +91,6 @@ class Git:
     def main(self) -> str:
         """The project's main branch (F121 D1), read once: a session keeps one ``Git``, so its
         branch can't change under a job."""
-        from runner.config import project_main  # it imports the metrics, and they much more
-
         return project_main(self.repo)
 
     def run(self, *args: str, check: bool = True) -> str:

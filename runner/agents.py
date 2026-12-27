@@ -126,6 +126,14 @@ class Agent:
     effort: str = ""  # how hard it thinks, Claude Code's `--effort`; "": its own default
 
 
+LOCAL_PROVIDER = "lmstudio"
+
+
+def is_local(agent: Agent) -> bool:
+    """Whether the agent's model is LM Studio's (``lmstudio/…``) rather than a cloud one."""
+    return agent.model.split("/", 1)[0] == LOCAL_PROVIDER
+
+
 @dataclass(frozen=True)
 class JobSpec:
     role: str  # an ADR 14 role: "direction", "checkpoint", "lead-ticket", …

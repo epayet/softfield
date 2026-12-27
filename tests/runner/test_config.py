@@ -5,7 +5,7 @@ import pytest
 
 from runner import config
 from runner.agents import Agent, WindowSeed
-from runner.config import ConfigError, load_config, read_protected
+from runner.config import Checks, ConfigError, is_test_file, load_config, read_protected
 from runner.gates import touching_protected
 
 REPO = Path(__file__).resolve().parents[2]
@@ -626,3 +626,22 @@ def test_the_python_guides_checks_are_the_defaults(tmp_path):
         *("test_files", "fails_on_main", "skip_patterns"),
     }
     assert config.project_checks(_repo(tmp_path, block)) == config.Checks()
+
+
+def test_is_test_file():
+    checks = Checks()
+    assert is_test_file("tests/test_x.py", checks)
+    assert is_test_file("tests/unit/test_thing.py", checks)
+    assert is_test_file("tests/browser/test_render.py", checks)
+    assert not is_test_file("tests/e2e/test_display.py", checks)  # run apart, by run_e2e
+    assert not is_test_file("tests/browser/conftest.py", checks)
+    assert not is_test_file("coucou/test_utils.py", checks)
+
+
+def test_is_test_file_reads_the_projects_globs():
+    checks = Checks(test_files=("src/**/*.test.js", "tests/**/*.js"))
+    assert is_test_file("src/a.test.js", checks)
+    assert is_test_file("src/deep/er/a.test.js", checks)
+    assert not is_test_file("src/a.js", checks)
+    assert not is_test_file("tests/unit/test_thing.py", checks)
+    assert not is_test_file("tests/e2e/a.js", checks)  # left out whatever the globs say

@@ -27,7 +27,7 @@ from runner.pick import (
     last_resort_pick,
 )
 from runner.planner_job import ticket_minutes
-from runner.review_job import PRE_REVIEW, STAND_IN, pre_review_pick, review_reason, under_review
+from runner.review_job import PRE_REVIEW, pre_review_pick, review_reason, under_review
 from runner.session import (
     CHECKPOINT,
     CLAUDE,
@@ -37,6 +37,7 @@ from runner.session import (
     QUEUED,
     RETRY,
     REVIEW,
+    STAND_IN,
     waits_for,
 )
 from runner.state import load_state

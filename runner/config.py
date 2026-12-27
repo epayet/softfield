@@ -4,13 +4,13 @@
 import os
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from runner import metrics
-from runner.agents import Agent, WindowSeed
+from runner.agents import Agent, WindowSeed, is_local
 
 DEFAULT_METRICS_DB = "~/.local/share/software-factory/factory-metrics.sqlite"
 # Outside any repo; a copy holds a .venv of a few hundred MB, and /tmp may be RAM (f2-12)
@@ -147,8 +147,6 @@ def _roles(data: dict[str, Any], agents: Mapping[str, Agent]) -> dict[str, tuple
 def _local_model(data: dict[str, Any], agents: Mapping[str, Agent]) -> tuple[str, str]:
     """`[local_model]`'s address and model; both empty on a machine with no local agent, which
     needs no such table (F204 D4)."""
-    from runner.local_model import is_local  # it imports this module
-
     table = data.get("local_model", {})
     local = [agent_id for agent_id, agent in agents.items() if is_local(agent)]
     missing = [key for key in ("base_url", "model") if not table.get(key)]
@@ -429,6 +427,26 @@ class Checks:
     # of those it may still have, which only goes down (ADR 55 items 4-5)
     imports_at_top: bool = False
     imports_in_functions: Mapping[str, int] = field(default_factory=dict)
+
+
+def matches_any(path: str, patterns: Iterable[str]) -> bool:
+    pure = PurePosixPath(path)
+    return any(pure.full_match(p) for p in patterns)
+
+
+TESTS_DIR = "tests/"
+
+
+def is_test_file(path: str, checks: Checks) -> bool:
+    """A test file the task gates run, one of the project's ``test_files`` (the end-to-end tests
+    are run apart, by `run_e2e`)."""
+    return not path.startswith("tests/e2e/") and matches_any(path, checks.test_files)
+
+
+def is_test_code(path: str, checks: Checks) -> bool:
+    """A test file, or anything in ``tests/``: a conftest, a helper or an end-to-end test is no
+    file the gates run, but it isn't the project's code either."""
+    return path.startswith(TESTS_DIR) or is_test_file(path, checks)
 
 
 def _switch(key: str, value: Any) -> bool:

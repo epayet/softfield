@@ -13,10 +13,18 @@ from runner.agents import (
     Refusal,
     adapter_for,
     check_commands,
+    is_local,
 )
 from runner.config import Checks
 
 RESETS = datetime(2026, 10, 5, 16, 0, tzinfo=UTC)
+LOCAL = Agent("local-m", "opencode", "lmstudio/m", 5)
+CLOUD = Agent("ollama-gpt-oss-120b", "opencode", "ollama/gpt-oss:120b-cloud", 6)
+
+
+def test_the_agents_model_picks_the_provider():
+    assert is_local(LOCAL)
+    assert not is_local(CLOUD)
 
 
 def test_a_spec_without_edit_globs_is_read_only():

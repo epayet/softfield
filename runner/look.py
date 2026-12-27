@@ -27,6 +27,7 @@ from contextlib import suppress
 from html.parser import HTMLParser
 from pathlib import Path
 
+from factory_dashboard.queries import connect  # the dashboard's read-only open
 from runner import config, stacks
 
 COMMAND = "softfield look"  # the prefix in a planner's and a review's tool list, no other's
@@ -92,8 +93,6 @@ def sql(db: Path, query: str) -> str:
     """The rows of one SELECT on the metrics database: a line of column names, then a line a
     row, cells apart by a tab. At most ``MAX_ROWS`` rows and ``MAX_CELL`` characters a cell,
     with a last line saying what was cut."""
-    from factory_dashboard.queries import connect  # the dashboard's read-only open
-
     _present(db)
     return _rows(connect(db), query)
 
@@ -183,8 +182,6 @@ def _open_in_place(db: Path) -> sqlite3.Connection | None:
     """``db`` opened read-only where it is; None when only a copy can be read: SQLite can't
     open it so, or would have to make a file in the app's folder to (a WAL database missing
     its ``-wal`` or ``-shm``)."""
-    from factory_dashboard.queries import connect
-
     with db.open("rb") as handle:
         header = handle.read(20)
     beside = (db.with_name(db.name + end) for end in ("-wal", "-shm"))
@@ -208,8 +205,6 @@ def _open_in_place(db: Path) -> sqlite3.Connection | None:
 def _copied(db: Path, folder: Path, query: str) -> str:
     """``query``'s rows from a copy of ``db`` and its ``-wal`` in ``folder``. The ``-shm`` is
     left: SQLite builds the copy's own."""
-    from factory_dashboard.queries import connect
-
     copy = folder / db.name
     shutil.copyfile(db, copy)
     with suppress(FileNotFoundError):  # no -wal, or the app has just folded it in

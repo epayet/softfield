@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from runner import local_model
-from runner.agents import FAILURE, LIMIT, TRANSIENT, Agent, JobSpec, adapter_for
+from runner.agents import FAILURE, LIMIT, TRANSIENT, Agent, JobSpec, adapter_for, is_local
 from runner.config import load_config
 from runner.local_model import (
     STOP_LOST,
@@ -19,7 +19,6 @@ from runner.local_model import (
     TokenTotals,
     cannot_resume,
     empty_cause,
-    is_local,
     opencode_config,
     parse_events,
     repeating,
@@ -218,11 +217,6 @@ def _run(agent: Agent, tmp_path: Path):
 
 def test_the_opencode_harness_names_its_adapter():
     assert adapter_for("opencode") is local_model.ADAPTER
-
-
-def test_the_agents_model_picks_the_provider():
-    assert is_local(LOCAL)
-    assert not is_local(CLOUD)
 
 
 def test_an_ollama_agent_runs_opencode_with_its_model_and_the_probe_gives_its_tokens(

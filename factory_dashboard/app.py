@@ -30,6 +30,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from factory_dashboard import machine
 from factory_dashboard.markup import inline_html
 from factory_dashboard.queries import local, signed
+from runner import metrics
 from runner.usage import short
 
 # Each agent's colour token, as in the top of dashboard.css, by its id's prefix so a model's
@@ -331,8 +332,6 @@ def factory_wide_status(conn: sqlite3.Connection, project: str, now: datetime) -
     running job (its dot is the lead's or a developer's, F132), a wait for Claude, a project
     between jobs, Idle, and Stopped last; it names its project
     when there is more than one, and its button posts there."""
-    from runner import metrics
-
     # F262 D4: an archived project is off the picker, so off the status too
     listed = [p.name for p in metrics.projects_in_order(conn) if not metrics.is_archived(p)]
     names = listed or [project]
@@ -496,7 +495,6 @@ def render(
     """A page: ``template`` with the top bar's projects and live facts, and ``q`` to keep
     ``?project=``."""
     from factory_dashboard.projects import setup_strip  # projects imports app
-    from runner import metrics
 
     # F262 D4: an archived project leaves the picker, unless the page is its own (then last)
     names = [p.name for p in metrics.projects_in_order(conn) if not metrics.is_archived(p)]

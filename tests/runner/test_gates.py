@@ -13,7 +13,6 @@ from runner.gates import (
     gate_all_tests,
     gate_task_tests,
     gate_tests_fail_on_main,
-    is_test_file,
     layout_problems,
     outside_allowed,
     parse_blocked,
@@ -486,25 +485,6 @@ def test_added_skips_finds_ways_to_silence_a_test():
         "pytest.xfail('flaky')",
         "pytestmark = pytest.mark.skipif(True, reason='x')",
     ]
-
-
-def test_is_test_file():
-    checks = Checks()
-    assert is_test_file("tests/test_x.py", checks)
-    assert is_test_file("tests/unit/test_thing.py", checks)
-    assert is_test_file("tests/browser/test_render.py", checks)
-    assert not is_test_file("tests/e2e/test_display.py", checks)  # run apart, by run_e2e
-    assert not is_test_file("tests/browser/conftest.py", checks)
-    assert not is_test_file("coucou/test_utils.py", checks)
-
-
-def test_is_test_file_reads_the_projects_globs():
-    checks = Checks(test_files=("src/**/*.test.js", "tests/**/*.js"))
-    assert is_test_file("src/a.test.js", checks)
-    assert is_test_file("src/deep/er/a.test.js", checks)
-    assert not is_test_file("src/a.js", checks)
-    assert not is_test_file("tests/unit/test_thing.py", checks)
-    assert not is_test_file("tests/e2e/a.js", checks)  # left out whatever the globs say
 
 
 def _branch_with(repo: Path, files: dict[str, str | None]) -> GateContext:

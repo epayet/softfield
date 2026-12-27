@@ -9,7 +9,17 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 
 from runner import i18n
-from runner.config import PROJECT_TOML, Checks, project_checks, suite_args, worker_args
+from runner.config import (
+    PROJECT_TOML,
+    TESTS_DIR,
+    Checks,
+    is_test_code,
+    is_test_file,
+    matches_any,
+    project_checks,
+    suite_args,
+    worker_args,
+)
 from runner.gitops import Git
 from runner.procs import run_bounded
 from runner.tasks import Task
@@ -97,11 +107,6 @@ class GateContext:
     timeout: int
 
 
-def matches_any(path: str, patterns: Iterable[str]) -> bool:
-    pure = PurePosixPath(path)
-    return any(pure.full_match(p) for p in patterns)
-
-
 # --- file-level gates (pure functions over the list of changed files) -------------
 
 
@@ -118,21 +123,6 @@ def touching_protected(changed: Iterable[str], protected: Iterable[str]) -> list
 def dependency_changes(changed: Iterable[str], checks: Checks) -> list[str]:
     files, dirs = checks.dependency_files, checks.dependency_dirs
     return sorted(f for f in changed if f in files or (dirs and f.startswith(dirs)))
-
-
-TESTS_DIR = "tests/"
-
-
-def is_test_file(path: str, checks: Checks) -> bool:
-    """A test file the task gates run, one of the project's ``test_files`` (the end-to-end tests
-    are run apart, by `run_e2e`)."""
-    return not path.startswith("tests/e2e/") and matches_any(path, checks.test_files)
-
-
-def is_test_code(path: str, checks: Checks) -> bool:
-    """A test file, or anything in ``tests/``: a conftest, a helper or an end-to-end test is no
-    file the gates run, but it isn't the project's code either."""
-    return path.startswith(TESTS_DIR) or is_test_file(path, checks)
 
 
 def added_skips(diff: str, patterns: Iterable[str]) -> list[str]:

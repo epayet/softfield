@@ -37,6 +37,7 @@ from runner.agents import (
     Refusal,
     adapter_for,
     check_commands,
+    is_local,
 )
 from runner.claude_job import (
     LOGIN_CHECK,
@@ -47,7 +48,7 @@ from runner.claude_job import (
     _note_unread,
     _record_readings,
 )
-from runner.config import Checks, project_checks, read_protected
+from runner.config import Checks, is_test_file, project_checks, read_protected
 from runner.gates import (
     BLOCKED_FILE,
     NO_CHANGES,
@@ -56,7 +57,6 @@ from runner.gates import (
     autoformat,
     grown,
     hint_for,
-    is_test_file,
     outside_allowed,
     parse_blocked,
     run_gates,
@@ -73,7 +73,6 @@ from runner.local_model import (
     TokenTotals,
     cannot_resume,
     empty_cause,
-    is_local,
     loaded_context_length,
     session_reasoning,
     stop_reason,
@@ -88,6 +87,7 @@ from runner.session import (
     LAST_ATTEMPT,
     PLANNER,
     RUNNER_AGENT,
+    STAND_IN,
     Session,
     Ticker,
     _attempt_end,
@@ -478,8 +478,6 @@ def _copilot_direction(s: Session, task: Task, logs: Path, timeouts: Sequence[bo
     checkpoint-stand-in` lists that its month's pace permits, as for a pre-review, reads the
     attempts read-only and answers in its reply, kept as the ticket's advice file. None when
     none may start, or its job failed or said nothing."""
-    from runner.review_job import STAND_IN  # it imports this module
-
     agents = [s.cfg.agents[agent_id] for agent_id in s.cfg.roles.get(STAND_IN, ())]
     if not agents:
         return None

@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 from runner.agents import refused_command
+from runner.config import is_test_code, matches_any, project_checks, project_main
 
 # A ticket is a goal, the context and acceptance criteria (ADR 07 item 2). "Pattern to
 # follow" and "Steps" are optional.
@@ -512,8 +513,6 @@ def _stale_branch(task: Task, repo: Path) -> bool:
     the developer reads for lines it no longer has (F17, f32-01)."""
     if not any(name.startswith("The branch so far") for name in task.sections):
         return False
-    from runner.config import project_main  # it imports the metrics, and they much more
-
     diff = subprocess.run(
         ["git", "diff", "--quiet", f"{project_main(repo)}...task/{task.id}"],
         cwd=repo,
@@ -561,9 +560,6 @@ def preflight(task: Task, repo: Path) -> list[str]:
     """
     text = task.sections["Context"] + "\n" + task.sections.get("Pattern to follow", "")
     problems = []
-    from runner.config import project_checks  # these import this module
-    from runner.gates import is_test_code, matches_any
-
     checks = project_checks(repo)
     only_tests = all(is_test_code(f, checks) for f in task.files)  # the gate's rule (F121 D4)
     if task.tests_only and not only_tests:

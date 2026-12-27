@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 from factory_dashboard.app import ago
 from factory_dashboard.overview import CANCELLING, Running, open_changes
-from runner import memory, metrics
+from runner import dispatch, memory, metrics
 from runner.dispatch import SETUP
 from runner.planner import (
     PLANNER,
@@ -582,8 +582,6 @@ def reply_line(
     ``started_job`` is a live job, ``jobs``), or its place among the rows not started, in
     ``dispatch.plan``'s order, starred threads first (F333 D2). A row that waits (parked for a
     Claude limit) has no place, and nothing has one while no job runs: they read as before."""
-    from runner import dispatch
-
     project_id = metrics.find_project(conn, project)
     if project_id is None or not jobs:
         return {}

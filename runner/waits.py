@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from functools import partial
 
 from runner import allowance, console, dispatch, metrics, router, session
-from runner.agents import Agent
+from runner.agents import Agent, is_local
 from runner.claude import probe
 from runner.claude_job import (
     LOGIN_CHECK,
@@ -20,7 +20,6 @@ from runner.claude_job import (
     _record_readings,
 )
 from runner.config import Config
-from runner.local_model import is_local
 from runner.session import (
     CHECKPOINT,
     CLAUDE,

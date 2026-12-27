@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from runner import allowance, dispatch, order, router, waits
+from runner.agents import is_local
 from runner.config import Config, read_protected
-from runner.local_model import is_local
 from runner.review_job import in_lane
 from runner.session import (
     CHECKPOINT,

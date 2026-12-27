@@ -26,9 +26,9 @@ from factory_dashboard.stacks_routes import (
     row_of,
     stack_of,
 )
-from runner import config, metrics, planner, stacks
+from runner import config, dispatch, metrics, planner, stacks
 from runner.requests import FORGET_PROJECT, NEW_PROJECT, PROJECT_ORDER, home_path
-from runner.setup import setup_thread
+from runner.setup import _slug, setup_thread
 
 router = APIRouter()
 
@@ -261,8 +261,6 @@ def forget_on_its_way(conn: sqlite3.Connection, project_id: int) -> bool:
 
 def _setup_job(conn: sqlite3.Connection, name: str) -> bool:
     """Whether the project has a `setup` job waiting or running (`metrics.open_jobs`)."""
-    from runner import dispatch
-
     project_id = metrics.find_project(conn, name)
     if project_id is None:
         return False
@@ -327,9 +325,8 @@ def taken_names(conn: sqlite3.Connection, root: Path) -> list[str]:
     """The folder names Start it can't use (bug-68): every entry in the projects root, every
     live project's name and every name a project on its way asked for. Start it makes new
     projects only; an existing folder joins from the command line (the owner, 2026-11-19)."""
-    from runner.setup import _slug  # the runner's own folder name for the form's
-
     names = {p.name for p in metrics.projects_in_order(conn)}
+    # the runner's own folder name for the form's
     names |= {_slug(p.name) for p in projects_on_their_way(conn) if p.name}
     if root.is_dir():
         names |= {entry.name for entry in root.iterdir() if not entry.name.startswith(".")}
