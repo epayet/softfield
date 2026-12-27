@@ -1,6 +1,6 @@
 # Review: F85, real before and after pictures when you sign a card off
 
-- **Status:** reviewed (sign-off round 2, review round 1), waiting for the owner's sign-off.
+- **Status:** reviewed (sign-off round 2, review round 2), waiting for the owner's sign-off.
 
 ## Sign-off sheet
 
@@ -21,7 +21,7 @@ It matches its plan and mock-up; F85's own before can't be drawn, because the ol
 
 ### 2. How to test it yourself
 1. On your phone, open F357's page (waiting for your sign-off). Press Before, After, Wide and Phone, then tap a picture: it opens at full size.
-2. After the runner's next few picks, open F450's page. Its review corrected the first address, which had no picture: the panel now names F446's replan, with a new "taken" time and its picture, unless that replan was settled first.
+2. After the runner's next few picks, open F450's page. Its review corrected the first address, which had no picture: the panel now names F446's replan, with a new "taken" time and its picture. If you settled that replan first, the time is still new, but the panel says there was no "Note…" to tap.
 3. At the next card that changes a page though its plan listed none, open its page after the review: the panel is there, and "What changed" says the pictures were taken after the review.
 4. On a computer, open F357's page: Before and After sit side by side.
 
