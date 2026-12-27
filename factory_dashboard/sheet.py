@@ -428,9 +428,7 @@ def _sent_words(idea: Idea, req: sqlite3.Row) -> str | None:
     text = value.get("text") if isinstance(value, dict) else None
     if not isinstance(text, str):
         return None
-    source = re.escape(idea_source(idea))
-    # Wherever it stands: the owner may write on after it (M19's idea 2, request 1986).
-    words = re.sub(rf"\s*From {source}[.…]*", "", text, flags=re.IGNORECASE).strip()
+    words = planner.without_source(idea.id, text)
     if not words or _normalise_idea_text(words) == _normalise_idea_text(idea.text):
         return None
     return words
@@ -587,6 +585,7 @@ class Review:
     how_to_test: str  # HTML; "" for a sheet without it
     steps: int | None  # None when How to test isn't in steps
     ideas: list[str]  # its ideas as plates' HTML (F164 D4)
+    turned_down: int  # how many of them the owner turned down (F357)
     memories: str  # HTML of every memory suggestion's plate (F261 D8); "" with none
     lessons: str  # HTML of the lessons, without quoted lines; "" with none
     lessons_gist: str  # the "Lessons and memory" fold's count
@@ -685,7 +684,7 @@ def _review(
     )
     if row is None or (sheet := stored_sheet(row["signoff"])) is None:
         return None
-    ideas = [idea_plate(i) for i in review_ideas(conn, project, row["key"])]
+    ideas = review_ideas(conn, project, row["key"])
     factory = _factory_project(conn, project)
     html = {
         key: _to_html(_unquoted(sheet.get(key)))
@@ -726,7 +725,8 @@ def _review(
         not_yet=not_yet,
         how_to_test=html["how_to_test"],
         steps=_items(sheet.get("how_to_test")),
-        ideas=ideas,
+        ideas=[idea_plate(i) for i in ideas],
+        turned_down=sum(i.state == TURNED_DOWN for i in ideas),
         memories=plates,
         lessons=html["lessons"],
         lessons_gist=_lessons_gist(conn, suggested, _items(sheet.get("lessons"))),

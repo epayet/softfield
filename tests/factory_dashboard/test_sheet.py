@@ -846,6 +846,15 @@ def test_a_turned_down_plate_folds_its_buttons(page, planning, db_path, serve, w
         assert plate.get_by_role("button", name=label, exact=True).is_visible()
 
 
+@pytest.mark.parametrize(("result", "gist"), [("turned down", "1 · 1 turned down"), (None, "1")])
+def test_the_ideas_fold_counts_the_turned_down_ones(planning, db_path, serve, result, gist):
+    """F357's mock-up; one still on its way isn't counted yet."""
+    _sheet(db_path, "f28")
+    _turn_down(db_path, "no", result)
+    review = _review_section(_thread(serve(), "f28"))
+    assert f'Ideas from this review <span class="gist">{gist}</span>' in review
+
+
 def test_planting_after_all_turns_the_plate_on_its_way_with_the_words_edited(
     page, planning, db_path, serve
 ):

@@ -1595,6 +1595,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan took the last reading of Claude's week for the moment it ran out, but Haiku's probes go on reading a spent week, up to two days later. Real readings showed it; the test's were tidier.
 - **Decisions affected:** F454 D2: the numbers also have when the week ran out.
 
+### F357 (2026-12-27): turn down a review's idea, and the next reviews read why ([review](../reviews/f357-i-currently-just-ignore-the-ideas.md))
+
+- **Q1:** four lead tickets (difficulty 2 and 3) and one developer ticket (difficulty 3, page), all by Sonnet: $0.13 to $0.87 a run, 2 to 7 minutes. f357-03 ran twice: its first run passed every check but `imports`, and a replan ($1.48) moved three names first. One checkpoint, no finding on this card; it missed the mock-up's count of turned-down ideas. Review round 1: three should-fix, all fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan chose the module for a function without checking that it could import what the function reads. A ticket also left out one of the three answers its card's Done when lists, which nothing compares.
+- **Decisions affected:** F357 D4: "planted in the owner's words" comes from the plant's `edited` mark (F299 D2).
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

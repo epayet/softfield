@@ -198,7 +198,7 @@
       {% endif %}
       {% if review.ideas %}
       <details class="part">
-        <summary class="fold">Ideas from this review <span class="gist">{{ review.ideas | length }}</span></summary>
+        <summary class="fold">Ideas from this review <span class="gist">{{ review.ideas | length }}{% if review.turned_down %} · {{ review.turned_down }} turned down{% endif %}</span></summary>
         {% for plate in review.ideas %}{{ plate | safe }}{% endfor %}
       </details>
       {% endif %}

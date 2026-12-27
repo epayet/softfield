@@ -608,6 +608,18 @@ def plant_origin(value: object) -> Origin:
     return Origin()
 
 
+def without_source(idea: str, text: str) -> str:
+    """A plant's words without the "From <key>'s review" line the page adds (`idea_vals` in
+    factory_dashboard/sheet.py), wherever it stands: the owner may write on after it (M19's
+    idea 2, request 1986). ``idea`` is the idea's id."""
+    origin = idea.split("/")[0]
+    if origin.startswith("report-"):
+        source = r"the report of the week of \d{1,2} \w+"
+    else:
+        source = re.escape(origin) + "'s review"
+    return re.sub(rf"\s*From {source}[.…]*", "", text, flags=re.IGNORECASE).strip()
+
+
 def _origin_fields(origin: Origin) -> str:
     """The origin as header fields: the owner's own has no From or Edited (F299 D1)."""
     fields = [f"**Origin:** {origin.kind}"]

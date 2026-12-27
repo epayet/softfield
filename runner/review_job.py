@@ -42,7 +42,7 @@ from runner.developer_job import _log_running
 from runner.due_reviews import RESTART, due_reviews
 from runner.gitops import Git
 from runner.lead_job import _repair_ticket, _written_tickets
-from runner.planner import PLANT, TURN_DOWN, TURNED_DOWN
+from runner.planner import PLANT, TURN_DOWN, TURNED_DOWN, without_source
 from runner.report import TaskRecord
 from runner.review import Finding, ReviewFileError, parse_checkpoint
 from runner.session import (
@@ -887,18 +887,6 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
 ANSWERS_SHOWN = 20
 
 
-def _planted_words(idea: str, text: str) -> str:
-    """A plant's words without the "From <key>'s review" line the page adds (`idea_vals`),
-    wherever it stands: the owner may write on after it (as `_sent_words`, both in
-    factory_dashboard/sheet.py)."""
-    origin = idea.split("/")[0]
-    if origin.startswith("report-"):
-        source = r"the report of the week of \d{1,2} \w+"
-    else:
-        source = re.escape(origin) + "'s review"
-    return " ".join(re.sub(rf"\s*From {source}[.…]*", "", text, flags=re.IGNORECASE).split())
-
-
 def _idea_answer(row: sqlite3.Row) -> tuple[str, str] | None:
     """The idea a request answers and its line; None when it answers none, or was refused."""
     turned = row["kind"] == TURN_DOWN
@@ -915,7 +903,8 @@ def _idea_answer(row: sqlite3.Row) -> tuple[str, str] | None:
     if not isinstance(idea, str) or not idea:
         return None
     if not turned:
-        return idea, f"- {idea}, planted: {_planted_words(idea, text)}"
+        own = " in the owner's words" if value.get("edited") is True else ""
+        return idea, f"- {idea}, planted{own}: {' '.join(without_source(idea, text).split())}"
     why = " ".join(str(value.get("why") or "").split())
     reason = f'"{why}"' if why else "no reason given"
     return idea, f"- {idea}, turned down: {reason} — {' '.join(text.split())}"

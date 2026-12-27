@@ -855,6 +855,15 @@ def test_the_owners_answers_are_one_line_each_newest_first(answers_db):
     ]
 
 
+def test_an_idea_the_owner_reworded_is_planted_in_their_words(answers_db):
+    """F357's review: `edited` is what the page sends with changed words (F299 D2)."""
+    value = {"text": "A sharper idea.", "from": "f28/1", "edited": True}
+    _ask(answers_db, "plant", value, result="planted .softfield/cards/f9-x.md")
+    assert review_job.idea_answers(answers_db, "coucou") == (
+        "- f28/1, planted in the owner's words: A sharper idea."
+    )
+
+
 def test_a_weekly_reports_closing_line_is_not_the_owners_words(answers_db):
     text = "Show the week.\nBy day. From the report of the week of 19 Oct."
     _plant(answers_db, "report-2026-10-19/1", text)
