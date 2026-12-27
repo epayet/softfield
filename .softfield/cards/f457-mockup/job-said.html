@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F457 mock-up: a blocked ticket shows what its job said</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --sonnet: #ffc48a; --good: #5fd17a; --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --stripe-dim: repeating-linear-gradient(135deg, var(--rule) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.intro { color: var(--ink-2); max-width: 900px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px; min-height: 44px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; gap: 24px; align-items: flex-start; }
+  .version { flex: 1 1 0; min-width: 0; max-width: 560px; }
+  .version > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0; color: var(--hazard); }
+  .moment { font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  @media (max-width: 999px) { .version[hidden] { display: none; } }
+  @media (min-width: 1000px) { .switch { display: none; } .version[hidden] { display: block; } }
+
+  /* ---- copied from dashboard.css: panels, the desk, the blocked item ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .group-head { margin: 0 0 6px; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--hazard); display: flex; align-items: center; gap: 8px; }
+  .group-head::before { content: ""; width: 10px; height: 2px; background: var(--hazard); }
+  .blocked-ticket { display: flex; flex-direction: column; gap: 6px; }
+  .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); color: var(--fg); min-height: 44px; }
+  .desk-title { font-size: 14px; overflow-wrap: anywhere; }
+  .desk-words { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .blocked-ticket .fix { position: relative; padding: 8px 10px 9px 14px; background: var(--plate); border: 1px solid var(--rule); }
+  .fix-hazard { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: repeating-linear-gradient(135deg, var(--hazard) 0 5px, var(--hazard-ink) 5px 10px); }
+  .fix-corner { position: absolute; right: -1px; top: -1px; width: 9px; height: 9px; border-top: 2px solid var(--ink-2); border-right: 2px solid var(--ink-2); }
+  .fix-heading { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+  .fix-point { font-size: 14px; margin: 2px 0 0; }
+  .blocked-buttons { margin: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+
+  /* the ticket's page: .panel.aside.blocked */
+  .panel.aside { border-color: var(--hazard); }
+  .aside .plate { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px 7px 26px; border-bottom: 1px solid var(--rule);
+    background: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, var(--hazard-ink) 6px 12px) left / 14px 100% no-repeat, var(--plate); }
+  .aside .plate b { font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .aside .plate span { font: 11px var(--mono); color: var(--muted); margin-left: auto; }
+  .aside .say { font-size: 15px; margin: 0 0 6px; }
+  .aside .then { color: var(--ink-2); font-size: 13.5px; margin: 0 0 12px; }
+  .aside .fix { border-left: 3px solid var(--ink-2); padding: 4px 0 4px 10px; margin: 0 0 12px; }
+  .aside .fix p { margin: 2px 0 0; }
+
+  /* the thread's page: the runner's message */
+  .message { background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--hazard); padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .stamp { font: 600 12px var(--mono); color: var(--muted); }
+  .said { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+
+  /* ---- PROPOSED: the job's words, in ink only ---- */
+  .job-said { position: relative; padding: 8px 10px 9px 20px; background: var(--floor); border: 1px solid var(--rule); }
+  .job-said::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--stripe-dim); }
+  .job-said::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 0 solid var(--tick); border-width: 0 2px 2px 0; }
+  .job-said b { display: block; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+  .job-said p { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+  .aside .job-said { margin: 0 0 10px; }
+
+  .change { outline: 2px dashed var(--good); outline-offset: 3px; }
+  .tag { margin: 8px 0 0; font: 600 12px/1.4 var(--mono); color: var(--good); }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<h1>F457: what the job said</h1>
+<p class="intro">The real block of f446-01 on 27 December at 02:33, before the lead's fix arrived. The words are the job's own, cut at 400 characters.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- TODAY: planning.html's blocked group, ticket.html's #blocked, thread.html's runner message -->
+<section class="version" data-version="today" hidden>
+  <h2>Today</h2>
+
+  <p class="moment">Your desk</p>
+  <div class="panel">
+    <h2>Your desk</h2>
+    <h3 class="group-head">Blocked tickets · 1</h3>
+    <article class="blocked-ticket">
+      <div class="desk-item">
+        <span class="desk-title">f446-01-tests-named-after-scripts</span>
+        <span class="desk-words">the lead ticket changed nothing · 20 tickets wait behind it</span>
+      </div>
+      <div class="fix">
+        <div class="fix-hazard"></div><div class="fix-corner"></div>
+        <div class="fix-heading">The lead's fix</div>
+        <p class="fix-point">The lead is reading the work and its logs; its fix comes here</p>
+      </div>
+      <p class="blocked-buttons"><span class="btn">Try again as it is</span><span class="btn">Set aside</span></p>
+    </article>
+  </div>
+  <p class="legend">Nothing says why, or whether it is serious.</p>
+
+  <p class="moment">The ticket's page</p>
+  <div class="panel aside">
+    <div class="plate"><b>Blocked</b><span>.softfield/tasks/blocked/</span></div>
+    <p class="say">The lead ticket changed nothing · 20 tickets wait behind it.</p>
+    <p class="then">It won't run again until you choose below.</p>
+    <div class="fix"><div class="fix-heading">The lead's fix</div><p>The lead is reading the work and its logs; its fix comes here.</p></div>
+    <p class="blocked-buttons"><span class="btn">Try again as it is</span><span class="btn">Set aside</span></p>
+  </div>
+
+  <p class="moment">The card's thread</p>
+  <article class="message">
+    <span class="stamp">The runner · 2026-12-27 02:33</span>
+    <p class="said">f446-01-tests-named-after-scripts blocked: the lead ticket changed nothing.
+Its work is on task/f446-01-tests-named-after-scripts; its run's logs are in .softfield/var/runs/20261227-022831/f446-01-tests-named-after-scripts.
+What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.</p>
+  </article>
+  <p class="legend">The branch holds no work, and the folder it names is empty.</p>
+</section>
+
+<!-- PROPOSED -->
+<section class="version" data-version="proposed">
+  <h2>Proposed</h2>
+
+  <p class="moment">Your desk</p>
+  <div class="panel">
+    <h2>Your desk</h2>
+    <h3 class="group-head">Blocked tickets · 1</h3>
+    <article class="blocked-ticket">
+      <div class="desk-item">
+        <span class="desk-title">f446-01-tests-named-after-scripts</span>
+        <span class="desk-words">the lead ticket changed nothing · 20 tickets wait behind it</span>
+      </div>
+      <div class="job-said change">
+        <b>The job said</b>
+        <p>I changed nothing: f446-01 can't pass as one commit, and the working tree is clean. Why: softfield check-all and the runner's gate both run the code in live, which is the code from before this ticket. They read this branch's .softfield/project.toml, and the old code can't read a list of pairs. It reads the first two pairs as a folder and a suffix, so layout fails for every dashboard test file:…</p>
+      </div>
+      <div class="fix">
+        <div class="fix-hazard"></div><div class="fix-corner"></div>
+        <div class="fix-heading">The lead's fix</div>
+        <p class="fix-point">The lead is reading the work and its logs; its fix comes here</p>
+      </div>
+      <p class="blocked-buttons"><span class="btn">Try again as it is</span><span class="btn">Set aside</span></p>
+    </article>
+  </div>
+  <p class="tag">New: the job's own words. They stay when the lead's fix arrives.</p>
+
+  <p class="moment">The ticket's page</p>
+  <div class="panel aside">
+    <div class="plate"><b>Blocked</b><span>.softfield/tasks/blocked/</span></div>
+    <p class="say">The lead ticket changed nothing · 20 tickets wait behind it.</p>
+    <div class="job-said change">
+      <b>The job said</b>
+      <p>I changed nothing: f446-01 can't pass as one commit, and the working tree is clean. Why: softfield check-all and the runner's gate both run the code in live, which is the code from before this ticket. They read this branch's .softfield/project.toml, and the old code can't read a list of pairs. It reads the first two pairs as a folder and a suffix, so layout fails for every dashboard test file:…</p>
+    </div>
+    <p class="then">It won't run again until you choose below.</p>
+    <div class="fix"><div class="fix-heading">The lead's fix</div><p>The lead is reading the work and its logs; its fix comes here.</p></div>
+    <p class="blocked-buttons"><span class="btn">Try again as it is</span><span class="btn">Set aside</span></p>
+  </div>
+  <p class="tag">New: the same plate, under the reason.</p>
+
+  <p class="moment">The card's thread</p>
+  <article class="message">
+    <span class="stamp">The runner · 2026-12-27 02:33</span>
+    <p class="said">f446-01-tests-named-after-scripts blocked: the lead ticket changed nothing.
+<span class="change">It said: “I changed nothing: f446-01 can't pass as one commit, and the working tree is clean. Why: softfield check-all and the runner's gate both run the code in live, which is the code from before this ticket. They read this branch's .softfield/project.toml, and the old code can't read a list of pairs. It reads the first two pairs as a folder and a suffix, so layout fails for every dashboard test file:…”</span>
+It left no branch; its run's logs are in .softfield/var/runs/20261227-022831/f446-01-tests-named-after-scripts.
+What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.</p>
+  </article>
+  <p class="tag">New: the words, and a folder that holds the whole message.</p>
+</section>
+</div>
+
+<script>
+(function () {
+  document.querySelectorAll(".switch button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+})();
+</script>
+</body>
+</html>
