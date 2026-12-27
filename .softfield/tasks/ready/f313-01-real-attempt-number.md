@@ -7,14 +7,14 @@ depends_on: []
 files:
   - runner/developer_job.py
 tests:
-  - tests/runner/test_loop.py
+  - tests/runner/test_developer_job.py
 ---
 
 ### Goal
 A developer attempt's job row carries the ticket's real attempt number, so the bar reads "attempt 3 of 3, the last" and never "attempt 1 of 3, the last".
 
 ### Context
-Read D1 in `.softfield/cards/f313-attempt-1-of-3-the-last.md`, then `_develop` in `runner/developer_job.py` (its `record_start` call) and `next_number` in `runner/session.py`. `runner/**` is protected: tests first. Follow the direction tests in `tests/runner/test_loop.py` (search `"last-attempt"`: one gives roles `developer, developer, direction, last-attempt`).
+Read D1 in `.softfield/cards/f313-attempt-1-of-3-the-last.md`, then `_develop` in `runner/developer_job.py` (its `record_start` call) and `next_number` in `runner/session.py`. `runner/**` is protected: tests first. Follow the direction tests in `tests/runner/test_developer_job.py` (search `"last-attempt"`: one gives roles `developer, developer, direction, last-attempt`).
 - Today the row's `attempt` is `next_number(s, task.id, "local")`, a count of this runner session's jobs for the ticket. A last attempt that runs in a new session after its direction (f199-02-strip on 2026-11-26: attempts 1 and 2 in run 1244, the last in run 1263, log `opencode-3.jsonl`) is written as attempt 1; an attempt after an interruption the same way.
 - The loop's own `attempt` (`range(rec.attempts + 1, …)`) is already right: it names the log (`opencode-3.jsonl`) and `in_flight`.
 - `factory_dashboard/overview.py` `attempt_words` reads the row's `attempt`; it needs no change.

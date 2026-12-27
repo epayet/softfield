@@ -13,11 +13,11 @@ from runner.config import Config
 from runner.state import State, load_state, save_state
 from runner.tasks import load_dir
 from tests.runner.conftest import THURSDAY, git, write_task
+from tests.runner.test_developer_job import IDLE_ROLES, _room_at
 from tests.runner.test_loop import (
     BEFORE_TICKETS,
     BOARD_ORDER,
     CONVERSATIONS,
-    IDLE_ROLES,
     LAST_10,
     LAST_TRY,
     LINE_33,
@@ -36,7 +36,6 @@ from tests.runner.test_loop import (
     _other_work,
     _pause_project,
     _queue_job,
-    _room_at,
     _rows,
     _second_project,
     _star,

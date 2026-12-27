@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 
 from runner import metrics, planner_job, rating_store, ratings, runs
+from tests.runner.test_developer_job import _proven
 from tests.runner.test_loop import (
     AGENTS,
     _config,
-    _proven,
 )
 
 

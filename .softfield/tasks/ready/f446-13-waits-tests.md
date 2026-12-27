@@ -25,7 +25,7 @@ The tests of Claude's limits (parking a job, the reserve and its levers, the 5-h
 ### Context
 Read the Decisions in `.softfield/cards/f446-split-the-six-test-files-over.md` (D1–D8) and its Replan, and follow f446-12's commit. The code is `runner/waits.py`.
 - To move: "parking and the reserve", "A card may use Claude's reserve", "a fresh reading of Claude's windows at the start of a session". Where F445 made a module for a part of these (parking a Claude job), the tests about that part go to its file (D3).
-- "Claude's 5-hour window" holds helpers only: its tests run under "room to spare", from `test_at_80_percent_developer_work_goes_first_and_the_lead_ticket_follows_at_once` to `test_the_week_switch_leaves_the_5_hour_mark_no_park_either`.
+- Also to move: "Claude's 5-hour window", its tests from `test_at_80_percent_developer_work_goes_first_and_the_lead_ticket_follows_at_once` to `test_the_week_switch_leaves_the_5_hour_mark_no_park_either`.
 - "Claude alone: a developer ticket waits for it": only as far as `test_a_local_developer_never_waits_for_claude`. The rounds, the desk, the end-to-end command and the push after it stay.
 - "an expired login holds Claude's jobs" goes to `tests/runner/test_claude_job.py`, with `_Login` and `_login_items` (D4); `tests/runner/test_lead_job.py` imports them from there.
 - Staying (D3): the owner's pause and resume, Run this now, the run that holds with nothing to run, the rounds over several projects.
