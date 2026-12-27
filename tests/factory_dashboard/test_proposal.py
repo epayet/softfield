@@ -1161,25 +1161,28 @@ def test_a_comment_on_a_proposal_page_waits_across_steps(page, planning, db_path
     box = page.locator('textarea.comment[data-point="1"]')
     assert box.is_visible() and box.input_value() == "Two tickets, not one."
     assert page.locator("#send-back").is_visible()
-    assert page.locator("#send-back").inner_text().lower() == "send 1 change back"
+    assert page.locator("#send-back").inner_text().lower() == "send back"
+    assert page.locator("#approve-noted").is_visible()
+    assert page.locator("#approve-noted").inner_text().lower() == "approve with 1 change"
     assert not page.locator("#approve-plan").is_visible()
 
 
-def test_a_sent_back_comment_goes_and_a_failed_one_stays(page, planning, db_path, serve):
-    """Send back failing (500) keeps the comment, after a reload too; Send back succeeding
-    empties its box and the strip, and a reload brings nothing back."""
+@pytest.mark.parametrize("button", ["#send-back", "#approve-noted"])
+def test_a_sent_back_comment_goes_and_a_failed_one_stays(page, planning, db_path, serve, button):
+    """Either button failing (500) keeps the comment, after a reload too; succeeding empties its
+    box and the strip, and a reload brings nothing back."""
     _write(db_path, lambda conn: _points_and_plan(conn, planning))
     open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "Two tickets, not one.")
     page.route(f"{ORIGIN}/requests", lambda route: route.fulfill(status=500, body="no"))
     with page.expect_response(f"{ORIGIN}/requests"):
-        page.click("#send-back")
+        page.click(button)
     page.reload()
     box = page.locator('textarea.comment[data-point="1"]')
     assert box.is_visible() and box.input_value() == "Two tickets, not one."
     page.unroute(f"{ORIGIN}/requests")
-    page.click("#send-back")
+    page.click(button)
     page.wait_for_selector("#sent")
     assert box.input_value() == ""
     assert _not_sent(page) == []
@@ -1293,16 +1296,22 @@ def test_a_comment_typed_keeps_approve_hidden_across_the_approval_redraw(
     page.click('.change-btn[data-point="1"]')
     page.fill('textarea.comment[data-point="1"]', "Not this.")
     assert not page.locator("#approve-plan").is_visible()
+    assert page.locator("#approve-noted").is_disabled()
+    assert page.locator("#send-back").is_enabled()
+    reason = page.locator("#noted-why")
+    assert reason.is_visible()
+    assert reason.inner_text() == "Accept the card's ADR first: the plan builds on it."
     _accept_adr(db_path, planning)
     with page.expect_response(lambda r: r.url.startswith(f"{ORIGIN}/planning/f6/proposals/plan")):
         page.evaluate(
             "() => htmx.ajax('GET', location.pathname,"
             " {target: '#approval', select: '#approval', swap: 'outerHTML'})"
         )
-    page.wait_for_function("() => !document.querySelector('#approve-plan').disabled")
+    page.wait_for_function("() => !document.querySelector('#approve-noted').disabled")
     page.wait_for_function("() => document.querySelector('#primary').hidden", timeout=2000)
-    assert page.locator("#send-back").inner_text().lower() == "send 1 change back"
-    assert not page.locator("#approve-plan").is_visible()
+    assert page.locator("#send-back").inner_text().lower() == "send back"
+    assert page.locator("#approve-noted").is_visible()
+    assert page.locator("#approve-noted").inner_text().lower() == "approve with 1 change"
     assert not page.locator("#approve-first").is_visible()
 
 
@@ -1319,6 +1328,7 @@ def test_the_dock_has_a_note_box_above_send_back(page, planning, db_path, serve)
     note_box = page.locator("#proposal-note").locator("..")
     assert not note_box.is_visible()
     assert not page.locator("#send-back").is_visible()
+    assert not page.locator("#approve-noted").is_visible()
     assert page.locator("#approve-plan").is_visible()
 
 
@@ -1333,8 +1343,10 @@ def test_send_back_posts_the_note_text_alongside_comments(page, planning, db_pat
     page.click("#note-btn")
     page.fill("#proposal-note", "Look at the limits.")
     assert page.locator("#send-back").is_visible()
-    assert page.locator("#send-back").inner_text().lower() == "send 2 changes and a note back"
-    assert not page.locator("#approve-plan").is_visible()
+    assert page.locator("#send-back").inner_text().lower() == "send back"
+    assert page.locator("#approve-noted").is_visible()
+    noted = page.locator("#approve-noted").inner_text().lower()
+    assert noted == "approve with 2 changes and a note"
     assert not page.locator("#approve-first").is_visible()
     assert not page.locator("#accept-adr").is_visible()
     page.click("#send-back")
@@ -1348,7 +1360,8 @@ def test_send_back_posts_the_note_text_alongside_comments(page, planning, db_pat
 
 
 def test_send_back_says_send_2_changes_back_label(page, planning, db_path, serve):
-    """When there are two changes (no note), Send back says "Send 2 changes back"."""
+    """When there are two changes (no note), ``#approve-noted`` says "Approve with 2 changes"
+    and Send back reads plain "Send back"."""
     _write(db_path, lambda conn: _points_and_plan_two(conn, planning))
     open_page(page, serve(), "/planning/f6/proposals/plan")
     page.click('.change-btn[data-point="1"]')
@@ -1356,8 +1369,9 @@ def test_send_back_says_send_2_changes_back_label(page, planning, db_path, serve
     page.click('.change-btn[data-point="2"]')
     page.fill('textarea.comment[data-point="2"]', "Also this.")
     assert page.locator("#send-back").is_visible()
-    assert page.locator("#send-back").inner_text().lower() == "send 2 changes back"
-    assert not page.locator("#approve-plan").is_visible()
+    assert page.locator("#send-back").inner_text().lower() == "send back"
+    assert page.locator("#approve-noted").is_visible()
+    assert page.locator("#approve-noted").inner_text().lower() == "approve with 2 changes"
     assert not page.locator("#approve-first").is_visible()
     assert not page.locator("#accept-adr").is_visible()
 
@@ -1415,7 +1429,9 @@ def test_a_note_typed_comes_back_after_a_reload_and_goes_after_send(page, planni
     saved = page.evaluate("() => JSON.parse(sessionStorage.getItem('softfield-comments') || '{}')")
     assert saved.get("/planning/f6/proposals/plan", {}).get("note") == "A note only."
     assert page.locator("#send-back").is_visible()
-    assert page.locator("#send-back").inner_text().lower() == "send a note back"
+    assert page.locator("#send-back").inner_text().lower() == "send back"
+    assert page.locator("#approve-noted").is_visible()
+    assert page.locator("#approve-noted").inner_text().lower() == "approve with a note"
     assert not page.locator("#approve-plan").is_visible()
     page.reload()
     note = page.locator("#proposal-note")
@@ -1501,10 +1517,13 @@ def test_a_folded_note_with_words_shows_its_mark(page, planning, db_path, serve)
     assert page.locator("#proposal-note").locator("..").is_hidden()
     send_back = page.locator("#send-back")
     assert send_back.is_visible()
-    assert send_back.inner_text().lower() == "send a note back"
+    assert send_back.inner_text().lower() == "send back"
     assert not page.locator("#approve-plan").is_visible()
     assert not page.locator("#approve-first").is_visible()
-    assert _top(page, "#send-back") < _top(page, "#note-btn")  # where Approve plan was
+    approve = page.locator("#approve-noted")
+    assert approve.inner_text().lower() == "approve with a note"
+    # where Approve plan was, Send back after it
+    assert _top(page, "#approve-noted") < _top(page, "#send-back") < _top(page, "#note-btn")
 
 
 def test_a_note_restored_from_the_tab_after_a_reload_opens_its_box(page, planning, db_path, serve):
@@ -1619,8 +1638,8 @@ def test_tapping_note_again_folds_box_and_dock_sticks(page, planning, db_path, s
 
 
 def test_two_comments_folded_note_every_button_inside_at_390(page, planning, db_path, serve):
-    """At 390 px with two comments and a folded note, Send back reads ``"Send 2 changes and a
-    note back"`` and every visible button of ``.action-buttons`` lies fully inside it."""
+    """At 390 px with two comments and a folded note, ``#approve-noted`` reads ``"Approve with 2
+    changes and a note"`` and every visible button of ``.action-buttons`` lies fully inside it."""
     _write(db_path, lambda conn: _points_and_plan_two(conn, planning))
     page.set_viewport_size({"width": 390, "height": 800})
     open_page(page, serve(), "/planning/f6/proposals/plan")
@@ -1632,8 +1651,15 @@ def test_two_comments_folded_note_every_button_inside_at_390(page, planning, db_
     page.click("#note-btn")
     page.fill("#proposal-note", "A folded note.")
     page.click("#note-btn")
-    send_back = page.locator("#send-back")
-    assert "Send 2 changes and a note back" in send_back.text_content()
+    approve_noted = page.locator("#approve-noted")
+    assert "Approve with 2 changes and a note" in approve_noted.text_content()
+    assert page.locator("#send-back").inner_text().lower() == "send back"
+    assert _top(page, "#send-back") >= _top(page, "#approve-noted") + 44  # a row of its own
+    # the sticky dock lies over the points by design: check it where it sits in the page
+    page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
+    page.evaluate("() => window.scrollTo(0, 0)")  # out from under the sticky top bar
+    assert layout_problems(page) == []
+    page.evaluate("() => document.querySelector('.dock').style.position = ''")
     buttons = page.locator(".action-buttons .btn, .action-buttons summary")
     visible = [b for b in buttons.all() if b.is_visible()]
     action_box = page.locator(".action-buttons").bounding_box()
@@ -1646,6 +1672,79 @@ def test_two_comments_folded_note_every_button_inside_at_390(page, planning, db_
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     note = page.locator("#proposal-note")
     assert not note.is_visible()
+
+
+def test_approve_noted_posts_send_back_with_approve_true(page, planning, db_path, serve):
+    """Approve with a note posts a ``send_back`` request whose value holds ``"approve": true``.
+    Send back posts the same without ``approve``."""
+    _write(db_path, lambda conn: _points_and_plan_two(conn, planning))
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click('.change-btn[data-point="1"]')
+    page.fill('textarea.comment[data-point="1"]', "Disagree.")
+    page.click('.change-btn[data-point="2"]')
+    page.fill('textarea.comment[data-point="2"]', "Also this.")
+    page.click("#note-btn")
+    page.fill("#proposal-note", "Look at the limits.")
+    assert page.locator("#approve-noted").is_visible()
+    page.click("#approve-noted")
+    page.wait_for_selector("#review-status >> text=Asked")
+    [(kind, subject, value)] = _asked(db_path, planning)
+    assert (kind, subject, json.loads(value)) == (
+        "send_back",
+        "f6/plan",
+        {
+            "text": "Look at the limits.",
+            "comments": {"1": "Disagree.", "2": "Also this."},
+            "approve": True,
+        },
+    )
+    page.reload()
+    assert "Approved with 2 comments and a note" in page.locator("#sent").inner_text()
+    assert not page.locator("#primary").is_visible()
+
+
+def test_what_approving_with_a_note_does_is_said_on_a_computer_only(
+    page, planning, db_path, serve, checkout
+):
+    """The mock-up's line sits under the button at 1024 px, not at 390 px, where the button has a
+    row of its own; the reason it waits shows at both widths."""
+    _waiting_plan(checkout, db_path, planning)
+    page.set_viewport_size({"width": 1024, "height": 800})
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    then, why = page.locator("#noted-then"), page.locator("#noted-why")
+    assert not then.is_visible() and not why.is_visible()
+    page.click("#note-btn")
+    page.fill("#proposal-note", "A note.")
+    assert then.inner_text() == (
+        "The lead works it into the plan, then its tickets are queued."
+        " It won't ask you again unless it needs you."
+    )
+    assert _top(page, "#approve-noted") < _top(page, "#noted-then") < _top(page, "#send-back")
+    assert why.is_visible()
+    page.set_viewport_size(PHONE)
+    assert not then.is_visible()
+    assert why.is_visible()
+    button = page.locator("#approve-noted").bounding_box()
+    assert button
+    assert _top(page, "#send-back") >= button["y"] + button["height"]
+    page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
+    assert layout_problems(page) == []
+
+
+def test_no_approve_noted_on_adr_merge_or_seed_page(planning, db_path, serve):
+    """An ADR, a merge and a seed page have no ``#approve-noted`` and keep today's labels."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR, _REVIEW_PLAN))
+    html = _review_page(serve(), "/planning/f6/proposals/adr-20")
+    assert 'id="approve-noted"' not in html
+    assert 'id="accept-adr"' in html
+    _write(db_path, lambda conn: _review(conn, planning, "f9", _REVIEW_MERGE))
+    html = _review_page(serve(), "/planning/f9/proposals/merge-f9")
+    assert 'id="approve-noted"' not in html
+    assert 'id="approve-merge"' in html
+    _write(db_path, lambda conn: _review(conn, planning, "general", _REVIEW_SEED))
+    html = _review_page(serve(), "/planning/general/proposals/seed-1")
+    assert 'id="approve-noted"' not in html
+    assert 'id="plant"' in html
 
 
 def test_no_comment_no_note_closed_dock_is_one_row_at_390(page, planning, db_path, serve):
@@ -2133,6 +2232,7 @@ def test_another_option_sends_chose_and_the_pick_brings_approve_back(
     the pick again is none; sent, it is the point's comment, and shows under the choice."""
     _kinds_page(page, planning, db_path, serve, _WIDE)
     approve, send = page.locator("#approve-plan"), page.locator("#send-back")
+    noted = page.locator("#approve-noted")
     options = page.locator(".choice-option")
     assert _pressed(page) == ["false", "true", "false"]
     assert options.nth(_PICK).locator(".leads-pick").inner_text() == "Lead's pick"
@@ -2142,7 +2242,8 @@ def test_another_option_sends_chose_and_the_pick_brings_approve_back(
 
     options.nth(_OTHER).click()
     assert _pressed(page) == ["false", "false", "true"]
-    assert send.inner_text().lower() == "send 1 change back" and not approve.is_visible()
+    assert send.inner_text().lower() == "send back" and not approve.is_visible()
+    assert noted.inner_text().lower() == "approve with 1 change"
     assert page.locator("#review-count").inner_text() == "5 agreed · 1 to change"
 
     page.fill(".choice-words", "Not worth it.")
@@ -2176,7 +2277,9 @@ def test_a_choice_waits_in_the_tab_and_sends_what_the_owner_added(page, planning
     assert _pressed(page) == ["false", "false", "true"]
     assert page.locator(".choice-words").input_value() == "Not worth it."
     assert page.locator(".choice-words").is_visible()
-    assert page.locator("#send-back").inner_text().lower() == "send 2 changes back"
+    assert page.locator("#send-back").inner_text().lower() == "send back"
+    assert page.locator("#approve-noted").is_visible()
+    assert page.locator("#approve-noted").inner_text().lower() == "approve with 2 changes"
     page.click("#send-back")
     page.wait_for_selector("#sent")
     [(_, _, value)] = _asked(db_path, planning)
@@ -2207,7 +2310,9 @@ def test_a_choice_kept_from_an_earlier_draft_is_never_sent_unseen(
     page.evaluate(keep, [["1", "Say more."], ["6", waited]])
     page.reload()
     assert page.locator('textarea.comment[data-point="1"]').input_value() == "Say more."
-    assert page.locator("#send-back").inner_text().lower() == "send 1 change back"
+    assert page.locator("#send-back").inner_text().lower() == "send back"
+    assert page.locator("#approve-noted").is_visible()
+    assert page.locator("#approve-noted").inner_text().lower() == "approve with 1 change"
 
 
 def test_an_option_is_escaped(planning, db_path, serve):

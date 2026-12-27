@@ -166,10 +166,21 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
         <span>A note for the lead, on the whole proposal</span>
         <textarea id="proposal-note" rows="2"></textarea>
       </label>
-      <button type="button" id="send-back" class="btn go" data-sending="Sending back…"
+      {# F450 D5: on a plan, approving with the comments and the note stands in Approve plan's place.
+         Outside #approval, so its poll doesn't redraw it: the script copies Approve plan's state #}
+      {% set notable = kind in ("plan", "mockup", "replan") %}
+      {% if notable %}
+      <button type="button" id="approve-noted" class="btn go" data-sending="Approving…"
           hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')" hidden
         hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
-        hx-vals='js:{kind: "send_back", project: {{ project | tojson }}, subject: {{ (thread ~ "/" ~ proposal.id) | tojson }}, value: JSON.stringify({text: document.getElementById("proposal-note").value.trim(), comments: Object.fromEntries(Array.from(document.querySelectorAll("textarea.comment"), t => [t.dataset.point, t.value.trim()]).filter(c => c[1]))})}'>Send back</button>
+        hx-vals='js:{kind: "send_back", project: {{ project | tojson }}, subject: {{ (thread ~ "/" ~ proposal.id) | tojson }}, value: JSON.stringify({...window.reviewValue(), approve: true})}'>Approve with a note</button>
+      <span id="noted-then" class="aside" hidden>The lead works it into the plan, then its tickets are queued. It won't ask you again unless it needs you.</span>
+      <span id="noted-why" class="aside" hidden></span>
+      {% endif %}
+      <button type="button" id="send-back" class="btn {{ 'plain' if notable else 'go' }}" data-sending="Sending back…"
+          hx-on::before-request="document.getElementById('actions').classList.add('on-its-way')" hidden
+        hx-post="/requests" hx-target="#review-status" hx-swap="innerHTML"
+        hx-vals='js:{kind: "send_back", project: {{ project | tojson }}, subject: {{ (thread ~ "/" ~ proposal.id) | tojson }}, value: JSON.stringify(window.reviewValue())}'>Send back</button>
       {# F210 D7: #primary and the Approve first fold, redrawn together. While the card's ADR
          waits they poll their page; the box is always drawn, so the last poll finds it, and the
          redrawn one has no poll. The page's script keeps the fold's state and its hidden rule #}
@@ -314,8 +325,16 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
 (function () {
   var total = {{ key_points | length }};
   var sendBack = document.getElementById('send-back');
+  var approveNoted = document.getElementById('approve-noted');
   var count = document.getElementById('review-count');
   if (!sendBack) return;  // settled: no buttons
+
+  // what Send back and Approve with a note post
+  window.reviewValue = function () {
+    var note = document.getElementById('proposal-note').value.trim();
+    var comments = Array.from(document.querySelectorAll('textarea.comment'), function (t) { return [t.dataset.point, t.value.trim()]; }).filter(function (c) { return c[1]; });
+    return {text: note, comments: Object.fromEntries(comments)};
+  };
 
   function update() {
     var primary = document.getElementById('primary');
@@ -327,10 +346,20 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     sendBack.hidden = n === 0 && !hasNote;
     primary.hidden = n > 0 || hasNote;
     if (first) first.hidden = n > 0 || hasNote;  // F224: going first is an approval too
-    if (n > 0 && hasNote) sendBack.textContent = 'Send ' + n + (n === 1 ? ' change' : ' changes') + ' and a note back';
-    else if (n > 0) sendBack.textContent = 'Send ' + n + (n === 1 ? ' change' : ' changes') + ' back';
-    else if (hasNote) sendBack.textContent = 'Send a note back';
-    else sendBack.textContent = 'Send back';
+    var changes = n + (n === 1 ? ' change' : ' changes');  // another option is a comment too
+    if (approveNoted) {
+      approveNoted.hidden = sendBack.hidden;
+      approveNoted.textContent = 'Approve with ' + (n === 0 ? 'a note' : changes + (hasNote ? ' and a note' : ''));
+      // F210 D7: it waits as Approve plan does, saying why; that line is in the hidden #primary
+      var plan = document.getElementById('approve-plan');
+      var why = primary.querySelector('.aside');
+      var reason = document.getElementById('noted-why');
+      approveNoted.disabled = !!(plan && plan.disabled);
+      reason.textContent = why ? why.textContent : '';
+      reason.hidden = sendBack.hidden || !why;
+      document.getElementById('noted-then').hidden = sendBack.hidden;
+    } else if (n > 0) sendBack.textContent = 'Send ' + changes + (hasNote ? ' and a note' : '') + ' back';
+    else sendBack.textContent = hasNote ? 'Send a note back' : 'Send back';
     count.textContent = (total - n) + ' agreed · ' + n + ' to change';
     var btn = document.getElementById('note-btn');
     if (btn) {
@@ -427,11 +456,13 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
   });
   // a successful Send back sent them: nothing waits in the tab any more, and the page as it is
   // now shows them on their way, with Add a note (F308 D1); a failed one keeps them
-  sendBack.addEventListener('htmx:afterRequest', function (e) {
+  function afterRequest(e) {
     if (!e.detail.successful) return;
     window.sentComments();
     location.reload();
-  });
+  }
+  sendBack.addEventListener('htmx:afterRequest', afterRequest);
+  if (approveNoted) approveNoted.addEventListener('htmx:afterRequest', afterRequest);
   document.addEventListener('htmx:afterSwap', function (e) {
     if (e.target.id === 'review-status') {
       e.target.setAttribute('data-has-answer', 'true');

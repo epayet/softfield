@@ -35,3 +35,12 @@ A plan with comments or a note can be approved with them, beside Send back.
 - At 390 px the button has a row of its own, every button is inside the page, and `layout_problems` finds nothing.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 6392
+gate_failures: ['task-tests', 'stopped']
+tokens: 10319076
+```

@@ -1030,6 +1030,12 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page #add-note label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
 .proposal-page #add-note textarea { font-size: 16px; width: 100%; box-sizing: border-box; }
 .proposal-page #next-steps ol { margin: 0; padding-left: 18px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+/* F450 D5: what approving with a note does is said on a computer only; on a phone the button has a
+   row of its own, and so has the reason it waits */
+@media (max-width: 639px) {
+  .proposal-page #noted-then { display: none; }
+  .proposal-page #approve-noted, .proposal-page #noted-why { flex: 1 1 100%; }
+}
 
 /* "In short" plate (F207): above the points on a thread, under the header on a proposal page */
 :is(.thread-page, .proposal-page) .in-short { position: relative; background: var(--plate); clip-path: var(--notch); padding: 10px 14px 12px 20px; display: flex; flex-direction: column; gap: 4px; }
