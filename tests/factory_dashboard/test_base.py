@@ -10,7 +10,8 @@ from urllib.parse import parse_qs
 import pytest
 from fastapi.testclient import TestClient
 
-from factory_dashboard import app as app_module
+from factory_dashboard import bar
+from factory_dashboard import web as web_module
 from factory_dashboard.app import create_app
 from factory_dashboard.queries import connect
 from factory_dashboard.web import get_now, templates
@@ -630,10 +631,10 @@ def test_a_page_says_when_a_new_version_is_available(client, tmp_path, monkeypat
     html = client.get("/").text
     version = re.search(r"/version\?seen=(\w+)", html)
     assert version is not None
-    assert client.get(f"/version?seen={version[1]}").text == app_module.VERSION_POLL.format(
+    assert client.get(f"/version?seen={version[1]}").text == web_module.VERSION_POLL.format(
         version=version[1]
     )
-    monkeypatch.setattr(app_module, "code_version", lambda: "changed")
+    monkeypatch.setattr(web_module, "code_version", lambda: "changed")
     tag = client.get(f"/version?seen={version[1]}").text
     # a link to the page itself (href=""), the words, and nothing of the old bar
     assert re.fullmatch(r'<a class="version-tag" href="" role="status"[^>]*>.*New version</a>', tag)
@@ -735,7 +736,7 @@ def test_a_page_coming_back_loads_the_new_version_at_once(page, client, monkeypa
     # f38 review: a locked phone runs no poll, so coming back must not wait 10 s for the tag
     loads: list[str] = []
     _open_on_version_poll(page, client, PHONE, loads)
-    monkeypatch.setattr(app_module, "code_version", lambda: "changed")
+    monkeypatch.setattr(web_module, "code_version", lambda: "changed")
     page.evaluate(
         """() => {
           const draft = document.createElement('textarea');
@@ -814,7 +815,7 @@ def test_a_page_reloaded_in_the_back_keeps_its_note_until_it_is_seen(page, clien
 def test_a_page_coming_back_to_a_new_version_says_it_updated(page, client, monkeypatch):
     loads: list[str] = []
     _open_on_version_poll(page, client, PHONE, loads)
-    monkeypatch.setattr(app_module, "code_version", lambda: "changed")
+    monkeypatch.setattr(web_module, "code_version", lambda: "changed")
     page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
     note = page.locator(UPDATED_NOTE)
     note.wait_for(timeout=REFRESH)
@@ -1152,7 +1153,7 @@ def test_pause_in_the_top_bar_shows_pausing_at_once_and_posts_a_pause(page, serv
 
 def _bar(words: str, tone: str, button: str | None, dot: str) -> str:
     """A /live answer's top bar, drawn by the real partial."""
-    status = app_module.Status(words, tone, button, dot=dot)
+    status = bar.Status(words, tone, button, dot=dot)
     partial = templates.get_template("_partials/bar_status.html")
     return partial.render(bar_status=status, project=PROJECT)
 

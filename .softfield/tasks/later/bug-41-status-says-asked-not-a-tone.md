@@ -6,7 +6,7 @@ depends_on: []
 area: factory
 finding: f17-tighter-running-and-pause-presence-in-F3
 files:
-  - factory_dashboard/app.py
+  - factory_dashboard/bar.py
 tests:
   - tests/factory_dashboard/test_app.py
   - tests/factory_dashboard/test_base.py
@@ -16,7 +16,7 @@ tests:
 The top bar's `Status` says whether the owner's request is on its way (`asked: bool`), and hands out no colour it no longer draws.
 
 ### Context
-Read `class Status`, `factory_status` and `factory_wide_status` in `factory_dashboard/app.py`, and `_bar` in `tests/factory_dashboard/test_base.py`.
+Read `class Status`, `factory_status` and `factory_wide_status` in `factory_dashboard/bar.py`, and `_bar` in `tests/factory_dashboard/test_base.py`.
 - Since F17 the top bar's words have no colour: `Status.tone` is read only for "asked" (the dashed edge, and `factory_wide_status`'s rank), while `factory_status` still hands out "good", "warn" and "serious".
 - Replace `tone` with `asked: bool`; `_bar` changes with it. Grep the templates for `tone` before removing it.
 

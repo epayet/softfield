@@ -10,7 +10,7 @@ from datetime import datetime
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.eligibility import eligibility_rows
 from factory_dashboard.queries import (
     EASY_LEAD_UP_TO,

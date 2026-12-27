@@ -810,7 +810,7 @@ def _values(db_path: Path, kind: str) -> list[dict[str, Any]]:
 def test_an_archive_on_its_way_shows_dashed_and_counts_no_more(planning, db_path, db, serve):
     """The owner (2026-10-08): after Archive, the thread still looked like it needed them.
     Until the runner's next pick it is on its way, dashed, and out of the count."""
-    from factory_dashboard.app import top_bar
+    from factory_dashboard.bar import top_bar
 
     before = top_bar(db, PROJECT, NOW)["planning_count"]
     _write(

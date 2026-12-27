@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.requests import from_the_dashboard
 from factory_dashboard.web import Db, Now, templates
 from runner import metrics, stacks

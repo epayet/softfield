@@ -4,7 +4,7 @@ milestone: f234-if-it-says-running-picking-the
 difficulty: 2
 depends_on: [f234-01-turn-says-why-it-waits, f234-02-stuck-picking-in-red]
 files:
-  - factory_dashboard/app.py
+  - factory_dashboard/bar.py
   - factory_dashboard/overview.py
   - factory_dashboard/static/dashboard.css
   - tests/factory_dashboard/test_app.py
@@ -18,7 +18,7 @@ Superseded: f234-02-stuck-picking-in-red replaces this draft, and f234-01 delete
 ### Context
 Read `.softfield/cards/f234-if-it-says-running-picking-the.md` (D3, D4). The picture to build is `.softfield/cards/f234-mockup/stuck-picking.html` (Proposed).
 - `runs.activity_since` (UTC ISO time) exists since f234-01. `LiveRun` and `live_runs` in `factory_dashboard/overview.py` gain it.
-- In `factory_status` (`factory_dashboard/app.py`), before the final `Running: {activity}` return: a live run whose activity is `PICKING` and whose `activity_since` is older than 5 minutes at `now` returns `Status(f"No progress since {_clock(since)} · picking the next ticket", "warn", "pause", dot="stuck")`. No `activity_since` (an older run) keeps today's words.
+- In `factory_status` (`factory_dashboard/bar.py`), before the final `Running: {activity}` return: a live run whose activity is `PICKING` and whose `activity_since` is older than 5 minutes at `now` returns `Status(f"No progress since {_clock(since)} · picking the next ticket", "warn", "pause", dot="stuck")`. No `activity_since` (an older run) keeps today's words.
 - `factory_wide_status` ranks it with "Idle: …" (rank 4), below any "Running: …"; with several projects its project's name joins the words as for Idle.
 - CSS: `.factory-status .dot.stuck` is `var(--hazard)`, no halo, no `breathe`. Add "yellow: no progress for 5 minutes" to the comment above `.factory-status`. Follow `.dot.runner` (F184).
 - Tests: add cases to `test_the_top_bar_says_what_the_factory_does_with_pause_or_resume` in `tests/factory_dashboard/test_app.py`, following its setups.

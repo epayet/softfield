@@ -17,8 +17,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard import board, planning, queries
-from factory_dashboard.app import factory_status, factory_wide_status, render
 from factory_dashboard.away import away_cards, away_every
+from factory_dashboard.bar import factory_status, factory_wide_status, render
 from factory_dashboard.coming import DeskItem, _card_titles
 from factory_dashboard.line import chosen_stretch, glance, live_line, remember_look, stretches
 from factory_dashboard.meters import (

@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard import machine
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.board import Work
 from factory_dashboard.coming import _card_titles, _thread_title
 from factory_dashboard.line import WAITING_ON

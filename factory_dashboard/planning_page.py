@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard import planning as desk_reader  # the route below is ``planning``
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.coming import (
     REPLIES,
     DeskItem,

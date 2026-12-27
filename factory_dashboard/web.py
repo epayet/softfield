@@ -1,5 +1,5 @@
 """What every page of the dashboard needs of the web: the database, the clock and the project of
-a request, and the templates with their filters. It sits below every page.
+a request, the templates with their filters, and the code's version. It sits below every page.
 
 - One read-only connection per request (``Db``). The one write is ``POST /requests``
   (``requests.py``, ADR 18 item 2): a request row for the runner, on its own connection
@@ -94,6 +94,21 @@ def static(path: str) -> str:
 
 
 templates.env.globals["static"] = static
+
+# A page's poller (base.html): asks every 10 s whether the dashboard's code is still ``version``.
+VERSION_POLL = (
+    '<span hx-get="/version?seen={version}" hx-trigger="every 10s" hx-swap="outerHTML"></span>'
+)
+
+
+def code_version() -> str:
+    """A short hash of the dashboard's files and when they changed: a new one means a new
+    version (the server reloads its Python itself; templates and static files are read fresh)."""
+    digest = hashlib.sha256()
+    for path in sorted(HERE.rglob("*")):
+        if path.is_file() and "__pycache__" not in path.parts:
+            digest.update(f"{path.relative_to(HERE)}:{path.stat().st_mtime_ns}\n".encode())
+    return digest.hexdigest()[:12]
 
 
 def get_db(request: Request) -> Iterator[sqlite3.Connection]:

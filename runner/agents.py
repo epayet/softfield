@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
-    from runner.config import Checks  # it imports this module
+    from runner.config import Checks  # config.py is above this one
 
 ANY = "**"  # an edit glob for the whole repo
 # No job may run git beyond the read-only tools, the owner's commands, or the loop itself; nor a

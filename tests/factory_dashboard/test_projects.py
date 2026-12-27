@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory_dashboard import stacks_routes
-from factory_dashboard.projects import taken_names
 from runner import config, metrics, stacks
 from runner.requests import home_path
 from runner.stacks import Result
@@ -760,28 +759,6 @@ def test_a_live_projects_plate_has_no_stations_and_keeps_board_and_overview(proj
     assert "stations" not in row and "Answer on its first card" not in row
     assert 'href="/board?project=softfield">Board</a>' in row
     assert 'href="/?project=softfield">Overview</a>' in row
-
-
-def test_taken_names_are_the_roots_folders_the_live_projects_and_those_on_their_way(
-    db_path, tmp_path
-):
-    """bug-68: what Start it refuses before it is pressed (`_free_folder` in runner/setup.py
-    would quietly make ``name-2``)."""
-    root = tmp_path / "root"
-    (root / "old-thing").mkdir(parents=True)
-    (root / ".hidden").mkdir()
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.find_project(conn, PROJECT)
-        assert project is not None
-        value = json.dumps({"name": "Bird Log", "idea": "Birds.", "built_with": "", "app": True})
-        metrics.add_request(conn, project, "new_project", None, value, NOW.isoformat())
-        taken = taken_names(conn, root)
-    finally:
-        conn.close()
-    assert "old-thing" in taken and "bird-log" in taken
-    assert PROJECT in taken
-    assert ".hidden" not in taken and "Bird Log" not in taken
 
 
 def test_start_it_is_off_for_a_name_whose_folder_exists_and_says_why(page, projects_client):

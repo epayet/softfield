@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard import queries
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.board import built_cards
 from factory_dashboard.card import _note, card_suggestion
 from factory_dashboard.coming import (

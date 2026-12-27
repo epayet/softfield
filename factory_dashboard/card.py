@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 from factory_dashboard import queries
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.board import (
     RESERVABLE,
     STAGES,

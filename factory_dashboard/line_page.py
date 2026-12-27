@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from factory_dashboard import queries
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.field import _when
 from factory_dashboard.line import (
     SEEN,

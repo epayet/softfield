@@ -28,6 +28,6 @@ Read `def preflight` in `runner/tasks.py`, and the routing rule from F143 D6 in 
 - a developer ticket listing `factory_dashboard/tickets.py` and `factory_dashboard/planning_page.py`: the problem, naming both
 - the same ticket with `agent: lead`: no problem
 - a developer ticket listing one of them, its template and its test file: no problem
-- a developer ticket listing `factory_dashboard/projects.py` and `factory_dashboard/stacks_routes.py`: the problem, naming both
+- a developer ticket listing `factory_dashboard/projects_page.py` and `factory_dashboard/stacks_routes.py`: the problem, naming both
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)

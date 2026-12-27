@@ -21,7 +21,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.line import chosen_stretch
 from factory_dashboard.meters import (
     FIVE_HOUR_MARK,

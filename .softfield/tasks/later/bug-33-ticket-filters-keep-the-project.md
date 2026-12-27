@@ -16,7 +16,7 @@ tests:
 On a second project, the Tickets page's milestone links and its filter form show that project's tickets, not the default one's.
 
 ### Context
-Read `factory_dashboard/templates/tickets.html` (the milestone link, `/tickets?milestone={{ t.milestone }}{{ q }}`, and the filter form) and `factory_dashboard/templates/ticket.html` (the same link); `q` is `"?project=…"`, built in `factory_dashboard/app.py`. The worked example for the form is the hidden `project` input in `factory_dashboard/templates/board.html`.
+Read `factory_dashboard/templates/tickets.html` (the milestone link, `/tickets?milestone={{ t.milestone }}{{ q }}`, and the filter form) and `factory_dashboard/templates/ticket.html` (the same link); `q` is `"?project=…"`, built in `factory_dashboard/bar.py`. The worked example for the form is the hidden `project` input in `factory_dashboard/templates/board.html`.
 - Today the link reads `/tickets?milestone=f1?project=…` (two `?`), and the form drops `project`.
 - Build the link's query with `urlencode` (both keys in one query), and add a hidden `project` input to the form.
 

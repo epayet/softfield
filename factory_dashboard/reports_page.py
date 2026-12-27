@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard import overview, queries
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.overview import unread_reports
 from factory_dashboard.plates import Idea, idea_plate, memory_plate
 from factory_dashboard.queries import pct, usd

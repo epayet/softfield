@@ -132,3 +132,28 @@ Checked against `factory_dashboard/` after F446 and the runner's half. Docs and 
 - **f447-12 (board and map pages):** changed. `test_board.py` patches `planning.desk` too.
 - **f447-13 (overview and planning pages):** changed. `def pause_words` calls `def factory_status`, so it goes to the page; left below, the desk would reach the app, and f447-14 would make a cycle.
 - **f447-14 (bar):** changed. `test_base.py` added; `code_version` and `planning.desk` are patched by tests, so they are called through their modules.
+
+## As built
+Lines after the last move. `[checks.imports_in_functions]` allowed 78 imports before F445 and this milestone, and allows 2 now, both on purpose: `runner/cli.py` and `runner/look.py`, 1 each.
+
+| new module | lines | holds |
+|---|---|---|
+| `runner/card_docs.py` | 269 | a card's header, title and sections |
+| `runner/due_reviews.py` | 151 | which reviews and new rounds are due |
+| `runner/switches.py` | 156 | the owner's switches and pauses |
+| `runner/ticket_moves.py` | 57 | a ticket file's moves |
+| `runner/ticket_checks.py` | 360 | a ticket's checks, a red main, a block |
+| `factory_dashboard/field.py` | 135 | planted, ripe, stash |
+| `factory_dashboard/plates.py` | 357 | an idea's and a memory line's plate |
+| `factory_dashboard/web.py` | 146 | `Db`, `Now`, `Project`, the templates, the code's version |
+| `factory_dashboard/bar.py` | 253 | the top bar's status and `render` |
+| `factory_dashboard/reports_page.py` | 663 | the Reports page |
+| `factory_dashboard/board_page.py` | 63 | the Board |
+| `factory_dashboard/line_page.py` | 294 | the floor map |
+| `factory_dashboard/overview_page.py` | 338 | the Overview and its live parts |
+| `factory_dashboard/planning_page.py` | 173 | the Planning desk |
+| `factory_dashboard/projects_page.py` | 358 | the Project and Projects pages |
+
+- **The old files after the last ticket:** `factory_dashboard/app.py` is 122 lines (from 387) and imports every page at its top; `factory_dashboard/projects.py` is 52 (from 404): the setup's stations and strip, which the bar draws.
+- **Two comments reworded:** `factory_dashboard/sheet.py` and `runner/agents.py` keep their imports for types under `TYPE_CHECKING`, and say which module is above instead of "imports this module".
+- **Tests:** those that call a moved function are in `tests/factory_dashboard/test_bar.py` and `tests/factory_dashboard/test_projects_page.py`; what a page shows of the bar and of the projects stays in `test_app.py` and `test_projects.py` (D5).

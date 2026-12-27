@@ -4,7 +4,7 @@ milestone: f234-if-it-says-running-picking-the
 difficulty: 2
 depends_on: [f234-01-turn-says-why-it-waits]
 files:
-  - factory_dashboard/app.py
+  - factory_dashboard/bar.py
   - factory_dashboard/overview.py
   - factory_dashboard/static/dashboard.css
   - factory_dashboard/templates/_partials/bar_status.html
@@ -19,7 +19,7 @@ When a run has said "picking the next ticket" for more than 5 minutes, the top b
 ### Context
 Read `.softfield/cards/f234-if-it-says-running-picking-the.md` (D3, D4). The picture to build is `.softfield/cards/f234-mockup/stuck-picking.html` (Proposed).
 - `runs.activity_since` (UTC ISO time) exists since f234-01. `LiveRun` and `live_runs` in `factory_dashboard/overview.py` gain it.
-- In `factory_status` (`factory_dashboard/app.py`), before the final `Running: {activity}` return: a live run whose activity is `PICKING` and whose `activity_since` is older than 5 minutes at `now` returns `Status(f"No progress since {_clock(since)} · picking the next ticket", "fail", "pause", dot="stuck")`. No `activity_since` (an older run) keeps today's words.
+- In `factory_status` (`factory_dashboard/bar.py`), before the final `Running: {activity}` return: a live run whose activity is `PICKING` and whose `activity_since` is older than 5 minutes at `now` returns `Status(f"No progress since {_clock(since)} · picking the next ticket", "fail", "pause", dot="stuck")`. No `activity_since` (an older run) keeps today's words.
 - `factory_wide_status` ranks it with "Idle: …" (rank 4), below any "Running: …"; with several projects its project's name joins the words as for Idle.
 - CSS: `.factory-status .dot.stuck` is `var(--fail)`, no halo, no `breathe`. The words take the existing `.factory-status .words.fail` rule: in `factory_dashboard/templates/_partials/bar_status.html`, the `.words` span gets the `fail` class when `bar_status.tone` contains `fail`. Add "red: no progress for 5 minutes" to the comment above `.factory-status`. Follow `.dot.runner` (F184). No hazard yellow here: the owner found it too close to the lead's orange.
 - Tests: add cases to `test_the_top_bar_says_what_the_factory_does_with_pause_or_resume` in `tests/factory_dashboard/test_app.py`, following its setups.

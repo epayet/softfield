@@ -5,7 +5,7 @@ difficulty: 5
 depends_on: [f195-01-local-model-speed]
 agent: lead
 files:
-  - factory_dashboard/app.py
+  - factory_dashboard/bar.py
   - factory_dashboard/line.py
   - factory_dashboard/static/factory.js
   - factory_dashboard/static/dashboard.css
@@ -21,7 +21,7 @@ tests:
 A strip under the top bar and the floor say the local model is clogged, and why, as `.softfield/cards/f195-mockup/clogged.html` draws it.
 
 ### Context
-The mock-up is the picture to build. Read D3, D4 and D6 in `.softfield/cards/f195-i-ve-reduced-the-context-window.md`, then `top_bar` in `factory_dashboard/app.py`, `factory_dashboard/templates/_partials/bar_status.html` and `factory_dashboard/templates/_partials/live.html` (how a part of the bar refreshes), `_wait` in `factory_dashboard/line.py`, and `clog` and `machine` in `factory_dashboard/static/factory.js`.
+The mock-up is the picture to build. Read D3, D4 and D6 in `.softfield/cards/f195-i-ve-reduced-the-context-window.md`, then `top_bar` in `factory_dashboard/bar.py`, `factory_dashboard/templates/_partials/bar_status.html` and `factory_dashboard/templates/_partials/live.html` (how a part of the bar refreshes), `_wait` in `factory_dashboard/line.py`, and `clog` and `machine` in `factory_dashboard/static/factory.js`.
 
 ### Done when
 - while the latest `local_readings` row is clogged and a run is live, every page shows the strip with "Local model slow: N tokens a second, normally M. Its tickets wait", "Local model won't load: the GPU is out of memory. Its tickets wait" or "Local model isn't answering: LM Studio says "<its error>". Its tickets wait"

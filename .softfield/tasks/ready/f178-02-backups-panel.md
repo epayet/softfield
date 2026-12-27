@@ -4,7 +4,7 @@ milestone: f178-show-the-backups-on-the-dashboard
 difficulty: 4
 depends_on: [f178-01-backup-facts]
 files:
-  - factory_dashboard/projects.py
+  - factory_dashboard/projects_page.py
   - factory_dashboard/templates/projects.html
   - factory_dashboard/static/dashboard.css
 tests:
@@ -15,7 +15,7 @@ tests:
 The Projects page has a Backups bay under Projects: how many copies against the cap, their total size, when the last was taken and the next is due, and a shelf with a crate per copy.
 
 ### Context
-The picture to build is Proposed in `.softfield/cards/f178-mockup/backups.html` (its three states). Read D1 and D3 in `.softfield/cards/f178-show-the-backups-on-the-dashboard.md`, then `projects_page` and `project_cards` in `factory_dashboard/projects.py`, `factory_dashboard/templates/projects.html` and the Projects page's rules in `factory_dashboard/static/dashboard.css`.
+The picture to build is Proposed in `.softfield/cards/f178-mockup/backups.html` (its three states). Read D1 and D3 in `.softfield/cards/f178-show-the-backups-on-the-dashboard.md`, then `projects_page` and `project_cards` in `factory_dashboard/projects_page.py`, `factory_dashboard/templates/projects.html` and the Projects page's rules in `factory_dashboard/static/dashboard.css`.
 - The facts come from `machine_backup` in `runner/config.py` and `listing` in `runner/backup.py`; the open failure is the open owner item of kind `ITEM_KIND` (`runner/backup.py`) in any project, read from `owner_items`.
 - Times are shown in local time like the rest of the page ("28 Oct 23:05", "20 h ago"); sizes in MB or GB, one decimal at most.
 - The bay is `<section id="backups" class="panel">`. New shapes (the shelf, the crates) join the page's rules in `dashboard.css` using its tokens; the crates use the ink and rules only, and `--fail` appears only on a failure line.

@@ -22,8 +22,6 @@ over_limit = [
 ]
 
 [checks.imports_in_functions]           # ADR 55 item 5: each file's count; it only goes down
-"factory_dashboard/app.py" = 4
-"factory_dashboard/projects.py" = 2
 "runner/cli.py" = 1                     # on purpose: FastAPI loads only for that command
 "runner/look.py" = 1                    # on purpose: the dashboard loads only when looked at
 

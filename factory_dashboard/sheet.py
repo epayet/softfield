@@ -24,7 +24,7 @@ from runner.report import REPORT_START
 from runner.requests import PLANT, TURN_DOWN, TURNED_DOWN
 from runner.tasks import short_key
 
-if TYPE_CHECKING:  # card.py imports this module
+if TYPE_CHECKING:  # card.py is a page, above this one
     from factory_dashboard.card import Grown, MilestoneDetail
 
 

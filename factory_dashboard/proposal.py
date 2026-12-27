@@ -12,7 +12,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.coming import _card_titles, _writing, reply_line
 from factory_dashboard.merges import (
     Names,

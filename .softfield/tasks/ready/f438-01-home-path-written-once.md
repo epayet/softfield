@@ -11,7 +11,7 @@ files:
   - runner/memory.py
   - runner/requests.py
   - runner/setup.py
-  - factory_dashboard/projects.py
+  - factory_dashboard/projects_page.py
   - tests/factory_dashboard/test_projects.py
 tests:
   - tests/runner/test_setup.py
@@ -28,7 +28,7 @@ D1 in `.softfield/cards/f438-clean-ups-from-reviews-8.md`.
 - `def home_path` moves from `runner/requests.py` to `runner/config.py`, near `def projects_root`. `def _where` in `runner/memory.py` has the same body and goes; its three callers use `config.home_path`.
 - `def _projects_default` in `runner/setup.py` (f204-17, merged after this ticket was written) ends with the same rule, except that it writes the home folder itself as `~`, not `~/.`: `config.home_path` does that too, and `_projects_default` calls it.
 - It can't stay in `runner/requests.py`: that module imports `runner/memory.py`.
-- `factory_dashboard/projects.py` and `tests/factory_dashboard/test_projects.py` import it from `runner/requests.py`: both follow the move. Leave no alias behind.
+- `factory_dashboard/projects_page.py` and `tests/factory_dashboard/test_projects.py` import it from `runner/requests.py`: both follow the move. Leave no alias behind.
 - `_where` in `factory_dashboard/line.py` is another thing (where an agent runs): leave it.
 
 ### Done when

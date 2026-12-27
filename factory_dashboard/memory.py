@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse
 from markupsafe import Markup, escape
 
 from factory_dashboard import queries
-from factory_dashboard.app import render
+from factory_dashboard.bar import render
 from factory_dashboard.markup import inline_html
 from factory_dashboard.plates import _LIST_LINE, _to_html, memory_plate, source_link
 from factory_dashboard.sheet import sheet_memories
