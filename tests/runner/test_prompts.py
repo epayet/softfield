@@ -28,6 +28,14 @@ def test_a_prompts_test_line_is_the_projects_command_then_the_tests():
     assert shlex.split(prompts.check_line(script)) == [*script.test, "src"]  # pasted, it runs
 
 
+def test_a_prompts_test_line_runs_on_the_projects_workers():
+    checks = Checks(test=("uv", "run", "pytest"), test_dirs=("tests", "apps"), test_workers=16)
+    assert prompts.check_line(checks) == "uv run pytest -n 16 tests apps"
+    assert prompts.check_line(checks, ("tests/test_a.py",)) == "uv run pytest -n 16 tests/test_a.py"
+    alone = replace(checks, test_workers=0)
+    assert prompts.check_line(alone) == "uv run pytest tests apps"
+
+
 @pytest.mark.parametrize("name", ["ESCALATION", "REVIEW", "REVIEW_FACTORY"])
 def test_no_prompt_names_pytest_itself(name):
     text = getattr(prompts, name)

@@ -26,3 +26,10 @@ Read "Decisions" in `.softfield/cards/f465-let-a-review-run-the-tests.md`. `def 
 - `bug-06-review-suite-fits-one-call` is no longer in `.softfield/tasks/ready/`
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

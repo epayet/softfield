@@ -1187,9 +1187,9 @@ prompts, gates). Edit only that section.
 
 
 def check_line(checks: config.Checks, tests: Sequence[str] = ()) -> str:
-    """The project's ``test`` command on ``tests``, or on its test folders (F121 D6), quoted for
-    the shell a job types it in."""
-    return shlex.join((*checks.test, *(tests or checks.test_dirs)))
+    """The project's ``test`` command on its workers (F465 D1), then ``tests``, or its test
+    folders (F121 D6), quoted for the shell a job types it in."""
+    return shlex.join((*checks.test, *config.worker_args(checks), *(tests or checks.test_dirs)))
 
 
 def file_map(task: Task) -> str:
