@@ -4,10 +4,15 @@ plant's edit and cancel, and Didn't go through. Shared helpers stay in ``test_pl
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 from datetime import timedelta
 from html import unescape
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs
 
 import pytest
+from fastapi.testclient import TestClient
 
 from factory_dashboard.planning import desk
 from runner import metrics
@@ -16,31 +21,26 @@ from tests.factory_dashboard.conftest import (
     OPUS,
     ORIGIN,
     PROJECT,
+    STATIC,
     _at,
     open_page,
     poll,
+    press_and_hold,
     requests_until,
     watch_requests,
 )
 from tests.factory_dashboard.test_planning import (
-    ASKED,
+    _REVIEW_ADR,
     DUCKS,
     MESSAGE,
-    NOTE,
-    PICK,
     TAKEN,
-    _asked_changes,
-    _boxes,
-    _coming,
-    _coming_items,
-    _coming_text,
+    _archive,
     _finished,
     _groups,
     _items,
-    _line,
-    _needs_you_count,
     _page,
     _refused_items,
+    _review,
     _seven_points,
     _text,
     _thread,
@@ -49,6 +49,62 @@ from tests.factory_dashboard.test_planning import (
     _write,
 )
 from tests.layout import PHONE
+
+# --- Coming group (f6-20) --------------------------------------------------------------------
+
+
+def _coming(html: str) -> str:
+    """The Coming section's markup, from the page's HTML."""
+    found = re.search(r'<section id="desk-coming"(.*?)</section>', html, re.S)
+    assert found, "no Coming section"
+    return found[1]
+
+
+def _coming_items(html: str) -> list[tuple[str, str]]:
+    """Coming's items: (link, title) from the section."""
+    section = _coming(html)
+    items: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    # Extract links and their titles
+    for link, title in re.findall(
+        r'<a href="([^"?]+)[^"]*"[^>]*>\s*<span[^>]*>([^<]*)</span>', section
+    ):
+        if title not in seen:
+            items.append((link, unescape(title)))
+            seen.add(title)
+    # Extract non-link items (plant requests use <div> wrapping a <span>)
+    for title in re.findall(r"<div[^>]*>\s*<span[^>]*>([^<]*)</span>", section):
+        if title not in seen:
+            items.append(("", unescape(title)))
+            seen.add(title)
+    return items
+
+
+def _coming_text(html: str) -> str:
+    """Coming's text: tags stripped and entities unescaped."""
+    section = _coming(html)
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", section)).split())
+
+
+def _needs_you_count(html: str) -> int:
+    """The number of items in the Overview's Needs you section."""
+    found = re.search(r'<section id="needs-you"[^>]*>(.*?)</section>', html, re.S)
+    assert found, "no Needs you section"
+    return len(re.findall(r"<li[^>]*>", found[1]))
+
+
+NOTE = json.dumps({"text": "Calm colours", "ask": True})
+PICK = "planting at the runner's next pick"
+ASKED = "Asked: the runner will do it."
+
+
+def _asked_changes(db_path: Path) -> list[tuple[str | None, dict[str, Any]]]:
+    conn = metrics.open_db(db_path)
+    try:
+        rows = conn.execute("SELECT * FROM owner_requests WHERE kind = 'change' ORDER BY id")
+        return [(r["subject"], json.loads(r["value"])) for r in rows]
+    finally:
+        conn.close()
 
 
 @pytest.mark.parametrize(
@@ -1660,3 +1716,747 @@ def test_just_plant_shows_no_way_tag_in_coming(planning, db_path, serve):
     html = _page(client)
     section = _coming(html)
     assert 'class="way-tag"' not in section
+
+
+# --- a waiting plant is edited or cancelled from Coming (F14) --------------------------------
+
+
+def test_desk_coming_poll_wrapper_when_items_exist(planning, db_path, serve):
+    """With a waiting plant, the desk's poll swaps Coming through hx-select-oob;
+    #live-desk-coming has no poller of its own."""
+    _finished(db_path, planning, "plant", None, NOTE, None)
+    html = _page(serve())
+    assert '<section id="desk-coming"' in html
+    assert (
+        'hx-select-oob="#factory-now:innerHTML,#lead-window:innerHTML,#live-desk-coming:innerHTML"'
+        in html
+    )
+    assert "hx-get" not in html.split('id="live-desk-coming"')[1].split(">")[0]
+
+
+def test_desk_coming_poll_wrapper_absent_when_no_items(planning, serve):
+    """With no waiting plant, the #desk-coming section is not rendered
+    (only the poll wrapper exists)."""
+    html = _page(serve())
+    assert '<section id="desk-coming"' not in html
+
+
+def test_a_new_waiting_plant_makes_coming_appear_within_one_poll(page, planning, db_path, serve):
+    """With the page open and nothing in Coming, a new waiting plant shows in Coming
+    within one poll (5 s), without a reload."""
+    page.clock.install()
+    open_page(page, serve(), "/planning")
+    assert page.locator("#desk-coming").count() == 0
+    _finished(db_path, planning, "plant", None, NOTE, None)
+    poll(page)
+    assert page.locator("#desk-coming").count() == 1
+
+
+def test_coming_goes_away_within_one_poll_when_last_item_is_done(page, planning, db_path, serve):
+    """With the page open and one waiting plant in Coming, finishing that request
+    makes Coming disappear within one poll, without a reload."""
+    page.clock.install()
+    request_id = _finished(db_path, planning, "plant", None, NOTE, None)
+    open_page(page, serve(), "/planning")
+    assert page.locator("#desk-coming").count() == 1
+
+    def finish(conn: sqlite3.Connection) -> None:
+        metrics.finish_request(conn, request_id, _at(timedelta(minutes=10)), "done")
+
+    _write(db_path, finish)
+    poll(page)
+    assert page.locator("#desk-coming").count() == 0
+
+
+def test_plant_before_coming_before_desk_before_archived(planning, db_path, serve):
+    """F198 D1: plant first, then Coming (when present), the desk, and Archived last."""
+    _finished(db_path, planning, "plant", None, NOTE, None)
+    _archive(db_path, planning, "general", timedelta(hours=1))
+    html = _page(serve())
+    marks = ['id="plant"', '<section id="desk-coming"', 'id="desk"', 'id="archived"']
+    places = [html.index(mark) for mark in marks]
+    assert places == sorted(places)
+
+
+# --- Coming sits under the box (f198) --------------------------------------------------------
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_plant_stays_put_when_coming_appears(page, planning, db_path, serve, width):
+    """At 390 px and at 1280 px, #plant's top is the same before and after a plant is sent,
+    and #desk-coming shows below #plant. Each width starts with nothing in Coming."""
+    page.set_viewport_size({"width": width, "height": 800})
+    open_page(page, serve(), "/planning")
+    assert page.locator("#desk-coming").count() == 0
+    page.fill('#plant textarea[name="text"]', "A note about the frame")
+    # on a phone the button can start below the fold: scroll there first, then measure
+    page.locator("[data-send]").scroll_into_view_if_needed()
+    plant_top = page.locator("#plant").evaluate("el => el.getBoundingClientRect().top")
+    page.click("[data-send]")
+    page.wait_for_selector("#desk-coming")
+    page.wait_for_timeout(100)
+    fresh_top = page.locator("#plant").evaluate("el => el.getBoundingClientRect().top")
+    assert abs(fresh_top - plant_top) <= 1
+    plant_bottom = page.locator("#plant").evaluate("el => el.getBoundingClientRect().bottom")
+    coming_top = page.locator("#desk-coming").evaluate("el => el.getBoundingClientRect().top")
+    assert coming_top >= plant_bottom
+
+
+def test_coming_shows_under_the_box_at_wide_and_phone_widths(page, planning, db_path, serve):
+    """At 1280 px, #desk-coming has the same left edge as #plant and #desk's top doesn't
+    move when it appears; at 390 px, #desk-coming is above #desk."""
+    client = serve()
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_page(page, client, "/planning")
+    plant_left = page.locator("#plant").evaluate("el => el.getBoundingClientRect().left")
+    desk_top_before = page.locator("#desk").evaluate("el => el.getBoundingClientRect().top")
+    page.fill('#plant textarea[name="text"]', "A note about the frame")
+    page.click("[data-send]")
+    page.wait_for_selector("#desk-coming")
+    page.wait_for_timeout(100)
+    coming_left = page.locator("#desk-coming").evaluate("el => el.getBoundingClientRect().left")
+    assert abs(coming_left - plant_left) <= 1
+    desk_top_after = page.locator("#desk").evaluate("el => el.getBoundingClientRect().top")
+    assert abs(desk_top_after - desk_top_before) <= 1
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, client, "/planning")
+    page.fill('#plant textarea[name="text"]', "A note about the frame")
+    page.click("[data-send]")
+    page.wait_for_selector("#desk-coming")
+    coming_top = page.locator("#desk-coming").evaluate("el => el.getBoundingClientRect().top")
+    desk_top = page.locator("#desk").evaluate("el => el.getBoundingClientRect().top")
+    assert coming_top < desk_top
+
+
+def test_a_note_half_typed_survives_coming_poll(page, planning, db_path, serve):
+    """A note half typed in the box is still there after Coming is drawn again. The poll
+    itself waits while the box holds words (liveIdle), so the test draws Coming the way the
+    poll does, with a second plant stored meanwhile to show the redraw happened."""
+    _finished(db_path, planning, "plant", None, NOTE, None)
+    open_page(page, serve(), "/planning")
+    page.wait_for_selector("#desk-coming")
+    page.type('#plant textarea[name="text"]', "half typed")
+    _finished(db_path, planning, "plant", None, json.dumps({"text": "Second", "ask": False}), None)
+    page.evaluate(
+        """() => htmx.ajax("GET", window.location.href,
+            {target: "#live-desk-coming", select: "#desk-coming", swap: "innerHTML"})"""
+    )
+    page.wait_for_function(
+        "() => document.querySelectorAll('#desk-coming .waiting-plant, "
+        "#desk-coming .on-its-way-item').length === 2"
+    )
+    assert page.input_value('#plant textarea[name="text"]') == "half typed"
+
+
+def test_plant_and_build_shows_on_its_way_at_once_and_a_later_plant_does_not_build(
+    page, planning, db_path, serve
+):
+    """F321: the press says it is on its way before any answer has come, and posts
+    ``build``; after that failed send (which says so, F98), "Just plant" doesn't carry it over."""
+    open_page(page, serve(), "/planning")
+    sent: list[dict[str, Any]] = []
+    held: list[Any] = []
+
+    def hold(route: Any) -> None:
+        sent.append(json.loads(parse_qs(route.request.post_data)["value"][0]))
+        held.append(route)
+
+    page.route("**/requests", hold)
+    page.fill('#plant textarea[name="text"]', "A note about the frame")
+    page.click('[data-way="build"]')
+    press_and_hold(page, "[data-send]", held)
+    assert page.locator("#plant-status").inner_text().startswith("On its way")
+    held[0].fulfill(status=500, body="")
+    page.wait_for_selector("#plant-status.send-fail")
+    page.click('[data-way="plant"]')
+    press_and_hold(page, "[data-send]", held)
+    first, second = sent
+    assert (first["ask"], first["build"]) == (True, True)
+    assert second["ask"] is False and "build" not in second
+
+
+# --- text boxes grow with what is typed (f82-01) ------------------------------------------------
+
+
+def test_the_plant_box_grows_as_you_type_and_has_no_scrollbar_until_60_vh(page, planning, serve):
+    """Typing ten lines makes the Plant box taller than at load, with no scrollbar inside
+    (scrollHeight equals clientHeight)."""
+    open_page(page, serve(), "/planning")
+    initial_height = page.locator('#plant textarea[name="text"]').evaluate("el => el.offsetHeight")
+    # Type ten lines
+    for i in range(10):
+        page.type('#plant textarea[name="text"]', f"Line {i + 1}\n")
+    page.wait_for_timeout(100)
+    textarea = page.locator('#plant textarea[name="text"]')
+    assert textarea.evaluate("el => el.offsetHeight") > initial_height
+    # scrollHeight may be 1-2px larger than clientHeight due to border calculations;
+    # what matters is that there is no scrollbar (scrollHeight ≈ clientHeight)
+    assert (
+        abs(textarea.evaluate("el => el.scrollHeight") - textarea.evaluate("el => el.clientHeight"))
+        <= 2
+    )
+
+
+def test_the_plant_box_stops_at_60_vh_and_scrolls_inside(page, planning, serve):
+    """Typing far past 60% of the window's height stops the box at about that height,
+    and it scrolls inside (scrollHeight greater than clientHeight)."""
+    page.set_viewport_size({"width": 1024, "height": 800})
+    open_page(page, serve(), "/planning")
+    # Type enough lines to exceed 60vh
+    for i in range(100):
+        page.type('#plant textarea[name="text"]', f"Line {i + 1}\n")
+    page.wait_for_timeout(100)
+    textarea = page.locator('#plant textarea[name="text"]')
+    max_height = page.evaluate("() => window.innerHeight * 0.6")
+    actual_height = textarea.evaluate("el => el.offsetHeight")
+    assert abs(actual_height - max_height) < 10
+    assert textarea.evaluate("el => el.scrollHeight") > textarea.evaluate("el => el.clientHeight")
+
+
+def test_emptying_the_plant_box_brings_it_back_to_four_row_height(page, planning, serve):
+    """Emptying the box brings it back to its four-row height, never below."""
+    open_page(page, serve(), "/planning")
+    textarea = page.locator('#plant textarea[name="text"]')
+    # Measure the initial height right after page opens
+    initial_height = textarea.evaluate("el => el.offsetHeight")
+    # Type some text to grow it
+    for i in range(10):
+        page.type('#plant textarea[name="text"]', f"Line {i + 1}\n")
+    page.wait_for_timeout(100)
+    grown_height = textarea.evaluate("el => el.offsetHeight")
+    # Empty the box
+    page.fill('#plant textarea[name="text"]', "")
+    page.wait_for_timeout(100)
+    empty_height = textarea.evaluate("el => el.offsetHeight")
+    assert empty_height < grown_height
+    # The box returns to its initial height, never below
+    assert abs(empty_height - initial_height) <= 1
+
+
+def test_after_a_plant_is_sent_the_fresh_box_is_at_four_row_height(page, planning, serve):
+    """After a plant is sent, the fresh Plant box is back at its four-row height."""
+    open_page(page, serve(), "/planning")
+    textarea = page.locator('#plant textarea[name="text"]')
+    # Measure the initial height right after page opens
+    initial_height = textarea.evaluate("el => el.offsetHeight")
+    # Type several lines to grow the box (page.type fires input events)
+    for i in range(10):
+        page.type('#plant textarea[name="text"]', f"Line {i + 1}\n")
+    page.wait_for_timeout(100)
+    page.click("[data-send]")
+    page.wait_for_selector("#desk-coming")
+    page.wait_for_selector("#plant textarea")
+    assert page.input_value('#plant textarea[name="text"]') == ""
+    fresh_height = textarea.evaluate("el => el.offsetHeight")
+    assert abs(fresh_height - initial_height) <= 1
+
+
+def test_a_box_filled_by_a_script_fits_when_focused(page, planning, serve):
+    """A value set by a script fires no input event (Try again on a refused note): the box
+    fits its text when it is focused, without a script error (f82 review)."""
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    open_page(page, serve(), "/planning")
+    textarea = page.locator('#plant textarea[name="text"]')
+    initial_height = textarea.evaluate("el => el.offsetHeight")
+    textarea.evaluate(
+        "el => { el.value = Array.from({length: 10}, (_, i) => 'Line ' + i).join('\\n'); }"
+    )
+    assert textarea.evaluate("el => el.offsetHeight") == initial_height
+    textarea.focus()
+    assert textarea.evaluate("el => el.offsetHeight") > initial_height
+    assert textarea.evaluate("el => el.scrollHeight - el.clientHeight") <= 2
+    assert errors == []
+
+
+def test_a_key_point_comment_box_grows_the_same_way(page, planning, db_path, serve):
+    """A key point's comment box on a card's thread grows the same way (the rule is
+    page-wide, not the Plant box's)."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_ADR))
+    open_page(page, serve(), "/planning/f6/proposals/adr-20")
+    # Open the first point's comment box
+    page.click('.key-point[data-point="1"] .change-btn')
+    page.wait_for_timeout(100)
+    textarea = page.locator('.key-point[data-point="1"] textarea.comment')
+    initial = textarea.evaluate("el => el.offsetHeight")
+    # Type to grow it
+    for i in range(10):
+        page.type('.key-point[data-point="1"] textarea.comment', f"Comment line {i + 1}\n")
+    page.wait_for_timeout(100)
+    grown = textarea.evaluate("el => el.offsetHeight")
+    assert grown > initial
+    # scrollHeight may be 1-2px larger than clientHeight due to border calculations
+    assert (
+        abs(textarea.evaluate("el => el.scrollHeight") - textarea.evaluate("el => el.clientHeight"))
+        <= 2
+    )
+
+
+# --- Coming says which reply the lead is writing (F84) ----------------------------------------
+
+
+def _line(
+    serve: Callable[..., TestClient],
+    db_path: Path,
+    project_id: int,
+    *,
+    writing: bool = True,
+    reason: str = "your message on F84",
+) -> TestClient:
+    """The live run (``serve``), a planner reply that took 6 min, then the owner's messages on
+    f84, f85 and f86, each with its planner row, oldest first. With ``writing``, a planner job
+    2 min in whose row is f84's, as the runner marks it (``runner/loop.py``: ``started_job``);
+    else only the ticket job ``f1-04-live`` runs, past its typical length."""
+    client = serve()
+
+    def write(conn: sqlite3.Connection) -> None:
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-113500'").fetchone()
+        planner: dict[str, Any] = {
+            "ticket_id": None,
+            "milestone_id": None,
+            "role": "planner",
+            "agent": OPUS,
+        }
+        # one row per run, ticket, role and attempt (``start_job``): the earlier reply is attempt 1
+        done = metrics.start_job(
+            conn, run["id"], attempt=1, started=_at(timedelta(hours=3)), **planner
+        )
+        metrics.finish_job(
+            conn, done, ended=_at(timedelta(hours=3) - timedelta(minutes=6)), outcome="done"
+        )
+        rows = {}
+        for i, card in enumerate(["f84", "f85", "f86"]):
+            asked = _at(timedelta(minutes=40 - i))
+            metrics.add_request(conn, project_id, "plan_message", card, '{"text": "When?"}', asked)
+            rows[card] = metrics.queue_job(
+                conn,
+                project_id,
+                "planner",
+                f"{card}#{i + 1}",
+                reason if card == "f84" else "your message",
+                _at(timedelta(minutes=30 - i)),
+            )
+        if writing:
+            job = metrics.start_job(
+                conn, run["id"], attempt=2, started=_at(timedelta(minutes=2)), **planner
+            )
+            conn.execute("UPDATE work_queue SET started_job = ? WHERE id = ?", (job, rows["f84"]))
+
+    _write(db_path, write)
+    return client
+
+
+def _boxes(html: str) -> list[tuple[str, str, bool]]:
+    """The thread boxes waiting for the lead, in order, from "Your answers wanted": (thread,
+    text, drawn as the one being written)."""
+    return [
+        (thread, _text(body), "writing" in attrs)
+        for thread, attrs, body in re.findall(
+            r'<a href="/planning/([^"?]+)[^"]*" class="desk-item on-its-way-item([^"]*)">(.*?)</a>',
+            _groups(html)["answers"],
+            re.S,
+        )
+    ]
+
+
+def test_coming_puts_the_reply_being_written_first_and_the_others_in_line(planning, db_path, serve):
+    """F84 D3, D4: only f84's box, whose row the running planner job started, says "writing";
+    f85 and f86 say their place and about when, from the 6 min a reply takes (4 min left)."""
+    client = _line(serve, db_path, planning)
+    writing = (
+        "Writing now f84 the lead is writing this reply · 2 min in, about 4 min left"
+        " 2 min of about 6 min (a reply's usual length)"
+    )
+    assert _boxes(_page(client)) == [
+        ("f84", writing, True),
+        ("f85", "f85 next, after F84's reply · about 4 min", False),
+        ("f86", "f86 3rd in line · about 10 min", False),
+    ]
+
+
+def test_a_row_not_started_never_says_writing(planning, db_path, serve):
+    """The planner job runs but no row names it: no box nor thread page says "writing"."""
+    client = _line(serve, db_path, planning)
+    _write(db_path, lambda conn: conn.execute("UPDATE work_queue SET started_job = NULL"))
+    boxes = _boxes(_page(client))
+    assert [b[0] for b in boxes] == ["f84", "f85", "f86"]
+    assert not any(writing or "writing" in text for _, text, writing in boxes)
+    assert boxes[0][1] == "f84 next, after the lead's reply · about 4 min"
+    for thread in ("f84", "f85", "f86"):
+        assert "writing" not in _text(_thread(client, thread))
+
+
+def test_a_look_at_a_blocked_ticket_says_so(planning, db_path, serve):
+    client = _line(serve, db_path, planning, reason="a ticket blocked on F84")
+    first = _boxes(_page(client))[0][1]
+    assert first.startswith("Writing now f84 the lead is looking at the blocked ticket · 2 min in")
+    assert "writing this reply" not in first
+
+
+def test_with_a_ticket_job_running_the_first_reply_comes_after_it(planning, db_path, serve):
+    """No planner job: the first thread waits for f1-04-live (past its typical: any minute),
+    the next one a reply's 6 min more."""
+    client = _line(serve, db_path, planning, writing=False)
+    assert _boxes(_page(client)) == [
+        ("f84", "f84 next, after f1-04-live · any minute now", False),
+        ("f85", "f85 2nd in line · about 6 min", False),
+        ("f86", "f86 3rd in line · about 12 min", False),
+    ]
+
+
+def test_each_thread_page_says_its_place_or_that_it_is_being_written(planning, db_path, serve):
+    client = _line(serve, db_path, planning)
+    f86 = _thread(client, "f86")
+    assert "Next for the lead · 3rd in line · about 10 min" in _text(f86)
+    assert '<p id="waiting" class="writing"' not in f86
+    f84 = _thread(client, "f84")
+    writing = "Next for the lead · the lead is writing this reply · 2 min in, about 4 min left"
+    assert writing in _text(f84)
+    assert '<p id="waiting" class="writing"' in f84
+    # the words in Opus's ink, darkened in the light theme to read on a pale bay (f81-05: the
+    # stylesheet colours .writing)
+    css = (STATIC / "dashboard.css").read_text()
+    assert ".thread-page #waiting.writing { color: var(--opus-ink); }" in css
+
+
+def test_the_tile_names_the_reply_being_written_and_the_line_after_it(planning, db_path, serve):
+    """F84 D6: the ticket job stays above; f86's reply is written in about 10 + 6 min."""
+    html = _page(_line(serve, db_path, planning))
+    tile = _tile(html, "factory-now")
+    assert "Running f1-04-live" in tile
+    assert "Writing now: F84, f84 · 2 min in" in tile
+    assert "Then 2 replies in line, about 16 min for all." in tile
+    assert "Your next reply" not in tile
+    assert '<a class="key" href="/planning/f84">F84</a>' in html
+
+
+def test_a_held_reply_and_a_message_with_no_row_read_as_today(planning, db_path, serve):
+    """f85's row is parked for a Claude limit, and f87's message has no row yet: neither has a
+    place; the held one says until when and comes last (D4), the other after the reply being
+    written."""
+    client = _line(serve, db_path, planning)
+    until = NOW + timedelta(hours=2)
+
+    def hold_and_ask(conn: sqlite3.Connection) -> None:
+        conn.execute(
+            "UPDATE work_queue SET not_before = ? WHERE subject = 'f85#2'", (until.isoformat(),)
+        )
+        value = '{"text": "And?"}'
+        metrics.add_request(conn, planning, "plan_message", "f87", value, NOW.isoformat())
+
+    _write(db_path, hold_and_ask)
+    held = f"waits for Claude's 5-hour limit, until {until.astimezone():%a %H:%M}"
+    assert [b[:2] for b in _boxes(_page(client))][1:] == [
+        ("f86", "f86 next, after F84's reply · about 4 min"),
+        ("f87", "f87 waiting for the lead · after F84's reply, ~4 min"),
+        ("f85", f"f85 waiting for the lead · {held}"),
+    ]
+
+
+# --- one button set (f81-03) --------------------------------------------------------------------
+
+
+def test_the_plant_box_opens_on_ask_the_lead_first_and_just_plant_last(planning, serve, db_path):
+    """F380 D5, F197: the Then selector's three segments in their order, Ask the lead chosen."""
+    html = _page(_line(serve, db_path, planning))
+    ways = re.findall(r'data-way="(\w+)"[^>]*aria-pressed="(\w+)">([^<]*)</button>', html)
+    assert ways == [
+        ("ask", "true", "Ask the lead"),
+        ("build", "false", "Build"),
+        ("plant", "false", "Just plant"),
+    ]
+
+
+def test_the_send_button_says_what_it_will_do(planning, serve, db_path):
+    """D5: The send button says "Plant and ask the lead" when Ask the lead is chosen."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    btn = re.search(r"<button[^>]*data-send[^>]*>([^<]+)</button>", html)
+    assert btn
+    assert "Plant and ask the lead" in btn[1]
+
+
+def test_the_send_button_is_go_when_ask_or_build(planning, serve, db_path):
+    """D5: The send button is class 'btn go' when Ask the lead or Build is chosen."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    btn = re.search(r'<button[^>]*data-send[^>]*class="([^"]*)"', html)
+    assert btn
+    classes = btn[1].split()
+    assert "btn" in classes
+    assert "go" in classes
+
+
+def test_the_hint_explains_the_chosen_way(planning, serve, db_path):
+    """D5: The line under the send button explains the chosen way only."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    hint = re.search(r'<p class="way-hint" data-hint>(.*?)</p>', html, re.S)
+    assert hint
+    assert hint[1].startswith("<b>Ask the lead:</b>")
+    assert "Build" not in hint[1] and "Just plant" not in hint[1]
+
+
+def test_the_lane_switch_is_off_when_the_box_opens(planning, serve, db_path):
+    """D5: The Fast lane switch is off when the box opens."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    lane = re.search(r'<button[^>]*data-opt="lane"[^>]*aria-pressed="([^"]*)"', html)
+    assert lane
+    assert lane[1] == "false"
+
+
+@pytest.mark.parametrize(
+    ("way", "height", "colour", "striped"),
+    [
+        ("ask", "4px", "rgb(242, 177, 10)", False),
+        ("build", "6px", "rgba(0, 0, 0, 0)", True),
+        ("plant", "2px", "rgb(63, 70, 80)", False),  # the light theme's --ink-2
+    ],
+)
+def test_the_chosen_segment_has_its_own_underline(
+    page, planning, serve, way, height, colour, striped
+):
+    """D5: yellow for Ask the lead, the hazard stripe for Build, a thin --ink-2 bar for Just
+    plant."""
+    open_page(page, serve(), "/planning")
+    page.click(f'[data-way="{way}"]')
+    bar = page.locator(f'[data-way="{way}"]').evaluate(
+        "b => { const s = getComputedStyle(b, '::after');"
+        " return [s.height, s.backgroundColor, s.backgroundImage]; }"
+    )
+    assert bar[:2] == [height, colour]
+    assert bar[2].startswith("repeating-linear-gradient") is striped
+
+
+@pytest.mark.parametrize(
+    ("way", "lane", "label", "hint", "classes"),
+    [
+        ("ask", False, "Plant and ask the lead", "Ask the lead:", "btn go"),
+        (
+            "ask",
+            True,
+            "Plant and ask the lead · fast lane",
+            "Ask the lead, fast lane:",
+            "btn first",
+        ),
+        ("build", False, "Plant and build", "Build:", "btn go"),
+        ("build", True, "Plant and build · fast lane", "Build, fast lane:", "btn first"),
+        ("plant", False, "Plant", "Just plant:", "btn go calm"),
+    ],
+)
+def test_the_send_button_and_its_line_follow_the_choice(
+    page, planning, serve, way, lane, label, hint, classes
+):
+    """D5: one button says what it will do, and the line under it explains that way only."""
+    open_page(page, serve(), "/planning")
+    page.click(f'[data-way="{way}"]')
+    if lane:
+        page.click('[data-opt="lane"]')
+    send = page.locator("#plant [data-send]")
+    assert send.text_content() == label
+    assert send.get_attribute("class") == classes
+    assert page.locator("#plant [data-hint] b").all_text_contents() == [hint]
+
+
+def test_plants_button_is_outlined_not_yellow(page, planning, serve):
+    """D5: under Just plant the send button has a border and no fill."""
+    open_page(page, serve(), "/planning")
+    page.fill('#plant textarea[name="text"]', "A note")
+    page.click('[data-way="plant"]')
+    look = page.locator("[data-send]").evaluate(
+        "b => [getComputedStyle(b).backgroundColor, getComputedStyle(b).borderTopStyle]"
+    )
+    assert look == ["rgba(0, 0, 0, 0)", "solid"]
+
+
+def test_the_lane_switch_is_dashed_under_just_plant(page, planning, db_path, serve):
+    """D5: Under Just plant the lane switch is off and dashed."""
+    open_page(page, serve(), "/planning")
+    page.click('[data-way="plant"]')
+    lane = page.locator('[data-opt="lane"]')
+    assert lane.get_attribute("aria-pressed") == "false"
+    assert lane.is_disabled()
+    assert "not with Just plant" in lane.inner_text()
+    assert lane.evaluate("b => getComputedStyle(b).borderTopStyle") == "dashed"
+
+
+def test_the_lane_switch_is_on_under_ask_the_lead(page, planning, db_path, serve):
+    """D5: Under Ask the lead the lane switch can be turned on."""
+    open_page(page, serve(), "/planning")
+    page.click('[data-way="ask"]')
+    lane = page.locator('[data-opt="lane"]')
+    assert not lane.is_disabled()
+    page.click('[data-opt="lane"]')
+    assert lane.get_attribute("aria-pressed") == "true"
+
+
+def test_the_lane_switch_is_on_under_build(page, planning, db_path, serve):
+    """D5: Under Build the lane switch can be turned on."""
+    open_page(page, serve(), "/planning")
+    page.click('[data-way="build"]')
+    lane = page.locator('[data-opt="lane"]')
+    assert not lane.is_disabled()
+
+
+def test_just_plant_turns_the_lane_off_and_it_stays_off_after(page, planning, serve):
+    """D5: the lane never rides into Just plant, nor back out of it; a second tap turns it off."""
+    open_page(page, serve(), "/planning")
+    lane = page.locator('[data-opt="lane"]')
+    send = page.locator("#plant [data-send]")
+    page.click('[data-way="build"]')
+    page.click('[data-opt="lane"]')
+    page.click('[data-way="plant"]')
+    assert (lane.get_attribute("aria-pressed"), send.text_content()) == ("false", "Plant")
+    page.click('[data-way="build"]')
+    assert (lane.get_attribute("aria-pressed"), send.text_content()) == ("false", "Plant and build")
+    page.click('[data-opt="lane"]')
+    page.click('[data-opt="lane"]')
+    assert (lane.get_attribute("aria-pressed"), send.text_content()) == ("false", "Plant and build")
+
+
+def test_after_send_the_box_resets_to_ask_and_lane_off(page, planning, db_path, serve):
+    """D5: After a send the box is drawn with Ask chosen and the lane off."""
+    open_page(page, serve(), "/planning")
+    page.fill('#plant textarea[name="text"]', "A note")
+    page.click('[data-way="build"]')
+    page.click('[data-opt="lane"]')
+    page.click("[data-send]")
+    page.wait_for_selector("#desk-coming")
+    # After the form is redrawn, Ask should be chosen and lane off
+    ask_btn = page.locator('[data-way="ask"]')
+    assert ask_btn.get_attribute("aria-pressed") == "true"
+    lane = page.locator('[data-opt="lane"]')
+    assert lane.get_attribute("aria-pressed") == "false"
+
+
+def test_the_plant_box_fits_on_a_390px_page(page, planning, db_path, serve):
+    """D5: On a 390 px wide page the box fits without sideways scrolling."""
+    open_page(page, serve(), "/planning")
+    page.set_viewport_size({"width": 390, "height": 800})
+    form = page.locator("#plant")
+    assert form.is_visible()
+    box = form.bounding_box()
+    assert box is not None
+    assert box["width"] <= 390
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+    assert form.evaluate(
+        "f => [...f.querySelectorAll('*')].every("
+        "e => e.getBoundingClientRect().right <= f.getBoundingClientRect().right)"
+    )
+
+
+def test_the_then_segments_are_at_least_44px_tall(page, planning, db_path, serve):
+    """D5: On a 390 px wide page the segments and switch are at least 44 px tall."""
+    open_page(page, serve(), "/planning")
+    page.set_viewport_size({"width": 390, "height": 800})
+    ways = page.locator(".ways button")
+    count = ways.count()
+    for i in range(count):
+        el = ways.nth(i)
+        box = el.bounding_box()
+        assert box is not None
+        assert box["height"] >= 44
+    lane = page.locator('[data-opt="lane"]')
+    box = lane.bounding_box()
+    assert box is not None
+    assert box["height"] >= 44
+
+
+def test_no_button_in_planning_has_inline_style(planning, serve, db_path):
+    """D5: no <button> tag in planning templates has style=."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    buttons = re.findall(r"<button[^>]*>", html)
+    for b in buttons:
+        assert "style=" not in b.lower(), f"Button has inline style: {b[:100]}"
+
+
+# --- a pressed button shows it is sending (F98 D1) ----------------------------------------------
+
+
+NOTE_KEPT = (
+    "Didn't hear back from the factory. Your note is still here: press again, it won't be"
+    " planted twice."
+)
+BOX = '#plant textarea[name="text"]'
+
+
+def _plant_held(page, client, note: str, way: str = "plant") -> list[Any]:
+    """Planning open, ``note`` pressed the ``way`` asked, its request held: the held routes."""
+    open_page(page, client, "/planning")
+    held: list[Any] = []
+    page.route("**/requests", lambda route: held.append(route))
+    page.fill(BOX, note)
+    page.click(f'[data-way="{way}"]')
+    press_and_hold(page, "[data-send]", held)
+    return held
+
+
+def test_a_pressed_plant_says_planting_and_takes_no_second_press(page, planning, db_path, serve):
+    held = _plant_held(page, serve(), "A note for the factory")
+    send = page.locator("[data-send]")
+    assert send.text_content() == "Planting…"
+    assert "sending" in (send.get_attribute("class") or "")
+    assert send.is_disabled()
+    assert page.locator(BOX).evaluate("e => e.readOnly") is True
+    assert page.locator("#plant-status").inner_text() == "Sending to the factory…"
+    # the belt and the dashed edge win over the switched-off look
+    assert send.evaluate("e => getComputedStyle(e).borderTopColor") == "rgb(242, 177, 10)"
+    assert send.evaluate("e => getComputedStyle(e, '::after').animationName") == "belt"
+    page.emulate_media(reduced_motion="reduce")
+    assert send.evaluate("e => getComputedStyle(e, '::after').animationName") == "none"
+    # another way picked meanwhile doesn't draw the button again
+    page.click('[data-way="ask"]')
+    assert send.text_content() == "Planting…"
+    send.evaluate("e => { e.click(); e.form.requestSubmit(); }")
+    page.wait_for_timeout(100)
+    assert len(held) == 1
+
+
+@pytest.mark.parametrize("answer", ["error", "lost", "timeout"])
+def test_a_plant_with_no_good_answer_comes_back_and_says_to_press_again(
+    page, planning, db_path, serve, answer
+):
+    if answer == "timeout":
+        page.add_init_script("window.sendingTimeout = 300")  # the page's 30 s, shortened
+    held = _plant_held(page, serve(), "A note that fails")
+    if answer == "error":
+        held[0].fulfill(status=400, body="Bad request")
+    elif answer == "lost":
+        held[0].abort()
+    page.wait_for_selector("#plant-status.send-fail")
+    send = page.locator("[data-send]")
+    assert send.text_content() == "Plant"
+    assert send.is_enabled()
+    assert "sending" not in (send.get_attribute("class") or "")
+    assert page.input_value(BOX) == "A note that fails"
+    assert page.locator(BOX).evaluate("e => e.readOnly") is False
+    status = page.locator("#plant-status")
+    assert status.inner_text() == NOTE_KEPT
+    assert (
+        status.evaluate("e => getComputedStyle(e).color") == "rgb(201, 54, 59)"
+    )  # --fail, light theme
+
+
+def test_after_a_normal_answer_plant_behaves_as_today(page, planning, db_path, serve):
+    held = _plant_held(page, serve(), "A note that succeeds")
+    held[0].fallback()  # on to open_page's handler, which answers it
+    page.wait_for_selector("#desk-coming >> text=A note that succeeds")
+    page.wait_for_function("box => document.querySelector(box).value === ''", arg=BOX)
+    assert page.locator("[data-send].sending").count() == 0
+
+
+def test_pause_still_behaves_as_today(page, planning, db_path, serve):
+    open_page(page, serve(), "/planning")
+    held: list[Any] = []
+    page.route("**/requests", lambda route: held.append(route))
+    press_and_hold(page, "#factory-status button[data-asked]", held)
+    page.wait_for_selector("#factory-status.asked")
+    sign = page.locator("#factory-status .sign").first
+    sign.wait_for()
+    assert sign.evaluate("e => e.disabled") is True
+    assert sign.evaluate("e => e.getAttribute('aria-disabled')") == "true"
+    assert page.locator(".sending").count() == 0
+    held[0].abort()
+    page.wait_for_selector("#factory-status >> text=Didn't reach the factory: try again")

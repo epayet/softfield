@@ -19,7 +19,6 @@ imports_at_top = true                   # ADR 55 item 4: own modules are importe
 # Already over their limit (ADR 55 item 9): this list only shrinks
 over_limit = [
     "tests/factory_dashboard/test_board.py",
-    "tests/factory_dashboard/test_planning.py",
     "tests/runner/test_loop.py",
 ]
 

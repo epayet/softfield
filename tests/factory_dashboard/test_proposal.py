@@ -24,6 +24,7 @@ from tests.factory_dashboard.conftest import (
     open_page,
     poll,
 )
+from tests.factory_dashboard.test_coming import _line
 from tests.factory_dashboard.test_planning import (
     _REVIEW_ADR,
     _REVIEW_MERGE,
@@ -32,7 +33,6 @@ from tests.factory_dashboard.test_planning import (
     _finished,
     _group,
     _lead_says,
-    _line,
     _posts,
     _review,
     _review_page,
@@ -2377,3 +2377,158 @@ def test_a_plan_approved_with_a_note_never_says_sent_back(
     assert "Sent back" not in html and ">sent back<" not in html
     assert html.count("Look at the limits.") == (1 if text else 0)
     assert html.count("Keep both.") == (1 if comments else 0)
+
+
+# --- F37: key points on a proposal's review page link and name numbers (f37-03) ----------------
+
+
+_F42_TITLE = "The space for me to scroll extraordinarily far"
+_F42_LINK = (
+    f'<a class="ref" href="/planning/f42?project=coucou" title="{_F42_TITLE}">F42'
+    '<span class="named">, The space for me to scroll…</span></a>'
+)
+_F15_LINK = (
+    '<a class="ref" href="/planning/f15?project=coucou" title="Reprioritising tickets">F15</a>'
+    ", Reprioritising tickets"
+)
+_F50_LINK = '<a class="ref" href="/planning/f50?project=coucou">F50</a> is on main'
+_TICKET_LINK = (
+    '<a class="ref" href="/tickets/f15-06-card-actions?project=coucou">f15-06-card-actions</a>'
+)
+_SHORT_LINK = (
+    '<a class="ref" href="/tickets/f63-01-desk-order?project=coucou" title="f63-01-desk-order">'
+    'f63-01<span class="named">, desk order</span></a>'
+)
+_ADR_29_TITLE = "The lead looks at a blocked ticket before the owner does"
+_ADR_NAMED = (
+    f'<span class="ref-plain" title="{_ADR_29_TITLE}">ADR 29'
+    '<span class="named">, The lead looks at a blocked ticket…</span></span>'
+)
+_NUMBERS_TEXT = (
+    "F42 waits for F15, Reprioritising tickets and f15-06-card-actions; f63-01 runs late,"
+    " F50 is on main; f99-09 and F777 name nothing, as ADR 29 says."
+)
+
+
+def _proposal_with_numbers(db_path: Path, project_id: int, checkout: Path) -> None:
+    """Set up cards, tickets and ADRs, then a proposal with key points containing numbers."""
+    cards = checkout / ".softfield" / "cards"
+    cards.mkdir(parents=True, exist_ok=True)
+    (cards / "f42-the-space.md").write_text("# Milestone F42: The space\n")
+    (cards / "f50-on-main.md").write_text("# Milestone F50: On main\n")
+    adrs = checkout / ".softfield" / "adr"
+    adrs.mkdir(parents=True, exist_ok=True)
+    (adrs / "29-the-lead-looks.md").write_text(
+        f"# ADR 29: {_ADR_29_TITLE}\n\n## Status\nAccepted\n"
+    )
+
+    def write(conn: sqlite3.Connection) -> None:
+        metrics.upsert_milestone(conn, project_id, "f42-the-space", title=_F42_TITLE)
+        metrics.upsert_milestone(
+            conn, project_id, "f15-reprioritising", title="Reprioritising tickets"
+        )
+        metrics.upsert_ticket(conn, project_id, "f15-06-card-actions")
+        metrics.upsert_ticket(conn, project_id, "f63-01-desk-order")
+
+    _write(db_path, write)
+
+
+def _key_points_proposal(html: str) -> list[str]:
+    """Each key point's text from the proposal page, stripped of tags."""
+    return [
+        _text(body) for body in re.findall(r'<div class="key-point"[^>]*>(.*?)<button', html, re.S)
+    ]
+
+
+def _key_point_html(html: str, n: int) -> str:
+    """The raw HTML of one key point by its number."""
+    match = re.search(rf'<div class="key-point"[^>]*data-point="{n}">(.*?)</div>', html, re.S)
+    assert match, f"key point {n} not found"
+    return match[1]
+
+
+def test_a_key_point_on_a_proposal_links_cards_and_tickets_and_names_what_the_lead_left_bare(
+    planning, db_path, serve, checkout
+):
+    """F42 links to its thread with its title cut at a word (the whole title on the link);
+    "F15, Reprioritising tickets" isn't named twice; F50 (on main, no title) links bare; a
+    ticket links to its page; f63-01 to its one ticket with its words; ADR 29 shows its title
+    with no link; f99-09 and F777 name nothing and stay plain."""
+    _proposal_with_numbers(db_path, planning, checkout)
+    plan = {
+        "id": "plan",
+        "kind": "plan",
+        "title": "Numbered plan",
+        "path": None,
+        "key_points": [
+            {"n": 1, "title": _NUMBERS_TEXT, "text": _NUMBERS_TEXT, "flag": False},
+        ],
+    }
+    _write(db_path, lambda conn: _review(conn, planning, "f6", plan))
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    point = _key_point_html(html, 1)
+    # The title <b> is inside the key-point's inner <div>, after the point number <b>
+    inner = point.split("<div>", 1)[1]
+    title_match = re.search(r"<b>(.*?)</b>", inner, re.S)
+    assert title_match
+    said = title_match[1]
+    assert said.startswith(_F42_LINK)
+    for named in (_F42_LINK, _F15_LINK, _F50_LINK, _TICKET_LINK, _SHORT_LINK, _ADR_NAMED):
+        assert named in said, named
+    assert "; f99-09 and F777 name nothing, as " in said
+    assert said.endswith(f"{_ADR_NAMED} says.")
+    assert "Reprioritising tickets" in said
+    assert "/tickets/f99-09" not in html and "/planning/f777" not in html
+    # The text <span> must use the same linked and named rendering as the title
+    after_title = inner.split("</b>", 1)[1].strip()
+    assert after_title.startswith("<span>") and after_title.endswith("</span>")
+    said_text = after_title.removeprefix("<span>").removesuffix("</span>")
+    assert said_text.startswith(_F42_LINK)
+    for named in (_F42_LINK, _F15_LINK, _F50_LINK, _TICKET_LINK, _SHORT_LINK, _ADR_NAMED):
+        assert named in said_text, f"{named} not in text"
+    assert "; f99-09 and F777 name nothing, as " in said_text
+    assert said_text.endswith(f"{_ADR_NAMED} says.")
+
+
+def test_a_key_point_with_neither_card_nor_ticket_shows_as_plain_text(planning, db_path, serve):
+    """A key point whose title and text mention nothing the page can link stays as plain text."""
+    plan = {
+        "id": "plan",
+        "kind": "plan",
+        "title": "Plain plan",
+        "path": None,
+        "key_points": [
+            {
+                "n": 1,
+                "title": "Just words, no numbers.",
+                "text": "Nothing to link here.",
+                "flag": False,
+            },
+        ],
+    }
+    _write(db_path, lambda conn: _review(conn, planning, "f6", plan))
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    points = _key_points_proposal(html)
+    assert len(points) == 1
+    assert points[0] == "1 Just words, no numbers. Nothing to link here."
+
+
+def test_the_key_points_layout_at_390_px_has_no_scroll(page, planning, db_path, serve, checkout):
+    """At 390 px the key point with its links and added names runs off nothing."""
+    _proposal_with_numbers(db_path, planning, checkout)
+    plan = {
+        "id": "plan",
+        "kind": "plan",
+        "title": "Numbered plan",
+        "path": None,
+        "key_points": [
+            {"n": 1, "title": _NUMBERS_TEXT, "text": _NUMBERS_TEXT, "flag": False},
+        ],
+    }
+    _write(db_path, lambda conn: _review(conn, planning, "f6", plan))
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    assert page.locator(".key-point a.ref .named").first.is_visible()
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
+    page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
+    assert layout_problems(page) == []

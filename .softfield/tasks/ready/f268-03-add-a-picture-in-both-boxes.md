@@ -11,7 +11,7 @@ files:
   - factory_dashboard/templates/thread.html
   - factory_dashboard/static/dashboard.css
 tests:
-  - tests/factory_dashboard/test_planning.py
+  - tests/factory_dashboard/test_coming.py
   - tests/factory_dashboard/test_thread.py
 ---
 
@@ -19,7 +19,7 @@ tests:
 The Plant box and a thread's reply box take up to 6 files of any kind, sent unchanged with the words.
 
 ### Context
-The picture to build: `.softfield/cards/f268-mockup/pictures.html` (Proposed). Read ADR 49 item 1 and D1, D4 in `.softfield/cards/f268-having-the-ability-to-upload-files.md`. The boxes are the `#plant` form in `factory_dashboard/templates/planning.html` and the `#reply` form in `factory_dashboard/templates/thread.html`; each builds its value in `hx-vals`, which gains `files` from `files(form)`. Styles join `factory_dashboard/static/dashboard.css` from its existing tokens (the tray's stripe is `--stripe`, the frame `--shot-frame`, the chip's corner `--notch`). Follow the browser tests already in `tests/factory_dashboard/test_planning.py` for a phone and a wide screen; test files can be made in the test.
+The picture to build: `.softfield/cards/f268-mockup/pictures.html` (Proposed). Read ADR 49 item 1 and D1, D4 in `.softfield/cards/f268-having-the-ability-to-upload-files.md`. The boxes are the `#plant` form in `factory_dashboard/templates/planning.html` and the `#reply` form in `factory_dashboard/templates/thread.html`; each builds its value in `hx-vals`, which gains `files` from `files(form)`. Styles join `factory_dashboard/static/dashboard.css` from its existing tokens (the tray's stripe is `--stripe`, the frame `--shot-frame`, the chip's corner `--notch`). Follow the browser tests already in `tests/factory_dashboard/test_coming.py` for a phone and a wide screen; test files can be made in the test.
 
 ### Done when
 - both boxes show "Add a file" (`multiple`, no `accept`); a picked, pasted or dropped file shows before sending: a picture as a thumbnail, any other file as a chip with its name and size, each with a ✕ that removes it

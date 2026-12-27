@@ -26,6 +26,7 @@ from tests.factory_dashboard.conftest import (
     open_page,
     press_and_hold,
 )
+from tests.factory_dashboard.test_coming import _line
 from tests.factory_dashboard.test_planning import (
     _REVIEW_ADR,
     _REVIEW_MERGE,
@@ -35,7 +36,6 @@ from tests.factory_dashboard.test_planning import (
     _archive,
     _finished,
     _groups,
-    _line,
     _posts,
     _review,
     _review_page,

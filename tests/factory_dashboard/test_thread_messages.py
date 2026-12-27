@@ -16,11 +16,10 @@ from tests.factory_dashboard.conftest import (
     requests_until,
     watch_requests,
 )
+from tests.factory_dashboard.test_coming import ASKED, _asked_changes
 from tests.factory_dashboard.test_planning import (
     _SEVEN_POINTS,
-    ASKED,
     MESSAGE,
-    _asked_changes,
     _finished,
     _page,
     _points,

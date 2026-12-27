@@ -6,16 +6,16 @@ difficulty: 1
 tests_only: true
 depends_on: []
 files:
-  - tests/factory_dashboard/test_planning.py
+  - tests/factory_dashboard/test_coming.py
 tests:
-  - tests/factory_dashboard/test_planning.py
+  - tests/factory_dashboard/test_coming.py
 ---
 
 ### Goal
 One test reads the planning page once and checks the Plant box as it opens, in place of four that each load the page.
 
 ### Context
-All in `tests/factory_dashboard/test_planning.py`, a long file: go to lines 2557 to 2593. These four tests become one, `test_the_plant_box_opens_with_its_button_its_line_and_the_lane_off`:
+All in `tests/factory_dashboard/test_coming.py`, a long file: go to lines 2170 to 2206. These four tests become one, `test_the_plant_box_opens_with_its_button_its_line_and_the_lane_off`:
 - `test_the_send_button_says_what_it_will_do`
 - `test_the_send_button_is_go_when_ask_or_build`
 - `test_the_hint_explains_the_chosen_way`
