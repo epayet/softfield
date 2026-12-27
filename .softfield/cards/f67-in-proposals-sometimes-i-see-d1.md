@@ -1,6 +1,7 @@
 # Milestone F67: Key points say what they ask of you
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f67-in-proposals-sometimes-i-see-d1-start`. Report: [`.softfield/reviews/f67-in-proposals-sometimes-i-see-d1.md`](../reviews/f67-in-proposals-sometimes-i-see-d1.md).
 > Planted by the owner on 2026-10-09.
 
 ## Notes

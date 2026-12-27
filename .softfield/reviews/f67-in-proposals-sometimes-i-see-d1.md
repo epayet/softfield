@@ -1,6 +1,6 @@
 # Review: F67, key points say what they ask of you
 
-- **Status:** reviewed again on 2026-12-26 after your message; three should-fix, all fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 
