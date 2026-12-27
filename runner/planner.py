@@ -48,6 +48,11 @@ BUILD = "build"
 # The fast lane (ADR 62): a plant's and its first message's key, with ask or build
 LANE = "lane"
 BUILD_FIRST = "build-first"  # the approval's value for a lane plant built (F380 D4)
+# "Approve with a note" (ADR 67): a send-back's and its message's key, and the approval's value
+APPROVE = "approve"
+WITH_NOTE = "with-note"
+# how a desk item starts when such a plan waits for the owner after all; the card's name follows
+NOTE_ITEM = "The lead worked your note into "
 # what a desk item about a lane plant's plan adds, waiting for the owner (ADR 62 items 3 and 4)
 LANE_NOTE = " You planted it for the fast lane: Approve first puts it there."
 # how a desk item about a plan planted to build ends while it waits; the thread's plate reads it
@@ -61,6 +66,7 @@ MERGE = "merge"  # a card that repeats another, closed into it once approved (f6
 APPLIED = "applied"  # a merge the runner applied after the job: no button (F49 D1)
 REPLAN = "replan"  # a running milestone redirected: it may change its ready tickets (f6-13)
 PROPOSAL_KINDS = ("adr", "mockup", "plan", "seed", REPLAN, MERGE)
+NOTED_KINDS = ("mockup", "plan", REPLAN)  # those approved with a note (ADR 67 items 1 and 5)
 # What a point leads to (F31 D4): `info` asks nothing of the owner, `question` wants their answer
 OUTCOMES = ("info", "ticket", "adr", "mockup", "roadmap", MERGE, "question", "remember")
 # What a proposal's key point asks of the owner (F67 D1): nothing, a look, or a pick
@@ -318,18 +324,27 @@ def proposal_of(subject: object) -> tuple[str, str]:
 
 
 SENT_BACK_WORDS = "I sent back your proposal “"  # how ``sent_back`` starts (F308 D1)
+APPROVED_WITH_WORDS = "I approve your proposal “"  # the same for one approved with a note
 
 
-def sent_back(proposal: Mapping[str, Any], text: str, comments: Mapping[int, str]) -> str:
-    """The message a ``send_back`` becomes (f6 D1): the proposal, the owner's comments on its
-    key points by number and title, then their words."""
+def sent_back(
+    proposal: Mapping[str, Any], text: str, comments: Mapping[int, str], *, approved: bool = False
+) -> str:
+    """The message a ``send_back`` becomes (f6 D1): the proposal, sent back or ``approved`` with
+    these changes (ADR 67), the owner's comments on its key points by number and title, then
+    their words."""
     key_points = proposal.get("key_points")
     titles = {
         point.get("n"): point.get("title")
         for point in (key_points if isinstance(key_points, list) else [])
         if isinstance(point, dict)
     }
-    lines = [f"{SENT_BACK_WORDS}{proposal.get('title')}” ({proposal.get('id')})."]
+    named = f"{proposal.get('title')}” ({proposal.get('id')})"
+    lines = [
+        f"{APPROVED_WITH_WORDS}{named} with these changes."
+        if approved
+        else f"{SENT_BACK_WORDS}{named}."
+    ]
     for n, comment in comments.items():
         title = f" ({titles[n]})" if isinstance(titles.get(n), str) else ""
         lines.append(f"- On its key point {n}{title}: {comment}")
@@ -513,6 +528,16 @@ def builds(value: object) -> bool:
     runner can't read."""
     try:
         return _plant_data(value).get(BUILD) is True
+    except PlannerError:
+        return False
+
+
+def approves(value: object) -> bool:
+    """Whether a ``send_back``, or the ``plan_message`` it queued, is "Approve with a note" (ADR
+    67, F450 D2): once its words are worked in, the plan is approved unless it needs the owner.
+    Read as ``builds`` is."""
+    try:
+        return _plant_data(value).get(APPROVE) is True
     except PlannerError:
         return False
 
@@ -1030,6 +1055,7 @@ def prompt(
     *,
     blocked: bool = False,
     build: bool = False,
+    approved: bool = False,
     later: Sequence[tuple[str, Mapping[int, str]]] = (),
     sheet: Mapping[str, str] | None = None,
     drops: Sequence[memory.Drop] = (),
@@ -1041,12 +1067,16 @@ def prompt(
     histories of the threads merged into it not yet read (F49 D4); ``stands`` where the work
     stands now (``where_it_stands``). ``blocked``: the message is the runner's look at a
     ticket it blocked (ADR 29). ``build``: the owner planted it to build, so the lead decides
-    alone (ADR 57 item 5). ``sheet``: the sign-off sheet of a card that waits for sign-off,
+    alone (ADR 57 item 5). ``approved``: they approved the plan with these words (ADR 67 item
+    3), which wins over ``build``. ``sheet``: the sign-off sheet of a card that waits for sign-off,
     whose message is feedback on built work (F65 D4). ``drops``: the memory suggestions the
     owner dropped (F435 D3)."""
     said = _LOOK + _WEB + stands + earlier + (_BLOCKED if blocked else "")
     said += prompts.dropped_lines(drops)
-    said += prompts.PLANNER_BUILD if build else ""
+    if approved:
+        said += prompts.PLANNER_APPROVED
+    elif build:
+        said += prompts.PLANNER_BUILD
     said += _built(sheet) if sheet is not None else ""
     if later:  # each message keeps its own comments
         text = _several([(text, comments), *later])

@@ -13,6 +13,7 @@ import pytest
 
 from runner import claude, metrics, notify, planner, planner_job
 from runner.agents import JobResult
+from runner.prompts import PLANNER_APPROVED, PLANNER_BUILD
 from runner.state import State
 from tests.runner.conftest import THURSDAY, git, write_task
 from tests.runner.test_loop import (  # noqa: F401 - fake_model is a fixture
@@ -397,6 +398,121 @@ def test_a_plain_message_with_a_plan_adds_no_approval(repo, monkeypatch):
     assert _approvals(repo) == []
     [item] = _planning(repo)
     assert "held for you" not in str(item["text"])
+
+
+# --- "Approve with a note" (ADR 67, F450 D3): worked in, then approved, or held --------------
+
+NOTE = {"text": "Make it blue.", "comments": {}, "approve": True}
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_plan_approved_with_a_note_is_approved_after_the_reply(repo, monkeypatch):
+    """Through the loop: the reply adds the approval, the next pick applies it."""
+    sent: list[str] = []
+    monkeypatch.setattr(notify, "to_owner", lambda name, words, path: sent.append(words))
+    _built(repo, monkeypatch, {"points": [INFO], "proposals": [PLAN]}, NOTE)
+    assert _approvals(repo) == [("f7", "with-note")]
+    assert _planning(repo) == []
+    assert sent == [notify.NOTED]
+    assert "- The plan." in (repo / ".softfield" / "cards" / "f7-one-queue.md").read_text()
+    said = [(m["author"], m["text"]) for m in _rows(repo, "planner_messages")]
+    assert ("runner", "Approved with your note") in said
+    [thread] = _rows(repo, "planner_threads")
+    assert thread["archived"] is not None
+    assert git(repo, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize(
+    ("block", "drafts", "why"),
+    [
+        (
+            {"points": [INFO], "proposals": [ADR, PLAN]},
+            True,
+            "it drafts ADR 23, which only you accept",
+        ),
+        (
+            {"points": [INFO, QUESTION], "proposals": [PLAN]},
+            True,
+            "it asks you a question (point 2)",
+        ),
+        ({"points": [INFO], "proposals": [PLAN]}, False, "nothing is on plan/f7"),
+        ({"points": [INFO], "proposals": [PLAN, MERGE]}, True, "it repeats another card: merge F7"),
+        ("{not json", True, "its points weren't read (the reply's json block was not read: "),
+    ],
+)
+@pytest.mark.usefixtures("fake_model")
+def test_a_plan_approved_with_a_note_that_needs_the_owner_waits_with_why(
+    repo, monkeypatch, block, drafts, why
+):
+    """ADR 67 item 2: `build_hold`'s reasons."""
+    monkeypatch.setattr(planner_job, "auto_merge", lambda *a: "F7 has drafts on plan/f7")
+    _built(repo, monkeypatch, block, NOTE, drafts=drafts)
+    assert _approvals(repo) == []
+    [item] = _planning(repo)
+    assert item["resolved"] is None
+    text = str(item["text"])
+    assert text.startswith(planner.NOTE_ITEM)
+    head = "The lead worked your note into F7: your answers are wanted. · held for you: "
+    assert text.startswith(head + why)
+
+
+def _answers(repo: Path, monkeypatch, *, ok: bool = True) -> list[str]:
+    """The lead answers each job with F7's plan, drafted anew; the prompts it was given."""
+    prompts: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        prompts.append(job.prompt)
+        card = repo_ / ".softfield" / "cards" / "f7-one-queue.md"
+        card.write_text(card.read_text() + f"- Plan {len(prompts)}.\n")
+        block = json.dumps({"points": [INFO], "proposals": [PLAN]})
+        text = f"Planned.\n```json\n{block}\n```" if ok else "it broke"
+        return JobResult(ok=ok, text=text, duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    monkeypatch.setattr(notify, "to_owner", lambda name, words, path: None)
+    return prompts
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_later_message_on_the_thread_waits_for_approve_again(repo, monkeypatch):
+    """ADR 67 item 4: the trust is for that press only."""
+    _build_card(repo)
+    prompts = _answers(repo, monkeypatch)
+    _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps(NOTE))
+    _run(repo)
+    _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps({"text": "And bigger."}))
+    _run(repo)
+    approvals = [r for r in _rows(repo, "owner_requests") if r["kind"] == "approve_plan"]
+    assert [r["value"] for r in approvals] == ["with-note"]
+    assert [PLANNER_APPROVED in prompt for prompt in prompts] == [True, False]
+    [item] = _planning(repo)
+    assert item["text"] == "The lead answered your message on F7: your answers are wanted."
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_failed_job_approves_nothing_and_the_desk_says_send_it_again(repo, monkeypatch):
+    _build_card(repo)
+    _answers(repo, monkeypatch, ok=False)
+    _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps(NOTE))
+    _run(repo)
+    assert _approvals(repo) == []
+    [item] = _planning(repo)
+    assert item["text"] == "The lead couldn't answer your message on F7: send it again."
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_note_answered_with_a_build_message_approves_as_the_note(repo, monkeypatch):
+    """F450 D3: one reply, one approval."""
+    _build_card(repo)
+    prompts = _answers(repo, monkeypatch)
+    build = {"text": "Ducks", "comments": {}, "build": True}
+    _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps(build))
+    _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps(NOTE))
+    _run(repo)
+    approvals = [r for r in _rows(repo, "owner_requests") if r["kind"] == "approve_plan"]
+    assert [r["value"] for r in approvals] == ["with-note"]
+    assert len(prompts) == 1 and PLANNER_APPROVED in prompts[0]
+    assert PLANNER_BUILD not in prompts[0]
 
 
 @pytest.mark.usefixtures("fake_model")

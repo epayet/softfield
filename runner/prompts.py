@@ -833,6 +833,18 @@ for (security, privacy, data loss, architecture) is an ADR draft, and the plan t
 them.
 """
 
+# ADR 67 item 3: a plan approved with a note, which the runner approves once it is worked in
+PLANNER_APPROVED = """
+The owner approved this plan with the changes their message asks for: they won't read it again, \
+and the runner approves it on its own after your reply. Change only what their words ask, in the \
+drafts, the tickets and the mock-up alike, so that all three say the same. Decide alone: ask no \
+`question` point and give no key point the kind `choice`. What you can't do as asked, say as a \
+point. Answer a question of theirs on the thread, as a point: it doesn't stop the approval. What \
+needs an ADR (security, privacy, data loss, architecture) is drafted as one, and the plan then \
+waits for them. List the plan or replan again, and its mock-up, even where unchanged; never an \
+ADR they accepted already.
+"""
+
 # F65 D4: a message on a card that waits for sign-off is feedback on what was built
 PLANNER_BUILT = """
 This card is built and waits for the owner's sign-off: their message is feedback on built work. \

@@ -79,13 +79,11 @@ REORDER, PROJECT_ORDER = switches.REORDER, switches.PROJECT_ORDER
 NEW_PROJECT = switches.NEW_PROJECT
 ROUND = "round"  # a SET_ASIDE's value: the card's tickets not yet started (F65 D6)
 PLAN_MESSAGE = planner.PLAN_MESSAGE  # subject: the thread; value: {text, comments} (f6 D1)
-SEND_BACK = "send_back"  # subject: <thread>/<proposal id>; value: {text, comments}
+# subject: <thread>/<proposal id>; value: {text, comments}, and approve: true for "Approve with a
+# note" (ADR 67)
+SEND_BACK = "send_back"
 APPROVE_PLAN = planner.APPROVE_PLAN  # subject: the thread; its plan and its merges (f6-12)
 FIRST = approvals.FIRST  # an approval's value: the card also goes first, in the fast lane (F224)
-# an approval's value: the runner's own, for a plan planted to build (ADR 57)
-BUILD = planner.BUILD
-# the same for a plan planted to build in the fast lane: approved as FIRST (ADR 62, F380 D4)
-BUILD_FIRST = planner.BUILD_FIRST
 # value: {title, thoughts}; or subject: <thread>/<seed id> (an area sent is ignored)
 PLANT = planner.PLANT
 # subject: a memory suggestion's id; value: {keep, verb, scope, text, old} (F180 D3)
@@ -1000,9 +998,7 @@ def apply_requests(repo: Path, db: Path, now: datetime, state: State) -> list[st
             if metrics.finish_request(conn, row["id"], now.isoformat(), result):
                 lines.append(f"{_what(row)}: {result}")
                 if (thread := _settles(row, result)) is not None:
-                    built = row["value"] in (BUILD, BUILD_FIRST)
-                    by = "on its own" if built else "by the owner"
-                    _close_if_settled(repo, conn, project, now, thread, result, by)
+                    _close_if_settled(repo, conn, project, now, thread, result, row["value"])
         return lines
     finally:
         conn.close()

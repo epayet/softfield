@@ -37,7 +37,7 @@ from runner.board import (
 )
 from runner.config import project_name
 from runner.gitops import Git, GitError, with_trailers
-from runner.planner import BUILD, BUILD_FIRST, PLAN_MESSAGE
+from runner.planner import BUILD, BUILD_FIRST, PLAN_MESSAGE, WITH_NOTE
 from runner.session import RUNNER_AGENT, _has_branch
 from runner.state import State
 from runner.tasks import (
@@ -53,6 +53,8 @@ from runner.threads import _carry_on, _plan_message, _rejected, _resolve_items, 
 FIRST = "first"  # an approval's value: the card also goes first, in the fast lane (F224)
 BUILT = "Approved on its own: you planted it to build"  # the thread's runner line (F321 D4)
 IN_THE_LANE = "; in the fast lane"  # what follows BUILT for a BUILD_FIRST (F380 D4)
+# the runner line of a WITH_NOTE (F450 D4); never starts as BUILT, which marks the card built
+NOTED = "Approved with your note"
 _GOES_FIRST = " goes first on the board, in the fast lane"  # an approval FIRST's last words
 _PLAIN = ("100644", "100755", "000000")  # a draft's mode: a file, or none (deleted)
 
@@ -629,10 +631,11 @@ def _approve_plan(
     also goes first in the queue's list and in the fast lane, in the same commit; with none, or
     with merges alone, it is approved as plain. With ``build``, the runner's own for a plan the
     owner planted to build (ADR 57), as plain, told on the thread (``_built``); with
-    ``build-first``, one planted to build in the fast lane (ADR 62), as ``first``. Any other
-    value is refused before a change."""
-    if value in (BUILD, BUILD_FIRST):
-        return _built(repo, conn, project_id, state, now, subject, first=value == BUILD_FIRST)
+    ``build-first``, one planted to build in the fast lane (ADR 62), as ``first``; with
+    ``with-note``, one the owner approved with a note (ADR 67), as plain. Any other value is
+    refused before a change."""
+    if value in (BUILD, BUILD_FIRST, WITH_NOTE):
+        return _built(repo, conn, project_id, state, now, subject, value)
     if value is not None and value != FIRST:
         return f"an approval is plain or {FIRST}, not {value!r}"
     thread = planner.thread_key(subject)
@@ -820,14 +823,15 @@ def _built(
     state: State,
     now: datetime,
     subject: object,
-    *,
-    first: bool = False,
+    value: object,
 ) -> str:
     """A plan the owner planted to build, approved by the runner as plain (ADR 57 items 1, 2
-    and 4, F321 D4), or, planted in the fast lane, as ``first`` (ADR 62 item 1, F380 D4).
-    Approved: the thread's runner line says so and a notification goes, with nothing on the
-    desk. Refused, main unchanged: the desk item says why, and the plan waits for Approve (a
-    lane plant's says Approve first puts it there)."""
+    and 4, F321 D4), or, planted in the fast lane, as ``first`` (ADR 62 item 1, F380 D4); or one
+    they approved with a note, now worked in, as plain (ADR 67, F450 D4). Approved: the thread's
+    runner line says so and a notification goes, with nothing on the desk. Refused, main
+    unchanged: the desk item says why, and the plan waits for Approve (a lane plant's says
+    Approve first puts it there)."""
+    first, noted = value == BUILD_FIRST, value == WITH_NOTE
     thread = planner.thread_key(subject)
     try:
         result = _approve_plan(
@@ -838,8 +842,9 @@ def _built(
     at = now.isoformat()
     if not result.startswith("approved"):
         name = planner.thread_name(thread)
-        said = f"The lead planned {name}{planner.HELD}approving it on its own"
-        text = f"{said} didn't go through: {result}"
+        did = planner.NOTE_ITEM if noted else "The lead planned "
+        how = "approving it" if noted else "approving it on its own"
+        text = f"{did}{name}{planner.HELD}{how} didn't go through: {result}"
         metrics.upsert_owner_item(
             conn,
             project_id,
@@ -851,9 +856,10 @@ def _built(
         return result
     found = metrics.planner_thread(conn, project_id, thread, at)
     # a plan with no ticket to run is approved as plain (F224 D4): no lane to tell of
-    line = BUILT + IN_THE_LANE if result.endswith(_GOES_FIRST) else BUILT
+    line = BUILT + IN_THE_LANE if result.endswith(_GOES_FIRST) else NOTED if noted else BUILT
     metrics.add_planner_message(conn, found["id"], planner.RUNNER, at, line)
-    if (why := notify.to_owner(project_name(repo), *notify.built_message(thread))) is not None:
+    message = notify.built_message(thread, noted=noted)
+    if (why := notify.to_owner(project_name(repo), *message)) is not None:
         result += f"; {why}"
     return result
 

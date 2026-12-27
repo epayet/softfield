@@ -18,9 +18,11 @@ from runner import (
     due_reviews,
     memory,
     metrics,
+    notify,
     planner,
     requests,
     session,
+    threads,
 )
 from runner.gitops import GitError
 from runner.state import State, load_state, save_state
@@ -1259,6 +1261,31 @@ def _why(repo: Path, card: str) -> object:
         return None if row is None else row["archived_why"]
     finally:
         conn.close()
+
+
+@pytest.mark.parametrize(
+    ("value", "how"),
+    [
+        (None, "by the owner"),
+        ("first", "by the owner"),
+        ("build", "on its own"),
+        ("build-first", "on its own"),
+        ("with-note", "with your note"),
+    ],
+)
+def test_an_approvals_closing_line_says_how_it_was_approved(repo, monkeypatch, value, how):
+    """ADR 57 item 4, ADR 67 item 6: the thread is archived as approved, its item answered."""
+    monkeypatch.setattr(notify, "to_owner", lambda *a: None)
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    _reply(repo, "f7", PLAN_F7)
+    asked = _ask(repo, "approve_plan", "f7", value)
+    _apply(repo)
+    line = str(_thread(repo, "f7")[-1]["text"])
+    assert line == f"Approved {how} on 2026-10-01: {_request(repo, asked)[1]}"
+    assert threads.SETTLED_NOTE.match(line)
+    assert _archived(repo, "f7") and _why(repo, "f7") == "approved"
+    assert _items(repo) == [(planner.PLANNING, "f7", None, False)]
 
 
 def test_rejecting_a_plan_drops_its_drafts_and_an_unbuilt_card(repo):

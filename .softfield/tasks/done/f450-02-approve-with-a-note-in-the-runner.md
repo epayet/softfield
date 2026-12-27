@@ -42,3 +42,10 @@ A `send_back` whose value has `"approve": true` is worked into the plan by the l
 - A failed lead job approves nothing, and the desk says to send it again.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

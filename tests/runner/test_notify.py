@@ -184,6 +184,21 @@ def test_a_plan_approved_on_its_own_sends_that_and_opens_its_thread(repo, sent):
     assert notify.built_message("f7-one-queue") == (notify.BUILT, "/planning/f7")
 
 
+def test_a_plan_approved_with_a_note_sends_that_and_opens_its_thread(repo, sent):
+    """ADR 67 item 6."""
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    _ask(repo, "approve_plan", "f7", "with-note")
+    _apply(repo)
+    assert [(s["body"], s["Click"]) for s in sent] == [
+        (
+            f"{repo.name} · The plan you approved with a note is queued",
+            f"{HOME}/planning/f7?project={repo.name}",
+        )
+    ]
+    assert notify.built_message("f7-one-queue", noted=True) == (notify.NOTED, "/planning/f7")
+
+
 def test_a_build_approvals_failed_notification_is_part_of_its_result(repo, sent):
     sent.fail = TimeoutError("timed out")
     _card(repo)

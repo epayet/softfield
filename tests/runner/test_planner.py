@@ -664,6 +664,42 @@ def test_a_build_messages_prompt_says_the_lead_decides_alone_and_a_plain_one_is_
         assert words in prompts.PLANNER_BUILD
 
 
+@pytest.mark.parametrize(
+    ("value", "approves"),
+    [
+        (json.dumps({"text": "Bigger.", "comments": {"2": "Why?"}, "approve": True}), True),
+        (json.dumps({"text": "Bigger.", "approve": "yes"}), False),
+        (json.dumps({"text": "Bigger.", "approve": 1}), False),
+        (json.dumps({"text": "Bigger.", "build": True}), False),
+        (json.dumps([{"approve": True}]), False),
+        ("not json", False),
+        (None, False),
+    ],
+)
+def test_only_a_readable_value_with_approve_true_approves(value, approves):
+    """ADR 67, F450 D2."""
+    assert planner.approves(value) is approves
+
+
+def test_an_approved_messages_prompt_says_to_change_only_what_the_words_ask():
+    """ADR 67 item 3, F450 D3: it wins over a build's; any other message's is unchanged."""
+    plain = planner.prompt("f7", "Go on.", {})
+    noted = planner.prompt("f7", "Go on.", {}, approved=True)
+    assert prompts.PLANNER_APPROVED not in plain
+    assert noted.count(prompts.PLANNER_APPROVED) == 1
+    assert noted.replace(prompts.PLANNER_APPROVED, "", 1) == plain
+    assert planner.prompt("f7", "Go on.", {}, build=True, approved=True) == noted
+    for words in (
+        "Change only what their words ask, in the drafts, the tickets and the mock-up",
+        "no `question` point",
+        "no key point the kind `choice`",
+        "What you can't do as asked, say as a point",
+        "Answer a question of theirs on the thread",
+        "needs an ADR",
+    ):
+        assert words in prompts.PLANNER_APPROVED
+
+
 @pytest.mark.parametrize("thread", ["f7", planner.GENERAL])
 def test_the_prompt_says_once_that_a_page_is_information_and_its_links_are_named(thread):
     """ADR 33 items 4 and 5, on a card's thread and the general one."""

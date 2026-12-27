@@ -265,6 +265,65 @@ def test_sending_a_proposal_back_becomes_a_message_to_the_lead(repo):
     assert owners == text
 
 
+def _noted(text: str, **comments: str) -> str:
+    """A send-back's value with ``approve``: "Approve with a note" (ADR 67)."""
+    return json.dumps({**json.loads(_message(text, **comments)), "approve": True})
+
+
+def _planner_value(repo: Path) -> dict[str, object]:
+    """The value of the one message the runner queued for the lead."""
+    conn = metrics.open_db(_db(repo))
+    try:
+        [row] = conn.execute(
+            "SELECT value FROM owner_requests WHERE kind = 'plan_message'"
+        ).fetchall()
+        value: dict[str, object] = json.loads(row["value"])
+        return value
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("kind", ["plan", "mockup", "replan"])
+def test_approving_with_a_note_queues_a_message_that_keeps_the_approval(repo, kind):
+    """ADR 67 item 1, F450 D2."""
+    points = [{"n": 2, "title": "One branch", "text": "Each card's own."}]
+    _reply(repo, "f7", {"id": "p", "kind": kind, "title": "The plan", "key_points": points})
+    asked = _ask(repo, "send_back", "f7/p", _noted("Nearly.", p2="Why not one?"))
+    assert _apply(repo) == ["send_back f7/p: queued for the lead"]
+    assert _request(repo, asked) == (NOW.isoformat(), "queued for the lead")
+    text = (
+        "I approve your proposal “The plan” (p) with these changes.\n"
+        "- On its key point 2 (One branch): Why not one?\n\nNearly."
+    )
+    assert text.startswith(planner.APPROVED_WITH_WORDS)
+    assert _planner_value(repo) == {"text": text, "comments": {}, "approve": True}
+    assert _owner_said(repo, "f7") == [text]
+
+
+@pytest.mark.parametrize("kind", ["adr", "merge", "seed"])
+def test_an_adr_a_merge_or_a_seed_is_sent_back_never_approved_with_a_note(repo, kind):
+    """ADR 67 item 5: whatever the request says."""
+    _reply(repo, "f7", {"id": "p", "kind": kind, "title": "It", "key_points": []})
+    _ask(repo, "send_back", "f7/p", _noted("Nearly."))
+    _apply(repo)
+    said = "I sent back your proposal “It” (p).\n\nNearly."
+    assert _planner_value(repo) == {"text": said, "comments": {}}
+
+
+def test_a_plan_sent_back_without_approve_queues_the_message_as_before(repo):
+    _reply(repo, "f7", {"id": "p", "kind": "plan", "title": "The plan", "key_points": []})
+    _ask(repo, "send_back", "f7/p", _message("Nearly."))
+    _apply(repo)
+    said = "I sent back your proposal “The plan” (p).\n\nNearly."
+    assert _planner_value(repo) == {"text": said, "comments": {}}
+
+
+@pytest.mark.parametrize("how", ["by the owner", "on its own", "with your note"])
+def test_the_settled_note_matches_each_way_a_thread_closes(how):
+    assert threads.SETTLED_NOTE.match(f"Approved {how} on 2026-10-01: approved plan/f7")
+    assert not threads.SETTLED_NOTE.match(f"Approved {how}: a reply's own words")
+
+
 def test_sending_a_merge_back_works_as_for_any_proposal(repo):
     head = _duplicates(repo)
     asked = _ask(repo, "send_back", "f12/merge-f12", _message("Keep F12.", p1="Not the same."))

@@ -13,7 +13,15 @@ from runner.tasks import full_key, milestone_file
 
 PLAN_MESSAGE = planner.PLAN_MESSAGE  # subject: the thread; value: {text, comments} (f6 D1)
 # how `_close_if_settled`'s line on a thread opens: the runner's note, stored as the lead's
-SETTLED_NOTE = re.compile(r"(?:Approved|Settled|Rejected) (?:by the owner|on its own) on \d{4}-")
+SETTLED_NOTE = re.compile(
+    r"(?:Approved|Settled|Rejected) (?:by the owner|on its own|with your note) on \d{4}-"
+)
+# how it was approved, by the approval's value (`_close_if_settled`); any other: by the owner
+_APPROVED_BY = {
+    planner.BUILD: "on its own",
+    planner.BUILD_FIRST: "on its own",
+    planner.WITH_NOTE: "with your note",
+}
 _SWITCHED = ("on", "off")
 QUEUED_FOR_THE_LEAD = "queued for the lead"
 BY_YOU = "by you"  # the owner's own Archive; F31 D1's is planner.APPROVED
@@ -189,13 +197,22 @@ def _star(repo: Path, conn: sqlite3.Connection, project_id: int, row: sqlite3.Ro
 
 def _send_back(conn: sqlite3.Connection, project_id: int, now: datetime, row: sqlite3.Row) -> str:
     """The owner's comments on a proposal's key points (f6 D1): they become a ``plan_message``
-    on its thread, finished at once, so the lead revises it on its next job."""
+    on its thread, finished at once, so the lead revises it on its next job. With ``approve``, on
+    a plan, a mock-up or a replan, the message keeps it: the runner approves the plan after the
+    reply (ADR 67). On any other proposal it is a plain send-back (item 5)."""
     thread, wanted = planner.proposal_of(row["subject"])
     text, comments = planner.message(row["value"])
     proposal = metrics.find_proposal(conn, project_id, thread, wanted)
     if proposal is None:
         raise planner.PlannerError(f"{planner.thread_name(thread)} has no proposal {wanted}")
-    said = json.dumps({"text": planner.sent_back(proposal, text, comments), "comments": {}})
+    approved = planner.approves(row["value"]) and proposal.get("kind") in planner.NOTED_KINDS
+    words: dict[str, object] = {
+        "text": planner.sent_back(proposal, text, comments, approved=approved),
+        "comments": {},
+    }
+    if approved:
+        words[planner.APPROVE] = True
+    said = json.dumps(words)
     at = now.isoformat()
     request_id = metrics.add_request(conn, project_id, PLAN_MESSAGE, thread, said, at)
     message = metrics.find_request(conn, request_id)
@@ -237,12 +254,13 @@ def _close_if_settled(
     now: datetime,
     thread: str,
     result: str,
-    by: str = "by the owner",
+    value: object = None,
 ) -> None:
     """F31 D1: once every proposal of the thread's latest set is settled (approved, or a merge
     whose card has left main), one lead line says so and the thread is archived as approved,
-    its item resolved. A thread with no proposals, or one still open, stays. ``by``: who
-    approved, "on its own" for a plan planted to build (ADR 57 item 4)."""
+    its item resolved. A thread with no proposals, or one still open, stays. ``value``, the
+    request's, tells how it was approved: "on its own" for a plan planted to build (ADR 57
+    item 4), "with your note" for one approved with a note (ADR 67 item 6)."""
     found = metrics.find_thread(conn, project_id, thread)
     if found is None or found["archived"] is not None:
         return
@@ -259,6 +277,7 @@ def _close_if_settled(
         )
     else:  # a reject that closes a thread with approvals isn't called one
         said = "Settled" if result.startswith(planner.REJECTED) else "Approved"
+        by = _APPROVED_BY.get(str(value), "by the owner")
         why, line = (
             planner.APPROVED,
             f"{said} {by} on {now.astimezone().date().isoformat()}: {result}",

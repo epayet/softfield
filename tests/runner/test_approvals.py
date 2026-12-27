@@ -7,6 +7,7 @@ from typing import cast
 
 import pytest
 
+from factory_dashboard.board import built_cards
 from runner import (
     approvals,
     card_docs,
@@ -407,6 +408,83 @@ def test_a_refused_build_first_approval_says_on_the_desk_approve_first_puts_it_t
         " there is no plan/f7 to approve."
         " You planted it for the fast lane: Approve first puts it there."
     ]
+
+
+def test_an_approval_with_a_note_approves_as_plain_and_says_so_on_the_thread(repo, monkeypatch):
+    """ADR 67 items 1 and 6, F450 D4: the card last, nothing on the desk, not marked built."""
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
+    _card(repo)
+    _board(repo, {"f8": 100, "f9": 100})
+    _listed(repo, "f9\nf8\n")
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    asked = _ask(repo, "approve_plan", "f7", "with-note")
+    _apply(repo)
+    result = "approved plan/f7: queued f7-01-a; F7 goes last on the board"
+    assert _request(repo, asked) == (NOW.isoformat(), result)
+    assert (repo / ".softfield" / "tasks" / "ready" / "f7-01-a.md").is_file()
+    assert (repo / ORDER).read_text() == "f9\nf8\nf7\n"
+    assert "Fast lane" not in _doc(repo)
+    runners = [m["text"] for m in _thread(repo, "f7") if m["author"] == planner.RUNNER]
+    assert runners == ["Approved with your note"] == [approvals.NOTED]
+    conn = metrics.open_db(_db(repo))
+    try:
+        assert built_cards(conn, repo.name) == set()  # never "planted to build"
+    finally:
+        conn.close()
+    assert sent == [(repo.name, "The plan you approved with a note is queued", "/planning/f7")]
+    assert _open_planning(repo) == []
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_a_refused_approval_with_a_note_leaves_main_and_puts_why_on_the_desk(repo, monkeypatch):
+    """ADR 67 item 2: every check of an approval holds."""
+    monkeypatch.setattr(notify, "to_owner", lambda *a: pytest.fail("sent"))
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a", "Fix `conftest.py`.")})
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "approve_plan", "f7", "with-note")
+    _apply(repo)
+    refused = "not approved: f7-01-a: referenced path does not exist: conftest.py"
+    assert _request(repo, asked)[1] == refused
+    _main_unchanged(repo, head)
+    assert git(repo, "branch", "--list", "plan/f7").strip() == "plan/f7"
+    [text] = _open_planning(repo)
+    assert text.startswith(planner.NOTE_ITEM)
+    assert text == (
+        "The lead worked your note into F7 · held for you: approving it didn't go through:"
+        f" {refused}"
+    )
+    assert [m for m in _thread(repo, "f7") if m["author"] == planner.RUNNER] == []
+
+
+@pytest.mark.parametrize(
+    ("stray", "text", "why"),
+    [
+        ("runner/loop.py", "x = 1\n", "outside docs/"),
+        (".softfield/adr/23-parallel-planners.md", ADR, "relies on ADR 23, still Proposed"),
+        (
+            ".softfield/adr/23-parallel-planners.md",
+            ADR.replace("Proposed", "Accepted"),
+            "which only the owner sets",
+        ),
+    ],
+)
+def test_an_approval_with_a_note_lets_through_nothing_a_plain_one_refuses(
+    repo, monkeypatch, stray, text, why
+):
+    """ADR 67: code, an ADR still Proposed, or one the lead accepted itself never reach main."""
+    monkeypatch.setattr(notify, "to_owner", lambda *a: pytest.fail("sent"))
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a"), stray: text})
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "approve_plan", "f7", "with-note")
+    _apply(repo)
+    result = str(_request(repo, asked)[1])
+    assert why in result and "not approved" in result
+    _main_unchanged(repo, head)
+    [item] = _open_planning(repo)
+    assert item.startswith(planner.NOTE_ITEM) and why in item
 
 
 def test_a_refused_approval_leaves_the_list_as_it_was(repo):

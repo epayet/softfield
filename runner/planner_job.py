@@ -368,7 +368,8 @@ def _name_card(s: Session, thread: str, title: str) -> None:
 
 def build_hold(repo: Path, thread: str, reply: planner.Reply) -> str | None:
     """Why the plan a reply to a "Plant and build" message drafts waits for the owner (ADR 57
-    item 2), checked in F321 D3's order; None when the runner may approve it on its own."""
+    item 2), or the one approved with a note (ADR 67 item 2), checked in F321 D3's order; None
+    when the runner may approve it on its own."""
     if reply.note is not None:
         return f"its points weren't read ({reply.note})"
     kinds = {str(p.get("kind")): p for p in reversed(reply.proposals)}
@@ -396,8 +397,9 @@ class _Said:
     row: dispatch.Queued
     text: str
     comments: Mapping[int, str]
-    build: bool
-    lane: bool
+    build: bool = False
+    lane: bool = False
+    approved: bool = False  # with a note (ADR 67)
 
 
 def _said(s: Session, row: dispatch.Queued) -> tuple[str, _Said]:
@@ -408,7 +410,7 @@ def _said(s: Session, row: dispatch.Queued) -> tuple[str, _Said]:
     text, comments = planner.message(value)
     card = thread != planner.GENERAL
     build, lane = card and planner.builds(value), card and planner.lanes(value)
-    return thread, _Said(row, text, comments, build, lane)
+    return thread, _Said(row, text, comments, build, lane, card and planner.approves(value))
 
 
 def _waiting(s: Session, own: _Said, thread: str) -> list[_Said]:
@@ -458,7 +460,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             runners = _record(s, metrics.find_planner_message, message_id)
             if runners is None or runners["author"] != planner.RUNNER:
                 raise planner.PlannerError(f"the runner's message {message_id} is gone")
-            own = _Said(row, str(runners["text"]), {}, build=False, lane=False)
+            own = _Said(row, str(runners["text"]), {})
         else:
             thread, own = _said(s, row)
     except planner.PlannerError as exc:
@@ -508,6 +510,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     # "Plant and build" (ADR 57) and the fast lane (ADR 62): a plant's first message asks them
     build = any(m.build for m in messages)
     lane = any(m.lane for m in messages)
+    approved = any(m.approved for m in messages)  # with a note (ADR 67); it wins over build
     sheet = _record(s, waiting_sheet, s.project_id, thread, session.now())
     job = JobSpec(
         role=PLANNER,
@@ -520,6 +523,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             stands,
             blocked=looked is not None,
             build=build,
+            approved=approved,
             later=[(m.text, m.comments) for m in messages[1:]],
             sheet=sheet,
             drops=_record(s, memory.drops, s.cfg.project_name) or [],
@@ -577,15 +581,17 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     for other in joined:  # answered, or told to send again: done as its own row is (F267 D2)
         finish_row(s, other)
     name = planner.thread_name(thread)
-    held = build_hold(s.repo, thread, reply) if build and result.ok else None
-    if build and result.ok and held is None:  # ADR 57 item 1: the runner approves, nothing asked
+    alone = (build or approved) and result.ok
+    held = build_hold(s.repo, thread, reply) if alone else None
+    if alone and held is None:  # ADR 57 item 1, ADR 67 item 1: the runner approves, nothing asked
+        how = planner.BUILD_FIRST if lane else planner.BUILD  # ADR 62 item 1, F380 D4
         _record(
             s,
             metrics.add_request,
             s.project_id,
             planner.APPROVE_PLAN,
             thread,
-            planner.BUILD_FIRST if lane else planner.BUILD,  # ADR 62 item 1, F380 D4
+            planner.WITH_NOTE if approved else how,
             session.now().isoformat(),
         )
         return  # the approval's own notification tells the owner (ADR 57 item 4)
@@ -595,6 +601,8 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             if result.ok
             else f"The lead couldn't look at the ticket blocked on {name}: it waits on your desk."
         )
+    elif approved and result.ok:
+        item = f"{planner.NOTE_ITEM}{name}: your answers are wanted."
     else:
         item = (
             f"The lead answered your message on {name}: your answers are wanted."
