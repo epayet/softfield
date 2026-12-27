@@ -203,6 +203,40 @@ def test_send_with_comments_posts_one_request(page, planning, db_path, serve):
     ]
 
 
+def test_a_file_with_no_words_is_held_back_until_there_are_some(page, planning, db_path, serve):
+    """F268: the runner refuses a message without words, so the box asks for a few before the
+    send; a comment on a point is words enough."""
+    _write(db_path, lambda conn: _seven_points(conn, planning))
+    open_page(page, serve(), "/planning/f6")
+    log = {"name": "run.log", "mimeType": "text/plain", "buffer": b"It stopped."}
+    page.set_input_files("#reply input[type=file]", log)
+    held: list[Any] = []
+    page.route("**/requests", lambda route: held.append(route))
+    page.click('#reply button[type="submit"]')
+    said = page.locator("#reply .tray-refused").inner_text()
+    assert said == "Write a few words too: what should the lead look at?"
+    assert page.locator("#reply [data-file]").count() == 1
+    page.click('li[data-point="2"] summary')
+    page.fill('li[data-point="2"] textarea', "See the log.")
+    assert held == []
+    press_and_hold(page, '#reply button[type="submit"]', held)
+    held[0].fallback()
+    page.wait_for_selector("#reply.plated")
+    assert page.locator("#reply [data-file]").count() == 0
+    conn = metrics.open_db(db_path)
+    try:
+        [asked] = conn.execute("SELECT value FROM owner_requests").fetchall()
+        [kept] = conn.execute("SELECT * FROM owner_files").fetchall()
+    finally:
+        conn.close()
+    assert json.loads(asked["value"]) == {
+        "text": "",
+        "comments": {"2": "See the log."},
+        "files": [kept["id"]],
+    }
+    assert (kept["name"], kept["bytes"]) == ("run.log", b"It stopped.")
+
+
 def test_a_pending_reply_hides_send_and_shows_the_wait(planning, db_path, serve):
     """An open planner row about this thread: the wait, and the note box (F267) instead of Send
     and the Comment… boxes; one about another thread changes nothing here."""
@@ -1037,7 +1071,9 @@ def _note_box(html: str) -> str:
     assert form.startswith('<form id="reply" class="dock plated"')
     plate = re.search(r'<div class="plate">(.*?)</div>', form, re.S)
     assert plate and plate[1] == "<i></i><b>Add a note</b><span>after this reply</span>"
-    assert _words(form) == f"Add a note after this reply {_NOTE_LABEL} Add note {_NOTE_ASIDE}"
+    assert _words(form) == (
+        f"Add a note after this reply {_NOTE_LABEL} Add a file Add note {_NOTE_ASIDE}"
+    )
     return form
 
 
@@ -1088,7 +1124,7 @@ def test_with_nothing_waiting_the_box_reads_as_today(planning, db_path, serve):
     assert form.startswith('<form id="reply" class="dock"') and "plated" not in form
     assert 'class="plate"' not in form
     assert _words(form) == (
-        "7 points · 0 comments Anything else? A question, a new thought Send "
+        "7 points · 0 comments Anything else? A question, a new thought Add a file Send "
         "Every point is agreed unless you comment on it."
     )
     assert html.count("Comment…") == 7

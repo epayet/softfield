@@ -387,7 +387,7 @@
        owes a reply, it is a plate for notes the lead reads after that reply #}
     {% if merged_on|length != 1 %}
     <form id="reply" class="dock{% if next_reply %} plated{% endif %}" hx-post="/requests" hx-target="#reply-status" hx-swap="innerHTML"
-      hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ thread | tojson }}, value: JSON.stringify({text: this.elements.text.value, comments: Object.fromEntries(Array.from(document.querySelectorAll("textarea.comment"), t => [t.dataset.point, t.value]).filter(c => c[1].trim())), again: this.elements.again.value || undefined})}'>
+      hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ thread | tojson }}, value: JSON.stringify({text: this.elements.text.value, comments: Object.fromEntries(Array.from(document.querySelectorAll("textarea.comment"), t => [t.dataset.point, t.value]).filter(c => c[1].trim())), again: this.elements.again.value || undefined, files: files(this)})}'>
       {% if next_reply %}
       <div class="plate"><i></i><b>Add a note</b><span>after this reply</span></div>
       {% endif %}
@@ -401,7 +401,10 @@
       {% endif %}
         <textarea name="text" rows="2">{{ again }}</textarea>
       </label>
+      {# F268 D4: the files to send, drawn by files.js; empty, the style sheet's drop hint #}
+      <div class="tray" data-tray aria-live="polite"></div>
       <div class="row-of">
+        <button type="button" class="btn pic" data-add-file>Add a file</button><input type="file" multiple hidden>
         {% if next_reply %}
         <button type="submit" class="btn go" data-sending="Sending…">Add note</button>
         <span id="reply-status" class="aside">Every note sent before the lead starts again goes in one reply.</span>
@@ -533,4 +536,5 @@
 
 </div>
 <script src="{{ static('deck.js') }}"></script>
+<script src="{{ static('files.js') }}"></script>
 {% endblock %}

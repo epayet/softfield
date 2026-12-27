@@ -28,3 +28,10 @@ The picture to build: `.softfield/cards/f268-mockup/pictures.html` (Proposed). R
 - on a 390 px wide page the tray and the buttons fit without sideways scrolling
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

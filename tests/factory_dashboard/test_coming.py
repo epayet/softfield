@@ -1,6 +1,7 @@
 """The desk's Coming side (f6-20, F14, F31 D9): the Plant box, what is on its way, a waiting
 plant's edit and cancel, and Didn't go through. Shared helpers stay in ``test_planning``."""
 
+import base64
 import json
 import re
 import sqlite3
@@ -16,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from factory_dashboard.coming import reading_order, reviewed_at
 from factory_dashboard.planning import desk
+from factory_dashboard.requests import MAX_FILE_BYTES, MAX_FILES
 from runner import metrics
 from tests.factory_dashboard.conftest import (
     NOW,
@@ -49,7 +51,7 @@ from tests.factory_dashboard.test_planning import (
     _values,
     _write,
 )
-from tests.layout import PHONE
+from tests.layout import DISPLAY, PHONE
 
 # --- Coming group (f6-20) --------------------------------------------------------------------
 
@@ -2461,6 +2463,251 @@ def test_pause_still_behaves_as_today(page, planning, db_path, serve):
     assert page.locator(".sending").count() == 0
     held[0].abort()
     page.wait_for_selector("#factory-status >> text=Didn't reach the factory: try again")
+
+
+# --- files in the Plant box and a thread's reply box (F268 D4) ---------------------------------
+
+# a 1 × 1 picture, and every byte there is, so one changed on the way shows
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+LOG = bytes(range(256)) * 8
+SHOT = {"name": "top bar.png", "mimeType": "image/png", "buffer": PNG}
+RUN_LOG = {"name": "run.log", "mimeType": "text/plain", "buffer": LOG}
+BOXES = pytest.mark.parametrize(
+    ("path", "form"), [("/planning", "#plant"), ("/planning/f6", "#reply")]
+)
+# Files made in the page, then pasted into the box's text or dropped on it
+_GIVE = """([form, how, files]) => {
+    const data = new DataTransfer();
+    for (const [name, type, size] of files) {
+        data.items.add(new File([new Uint8Array(size)], name, {type}));
+    }
+    const box = document.querySelector(`${form} textarea[name=text]`);
+    const event = how === "paste"
+        ? new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true})
+        : new DragEvent("drop", {dataTransfer: data, bubbles: true, cancelable: true});
+    box.dispatchEvent(event);
+}"""
+
+
+def _pick(page, form: str, *files: dict[str, Any]) -> None:
+    """Files picked through "Add a file", as the browser's own chooser gives them."""
+    with page.expect_file_chooser() as chooser:
+        page.click(f"{form} [data-add-file]")
+    assert chooser.value.is_multiple()
+    chooser.value.set_files(list(files))
+
+
+def _tiles(page, form: str) -> list[str]:
+    """The files the box shows, in order, by name."""
+    titles: list[str] = page.locator(f"{form} [data-file]").evaluate_all(
+        "ts => ts.map(t => t.title)"
+    )
+    return titles
+
+
+def _refused_files(page, form: str) -> list[str]:
+    lines: list[str] = page.locator(f"{form} .tray-refused").all_inner_texts()
+    return lines
+
+
+def _hold_values(page) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Every request held from now on: the routes, and each one's value."""
+    held: list[Any] = []
+    values: list[dict[str, Any]] = []
+
+    def hold(route: Any) -> None:
+        values.append(json.loads(parse_qs(route.request.post_data)["value"][0]))
+        held.append(route)
+
+    page.route("**/requests", hold)
+    return held, values
+
+
+def _stored(db_path: Path) -> list[tuple[str, bytes]]:
+    conn = metrics.open_db(db_path)
+    try:
+        return [(r["name"], r["bytes"]) for r in conn.execute("SELECT * FROM owner_files")]
+    finally:
+        conn.close()
+
+
+@BOXES
+def test_picked_files_show_before_the_send_and_each_has_a_remove(page, planning, serve, path, form):
+    open_page(page, serve(), path)
+    assert page.locator(f"{form} input[type=file]").get_attribute("accept") is None
+    _pick(page, form, SHOT, RUN_LOG)
+    assert _tiles(page, form) == ["top bar.png", "run.log"]
+    # the picture is drawn, not only there
+    page.wait_for_function(
+        "form => document.querySelector(`${form} .thumb img`)?.naturalWidth === 1", arg=form
+    )
+    assert page.locator(f"{form} .chip b").inner_text() == "LOG"
+    assert page.locator(f"{form} .chip .fname").inner_text() == "run.log"
+    assert page.locator(f"{form} .chip .fsize").inner_text() == "2 KB"
+    label = page.locator(f"{form} .tray-label")
+    assert label.text_content() == "2 files · up to 6, 25 MB each"
+    page.get_by_role("button", name="Remove top bar.png").click()
+    assert _tiles(page, form) == ["run.log"]
+    # taken out, the same file can be picked again
+    _pick(page, form, SHOT)
+    assert _tiles(page, form) == ["run.log", "top bar.png"]
+
+
+@BOXES
+@pytest.mark.parametrize("how", ["paste", "drop"])
+def test_a_pasted_or_dropped_file_shows_as_a_picked_one_does(
+    page, planning, serve, path, form, how
+):
+    open_page(page, serve(), path)
+    page.evaluate(_GIVE, [form, how, [["image.png", "image/png", 10], ["notes.pdf", "", 10]]])
+    assert _tiles(page, form) == ["image.png", "notes.pdf"]
+    assert page.url.endswith(path)
+
+
+@BOXES
+def test_a_seventh_file_or_one_too_big_is_refused_at_once_and_the_others_stay(
+    page, planning, db_path, serve, path, form
+):
+    """The box's limits are the server's (requests.py): exactly 25 MB is taken, a byte more not."""
+    open_page(page, serve(), path)
+    give = [["whole.bin", "", MAX_FILE_BYTES], ["film.mov", "video/mp4", MAX_FILE_BYTES + 1]]
+    page.evaluate(_GIVE, [form, "drop", give])
+    assert _tiles(page, form) == ["whole.bin"]
+    assert _refused_files(page, form) == ["film.mov isn't added: it is over 25 MB"]
+    more = [[f"{n}.txt", "text/plain", 5] for n in range(2, MAX_FILES + 2)]
+    page.evaluate(_GIVE, [form, "drop", more])
+    kept = ["whole.bin", *(f"{n}.txt" for n in range(2, MAX_FILES + 1))]
+    assert _tiles(page, form) == kept
+    assert _refused_files(page, form) == ["7.txt isn't added: 6 files at most"]
+    assert page.locator(f"{form} .tray-refused").is_visible()
+    assert _values(db_path, "plant") == _values(db_path, "plan_message") == []
+
+
+@BOXES
+def test_a_send_carries_each_files_exact_bytes_and_empties_the_box(
+    page, planning, db_path, serve, path, form
+):
+    open_page(page, serve(), path)
+    held, values = _hold_values(page)
+    page.fill(f"{form} textarea[name=text]", "The top bar is off")
+    _pick(page, form, SHOT, RUN_LOG)
+    press_and_hold(page, f"{form} [type=submit]", held)
+    sent = [(f["name"], f["data"].split(";base64,")) for f in values[0]["files"]]
+    assert [(name, start) for name, (start, _) in sent] == [
+        ("top bar.png", "data:image/png"),
+        ("run.log", "data:text/plain"),
+    ]
+    assert [base64.b64decode(data) for _, (_, data) in sent] == [PNG, LOG]
+    # on its way: what was sent stays in view, and nothing is added or taken out
+    page.locator(f"{form} .x").first.click()
+    page.evaluate(_GIVE, [form, "drop", [["late.txt", "", 5]]])
+    assert _tiles(page, form) == ["top bar.png", "run.log"]
+    assert len(_refused_files(page, form)) == 1
+    held[0].fallback()
+    page.wait_for_function(
+        "form => !document.querySelector(`${form} [data-file]`)"
+        " && document.querySelector(`${form} textarea[name=text]`).value === ''",
+        arg=form,
+    )
+    assert _stored(db_path) == [("top-bar.png", PNG), ("run.log", LOG)]
+    # the next send is of words alone: no `files` left over from this one
+    page.wait_for_selector(f"{form} [type=submit]:not(.sending)")
+    page.wait_for_selector("#desk-coming" if form == "#plant" else "#reply.plated")
+    page.fill(f"{form} textarea[name=text]", "And another thing")
+    press_and_hold(page, f"{form} [type=submit]", held)
+    assert values[1]["text"] == "And another thing" and "files" not in values[1]
+
+
+@BOXES
+def test_a_send_that_fails_keeps_the_files(page, planning, db_path, serve, path, form):
+    open_page(page, serve(), path)
+    held, values = _hold_values(page)
+    page.fill(f"{form} textarea[name=text]", "Look")
+    _pick(page, form, RUN_LOG)
+    press_and_hold(page, f"{form} [type=submit]", held)
+    held[0].abort()
+    page.wait_for_selector(".send-fail")
+    assert _tiles(page, form) == ["run.log"]
+    press_and_hold(page, f"{form} [type=submit]", held)
+    assert values[1] == values[0]
+
+
+def test_a_send_pressed_while_a_file_is_read_waits_for_it(page, planning, db_path, serve):
+    """The read is held back by the test, so the press comes first; nothing goes without it."""
+    page.add_init_script(
+        "const read = FileReader.prototype.readAsDataURL;"
+        "FileReader.prototype.readAsDataURL = function (file) {"
+        " window.readNow = () => read.call(this, file); };"
+    )
+    open_page(page, serve(), "/planning")
+    watch_requests(page)
+    page.fill(BOX, "Look at the log")
+    _pick(page, "#plant", RUN_LOG)
+    page.click("[data-send]")
+    page.click("[data-send]")
+    assert page.evaluate("() => window.requests") == []
+    page.evaluate("() => window.readNow()")
+    page.wait_for_selector("#desk-coming >> text=Look at the log")
+    assert len(_values(db_path, "plant")) == 1
+    assert _stored(db_path) == [("run.log", LOG)]
+
+
+def test_a_file_that_cant_be_read_is_said_and_nothing_goes_without_it(page, planning, serve):
+    """A dropped folder, or a file deleted since it was picked."""
+    page.add_init_script(
+        "FileReader.prototype.readAsDataURL = function () {"
+        " window.failNow = () => this.onerror(); };"
+    )
+    open_page(page, serve(), "/planning")
+    watch_requests(page)
+    page.fill(BOX, "Look at the log")
+    _pick(page, "#plant", RUN_LOG)
+    page.click("[data-send]")
+    page.evaluate("() => window.failNow()")
+    page.wait_for_selector("#plant .tray-refused")
+    assert _refused_files(page, "#plant") == ["run.log couldn't be read, so it isn't added"]
+    assert _tiles(page, "#plant") == []
+    assert page.evaluate("() => window.requests") == []
+    assert page.input_value(BOX) == "Look at the log"
+
+
+def test_files_waiting_in_the_box_hold_the_pages_redraws(page, planning, serve):
+    """As typed words do: a reload or a redraw would lose them."""
+    open_page(page, serve(), "/planning")
+    idle = "() => { getSelection().removeAllRanges(); return window.nothingToLose(); }"
+    assert page.evaluate(idle) is True
+    page.evaluate(_GIVE, ["#plant", "drop", [["notes.pdf", "", 10]]])
+    assert page.evaluate(idle) is False
+    page.locator("#plant .x").evaluate("x => x.click()")
+    assert page.evaluate(idle) is True
+
+
+@BOXES
+@pytest.mark.parametrize("size", [PHONE, DISPLAY])
+def test_six_files_and_the_buttons_fit_the_screen(page, planning, serve, path, form, size):
+    """No sideways scroll and nothing past the box's edge; the drop hint is a wide screen's."""
+    page.set_viewport_size(size)
+    open_page(page, serve(), path)
+    tray = page.locator(f"{form} .tray")
+    assert tray.is_visible() is (size == DISPLAY)
+    add = page.locator(f"{form} [data-add-file]")
+    assert add.evaluate("e => e.offsetHeight") >= 44
+    long = {**RUN_LOG, "name": "runner-log-of-a-very-long-night-2026-11-17.txt"}
+    _pick(page, form, SHOT, long, SHOT, SHOT, long, SHOT)
+    assert len(_tiles(page, form)) == 6
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= size["width"]
+    assert page.locator(form).evaluate(
+        "f => [...f.querySelectorAll('*')].every("
+        "e => e.getBoundingClientRect().right <= f.getBoundingClientRect().right)"
+    )
+    # each ✕ is on top, so a tap on it reaches it
+    assert page.locator(f"{form} .x").evaluate_all(
+        "xs => xs.every(x => { x.scrollIntoView({block: 'center'});"
+        " const r = x.getBoundingClientRect();"
+        " return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === x; })"
+    )
 
 
 # --- what the desk and a thread's readers share ----------------------------------------------

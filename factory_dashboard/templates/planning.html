@@ -51,6 +51,8 @@
     <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
       <textarea name="text" rows="4" required placeholder="The pause button did nothing the first time…" class="edit-input"></textarea>
     </label>
+    {# F268 D4: the files to send, drawn by files.js; empty, the style sheet's drop hint #}
+    <div class="tray" data-tray aria-live="polite"></div>
     {# F48 D2: the refused note Try again put in the box; the send names it, once #}
     <input type="hidden" name="again" value="">
     <div>
@@ -63,6 +65,7 @@
     </div>
     <div class="options">
       <button type="button" class="opt" data-opt="lane" aria-pressed="false"><i></i><span class="lamp"></span>Fast lane <small></small></button>
+      <button type="button" class="btn pic" data-add-file>Add a file</button><input type="file" multiple hidden>
     </div>
     <div class="send-row">
       <button type="submit" data-send class="btn go" disabled data-sending="Planting…">Plant and ask the lead</button>
@@ -299,6 +302,7 @@
     // The box empties here, not only in the new form: the note is stored, and a second press
     // while the new form is on its way (or never comes) must not plant it twice.
     form.elements.text.value = "";
+    emptyFiles(form);
     plantChoose(form, "ask", false);
     htmx.ajax("GET", window.location.href, {target: "#plant-row", select: "#plant-row", swap: "outerHTML"});
     // F198: Coming is drawn again on its own, beside #desk
@@ -357,9 +361,10 @@
     const form = document.getElementById("plant");
     const way = form.querySelector('[data-way][aria-pressed="true"]').dataset.way;
     const on = form.querySelector('[data-opt="lane"]').getAttribute("aria-pressed") === "true";
-    return JSON.stringify({text: form.elements.text.value, ask: way !== "plant", build: way === "build" || undefined, lane: on || undefined, again: form.elements.again.value || undefined});
+    return JSON.stringify({text: form.elements.text.value, ask: way !== "plant", build: way === "build" || undefined, lane: on || undefined, again: form.elements.again.value || undefined, files: files(form)});
   }
 </script>
+<script src="{{ static('files.js') }}"></script>
 
 {% if set_aside %}
 <details id="set-aside" class="panel details-section">
