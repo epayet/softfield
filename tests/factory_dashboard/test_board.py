@@ -41,7 +41,7 @@ from tests.factory_dashboard.conftest import (
     mark_reserve,
     open_page,
 )
-from tests.factory_dashboard.test_overview import _reserve_client, _reserve_row
+from tests.factory_dashboard.test_meters import _reserve_client, _reserve_row
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 

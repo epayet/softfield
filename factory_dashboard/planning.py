@@ -45,13 +45,8 @@ from factory_dashboard.merges import (
     _known_cards,
     _merge_words,
 )
-from factory_dashboard.overview import (
-    agent_allowances,
-    claude_pace,
-    claude_room,
-    open_changes,
-    running_jobs,
-)
+from factory_dashboard.meters import agent_allowances, claude_pace, claude_room
+from factory_dashboard.overview import open_changes, running_jobs
 from factory_dashboard.queries import local
 from runner import metrics
 from runner.dispatch import SETUP

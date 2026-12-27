@@ -57,7 +57,7 @@ def booted(monkeypatch):
 @pytest.fixture
 def three_tries(tmp_path, db_path):
     """coucou's repo, with this repo's project.toml set to ``max_attempts = 3`` (as
-    ``allowance_client_with`` in test_overview.py writes one)."""
+    ``allowance_client_with`` in test_meters.py writes one)."""
     repo = tmp_path / "repo"
     (repo / ".softfield").mkdir(parents=True)
     toml = (Path(__file__).resolve().parents[2] / ".softfield" / "project.toml").read_text()

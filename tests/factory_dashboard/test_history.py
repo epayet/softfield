@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from factory_dashboard.app import create_app, get_now
 from runner import metrics
 from tests.factory_dashboard.conftest import OTHER, PROJECT, open_page
+from tests.factory_dashboard.test_meters import assert_green_pace
 
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 TODAY = "2026-10-02T00:00:00+00:00"
@@ -430,8 +431,6 @@ def test_each_pick_has_the_pace_of_its_own_time(tmp_path):
 
 
 def test_a_pick_under_the_weeks_pace_has_green_stripes_post_and_flag(page, tmp_path):
-    from tests.factory_dashboard.test_overview import assert_green_pace
-
     path = tmp_path / "factory-metrics.sqlite"
     picks(
         tmp_path,

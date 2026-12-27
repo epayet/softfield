@@ -6,16 +6,16 @@ depends_on: []
 area: factory
 finding: f2-F5
 files:
-  - factory_dashboard/overview.py
+  - factory_dashboard/meters.py
 tests:
-  - tests/factory_dashboard/test_overview.py
+  - tests/factory_dashboard/test_meters.py
 ---
 
 ### Goal
 The Overview's allowance marks sit where the machine's config puts Claude's reserves, whatever the owner sets them to.
 
 ### Context
-Read `WEEK_MARK` and `FIVE_HOUR_MARK` in `factory_dashboard/overview.py` (lines 30–35 and where they are used, about line 672), and `def load_config` in `runner/config.py` (the `[claude]` table's `reserve` and `five_hour_reserve`).
+Read `WEEK_MARK` and `FIVE_HOUR_MARK` in `factory_dashboard/meters.py` (and where they are used), and `def load_config` in `runner/config.py` (the `[claude]` table's `reserve` and `five_hour_reserve`).
 - Today the marks are constants copied from those settings (0.70, 0.75), so they go wrong when the owner changes them.
 - Read them from the config; with no config, or a value missing, fall back to today's numbers.
 

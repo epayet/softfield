@@ -8,7 +8,7 @@ files:
   - factory_dashboard/templates/_partials/allowance_bar.html
   - factory_dashboard/templates/planning.html
 tests:
-  - tests/factory_dashboard/test_overview.py
+  - tests/factory_dashboard/test_meters.py
   - tests/factory_dashboard/test_planning.py
 ---
 
@@ -19,7 +19,7 @@ Under the pace, the Overview's Agent allowance and Planning's lead's window no l
 The picture to build is Proposed under "/planning" and "/ (Next in line and the week)" in `.softfield/cards/f440-mockup/say-it-once.html`. Read D9 in `.softfield/cards/f440-let-s-find-opportunities-to-reduce.md`.
 - "under pace · today's 58%" is written in `factory_dashboard/templates/_partials/allowance.html` (Claude's week and Copilot's month) and in `factory_dashboard/templates/planning.html` (`#lead-window`).
 - "18 points under today's pace" is `room.words` on the Room to spare plate, in `macro pace_plate` of `factory_dashboard/templates/_partials/allowance_bar.html`, which both pages use. The runner uses the same words in a job's reason: leave `runner/` alone.
-- The tests that pin the old words are found by "under pace · today's" and "points under today's pace" in the two test files. They now check that the words are gone and that the post is still drawn.
+- The tests that pin the old words are found by "under pace · today's" and "points under today's pace" in `tests/factory_dashboard/test_meters.py`. They now check that the words are gone and that the post is still drawn.
 
 ### Done when
 - neither page says "under pace · today's …", for Claude's week or Copilot's month

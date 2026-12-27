@@ -23,14 +23,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from factory_dashboard.app import Db, Now, Project, render
 from factory_dashboard.line import chosen_stretch
-from factory_dashboard.overview import (
+from factory_dashboard.meters import (
     FIVE_HOUR_MARK,
     MARK_LABEL,
     WEEK_MARK,
     WeekPace,
-    every_project,
     window_pace,
 )
+from factory_dashboard.overview import every_project
 from factory_dashboard.queries import display_name, dollars, is_claude, local
 from runner import allowance
 from runner.tasks import BUGS, short_key

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from factory_dashboard import card, overview
+from factory_dashboard import card, meters
 from factory_dashboard.queries import (
     SEED_DOLLARS_PER_LINE,
     Idle,
@@ -494,7 +494,7 @@ def test_a_reset_after_midnight_local_is_not_today(paris):
     """22:30 UTC is 00:30 the next day in Paris: not "later today"."""
     now = datetime(2026, 10, 2, 21, 0, tzinfo=UTC)
     resets = local("2026-10-02T22:30:00+00:00")
-    assert overview._reset_label(resets, now) == "resets on Oct 3 00:30"
+    assert meters._reset_label(resets, now) == "resets on Oct 3 00:30"
 
 
 def test_the_runs_and_jobs_pages_print_local_times(paris, serve, db_path):
