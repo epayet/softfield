@@ -1,6 +1,7 @@
 # Milestone F454: In the weekly report, say how many developer tickets…
 
-> **State:** ready · **Origin:** review · **From:** F437 · **Edited:** no
+> **State:** done · **Origin:** review · **From:** F437 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-27. Base: git tag `f454-in-the-weekly-report-say-how-start`. Report: [`.softfield/reviews/f454-in-the-weekly-report-say-how.md`](../reviews/f454-in-the-weekly-report-say-how.md).
 > Planted by the owner on 2026-12-26.
 
 ## Notes

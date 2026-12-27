@@ -1,6 +1,6 @@
 # Review: F454, In the weekly report, say how many developer tickets Claude took because it had room
 
-- **Status:** reviewed on 2026-12-27, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-27.
 
 ## Sign-off sheet
 
