@@ -27,3 +27,12 @@ Decision D1 in `.softfield/cards/f428-clean-ups-from-reviews-5.md`. All in `fact
 - the two lists keep their items, their order (the most recently archived first) and their words ("1 ADR, 1 plan · set aside 30 min ago", "archived 2 h ago")
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 556
+gate_failures: []
+tokens: 408026
+```

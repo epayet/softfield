@@ -669,9 +669,7 @@ def _cant_start(conn: sqlite3.Connection, project: str, project_id: int) -> list
     ]
 
 
-def _put_aside(
-    conn: sqlite3.Connection, project_id: int, requests: Asked | None = None
-) -> dict[str, str]:
+def _put_aside(conn: sqlite3.Connection, project_id: int) -> dict[str, str]:
     """F73 D1: the threads the owner archived themselves while their latest lead message that
     lists proposals still has one open, each with what waits in it: ``1 ADR, 1 plan``."""
     rows = conn.execute(
@@ -682,9 +680,8 @@ def _put_aside(
         " WHERE t.project_id = ? AND t.archived IS NOT NULL AND t.archived_why = ?",
         (project_id, BY_YOU),
     ).fetchall()
-    if requests is None:
-        requests = read_asked(conn, project_id)
-    waiting = {}
+    requests = read_asked(conn, project_id)
+    waiting: dict[str, str] = {}
     for row in rows:
         since = _when(row["at"])
         later = [r for created, r in requests if created > since]
@@ -703,59 +700,45 @@ def _put_aside(
     return waiting
 
 
-def _archived_threads(
-    conn: sqlite3.Connection,
-    project: str,
-    now: datetime,
-    aside: bool,
-    requests: Asked | None = None,
-) -> list[DeskItem]:
-    """The archived threads set aside (``aside``) or not, the most recently archived first."""
+def archived_lists(
+    conn: sqlite3.Connection, project: str, now: datetime
+) -> tuple[list[DeskItem], list[DeskItem]]:
+    """The archived threads, the most recently archived first (the owner, 2026-10-07), but
+    those set aside (F73). A message from the owner opens one again.
+
+    F73 D1: the threads the owner archived with a proposal still open, to come back to,
+    the most recently archived first.
+    """
     project_id = metrics.find_project(conn, project)
     if project_id is None:
-        return []
+        return ([], [])
     titles = _card_titles(conn, project_id)
-    waiting = _put_aside(conn, project_id, requests)
+    waiting = _put_aside(conn, project_id)
     rows = conn.execute(
         "SELECT card, archived, archived_why FROM planner_threads"
         " WHERE project_id = ? AND archived IS NOT NULL ORDER BY archived DESC, id DESC",
         (project_id,),
     ).fetchall()
-    items = []
+    archived_items: list[DeskItem] = []
+    aside_items: list[DeskItem] = []
     for r in rows:
-        if (r["card"] in waiting) != aside:
-            continue
         when = ago(now - _when(r["archived"]))
         words = (
             f"{waiting[r['card']]} · set aside {when} ago"
-            if aside
+            if r["card"] in waiting
             else " · ".join(filter(None, [r["archived_why"], f"archived {when} ago"]))
         )
-        items.append(
-            DeskItem(
-                "set aside" if aside else "archived",
-                _thread_title(r["card"], titles),
-                words,
-                f"/planning/{r['card']}",
-            )
+        item = DeskItem(
+            "set aside" if r["card"] in waiting else "archived",
+            _thread_title(r["card"], titles),
+            words,
+            f"/planning/{r['card']}",
         )
-    return items
-
-
-def archived(
-    conn: sqlite3.Connection, project: str, now: datetime, requests: Asked | None = None
-) -> list[DeskItem]:
-    """The archived threads, the most recently archived first (the owner, 2026-10-07), but
-    those set aside (F73). A message from the owner opens one again."""
-    return _archived_threads(conn, project, now, aside=False, requests=requests)
-
-
-def set_aside(
-    conn: sqlite3.Connection, project: str, now: datetime, requests: Asked | None = None
-) -> list[DeskItem]:
-    """F73 D1: the threads the owner archived with a proposal still open, to come back to,
-    the most recently archived first."""
-    return _archived_threads(conn, project, now, aside=True, requests=requests)
+        if r["card"] in waiting:
+            aside_items.append(item)
+        else:
+            archived_items.append(item)
+    return archived_items, aside_items
 
 
 def waiting_for_you(groups: list[DeskGroup]) -> list[DeskItem]:
@@ -1049,8 +1032,7 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
     pace = claude_pace(conn, project, now)
     groups = desk(conn, project, now)
     planning_count = len(waiting_for_you(groups))
-    project_id = metrics.find_project(conn, project)
-    requests = None if project_id is None else read_asked(conn, project_id)  # for both lists
+    archived, set_aside = archived_lists(conn, project, now)
     return render(
         request,
         conn,
@@ -1066,8 +1048,8 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
             "coming": c,
             "groups": groups,
             "planning_count": planning_count,
-            "archived": archived(conn, project, now, requests),
-            "set_aside": set_aside(conn, project, now, requests),
+            "archived": archived,
+            "set_aside": set_aside,
         },
     )
 
