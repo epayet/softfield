@@ -23,3 +23,12 @@ Decision D3 in `.softfield/cards/f428-clean-ups-from-reviews-5.md`. Both tests a
 - `test_the_logo_themes_differ` is gone, and nothing else in the file changes
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 450
+gate_failures: []
+tokens: 134644
+```

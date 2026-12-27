@@ -375,35 +375,6 @@ def test_the_logo_follows_the_theme_tokens(page, client, scheme):
     )
 
 
-def test_the_logo_themes_differ(page, client):
-    """f68: the dark and light themes render the logo with different colours."""
-    page.set_viewport_size(DISPLAY)
-    open_page(page, client, "/")
-    page.emulate_media(color_scheme="dark")
-    page.goto(ORIGIN + "/")
-    page.evaluate("localStorage.removeItem('theme')")
-    page.evaluate("document.documentElement.setAttribute('data-theme', 'dark')")
-    crate_dark = page.locator(".brand svg .crate").evaluate("el => getComputedStyle(el).fill")
-    sprout_dark = page.locator(".brand svg .sprout").first.evaluate(
-        "el => getComputedStyle(el).getPropertyValue('stroke').trim()"
-    )
-    soft_dark = page.locator(".brand-soft").evaluate("el => getComputedStyle(el).color")
-
-    page.emulate_media(color_scheme="light")
-    page.goto(ORIGIN + "/")
-    page.evaluate("localStorage.removeItem('theme')")
-    page.evaluate("document.documentElement.setAttribute('data-theme', 'light')")
-    crate_light = page.locator(".brand svg .crate").evaluate("el => getComputedStyle(el).fill")
-    sprout_light = page.locator(".brand svg .sprout").first.evaluate(
-        "el => getComputedStyle(el).getPropertyValue('stroke').trim()"
-    )
-    soft_light = page.locator(".brand-soft").evaluate("el => getComputedStyle(el).color")
-
-    assert crate_dark != crate_light or sprout_dark != sprout_light or soft_dark != soft_light, (
-        "logo colours should differ between themes"
-    )
-
-
 def test_the_brand_link_is_at_least_44px_tall_at_390px(page, client):
     """f68: the brand link has a target of at least 44 px tall at 390 px."""
     page.set_viewport_size({"width": 390, "height": 844})
