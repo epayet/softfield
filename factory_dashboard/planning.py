@@ -703,12 +703,9 @@ def _put_aside(conn: sqlite3.Connection, project_id: int) -> dict[str, str]:
 def archived_lists(
     conn: sqlite3.Connection, project: str, now: datetime
 ) -> tuple[list[DeskItem], list[DeskItem]]:
-    """The archived threads, the most recently archived first (the owner, 2026-10-07), but
-    those set aside (F73). A message from the owner opens one again.
-
-    F73 D1: the threads the owner archived with a proposal still open, to come back to,
-    the most recently archived first.
-    """
+    """The archived threads, then those set aside: archived by the owner with a proposal still
+    open, to come back to (F73 D1). Each thread is in one list only, the most recently archived
+    first (the owner, 2026-10-07). A message from the owner opens one again."""
     project_id = metrics.find_project(conn, project)
     if project_id is None:
         return ([], [])
@@ -723,21 +720,13 @@ def archived_lists(
     aside_items: list[DeskItem] = []
     for r in rows:
         when = ago(now - _when(r["archived"]))
-        words = (
-            f"{waiting[r['card']]} · set aside {when} ago"
-            if r["card"] in waiting
-            else " · ".join(filter(None, [r["archived_why"], f"archived {when} ago"]))
-        )
-        item = DeskItem(
-            "set aside" if r["card"] in waiting else "archived",
-            _thread_title(r["card"], titles),
-            words,
-            f"/planning/{r['card']}",
-        )
+        title, link = _thread_title(r["card"], titles), f"/planning/{r['card']}"
         if r["card"] in waiting:
-            aside_items.append(item)
+            words = f"{waiting[r['card']]} · set aside {when} ago"
+            aside_items.append(DeskItem("set aside", title, words, link))
         else:
-            archived_items.append(item)
+            words = " · ".join(filter(None, [r["archived_why"], f"archived {when} ago"]))
+            archived_items.append(DeskItem("archived", title, words, link))
     return archived_items, aside_items
 
 

@@ -28,16 +28,6 @@ router = APIRouter()
 
 
 @dataclass(frozen=True)
-class MilestoneInfo:
-    title: str | None
-    status: str | None
-    started: str | None
-    ended: str | None
-    state: str | None
-    id: int
-
-
-@dataclass(frozen=True)
 class MilestoneRow:
     key: str
     title: str | None
@@ -78,21 +68,14 @@ def milestone_rows(
     net_code = {
         key: added - removed for key, (added, removed) in queries.code_lines(conn, project).items()
     }
-    # Single lookup: key → MilestoneInfo.
-    milestones_db: dict[str, MilestoneInfo] = {}
-    for row in conn.execute(
-        "SELECT m.key, m.title, m.status, m.started, m.ended, m.state, m.id FROM milestones m"
-        " JOIN projects p ON p.id = m.project_id WHERE p.name = ?",
-        (project,),
-    ):
-        milestones_db[row["key"]] = MilestoneInfo(
-            title=row["title"],
-            status=row["status"],
-            started=row["started"],
-            ended=row["ended"],
-            state=row["state"],
-            id=row["id"],
+    milestones: dict[str, sqlite3.Row] = {
+        row["key"]: row
+        for row in conn.execute(
+            "SELECT m.key, m.title, m.status, m.started, m.ended, m.state, m.id FROM milestones m"
+            " JOIN projects p ON p.id = m.project_id WHERE p.name = ?",
+            (project,),
         )
+    }
 
     # Latest job start time per milestone.
     latest_jobs: dict[int, str | None] = {}
@@ -106,10 +89,10 @@ def milestone_rows(
     in_progress_keys: list[str] = []
     not_started_keys: list[str] = []
     done_keys: list[str] = []
-    for key, info in milestones_db.items():
-        if info.status == "done":
+    for key, m in milestones.items():
+        if m["status"] == "done":
             done_keys.append(key)
-        elif latest_jobs.get(info.id):
+        elif latest_jobs.get(m["id"]):
             in_progress_keys.append(key)
         else:
             not_started_keys.append(key)
@@ -119,23 +102,16 @@ def milestone_rows(
     for trend in trends:
         r = trend.results
         s = trend.savings
-        if r.merged == 0:
+        if r.merged == 0 or r.key not in milestones:
             continue
-        db_info: MilestoneInfo | None = milestones_db.get(r.key)
-        if db_info is not None:
-            title = db_info.title
-            status = db_info.status
-            started = db_info.started
-            ended = db_info.ended
-        else:
-            title, status, started, ended = None, None, None, None
+        m = milestones[r.key]
         with_data.append(
             MilestoneRow(
                 key=r.key,
-                title=title,
-                status=status,
-                started=started,
-                ended=ended,
+                title=m["title"],
+                status=m["status"],
+                started=m["started"],
+                ended=m["ended"],
                 tickets=r.tickets,
                 merged=r.merged,
                 pass_rate=r.pass_rate,
@@ -159,23 +135,23 @@ def milestone_rows(
         )
     }
     no_data_rows: list[MilestoneRow] = []
-    for key, info in milestones_db.items():
+    for key, m in milestones.items():
         if key in seen:
             continue
         if (
-            info.state is None
-            and info.ended is None
-            and info.status != "done"
-            and info.id not in with_tickets
+            m["state"] is None
+            and m["ended"] is None
+            and m["status"] != "done"
+            and m["id"] not in with_tickets
         ):
             continue
         no_data_rows.append(
             MilestoneRow(
                 key=key,
-                title=info.title,
-                status=info.status,
-                started=info.started,
-                ended=info.ended,
+                title=m["title"],
+                status=m["status"],
+                started=m["started"],
+                ended=m["ended"],
                 tickets=0,
                 merged=0,
                 pass_rate=None,
@@ -193,13 +169,8 @@ def milestone_rows(
     places = queries.board_places(conn, project)
 
     def _ip_key(r: MilestoneRow) -> tuple[int, float, str]:
-        mid = milestones_db.get(r.key)
-        mid_val = mid.id if mid is not None else None
-        latest = latest_jobs.get(mid_val) if mid_val else None
-        if latest and isinstance(latest, str):
-            ts = datetime.fromisoformat(latest).timestamp()
-        else:
-            ts = 0.0
+        latest = latest_jobs.get(milestones[r.key]["id"])
+        ts = datetime.fromisoformat(latest).timestamp() if latest else 0.0
         return (0, -ts, r.key)
 
     def _ns_key(r: MilestoneRow) -> tuple[int, int, list[tuple[int, str]], str]:
