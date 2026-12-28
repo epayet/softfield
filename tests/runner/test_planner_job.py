@@ -331,7 +331,7 @@ def test_a_build_messages_plan_is_approved_on_its_own_with_nothing_on_the_desk(r
     monkeypatch.setattr(notify, "to_owner", lambda name, words, path: sent.append(words))
     first = {"text": "Ducks", "comments": {}, "build": True}
     _built(repo, monkeypatch, {"points": [INFO], "proposals": [PLAN]}, first)
-    assert sent == [notify.BUILT]  # one ping, the approval's: not "The lead answered you" too
+    assert sent == []  # F470 D1: not the approval's, nor "The lead answered you"
     assert _approvals(repo) == [("f7", "build")]
     assert _planning(repo) == []
     assert "- The plan." in (repo / ".softfield" / "cards" / "f7-one-queue.md").read_text()

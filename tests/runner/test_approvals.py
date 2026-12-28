@@ -344,13 +344,14 @@ def test_a_build_approval_approves_as_plain_and_says_so_on_the_thread(repo, monk
     assert "Fast lane" not in _doc(repo)
     runners = [m["text"] for m in _thread(repo, "f7") if m["author"] == planner.RUNNER]
     assert runners[-1] == "Approved on its own: you planted it to build"
-    assert sent == [(repo.name, "A plan you planted to build was approved", "/planning/f7")]
+    assert sent == []  # F470 D1
     assert _open_planning(repo) == []
 
 
 def test_a_refused_build_approval_leaves_main_and_puts_why_on_the_desk(repo, monkeypatch):
     """F321 D4: a ticket failing pre-flight holds the plan for the owner's Approve."""
-    monkeypatch.setattr(notify, "to_owner", lambda *a: pytest.fail("sent"))
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
     _card(repo)
     _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a", "Fix `conftest.py`.")})
     head = git(repo, "rev-parse", "HEAD")
@@ -363,6 +364,7 @@ def test_a_refused_build_approval_leaves_main_and_puts_why_on_the_desk(repo, mon
     assert _open_planning(repo) == [
         f"The lead planned F7 · held for you: approving it on its own didn't go through: {refused}"
     ]
+    assert sent == [(repo.name, "The lead answered you", "/planning/f7")]  # F470 D2
     assert [m for m in _thread(repo, "f7") if m["author"] == planner.RUNNER] == []
 
 
@@ -393,12 +395,16 @@ def test_a_build_first_approval_goes_first_in_the_lane_and_says_so_on_the_thread
     runners = [m["text"] for m in _thread(repo, "f7") if m["author"] == planner.RUNNER]
     assert runners[-1] == "Approved on its own: you planted it to build; in the fast lane"
     assert runners[-1].startswith(approvals.BUILT)
-    assert sent == [(repo.name, "A plan you planted to build was approved", "/planning/f7")]
+    assert sent == []  # F470 D1
     assert _open_planning(repo) == []
     assert git(repo, "status", "--porcelain") == ""
 
 
-def test_a_refused_build_first_approval_says_on_the_desk_approve_first_puts_it_there(repo):
+def test_a_refused_build_first_approval_says_on_the_desk_approve_first_puts_it_there(
+    repo, monkeypatch
+):
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
     _card(repo)
     asked = _ask(repo, "approve_plan", "f7", "build-first")
     _apply(repo)
@@ -408,6 +414,7 @@ def test_a_refused_build_first_approval_says_on_the_desk_approve_first_puts_it_t
         " there is no plan/f7 to approve."
         " You planted it for the fast lane: Approve first puts it there."
     ]
+    assert sent == [(repo.name, "The lead answered you", "/planning/f7")]
 
 
 def test_an_approval_with_a_note_approves_as_plain_and_says_so_on_the_thread(repo, monkeypatch):
@@ -439,7 +446,8 @@ def test_an_approval_with_a_note_approves_as_plain_and_says_so_on_the_thread(rep
 
 def test_a_refused_approval_with_a_note_leaves_main_and_puts_why_on_the_desk(repo, monkeypatch):
     """ADR 67 item 2: every check of an approval holds."""
-    monkeypatch.setattr(notify, "to_owner", lambda *a: pytest.fail("sent"))
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
     _card(repo)
     _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a", "Fix `conftest.py`.")})
     head = git(repo, "rev-parse", "HEAD")
@@ -456,6 +464,7 @@ def test_a_refused_approval_with_a_note_leaves_main_and_puts_why_on_the_desk(rep
         f" {refused}"
     )
     assert [m for m in _thread(repo, "f7") if m["author"] == planner.RUNNER] == []
+    assert sent == [(repo.name, "The lead answered you", "/planning/f7")]  # F470 D2
 
 
 @pytest.mark.parametrize(
@@ -474,7 +483,8 @@ def test_an_approval_with_a_note_lets_through_nothing_a_plain_one_refuses(
     repo, monkeypatch, stray, text, why
 ):
     """ADR 67: code, an ADR still Proposed, or one the lead accepted itself never reach main."""
-    monkeypatch.setattr(notify, "to_owner", lambda *a: pytest.fail("sent"))
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
     _card(repo)
     _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a"), stray: text})
     head = git(repo, "rev-parse", "HEAD")
@@ -485,6 +495,7 @@ def test_an_approval_with_a_note_lets_through_nothing_a_plain_one_refuses(
     _main_unchanged(repo, head)
     [item] = _open_planning(repo)
     assert item.startswith(planner.NOTE_ITEM) and why in item
+    assert sent == [(repo.name, "The lead answered you", "/planning/f7")]
 
 
 def test_a_refused_approval_leaves_the_list_as_it_was(repo):

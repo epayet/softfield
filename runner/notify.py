@@ -28,7 +28,6 @@ NTFY = "https://ntfy.sh/"
 REPLY = "The lead answered you"
 LOOK = "The lead looked at a blocked ticket"
 FAILED = "The lead couldn't answer you"
-BUILT = "A plan you planted to build was approved"
 NOTED = "The plan you approved with a note is queued"
 SIGNOFF = "A card is ready for your sign-off"
 REVIEW_STOP = "A review stopped"
@@ -78,11 +77,10 @@ def planner_message(thread: str, *, looked: bool, ok: bool) -> tuple[str, str]:
     return words, thread_page(thread)
 
 
-def built_message(thread: str, *, noted: bool = False) -> tuple[str, str]:
-    """What the runner's own approval of a plan planted to build (ADR 57 item 4), or ``noted``,
-    approved with a note (ADR 67 item 6), says, opening the card's thread: nothing reaches the
-    desk, so this is how the owner hears of it."""
-    return NOTED if noted else BUILT, thread_page(thread)
+def built_message(thread: str) -> tuple[str, str]:
+    """What the runner's approval of a plan the owner approved with a note says, opening the
+    card's thread (ADR 67 item 6): nothing reaches the desk, so this is how they hear of it."""
+    return NOTED, thread_page(thread)
 
 
 def new_model_message(agent: str, was: str, model: str) -> tuple[str, str]:

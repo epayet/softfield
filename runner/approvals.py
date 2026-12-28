@@ -828,9 +828,10 @@ def _built(
     """A plan the owner planted to build, approved by the runner as plain (ADR 57 items 1, 2
     and 4, F321 D4), or, planted in the fast lane, as ``first`` (ADR 62 item 1, F380 D4); or one
     they approved with a note, now worked in, as plain (ADR 67, F450 D4). Approved: the thread's
-    runner line says so and a notification goes, with nothing on the desk. Refused, main
-    unchanged: the desk item says why, and the plan waits for Approve (a lane plant's says
-    Approve first puts it there)."""
+    runner line says so, with nothing on the desk; only a note's approval notifies (ADR 67
+    item 6, F470 D1, D3). Refused, main unchanged: the desk item says why, the phone is told
+    (F470 D2), and the plan waits for Approve (a lane plant's says Approve first puts it
+    there)."""
     first, noted = value == BUILD_FIRST, value == WITH_NOTE
     thread = planner.thread_key(subject)
     try:
@@ -853,12 +854,15 @@ def _built(
             text=f"{text}.{planner.LANE_NOTE}" if first else text,
             created=at,
         )
-        return result
-    found = metrics.planner_thread(conn, project_id, thread, at)
-    # a plan with no ticket to run is approved as plain (F224 D4): no lane to tell of
-    line = BUILT + IN_THE_LANE if result.endswith(_GOES_FIRST) else NOTED if noted else BUILT
-    metrics.add_planner_message(conn, found["id"], planner.RUNNER, at, line)
-    message = notify.built_message(thread, noted=noted)
+        message = notify.item_message(planner.PLANNING, thread)
+    else:
+        found = metrics.planner_thread(conn, project_id, thread, at)
+        # a plan with no ticket to run is approved as plain (F224 D4): no lane to tell of
+        line = BUILT + IN_THE_LANE if result.endswith(_GOES_FIRST) else NOTED if noted else BUILT
+        metrics.add_planner_message(conn, found["id"], planner.RUNNER, at, line)
+        if not noted:
+            return result
+        message = notify.built_message(thread)
     if (why := notify.to_owner(project_name(repo), *message)) is not None:
         result += f"; {why}"
     return result

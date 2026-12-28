@@ -34,3 +34,10 @@ A plan the owner planted to build is approved without a notification; one whose 
 - ADR 57 item 4 has a line under it: "**Amended by the owner, 2026-12-27 (F470):** an approval on its own sends no notification; a refused one does." Its other words stay.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -166,19 +166,27 @@ def test_a_weekly_report_job_that_wrote_nothing_sends_nothing(repo, sent, monkey
     assert len(jobs) == 1 and sent == []
 
 
-def test_a_plan_approved_on_its_own_sends_that_and_opens_its_thread(repo, sent):
-    """ADR 57 item 4: nothing reaches the desk, so the phone says it happened, no title."""
+@pytest.mark.parametrize("value", ["build", "build-first"])
+def test_a_plan_approved_on_its_own_sends_nothing(repo, sent, value):
+    """F470 D1, amending ADR 57 item 4."""
     _card(repo)
     _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
-    _ask(repo, "approve_plan", "f7", "build")
-    _apply(repo)
+    _ask(repo, "approve_plan", "f7", value)
+    [line] = _apply(repo)
+    assert line.startswith("approve_plan f7: approved plan/f7")
+    assert sent == []
+
+
+@pytest.mark.parametrize("value", ["build", "build-first", "with-note"])
+def test_a_refused_approval_sends_that_the_lead_answered_and_opens_its_thread(repo, sent, value):
+    """F470 D2: it waits on the desk, so the phone says so; no title, no reason."""
+    _card(repo)
+    _ask(repo, "approve_plan", "f7", value)
+    [line] = _apply(repo)
+    assert line == "approve_plan f7: there is no plan/f7 to approve"
     assert [(s["body"], s["Click"]) for s in sent] == [
-        (
-            f"{repo.name} · A plan you planted to build was approved",
-            f"{HOME}/planning/f7?project={repo.name}",
-        )
+        (f"{repo.name} · The lead answered you", f"{HOME}/planning/f7?project={repo.name}")
     ]
-    assert notify.built_message("f7-one-queue") == (notify.BUILT, "/planning/f7")
 
 
 def test_a_plan_approved_with_a_note_sends_that_and_opens_its_thread(repo, sent):
@@ -193,17 +201,28 @@ def test_a_plan_approved_with_a_note_sends_that_and_opens_its_thread(repo, sent)
             f"{HOME}/planning/f7?project={repo.name}",
         )
     ]
-    assert notify.built_message("f7-one-queue", noted=True) == (notify.NOTED, "/planning/f7")
+    assert notify.built_message("f7-one-queue") == (notify.NOTED, "/planning/f7")
 
 
-def test_a_build_approvals_failed_notification_is_part_of_its_result(repo, sent):
+def test_a_note_approvals_failed_notification_is_part_of_its_result(repo, sent):
     sent.fail = TimeoutError("timed out")
     _card(repo)
     _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
-    _ask(repo, "approve_plan", "f7", "build")
+    _ask(repo, "approve_plan", "f7", "with-note")
     [line] = _apply(repo)
     assert line.startswith("approve_plan f7: approved plan/f7")
     assert line.endswith(f"; {notify.NOT_SENT} (TimeoutError: timed out).")
+
+
+def test_a_refusals_failed_notification_is_part_of_its_result(repo, sent):
+    sent.fail = TimeoutError("timed out")
+    _card(repo)
+    _ask(repo, "approve_plan", "f7", "build")
+    [line] = _apply(repo)
+    assert line == (
+        "approve_plan f7: there is no plan/f7 to approve; "
+        f"{notify.NOT_SENT} (TimeoutError: timed out)."
+    )
 
 
 @pytest.mark.usefixtures("fake_model")

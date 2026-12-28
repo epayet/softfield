@@ -605,7 +605,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             planner.WITH_NOTE if approved else how,
             session.now().isoformat(),
         )
-        return  # the approval's own notification tells the owner (ADR 57 item 4)
+        return  # the approval tells the owner what there is to tell (``approvals._built``)
     if looked is not None:
         item = (
             f"The lead looked at a ticket blocked on {name}: your answers are wanted."
