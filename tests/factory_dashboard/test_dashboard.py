@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from tests.factory_dashboard.conftest import STATIC, open_page
+from tests.factory_dashboard.conftest import STATIC, open_page, token_colour
 from tests.factory_dashboard.test_app import _pause_asked
 from tests.factory_dashboard.test_overview import open_overview
 from tests.layout import DISPLAY, PHONE, layout_problems
@@ -557,13 +557,33 @@ def test_no_template_or_stylesheet_names_meter_ticks():
     )
 
 
-def test_the_projects_send_order_button_carries_btn_and_go(client):
+def test_the_projects_send_order_button_carries_btn_and_go(page, client):
     """f81-09: the "Send new order" button on the Projects page carries ``btn`` and ``go``
     so ``.btn.go`` supplies the hazard-yellow background when enabled (f81-08 removed it
-    from ``.projects-page .send-order``)."""
-    html = client.get("/projects").text
-    btn = re.search(r'<button[^>]*class="([^"]*)"[^>]*>Send new order</button>', html)
-    assert btn, "no 'Send new order' button found"
-    classes = btn[1].split()
-    assert "btn" in classes, f"button classes {classes} missing 'btn'"
-    assert "go" in classes, f"button classes {classes} missing 'go'"
+    from ``.projects-page .send-order``). Switched off, it takes the one look of every
+    ``.btn`` (F364 D3): no fill, muted words, a dashed muted edge."""
+    open_page(page, client, "/projects")
+    # the bar is hidden until a project is moved
+    page.evaluate("() => { document.querySelector('#order-bar').hidden = false; }")
+    button = page.get_by_role("button", name="Send new order")
+    assert {"btn", "go"} <= set((button.get_attribute("class") or "").split())
+
+    def drawn() -> dict[str, str]:
+        look: dict[str, str] = button.evaluate(
+            "(el) => { const s = getComputedStyle(el); return { ground: s.backgroundColor,"
+            " words: s.color, edge: s.borderTopColor, line: s.borderTopStyle }; }"
+        )
+        return look
+
+    enabled = drawn()
+    assert enabled["ground"] == token_colour(page, "--hazard")
+    assert enabled["words"] == token_colour(page, "--hazard-ink")
+
+    button.evaluate("(el) => { el.disabled = true; }")
+    muted = token_colour(page, "--muted")
+    assert drawn() == {
+        "ground": "rgba(0, 0, 0, 0)",
+        "words": muted,
+        "edge": muted,
+        "line": "dashed",
+    }
