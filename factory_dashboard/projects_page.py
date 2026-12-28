@@ -31,6 +31,7 @@ from factory_dashboard.web import Db, Now, Project
 from runner import config, metrics, stacks
 from runner.requests import FORGET_PROJECT, NEW_PROJECT, PROJECT_ORDER, home_path
 from runner.setup import _slug, setup_thread
+from runner.tasks import short_key
 
 router = APIRouter()
 
@@ -66,16 +67,38 @@ def get_project(conn: sqlite3.Connection, name: str) -> ProjectMeta | None:
     return ProjectMeta(name=row["name"], description=row["description"], repo=row["repo"])
 
 
-def milestone_summaries(conn: sqlite3.Connection, project: str) -> list[MilestoneSummary]:
-    """Every milestone of the project, newest first by ``started``."""
-    rows = conn.execute(
-        "SELECT m.key, m.title, m.status FROM milestones m"
+def milestone_summaries(
+    conn: sqlite3.Connection, project: str, *, limit: int = 0
+) -> tuple[list[MilestoneSummary], int]:
+    """The latest milestones of the project, newest first by ``started``.
+
+    If ``limit`` is greater than zero, at most that many are returned; the
+    second element of the tuple is the total count of milestones.
+    """
+    total = conn.execute(
+        "SELECT count(*) AS cnt FROM milestones m"
         " JOIN projects p ON p.id = m.project_id"
-        " WHERE p.name = ?"
-        " ORDER BY m.started DESC, m.id DESC",
+        " WHERE p.name = ?",
         (project,),
-    ).fetchall()
-    return [MilestoneSummary(r["key"], r["title"], r["status"]) for r in rows]
+    ).fetchone()["cnt"]
+    if limit > 0:
+        rows = conn.execute(
+            "SELECT m.key, m.title, m.status FROM milestones m"
+            " JOIN projects p ON p.id = m.project_id"
+            " WHERE p.name = ?"
+            " ORDER BY m.started DESC, m.id DESC"
+            " LIMIT ?",
+            (project, limit),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT m.key, m.title, m.status FROM milestones m"
+            " JOIN projects p ON p.id = m.project_id"
+            " WHERE p.name = ?"
+            " ORDER BY m.started DESC, m.id DESC",
+            (project,),
+        ).fetchall()
+    return [MilestoneSummary(short_key(r["key"]), r["title"], r["status"]) for r in rows], total
 
 
 def run_summaries(conn: sqlite3.Connection, project: str) -> list[RunSummary]:
@@ -101,7 +124,7 @@ def project_page(
     meta = get_project(conn, name)
     if meta is None:
         return HTMLResponse(status_code=404, content="Not found")
-    milestones = milestone_summaries(conn, name)
+    milestones, milestone_count = milestone_summaries(conn, name, limit=10)
     runs = run_summaries(conn, name)
     savings = queries.savings(conn, name)
     return render(
@@ -113,6 +136,7 @@ def project_page(
             "active": "/projects",
             "meta": meta,
             "milestones": milestones,
+            "milestone_count": milestone_count,
             "runs": runs,
             "savings": savings,
         },

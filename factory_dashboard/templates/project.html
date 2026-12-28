@@ -4,49 +4,57 @@
 {% block content %}
 <div class="page">
 
-<section id="about">
-  <h2>About</h2>
-  <dl class="kv">
-    <dt>Name</dt><dd><b>{{ meta.name }}</b></dd>
-    {% if meta.description %}
-    <dt>Description</dt><dd>{{ meta.description }}</dd>
-    {% endif %}
-    {% if meta.repo %}
-    <dt>Repo</dt><dd>{{ meta.repo }}</dd>
-    {% endif %}
-  </dl>
-</section>
+<div class="page-plate">
+  <h1>{{ meta.name }}</h1>
+</div>
 
-<section id="milestones">
-  <h2>Milestones <span class="src">newest first</span></h2>
-  {% if milestones %}
-  <ul>
-    {% for m in milestones %}
-    <li>
-      <a href="/milestones/{{ m.key }}{{ q }}">{{ m.key | upper }}</a>:
-      {% if m.title %}<span>{{ m.title }}</span>{% endif %}
-      ({{ m.status or "–" }})
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="sub">No milestones yet.</p>
+<section id="about" class="panel">
+  <h3>About</h3>
+  {% if meta.description %}
+  <p>{{ meta.description }}</p>
+  {% endif %}
+  {% if meta.repo %}
+  <p class="mono sub">{{ meta.repo }}</p>
   {% endif %}
 </section>
 
-<section id="runs">
-  <h2>Runs</h2>
-  {% if runs %}
-  <ul>
-    {% for r in runs %}
-    <li>
-      <a href="/runs/{{ r.run_dir }}{{ q }}">{{ r.run_dir }}</a>
-      {% if r.ended %}(ended {{ r.ended | when }}){% endif %}
-    </li>
+<section id="milestones" class="panel">
+  <h3>Milestones <span class="src">the 10 latest</span></h3>
+  {% if milestones %}
+  <table>
+    <tbody>
+    {% for m in milestones %}
+    <tr>
+      <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.key | upper }}</a></td>
+      <td>{% if m.title %}{{ m.title }}{% endif %}</td>
+      <td>{{ m.status or "–" }}</td>
+    </tr>
     {% endfor %}
-  </ul>
+    </tbody>
+  </table>
+  {% if milestone_count > 10 %}
+  <p class="shown"><a href="/milestones{{ q }}">All milestones ›</a></p>
+  {% endif %}
   {% else %}
-  <p class="sub">No runs yet.</p>
+  {% with words="No milestones yet." %}{% include "_partials/empty.html" %}{% endwith %}
+  {% endif %}
+</section>
+
+<section id="runs" class="panel">
+  <h3>Runs</h3>
+  {% if runs %}
+  <table>
+    <tbody>
+    {% for r in runs %}
+    <tr>
+      <td>{% if r.ended %}<a href="/runs/{{ r.run_dir }}{{ q }}">{{ r.ended | when }}</a>{% else %}running{% endif %}</td>
+      <td>{% if r.ended %}ended{% else %}running{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {% with words="No runs yet." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>
 

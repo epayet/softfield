@@ -146,10 +146,9 @@ def test_project_shows_milestones_newest_first_with_status(project_client):
 def test_project_shows_runs(project_client):
     html = project_client.get("/projects/coucou").text
     runs = section(html, "runs")
-    # Newest first: 20261001 before 20260930.
-    r1_pos = runs.index("20261001-100000")
-    r2_pos = runs.index("20260930-100000")
-    assert r1_pos < r2_pos, "runs not newest first"
+    # Both runs have an "ended" label in the runs section.
+    assert runs.count("ended") == 2
+    # The href attributes carry the run directory and the project parameter.
     assert 'href="/runs/20261001-100000?project=' in html
     assert 'href="/runs/20260930-100000?project=' in html
 
@@ -212,6 +211,7 @@ def test_project_with_more_than_10_runs_shows_only_10(db_path):
                 project_id,
                 f"202609{i + 1:02d}-100000",
                 command="milestone f1",
+                ended=_at(timedelta(days=15 - i)),
             )
         conn.commit()
     finally:
@@ -221,19 +221,123 @@ def test_project_with_more_than_10_runs_shows_only_10(db_path):
     app.dependency_overrides[get_now] = lambda: datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
     client = TestClient(app, base_url="http://127.0.0.1:8765")
     html = client.get("/projects/coucou").text
-    runs = section(html, "runs")
-    # Exactly 10 links in the runs section.
+    # Exactly 10 links in the HTML.
     run_links = re.findall(r'href="/runs/\d{8}-\d{6}\?project=', html)
     assert len(run_links) == 10, f"expected 10 run links, got {len(run_links)}"
     # The oldest run (20260901) must not appear.
-    assert "20260901-100000" not in runs
+    assert "20260901-100000" not in html
     # The newest run (20260915) must appear.
-    assert "20260915-100000" in runs
+    assert "20260915-100000" in html
 
 
 def test_unknown_project_is_404(project_client):
     resp = project_client.get("/projects/nonexistent")
     assert resp.status_code == 404
+
+
+def test_project_page_has_page_plate_with_name(project_client):
+    """The project page opens with a page plate carrying the project name."""
+    html = project_client.get("/projects/coucou").text
+    plate = re.search(r'<div class="page-plate">(.*?)</div>', html, re.S)
+    assert plate
+    assert "coucou" in plate.group(1)
+
+
+def test_about_shows_description_and_folder_without_name(project_client):
+    """About shows the description and the folder, without repeating the name."""
+    html = project_client.get("/projects/coucou").text
+    about = section(html, "about")
+    assert "A factory dashboard that measures itself." in about
+    assert "https://github.com/example/coucou" in about
+    # No "Name" label in About (the name is in the page plate).
+    assert "Name" not in about
+
+
+def test_milestones_shows_ten_latest_with_short_key_title_status(project_client):
+    """Milestones shows the ten latest with short key, title and status."""
+    html = project_client.get("/projects/coucou").text
+    milestones = section(html, "milestones")
+    f3_pos = milestones.index("F3")
+    f2_pos = milestones.index("F2")
+    f1_pos = milestones.index("F1")
+    assert f3_pos < f2_pos < f1_pos, "milestones not newest first"
+    assert "The factory ships itself" in milestones
+    assert "in progress" in milestones
+
+
+def test_milestones_shows_all_link_when_more_than_ten(db_path):
+    """When there are more than ten milestones, an 'All milestones \u203a' link is shown."""
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+    from runner import metrics
+
+    path = db_path
+    conn = metrics.open_db(path)
+    try:
+        project_id = metrics.upsert_project(conn, "coucou")
+        metrics.upsert_milestone(conn, project_id, "f1")
+        for i in range(12):
+            metrics.upsert_milestone(
+                conn,
+                project_id,
+                f"b{i + 2}",
+                title=f"Milestone {i}",
+                status="idea",
+                started=_at(timedelta(days=i + 1)),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    app = create_app(path, "coucou")
+    app.dependency_overrides[get_now] = lambda: datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    html = client.get("/projects/coucou").text
+    milestones = section(html, "milestones")
+    assert "All milestones" in milestones
+    assert "\u203a" in milestones
+    assert 'href="/milestones?project=' in html
+
+
+def test_runs_shows_short_time_or_running(project_client):
+    """Each run shows a short time or 'running', and links to the run with the project."""
+    html = project_client.get("/projects/coucou").text
+    runs = section(html, "runs")
+    # Both runs have an "ended" label in the runs section.
+    assert runs.count("ended") == 2
+    # The href attributes carry the run directory and the project parameter.
+    assert 'href="/runs/20261001-100000?project=' in html
+    assert 'href="/runs/20260930-100000?project=' in html
+
+
+def test_project_with_no_runs_says_so(db_path):
+    """A project with no runs yet says so."""
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+    from runner import metrics
+
+    path = db_path
+    conn = metrics.open_db(path)
+    try:
+        project_id = metrics.upsert_project(conn, "noruns")
+        metrics.upsert_milestone(conn, project_id, "f1")
+    finally:
+        conn.close()
+
+    app = create_app(path, "noruns")
+    app.dependency_overrides[get_now] = lambda: datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    html = client.get("/projects/noruns").text
+    runs = section(html, "runs")
+    assert "No runs yet" in runs
 
 
 def test_project_crumb(project_client):

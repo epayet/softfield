@@ -27,3 +27,12 @@ The picture to build is Proposed under "/projects/softfield" in `.softfield/card
 - a project with no milestones or runs says so, as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2348
+gate_failures: []
+tokens: 5519428
+```
