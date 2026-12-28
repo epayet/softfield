@@ -898,10 +898,8 @@ def test_a_week_with_a_read_shows_its_ideas_as_plates_with_buttons(client):
     assert plant["value"]["ask"] is False
     assert plant["value"]["area"] == "factory"
     assert plant["value"]["from"] == "report-2026-10-19/1"
-    # the plant's last line names the report, as a review's names the review (F164 D4)
-    assert plant["value"]["text"] == (
-        "Write Softfield's tickets smaller. From the report of the week of 19 Oct."
-    )
+    # the idea's own words: the card's header names the report (F456 D8)
+    assert plant["value"]["text"] == "Write Softfield's tickets smaller."
     travel = client.get(f"/reports/2026-10-19?scope={TRAVEL}").text
     assert "Try a second &lt;b&gt;idea&lt;/b&gt;." in travel
 
@@ -915,7 +913,7 @@ A quiet week.
 ### Ideas for the factory
 > Write Softfield's tickets smaller.
 """
-_SOURCE = "From the report of the week of 19 Oct."  # what `idea_vals` adds to a report plant
+_SOURCE = "From the report of the week of 19 Oct."  # what a report plant ended with before F456
 _PLANTED = "planted .softfield/cards/f166-plans.md, queued for the lead"  # as the runner writes
 
 

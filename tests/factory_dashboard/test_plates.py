@@ -786,17 +786,19 @@ def test_ask_the_lead_button_is_hidden_when_already_asked(db_path):
 
 def test_a_plant_of_the_leads_words_is_not_the_owners_own():
     """f59 review: an unedited plant, from a review or a weekly report, holds what `idea_vals`
-    wrote, so its plate never says "your words" (F327 D1). A review's is the idea alone
-    (F299 D5); a report's still says which report, as no header field does."""
-    for idea_id, tail in (
-        ("f28/1", ""),
-        ("report-2026-10-19/1", " From the report of the week of 19 Oct."),
-    ):
+    wrote, so its plate never says "your words" (F327 D1). Both are the idea alone, as the
+    card's header says where it came from (F299 D5, F456 D8)."""
+    for idea_id in ("f28/1", "report-2026-10-19/1"):
         idea = plates.Idea(idea_id, _IDEA, "factory", PROJECT, "plant", None, None)
         sent = json.loads(plates.idea_vals(idea, False))["value"]["text"]
-        assert sent == _IDEA + tail
+        assert sent == _IDEA
         row = {"value": json.dumps({"text": sent, "from": idea_id})}
         assert sheet._sent_words(idea, row) is None, sent  # type: ignore[arg-type]
+    # a plant sent before F456 ends with the report's name: still the lead's words
+    old = f"{_IDEA} From the report of the week of 19 Oct."
+    idea = plates.Idea("report-2026-10-19/1", _IDEA, "factory", PROJECT, "plant", None, None)
+    row = {"value": json.dumps({"text": old, "from": idea.id})}
+    assert sheet._sent_words(idea, row) is None  # type: ignore[arg-type]
     report = plates.Idea("report-2026-10-19/1", _IDEA, "factory", PROJECT, "plant", None, None)
     assert plates.idea_source(report) == "the report of the week of 19 Oct"
 
@@ -862,3 +864,6 @@ def test_a_weekly_reports_simpler_idea_has_the_clean_up_plate_too():
     """F398 D3: the runner gathers any Simpler: plant, so no plate of one offers "build"."""
     idea = plates.Idea("report-2026-10-19/1", _SIMPLER, "factory", PROJECT, "plant", None, None)
     assert set(_idea_buttons(plates.idea_plate(idea))) == {"Add to clean-ups", "Turn it down"}
+    # a clean-up card gathers several sources, so the line keeps naming its own (F456 D8)
+    sent = json.loads(plates.idea_vals(idea, False))["value"]["text"]
+    assert sent == f"{_SIMPLER} From the report of the week of 19 Oct."

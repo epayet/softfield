@@ -6,6 +6,7 @@ names the thread and the request (``f7#41``); the message itself stays in its re
 The lead's reply ends with a fenced ``json`` block (D2), checked here before it is recorded.
 """
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -16,7 +17,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -632,14 +633,16 @@ def holds(doc: str, title: str, thoughts: str) -> bool:
 
 
 # Where a card's idea came from (F299 D1): the values of its header's ``**Origin:**``
-OWNER, REVIEW, LEAD, PROJECTS = "owner", "review", "lead", "projects"
+OWNER, REVIEW, LEAD, PROJECTS, REPORT = "owner", "review", "lead", "projects", "report"
 _REVIEW_IDEA_RE = re.compile(r"([a-z]+\d+)/\d+")  # a review's idea, `f286/3`
+_REPORT_IDEA_RE = re.compile(r"report-(\d{4}-\d{2}-\d{2})/\d+")  # `report-2026-12-14/1`
 
 
 @dataclass(frozen=True)
 class Origin:
-    """Where a card's idea came from, the reviewed card's short key for a review (``F286``),
-    and whether the owner edited a suggestion before planting it."""
+    """Where a card's idea came from, the reviewed card's short key for a review (``F286``) or
+    the week's Monday for a report, and whether the owner edited a suggestion before planting
+    it."""
 
     kind: str = OWNER
     source: str = ""
@@ -648,20 +651,25 @@ class Origin:
 
 def plant_origin(value: object) -> Origin:
     """A ``plant`` request's origin, from its value and never from its words (F299 D2): ``from``
-    is a review's idea or ``projects``; anything else is the owner's, never refused."""
+    is a review's or a weekly report's idea, or ``projects``; anything else is the owner's,
+    never refused."""
     data = _plant_data(value)
     came, edited = data.get("from"), data.get("edited") is True
     if came == PROJECTS:
         return Origin(PROJECTS, edited=edited)
     if isinstance(came, str) and (found := _REVIEW_IDEA_RE.fullmatch(came)):
         return Origin(REVIEW, found[1].upper(), edited)
+    if isinstance(came, str) and (found := _REPORT_IDEA_RE.fullmatch(came)):
+        with contextlib.suppress(ValueError):  # no such day: the owner's
+            date.fromisoformat(found[1])
+            return Origin(REPORT, found[1], edited)
     return Origin()
 
 
 def without_source(idea: str, text: str) -> str:
-    """A plant's words without the "From <key>'s review" line the page adds (`idea_vals` in
-    factory_dashboard/sheet.py), wherever it stands: the owner may write on after it (M19's
-    idea 2, request 1986). ``idea`` is the idea's id."""
+    """A plant's words without the "From <key>'s review" line the page adds or added
+    (`idea_vals` in factory_dashboard/plates.py), wherever it stands: the owner may write on
+    after it (M19's idea 2, request 1986). ``idea`` is the idea's id."""
     origin = idea.split("/")[0]
     if origin.startswith("report-"):
         source = r"the report of the week of \d{1,2} \w+"

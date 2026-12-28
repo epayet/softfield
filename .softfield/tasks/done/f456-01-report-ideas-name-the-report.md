@@ -44,3 +44,10 @@ Read D8 in `.softfield/cards/f456-in-the-weekly-report-show-how.md`, and D1 to D
 - review, lead, Projects page and owner cards read as before
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

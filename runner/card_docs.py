@@ -128,7 +128,7 @@ CARD_RESERVE_RE = re.compile(r"\*\*(?:Fast lane|Reserve):\*\*[ \t]*([^·*\n]*)")
 _CARD_ORIGIN_RE = re.compile(r"^>.*?\*\*Origin:\*\*[ \t]*([^·*\n]*)", re.MULTILINE)
 _CARD_FROM_RE = re.compile(r"^>.*?\*\*From:\*\*[ \t]*([^·*\n]*)", re.MULTILINE)
 _CARD_EDITED_RE = re.compile(r"^>.*?\*\*Edited:\*\*[ \t]*([^·*\n]*)", re.MULTILINE)
-_ORIGINS = ("owner", "review", "lead", "projects")
+_ORIGINS = ("owner", "review", "lead", "projects", "report")
 
 
 @dataclass(frozen=True)
@@ -136,7 +136,7 @@ class Card:
     state: str
     reserve: bool = False  # the owner's fast lane (ADR 34, ADR 35): may use Claude's reserve
     origin: str = "owner"  # one of ``_ORIGINS``; a card with no field is the owner's
-    origin_from: str = ""  # a review's: the reviewed card's short key, `F286`
+    origin_from: str = ""  # a review's card key, `F286`, or a report's Monday
     edited: bool = False  # the owner edited the suggestion before planting it
 
 

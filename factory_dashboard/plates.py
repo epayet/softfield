@@ -1,13 +1,12 @@
 """An idea's plate, a memory line's plate and the lead's text that holds them: lists, and plates
 where a sheet quotes a line (F342 D1). All of it is escaped."""
 
-import contextlib
 import json
 import re
 import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date
 from typing import Any
 from urllib.parse import quote
 
@@ -45,23 +44,29 @@ class Idea:
 REPORT_IDEA = "report-"  # a weekly report's idea's id: `report-2026-10-19/1` (F59 D7)
 
 
+def report_name(monday: str) -> str:
+    """``the report of the week of 19 Oct``; "" when ``monday`` is no date."""
+    try:
+        day = date.fromisoformat(monday)
+    except ValueError:
+        return ""
+    return f"the report of the week of {day.day} {day:%b}"
+
+
 def idea_source(idea: Idea) -> str:
-    """Where an idea comes from, as its plant's last line says it: ``F28's review``, or for a
+    """Where an idea comes from, as a Simpler: line's plant says it: ``F28's review``, or for a
     weekly report's ``the report of the week of 19 Oct`` (f59-04)."""
     origin = idea.id.split("/")[0]
-    if origin.startswith(REPORT_IDEA):
-        with contextlib.suppress(ValueError):
-            monday = datetime.fromisoformat(origin.removeprefix(REPORT_IDEA))
-            return f"the report of the week of {monday.day} {monday:%b}"
+    if origin.startswith(REPORT_IDEA) and (name := report_name(origin.removeprefix(REPORT_IDEA))):
+        return name
     return f"{origin.upper()}'s review"
 
 
 def _source_line(idea: Idea) -> str:
-    """What a planted idea's words end with: nothing for a review's, whose card says it in its
-    header (F299 D5); which report for a report's, as no field does; which review for a
-    Simpler: line's, as a clean-up card gathers several reviews' and its header names one."""
-    said = idea.is_simpler or idea.id.startswith(REPORT_IDEA)
-    return f" From {idea_source(idea)}." if said else ""
+    """What a planted idea's words end with: its source for a Simpler: line, as a clean-up card
+    gathers several and its header names one; nothing else, as the card's header says it
+    (F299 D5, F456 D8)."""
+    return f" From {idea_source(idea)}." if idea.is_simpler else ""
 
 
 def idea_vals(idea: Idea, ask: bool, *, build: bool = False) -> str:

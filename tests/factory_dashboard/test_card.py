@@ -1141,6 +1141,22 @@ def test_a_lead_s_card_says_the_lead_suggested_it_with_no_review_link(db_path, t
     assert "edited by you" not in about and "#review" not in html
 
 
+@pytest.mark.parametrize(("reviewed", "part"), [(False, "about"), (True, "grew")])
+def test_a_report_s_card_says_which_report_suggested_it(db_path, tmp_path, reviewed, part):
+    """F456 D8: the report of its week, never "Your note", and no review to link."""
+    fields = " · **Origin:** report · **From:** 2026-12-14 · **Edited:** no"
+    client = _suggested_client(db_path, tmp_path, fields, reviewed=reviewed)
+    html = client.get("/milestones/f1").text
+    words = unescape(section(html, part))
+    assert "The report of the week of 14 Dec suggested" in words
+    assert "a factory suggestion · you planted it on 5 Nov" in words
+    assert "Your note" not in words
+    assert "#review" not in words
+    thread = unescape(client.get("/planning/f1").text)
+    note = thread.split('id="note"', 1)[1].split("</section>", 1)[0]
+    assert "The report of the week of 14 Dec suggested" in note and "Your note" not in note
+
+
 def test_an_owner_s_card_still_says_your_note(db_path, tmp_path):
     client = _suggested_client(db_path, tmp_path, " · **Origin:** owner", reviewed=False)
     about = section(client.get("/milestones/f1").text, "about")

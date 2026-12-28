@@ -29,7 +29,7 @@ from factory_dashboard.board import (
 from factory_dashboard.coming import GENERAL
 from factory_dashboard.field import _natural
 from factory_dashboard.line import planned, ready_tickets
-from factory_dashboard.plates import _to_html
+from factory_dashboard.plates import _to_html, report_name
 from factory_dashboard.queries import _repo
 from factory_dashboard.sheet import (
     _IDEA_SECTIONS,
@@ -62,7 +62,7 @@ router = APIRouter()
 class Suggestion:
     """What a card the factory suggested says where the owner's says "Your note" (F299 D4)."""
 
-    who: str  # "F286's review", "The lead"
+    who: str  # "F286's review", "The report of the week of 14 Dec", "The lead"
     planted: str  # the day the owner planted it, "25 Nov"; "" when the header has none
     edited: bool
     review_key: str  # the reviewed card's full key; "" unless a review suggested it
@@ -94,6 +94,9 @@ def suggester(origin: str, origin_from: str) -> str:
         if not origin_from:
             return "A review"
         return f"{origin_from}'s review"
+    if origin == "report":
+        name = report_name(origin_from)
+        return name[0].upper() + name[1:] if name else "A weekly report"
     if origin == "lead":
         return "The lead"
     if origin == "projects":

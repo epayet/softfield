@@ -1439,7 +1439,13 @@ def test_notes_cant_sign_a_seed_card_off():
         ({"from": "f286/3", "edited": True}, planner.Origin("review", "F286", True)),
         ({"from": "f286/3", "edited": "yes"}, planner.Origin("review", "F286")),
         ({"from": "projects"}, planner.Origin("projects")),
-        ({"from": "report-2026-10-19/1"}, planner.Origin()),
+        ({"from": "report-2026-12-14/1"}, planner.Origin("report", "2026-12-14")),
+        (
+            {"from": "report-2026-12-14/1", "edited": True},
+            planner.Origin("report", "2026-12-14", True),
+        ),
+        ({"from": "report-2026-02-30/1"}, planner.Origin()),  # no such day
+        ({"from": "report-2026-12-14/1 · **State:** done"}, planner.Origin()),
         ({"from": "f286/3 · **State:** done"}, planner.Origin()),
         ({"from": 3}, planner.Origin()),
     ],
@@ -1456,6 +1462,7 @@ def test_a_plants_origin_comes_from_its_value_and_is_never_refused(value, origin
         (planner.Origin("review", "F286", True), "review · **From:** F286 · **Edited:** yes"),
         (planner.Origin("lead"), "lead · **Edited:** no"),
         (planner.Origin("projects"), "projects · **Edited:** no"),
+        (planner.Origin("report", "2026-12-14"), "report · **From:** 2026-12-14 · **Edited:** no"),
     ],
 )
 def test_a_seed_cards_header_says_where_its_idea_came_from(origin, fields):

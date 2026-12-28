@@ -93,6 +93,8 @@ def test_a_card_reads_where_its_idea_came_from():
     old = card("f9", f"{head}\n")
     assert (old.origin, old.origin_from, old.edited) == ("owner", "", False)
     assert card("f9", f"{head} · **Origin:** garden\n").origin == "owner"
+    report = card("f9", f"{head} · **Origin:** report · **From:** 2026-12-14 · **Edited:** no\n")
+    assert (report.origin, report.origin_from, report.edited) == ("report", "2026-12-14", False)
 
 
 def test_a_cards_title_or_notes_never_set_its_origin():
