@@ -1,4 +1,4 @@
-# Milestone F471: I don't think the blocked ticket section is helpful in…
+# Milestone F471: A blocked ticket shows on its card's conversation, with a red side
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-28.
