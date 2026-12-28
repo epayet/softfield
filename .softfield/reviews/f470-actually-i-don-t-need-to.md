@@ -1,6 +1,6 @@
 # Review: F470, No notification when a plan I planted to build is approved, only when it's held
 
-- **Status:** reviewed, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-28.
 
 ## Sign-off sheet
 
