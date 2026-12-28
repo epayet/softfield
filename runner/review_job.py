@@ -4,6 +4,7 @@ the pre-review, fix tickets, findings and the merges they cover (docs/workflow.m
 import json
 import re
 import sqlite3
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -42,7 +43,17 @@ from runner.developer_job import _log_running
 from runner.due_reviews import RESTART, due_reviews
 from runner.gitops import Git
 from runner.lead_job import _repair_ticket, _written_tickets
-from runner.planner import PLANT, TURN_DOWN, TURNED_DOWN, without_source
+from runner.planner import (
+    LEAD,
+    OWNER,
+    PLANT,
+    TURN_DOWN,
+    TURNED_DOWN,
+    Origin,
+    plant_origin,
+    simpler_line,
+    without_source,
+)
 from runner.report import TaskRecord
 from runner.review import Finding, ReviewFileError, parse_checkpoint
 from runner.session import (
@@ -948,6 +959,65 @@ def turned_down_in(conn: sqlite3.Connection, monday: date) -> list[str]:
         if row["kind"] == TURN_DOWN
         and reports.monday_of(datetime.fromisoformat(row["created"])) == monday
     ]
+
+
+# --- who is steering: the week's new cards by who had the idea (F456 D1 to D5) ---------------
+
+_PLANTED_RE = re.compile(r"planted (\.softfield/cards/[^\s,;:]+\.md)")  # not "planted already"
+
+
+def steering(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> reports.Steering:
+    """Who had the ideas of the week of ``monday`` on ``projects``. A card is new once, in the
+    week of the first plant that worked and names it; whose it was is ``plant_origin``'s word,
+    or the lead's for a seed. A card path is unique in one project only, so each is read alone."""
+    own = edited = turned_down = 0
+    suggested: Counter[str] = Counter()
+    clean_ups: list[int] = []  # each new clean-up card's lines
+    for name in projects:
+        rows = conn.execute(
+            "SELECT r.* FROM owner_requests r JOIN projects p ON p.id = r.project_id"
+            " WHERE p.name = ? AND r.kind = ?",
+            (name, PLANT),
+        ).fetchall()
+        planted = sorted(
+            (datetime.fromisoformat(row["created"]), row["id"], found[1], row)
+            for row in rows
+            if (found := _PLANTED_RE.match(str(row["result"])))
+        )
+        first: dict[str, tuple[date, str, bool]] = {}  # card: its week, origin, clean-up or not
+        lines: Counter[str] = Counter()
+        for at, _, card, row in planted:
+            week = reports.monday_of(at)
+            if week > monday:
+                break
+            seed = bool(row["subject"])
+            origin = Origin(LEAD) if seed else plant_origin(row["value"])
+            simpler = not seed and simpler_line(row["value"]) is not None
+            lines[card] += simpler
+            first.setdefault(card, (week, origin.kind, simpler))
+            edited += week == monday and origin.edited  # the owner's own never is
+        for card, (week, kind, simpler) in first.items():
+            if week != monday:
+                continue
+            if kind == OWNER:
+                own += 1
+                continue
+            suggested[kind] += 1
+            if simpler:
+                clean_ups.append(lines[card])
+        turned_down += sum(
+            row["kind"] == TURN_DOWN
+            and reports.monday_of(datetime.fromisoformat(row["created"])) == monday
+            for row, _ in _latest_answers(conn, name)
+        )
+    return reports.Steering(
+        own=own,
+        suggested=dict(suggested),
+        clean_ups=len(clean_ups),
+        clean_up_lines=sum(clean_ups),
+        edited=edited,
+        turned_down=turned_down,
+    )
 
 
 def review_reason(key: str) -> str:

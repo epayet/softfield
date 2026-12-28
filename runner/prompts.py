@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from factory_dashboard.queries import LeadRow
-from factory_dashboard.reports import ClaudeWeek, Week
+from factory_dashboard.reports import ClaudeWeek, Steering, Week
 from runner import allowance, config
 from runner.memory import Drop, MemoryFile, source_words
 from runner.tasks import Task
@@ -1023,9 +1023,17 @@ never one that would hold back a security finding. Otherwise add none from them.
 # F294 D8 (ADR 58 item 7): only in a week with a last attempt.
 LAST_ATTEMPTS = """
 The last attempts (attempt 3, which Sonnet takes since ADR 58) are below by who took them. \
-Under What changed, in one or two bullets, compare each one's dollars per ticket, with the \
-escalations that followed, against the $1.59 per ticket they cost before ADR 58, and say \
-whether Sonnet is worth it.
+Under What changed, in one bullet, compare each one's dollars per ticket, with the escalations \
+that followed, against the $1.59 per ticket they cost before ADR 58, and say whether Sonnet is \
+worth it.
+"""
+# F456 D6: one bullet, in the whole factory's section only.
+STEERING_LINE = """
+Each scope's numbers say who had the idea for the week's new cards. Under What changed in the \
+whole factory's section only, in one bullet, say who is steering, in plain words: the owner's \
+own ideas against the factory's suggestions, and how many suggestions the owner edited or \
+turned down, beside the week before's. Name the clean-up cards apart: they are housekeeping, \
+not ideas. Don't advise planting more or less.
 """
 # F454 D4: only in a week with a reading of Claude's allowance; ``points`` is ``allowance.ROOM``.
 ROOM_LINE = """
@@ -1039,8 +1047,8 @@ change it.
 """
 # F179 D7: only in a week with a lead ticket that Opus didn't take.
 LEAD_SPLIT = """
-The week's lead tickets are below by agent and difficulty. Under What changed, in one or two \
-bullets, say how Sonnet did on them beside Opus, and the dollars it saved.
+The week's lead tickets are below by agent and difficulty. Under What changed, in one bullet, \
+say how Sonnet did on them beside Opus, and the dollars it saved.
 """
 
 
@@ -1069,6 +1077,33 @@ def _claude_numbers(found: ClaudeWeek) -> str:
         f"{found.tickets} tickets, {found.merged} merged, {_dollars(found.dollars)}, at most"
         f" {found.unused:.0%} unused at the reset of {allowance.when(found.resets_at)}{ran_out}"
         f" (last reading {allowance.when(found.read_at)})"
+    )
+
+
+# where a suggestion came from (`planner.Origin.kind`), in the order the brief gives them
+_SUGGESTERS = {
+    "review": "reviews",
+    "report": "weekly reports",
+    "projects": "the Projects page",
+    "lead": "the lead",
+}
+
+
+def _steering(found: Steering) -> str:
+    """Who had the ideas of one week (F456 D1 to D4), the clean-up cards named apart."""
+    by = ", ".join(
+        f"{name} {found.suggested[kind]}"
+        for kind, name in _SUGGESTERS.items()
+        if kind in found.suggested
+    )
+    suggested = f"{sum(found.suggested.values())} suggested" + (f" ({by})" if by else "")
+    if found.clean_ups:
+        suggested += (
+            f", {found.clean_ups} of them clean-up cards holding {found.clean_up_lines} lines"
+        )
+    return (
+        f"{found.new} new, {found.own} the owner's own, {suggested}; suggestions edited:"
+        f" {found.edited}; ideas turned down: {found.turned_down}"
     )
 
 
@@ -1120,6 +1155,9 @@ def week_numbers(week: Week) -> str:
             f" days up to its reset, not Monday to Sunday): {_claude_numbers(week.claude)}"
             f"{before(old)}"
         )
+    if week.steering is not None:  # F456 D5
+        old = _steering(then.steering) if then.steering is not None else "no numbers"
+        lines.append(f"- New cards by who had the idea: {_steering(week.steering)}{before(old)}")
     return "\n".join(lines)
 
 
@@ -1180,6 +1218,8 @@ def report_prompt(
         head += ROOM_LINE.format(points=round(allowance.ROOM * 100))
     if any(row.agent != "claude-opus" for _, week in scopes for row in week.lead):
         head += LEAD_SPLIT
+    if any(week.steering is not None for _, week in scopes):
+        head += STEERING_LINE
     numbers = [f"### Numbers: {name}\n\n{week_numbers(week)}\n" for name, week in scopes]
     return head + "\n" + "\n".join(numbers)
 

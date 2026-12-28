@@ -42,3 +42,10 @@ Read "What I found" and D1 to D6 in `.softfield/cards/f456-in-the-weekly-report-
 - the Reports page shows what it did, and doesn't compute these numbers
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

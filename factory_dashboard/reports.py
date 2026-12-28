@@ -97,6 +97,23 @@ class ClaudeWeek:
 
 
 @dataclass(frozen=True)
+class Steering:
+    """Who had the ideas of one week (F456 D1 to D5): the cards first planted in it, the owner's
+    own against the factory's suggestions, and what the owner did with those."""
+
+    own: int = 0
+    suggested: dict[str, int] = field(default_factory=dict)  # new cards, by where the idea came
+    clean_ups: int = 0  # of the suggested, the cards gathering reviews' `Simpler:` lines
+    clean_up_lines: int = 0  # the lines those held at the week's end
+    edited: int = 0  # suggestions planted in the week in the owner's words
+    turned_down: int = 0  # ideas whose latest answer, a turn-down, is of the week
+
+    @property
+    def new(self) -> int:
+        return self.own + sum(self.suggested.values())
+
+
+@dataclass(frozen=True)
 class Week:
     """One week's numbers, by agent or role where named; ``previous`` is the week before,
     with no ``previous`` of its own."""
@@ -122,6 +139,8 @@ class Week:
     # Filled by the report's brief only, on the whole factory's numbers (F454 D2): Claude's
     # allowance is shared, so no project has it. None with no reading for that week's reset.
     claude: ClaudeWeek | None = None
+    # Filled by the report's brief only (F456 D5), for every scope: the page shows none.
+    steering: Steering | None = None
 
     @property
     def rate(self) -> float | None:

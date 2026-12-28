@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from factory_dashboard.queries import LeadRow
-from factory_dashboard.reports import ClaudeWeek, LastAttempts, Week
+from factory_dashboard.reports import ClaudeWeek, LastAttempts, Steering, Week
 from runner import allowance, memory, milestone, planner, prompts, shots
 from runner.config import Checks
 from runner.prompts import local_prompt
@@ -460,6 +460,56 @@ def test_the_report_prompt_says_nothing_of_a_split_in_a_week_with_no_lead_ticket
     before = replace(week.previous, lead=[LeadRow("difficulty 4 or below", "claude-sonnet", 2)])
     text = prompts.report_prompt(monday, "r.md", [("x", replace(week, previous=before))])
     assert "lead tickets," not in text.lower() and "how Sonnet did" not in text
+
+
+def test_the_report_prompt_says_who_is_steering_and_asks_for_one_bullet():
+    """F456 D1 to D6: each scope's new cards by who had the idea, clean-up cards apart, beside
+    the week before's; one bullet, in the whole factory's section."""
+    monday = date(2026, 12, 21)
+    week = _a_week(monday, 80, 4)
+    assert week.previous is not None
+    now = Steering(
+        own=2,
+        suggested={"report": 1, "review": 2, "lead": 1, "projects": 1},
+        clean_ups=1,
+        clean_up_lines=3,
+        edited=1,
+        turned_down=2,
+    )
+    week = replace(week, steering=now, previous=replace(week.previous, steering=Steering()))
+    scopes = [("The whole factory", week), ("coucou", week)]
+    text = prompts.report_prompt(monday, "r.md", scopes)
+    lines = [t for t in text.splitlines() if t.startswith("- New cards by who had the idea: ")]
+    assert (
+        lines
+        == [
+            "- New cards by who had the idea: 7 new, 2 the owner's own, 5 suggested (reviews 2,"
+            " weekly reports 1, the Projects page 1, the lead 1), 1 of them clean-up cards"
+            " holding 3 lines; suggestions edited: 1; ideas turned down: 2 (the week before: 0"
+            " new, 0 the"
+            " owner's own, 0 suggested; suggestions edited: 0; ideas turned down: 0)"
+        ]
+        * 2
+    )
+    asked = " ".join(text.split("### Numbers:")[0].split())
+    for said in (
+        "Under What changed in the whole factory's section only, in one bullet",
+        "who is steering",
+        "in plain words",
+        "clean-up cards apart",
+        "Don't advise planting more or less",
+    ):
+        assert said in asked, said
+    silent = prompts.report_prompt(monday, "r.md", [("x", _a_week(monday, 80, 4))])
+    assert "steering" not in silent and "New cards" not in silent
+
+
+def test_the_report_prompt_asks_one_bullet_on_the_lead_tickets():
+    monday = date(2026, 11, 2)
+    week = replace(_a_week(monday, 80, 4), lead=[LeadRow("difficulty 4 or below", "claude-sonnet")])
+    asked = " ".join(prompts.report_prompt(monday, "r.md", [("x", week)]).split())
+    assert "Under What changed, in one bullet, say how Sonnet did" in asked
+    assert "one or two bullets" not in asked
 
 
 def test_the_report_prompt_judges_the_room_line_by_claudes_own_week(monkeypatch):

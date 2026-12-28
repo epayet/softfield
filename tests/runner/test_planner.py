@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from factory_dashboard import reports
 from runner import (
     allowance,
     card_docs,
@@ -2396,6 +2397,35 @@ def test_only_the_whole_factorys_numbers_have_claudes_week(tmp_path):
         assert numbers.previous is not None and numbers.previous.claude is None
 
 
+def test_every_scope_of_the_report_says_who_is_steering(tmp_path):
+    """F456 D5: the whole factory's and each project's, with the week before's, filled for the
+    brief only: the page's weeks have none."""
+    conn = metrics.open_db(tmp_path / "m.sqlite")
+    try:
+        for name, days in (("softfield", (15, 22)), ("bird-log", (23,))):
+            project = metrics.upsert_project(conn, name)
+            run = metrics.upsert_run(conn, project, "20261221-090000")
+            ticket = metrics.upsert_ticket(conn, project, "a-01", kind="developer")
+            metrics.start_job(
+                conn, run, ticket_id=ticket, milestone_id=None, role="developer",
+                agent="claude-sonnet", attempt=1, started="2026-12-22T10:00:00+00:00",
+            )  # fmt: skip
+            for day in days:
+                at = f"2026-12-{day}T12:00:00+00:00"
+                request = metrics.add_request(conn, project, "plant", None, '{"text": "x"}', at)
+                metrics.finish_request(conn, request, at, f"planted .softfield/cards/f{day}.md")
+        scopes = dict(planner_job.report_scopes(conn, "softfield", date(2026, 12, 21)))
+        page = reports.week(conn, ["softfield"], date(2026, 12, 21))
+    finally:
+        conn.close()
+    new = {
+        name: (week.steering.new, week.previous.steering.new)  # type: ignore[union-attr]
+        for name, week in scopes.items()
+    }
+    assert new == {reports.WHOLE_FACTORY: (2, 1), "softfield": (1, 1), "bird-log": (1, 0)}
+    assert page.steering is None
+
+
 def test_the_report_job_reads_every_projects_drops(repo, fake_model, monkeypatch):
     _on_wednesday(repo, monkeypatch)
     _dropped(repo)
@@ -2406,7 +2436,7 @@ def test_the_report_job_reads_every_projects_drops(repo, fake_model, monkeypatch
     for n in (1, 2, 3):
         assert f"why: {{reason}} {n}" in job.prompt
     assert "at most one suggestion" in job.prompt
-    assert "turned down" not in job.prompt
+    assert "## Ideas the owner turned down" not in job.prompt
 
 
 def test_the_report_job_reads_the_weeks_turned_down_ideas(repo, fake_model, monkeypatch):

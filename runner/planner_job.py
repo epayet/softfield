@@ -35,7 +35,7 @@ from runner.claude_job import Parked
 from runner.config import Config, factorys_own
 from runner.gitops import Git, GitError, with_trailers
 from runner.pick import _dispatch_tickets
-from runner.review_job import turned_down_in
+from runner.review_job import steering, turned_down_in
 from runner.session import (
     CHECK_TICKETS,
     CLAUDE,
@@ -847,19 +847,26 @@ def report_scopes(
     conn: sqlite3.Connection, project: str, monday: date
 ) -> list[tuple[str, reports.Week]]:
     """The week's numbers for the whole factory, then for each project with jobs that week,
-    in the owner's order (F59 D3, D5). The whole factory's alone has Claude's own week and the
-    one before (F454 D2)."""
+    in the owner's order (F59 D3, D5). Each has who had the week's ideas, and the week before's
+    (F456 D5); the whole factory's alone has Claude's own week and the one before (F454 D2)."""
+
+    def steered(numbers: reports.Week, names: list[str]) -> reports.Week:
+        before = numbers.previous
+        if before is not None:
+            before = replace(before, steering=steering(conn, names, before.monday))
+        return replace(numbers, steering=steering(conn, names, monday), previous=before)
+
     projects = [p.name for p in metrics.projects_in_order(conn)] or [project]
     whole = reports.week(conn, projects, monday)
     before = whole.previous
     if before is not None:
         before = replace(before, claude=reports.claude_week(conn, before.monday))
     whole = replace(whole, claude=reports.claude_week(conn, monday), previous=before)
-    scopes = [(reports.WHOLE_FACTORY, whole)]
+    scopes = [(reports.WHOLE_FACTORY, steered(whole, projects))]
     for name in projects:
         numbers = reports.week(conn, [name], monday)
         if numbers.jobs:
-            scopes.append((name, numbers))
+            scopes.append((name, steered(numbers, [name])))
     return scopes
 
 

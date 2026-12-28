@@ -438,8 +438,9 @@ def test_the_weekly_report_is_asked_for_in_short_first_then_bullets():
     assert "about 300 words a scope, the ideas and Memory lines not counted" in text
 
 
-def test_the_last_attempts_are_a_bullet_or_two_under_what_changed():
-    assert "Under What changed, in one or two bullets" in _brief(last_attempts=True)
+def test_the_last_attempts_are_one_bullet_under_what_changed():
+    """F456 D6: one bullet, to leave room for who is steering."""
+    assert "Under What changed, in one bullet" in _brief(last_attempts=True)
 
 
 def test_runner_report_refuses_an_unknown_milestone_or_database(in_repo, tmp_path, capsys):

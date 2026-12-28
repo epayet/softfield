@@ -1003,6 +1003,109 @@ def test_the_turn_downs_week_is_the_local_one(answers_db, monkeypatch, zone):
     assert len(listed) == (1 if zone == "Pacific/Auckland" else 0)
 
 
+# --- who is steering: the week's new cards by who had the idea (F456) ---
+
+WEEK = date(2026, 12, 7)
+NEXT_WEEK = date(2026, 12, 14)
+
+
+def _planted(conn, card: str, idea="", text="An idea.", *, edited=False, **over) -> None:
+    """A plant that worked, on the card ``card``."""
+    value: dict[str, object] = {"text": text}
+    if idea:
+        value["from"] = idea
+    if edited:
+        value["edited"] = True
+    over.setdefault("result", f"planted .softfield/cards/{card}.md")
+    _ask(conn, "plant", value, **over)
+
+
+def test_the_weeks_new_cards_are_counted_by_who_had_the_idea(answers_db):
+    _planted(answers_db, "f1-a")
+    _planted(answers_db, "f2-b", result="planted .softfield/cards/f2-b.md, queued for the lead")
+    _planted(answers_db, "f3-c", "f302/1")
+    _planted(answers_db, "f4-d", "report-2026-11-30/1")
+    _planted(answers_db, "f5-e", "projects")
+    _ask(answers_db, "plant", None, subject="general/1", result="planted .softfield/cards/f6-f.md")
+    found = review_job.steering(answers_db, ["coucou"], WEEK)
+    assert (found.new, found.own) == (6, 2)
+    assert found.suggested == {"review": 1, "report": 1, "projects": 1, "lead": 1}
+    assert (found.clean_ups, found.clean_up_lines, found.edited, found.turned_down) == (0, 0, 0, 0)
+
+
+def test_gathered_clean_up_lines_are_one_suggested_card_named_apart(answers_db):
+    for n in (1, 2, 3):
+        _planted(answers_db, "f7-clean-ups", f"f302/{n}", f"Simpler: drop {n}.")
+    _planted(answers_db, "f7-clean-ups", "f303/1", "Simpler: x.", at="2026-12-15T10:00:00+00:00")
+    found = review_job.steering(answers_db, ["coucou"], WEEK)
+    assert (found.new, found.suggested) == (1, {"review": 1})
+    assert (found.clean_ups, found.clean_up_lines) == (1, 3)
+    later = review_job.steering(answers_db, ["coucou"], NEXT_WEEK)
+    assert (later.new, later.clean_ups, later.clean_up_lines) == (0, 0, 0)
+
+
+def test_a_plant_that_made_no_card_counts_for_nothing(answers_db):
+    _planted(answers_db, "x", "f302/1", result="planted already: .softfield/cards/f1-a.md")
+    _planted(answers_db, "x", "f302/2", edited=True, result="an idea's title can't set its card")
+    _planted(answers_db, "x", result="cancelled by you")
+    _ask(answers_db, "plant", {"text": "Waiting"})  # still open
+    found = review_job.steering(answers_db, ["coucou"], WEEK)
+    assert found == review_job.steering(answers_db, [], WEEK)
+    assert (found.new, found.edited) == (0, 0)
+
+
+def test_a_suggestion_the_owner_edited_counts_and_their_own_words_never_do(answers_db):
+    _planted(answers_db, "f1-a", "f302/1", edited=True)
+    _planted(answers_db, "f2-b", "projects", edited=True)
+    _planted(answers_db, "f3-c", "f302/2")
+    _planted(answers_db, "f4-d", edited=True)  # the owner's own
+    assert review_job.steering(answers_db, ["coucou"], WEEK).edited == 2
+
+
+def test_an_idea_turned_down_counts_in_its_week_unless_planted_since(answers_db):
+    _turn_down(answers_db, "f1/1", "Down", at="2026-12-02T10:00:00+00:00")
+    _turn_down(answers_db, "f1/2", "Down")
+    _turn_down(answers_db, "f1/2", "Down", project="other")
+    _turn_down(answers_db, "f1/3", "Planted after all")
+    _planted(answers_db, "f9-x", "f1/3", "Planted after all")
+    both = review_job.steering(answers_db, ["coucou", "other"], WEEK)
+    assert (both.turned_down, both.new) == (2, 1)
+    assert review_job.steering(answers_db, ["other"], WEEK).turned_down == 1
+    assert review_job.steering(answers_db, ["coucou"], date(2026, 11, 30)).turned_down == 1
+
+
+def test_each_projects_cards_are_its_own(answers_db):
+    """Isolation: the same card path in two projects is two cards, and one project's count
+    reads none of the other's."""
+    _planted(answers_db, "f1-a")
+    _planted(answers_db, "f1-a", "f302/1", project="other")
+    assert review_job.steering(answers_db, ["coucou", "other"], WEEK).new == 2
+    mine = review_job.steering(answers_db, ["coucou"], WEEK)
+    assert (mine.new, mine.own, mine.suggested) == (1, 1, {})
+
+
+@pytest.mark.parametrize(
+    ("zone", "sunday", "monday"),
+    [
+        ("Pacific/Auckland", "2026-12-06T10:30:00+00:00", "2026-12-06T11:30:00+00:00"),
+        ("America/Los_Angeles", "2026-12-07T07:30:00+00:00", "2026-12-07T00:30:00-08:00"),
+    ],
+)
+def test_a_cards_week_is_the_local_one(answers_db, monkeypatch, zone, sunday, monday):
+    _planted(answers_db, "f1-a", at=sunday)  # Sunday 23:30 local
+    _planted(answers_db, "f2-b", "f302/1", at=monday)  # Monday 00:30 local
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    try:
+        before = review_job.steering(answers_db, ["coucou"], date(2026, 11, 30))
+        after = review_job.steering(answers_db, ["coucou"], WEEK)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert (before.new, before.own) == (1, 1)
+    assert (after.new, after.own) == (1, 0)
+
+
 def test_the_review_job_reads_the_answers_of_its_own_project_only(repo, monkeypatch):
     _milestone_repo(repo)
     conn = metrics.open_db(_config(repo).metrics_db)
