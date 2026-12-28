@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F475 mock-up: Needs you without archived projects</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark mode */
+  :root {
+    color-scheme: dark;
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --good: #5fd17a; --tick: var(--ink-2);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 20px/1.2 var(--display); letter-spacing: .03em; margin: 0 0 12px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 0 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .views { display: grid; gap: 20px; }
+  .view { min-width: 0; }
+  @media (max-width: 899px) {
+    .views[data-show="today"] .proposed, .views[data-show="proposed"] .today { display: none; }
+  }
+  @media (min-width: 900px) { .switch { display: none; } .views { grid-template-columns: 1fr 1fr; } }
+  .new { outline: 1px dashed var(--good); outline-offset: 4px; }
+  .note { color: var(--good); font-size: 13px; margin: 12px 0 0; }
+
+  /* ---- copied from dashboard.css ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; min-width: 0; position: relative; }
+  .panel.needs { border-color: var(--hazard); }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px;
+    background: var(--hazard); color: var(--hazard-ink); border-bottom: 1px solid var(--rule);
+    font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; order: 1; flex: 1; height: 8px; opacity: .35;
+    background: repeating-linear-gradient(-45deg, var(--hazard-ink) 0 6px, transparent 6px 12px); }
+  .panel > h2 .src { order: 2; font: 11px var(--mono); text-transform: none; letter-spacing: 0; color: var(--hazard-ink); }
+  .desks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 6px; }
+  .desk-plate { display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 10px; border: 1px solid var(--rule);
+    background: var(--plate); color: var(--fg); }
+  .desk-plate b { font: 700 16px var(--display); color: var(--hazard); }
+  .proj { display: inline-flex; align-items: center; font: 600 11px var(--mono); letter-spacing: .04em; color: var(--ink-2);
+    border: 1px solid var(--rule); padding: 1px 7px; position: relative; }
+  .proj::before, .proj::after { content: ""; position: absolute; width: 4px; height: 4px; border: solid var(--ink-2); }
+  .proj::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+  .proj::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+</style>
+</head>
+<body>
+<h1>F475: Needs you without archived projects</h1>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="views" data-show="proposed">
+  <div class="view today">
+    <h3>Today</h3>
+    <section class="panel needs">
+      <h2>Needs you <span class="src">every project · each item goes when it's done</span></h2>
+      <div class="desks">
+        <span class="desk-plate"><b>1</b><span class="proj">squash-coach</span><span>desk ›</span></span>
+        <span class="desk-plate"><b>1</b><span class="proj">epayet.github.io</span><span>desk ›</span></span>
+        <span class="desk-plate"><b>8</b><span class="proj">softfield</span><span>desk ›</span></span>
+      </div>
+    </section>
+  </div>
+  <div class="view proposed">
+    <h3>Proposed</h3>
+    <section class="panel needs">
+      <h2>Needs you <span class="src">every project · each item goes when it's done</span></h2>
+      <div class="desks new">
+        <span class="desk-plate"><b>1</b><span class="proj">epayet.github.io</span><span>desk ›</span></span>
+        <span class="desk-plate"><b>8</b><span class="proj">softfield</span><span>desk ›</span></span>
+      </div>
+    </section>
+    <p class="note">squash-coach is archived, so its plate is gone. It comes back if you unarchive the project.</p>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const views = document.querySelector(".views");
+    const buttons = document.querySelectorAll(".switch button");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        views.dataset.show = button.dataset.show;
+        buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
