@@ -38,9 +38,7 @@
         {% if a.mark_label %}
         <small>{{ a.mark_label }}</small>
         {% endif %}
-        {% if wp and wp.state == "on" %}
-        <small>under pace · today's {{ wp.pace }}</small>
-        {% endif %}
+
         {% if wp and wp.state == "over" and a.label == "Copilot" %}
         <small class="held-line"><b>Over pace:</b> no milestone reading until about <span class="until">{{ wp.until }}</span>; it still stands in for Claude's checkpoints</small>
         {% endif %}

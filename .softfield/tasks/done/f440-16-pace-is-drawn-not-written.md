@@ -28,3 +28,12 @@ The picture to build is Proposed under "/planning" and "/ (Next in line and the 
 - the Over pace and Last hours plates, Copilot's "Over pace" line, and "How to read the allowance" keep their words
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1101
+gate_failures: []
+tokens: 1274952
+```

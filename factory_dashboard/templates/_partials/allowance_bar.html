@@ -39,6 +39,6 @@
 <div class="stop-plate"><b>Last hours</b>{% if wp.full %}<span>everything waits for the reset<span class="until"> {{ wp.until }}</span></span>{% else %}<span>lead tickets may use the whole reserve, until <span class="until">{{ wp.until }}</span></span><small>{% if room %}Claude takes developer tickets too · {% endif %}what's left at the reset is lost</small>{% endif %}</div>
 {% endif %}
 {% if room and not (wp and wp.state == "last") %}
-<div class="stop-plate room"><b>Room to spare</b><span>Claude takes developer tickets too</span><small>{{ room.words }}</small></div>
+<div class="stop-plate room"><b>Room to spare</b><span>Claude takes developer tickets too</span></div>
 {% endif %}
 {% endmacro %}

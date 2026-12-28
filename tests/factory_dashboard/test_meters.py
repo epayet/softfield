@@ -54,8 +54,7 @@ def test_each_allowance_row_shows_its_own_reading_and_reset(allowance_client):
         " lead tickets go last from here",
         "claude-seven_day": "Claude week: 20% resets on Oct 9 12:00 read at 12:00"
         " lead tickets go last from here",
-        "copilot-month": "Copilot month: 2% resets on Nov 1 12:00 read at 12:00"
-        " under pace · today's 14%",
+        "copilot-month": "Copilot month: 2% resets on Nov 1 12:00 read at 12:00",
     }
     assert found["claude-seven_day"] != week
 
@@ -152,7 +151,7 @@ UNREAD = ("11:00:00.100000", "11:01:00.200000")
 UNREAD_2 = ("12:00:00.100000", "12:01:00.200000")
 RUNNING = ("13:00:00.100000", None)
 FRESH = (
-    "Copilot month: 50% resets on Oct 16 09:00 read on Oct 1 10:00 under pace · today's 68%"
+    "Copilot month: 50% resets on Oct 16 09:00 read on Oct 1 10:00"
     " at this rate: lasts to the reset, about 100% by then"
 )
 
@@ -171,7 +170,7 @@ def test_copilots_own_or_running_job_doesnt_count_as_unread(serve, db_path, jobs
             "2026-10-16",
             (OWN, UNREAD),
             "Copilot month: 50% Copilot ran 1 time since, but its usage couldn't be read"
-            " read on Oct 1 10:00 under pace · today's 68%",  # no "at this rate": it's outdated
+            " read on Oct 1 10:00",  # no "at this rate": it's outdated
         ),
         (
             "2026-10-02",
@@ -823,7 +822,6 @@ def test_under_pace_the_week_shows_the_post_and_stripes_but_no_plate(db_path):
     assert 'class="pace" style="left:33%"' in meter
     assert 'class="under-pace" style="left:calc(30% + 1px);width:3%"' in meter
     assert "over-pace" not in meter and "stop-plate" not in meter
-    assert "under pace · today's 33%" in _words(meter)
 
 
 def good_colour(page) -> str:
@@ -1013,7 +1011,6 @@ def test_on_pace_copilots_month_shows_its_post_and_on_pace(db_path):
     row = _copilot_row(html)
     assert 'class="pace" style="left:48%"' in meter(html, "copilot-month")
     assert "over-pace" not in row and "stop-plate" not in row
-    assert "under pace · today's 48%" in _words(row)
 
 
 def test_over_pace_copilots_month_is_striped_with_one_line_and_no_plate(db_path):
@@ -1506,7 +1503,7 @@ def _room_client(
 
 def test_the_room_plate_shows_when_week_has_enough_room(db_path, tmp_path):
     """f437-02: with the week at 11% and a pace line of 47%, the room plate shows
-    "Room to spare", "Claude takes developer tickets too", and "36 points under today's pace"."""
+    "Room to spare" and "Claude takes developer tickets too"."""
     from factory_dashboard.meters import claude_room
 
     client = _room_client(db_path, tmp_path, 0.11, timedelta(days=3, hours=7, minutes=12))
@@ -1525,7 +1522,6 @@ def test_the_room_plate_shows_when_week_has_enough_room(db_path, tmp_path):
     plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
     assert "Room to spare" in plate
     assert "Claude takes developer tickets too" in plate
-    assert "36 points under today's pace" in unescape(plate)
 
 
 def test_the_room_plate_shows_with_the_week_lever_on(db_path, tmp_path):
@@ -1844,12 +1840,11 @@ def test_over_pace_the_planning_week_bar_has_the_post_the_stripes_and_the_plate(
     assert "under pace ·" not in text and "under-pace" not in week
 
 
-def test_under_pace_the_planning_week_line_says_so_and_there_is_no_plate(db_path):
+def test_under_pace_the_planning_week_shows_the_post_and_stripes(db_path):
 
     _, week, text = _lead_window(_page(pace_client(db_path, 0.30, timedelta(days=4, hours=16))))
     assert 'class="pace" style="left:33%"' in week and "over-pace" not in week
     assert 'class="under-pace" style="left:calc(30% + 1px);width:3%"' in week
-    assert "· under pace · today's 33%" in text
     assert "Over pace" not in text and "Last hours" not in text
 
 
@@ -1858,10 +1853,9 @@ def test_under_pace_the_planning_stripes_post_and_flag_are_green(page, db_path, 
 
     switches = {"week": "2026-10-02T09:30:00+00:00"} if lever else {}
     client = _room_client(db_path, tmp_path, 0.30, timedelta(days=4, hours=16), switches=switches)
-    _, week, text = _lead_window(_page(client))
+    _, week, _text = _lead_window(_page(client))
     assert 'class="under-pace" style="left:calc(30% + 1px);width:3%"' in week
     assert 'class="pace" style="left:33%"' in week
-    assert "under pace · today's 33%" in text
     open_page(page, client, "/planning")
     assert_green_pace(page, "#lead-window .meter")
 
@@ -1927,7 +1921,6 @@ def test_the_planning_page_shows_room_plate_when_week_has_enough_room(db_path, t
     plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
     assert "Room to spare" in plate
     assert "Claude takes developer tickets too" in plate
-    assert "36 points under today's pace" in unescape(plate)
 
 
 def test_no_room_plate_on_planning_when_less_than_fifteen_points(db_path, tmp_path):
