@@ -1624,6 +1624,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the after picture showed what the tests couldn't: a shared partial that looked right on one page was restyled by the other page's list rules.
 - **Decisions affected:** none.
 
+### F456 (2026-12-28): the weekly report says who is steering ([review](../reviews/f456-in-the-weekly-report-show-how.md))
+
+- **Q1:** two lead tickets (difficulties 2 and 3) by Sonnet, both at the first attempt ($1.39, 11 minutes). No developer ticket and no checkpoint. Review round 1: one should-fix, fixed by the review. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan had counted the week's cards from the database, and the review's own query for the week before gave the same numbers. The built count itself has only run in tests: the first real report shows it on real data.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

@@ -943,6 +943,17 @@ def idea_answers(conn: sqlite3.Connection, project: str) -> str:
     return "\n".join(line for _, line in latest) or "none yet"
 
 
+def _turned_down(conn: sqlite3.Connection, project: str, monday: date) -> list[str]:
+    """The lines of ``project``'s ideas turned down in the week of ``monday`` and not planted
+    since: what the weekly report lists and what it counts (F357, F456 D4)."""
+    return [
+        line
+        for row, line in _latest_answers(conn, project)
+        if row["kind"] == TURN_DOWN
+        and reports.monday_of(datetime.fromisoformat(row["created"])) == monday
+    ]
+
+
 def turned_down_in(conn: sqlite3.Connection, monday: date) -> list[str]:
     """Every project's ideas turned down in the week of ``monday``, and not planted since, one
     line each with its project, for the weekly report (F357). An idea's id is unique in one
@@ -955,9 +966,7 @@ def turned_down_in(conn: sqlite3.Connection, monday: date) -> list[str]:
     return [
         f"- {name}, {line.removeprefix('- ')}"
         for (name,) in names
-        for row, line in _latest_answers(conn, name)
-        if row["kind"] == TURN_DOWN
-        and reports.monday_of(datetime.fromisoformat(row["created"])) == monday
+        for line in _turned_down(conn, name, monday)
     ]
 
 
@@ -1005,11 +1014,7 @@ def steering(conn: sqlite3.Connection, projects: Sequence[str], monday: date) ->
             suggested[kind] += 1
             if simpler:
                 clean_ups.append(lines[card])
-        turned_down += sum(
-            row["kind"] == TURN_DOWN
-            and reports.monday_of(datetime.fromisoformat(row["created"])) == monday
-            for row, _ in _latest_answers(conn, name)
-        )
+        turned_down += len(_turned_down(conn, name, monday))
     return reports.Steering(
         own=own,
         suggested=dict(suggested),
