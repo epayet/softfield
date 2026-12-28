@@ -28,3 +28,12 @@ The picture to build is Proposed under "/board" in `.softfield/cards/f440-mockup
 - every card with tickets keeps its progress bar and its count as today, one with none done included ("0 of 2 tickets" under an empty bar): the owner wants both
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1975
+gate_failures: []
+tokens: 5184676
+```

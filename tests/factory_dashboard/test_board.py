@@ -1126,17 +1126,16 @@ def _head(column: str) -> str:
 
 
 def test_each_stage_s_head_says_what_it_means_and_what_comes_next(board_client):
-    """F154 D2: its meaning and its count, then what moves a card on; Planted counts its
-    started cards too, and Harvested has no next step."""
+    """F154 D2: its meaning, how many are growing, and what moves a card on;
+    Harvested has no next step."""
     columns = _columns(_page(board_client))
     assert {stage: _head(column) for stage, column in columns.items()} == {
-        "seed": "Seed an idea, or a ticket set aside · 2"
-        " Next a conversation with the lead plans it",
-        "sprouting": "Sprouting being planned with the lead · 2 Next you approve the plan",
-        "planted": "Planted in line for the factory, #1 first · 6, 4 growing"
+        "seed": "Seed an idea, or a ticket set aside Next a conversation with the lead plans it",
+        "sprouting": "Sprouting being planned with the lead Next you approve the plan",
+        "planted": "Planted in line for the factory, #1 first, 4 growing"
         " Next every ticket done, then Claude reviews it",
-        "ripe": "Ripe needs your sign-off · 2 Next you sign off",
-        "harvested": "Harvested signed off or fixed · 2",
+        "ripe": "Ripe needs your sign-off Next you sign off",
+        "harvested": "Harvested signed off or fixed",
     }
     assert 'class="stage-next"' not in columns["harvested"]
 
@@ -1232,12 +1231,51 @@ def test_a_built_card_carries_the_stripe_class_and_its_tag_before_growing(board_
 def test_the_legend_says_what_the_striped_top_means(board_client):
     """F350 D4: a third swatch, after the bug's and the growing one."""
     html = _page(board_client)
-    legend = re.search(r'<div class="field-foot">\s*<p class="legend">(.*?)</p>', html, re.S)
+    legend = re.search(
+        r'<div class="field-foot">.*?<details class="legend">(.*?)</details>', html, re.S
+    )
     assert legend
     items = re.findall(r'<i class="swatch ([a-z-]+)"></i>([^<]*)</span>', legend[1])
     assert [name for name, _ in items][:3] == ["bug", "started", "built"]
     words = "planted to build (striped top: its plan was approved without you)"
     assert dict(items)["built"] == words
+
+
+def test_the_fold_says_how_the_board_works(board_client):
+    """F440-12: a closed fold at the foot with how to move a card, that nothing is sent
+    before Send new order, and the legend's five entries; its two links stay outside."""
+    html = _page(board_client)
+    foot = re.search(r'<div class="field-foot">(.*?)</div>\s*</section>', html, re.S)
+    assert foot
+    fold = re.search(
+        r'<details class="legend"><summary>(.*?)</summary>(.*?)</details>', foot[1], re.S
+    )
+    assert fold
+    assert "How the board works" in fold[1]
+    content = fold[2]
+    assert "Drag a card" in content
+    assert "Send new order" in content
+    swatches = re.findall(r'<i class="swatch ([a-z-]+)"></i>', content)
+    assert len(swatches) == 5
+    assert "bug" in swatches
+    assert "started" in swatches
+    assert "built" in swatches
+    assert "at-work-lead" in swatches
+    assert "at-work-developer" in swatches
+    links = re.findall(r'<a href="([^"]*)"', foot[1])
+    assert "/floor" in links[0]
+    assert "/milestones" in links[1]
+
+
+def test_the_board_head_has_no_paragraph(board_client):
+    """F440-12: the board's name has no paragraph under it."""
+    html = _page(board_client)
+    head = re.search(r'<header class="board-head">(.*?)</header>', html, re.S)
+    assert head
+    assert "<p>" not in head[1]
+    assert "<h1>" in head[1]
+    assert "The board" in head[1]
+    assert "aria-label" not in head[1]
 
 
 def test_a_card_s_link_opens_its_page(board_client):
@@ -1357,7 +1395,7 @@ def test_the_harvested_column_shows_four_cards_and_how_many_more(db_path):
     harvested = _columns(html)["harvested"]
     assert _links(harvested) == [f"/milestones/f{n}" for n in (33, 32, 31, 30)]
     assert re.search(r">\s*2 more harvested\b", harvested)
-    assert re.search(r"· 6, latest 4\b", harvested)
+    assert re.search(r"latest 4\b", harvested)
     assert _plots(html)["harvested"] == (6, "Harvested", False)
 
 
@@ -1414,10 +1452,9 @@ def test_a_started_card_shows_its_tickets_and_what_runs_now(board_client):
     assert "Now:" not in words
     planted = _columns(html)["planted"]
     assert re.search(r'<span class="meter"><span style="width: 33%">', planted)
-    # a ripe card carries the sign-off text
-    _, ripe, _ = _card(html, "/milestones/f1")
-    assert "Read the review and sign off" in ripe
-    assert "softfield signoff" not in ripe
+    # a ripe card still links to its review
+    match = re.search(r'<a class="card[^"]*" href="/milestones/f1\?[^"]*#review">', html)
+    assert match
 
 
 def _plots(html: str) -> dict[str, tuple[int, str, bool]]:
@@ -1693,17 +1730,14 @@ def test_without_scripts_a_phone_stacks_every_stage_with_cards(browser, board_cl
 
 
 @pytest.mark.parametrize("size", [PHONE, DISPLAY], ids=["phone", "display"])
-def test_ripe_card_words_fit_inside_the_card(page, board_client, size):
+def test_ripe_card_links_to_its_review(page, board_client, size):
     page.set_viewport_size(size)
     open_page(page, board_client, "/board#stage-ripe")
     page.evaluate("() => document.fonts.ready")
     cards = page.query_selector_all("#stage-ripe .card")
     assert cards
     for card in cards:
-        assert "Read the review and sign off" in card.inner_text()
-        box, words = card.bounding_box(), card.query_selector(".card-action").bounding_box()
-        assert box and words
-        assert box["x"] <= words["x"] and words["x"] + words["width"] <= box["x"] + box["width"] + 1
+        assert "#review" in card.get_attribute("href")
 
 
 @pytest.mark.parametrize("size", [PHONE, DISPLAY], ids=["phone", "display"])
@@ -1737,14 +1771,13 @@ def test_nothing_scrolls_sideways_on_a_narrow_desktop(page, board_client, width)
     assert _shown(page) == (["seed"] if width < 900 else list(STAGES))
 
 
-def test_ripe_card_says_read_the_review_and_signs_off(board_db, board_client):
+def test_ripe_card_links_to_its_review_html(board_db, board_client):
     html = _page(board_client)
     found = read(board_db)
     for c in found.stages["ripe"]:
         link = f"/milestones/{c.full_key}"
-        _, words, _ = _card(html, link)
-        assert "Read the review and sign off" in words
-        assert "softfield signoff" not in words
+        match = re.search(rf'<a class="card[^"]*" href="{re.escape(link)}\?[^"]*#review">', html)
+        assert match, f"link for {link} should end with #review"
 
 
 def test_ripe_card_link_ends_with_review_fragment(board_db, board_client):
