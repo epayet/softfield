@@ -16,6 +16,7 @@ from runner.ticket_checks import blocked_text
 from tests.factory_dashboard.conftest import (
     LOCAL,
     NOW,
+    OTHER,
     PROJECT,
     _at,
     open_page,
@@ -104,6 +105,8 @@ def test_list_puts_unworked_tickets_last_newest_row_first(tickets_client):
     assert [ticket for ticket, _ in rows[unworked:]] == [
         "f1-05-first",
         "f1-06-second",
+        "bug-01-test",
+        "f314-04-says-why",
         "f1-12-escalated",
     ]
 
@@ -237,6 +240,22 @@ def test_filter_by_milestone_shows_only_matching(tickets_client):
     for tid in ticket_ids:
         assert tid.startswith("f1-")
     assert "m4" not in html
+    # The Card column shows "F1" (upper case short key) for f1 tickets
+    assert re.search(r">F1<", html), "Card column should show 'F1' for f1 milestone"
+    # The link goes to the exact milestone key (with project param)
+    assert re.search(r'href="/tickets\?milestone=f1', html), "milestone=f1 link not found"
+    # Long-key milestone: filtering by short key prefix "f314" matches "f314-..."
+    resp = tickets_client.get("/tickets?milestone=f314")
+    html = resp.text
+    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
+    tbody_rows = [r for r in rows if "<td" in r and "<th" not in r]
+    ticket_ids = []
+    for r in tbody_rows:
+        m = re.search(r'href="/tickets/([^"?]+)', r)
+        if m:
+            ticket_ids.append(m.group(1))
+    assert "f314-04-says-why" in ticket_ids
+    assert len(ticket_ids) == 1
 
 
 def test_ticket_breadcrumbs(tickets_client):
@@ -383,23 +402,25 @@ def test_later_tickets_respects_milestone_filter(db_path, later_client):
     conn = open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
-        m4 = metrics.upsert_milestone(conn, project, "m4")
+        # A long milestone key whose short form is "m5"
+        m5_long = metrics.upsert_milestone(conn, project, "m5-extra-long-name", title="M5 extra")
         metrics.upsert_ticket(
             conn,
             project,
-            "m4-99-later",
-            milestone_id=m4,
+            "m5-extra-01-later",
+            milestone_id=m5_long,
             kind="developer",
             state="later",
             difficulty=2,
-            title="An m4 set-aside ticket.",
+            title="An m5 set-aside ticket.",
         )
     finally:
         conn.close()
 
-    html = later_client.get("/tickets?milestone=m4").text
+    # Filter by short key "m5" should match "m5-extra-01-later" (prefix match)
+    html = later_client.get("/tickets?milestone=m5").text
     later_section = section_raw(html, "later")
-    assert "m4-99-later" in later_section
+    assert "m5-extra-01-later" in later_section
     assert "f1-99-later" not in later_section
 
 
@@ -1379,21 +1400,52 @@ def test_the_page_plate_shows_later_count_when_there_are_any(later_client):
 
 
 def test_the_tickets_page_has_state_as_select(tickets_client):
-    """State is a select list with "any" first and the chosen one selected."""
+    """State is a select list with "any" first, options from the project's tickets, and the
+    chosen state remains selected."""
     html = tickets_client.get("/tickets").text
     assert '<select name="state">' in html
-    assert '<option value="">any</option>' in html
+    # "any" is the first option
+    select_match = re.search(r'<select[^>]*name="state"[^>]*>(.*?)</select>', html, re.S)
+    assert select_match
+    options = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>(.*?)</option>', select_match.group(1))
+    # "any" is first
+    assert options[0] == ("", "any")
+    # All states from the project's tickets are present
+    states = [o[0] for o in options if o[0]]
+    assert "done" in states
+    assert "escalated" in states
+    assert "running" in states
+    assert "ready" in states
+    # When no filter, no option has selected (implicit "any")
+    assert "selected" not in select_match.group(1)
+    # When a state filter is applied, that state is selected
     resp = tickets_client.get("/tickets?state=done")
     html = resp.text
     assert 'value="done" selected' in html
+    # The chosen state remains in the options
+    assert 'value="done"' in html
 
 
 def test_the_tickets_page_has_card_column_with_milestone_links(tickets_client):
-    """The Card column shows the milestone key linked to the filtered list, or "–"."""
+    """The Card column shows the milestone short key (upper case) linked to the filtered list,
+    or "–" for tickets with no card, or "bug" for bug tickets."""
     html = tickets_client.get("/tickets").text
-    # The main list has rows with Card column containing milestone links
-    assert "f1" in html  # milestone key appears in the Card column
-    assert 'href="/tickets?milestone=f1' in html
+    # The Card cell for f1 milestones shows "F1" (upper case short key) with the exact link
+    f1_card = re.search(
+        r'<td[^>]*>\s*<a href="/tickets\?milestone=f1[^"]*"[^>]*>F1</a>\s*</td>',
+        html,
+        re.S,
+    )
+    assert f1_card, "Card cell for f1 milestones not found"
+    # A bug ticket shows "bug" in the Card column
+    bug_cell = re.search(
+        r"<td[^>]*>\s*bug\s*</td>",
+        html,
+        re.S,
+    )
+    assert bug_cell, '"bug" not found in Card column for bug ticket'
+    # A ticket without a milestone shows "–" in the Card column
+    assert re.search(r"<td[^>]*>\s*–\s*</td>", html, re.S), '"–" not found in Card column'
 
 
 def test_the_later_fold_is_closed_when_opened(later_client):
@@ -1415,18 +1467,19 @@ def test_the_later_fold_shows_when_there_are_set_aside(later_client):
 
 def test_later_tickets_milestone_filter_matches_short_key(db_path, later_client):
     """list_later_tickets milestone filtering matches short keys like m4,
-    not just exact long keys."""
+    not just exact long keys. Uses a long milestone key to distinguish."""
     from runner.metrics import open_db
 
     conn = open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
-        m4 = metrics.upsert_milestone(conn, project, "m4")
+        # A long milestone key whose short form is "m4"
+        m4_long = metrics.upsert_milestone(conn, project, "m4-extra-long-name", title="M4 extra")
         metrics.upsert_ticket(
             conn,
             project,
-            "m4-99-later",
-            milestone_id=m4,
+            "m4-extra-01-later",
+            milestone_id=m4_long,
             kind="developer",
             state="later",
             difficulty=2,
@@ -1435,10 +1488,10 @@ def test_later_tickets_milestone_filter_matches_short_key(db_path, later_client)
     finally:
         conn.close()
 
-    # Filter by short key "m4" should match "m4-99-later"
+    # Filter by short key "m4" should match "m4-extra-01-later" (prefix match)
     html = later_client.get("/tickets?milestone=m4").text
     later_section = section_raw(html, "later")
-    assert "m4-99-later" in later_section
+    assert "m4-extra-01-later" in later_section
 
 
 def test_ticket_states_filters_by_project(db_path, tickets_client):
@@ -1447,23 +1500,38 @@ def test_ticket_states_filters_by_project(db_path, tickets_client):
 
     conn = open_db(db_path)
     try:
-        # Add a ticket with a unique state in a different context
+        # Add a ticket with a unique state in a different project
+        other = metrics.upsert_project(conn, OTHER)
+        m1 = metrics.upsert_milestone(conn, other, "m1")
+        metrics.upsert_ticket(
+            conn,
+            other,
+            "m1-01-frozen",
+            milestone_id=m1,
+            kind="developer",
+            state="frozen",
+            difficulty=1,
+            title="A frozen ticket.",
+        )
+        # Add a ticket with state "later" to the current project
         project = metrics.upsert_project(conn, PROJECT)
         f1 = metrics.upsert_milestone(conn, project, "f1")
         metrics.upsert_ticket(
             conn,
             project,
-            "f1-99-test",
+            "f1-99-later-test",
             milestone_id=f1,
             kind="developer",
             state="later",
             difficulty=1,
-            title="A test ticket.",
+            title="A later ticket.",
         )
     finally:
         conn.close()
 
     html = tickets_client.get("/tickets").text
+    # "frozen" is a state from another project; it should not appear in the state filter
+    assert "frozen" not in html
     # The state filter should include "later" from this project
     assert "later" in html
 
@@ -1474,6 +1542,27 @@ def test_tickets_page_header_says_difficulty_not_diff(tickets_client):
     assert "Difficulty" in html
     assert '<th class="num">Diff</th>' not in html
     assert "<th>Diff</th>" not in html
+
+
+def test_main_table_has_the_expected_headings(tickets_client):
+    """The main table header has exactly: Ticket, Card, Kind, Difficulty, State, Attempts,
+    Last worked, Merged by, Lines."""
+    html = tickets_client.get("/tickets").text
+    thead = re.search(r"<thead><tr>(.*?)</tr></thead>", html, re.S)
+    assert thead, "no <thead> in the tickets table"
+    ths = re.findall(r"<th[^>]*>(.*?)</th>", thead.group(1), re.S)
+    ths = [t.strip() for t in ths]
+    assert ths == [
+        "Ticket",
+        "Card",
+        "Kind",
+        "Difficulty",
+        "State",
+        "Attempts",
+        "Last worked",
+        "Merged by",
+        "Lines",
+    ]
 
 
 def list_cells(html: str, ticket: str) -> tuple[str, str]:

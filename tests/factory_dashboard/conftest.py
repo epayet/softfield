@@ -645,6 +645,37 @@ def write_tickets(conn: sqlite3.Connection) -> None:
             summary="ticket specific",
         )
 
+    # A long-key milestone for testing short-key prefix filtering
+    long_card = metrics.upsert_milestone(
+        conn,
+        project,
+        "f314-if-copilot-has-pacing-logic-it",
+        title="If copilot has pacing logic",
+    )
+    metrics.upsert_ticket(
+        conn,
+        project,
+        "f314-04-says-why",
+        milestone_id=long_card,
+        kind="developer",
+        state="ready",
+        difficulty=3,
+        title="Why.",
+    )
+
+    # A bug milestone for the Card column "bug" rendering test
+    bugs = metrics.upsert_milestone(conn, project, "bugs", state="building")
+    metrics.upsert_ticket(
+        conn,
+        project,
+        "bug-01-test",
+        milestone_id=bugs,
+        kind="developer",
+        state="ready",
+        difficulty=1,
+        title="A bug ticket.",
+    )
+
     # Live queue tickets (from write_live) so the list has all 9 f1 tickets.
     for ticket, goal in (("f1-06-second", "Queued second."), ("f1-05-first", "Queued first.")):
         metrics.upsert_ticket(
