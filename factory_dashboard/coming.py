@@ -104,6 +104,8 @@ class DeskItem:
     asked_star: str | None = field(default=None, kw_only=True)
     # F406: the since-the-review line on the desk row, or None
     since: str | None = field(default=None, kw_only=True)
+    # F457: the job's last words on the desk row, or None
+    said: str | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)

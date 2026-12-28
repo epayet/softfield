@@ -697,3 +697,208 @@ def test_a_replan_with_no_points_still_shows_its_title(planning, db_path, serve)
     html = _page(serve())
     assert "F9: rework the board · 1 key point ·" in html
     assert 'id="approve-f9-01-board"' in html
+
+
+# --- the job's words plate on the desk (f457-02) ----------------------------------------------
+
+
+def test_a_blocked_ticket_with_job_words_shows_the_plate_on_the_desk(planning, db_path, db, serve):
+    """An item "f9-01-x blocked: the lead ticket changed nothing · 2 tickets wait behind it"
+    with a second line "I changed nothing: the page is gone.": the row says the reason and,
+    in its own plate, "The job said" and the words."""
+    conn = metrics.open_db(db_path)
+    first = "f9-01-x blocked: the lead ticket changed nothing · 2 tickets wait behind it"
+    second = "I changed nothing: the page is gone."
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text=f"{first}\n{second}",
+            created=_at(timedelta(hours=4)),
+        )
+    finally:
+        conn.close()
+    blocked_group = next(g for g in desk(db, PROJECT, NOW) if g.key == "blocked")
+    [item] = blocked_group.items
+    assert item.said == "I changed nothing: the page is gone."
+    html = _page(serve())
+    assert "The job said" in html
+    assert "I changed nothing: the page is gone." in html
+
+
+def test_the_job_said_words_appear_once_in_the_row_and_not_in_its_link(
+    planning, db_path, db, serve
+):
+    """The words appear once in that row, and not in its link."""
+    conn = metrics.open_db(db_path)
+    first = "f9-01-x blocked: the lead ticket changed nothing · 2 tickets wait behind it"
+    second = "I changed nothing: the page is gone."
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text=f"{first}\n{second}",
+            created=_at(timedelta(hours=4)),
+        )
+    finally:
+        conn.close()
+    html = _page(serve())
+    article = _blocked_item(html, "f9-01-x")
+    # The words should appear exactly once in the article (in the job-said plate)
+    count = article.count("I changed nothing: the page is gone.")
+    assert count == 1, f"Expected 1 occurrence, found {count}"
+
+
+def test_the_plate_shows_while_the_lead_is_reading_and_once_its_fix_is_there(
+    planning, db_path, db, serve
+):
+    """The plate shows both while the lead is reading the block and once its fix is there."""
+    conn = metrics.open_db(db_path)
+    first = "f9-01-x blocked: the lead ticket changed nothing · 2 tickets wait behind it"
+    second = "I changed nothing: the page is gone."
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text=f"{first}\n{second}",
+            created=_at(timedelta(hours=4)),
+        )
+        thread = metrics.planner_thread(conn, project, "f9", _at(timedelta(minutes=5)))["id"]
+        metrics.add_planner_message(conn, thread, "runner", _at(timedelta(minutes=5)), LOOK)
+    finally:
+        conn.close()
+    html = _page(serve())
+    article = _blocked_item(html, "f9-01-x")
+    assert 'class="job-said"' in article
+    assert "The job said" in article
+    assert "I changed nothing: the page is gone." in article
+
+
+def test_words_with_html_tags_show_as_typed(planning, db_path, db, serve):
+    """Words with <b> in them show as typed, not rendered as HTML."""
+    conn = metrics.open_db(db_path)
+    first = "f9-01-x blocked: the lead ticket changed nothing · 2 tickets wait behind it"
+    second = "I changed <b>nothing</b>: the page is gone."
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text=f"{first}\n{second}",
+            created=_at(timedelta(hours=4)),
+        )
+    finally:
+        conn.close()
+    html = _page(serve())
+    article = _blocked_item(html, "f9-01-x")
+    assert "&lt;b&gt;nothing&lt;/b&gt;" in article
+
+
+def test_a_blocked_item_with_no_second_line_has_no_plate(planning, db_path, db, serve):
+    """A blocked item with no second line has no plate and looks as today."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text="f9-01-x blocked: the lead ticket changed nothing · 2 tickets wait behind it",
+            created=_at(timedelta(hours=4)),
+        )
+    finally:
+        conn.close()
+    blocked_group = next(g for g in desk(db, PROJECT, NOW) if g.key == "blocked")
+    [item] = blocked_group.items
+    assert item.said is None
+    html = _page(serve())
+    article = _blocked_item(html, "f9-01-x")
+    assert 'class="job-said"' not in article
+    assert "The job said" not in article
+
+
+@pytest.mark.parametrize(
+    ("button", "kind"),
+    [
+        ("try-again", "queue"),
+        ("set-aside", "set_aside"),
+    ],
+)
+def test_pressing_try_again_or_set_aside_hides_the_plate_at_once(
+    page, planning, db_path, serve, button, kind
+):
+    """Pressing Try again or Set aside the lead's fix hides the plate at once."""
+    conn = metrics.open_db(db_path)
+    first = "f9-01-x blocked: the lead ticket changed nothing · 2 tickets wait behind it"
+    second = "I changed nothing: the page is gone."
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text=f"{first}\n{second}",
+            created=_at(timedelta(hours=4)),
+        )
+        thread = metrics.planner_thread(conn, project, "f9", _at(timedelta(minutes=5)))["id"]
+        metrics.add_planner_message(conn, thread, "runner", _at(timedelta(minutes=5)), LOOK)
+        metrics.add_planner_message(
+            conn,
+            thread,
+            "lead",
+            _at(timedelta(minutes=1)),
+            "Looking.",
+            points=[{"n": 1, "title": "What went wrong"}],
+            proposals=[REPLAN],
+        )
+    finally:
+        conn.close()
+    open_page(page, serve(), "/planning")
+    page.click(f"#{button}-f9-01-x")
+    item = page.locator("#blocked-f9-01-x")
+    item.locator(f"text={ON_ITS_WAY[kind]}").wait_for()
+    plate = item.locator(".job-said")
+    assert not plate.is_visible()
+
+
+def test_at_390px_long_words_in_the_plate_wrap_and_page_does_not_scroll(
+    page, planning, db_path, serve
+):
+    """At 390 px wide, a long word in the plate wraps and the page doesn't scroll sideways."""
+    long_word = "x" * 200
+    conn = metrics.open_db(db_path)
+    first = "f9-01-x blocked: the lead ticket changed nothing · 2 tickets wait behind it"
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text=f"{first}\n{long_word}",
+            created=_at(timedelta(hours=4)),
+        )
+        thread = metrics.planner_thread(conn, project, "f9", _at(timedelta(minutes=5)))["id"]
+        metrics.add_planner_message(conn, thread, "runner", _at(timedelta(minutes=5)), LOOK)
+    finally:
+        conn.close()
+    open_page(page, serve(), "/planning")
+    page.set_viewport_size({"width": 390, "height": 800})
+    plate = page.locator(".job-said p")
+    plate.wait_for()
+    bbox = plate.bounding_box()
+    assert bbox is not None
+    assert bbox["width"] <= 390

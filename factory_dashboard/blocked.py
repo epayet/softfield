@@ -22,6 +22,7 @@ class BlockedFacts:
     fix_first_point: str | None = None
     fix_replan: dict[str, object] | None = None
     lead_replied: bool = False
+    said: str | None = None  # the job's last words, or None when the job said nothing
 
     @property
     def sentence(self) -> str:
@@ -47,7 +48,13 @@ def get_blocked_info(
     ).fetchone()
     if row is None:
         return None
-    reason = row["text"].removeprefix(f"{ticket} blocked: ")
+    _text = row["text"]
+    said: str | None = None
+    if "\n" in _text:
+        _text, said = _text.split("\n", 1)
+        if not said.strip():
+            said = None
+    reason = _text.removeprefix(f"{ticket} blocked: ")
     # Find the latest runner message starting with "<ticket> blocked:" on this project
     runner = conn.execute(
         "SELECT m.at, m.thread_id, t.card FROM planner_messages m"
@@ -58,7 +65,7 @@ def get_blocked_info(
         (project_id, f"{ticket} blocked:%"),
     ).fetchone()
     if runner is None:
-        return BlockedFacts(reason)
+        return BlockedFacts(reason, said=said)
     card = runner["card"]
     # Only "its work is on task/…" goes: "· N tickets wait behind it" may follow it
     reason = _WORK_ON_BRANCH.sub("", reason)
@@ -71,7 +78,7 @@ def get_blocked_info(
         (runner["thread_id"], runner["at"]),
     ).fetchone()
     if lead is None:
-        return BlockedFacts(reason, card)
+        return BlockedFacts(reason, card, said=said)
     points = json.loads(lead["points"]) if lead["points"] else []
     since = _when(lead["at"])
     if requests is None:
@@ -95,6 +102,7 @@ def get_blocked_info(
         str(points[0].get("title", "")) if points else None,
         fix_replan,
         lead_replied=True,
+        said=said,
     )
 
 
@@ -121,6 +129,7 @@ def _blocked(conn: sqlite3.Connection, project_id: int, requests: Asked) -> list
                     fix_first_point=facts.fix_first_point,
                     fix_replan=facts.fix_replan,
                     lead_replied=facts.lead_replied,
+                    said=facts.said,
                 )
             )
     return items

@@ -34,3 +34,12 @@ Read D5 in `.softfield/cards/f457-when-a-lead-ticket-is-blocked.md`. The picture
 - at 390 px wide, a long word in the plate wraps and the page doesn't scroll sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1619
+gate_failures: []
+tokens: 3581646
+```

@@ -183,6 +183,12 @@
           <span class="desk-title">{{ item.title }}</span>
           <span class="desk-words blocked-words">{{ item.words }}</span>
         </a>
+        {% if item.said %}
+        <div class="job-said">
+          <b>The job said</b>
+          <p>{{ item.said }}</p>
+        </div>
+        {% endif %}
         {% if item.fix_card %}
         <div class="fix">
           <div class="fix-hazard"></div>
@@ -276,6 +282,8 @@
     item.querySelector(".blocked-buttons").hidden = true;
     const fix = item.querySelector(".fix");
     if (fix) fix.hidden = true;
+    const plate = item.querySelector(".job-said");
+    if (plate) plate.hidden = true;
   }
   // F48 D2: a retry sent takes the card it retries off the desk at once (its group too, when
   // it was the last), and the form names it no more. The status's own polls bubble here too.
