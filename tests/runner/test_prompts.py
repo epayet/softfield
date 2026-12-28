@@ -567,68 +567,62 @@ def test_the_report_prompt_judges_the_room_line_by_claudes_own_week(monkeypatch)
         time.tzset()
 
 
-def test_the_report_prompt_says_when_claudes_meter_fell_and_asks_no_verdict(monkeypatch):
+def test_the_report_prompt_says_when_claudes_meter_fell_and_asks_no_verdict(paris, monkeypatch):
     """F469 D2, D3: each fall in the line of its week, in local time, and a sentence after the
     room line's ask; without a fall, both are as before."""
-    monkeypatch.setenv("TZ", "Asia/Tokyo")
-    time.tzset()
-    try:
-        monday = date(2026, 12, 21)
-        calm = ClaudeWeek(
-            tickets=15,
-            merged=14,
-            dollars=7.24,
-            unused=0.11,
-            read_at=datetime(2026, 12, 27, 22, 27, tzinfo=UTC),
-            resets_at=datetime(2026, 12, 28, 16, tzinfo=UTC),
-        )
-        fell = replace(calm, falls=(Fall(datetime(2026, 12, 25, 0, 37, tzinfo=UTC), 0.72, 0.0),))
-        twice = replace(
-            calm,
-            falls=(
-                Fall(datetime(2026, 12, 18, 0, 47, tzinfo=UTC), 0.93, 0.09),
-                Fall(datetime(2026, 12, 19, 3, 0, tzinfo=UTC), 0.5, 0.2),
-            ),
-        )
-        week = _a_week(monday, 80, 4)
-        assert week.previous is not None
-        before = week.previous
+    monday = date(2026, 12, 21)
+    calm = ClaudeWeek(
+        tickets=15,
+        merged=14,
+        dollars=7.24,
+        unused=0.11,
+        read_at=datetime(2026, 12, 27, 22, 27, tzinfo=UTC),
+        resets_at=datetime(2026, 12, 28, 16, tzinfo=UTC),
+    )
+    fell = replace(calm, falls=(Fall(datetime(2026, 12, 25, 0, 37, tzinfo=UTC), 0.72, 0.0),))
+    twice = replace(
+        calm,
+        falls=(
+            Fall(datetime(2026, 12, 18, 0, 47, tzinfo=UTC), 0.93, 0.09),
+            Fall(datetime(2026, 12, 19, 3, 0, tzinfo=UTC), 0.5, 0.2),
+        ),
+    )
+    week = _a_week(monday, 80, 4)
+    assert week.previous is not None
+    before = week.previous
 
-        def asked(now: ClaudeWeek, then: ClaudeWeek) -> tuple[str, str]:
-            found = replace(week, claude=now, previous=replace(before, claude=then))
-            text = prompts.report_prompt(monday, "r.md", [("x", found)])
-            [line] = [t for t in text.splitlines() if "because it had room" in t and t[:2] == "- "]
-            return " ".join(text.split("### Numbers:")[0].split()), line
+    def asked(now: ClaudeWeek, then: ClaudeWeek) -> tuple[str, str]:
+        found = replace(week, claude=now, previous=replace(before, claude=then))
+        text = prompts.report_prompt(monday, "r.md", [("x", found)])
+        [line] = [t for t in text.splitlines() if "because it had room" in t and t[:2] == "- "]
+        return " ".join(text.split("### Numbers:")[0].split()), line
 
-        ask, line = asked(calm, calm)
-        assert "fell" not in ask and "fell" not in line
-        same = (
-            "15 tickets, 14 merged, $7.24, at most 11% unused at the reset of Tue 29 Dec 01:00"
-            " (last reading Mon 28 Dec 07:27)"
-        )
-        assert line.endswith(f": {same} (the week before: {same})")
+    ask, line = asked(calm, calm)
+    assert "fell" not in ask and "fell" not in line
+    same = (
+        "15 tickets, 14 merged, $7.24, at most 11% unused at the reset of Mon 28 Dec 17:00"
+        " (last reading Sun 27 Dec 23:27)"
+    )
+    assert line.endswith(f": {same} (the week before: {same})")
 
-        said = "draw no verdict on the 15 points from that week"
-        one = "the meter fell from 72% to 0% on Fri 25 Dec 09:37"
-        with_fall, line = asked(fell, calm)
-        assert line.endswith(f": {same}; {one} (the week before: {same})")
-        assert with_fall.startswith(ask)
-        added = with_fall.removeprefix(ask)
-        assert "when the meter fell and from what to what" in added and said in added
+    said = "draw no verdict on the 15 points from that week"
+    one = "the meter fell from 72% to 0% on Fri 25 Dec 01:37"
+    with_fall, line = asked(fell, calm)
+    assert line.endswith(f": {same}; {one} (the week before: {same})")
+    assert with_fall.startswith(ask)
+    added = with_fall.removeprefix(ask)
+    assert "when the meter fell and from what to what" in added and said in added
 
-        with_old_fall, line = asked(calm, twice)
-        assert line.endswith(
-            f"(the week before: {same}; the meter fell from 93% to 9% on Fri 18 Dec 09:47;"
-            " the meter fell from 50% to 20% on Sat 19 Dec 12:00)"
-        )
-        assert with_old_fall == with_fall
+    with_old_fall, line = asked(calm, twice)
+    assert line.endswith(
+        f"(the week before: {same}; the meter fell from 93% to 9% on Fri 18 Dec 01:47;"
+        " the meter fell from 50% to 20% on Sat 19 Dec 04:00)"
+    )
+    assert with_old_fall == with_fall
 
-        monkeypatch.setattr(allowance, "ROOM", 0.2)
-        moved, _ = asked(fell, calm)
-        assert "verdict on the 20 points" in moved and "15 points" not in moved
-    finally:
-        monkeypatch.undo()
-        time.tzset()
+    monkeypatch.setattr(allowance, "ROOM", 0.2)
+    moved, _ = asked(fell, calm)
+    assert "verdict on the 20 points" in moved and "15 points" not in moved
 
 
 def _memory_file(path: str, words: int) -> memory.MemoryFile:

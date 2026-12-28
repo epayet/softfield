@@ -1631,6 +1631,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan had counted the week's cards from the database, and the review's own query for the week before gave the same numbers. The built count itself has only run in tests: the first real report shows it on real data.
 - **Decisions affected:** none.
 
+### F469 (2026-12-28): the weekly report says when Claude's meter fell back within its week ([review](../reviews/f469-in-the-weekly-report-s-line.md))
+
+- **Q1:** one lead ticket (difficulty 2) by Sonnet at the first attempt ($0.29, 5 minutes). No developer ticket and no checkpoint. Review round 1: no defect; one nit on a test, fixed by the review. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan had read the 13 recorded weeks before choosing what counts as a fall, and the review's own query found the same two falls and no other.
+- **Decisions affected:** F454 D4: a week in which the meter fell gets no verdict on the 15 points.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
