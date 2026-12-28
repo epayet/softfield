@@ -70,6 +70,11 @@ def _status(html: str) -> tuple[str, str, dict[str, str]]:
     return words[2], dot[3], buttons
 
 
+def _plates(html: str) -> list[str]:
+    """What is inside each readout plate, in the page's order."""
+    return re.findall(r'<div class="readout">(.*?)</div>', html, re.S)
+
+
 def one_project(db_path: Path) -> None:
     """The fixture's other project forgotten: the factory has coucou alone, as before F132."""
     conn = metrics.open_db(db_path)
@@ -146,37 +151,13 @@ def test_a_job_with_a_fresh_heartbeat_is_running_now(client):
     assert now_html, "no #now section"
     # The .readouts wrapper exists
     assert '<div class="readouts">' in now_html[1], "no .readouts wrapper"
-    plates = re.findall(r'<div class="readout">', now_html[1])
-    assert len(plates) >= 4, f"expected ≥4 readout plates, got {len(plates)}"
-
-    # Elapsed plate: <b>value</b><span>Elapsed</span>
-    elapsed = re.search(
-        r'<div class="readout"><b>([^<]+)</b><span>Elapsed</span></div>',
-        now_html[1],
-        re.S,
-    )
-    assert elapsed, "no elapsed readout plate"
-    assert elapsed[1].strip() == "12 min"
-
-    # Tokens plate: <b>value<small>tokens</small></b><span>Read · N turns</span>
-    tokens = re.search(
-        r'<div class="readout"><b>([^<]+)<small>tokens</small></b>'
-        r"<span>Read · (\d+) turns</span></div>",
-        now_html[1],
-        re.S,
-    )
-    assert tokens, "no tokens readout plate"
-    assert "42k" in tokens[1]
-    assert tokens[2] == "17"
-
-    # Heartbeat plate: <b>value<small>ago</small></b><span>Heartbeat</span>
-    hb = re.search(
-        r'<div class="readout"><b>([^<]+)<small>ago</small></b><span>Heartbeat</span></div>',
-        now_html[1],
-        re.S,
-    )
-    assert hb, "no heartbeat readout plate"
-    assert "30 s" in hb[1]
+    # Every plate, whole and in order: value, unit and label, with none extra or repeated.
+    assert _plates(now_html[1]) == [
+        "<b>12 min</b><span>Elapsed</span>",
+        "<b>5</b><span>Difficulty</span>",
+        "<b>42k<small>tokens</small></b><span>Read · 17 turns</span>",
+        "<b>30 s<small>ago</small></b><span>Heartbeat</span>",
+    ]
 
 
 def test_the_needs_you_section_has_exactly_panel_needs_class(client):
@@ -233,19 +214,12 @@ def test_a_waiting_job_shows_the_waiting_readout_plate(db_path):
     assert now_section, "no #now section"
     # The readouts wrapper exists
     assert '<div class="readouts">' in now_section[1], "no .readouts wrapper in waiting state"
-    # The waiting plate: a .readout with a <span> containing the waiting message
-    waiting = re.search(
-        r"<div class=\"readout\">"
-        r"<span>Waiting for Claude's limit to reset, until ([^<]+)</span></div>",
-        now_section[1],
-        re.S,
-    )
-    assert waiting, "no waiting readout plate"
-    assert "15:00" in waiting[1]
-    # No tokens plate in the waiting state
-    assert re.search(r"<small>tokens</small>", now_section[1], re.S) is None, (
-        "tokens plate should not appear in waiting state"
-    )
+    # The waiting plate takes the tokens plate's place; every plate, whole and in order.
+    assert _plates(now_section[1]) == [
+        "<b>5 min</b><span>Elapsed</span>",
+        "<span>Waiting for Claude's limit to reset, until 15:00</span>",
+        "<b>10 s<small>ago</small></b><span>Heartbeat</span>",
+    ]
 
 
 def _line_stops(html: str) -> list[str]:
