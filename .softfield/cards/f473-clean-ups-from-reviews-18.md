@@ -1,4 +1,4 @@
-# Milestone F473: Clean-ups from reviews
+# Milestone F473: Clean-ups from reviews: Memory buttons, look tests, time zone in tests
 
 > **State:** idea · **Origin:** review · **From:** F81 · **Edited:** no
 > Planted by the owner on 2026-12-28.
