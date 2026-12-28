@@ -1,4 +1,4 @@
-# Milestone F476: does green flag mean it's under pace or normal pace? it's…
+# Milestone F476: The pace flag is green only when well under the pace, yellow at normal pace
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-28.
