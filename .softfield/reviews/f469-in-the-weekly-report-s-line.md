@@ -1,6 +1,6 @@
 # Review: F469, The weekly report says when Claude's meter fell back within its week
 
-- **Status:** reviewed in one round on 2026-12-28, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-28.
 
 ## Sign-off sheet
 

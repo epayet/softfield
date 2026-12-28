@@ -1,6 +1,7 @@
 # Milestone F469: The weekly report says when Claude's meter fell back within its week
 
-> **State:** ready · **Origin:** review · **From:** F454 · **Edited:** no
+> **State:** done · **Origin:** review · **From:** F454 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-28. Base: git tag `f469-in-the-weekly-report-s-line-start`. Report: [`.softfield/reviews/f469-in-the-weekly-report-s-line.md`](../reviews/f469-in-the-weekly-report-s-line.md).
 > Planted by the owner on 2026-12-27.
 
 ## Notes
