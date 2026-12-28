@@ -59,7 +59,7 @@
     <div class="stat"><b>{{ savings.net | usd }}</b><span>net, on {{ savings.tickets }} delegated ticket{{ "s" if savings.tickets != 1 }}</span></div>
   </div>
   {% else %}
-  <p class="sub">No delegated tickets yet.</p>
+  {% with words="No delegated tickets yet." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>
 

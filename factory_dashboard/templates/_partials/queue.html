@@ -19,6 +19,6 @@
     </ol>
     <p class="queue-link"><a href="/queue">The whole queue ›</a></p>
   {% else %}
-    <p class="sub">{{ no_plan }}</p>
+    {% with words=no_plan %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>

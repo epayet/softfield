@@ -150,7 +150,7 @@
         {% for c in cards %}
         <div class="slot{% if c.developers %} dev-{{ c.developers.look }}{% endif %}{% if c.at_work %} at-work {{ c.at_work.who }}{% if c.at_work.waiting_clock %} held{% endif %}{% endif %}" data-key="{{ c.key | lower }}" data-stage="{{ stage }}">{{ card_link(c) }}{% if stage in ("seed", "sprouting", "planted") %}{{ card_actions(c) }}{% endif %}</div>
         {% else %}
-        <div class="empty">{% include "_partials/idle_crate.svg" %}<span>Nothing here.</span></div>
+        {% with words="Nothing here." %}{% include "_partials/empty.html" %}{% endwith %}
         {% endfor %}
         {% if more %}<a class="more" href="/milestones{{ q }}">{{ more }} more harvested ›</a>{% endif %}
       </div>

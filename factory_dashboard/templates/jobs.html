@@ -52,7 +52,7 @@
   <p class="sub">Showing 200 of {{ total }}: {{ more }} more</p>
   {% endif %}
   {% elif not left_out %}
-  <p class="sub">No jobs match</p>
+  {% with words="No jobs match" %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
   {% if left_out %}
   <p class="sub left-out">{{ "{:,}".format(left_out) }} {{ "check that Claude is back is" if left_out == 1 else "checks that Claude is back are" }} left out · <a href="{{ all_href }}">show {{ "it" if left_out == 1 else "them" }} ›</a></p>

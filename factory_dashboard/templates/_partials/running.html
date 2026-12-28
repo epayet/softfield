@@ -70,7 +70,7 @@
     {% endif %}
   </div>
   {% else %}
-  <p class="sub">Nothing is running.</p>
+  {% with words="Nothing is running." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endfor %}
   {% endfor %}
 

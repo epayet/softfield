@@ -19,6 +19,16 @@ The picture: [`f81-mockup/theme-pass.html`](f81-mockup/theme-pass.html) (Today a
 - `planning.html`, `thread.html` and `proposal.html` carry no `style=` but the computed widths and positions of meters; a test holds it.
 - The owner checks the Overview and the Planning room on the phone, both themes.
 
+## Before and after
+- `/`
+- `/planning`
+- `/planning/f81`
+- `/planning/f224/proposals/approve-first-plan`
+- `/tickets`
+- `/agents`
+- `/bench`
+- `/jobs?milestone=none`
+
 ## Assessment (2026-10-26, from `dashboard.css` and the templates)
 - **Themed already:** the top bar (hazard stripe, tab plate), the floor (machines, belts, crates, smoke), the board (plots, stage heads, area edges), the reserve lever, the set-aside plate (F159), the card page's "What it's about" (F158), the Projects page.
 - **Plain:** the generic `.panel` every other page uses (a flat bay and a title, no plate or ticks); round pills, the crate card, `.empty` and the new-version note (rounded corners); stat boxes; the Queue panel's `h3` title, unlike the rest.

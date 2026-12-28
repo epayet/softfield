@@ -34,6 +34,6 @@
     <p class="away-more"><a href="/history?since={{ since.isoformat() | urlencode }}&amp;project={{ project | urlencode }}">The whole night, step by step, in the History ›</a></p>
     {% endif %}
   {% else %}
-  <p class="sub">Nothing happened since {{ since.strftime("%H:%M") }}.</p>
+  {% with words="Nothing happened since " ~ since.strftime("%H:%M") ~ "." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>

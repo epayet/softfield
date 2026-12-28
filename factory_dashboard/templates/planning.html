@@ -257,7 +257,7 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="empty">{% include "_partials/idle_crate.svg" %}<span>Nothing waits for you.</span></div>
+    {% with words="Nothing waits for you." %}{% include "_partials/empty.html" %}{% endwith %}
     {% endfor %}
   </section>
   </div>

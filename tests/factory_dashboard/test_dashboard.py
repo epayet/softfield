@@ -419,16 +419,8 @@ def test_needs_you_panel_shows_yellow_plate(page, client):
     assert h2_bg == "rgb(242, 177, 10)", f"needs h2 background {h2_bg} != hazard yellow"
 
 
-def test_about_and_aside_still_render(page, client):
-    """.about and .aside still render with their own ticks."""
-    page.set_viewport_size(DISPLAY)
-    page.emulate_media(color_scheme="dark")
-    open_page(page, client, "/")
-    page.evaluate("() => document.fonts.ready")
-
-    # .about should exist on the card page or similar
-    # .aside should exist on the set-aside plate
-    # We check the CSS tokens are correct rather than rendering
+def test_about_and_aside_place_their_own_ticks():
+    """.about and .aside keep their own corners for the ticks, in the stylesheet."""
     css = (STATIC / "dashboard.css").read_text()
     # .about still has its own tick positioning
     assert re.search(r"\.about::before.*top: -1px.*left: -1px", css, re.S)
@@ -501,26 +493,46 @@ def test_no_border_radius_except_top_bar_status_dot():
         pytest.fail(f"border-radius found in {selector}: {body}")
 
 
-def test_idle_crate_svg_exists():
-    """The idle crate SVG exists at the expected path."""
-    svg_path = STATIC.parent / "templates" / "_partials" / "idle_crate.svg"
-    assert svg_path.exists(), "idle_crate.svg not found"
-    svg = svg_path.read_text()
-    assert "<svg" in svg
-    assert 'viewBox="0 0 40 34"' in svg
-    assert 'stroke="currentColor"' in svg
+@pytest.mark.parametrize(
+    ("address", "panel", "words"),
+    [
+        ("/", "#now", "Nothing is running."),
+        ("/projects", "#projects-now", "Nothing runs now."),
+        ("/jobs?milestone=none", "#jobs", "No jobs match"),
+        ("/tickets?milestone=none", "#tickets", "No tickets match"),
+        ("/bench", "#bench", "Nothing benched yet."),
+    ],
+)
+def test_an_empty_panel_draws_the_idle_crate_beside_its_words(page, serve, address, panel, words):
+    """F81: the crate is drawn at its size, left of the words, in the muted ink."""
+    open_page(page, serve(live=False), address)
+    empty = page.locator(f"{panel} .empty")
+    assert empty.inner_text().startswith(words)
+    crate, said = empty.locator("svg"), empty.locator("span")
+    box, beside = crate.bounding_box(), said.bounding_box()
+    assert (box["width"], box["height"]) == (40, 34)
+    assert box["x"] + box["width"] <= beside["x"]
+    assert crate.evaluate("e => getComputedStyle(e).color") == token_colour(page, "--muted")
 
 
-def test_idle_crate_svg_draws_a_crate():
-    """The idle crate SVG draws a crate on a floor line."""
-    svg_path = STATIC.parent / "templates" / "_partials" / "idle_crate.svg"
-    svg = svg_path.read_text()
-    # Crate body (rect)
-    assert "<rect" in svg
-    # Crate internal lines (dashed)
-    assert "stroke-dasharray" in svg
-    # Floor line
-    assert "<path" in svg and "M0 32h40" in svg
+def test_no_panel_says_it_is_empty_without_the_crate():
+    """F81: an empty panel's words go through ``_partials/empty.html``, never a bare line."""
+    bare = re.compile(r'<(?:p|div) class="(?:sub|muted)">(?:No|Nothing) ')
+    for template in (STATIC.parent / "templates").rglob("*.html"):
+        for section in re.findall(
+            r'<section[^>]*class="panel\b[^>]*>.*?</section>', template.read_text(), re.S
+        ):
+            assert not bare.search(section), f"{template.name}: {bare.search(section)}"
+
+
+def test_next_in_line_is_a_small_muted_heading(page, serve, db_path):
+    """F81: the queue's own heading keeps its look, not the browser's."""
+    _plan(db_path, (PROJECT, "f1-05-first"))
+    open_page(page, serve(), "/")
+    look = page.get_by_role("heading", name="Next in line").evaluate(
+        "e => { const s = getComputedStyle(e); return [s.fontSize, s.textTransform, s.color]; }"
+    )
+    assert look == ["12px", "uppercase", token_colour(page, "--muted")]
 
 
 def test_pill_is_square_with_square_lamp():

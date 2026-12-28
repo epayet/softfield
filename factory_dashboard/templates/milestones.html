@@ -26,7 +26,7 @@
     </tbody>
   </table></div>
   {% else %}
-  <p class="sub">No milestones yet.</p>
+  {% with words="No milestones yet." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>
 

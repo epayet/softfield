@@ -24,7 +24,7 @@
     </tbody>
   </table></div>
   {% elif not left_out %}
-  <p class="sub">No runs yet.</p>
+  {% with words="No runs yet." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
   {% if left_out %}
   <p class="sub left-out">{{ "{:,}".format(left_out) }} {{ "run that had nothing to do is" if left_out == 1 else "runs that had nothing to do are" }} left out · <a href="/runs{{ q }}&amp;all=1">show {{ "it" if left_out == 1 else "them" }} ›</a></p>

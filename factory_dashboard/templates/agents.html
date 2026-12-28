@@ -119,7 +119,7 @@
     <span>"as rated" is within 5 points; under 3 tickets is too few to say</span>
   </div>
   {% else %}
-  <p class="sub">No coding games to show.</p>
+  {% with words="No coding games to show." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>
 

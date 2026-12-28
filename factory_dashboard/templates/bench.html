@@ -23,7 +23,8 @@
     </tbody>
   </table></div>
   {% else %}
-  <p class="sub">Nothing benched yet. Replay finished tickets for chosen agents with <code>{{ command }}</code></p>
+  {% set words %}Nothing benched yet. Replay finished tickets for chosen agents with <code>{{ command }}</code>{% endset %}
+  {% include "_partials/empty.html" %}
   {% endif %}
 </section>
 

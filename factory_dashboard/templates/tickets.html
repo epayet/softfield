@@ -61,7 +61,7 @@
     </tbody>
   </table></div>
   {% else %}
-  <p class="sub">No tickets match</p>
+  {% with words="No tickets match" %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>
 
