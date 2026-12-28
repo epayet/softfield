@@ -39,6 +39,7 @@ from factory_dashboard.sheet import (
     _milestone_spend,
     _review,
     asks_nothing,
+    code_part,
     done_when_tally,
     gists,
     review_ideas,
@@ -543,6 +544,7 @@ def milestone_detail(
     card = milestone_card(conn, project, now, key)  # None for a removed one: no stage
     grew = how_it_grew(card, detail.started, detail.ended)
     repo = _repo(conn, project)
+    code = code_part(conn, project, repo, key) if detail.signoff else None
     # under "What changed", so only where that shows (F85 D7)
     shots = (
         shots_panel(conn, project, project_id, repo, key, "?" + urlencode({"project": project}))
@@ -573,6 +575,7 @@ def milestone_detail(
             "gists": gists(detail, grew),
             "review": review,
             "shots": shots,
+            "code": code,
             "not_yet": done_when_tally((detail.signoff or {}).get("done_check", ""))[1],
         },
     )

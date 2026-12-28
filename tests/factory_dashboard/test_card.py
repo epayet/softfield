@@ -1705,15 +1705,20 @@ def test_what_it_cost_says_the_code_its_merged_tickets_added(
     _ripe_card(db_path, "f187-utc", _F187_SHEET)
     _count_code(db_path, "f187-utc", added, removed)
     page = serve().get("/milestones/f187-utc").text
-    assert _gist(page, "results") == f"What it cost $4.15, of which the review $2.85 · code {net}"
-    assert f"Code lines {inside}" in _words(_part(page, "results"))
+    assert _gist(page, "results") == "What it cost $4.15, of which the review $2.85"
+    words = _words(_part(page, "code"))
+    assert f"+{added}" in words and f"−{removed}" in words
+    assert "f187-utc-01-clocks" in words
 
 
 def test_code_lines_without_a_cost_still_draw_what_it_cost(db_path, serve):
     _ripe_card(db_path, "f188-bare", _F187_SHEET, costs=False)
     _count_code(db_path, "f188-bare", 92, 13)
     page = serve().get("/milestones/f188-bare").text
-    assert _gist(page, "results") == "What it cost code +79 lines"
+    assert _gist(page, "results") == "What it cost"
+    words = _words(_part(page, "code"))
+    assert "+92" in words and "−13" in words and "net +79" in words
+    assert "f188-bare-01-clocks" in words
 
 
 def test_a_card_with_no_sheet_yet_says_its_code_lines_in_its_results(db_path, serve):

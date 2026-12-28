@@ -30,3 +30,12 @@ The picture to build is Proposed in `.softfield/cards/f464-mockup/code-and-commi
 - a card with no review yet still says "Code lines +92 −13, net +79" in its Results, and has no plate
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1920
+gate_failures: []
+tokens: 4034453
+```
