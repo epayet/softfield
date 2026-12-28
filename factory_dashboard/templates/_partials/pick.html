@@ -1,0 +1,12 @@
+{# The pick macro (f440-07): a select list with "any" first, for filters. #}
+{% macro pick(label, name, values, chosen) %}
+<label>{{ label }}
+  <select name="{{ name }}">
+    <option value="">any</option>
+    {% if chosen and chosen not in values %}<option value="{{ chosen }}" selected>{{ chosen }}</option>{% endif %}
+    {% for value in values %}
+    <option value="{{ value }}"{% if chosen == value %} selected{% endif %}>{{ value }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}

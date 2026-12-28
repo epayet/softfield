@@ -1,24 +1,54 @@
 {% extends "base.html" %}
+{% from "_partials/page_plate.html" import page_plate %}
+{% from "_partials/pick.html" import pick %}
 {% block title %}Tickets · {{ project }}{% endblock %}
 {% block content %}
 <div class="page">
+
+{% if later_count %}
+{{ page_plate("Tickets", [("{:,}".format(later_count), "set aside")]) }}
+{% else %}
+{{ page_plate("Tickets", [("{:,}".format(ticket_count), "ticket" if ticket_count == 1 else "tickets")]) }}
+{% endif %}
 
 <section id="tickets" class="panel">
   <h2>Tickets <span class="src">latest work first</span></h2>
 
   <form class="filters" method="get">
-    <label>Milestone
+    <label>Card
       <input type="text" name="milestone" value="{{ milestone_filter or '' }}">
     </label>
-    <label>State
-      <input type="text" name="state" value="{{ state_filter or '' }}">
-    </label>
+    {{ pick("State", "state", state_options, state_filter) }}
     <button>Show</button>
   </form>
 
+  {% if tickets %}
+  <div class="scroll"><table>
+    <thead><tr><th>Ticket</th><th>Card</th><th>Kind</th><th class="num">Diff</th><th>State</th><th class="num">Attempts</th><th>Last worked</th><th>Merged by</th><th class="num">Lines</th></tr></thead>
+    <tbody>
+      {% for t in tickets %}
+      <tr>
+        <td class="id"><a href="/tickets/{{ t.ticket }}{{ q }}">{{ t.ticket }}</a></td>
+        <td>{% if t.milestone and t.milestone != "bugs" %}<a href="/tickets?milestone={{ t.milestone }}{{ q }}">{{ t.milestone }}</a>{% else %}–{% endif %}</td>
+        <td>{{ t.kind or "–" }}</td>
+        <td class="num">{{ t.difficulty or "–" }}</td>
+        <td>{{ t.state or "–" }}</td>
+        <td class="num">{{ t.attempts }}</td>
+        <td data-col="last-worked">{% if t.last_worked is not none %}{{ t.last_worked | ago }} ago{% else %}–{% endif %}</td>
+        <td>{{ t.merged_by or "–" }}</td>
+        <td class="num">{{ t.lines_changed if t.lines_changed is not none else "–" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  {% with words="No tickets match" %}{% include "_partials/empty.html" %}{% endwith %}
+  {% endif %}
+
   {% if later_tickets %}
-  <section id="later" class="panel">
-    <h2>Set aside <span class="src">tickets that won't run until you queue them</span></h2>
+  <details class="panel details-section" id="later">
+    <summary>Set aside · {{ later_tickets | length }}</summary>
+    <div class="details-inner">
     <div class="scroll"><table>
       <thead><tr><th>ID</th><th>Goal</th><th>Kind</th><th>Queue</th></tr></thead>
       <tbody>
@@ -38,31 +68,10 @@
         {% endfor %}
       </tbody>
     </table></div>
-  </section>
+    </div>
+  </details>
   {% endif %}
 
-  {% if tickets %}
-  <div class="scroll"><table>
-    <thead><tr><th>ID</th><th>Milestone</th><th>Kind</th><th class="num">Diff</th><th>State</th><th class="num">Attempts</th><th>Last worked</th><th>Merged by</th><th class="num">Lines</th></tr></thead>
-    <tbody>
-      {% for t in tickets %}
-      <tr>
-        <td class="id"><a href="/tickets/{{ t.ticket }}{{ q }}">{{ t.ticket }}</a></td>
-        <td>{% if t.milestone %}<a href="/tickets?milestone={{ t.milestone }}{{ q }}">{{ t.milestone }}</a>{% else %}–{% endif %}</td>
-        <td>{{ t.kind or "–" }}</td>
-        <td class="num">{{ t.difficulty or "–" }}</td>
-        <td>{{ t.state or "–" }}</td>
-        <td class="num">{{ t.attempts }}</td>
-        <td data-col="last-worked">{% if t.last_worked is not none %}{{ t.last_worked | ago }} ago{% else %}–{% endif %}</td>
-        <td>{{ t.merged_by or "–" }}</td>
-        <td class="num">{{ t.lines_changed if t.lines_changed is not none else "–" }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table></div>
-  {% else %}
-  {% with words="No tickets match" %}{% include "_partials/empty.html" %}{% endwith %}
-  {% endif %}
 </section>
 
 </div>

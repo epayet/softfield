@@ -245,12 +245,14 @@ def list_tickets(
 
     A ticket with no job yet comes after every worked one.
     """
-    conditions = ["p.name = ?"]
+    conditions: list[str] = ["p.name = ?"]
     params: list[object] = [project]
 
     if milestone:
-        conditions.append("m.key = ?")
-        params.append(milestone)
+        # The long key, or the short one (F314) it starts with.
+        key = milestone.strip().lower()
+        conditions.append("(m.key = ? OR substr(m.key, 1, ?) = ?)")
+        params.extend([milestone, len(key) + 1, f"{key}-"])
     if state:
         conditions.append("t.state = ?")
         params.append(state)
@@ -468,6 +470,14 @@ def ticket_findings(
     ]
 
 
+def ticket_states(conn: sqlite3.Connection) -> list[str]:
+    """Distinct ticket states for the State filter select."""
+    rows = conn.execute(
+        "SELECT DISTINCT state FROM tickets WHERE state IS NOT NULL ORDER BY state"
+    ).fetchall()
+    return [r["state"] for r in rows if r["state"]]
+
+
 @router.get("/tickets", response_class=HTMLResponse)
 def tickets_page(
     request: Request,
@@ -489,8 +499,11 @@ def tickets_page(
             "active": "/tickets",
             "tickets": tickets,
             "later_tickets": later_tickets,
+            "ticket_count": len(tickets),
+            "later_count": len(later_tickets),
             "milestone_filter": milestone,
             "state_filter": state,
+            "state_options": ticket_states(conn),
         },
     )
 

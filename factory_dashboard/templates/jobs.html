@@ -1,16 +1,6 @@
 {% extends "base.html" %}
 {% from "_partials/page_plate.html" import page_plate %}
-{% macro pick(label, name, values, chosen) %}
-<label>{{ label }}
-  <select name="{{ name }}">
-    <option value="">any</option>
-    {% if chosen and chosen not in values %}<option value="{{ chosen }}" selected>{{ chosen }}</option>{% endif %}
-    {% for value in values %}
-    <option value="{{ value }}"{% if chosen == value %} selected{% endif %}>{{ value }}</option>
-    {% endfor %}
-  </select>
-</label>
-{% endmacro %}
+{% from "_partials/pick.html" import pick %}
 {% block title %}Jobs · {{ project }}{% endblock %}
 {% block content %}
 <div class="page">

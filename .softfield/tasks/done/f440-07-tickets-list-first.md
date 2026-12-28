@@ -33,3 +33,12 @@ The picture to build is Proposed under "/tickets" in `.softfield/cards/f440-mock
 - the headings are Ticket, Card, Kind, Difficulty, State, Attempts, Last worked, Merged by, Lines
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2690
+gate_failures: []
+tokens: 3992720
+```

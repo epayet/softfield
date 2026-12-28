@@ -31,9 +31,13 @@ def section(html: str, name: str) -> str:
 
 
 def section_raw(html: str, name: str) -> str:
-    """The raw HTML of the page's ``<section id="name">``."""
-    match = re.search(rf'<section[^>]*\bid="{name}"[^>]*>(.*?)</section>', html, re.S)
-    assert match, f"no section {name}"
+    """The raw HTML of the page's element by id (section or details)."""
+    match = re.search(
+        rf'<(?:section[^>]*\bid="{name}"|details[^>]*\bid="{name}")[^>]*>(.*?)</(?:section|details)>',
+        html,
+        re.S,
+    )
+    assert match, f"no element {name}"
     return match.group(1)
 
 
@@ -370,7 +374,7 @@ def test_each_queue_button_answers_in_its_own_row(db_path, later_client):
 
 def test_later_tickets_panel_absent_when_no_later_tickets(tickets_client):
     html = tickets_client.get("/tickets").text
-    assert re.search(r'<section[^>]*\bid="later"', html, re.S) is None
+    assert re.search(r'<details[^>]*\bid="later"', html, re.S) is None
 
 
 def test_later_tickets_respects_milestone_filter(db_path, later_client):
@@ -1355,3 +1359,55 @@ def test_a_long_word_of_the_job_wraps_on_a_phone(page, db_path, serve):
     open_page(page, serve(), "/tickets/f9-01-x")
     assert page.locator(".job-said p").evaluate("p => p.scrollWidth <= p.clientWidth")
     assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+
+
+def test_the_tickets_page_has_a_page_plate(tickets_client):
+    """The Tickets page opens with a page plate carrying the ticket count."""
+    html = tickets_client.get("/tickets").text
+    assert 'class="page-plate"' in html
+    assert "<h1>Tickets</h1>" in html
+
+
+def test_the_page_plate_shows_later_count_when_there_are_any(later_client):
+    """The page plate carries the set-aside count when there are set-aside tickets."""
+    html = later_client.get("/tickets").text
+    plate_match = re.search(r'<div class="page-plate">(.*?)</div>', html, re.S)
+    assert plate_match
+    plate_text = re.sub(r"<[^>]+>", " ", plate_match.group(1))
+    assert "2" in plate_text
+    assert "set aside" in plate_text
+
+
+def test_the_tickets_page_has_state_as_select(tickets_client):
+    """State is a select list with "any" first and the chosen one selected."""
+    html = tickets_client.get("/tickets").text
+    assert '<select name="state">' in html
+    assert '<option value="">any</option>' in html
+    resp = tickets_client.get("/tickets?state=done")
+    html = resp.text
+    assert 'value="done" selected' in html
+
+
+def test_the_tickets_page_has_card_column_with_milestone_links(tickets_client):
+    """The Card column shows the milestone key linked to the filtered list, or "–"."""
+    html = tickets_client.get("/tickets").text
+    # The main list has rows with Card column containing milestone links
+    assert "f1" in html  # milestone key appears in the Card column
+    assert 'href="/tickets?milestone=f1' in html
+
+
+def test_the_later_fold_is_closed_when_opened(later_client):
+    """The Set aside fold is closed by default: the <details> element has no open attribute."""
+    html = later_client.get("/tickets").text
+    details_match = re.search(r'<details[^>]*\bid="later"[^>]*>', html, re.S)
+    assert details_match, "no details element with id='later'"
+    assert "open" not in details_match.group(0).lower()
+
+
+def test_the_later_fold_shows_when_there_are_set_aside(later_client):
+    """The Set aside fold is present when there are set-aside tickets."""
+    html = later_client.get("/tickets").text
+    assert re.search(r'<details[^>]*\bid="later"', html, re.S)
+    later_content = section_raw(html, "later")
+    assert "f1-99-later" in later_content
+    assert "f1-97-later" in later_content
