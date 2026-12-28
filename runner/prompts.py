@@ -1045,6 +1045,12 @@ closer than {points}); a week that ran out well before its reset with such ticke
 it started too soon (a line further than {points}); one week alone is a hint, not a reason to \
 change it.
 """
+# F469 D3: after ``ROOM_LINE``, only when a week's meter fell back.
+FALL_LINE = """\
+Claude's meter fell back within a week below. In that bullet, say when the meter fell and from \
+what to what, and draw no verdict on the {points} points from that week, since it had more than \
+one allowance to spend.
+"""
 # F179 D7: only in a week with a lead ticket that Opus didn't take.
 LEAD_SPLIT = """
 The week's lead tickets are below by agent and difficulty. Under What changed, in one bullet, \
@@ -1073,10 +1079,14 @@ def _attempts(week: Week) -> str:
 
 def _claude_numbers(found: ClaudeWeek) -> str:
     ran_out = f", ran out {allowance.when(found.full_since)}" if found.full_since else ""
+    fell = "".join(
+        f"; the meter fell from {f.before:.0%} to {f.after:.0%} on {allowance.when(f.at)}"
+        for f in found.falls  # F469 D2
+    )
     return (
         f"{found.tickets} tickets, {found.merged} merged, {_dollars(found.dollars)}, at most"
         f" {found.unused:.0%} unused at the reset of {allowance.when(found.resets_at)}{ran_out}"
-        f" (last reading {allowance.when(found.read_at)})"
+        f" (last reading {allowance.when(found.read_at)}){fell}"
     )
 
 
@@ -1215,7 +1225,11 @@ def report_prompt(
     if any(week.last_attempts for _, week in scopes):
         head += LAST_ATTEMPTS
     if any(week.claude for _, week in scopes):
-        head += ROOM_LINE.format(points=round(allowance.ROOM * 100))
+        points = round(allowance.ROOM * 100)
+        head += ROOM_LINE.format(points=points)
+        weeks = (w for _, week in scopes for w in (week, week.previous) if w is not None)
+        if any(w.claude and w.claude.falls for w in weeks):
+            head += FALL_LINE.format(points=points)
     if any(row.agent != "claude-opus" for _, week in scopes for row in week.lead):
         head += LEAD_SPLIT
     if any(week.steering is not None for _, week in scopes):

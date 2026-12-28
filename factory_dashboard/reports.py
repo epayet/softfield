@@ -13,6 +13,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 from pathlib import Path
 from statistics import median
 
@@ -83,6 +84,15 @@ class LastAttempts:
 
 
 @dataclass(frozen=True)
+class Fall:
+    """Claude's weekly meter falling back before its reset (F469 D1)."""
+
+    at: datetime  # the first lower reading's time
+    before: float  # the share used
+    after: float
+
+
+@dataclass(frozen=True)
 class ClaudeWeek:
     """The developer tickets Claude took as it had room (ADR 66), over its own week: the seven
     days up to its reset (F454 D1, D2)."""
@@ -94,6 +104,7 @@ class ClaudeWeek:
     read_at: datetime  # that reading's time
     resets_at: datetime
     full_since: datetime | None = None  # when it ran out; None for a week that didn't
+    falls: tuple[Fall, ...] = ()  # in time order
 
 
 @dataclass(frozen=True)
@@ -458,7 +469,8 @@ def claude_week(conn: sqlite3.Connection, monday: date) -> ClaudeWeek | None:
     """Claude's week that resets in the week after ``monday``'s, over every project (F454 D1,
     D2), or None with no reading for that reset. The unused share is the last reading's, not the
     highest: the meter can fall within a week. A spent week goes on being read, so when it ran out
-    is the first of its last readings in a row at ``SPENT``. Times are compared as datetimes."""
+    is the first of its last readings in a row at ``SPENT``. A fall is a reading at least
+    ``allowance.ROOM`` under the one before it (F469 D1). Times are compared as datetimes."""
     start = datetime.combine(monday + timedelta(days=7), time()).astimezone()
     end = datetime.combine(monday + timedelta(days=14), time()).astimezone()
     readings = [
@@ -474,11 +486,17 @@ def claude_week(conn: sqlite3.Connection, monday: date) -> ClaudeWeek | None:
     if not before:
         return None
     read_at, resets_at, used = max(before)
+    own = sorted((at, value) for at, reset, value in before if reset == resets_at)
     full_since = None
-    for at, _, value in sorted((r for r in before if r[1] == resets_at), reverse=True):
+    for at, value in reversed(own):
         if value < SPENT:
             break
         full_since = at
+    falls = tuple(
+        Fall(at, was, value)
+        for (_, was), (at, value) in pairwise(own)
+        if was - value >= allowance.ROOM - allowance.EPS
+    )
     taken = [
         j
         for j in _every_job(conn)
@@ -500,6 +518,7 @@ def claude_week(conn: sqlite3.Connection, monday: date) -> ClaudeWeek | None:
         read_at=read_at,
         resets_at=resets_at,
         full_since=full_since,
+        falls=falls,
     )
 
 

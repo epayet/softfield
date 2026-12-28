@@ -35,3 +35,10 @@ Read "What I found" and D1 to D3 in `.softfield/cards/f469-in-the-weekly-report-
 - with no fall in either week, the line and the ask are the same as today, word for word
 - the listed `tests:` pass, and the new ones fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

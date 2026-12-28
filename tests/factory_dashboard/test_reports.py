@@ -423,6 +423,63 @@ def test_a_spent_week_ran_out_at_its_first_full_reading_not_its_last(tmp_path, u
     assert found.full_since == (None if since is None else at[since])
 
 
+def _falls(tmp_path, readings):
+    """The falls of the week of 21 Dec, as ``(at, before, after)``."""
+    found = claude_week(_room(tmp_path, readings=readings), date(2026, 12, 21))
+    assert found is not None
+    return [(f.at, f.before, f.after) for f in found.falls]
+
+
+def test_a_meter_that_fell_back_gives_the_shares_and_the_first_lower_reading(tmp_path):
+    fell = datetime(2026, 12, 25, 0, 37, tzinfo=UTC)
+    readings = [
+        (OPUS, fell - timedelta(minutes=5), 0.72, RESET),
+        (SONNET, fell, 0.0, RESET),
+        (SONNET, _utc(27, 22), 0.89, RESET),
+    ]
+    found = claude_week(_room(tmp_path, readings=readings), date(2026, 12, 21))
+    assert found is not None
+    assert [(f.at, f.before, f.after) for f in found.falls] == [(fell, 0.72, 0.0)]
+    assert found.unused == pytest.approx(0.11)
+
+
+@pytest.mark.parametrize(
+    ("used", "falls"),
+    [
+        ([0.1, 0.4, 0.4, 0.9], []),
+        ([0.5, 0.49, 0.6, 0.9], []),  # one point is no fall
+        ([0.5, 0.36, 0.6, 0.9], []),  # nor 14: under the line's points
+        ([0.29, 0.14, 0.6, 0.9], [(1, 0.29, 0.14)]),  # 15, a hair under it as floats
+        ([0.93, 0.09, 0.72, 0.0], [(1, 0.93, 0.09), (3, 0.72, 0.0)]),
+    ],
+)
+def test_only_a_drop_of_the_lines_points_or_more_is_a_fall(tmp_path, used, falls):
+    at = [_utc(24, 21), _utc(25, 5), _utc(25, 9), _utc(26, 7)]
+    readings = [(OPUS, moment, share, RESET) for moment, share in zip(at, used, strict=True)]
+    assert _falls(tmp_path, readings) == [(at[i], was, now) for i, was, now in falls]
+
+
+def test_another_reset_or_another_agents_reading_is_no_fall(tmp_path):
+    readings = [
+        (SONNET, _utc(21, 9), 0.95, RESET - timedelta(days=7)),  # the week before's
+        (SONNET, _utc(22, 9), 0.5, RESET),
+        (QWEN, _utc(23, 9), 0.0, RESET),  # not Claude's
+        (OPUS, _utc(27, 9), 0.8, RESET),
+        (OPUS, _utc(28, 17), 0.0, RESET + timedelta(days=7)),  # the next week's first
+    ]
+    assert _falls(tmp_path, readings) == []
+
+
+def test_falls_are_found_in_time_order_whatever_the_offsets(tmp_path):
+    later = timezone(timedelta(hours=10))  # its text sorts after the others', its time doesn't
+    readings = [
+        (SONNET, _utc(25, 8), 0.8, RESET),
+        (SONNET, _utc(25, 7).astimezone(later), 0.1, RESET),
+        (SONNET, _utc(25, 6), 0.6, RESET),
+    ]
+    assert _falls(tmp_path, readings) == [(_utc(25, 7), 0.6, 0.1)]
+
+
 def test_a_week_with_no_reading_for_its_reset_has_no_claude_week(tmp_path):
     db = _room(
         tmp_path, [(FACTORY, "a-01", SONNET, _utc(22, 9), "passed", 0.4, ROOM_WHY)], ONE_READING
