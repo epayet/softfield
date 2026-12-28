@@ -1,6 +1,6 @@
 # Review: F81, Bring the factory theme to the older pages, the Planning room first
 
-- **Status:** reviewed on 2026-12-28 (round 1), waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-28.
 
 ## Sign-off sheet
 

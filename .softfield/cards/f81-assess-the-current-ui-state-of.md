@@ -1,6 +1,7 @@
 # Milestone F81: Bring the factory theme to the older pages, the Planning room first
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2026-12-28. Base: git tag `f81-assess-the-current-ui-state-of-start`. Report: [`.softfield/reviews/f81-assess-the-current-ui-state-of.md`](../reviews/f81-assess-the-current-ui-state-of.md).
 > Planted by the owner on 2026-10-09.
 
 ## Notes
