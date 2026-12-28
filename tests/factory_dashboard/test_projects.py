@@ -303,6 +303,45 @@ def test_milestones_shows_all_link_when_more_than_ten(db_path):
     assert 'href="/milestones?project=' in html
 
 
+def test_milestone_summaries_falls_back_to_original_key_for_unidentifiable_milestone(db_path):
+    """f440-23: milestone_summaries returns the original key when short_key cannot identify it."""
+    from factory_dashboard.projects_page import milestone_summaries
+    from runner import metrics
+    from runner.tasks import TaskError, short_key
+
+    path = db_path
+    conn = metrics.open_db(path)
+    try:
+        project_id = metrics.upsert_project(conn, "coucou")
+        metrics.upsert_milestone(
+            conn, project_id, "f1", title="F1", status="done", started=_at(timedelta(days=1))
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    conn = metrics.open_db(path)
+    try:
+
+        def _raise_task_error(key):
+            if key == "f1":
+                raise TaskError(f"not a milestone key: {key!r}")
+            return short_key(key)
+
+        conn.close()
+        conn = metrics.open_db(path)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("factory_dashboard.projects_page.short_key", _raise_task_error)
+            summaries, _ = milestone_summaries(conn, "coucou")
+        found = {s.key: s for s in summaries}
+        assert "f1" in found
+        assert found["f1"].key == "f1"
+        assert found["f1"].title == "F1"
+        assert found["f1"].status == "done"
+    finally:
+        conn.close()
+
+
 def test_runs_shows_short_time_or_running(project_client):
     """Each run shows a short time or 'running', and links to the run with the project."""
     html = project_client.get("/projects/coucou").text

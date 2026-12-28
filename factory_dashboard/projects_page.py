@@ -31,7 +31,7 @@ from factory_dashboard.web import Db, Now, Project
 from runner import config, metrics, stacks
 from runner.requests import FORGET_PROJECT, NEW_PROJECT, PROJECT_ORDER, home_path
 from runner.setup import _slug, setup_thread
-from runner.tasks import short_key
+from runner.tasks import TaskError, short_key
 
 router = APIRouter()
 
@@ -67,6 +67,14 @@ def get_project(conn: sqlite3.Connection, name: str) -> ProjectMeta | None:
     return ProjectMeta(name=row["name"], description=row["description"], repo=row["repo"])
 
 
+def _short(key: str) -> str:
+    """A milestone's short key, or the key itself when it isn't a card key."""
+    try:
+        return short_key(key)
+    except TaskError:
+        return key
+
+
 def milestone_summaries(
     conn: sqlite3.Connection, project: str, *, limit: int = 0
 ) -> tuple[list[MilestoneSummary], int]:
@@ -98,7 +106,7 @@ def milestone_summaries(
             " ORDER BY m.started DESC, m.id DESC",
             (project,),
         ).fetchall()
-    return [MilestoneSummary(short_key(r["key"]), r["title"], r["status"]) for r in rows], total
+    return [MilestoneSummary(_short(r["key"]), r["title"], r["status"]) for r in rows], total
 
 
 def run_summaries(conn: sqlite3.Connection, project: str) -> list[RunSummary]:

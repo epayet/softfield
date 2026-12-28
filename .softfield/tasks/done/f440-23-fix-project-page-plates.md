@@ -25,3 +25,12 @@ f440-let-s-find-opportunities-to-reduce-C4965-3: Milestone summaries do not hand
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1097
+gate_failures: []
+tokens: 1270448
+```
