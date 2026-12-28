@@ -209,8 +209,10 @@ def list_later_tickets(
     params: list[object] = [project]
 
     if milestone:
-        conditions.append("m.key = ?")
-        params.append(milestone)
+        # The long key, or the short one (F314) it starts with.
+        key = milestone.strip().lower()
+        conditions.append("(m.key = ? OR substr(m.key, 1, ?) = ?)")
+        params.extend([milestone, len(key) + 1, f"{key}-"])
 
     conditions.append("t.state = 'later'")
 
@@ -470,10 +472,13 @@ def ticket_findings(
     ]
 
 
-def ticket_states(conn: sqlite3.Connection) -> list[str]:
-    """Distinct ticket states for the State filter select."""
+def ticket_states(conn: sqlite3.Connection, project: str) -> list[str]:
+    """Distinct ticket states for the State filter select, only for ``project``."""
     rows = conn.execute(
-        "SELECT DISTINCT state FROM tickets WHERE state IS NOT NULL ORDER BY state"
+        "SELECT DISTINCT t.state FROM tickets t "
+        "JOIN projects p ON p.id = t.project_id "
+        "WHERE p.name = ? AND t.state IS NOT NULL ORDER BY t.state",
+        (project,),
     ).fetchall()
     return [r["state"] for r in rows if r["state"]]
 
@@ -503,7 +508,7 @@ def tickets_page(
             "later_count": len(later_tickets),
             "milestone_filter": milestone,
             "state_filter": state,
-            "state_options": ticket_states(conn),
+            "state_options": ticket_states(conn, project),
         },
     )
 

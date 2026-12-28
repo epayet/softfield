@@ -26,3 +26,12 @@ f440-let-s-find-opportunities-to-reduce-C4965-1: Ticket card filtering and displ
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1272
+gate_failures: []
+tokens: 2690753
+```

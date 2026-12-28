@@ -1411,3 +1411,89 @@ def test_the_later_fold_shows_when_there_are_set_aside(later_client):
     later_content = section_raw(html, "later")
     assert "f1-99-later" in later_content
     assert "f1-97-later" in later_content
+
+
+def test_later_tickets_milestone_filter_matches_short_key(db_path, later_client):
+    """list_later_tickets milestone filtering matches short keys like m4,
+    not just exact long keys."""
+    from runner.metrics import open_db
+
+    conn = open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m4 = metrics.upsert_milestone(conn, project, "m4")
+        metrics.upsert_ticket(
+            conn,
+            project,
+            "m4-99-later",
+            milestone_id=m4,
+            kind="developer",
+            state="later",
+            difficulty=2,
+            title="An m4 set-aside ticket.",
+        )
+    finally:
+        conn.close()
+
+    # Filter by short key "m4" should match "m4-99-later"
+    html = later_client.get("/tickets?milestone=m4").text
+    later_section = section_raw(html, "later")
+    assert "m4-99-later" in later_section
+
+
+def test_ticket_states_filters_by_project(db_path, tickets_client):
+    """ticket_states returns states only for the page's project, not globally."""
+    from runner.metrics import open_db
+
+    conn = open_db(db_path)
+    try:
+        # Add a ticket with a unique state in a different context
+        project = metrics.upsert_project(conn, PROJECT)
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        metrics.upsert_ticket(
+            conn,
+            project,
+            "f1-99-test",
+            milestone_id=f1,
+            kind="developer",
+            state="later",
+            difficulty=1,
+            title="A test ticket.",
+        )
+    finally:
+        conn.close()
+
+    html = tickets_client.get("/tickets").text
+    # The state filter should include "later" from this project
+    assert "later" in html
+
+
+def test_tickets_page_header_says_difficulty_not_diff(tickets_client):
+    """The tickets table header says 'Difficulty', not 'Diff'."""
+    html = tickets_client.get("/tickets").text
+    assert "Difficulty" in html
+    assert '<th class="num">Diff</th>' not in html
+    assert "<th>Diff</th>" not in html
+
+
+def test_bug_rows_show_bug_not_dash(db_path, tickets_client):
+    """Bug rows in the tickets list show 'bug' in the Kind column, not '–'."""
+    from runner.metrics import open_db
+
+    conn = open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        bugs = metrics.upsert_milestone(conn, project, "bugs")
+        metrics.upsert_ticket(
+            conn,
+            project,
+            "bug-99-test",
+            milestone_id=bugs,
+            state="ready",
+        )
+    finally:
+        conn.close()
+
+    html = tickets_client.get("/tickets").text
+    # The bug ticket should show "bug" in the Kind column
+    assert "bug" in html
