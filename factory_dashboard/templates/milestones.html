@@ -1,21 +1,23 @@
 {% extends "base.html" %}
+{% from "_partials/page_plate.html" import page_plate %}
 {% block title %}Milestones · {{ project }}{% endblock %}
 {% block content %}
 <div class="page">
 
+{{ page_plate("Milestones") }}
+
 <section id="milestones" class="panel">
-  <h2>Milestones <span class="src">newest first</span></h2>
   {% if milestones %}
   <div class="scroll"><table>
-    <thead><tr><th>Key</th><th>Title</th><th>Status</th><th class="num">Merged</th><th class="num">Pass rate</th><th class="num">Escalations</th><th class="num">Review rounds</th><th class="num">Claude $</th><th class="num">Code lines</th><th class="num">Net $</th></tr></thead>
+    <thead><tr><th>Card</th><th>Title</th><th>Status</th><th class="num">Merged</th><th class="num">First time</th><th class="num">Escalations</th><th class="num">Review rounds</th><th class="num">Claude $</th><th class="num">Code lines</th><th class="num">Net $</th></tr></thead>
     <tbody>
       {% for m in milestones %}
       <tr>
-        <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.key | upper }}</a></td>
+        <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
         <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
         <td>{{ m.status or "–" }}</td>
         <td class="num">{{ m.merged }}</td>
-        <td class="num">{{ "%.1f"|format(m.pass_rate * 100) + "%" if m.pass_rate is not none else "–" }}</td>
+        <td class="num">{{ ((m.pass_rate * 100) | round | int) ~ "%" if m.pass_rate is not none else "–" }}</td>
         <td class="num">{{ m.escalations }}</td>
         <td class="num">{{ m.review_rounds }}</td>
         <td class="num">{{ m.claude_dollars | usd }}</td>

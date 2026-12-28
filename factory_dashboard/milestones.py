@@ -31,6 +31,7 @@ router = APIRouter()
 @dataclass(frozen=True)
 class MilestoneRow:
     key: str
+    short: str
     title: str | None
     status: str | None
     started: str | None
@@ -109,6 +110,7 @@ def milestone_rows(
         with_data.append(
             MilestoneRow(
                 key=r.key,
+                short=_short(r.key).upper(),
                 title=m["title"],
                 status=m["status"],
                 started=m["started"],
@@ -149,6 +151,7 @@ def milestone_rows(
         no_data_rows.append(
             MilestoneRow(
                 key=key,
+                short=_short(key).upper(),
                 title=m["title"],
                 status=m["status"],
                 started=m["started"],
@@ -195,9 +198,9 @@ def milestone_rows(
 
 def _rate_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
-        "labels": [p.results.key.upper() for p in points],
+        "labels": [_short(p.results.key).upper() for p in points],
         "rate": [
-            round(p.results.pass_rate * 100, 1) if p.results.pass_rate is not None else None
+            round(p.results.pass_rate * 100) if p.results.pass_rate is not None else None
             for p in points
         ],
     }
@@ -205,21 +208,21 @@ def _rate_chart(points: list[queries.Trend]) -> dict[str, Any]:
 
 def _esc_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
-        "labels": [p.results.key.upper() for p in points],
+        "labels": [_short(p.results.key).upper() for p in points],
         "count": [p.results.escalations for p in points],
     }
 
 
 def _dollars_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
-        "labels": [p.results.key.upper() for p in points],
+        "labels": [_short(p.results.key).upper() for p in points],
         "dollars": [round(p.results.claude.dollars / p.results.merged, 2) for p in points],
     }
 
 
 def _savings_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
-        "labels": [p.results.key.upper() for p in points],
+        "labels": [_short(p.results.key).upper() for p in points],
         "savings": [round(p.savings.net, 2) for p in points],
     }
 

@@ -3,6 +3,7 @@ import re
 import sqlite3
 from datetime import timedelta
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -280,7 +281,7 @@ def test_milestone_numbers_match_queries(milestones_client):
             break
     assert f1_row is not None
     assert "3" in f1_row  # 3 merged
-    assert "50.0%" in f1_row  # pass rate
+    assert "50%" in f1_row  # pass rate as whole percent
     assert "1" in f1_row  # 1 escalation
 
 
@@ -348,7 +349,7 @@ def test_milestone_f1_cells(milestones_client):
     assert "The factory" in cells[1]  # title
     assert "done" in cells[2]  # status must show done
     assert cells[3] == "3"  # merged = 3 (all tickets have commits)
-    assert "50.0%" in cells[4]  # pass rate
+    assert "50%" in cells[4]  # pass rate as whole percent
     assert cells[5] == "1"  # escalations
     assert cells[6] == "1"  # review rounds
     assert "$7.8" in cells[7]  # claude dollars
@@ -590,3 +591,75 @@ def test_a_non_built_milestone_row_has_no_planted_to_build_tag(milestones_client
             assert 'class="card-built"' not in row, (
                 "non-built milestone should not have card-built class"
             )
+
+
+def test_table_shows_short_key_for_long_milestone(milestones_client, db_path):
+    """F440-08: the table's first column reads F314 for f314-if-copilot-has-pacing-logic-it."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_milestone(
+            conn,
+            project,
+            "f314-if-copilot-has-pacing-logic-it",
+            title="Copilot's month",
+            status="done",
+            ended="2026-10-01T10:00:00+02:00",
+        )
+    finally:
+        conn.close()
+    page = milestones_client.get("/milestones").text
+    # The short key F314 appears in the table, not the full key
+    assert ">F314</a>" in page
+    # The full key should not appear in the first column
+    first_col = page.split('class="id">')[1].split("</td>")[0]
+    assert "f314-if-copilot-has-pacing-logic-it" not in first_col
+
+
+def test_table_shows_short_key_for_m4(milestones_client):
+    """F440-08: the table's first column reads M4 for m4."""
+    page = milestones_client.get("/milestones").text
+    assert ">M4</a>" in page
+
+
+def test_table_link_unchanged(milestones_client):
+    """F440-08: the link still goes to the whole key."""
+    page = milestones_client.get("/milestones").text
+    assert 'href="/milestones/f1?project=' in page
+    assert 'href="/milestones/m4?project=' in page
+
+
+def test_charts_labels_are_short_keys(milestones_client):
+    """F440-08: the four charts' labels are the same short keys."""
+    html = milestones_client.get("/milestones").text
+    ch = charts(html)
+    for chart_name in ("milestone-rate", "milestone-esc", "milestone-dollars", "milestone-savings"):
+        chart_data = cast(dict[str, Any], ch[chart_name])
+        assert chart_data["labels"] == ["M4", "F1"], (
+            f"chart {chart_name} labels should be short keys ['M4', 'F1']"
+        )
+
+
+def test_pass_rate_is_whole_percent(milestones_client):
+    """F440-08: the pass rate is a whole percent under the heading First time."""
+    html = milestones_client.get("/milestones").text
+    assert "First time" in html
+    assert "50%" in html
+    assert "50.0%" not in html
+
+
+def test_page_plate_opens_the_page(milestones_client):
+    """F440-08: the page plate opens the page."""
+    html = milestones_client.get("/milestones").text
+    assert 'class="page-plate"' in html
+    assert ">Milestones</h1>" in html
+
+
+def test_milestones_panel_has_no_heading(milestones_client):
+    """F440-08: the table's panel has no heading of its own."""
+    html = milestones_client.get("/milestones").text
+    milestones_section = re.search(r'<section id="milestones"[^>]*>(.*?)</section>', html, re.S)
+    assert milestones_section is not None
+    section_content = milestones_section.group(1)
+    assert "<h2>" not in section_content
+    assert "<h3>" not in section_content

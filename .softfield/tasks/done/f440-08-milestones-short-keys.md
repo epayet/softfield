@@ -25,3 +25,12 @@ The picture to build is Proposed under "/milestones" in `.softfield/cards/f440-m
 - the page plate opens the page, and the table's panel has no heading of its own
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 3925
+gate_failures: ['mypy', 'task-tests']
+tokens: 2816760
+```
