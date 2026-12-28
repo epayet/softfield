@@ -36,3 +36,12 @@ Read D1 and D2 in `.softfield/cards/f471-i-don-t-think-the-blocked.md`. The pict
 - a browser test measures the left side's colour against the `--fail` token
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 6468
+gate_failures: ['stopped', 'task-tests']
+tokens: 12252053
+```

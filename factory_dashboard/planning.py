@@ -641,6 +641,14 @@ def _order_starred_first(items: list[DeskItem]) -> list[DeskItem]:
     return [i for i in items if i.starred is True] + [i for i in items if i.starred is not True]
 
 
+def _with_blocked(answers: list[DeskItem], blocked: list[DeskItem]) -> list[DeskItem]:
+    """Each answers row with the blocked tickets whose lead was asked on its thread (F471 D1)."""
+    return [
+        replace(a, blocked=tuple(b for b in blocked if a.link == f"/planning/{b.fix_card}"))
+        for a in answers
+    ]
+
+
 def desk(
     conn: sqlite3.Connection, project: str, now: datetime, *, line: dict[str, Any] | None = None
 ) -> list[DeskGroup]:
@@ -682,6 +690,7 @@ def desk(
         answers = _acted_on(conn, project_id, answers, closing)
         seeds = _acted_on(conn, project_id, _seeds(conn, project_id, waiting))
         blocked = _acted_on(conn, project_id, _blocked(conn, project_id, requests))
+        answers = _with_blocked(answers, blocked)
     # F333: starred threads and open star request overrides
     starred = metrics.starred_threads(conn, project_id) if project_id else frozenset()
     asked = _open_star_requests(conn, project_id) if project_id else {}

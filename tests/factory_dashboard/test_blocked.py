@@ -746,3 +746,257 @@ def test_a_long_word_of_the_job_wraps_on_a_phone(page, planning, db_path, serve)
     open_page(page, serve(), "/planning")
     assert page.locator(".job-said p").evaluate("p => p.scrollWidth <= p.clientWidth")
     assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+
+
+# --- f471-01: a blocked ticket marks its conversation -----------------------------------------
+
+
+def _f9_row(db: Any) -> Any:
+    return next(i for i in _group(db, "answers") if i.link == "/planning/f9")
+
+
+def _f9_box(html: str) -> str:
+    """F9's box in "Your answers wanted", which must be marked blocked."""
+    for box in re.findall(r'<article class="desk-box[^"]*is-blocked.*?</article>', html, re.S):
+        if 'href="/planning/f9?' in box:
+            return str(box)
+    raise AssertionError("no blocked box for F9")
+
+
+def _lines(box: str) -> list[tuple[str, str]]:
+    """Each blocked line of a box: its classes and what it says."""
+    return [
+        (classes, unescape(f"{head} | {words}"))
+        for classes, head, words in re.findall(
+            r'class="(blocked-line[^"]*)"><b>(.*?)</b><span>(.*?)</span></a>', box
+        )
+    ]
+
+
+def _blocked_with_replan(db_path: Path, text: str = "check-all failed") -> tuple[int, int]:
+    """f9-01-board blocked, the runner's look on F9's thread, and a lead reply with a replan.
+
+    Returns (project_id, thread_id).
+    """
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-board",
+            text=f"f9-01-board blocked: {text}",
+            created=_at(timedelta(hours=4)),
+        )
+        thread_id = metrics.planner_thread(conn, project, "f9", _at(timedelta(minutes=5)))["id"]
+        metrics.add_planner_message(conn, thread_id, "runner", _at(timedelta(minutes=5)), LOOK)
+        metrics.add_planner_message(
+            conn,
+            thread_id,
+            "lead",
+            _at(timedelta(minutes=1)),
+            "Looking.",
+            points=[{"n": 1, "title": "What went wrong"}],
+            proposals=[
+                {
+                    "id": "replan",
+                    "kind": "replan",
+                    "title": "F9: rework the board",
+                    "key_points": [{"n": 1, "title": "A"}],
+                },
+            ],
+        )
+        return project, thread_id
+    finally:
+        conn.close()
+
+
+def test_a_blocked_ticket_with_replan_shows_on_its_card_in_answers(planning, db_path, db, serve):
+    """With f9-01-board blocked for 'check-all failed', the runner's message on F9's thread
+    and a lead's reply with a replan: F9's box in 'Your answers wanted' has the red side
+    and one line: 'Blocked ticket', 'f9-01-board' and 'check-all failed', linking to the
+    ticket's page; the replan's link is still there."""
+    _blocked_with_replan(db_path)
+    assert [(b.title, b.words, b.link) for b in _f9_row(db).blocked] == [
+        ("f9-01-board", "check-all failed", "/tickets/f9-01-board")
+    ]
+    box = _f9_box(_page(serve()))
+    assert _lines(box) == [("blocked-line", "Blocked ticket | f9-01-board · check-all failed")]
+    assert 'href="/tickets/f9-01-board?' in box
+    assert 'href="/planning/f9/proposals/' in box  # the replan's link
+    assert box.index("desk-item") < box.index("blocked-line") < box.index('class="parts"')
+
+
+def test_a_reply_with_no_proposal_gets_the_line_too(planning, db_path, db, serve):
+    """A reply with no proposal: the card still gets the red side and the line."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-board",
+            text="f9-01-board blocked: check-all failed",
+            created=_at(timedelta(hours=4)),
+        )
+        thread = metrics.planner_thread(conn, project, "f9", _at(timedelta(minutes=5)))["id"]
+        metrics.add_planner_message(conn, thread, "runner", _at(timedelta(minutes=5)), LOOK)
+        metrics.add_planner_message(
+            conn, thread, "lead", _at(timedelta(minutes=1)), "Raise the timeout."
+        )
+    finally:
+        conn.close()
+    box = _f9_box(_page(serve()))
+    assert _lines(box) == [("blocked-line", "Blocked ticket | f9-01-board · check-all failed")]
+    assert 'class="parts"' not in box
+
+
+def test_while_the_lead_looks_the_box_is_dashed_and_not_counted(planning, db_path, db, serve):
+    """While the lead is still looking, the box is dashed, has the line, and isn't counted."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-board",
+            text="f9-01-board blocked: check-all failed",
+            created=_at(timedelta(hours=4)),
+        )
+        thread = metrics.planner_thread(conn, project, "f9", _at(timedelta(minutes=5)))["id"]
+        metrics.add_planner_message(conn, thread, "runner", _at(timedelta(minutes=5)), LOOK)
+        metrics.queue_job(conn, project, "planner", "f9", "a ticket blocked on F9", NOW.isoformat())
+    finally:
+        conn.close()
+    assert _f9_row(db).on_its_way
+    box = _f9_box(_page(serve()))
+    assert box.startswith('<article class="desk-box on-its-way is-blocked">')
+    assert len(_lines(box)) == 1
+
+
+def test_two_blocked_tickets_of_one_card_make_two_lines(planning, db_path, db, serve):
+    """Two blocked tickets of one card make two lines in the one box."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        for ticket, reason in [("f9-01-board", "check-all failed"), ("f9-02-other", "timeout")]:
+            metrics.upsert_owner_item(
+                conn,
+                project,
+                "blocked",
+                ticket,
+                text=f"{ticket} blocked: {reason}",
+                created=_at(timedelta(hours=4)),
+            )
+        thread = metrics.planner_thread(conn, project, "f9", _at(timedelta(minutes=5)))["id"]
+        for ticket in ("f9-01-board", "f9-02-other"):
+            said = f"{ticket} blocked: look"
+            metrics.add_planner_message(conn, thread, "runner", _at(timedelta(minutes=5)), said)
+        metrics.add_planner_message(conn, thread, "lead", _at(timedelta(minutes=1)), "Done.")
+    finally:
+        conn.close()
+    assert _lines(_f9_box(_page(serve()))) == [
+        ("blocked-line", "Blocked ticket | f9-01-board · check-all failed"),
+        ("blocked-line", "Blocked ticket | f9-02-other · timeout"),
+    ]
+
+
+@pytest.mark.parametrize("kind", ["queue", "set_aside"])
+def test_after_a_press_on_the_ticket_the_line_is_dashed(planning, db_path, serve, kind):
+    """After Try again or Set aside is asked, the line is dashed and says what is coming."""
+    project, _ = _blocked_with_replan(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.add_request(conn, project, kind, "f9-01-board", "", NOW.isoformat())
+    finally:
+        conn.close()
+    assert _lines(_f9_box(_page(serve()))) == [
+        ("blocked-line on-its-way", f"Blocked ticket | f9-01-board · {ON_ITS_WAY[kind]}")
+    ]
+
+
+def test_another_cards_row_looks_as_today(planning, db_path, db):
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        other = metrics.planner_thread(conn, project, "f12", _at(timedelta(minutes=5)))["id"]
+        metrics.add_planner_message(conn, other, "lead", _at(timedelta(minutes=1)), "Done.")
+    finally:
+        conn.close()
+    _blocked_with_replan(db_path)
+    rows = {i.link: i for i in _group(db, "answers")}
+    assert rows["/planning/f12"].blocked == ()
+    assert len(rows["/planning/f9"].blocked) == 1
+
+
+def test_a_resolved_blocked_ticket_looks_normal(planning, db_path, db, serve):
+    """A row whose blocked ticket is resolved looks as today."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        item_id = metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-board",
+            text="f9-01-board blocked: was fixed",
+            created=_at(timedelta(hours=-4)),
+        )
+        metrics.add_planner_message(
+            conn,
+            metrics.planner_thread(conn, project, "f9", _at(timedelta(minutes=5)))["id"],
+            "lead",
+            _at(timedelta(minutes=1)),
+            "Done.",
+        )
+        metrics.resolve_owner_item(conn, item_id, NOW.isoformat())
+    finally:
+        conn.close()
+    assert _f9_row(db).blocked == ()
+    assert "is-blocked" not in _page(serve())
+
+
+def test_on_a_phone_a_long_ticket_name_wraps_in_a_44px_line(page, planning, db_path, serve):
+    """At 390 px the page doesn't scroll sideways, and the line is at least 44 px high."""
+    project, thread_id = _blocked_with_replan(db_path)
+    conn = metrics.open_db(db_path)
+    try:
+        ticket = "f9-02-" + "averylongticketname" * 6
+        text = f"{ticket} blocked: x"
+        metrics.upsert_owner_item(
+            conn, project, "blocked", ticket, text=text, created=_at(timedelta())
+        )
+        metrics.add_planner_message(conn, thread_id, "runner", _at(timedelta(minutes=5)), text)
+    finally:
+        conn.close()
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, serve(), "/planning")
+    lines = page.locator(".blocked-line")
+    assert lines.count() == 2
+    for line in lines.all():
+        assert line.bounding_box()["height"] >= 44
+        assert line.evaluate("e => e.scrollWidth <= e.clientWidth")
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+
+
+@pytest.mark.parametrize("starred", [False, True])
+def test_the_left_side_colour_is_fail_token(page, planning, db_path, serve, starred):
+    """The box's left side is the ``--fail`` colour, starred too, and a star keeps its stamp."""
+    _, thread_id = _blocked_with_replan(db_path)
+    if starred:
+        conn = metrics.open_db(db_path)
+        try:
+            metrics.set_thread_starred(conn, thread_id, NOW.isoformat())
+        finally:
+            conn.close()
+    open_page(page, serve(), "/planning")
+    box = page.locator(".desk-box.is-blocked")
+    fail = page.evaluate(
+        "() => { const e = document.body.appendChild(document.createElement('i'));"
+        " e.style.color = 'var(--fail)'; return getComputedStyle(e).color; }"
+    )
+    assert box.evaluate("e => getComputedStyle(e).borderLeftColor") == fail
+    assert box.locator(".star-stamp").count() == int(starred)

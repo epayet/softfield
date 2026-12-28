@@ -106,6 +106,8 @@ class DeskItem:
     since: str | None = field(default=None, kw_only=True)
     # F457: the job's last words on the desk row, or None
     said: str | None = field(default=None, kw_only=True)
+    # f471-01: this card's blocked tickets
+    blocked: tuple["DeskItem", ...] = field(default=(), kw_only=True)
 
 
 @dataclass(frozen=True)

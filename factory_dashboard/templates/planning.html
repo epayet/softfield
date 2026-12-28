@@ -233,7 +233,8 @@
       {% set writing = item.place is not none and item.place.place == 0 %}
       {# F210 D1: a card's box, its conversation's link, then its proposals' links in reading order (D8) #}
       {% if starrable %}<span class="star-row{% if item.starred is true %} starred{% endif %}">{% endif %}
-      {% if item.parts %}<article class="desk-box{% if item.on_its_way %} on-its-way{% endif %}">{% endif %}
+      {% set boxed = item.parts or item.blocked %}
+      {% if boxed %}<article class="desk-box{% if item.on_its_way %} on-its-way{% endif %}{% if item.blocked %} is-blocked{% endif %}">{% endif %}
       <a href="{{ item.link }}{{ q }}" class="desk-item{% if item.on_its_way %} on-its-way-item{% if writing %} writing{% endif %}{% endif %}">
         {% if item.starred is true %}<span class="star-stamp">★ Starred</span>{% endif %}
         {% if writing %}<span class="writing-label">Writing now</span>{% endif %}
@@ -245,8 +246,13 @@
         <span class="writing-elapsed">{{ item.place.elapsed | ago }} of about {{ item.place.typical | ago }} (a reply's usual length)</span>
         {% endif %}
       </a>
+      {% for b in item.blocked %}
+      <a href="{{ b.link }}{{ q }}" class="blocked-line{% if b.on_its_way %} on-its-way{% endif %}"><b>Blocked ticket</b><span>{{ b.title }} · {{ b.words }}</span></a>
+      {% endfor %}
       {% if item.parts %}
         <span class="parts">{% for part in item.parts %}<a href="{{ part.link }}{{ q }}" class="part{% if part.on_its_way %} on-its-way{% endif %}">{{ part.name }}{% if part.points %}<small>{{ part.points }} key point{{ "" if part.points == 1 else "s" }}</small>{% endif %}{% if part.on_its_way %}<small>on its way</small>{% endif %}</a>{% endfor %}</span>
+      {% endif %}
+      {% if boxed %}
       </article>
       {% endif %}
       {% if starrable %}

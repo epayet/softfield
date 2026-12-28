@@ -2106,7 +2106,7 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 .group-head { margin: 0; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--c, var(--muted)); display: flex; align-items: center; gap: 8px; }
 .group-head::before { content: ""; width: 10px; height: 2px; background: var(--hazard); }
 .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); color: var(--fg); min-height: 44px; box-sizing: border-box; }
-.desk-title { font-size: 14px; }
+.desk-title { font-size: 14px; overflow-wrap: anywhere; }
 .desk-title.strikethrough { text-decoration: line-through; }
 .desk-words { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .desk-since { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 3px 0 2px; padding: 3px 8px 3px 16px; position: relative; background: var(--bay); border: 1px solid var(--rule); font: 12px/1.4 var(--mono); color: var(--ink-2); }
@@ -2139,6 +2139,15 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 .desk-box .parts > .part small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
 .desk-box .parts > .part.on-its-way small { color: var(--hazard); }
 .desk-box.on-its-way .parts > .part { border: 1px dashed var(--hazard); }
+/* f471-01: a blocked ticket marks its conversation */
+.desk-box.is-blocked, .desk-item.is-blocked, .desk-box.is-blocked.on-its-way, .desk-group .star-row.starred .desk-box.is-blocked { border-left: 6px solid var(--fail); }
+.blocked-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; margin: 0 9px 8px 12px; padding: 5px 10px 5px 18px; position: relative;
+  background: color-mix(in srgb, var(--fail) 12%, var(--bay)); border: 1px solid var(--rule); color: var(--fg); font: 12px/1.4 var(--mono); overflow-wrap: anywhere; }
+.blocked-line::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: repeating-linear-gradient(-45deg, var(--fail) 0 4px, var(--plate) 4px 8px); }
+.blocked-line b { font: 700 11px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+.blocked-line span { min-width: 0; color: var(--ink-2); }
+.blocked-line.on-its-way { border: 1px dashed var(--hazard); }
+.blocked-line.on-its-way span { color: var(--hazard); }
 .blocked-ticket { display: flex; flex-direction: column; gap: 6px; }
 .blocked-ticket .fix { position: relative; padding: 8px 10px 9px 14px; background: var(--plate); border: 1px solid var(--rule); }
 .fix-hazard { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: repeating-linear-gradient(135deg, var(--hazard) 0 5px, var(--hazard-ink) 5px 10px); }
