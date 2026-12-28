@@ -1,4 +1,4 @@
-# Milestone F477: The play functionality in history is pretty useless. Remove
+# Milestone F477: Remove the Play bar from the History page
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-28.
