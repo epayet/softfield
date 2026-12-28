@@ -16,6 +16,7 @@ from tests.factory_dashboard.conftest import (
     NOW,
     PROJECT,
     _at,
+    open_page,
 )
 
 
@@ -381,9 +382,61 @@ def test_code_lines_column_shows_each_milestone_s_net(milestones_client, db_path
         cells, row = _row_cells(html, key)
         assert cells[2] == shown
         assert f'<td class="num">{shown}</td>' in row
-    # F2 is in the not-harvested panel (columns: Key, Title, Status, Code lines, Claude $)
+    # F2 is in the not-harvested panel (Status after Title, then the same columns)
     cells, row = _row_cells(html, "F2")
     assert cells[3] == "–"
+
+
+COLUMNS = [
+    "Card",
+    "Title",
+    "Code lines",
+    "Claude $",
+    "Net $",
+    "Merged",
+    "First time",
+    "Escalations",
+    "Review rounds",
+]
+
+
+def test_both_tables_put_code_lines_and_dollars_after_the_title(milestones_client):
+    html = milestones_client.get("/milestones").text
+    heads = [
+        re.findall(r"<th[^>]*>(.*?)</th>", head)
+        for head in re.findall(r"<thead>(.*?)</thead>", html, re.S)
+    ]
+    assert heads == [COLUMNS, [*COLUMNS[:2], "Status", *COLUMNS[2:]]]
+
+
+@pytest.mark.parametrize(
+    ("width", "shown"), [(390, COLUMNS[:4]), (1280, COLUMNS)], ids=["phone", "display"]
+)
+def test_harvested_columns_by_screen_width(page, milestones_client, db_path, width, shown):
+    title = "A friend can install Softfield and use it on any project of their own."
+    assert len(title) == 70
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_milestone(conn, project, "f1", title=title)
+    finally:
+        conn.close()
+    page.set_viewport_size({"width": width, "height": 800})
+    open_page(page, milestones_client, "/milestones", origin="http://192.168.1.20:8765")
+    table = page.locator("#milestones table")
+    table.wait_for(state="visible", timeout=5000)
+    assert title in table.inner_text()
+    heads = table.locator("th")
+    visible = [
+        heads.nth(i).text_content() for i in range(heads.count()) if heads.nth(i).is_visible()
+    ]
+    assert visible == shown
+    # A row's cells give way with their headings
+    cells = table.locator("tbody tr").first.locator("td")
+    assert sum(cells.nth(i).is_visible() for i in range(cells.count())) == len(shown)
+    if width == 390:
+        assert table.evaluate("el => el.parentElement.scrollWidth <= el.parentElement.clientWidth")
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
 
 
 def test_milestone_f2_cells(milestones_client):
@@ -440,10 +493,11 @@ def test_the_list_has_no_priority_column_and_no_arrows(milestones_client, db_pat
         cells, row = _row_cells(html, key)
         assert cells[-1].isdigit() or cells[-1].lstrip("-").isdigit(), key
         assert "<button" not in row and "hx-post" not in row, key
-    # Not-harvested panel: last cell is Claude $ (a dollar amount).
+    # Not-harvested panel: the same columns, with Status after Title.
     for key in ("F2", "F10"):
         cells, row = _row_cells(html, key)
-        assert cells[-1].startswith("$") or cells[-1].startswith("-$"), key
+        assert cells[4].startswith("$"), key  # Claude $
+        assert cells[-1].isdigit(), key  # Review rounds
         assert "<button" not in row and "hx-post" not in row, key
     # the other columns are as they were (F1 in harvested panel:
     # Key, Title, Code lines, Claude $)

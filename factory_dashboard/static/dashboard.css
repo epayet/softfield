@@ -362,6 +362,8 @@ th { text-align: left; font: 600 11.5px var(--display); color: var(--muted); tex
 td { padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--accent-wash); }
+/* The Milestones page on a phone: the lesser columns give way, each card's page has them (F296 D8) */
+@media (max-width: 639px) { .milestone-table .lesser { display: none; } .milestone-table th { letter-spacing: .03em; } }
 
 /* Small parts: pills for states, agents, key-value lists, stat boxes, meters */
 .pill { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--mono); text-transform: uppercase;

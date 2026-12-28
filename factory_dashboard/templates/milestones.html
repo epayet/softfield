@@ -2,6 +2,28 @@
 {% from "_partials/page_plate.html" import page_plate %}
 {% block title %}Milestones · {{ project }}{% endblock %}
 {% block content %}
+{# Code lines and Claude $ come right after the title; `lesser` columns are hidden on a phone. #}
+{% macro milestone_table(rows, with_status) %}
+<table class="milestone-table">
+    <thead><tr><th>Card</th><th>Title</th>{% if with_status %}<th>Status</th>{% endif %}<th class="num">Code lines</th><th class="num{% if with_status %} lesser{% endif %}">Claude $</th><th class="num lesser">Net $</th><th class="num lesser">Merged</th><th class="num lesser">First time</th><th class="num lesser">Escalations</th><th class="num lesser">Review rounds</th></tr></thead>
+    <tbody>
+      {% for m in rows %}
+      <tr>
+        <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
+        <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
+        {% if with_status %}<td>{{ m.status or "–" }}</td>{% endif %}
+        <td class="num">{{ m.code_lines | signed if m.code_lines is not none else "–" }}</td>
+        <td class="num{% if with_status %} lesser{% endif %}">{{ m.claude_dollars | usd }}</td>
+        <td class="num lesser">{{ m.net_savings | usd }}</td>
+        <td class="num lesser">{{ m.merged }}</td>
+        <td class="num lesser">{{ ((m.pass_rate * 100) | round | int) ~ "%" if m.pass_rate is not none else "–" }}</td>
+        <td class="num lesser">{{ m.escalations }}</td>
+        <td class="num lesser">{{ m.review_rounds }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
 <div class="page">
 
 {{ page_plate("Milestones") }}
@@ -16,42 +38,12 @@
 </section>
 <details class="panel details-section" open>
   <summary>Not harvested · {{ not_harvested | length }}</summary>
-  <div class="details-inner"><div class="scroll"><table>
-    <thead><tr><th>Card</th><th>Title</th><th>Status</th><th class="num">Code lines</th><th class="num">Claude $</th></tr></thead>
-    <tbody>
-      {% for m in not_harvested %}
-      <tr>
-        <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
-        <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
-        <td>{{ m.status or "–" }}</td>
-        <td class="num">{{ m.code_lines | signed if m.code_lines is not none else "–" }}</td>
-        <td class="num">{{ m.claude_dollars | usd }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table></div></div>
+  <div class="details-inner"><div class="scroll">{{ milestone_table(not_harvested, true) }}</div></div>
 </details>
 {% else %}
 <section id="milestones" class="panel">
   <h3>Harvested · {{ harvested | length }} latest of {{ total_harvested }}</h3>
-  <div class="scroll"><table>
-    <thead><tr><th>Card</th><th>Title</th><th class="num">Code lines</th><th class="num">Claude $</th><th class="num">Net $</th><th class="num">Merged</th><th class="num">First time</th><th class="num">Escalations</th><th class="num">Review rounds</th></tr></thead>
-    <tbody>
-      {% for m in harvested %}
-      <tr>
-        <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
-        <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
-        <td class="num">{{ m.code_lines | signed if m.code_lines is not none else "–" }}</td>
-        <td class="num">{{ m.claude_dollars | usd }}</td>
-        <td class="num">{{ m.net_savings | usd }}</td>
-        <td class="num">{{ m.merged }}</td>
-        <td class="num">{{ ((m.pass_rate * 100) | round | int) ~ "%" if m.pass_rate is not none else "–" }}</td>
-        <td class="num">{{ m.escalations }}</td>
-        <td class="num">{{ m.review_rounds }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table></div>
+  <div class="scroll">{{ milestone_table(harvested, false) }}</div>
   {% if has_more %}
   <p class="shown"><a href="{{ show_all_url }}">Show all {{ total_harvested }} harvested ›</a></p>
   {% endif %}
@@ -59,20 +51,7 @@
 {% if not_harvested %}
 <details class="panel details-section">
   <summary>Not harvested · {{ not_harvested | length }}</summary>
-  <div class="details-inner"><div class="scroll"><table>
-    <thead><tr><th>Card</th><th>Title</th><th>Status</th><th class="num">Code lines</th><th class="num">Claude $</th></tr></thead>
-    <tbody>
-      {% for m in not_harvested %}
-      <tr>
-        <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
-        <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
-        <td>{{ m.status or "–" }}</td>
-        <td class="num">{{ m.code_lines | signed if m.code_lines is not none else "–" }}</td>
-        <td class="num">{{ m.claude_dollars | usd }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table></div></div>
+  <div class="details-inner"><div class="scroll">{{ milestone_table(not_harvested, true) }}</div></div>
 </details>
 {% endif %}
 {% endif %}

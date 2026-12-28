@@ -26,3 +26,12 @@ Read D8 in `.softfield/cards/f296-show-each-milestone-s-net-code.md`. The pictur
 - at 1,280 px wide every column shows
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 1943
+gate_failures: ['stopped', 'no-changes']
+tokens: 2860905
+```
