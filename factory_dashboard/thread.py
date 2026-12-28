@@ -47,7 +47,7 @@ from factory_dashboard.planning import (
 )
 from factory_dashboard.plates import memory_plate
 from factory_dashboard.queries import _repo
-from factory_dashboard.sheet import Review, _review
+from factory_dashboard.sheet import CodePart, Review, _review, code_part
 from factory_dashboard.thread_messages import (
     Message,
     _messages,
@@ -266,6 +266,10 @@ def thread_page(
                 messages,
                 _reply_proposals(conn, project_id, thread, rows, proposals, known),
             )
+    # F464: the Code fold on the conversation
+    code: CodePart | None = None
+    if review is not None:
+        code = code_part(conn, project, repo, review.key)
     waiting = waiting_for_you(desk(conn, project, now))
     # F311 D3: the merged-away cards whose split is waiting for the runner
     splitting = {
@@ -315,6 +319,7 @@ def thread_page(
             "on_main": known or set(),
             "build_plate": _build_plate(conn, project_id, thread, messages),
             "since": since,
+            "code": code,
             "today": shown(now, "%Y-%m-%d"),  # the plate's "reviewed today": the local day
             "starred": starred,
             "asked_star": asked_star,

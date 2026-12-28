@@ -19,7 +19,7 @@ from factory_dashboard.coming import GENERAL
 from factory_dashboard.field import rounding
 from factory_dashboard.line import live_line
 from factory_dashboard.plates import Idea, _to_html, idea_plate
-from runner import memory, metrics, planner
+from runner import memory, metrics, planner, push
 from runner.report import REPORT_START
 from runner.requests import PLANT, TURN_DOWN, TURNED_DOWN
 from runner.tasks import short_key
@@ -80,6 +80,29 @@ _CAUGHT_WORDS = (  # an outcome's words in the gist, in the gist's order
     ("for you", "for you", "for you"),
     ("left", "left as it is", "left as they are"),
 )
+
+
+@dataclass(frozen=True)
+class CodeRow:
+    """One merged ticket in the Code part: its name, its commit's first 7 characters, its own
+    lines, and the commit's page on GitHub when it is there."""
+
+    ticket: str
+    sha: str
+    added: int
+    removed: int
+    link: str | None
+
+
+@dataclass(frozen=True)
+class CodePart:
+    """A milestone's code lines and commits (F464 D4): totals, rows, and whether some row still
+    waits for its link (never so for a project that isn't on GitHub)."""
+
+    added: int
+    removed: int
+    rows: list[CodeRow]
+    waiting: bool
 
 
 @dataclass(frozen=True)
@@ -644,4 +667,42 @@ def _review(
         signing_off=signing_off,
         refused=refused,
         round_plate=round_plate,
+    )
+
+
+def code_part(
+    conn: sqlite3.Connection,
+    project: str,
+    repo: Path | None,
+    key: str,
+) -> CodePart | None:
+    """A milestone's code lines and commits (F464 D4), rows in ticket order; ``key`` is the
+    card's full key. None with no counted ticket."""
+    m = queries._milestone(conn, project, key)
+    if m is None:
+        return None
+    found = conn.execute(
+        'SELECT ticket, "commit", code_added, code_removed FROM tickets'
+        ' WHERE milestone_id = ? AND code_added IS NOT NULL AND "commit" IS NOT NULL'
+        " ORDER BY ticket",
+        (m["id"],),
+    ).fetchall()
+    if not found:
+        return None
+    pages = push.commit_pages(repo, [r["commit"] for r in found]) if repo else None
+    rows = [
+        CodeRow(
+            ticket=r["ticket"],
+            sha=r["commit"][:7],
+            added=r["code_added"],
+            removed=r["code_removed"] or 0,
+            link=(pages or {}).get(r["commit"]),
+        )
+        for r in found
+    ]
+    return CodePart(
+        added=sum(r.added for r in rows),
+        removed=sum(r.removed for r in rows),
+        rows=rows,
+        waiting=pages is not None and any(r.link is None for r in rows),
     )

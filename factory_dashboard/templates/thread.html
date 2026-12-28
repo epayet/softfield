@@ -196,6 +196,14 @@
         <div class="sheet">{{ review.how_to_test | safe }}</div>
       </details>
       {% endif %}
+      {% if code %}
+      <details class="part">
+        <summary class="fold">Code <span class="gist">+{{ "{:,}".format(code.added) }} −{{ "{:,}".format(code.removed) }} · {{ code.rows | length }} commit{{ "s" if code.rows | length != 1 }}</span></summary>
+        <div class="code-part">
+          {% include "_partials/code_part.html" %}
+        </div>
+      </details>
+      {% endif %}
       {% if review.ideas %}
       <details class="part">
         <summary class="fold">Ideas from this review <span class="gist">{{ review.ideas | length }}{% if review.turned_down %} · {{ review.turned_down }} turned down{% endif %}</span></summary>

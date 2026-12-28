@@ -1,0 +1,26 @@
+{# A review's code lines and commits (F464): total, bar, note, commit list. #}
+{% if code %}
+<div class="code-total">+{{ "{:,}".format(code.added) }} −{{ "{:,}".format(code.removed) }} <small>net {{ (code.added - code.removed) | signed }} lines</small></div>
+{% if code.added + code.removed %}
+<div class="codebar" aria-hidden="true"><span class="plus" style="width: {{ (100 * code.added / (code.added + code.removed)) | round(1) }}%"></span><span class="minus" style="width: {{ (100 * code.removed / (code.added + code.removed)) | round(1) }}%"></span></div>
+{% endif %}
+<span class="codenote">added, removed: tests, docs and Markdown left out</span>
+<ul class="commits">
+{% for row in code.rows %}
+<li>
+  <span class="name">
+    <a href="/tickets/{{ row.ticket }}{{ q }}">{{ row.ticket }}</a>
+    {% if row.link %}
+    <a class="sha link" href="{{ row.link }}" target="_blank" rel="noopener">{{ row.sha }} on GitHub &#8599;</a>
+    {% else %}
+    <span class="sha">{{ row.sha }}</span>
+    {% endif %}
+  </span>
+  <span class="n">+{{ "{:,}".format(row.added) }} −{{ "{:,}".format(row.removed) }}</span>
+</li>
+{% endfor %}
+</ul>
+{% if code.waiting %}
+<span class="codenote">Each commit links to GitHub once a sign-off has pushed it.</span>
+{% endif %}
+{% endif %}

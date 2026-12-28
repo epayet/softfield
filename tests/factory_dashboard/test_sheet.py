@@ -4,6 +4,7 @@ with Sign off."""
 
 import json
 import re
+import sqlite3
 from collections.abc import Mapping
 from html import unescape
 from pathlib import Path
@@ -15,6 +16,7 @@ from factory_dashboard import plates, sheet
 from runner import metrics
 from tests.factory_dashboard.conftest import LOCAL, NOW, OPUS, PROJECT, SONNET, _job, open_page
 from tests.factory_dashboard.test_planning import _finished, _group, _posts, _text, _thread, _write
+from tests.runner.conftest import git
 
 # --- a finished card shows its review, and Sign off (F50) ------------------------------------
 
@@ -2572,3 +2574,453 @@ def test_pressing_remember_in_the_fold_stores_it_without_scrolling_sideways(
         conn.close()
     assert [(r["subject"], r["done"]) for r in rows] == [("f286/r1", None)]
     assert json.loads(rows[0]["value"])["keep"] is True
+
+
+# --- F464: code fold on the conversation ---------------------------------------------------
+
+
+def _code_part(conn, project, repo, key):
+    """Call code_part and return the result."""
+    return sheet.code_part(conn, project, repo, key)
+
+
+def test_code_part_returns_none_when_no_milestone(db):
+    """code_part returns None when the milestone doesn't exist."""
+    result = _code_part(db, PROJECT, None, "f999-gone")
+    assert result is None
+
+
+def test_code_part_returns_none_when_no_counted_ticket(tmp_path):
+    """code_part returns None when the milestone has no counted ticket."""
+    conn = metrics.open_db(tmp_path / "test.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project_id, "f464-no-code", title="No code")
+        metrics.upsert_ticket(
+            conn,
+            project_id,
+            "f464-01-uncounted",
+            milestone_id=m,
+            state="done",
+            commit="a" * 40,
+            lines_changed=100,
+        )
+        result = _code_part(conn, PROJECT, None, "f464-no-code")
+        assert result is None
+    finally:
+        conn.close()
+
+
+def test_code_part_returns_part_with_added_and_removed_both_zero(tmp_path):
+    """Added and removed both 0: the fold without the bar still shows."""
+    conn = metrics.open_db(tmp_path / "test.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project_id, "f464-zero", title="Zero")
+        metrics.upsert_ticket(
+            conn,
+            project_id,
+            "f464-01-zero",
+            milestone_id=m,
+            state="done",
+            commit="a" * 40,
+            code_added=0,
+            code_removed=0,
+        )
+        result = _code_part(conn, PROJECT, None, "f464-zero")
+        assert result is not None
+        assert result.added == 0
+        assert result.removed == 0
+        assert len(result.rows) == 1
+        assert result.rows[0].added == 0
+        assert result.rows[0].removed == 0
+        assert result.waiting is False
+    finally:
+        conn.close()
+
+
+def test_code_part_returns_part_with_totals_and_rows(db, tmp_path):
+    """code_part returns CodePart with correct totals and rows."""
+    conn = metrics.open_db(tmp_path / "test.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project_id, "f464-totals", title="Totals")
+        metrics.upsert_ticket(
+            conn,
+            project_id,
+            "f464-01-first",
+            milestone_id=m,
+            state="done",
+            title="First ticket",
+            commit="a" * 40,
+            code_added=100,
+            code_removed=20,
+        )
+        metrics.upsert_ticket(
+            conn,
+            project_id,
+            "f464-02-second",
+            milestone_id=m,
+            state="done",
+            title="Second ticket",
+            commit="b" * 40,
+            code_added=57,
+            code_removed=61,
+        )
+        result = _code_part(conn, PROJECT, None, "f464-totals")
+        assert result is not None
+        assert result.added == 157
+        assert result.removed == 81
+        assert len(result.rows) == 2
+        assert result.rows[0].ticket == "f464-01-first"
+        assert result.rows[0].sha == "a" * 7
+        assert result.rows[0].added == 100
+        assert result.rows[0].removed == 20
+        assert result.rows[1].ticket == "f464-02-second"
+        assert result.rows[1].sha == "b" * 7
+        assert result.rows[1].added == 57
+        assert result.rows[1].removed == 61
+    finally:
+        conn.close()
+
+
+def _github_repo(path: Path) -> tuple[Path, str, str]:
+    """A checkout with a GitHub ``origin`` whose main has the first of two commits only. No
+    network: the remote's main is the local ref a push would have moved."""
+    repo = path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.email", "t@example.com")
+    git(repo, "config", "user.name", "Test")
+    shas = []
+    for message in ("pushed", "not pushed"):
+        git(repo, "commit", "-q", "--allow-empty", "-m", message)
+        shas.append(git(repo, "rev-parse", "HEAD").strip())
+    git(repo, "remote", "add", "origin", "git@github.com:owner/repo.git")
+    git(repo, "update-ref", "refs/remotes/origin/main", shas[0])
+    return repo, shas[0], shas[1]
+
+
+def _two_tickets(conn: sqlite3.Connection, key: str, shas: tuple[str, str]) -> None:
+    pid = _project_id(conn)
+    m = metrics.upsert_milestone(conn, pid, key, title="Code", signoff={"changed": "Changed."})
+    for n, sha in enumerate(shas, 1):
+        metrics.upsert_ticket(
+            conn,
+            pid,
+            f"{key}-0{n}-part",
+            milestone_id=m,
+            state="done",
+            commit=sha,
+            code_added=1000 * n,
+            code_removed=5,
+        )
+
+
+def test_code_part_links_the_commits_on_github(tmp_path, planning, db_path):
+    repo, pushed, unpushed = _github_repo(tmp_path)
+    conn = metrics.open_db(db_path)
+    try:
+        _two_tickets(conn, "f464-github", (pushed, unpushed))
+        result = _code_part(conn, PROJECT, repo, "f464-github")
+    finally:
+        conn.close()
+
+    assert result is not None
+    assert result.rows[0].link == f"https://github.com/owner/repo/commit/{pushed}"
+    assert result.rows[1].link is None
+    assert result.waiting is True
+
+
+@pytest.mark.parametrize("remote", [None, "git@example.com:owner/repo.git"])
+def test_code_part_off_github_has_no_link_and_waits_for_none(tmp_path, planning, db_path, remote):
+    repo, pushed, unpushed = _github_repo(tmp_path)
+    git(repo, "remote", "remove", "origin")
+    if remote:
+        git(repo, "remote", "add", "origin", remote)
+    conn = metrics.open_db(db_path)
+    try:
+        _two_tickets(conn, "f464-elsewhere", (pushed, unpushed))
+        result = _code_part(conn, PROJECT, repo, "f464-elsewhere")
+    finally:
+        conn.close()
+
+    assert result is not None
+    assert [r.link for r in result.rows] == [None, None]
+    assert result.waiting is False
+
+
+def test_code_fold_lists_commits_and_links_those_on_github(tmp_path, planning, db_path, serve):
+    repo, pushed, unpushed = _github_repo(tmp_path)
+
+    def seed(conn: sqlite3.Connection) -> None:
+        metrics.upsert_project(conn, PROJECT, repo=str(repo))
+        _two_tickets(conn, "f466", (pushed, unpushed))
+
+    _write(db_path, seed)
+
+    html = _thread(serve(), "f466")
+
+    found = re.search(
+        r'<details class="part">\s*<summary class="fold">Code .*?</details>', html, re.S
+    )
+    assert found, "no closed Code fold"
+    fold = unescape(found[0])
+    assert "+3,000 −10 · 2 commits" in fold
+    assert "net +2,990 lines" in fold
+    assert 'class="codebar"' in fold
+    assert "added, removed: tests, docs and Markdown left out" in fold
+    assert re.search(r'href="/tickets/f466-01-part\?project=[^"]*">f466-01-part</a>', fold)
+    link = f"https://github.com/owner/repo/commit/{pushed}"
+    assert f'href="{link}" target="_blank" rel="noopener">{pushed[:7]} on GitHub ↗</a>' in fold
+    assert f'<span class="sha">{unpushed[:7]}</span>' in fold
+    assert "+2,000 −5" in fold
+    assert "Each commit links to GitHub once a sign-off has pushed it." in fold
+
+
+def test_code_part_with_no_origin_shows_no_links(tmp_path, planning):
+    """With no GitHub origin, no links and no GitHub note."""
+    conn = metrics.open_db(tmp_path / "test.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project_id, "f464-no-origin", title="No origin")
+        metrics.upsert_ticket(
+            conn,
+            project_id,
+            "f464-01-no-origin",
+            milestone_id=m,
+            state="done",
+            title="No origin ticket",
+            commit="a" * 40,
+            code_added=10,
+            code_removed=5,
+        )
+        result = _code_part(conn, PROJECT, None, "f464-no-origin")
+        assert result is not None
+        assert result.waiting is False
+        assert result.rows[0].link is None
+    finally:
+        conn.close()
+
+
+def test_code_part_with_no_checkout_shows_no_links(tmp_path, planning):
+    """With no checkout, no links and no GitHub note."""
+    conn = metrics.open_db(tmp_path / "test.sqlite")
+    try:
+        project_id = metrics.upsert_project(conn, PROJECT)
+        m = metrics.upsert_milestone(conn, project_id, "f464-no-checkout", title="No checkout")
+        metrics.upsert_ticket(
+            conn,
+            project_id,
+            "f464-01-no-checkout",
+            milestone_id=m,
+            state="done",
+            title="No checkout ticket",
+            commit="a" * 40,
+            code_added=10,
+            code_removed=5,
+        )
+        result = _code_part(conn, PROJECT, None, "f464-no-checkout")
+        assert result is not None
+        assert result.waiting is False
+        assert result.rows[0].link is None
+    finally:
+        conn.close()
+
+
+def test_code_part_another_projects_card_same_key(tmp_path, planning):
+    """Another project's card with the same key adds nothing to the numbers."""
+    conn = metrics.open_db(tmp_path / "test.sqlite")
+    try:
+        for project, lines in ((PROJECT, 10), ("other", 999)):
+            pid = metrics.upsert_project(conn, project)
+            m = metrics.upsert_milestone(conn, pid, "f464-same", title="Same")
+            metrics.upsert_ticket(
+                conn,
+                pid,
+                "f464-01-same",
+                milestone_id=m,
+                state="done",
+                commit="a" * 40,
+                code_added=lines,
+                code_removed=lines,
+            )
+        result = _code_part(conn, PROJECT, None, "f464-same")
+    finally:
+        conn.close()
+
+    assert result is not None
+    assert (result.added, result.removed, len(result.rows)) == (10, 10, 1)
+
+
+def test_code_fold_gist_shows_commits_count(planning, db_path, serve):
+    """The closed fold reads 'Code +157 −81 · 2 commits'."""
+    _write(
+        db_path,
+        lambda conn: (
+            metrics.upsert_milestone(
+                conn,
+                _project_id(conn),
+                "f464",
+                title="Gist",
+                signoff={"changed": "Changed."},
+            ),
+            metrics.upsert_ticket(
+                conn,
+                _project_id(conn),
+                "f464-01-one",
+                milestone_id=_milestone_id(conn, "f464"),
+                state="done",
+                commit="a" * 40,
+                code_added=100,
+                code_removed=20,
+            ),
+            metrics.upsert_ticket(
+                conn,
+                _project_id(conn),
+                "f464-02-two",
+                milestone_id=_milestone_id(conn, "f464"),
+                state="done",
+                commit="b" * 40,
+                code_added=57,
+                code_removed=61,
+            ),
+        ),
+    )
+
+    html = _thread(serve(), "f464")
+    found = re.search(r'<details class="part".*?Code.*?</details>', html, re.S)
+    assert found, "no Code fold"
+    gist = re.search(r'class="gist">(.*?)</span>', found[0])
+    assert gist
+    assert "+157 −81" in gist[1]
+    assert "2 commits" in gist[1]
+
+
+def _milestone_id(conn, key):
+    """The milestone id for a key."""
+    row = conn.execute("SELECT id FROM milestones WHERE key = ?", (key,)).fetchone()
+    assert row is not None
+    return row["id"]
+
+
+def test_code_fold_one_commit_shows_singular(planning, db_path, serve):
+    """The closed fold reads 'Code +100 −20 · 1 commit' for one."""
+    _write(
+        db_path,
+        lambda conn: (
+            metrics.upsert_milestone(
+                conn,
+                _project_id(conn),
+                "f465",
+                title="One",
+                signoff={"changed": "Changed."},
+            ),
+            metrics.upsert_ticket(
+                conn,
+                _project_id(conn),
+                "f465-01-only",
+                milestone_id=_milestone_id(conn, "f465"),
+                state="done",
+                commit="a" * 40,
+                code_added=100,
+                code_removed=20,
+            ),
+        ),
+    )
+
+    html = _thread(serve(), "f465")
+    found = re.search(r'<details class="part".*?Code.*?</details>', html, re.S)
+    assert found, "no Code fold"
+    gist = re.search(r'class="gist">(.*?)</span>', found[0])
+    assert gist
+    assert "1 commit" in gist[1]
+
+
+def test_code_fold_no_github_note_when_no_links(planning, db_path, serve):
+    """No GitHub note when no commits have links."""
+    _write(
+        db_path,
+        lambda conn: (
+            metrics.upsert_milestone(
+                conn,
+                _project_id(conn),
+                "f467",
+                title="No note",
+                signoff={"changed": "Changed."},
+            ),
+            metrics.upsert_ticket(
+                conn,
+                _project_id(conn),
+                "f467-01-only",
+                milestone_id=_milestone_id(conn, "f467"),
+                state="done",
+                commit="a" * 40,
+                code_added=10,
+                code_removed=5,
+            ),
+        ),
+    )
+
+    html = _thread(serve(), "f467")
+    assert "Each commit links to GitHub once a sign-off has pushed it." not in html
+
+
+def test_code_fold_no_fold_when_no_counted_ticket(planning, db_path, serve):
+    """With no counted ticket: no fold."""
+    _write(
+        db_path,
+        lambda conn: (
+            metrics.upsert_milestone(
+                conn,
+                _project_id(conn),
+                "f468",
+                title="No fold",
+                signoff={"changed": "Changed."},
+            ),
+            metrics.upsert_ticket(
+                conn,
+                _project_id(conn),
+                "f468-01-uncounted",
+                milestone_id=_milestone_id(conn, "f468"),
+                state="done",
+                commit="a" * 40,
+                lines_changed=100,
+            ),
+        ),
+    )
+
+    html = _thread(serve(), "f468")
+    assert "Code" not in html
+
+
+def test_code_fold_on_phone_no_scroll(planning, db_path, serve, page):
+    """On a phone (390 px) a long ticket name wraps and nothing scrolls sideways."""
+    long = "f469-01-" + "averylongticketname" * 8
+    _write(
+        db_path,
+        lambda conn: (
+            metrics.upsert_milestone(
+                conn,
+                _project_id(conn),
+                "f469",
+                title="Phone",
+                signoff={"changed": "Changed."},
+            ),
+            metrics.upsert_ticket(
+                conn,
+                _project_id(conn),
+                long,
+                milestone_id=_milestone_id(conn, "f469"),
+                state="done",
+                commit="a" * 40,
+                code_added=10,
+                code_removed=5,
+            ),
+        ),
+    )
+
+    open_page(page, serve(), "/planning/f469")
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.click("#review summary:has-text('Code')")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390

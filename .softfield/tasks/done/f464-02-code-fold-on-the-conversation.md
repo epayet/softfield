@@ -35,3 +35,12 @@ The picture to build is Proposed in `.softfield/cards/f464-mockup/code-and-commi
 - on a phone (390 px) a long ticket name wraps and nothing scrolls sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 9071
+gate_failures: ['mypy', 'task-tests']
+tokens: 17262741
+```
