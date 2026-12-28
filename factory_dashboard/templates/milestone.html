@@ -94,16 +94,6 @@
 </section>
 {% endif %}
 
-{# the merged tickets' code lines, before a review's sheet and after it (F296 D4) #}
-{% macro code_row() %}
-{% if milestone.code %}
-{% set added, removed = milestone.code %}
-<dt>Code lines</dt>
-<dd><span class="mono">+{{ "{:,}".format(added) }} −{{ "{:,}".format(removed) }}, net {{ (added - removed) | signed }}</span>
-  {% if added + removed %}<span class="codebar" aria-hidden="true"><span class="plus" style="width: {{ (100 * added / (added + removed)) | round(1) }}%"></span><span class="minus" style="width: {{ (100 * removed / (added + removed)) | round(1) }}%"></span></span>{% endif %}
-  <span class="codenote">added, removed: tests, docs and Markdown left out</span></dd>
-{% endif %}
-{% endmacro %}
 {% if not sheet %}
 <section id="grew" class="panel">
   <h2>How it grew</h2>
@@ -131,7 +121,14 @@
     <dt>Review rounds</dt><dd>{{ milestone.results.review_rounds }}</dd>
     <dt>Review score</dt><dd>{{ "%.1f"|format(milestone.review_score) + "/10" if milestone.review_score is not none else "–" }}</dd>
     <dt>Owner score</dt><dd>{{ "%.1f"|format(milestone.owner_score) + "/10" if milestone.owner_score is not none else "–" }}</dd>
-    {{ code_row() }}
+    {# the merged tickets' code lines until a review's sheet, whose Code plate says them (F464 D6) #}
+    {% if milestone.code %}
+    {% set added, removed = milestone.code %}
+    <dt>Code lines</dt>
+    <dd><span class="mono">+{{ "{:,}".format(added) }} −{{ "{:,}".format(removed) }}, net {{ (added - removed) | signed }}</span>
+      {% if added + removed %}<span class="codebar" aria-hidden="true"><span class="plus" style="width: {{ (100 * added / (added + removed)) | round(1) }}%"></span><span class="minus" style="width: {{ (100 * removed / (added + removed)) | round(1) }}%"></span></span>{% endif %}
+      <span class="codenote">added, removed: tests, docs and Markdown left out</span></dd>
+    {% endif %}
   </dl>
   {% if milestone.results.findings %}
   <h3>Findings by severity</h3>
@@ -296,7 +293,7 @@
 
 {% if sheet and code %}
 <section class="card-plate" id="code">
-  <header><h2>Code<span class="src">{{ code.rows | length }} commit{{ "s" if code.rows | length != 1 }}</span></h2><span class="stripe" aria-hidden="true"></span></header>
+  <header><h2>Code</h2><span class="stripe" aria-hidden="true"></span><span class="src">{{ code.rows | length }} commit{{ "s" if code.rows | length != 1 }}</span></header>
   <div class="body code-part">{% include "_partials/code_part.html" %}</div>
 </section>
 {% endif %}

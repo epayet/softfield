@@ -1,6 +1,6 @@
 {# A review's code lines and commits (F464): total, bar, note, commit list. #}
 {% if code %}
-<div class="code-total">+{{ "{:,}".format(code.added) }} −{{ "{:,}".format(code.removed) }} <small>net {{ (code.added - code.removed) | signed }} lines</small></div>
+<div class="code-total">+{{ "{:,}".format(code.added) }} −{{ "{:,}".format(code.removed) }} <small>net {{ (code.added - code.removed) | signed }} line{{ "s" if (code.added - code.removed) | abs != 1 }}</small></div>
 {% if code.added + code.removed %}
 <div class="codebar" aria-hidden="true"><span class="plus" style="width: {{ (100 * code.added / (code.added + code.removed)) | round(1) }}%"></span><span class="minus" style="width: {{ (100 * code.removed / (code.added + code.removed)) | round(1) }}%"></span></div>
 {% endif %}

@@ -151,7 +151,6 @@ def gists(detail: "MilestoneDetail", grew: "list[Grown]") -> Gists:
         review = next((s for s in detail.spend if s.label == _ROLE_LABELS["review"]), None)
         if review is not None:
             cost += f", of which the review ${review.usd:,.2f}"
-
     now = next((g for g in grew if g.current), None)
     done = sum(1 for t in detail.tickets if t.mark == "done")
     tally, _ = done_when_tally(sheet.get("done_check", ""))

@@ -1691,34 +1691,54 @@ def _count_code(db_path: Path, key: str, added: int, removed: int) -> None:
 
 
 @pytest.mark.parametrize(
-    ("added", "removed", "net", "inside"),
+    ("added", "removed", "said"),
     [
-        (92, 13, "+79 lines", "+92 −13, net +79"),
-        (10, 50, "−40 lines", "+10 −50, net −40"),
-        (1, 0, "+1 line", "+1 −0, net +1"),
-        (0, 0, "+0 lines", "+0 −0, net +0"),
+        (92, 13, "+92 −13 net +79 lines"),
+        (10, 50, "+10 −50 net −40 lines"),
+        (1, 0, "+1 −0 net +1 line"),
+        (0, 0, "+0 −0 net +0 lines"),
     ],
 )
-def test_what_it_cost_says_the_code_its_merged_tickets_added(
-    db_path, serve, added, removed, net, inside
+def test_the_code_plate_alone_says_the_code_the_merged_tickets_added(
+    db_path, serve, added, removed, said
 ):
     _ripe_card(db_path, "f187-utc", _F187_SHEET)
     _count_code(db_path, "f187-utc", added, removed)
     page = serve().get("/milestones/f187-utc").text
+    plate = _part(page, "code")
+    assert _words(plate).startswith(f"Code 1 commit {said} added, removed:")
+    assert "f187-utc-01-clocks" in _words(plate)
+    assert ('class="codebar"' in plate) == bool(added + removed)  # no bar of nothing
     assert _gist(page, "results") == "What it cost $4.15, of which the review $2.85"
-    words = _words(_part(page, "code"))
-    assert f"+{added}" in words and f"−{removed}" in words
-    assert "f187-utc-01-clocks" in words
+    assert "Code lines" not in _words(page)
+    # after what changed and how to test, just above Sign off (F464 D5)
+    places = [page.index(f'id="{part}"') for part in ("along-the-way", "code", "review")]
+    assert places == sorted(places)
 
 
-def test_code_lines_without_a_cost_still_draw_what_it_cost(db_path, serve):
-    _ripe_card(db_path, "f188-bare", _F187_SHEET, costs=False)
-    _count_code(db_path, "f188-bare", 92, 13)
-    page = serve().get("/milestones/f188-bare").text
-    assert _gist(page, "results") == "What it cost"
-    words = _words(_part(page, "code"))
-    assert "+92" in words and "−13" in words and "net +79" in words
-    assert "f188-bare-01-clocks" in words
+@pytest.mark.parametrize("width", [390, 1440])
+def test_the_code_plates_list_is_as_wide_as_its_bar_and_clear_of_its_note(
+    db_path, serve, page, width
+):
+    """The plate's own list rules (an indent, no space above) don't reach the commits, and the
+    count sits at the header's right end, as in the mock-up."""
+    _ripe_card(db_path, "f187-utc", _F187_SHEET)
+    _count_code(db_path, "f187-utc", 92, 13)
+    page.set_viewport_size({"width": width, "height": 800})
+    open_page(page, serve(), "/milestones/f187-utc")
+
+    def box(selector: str) -> dict[str, float]:
+        found: dict[str, float] | None = page.locator(f"#code {selector}").first.bounding_box()
+        assert found, selector
+        return found
+
+    bar, note, commits, row = (box(s) for s in (".codebar", ".codenote", ".commits", "li"))
+    assert (commits["x"], commits["width"]) == (bar["x"], bar["width"])
+    assert row["x"] - commits["x"] <= 1  # its border only
+    assert commits["y"] - (note["y"] + note["height"]) >= 8
+    assert commits["y"] + commits["height"] - (row["y"] + row["height"]) <= 1
+    stripe, count = box("header .stripe"), box("header .src")
+    assert count["x"] >= stripe["x"] + stripe["width"]
 
 
 def test_a_card_with_no_sheet_yet_says_its_code_lines_in_its_results(db_path, serve):

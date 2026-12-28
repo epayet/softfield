@@ -1617,6 +1617,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan said an emptied row keeps a file out of the daily copies, but SQLite leaves the bytes in free pages, which the online backup copies. A page and the lead's prompt each found a message's files their own way, and disagreed on a planted card's first message.
 - **Decisions affected:** ADR 49 item 3: a cancelled or dismissed request's files leave the database too.
 
+### F464 (2026-12-28): a review says its code lines and links its commits on GitHub ([review](../reviews/f464-i-want-to-be-able-to-7.md))
+
+- **Q1:** one lead ticket (difficulty 2) by Sonnet at the first attempt ($0.31, 3 minutes) and two developer tickets on pages. f464-02 (difficulty 3): the local model failed twice in 2 h 24 min (`mypy`, then a timeout with two of its own tests failing), and Sonnet passed it for $0.60 in 7 minutes. f464-03 (difficulty 2): the local model at the first attempt, in 32 minutes. No checkpoint. Review round 1: three should-fix and one nit, all fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the after picture showed what the tests couldn't: a shared partial that looked right on one page was restyled by the other page's list rules.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
