@@ -117,9 +117,6 @@ header.bar { background: var(--floor); border-bottom: 1px solid var(--rule); dis
 .brand svg { flex: none; width: 28px; height: 28px; margin-right: 8px; }  /* no gap: "SoftField" is one word */
 .brand-soft { color: var(--warn-ink); }
 .brand-field { color: var(--good); }
-.brand small { font: 400 12px var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted);
-  margin-left: 14px; height: 22px; line-height: 1; padding: 0 6px; border: 1px solid var(--rule);
-  display: inline-flex; align-items: center; }
 .hazard { height: 6px; background: repeating-linear-gradient(-45deg, var(--hazard) 0 10px, var(--floor) 10px 20px);
   opacity: .85; }
 /* The factory's status (f6-16, f17's mock-up): a dot for whose job runs (orange the lead, blue
@@ -167,7 +164,7 @@ header.bar { background: var(--floor); border-bottom: 1px solid var(--rule); dis
 /* F256 D6: every word in the top row is trimmed to its capitals and baseline, so centring its box
    centres its letters (a browser without text-box draws the row as before). The trim acts on a
    block's own text only, never a flex box's, so each plate's words sit in their own span */
-.brand-soft, .brand-field, .brand small, .factory-status .words,
+.brand-soft, .brand-field, .factory-status .words,
 .bar-top .tag :is(.key, .val) > :is(span, b) { text-box: trim-both cap alphabetic; }
 .factory-status .uptime { margin-left: 8px; }
 /* F272: the Job plate, the "On" plate's twin, right after the words: a clock key, the time, the attempt */
@@ -218,15 +215,14 @@ nav.tabs.slots > a[aria-current="page"]:hover, details.more > summary.here:hover
 details.more { min-width: 0; width: 130px; }
 details.more > summary { list-style: none; }
 details.more > summary .slot-more { display: none; }
-/* F281: from 640 px a seam after Board, then the ten at fixed widths (card D1), shown by the
+/* F281: from 640 px a seam after Board, then the nine at fixed widths (card D1), shown by the
    steps below; under 640 px neither shows and More is the fourth slot (F194) */
 nav.tabs.slots > .seam, nav.tabs.slots > a.also { display: none; }
 nav.tabs.slots > .seam { width: 14px; border: solid var(--rule); border-width: 0 1px 1px 0; background: var(--stripe); opacity: .7; }
 nav.tabs.slots > a.also { font-size: 12.5px; }
 a.also[data-i="1"] { width: 86px; } a.also[data-i="2"] { width: 110px; } a.also[data-i="3"] { width: 110px; }
 a.also[data-i="4"] { width: 100px; } a.also[data-i="5"] { width: 100px; } a.also[data-i="6"] { width: 76px; }
-a.also[data-i="7"] { width: 76px; } a.also[data-i="8"] { width: 96px; } a.also[data-i="9"] { width: 86px; }
-a.also[data-i="10"] { width: 100px; }
+a.also[data-i="7"] { width: 76px; } a.also[data-i="8"] { width: 96px; } a.also[data-i="9"] { width: 100px; }
 /* each step (F281 D2, D4: 362 + 14 + the pages shown + 130 + 32 px, rounded up) puts one more page
    in the row, takes it out of the sub menu, and, when it is the page shown, More stops naming and
    lighting it. The widths above and the steps go by place, so a new order moves both (F412 D2) */
@@ -287,9 +283,9 @@ a.also[data-i="10"] { width: 100px; }
   details.more > summary.here[data-i="8"] { background: none; color: var(--muted); }
   details.more > summary.here[data-i="8"]:hover, details.more[open] > summary.here[data-i="8"] { background: var(--plate); color: var(--ink); }
 }
-/* all ten fit (F180 added Memory, F59 Reports): More goes */
+/* all nine fit: More goes */
 @media (min-width: 1350px) {
-  nav.tabs.slots > a.also[data-i="9"], nav.tabs.slots > a.also[data-i="10"] { display: flex; }
+  nav.tabs.slots > a.also[data-i="9"] { display: flex; }
   nav.tabs.slots > details.more { display: none; }
 }
 details.more > summary::-webkit-details-marker { display: none; }
@@ -701,7 +697,6 @@ tr.few .gauge { opacity: .35; }
   .bar-top .filters .key { display: none; }  /* F256: the plate's value names the project */
   .brand { font-size: 18px; letter-spacing: .02em; white-space: nowrap; margin-left: -4px; }
   .brand svg { width: 24px; height: 24px; margin-right: 6px; }
-  .brand small { display: none; }
   .hazard { margin-top: -2px; height: 4px; }
   /* edge to edge, in fixed proportions, so "Planning · 99" and "History ▾" fit from 360 px up (F194) */
   nav.tabs.slots { justify-self: stretch; margin: 0 -16px; border-left: 0; border-top: 0;

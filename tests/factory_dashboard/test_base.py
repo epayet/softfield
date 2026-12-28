@@ -57,7 +57,7 @@ from tests.layout import DISPLAY, PHONE, layout_problems
 def test_the_top_bar_has_a_tab_per_page_that_keeps_the_project(client):
     html = client.get(f"/?project={OTHER}").text
     tabs = re.findall(r'<nav class="tabs slots"[^>]*>(.*?)</nav>', html, re.S)[0]
-    # the three, then the ten in the row (F281 D3), then the same ten in the sub menu
+    # the three, then the nine in the row (F281 D3), then the same nine in the sub menu
     rows = [*TABS, *TABS[3:]]
     assert re.findall(r'href="([^"]*)"', tabs) == [f"{path}?project=other" for path in rows]
     assert 'href="/?project=other" aria-current="page"' in tabs
@@ -96,6 +96,7 @@ def test_the_picker_sits_in_the_bar_s_top_row(client, path):
         ("/board", "More", "/board"),
         ("/milestones/f1", "More", "/board"),
         *[(p, n, p) for p, n in SUB_MENU],
+        ("/bench", "Agents", "/agents"),
     ],
 )
 def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot, lit):
@@ -112,9 +113,10 @@ def test_the_fourth_slot_names_a_sub_menu_page_and_lights_it(client, path, slot,
     assert re.findall(lit_links, tabs[1]) == [lit]
 
 
-def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
-    """F412 D1: Queue, History, Projects, Memory, Reports, Jobs, Runs, Agents, Bench and
-    Tickets, in that order, each a plain link keeping ?project= with its few words (F194 D2)."""
+def test_the_sub_menu_lists_the_nine_pages_with_their_words(client):
+    """F412 D1: Queue, History, Projects, Memory, Reports, Jobs, Runs, Agents and Tickets
+    (Bench opens from Agents, F440), in that order, each a plain link keeping ?project= with its
+    few words (F194 D2)."""
     html = client.get(f"/?project={OTHER}").text
     panel = re.search(r'<div class="more-panel">(.*?)</details>', html, re.S)
     assert panel
@@ -131,13 +133,12 @@ def test_the_sub_menu_lists_the_ten_pages_with_their_words(client):
     assert links[1][2] == "what ran, in order, and why"
     assert links[5][2] == "every job an agent ran, newest first"
     assert unescape(links[6][2]) == "every runner command, newest first"
-    assert links[8][2] == "finished tickets replayed by chosen agents"
-    assert unescape(links[9][2]) == "this project's tickets, latest work first"
+    assert unescape(links[8][2]) == "this project's tickets, latest work first"
     assert "Scroll the active tab" not in html  # the f3-30 script that moved the strip went (D1)
 
 
-def test_the_row_draws_the_ten_from_the_sub_menu_s_list_with_their_words(client):
-    """F281 D3: after Board a seam, then the ten as row links in the sub menu's order, each
+def test_the_row_draws_the_nine_from_the_sub_menu_s_list_with_their_words(client):
+    """F281 D3: after Board a seam, then the nine as row links in the sub menu's order, each
     keeping ?project=, its few words as its title and its index; only the page shown is current."""
     html = client.get(f"/jobs?project={OTHER}").text
     tabs = re.search(r'<nav class="tabs slots"[^>]*>(.*?)<details', html, re.S)
@@ -154,9 +155,9 @@ def test_the_row_draws_the_ten_from_the_sub_menu_s_list_with_their_words(client)
     assert titles[0] == "every project's jobs and tickets, in the order the runner takes them"
     assert titles[1] == "what ran, in order, and why"
     assert titles[5] == "every job an agent ran, newest first"
-    assert titles[8] == "finished tickets replayed by chosen agents"
+    assert titles[8] == "this project's tickets, latest work first"
     assert [re.findall(r'data-i="(\d+)"', attrs) for _, attrs, _ in row] == [
-        [str(i)] for i in range(1, 11)
+        [str(i)] for i in range(1, 10)
     ]
     assert [name for _, attrs, name in row if 'aria-current="page"' in attrs] == ["Jobs"]
 
@@ -399,12 +400,13 @@ def test_phone_brand_logo_dot_sign_and_select_share_one_row(page, client):
     assert layout_problems(page) == []
 
 
-def test_desktop_brand_still_shows_host(client):
-    """f68: on desktop the host address still shows beside the brand name."""
+def test_the_brand_carries_no_address(client):
+    """F440: the machine's address is gone from under the logo, and its style rule with it."""
     html = client.get("/").text
-    header = re.search(r'<header class="bar">(.*?)</header>', html, re.S)
-    assert header
-    assert re.search(r'<a class="brand"[^>]*>.*?<small>', header[1], re.S)
+    brand = re.search(r'<a class="brand"[^>]*>(.*?)</a>', html, re.S)
+    assert brand
+    assert "<small" not in brand[1] and "127.0.0.1" not in brand[1]
+    assert ".brand small" not in (STATIC / "dashboard.css").read_text()
 
 
 @pytest.mark.parametrize("viewport", [PHONE, DISPLAY], ids=["phone", "wide"])
@@ -613,9 +615,8 @@ def test_phone_top_bar_steps_aside_on_scroll(page, client, tmp_path):
 
 
 def test_desktop_bar_unchanged_at_1440(client):
-    """f3-30: at 1440 px the bar is as today (host visible, tabs fit without scrolling)."""
+    """f3-30: at 1440 px the bar has every page's tab (Bench opens from Agents, F440)."""
     html = client.get("/").text
-    assert re.search(r'<a class="brand".*?<small>', html, re.S), "host address hidden on desktop"
     assert re.search(r'<nav class="tabs slots"[^>]*>.*?href="/\?', html, re.S)
     assert re.search(r'href="/board\?', html)
     assert re.search(r'href="/queue\?', html)
@@ -624,7 +625,7 @@ def test_desktop_bar_unchanged_at_1440(client):
     assert re.search(r'href="/runs\?', html)
     assert re.search(r'href="/history\?', html)
     assert re.search(r'href="/agents\?', html)
-    assert re.search(r'href="/bench\?', html)
+    assert not re.search(r'href="/bench\?', html)
 
 
 def test_a_page_says_when_a_new_version_is_available(client, tmp_path, monkeypatch):
@@ -1476,14 +1477,14 @@ FOUR = {"width": 645, "height": 800}
         (FOUR, 5),
         ({"width": 900, "height": 800}, 8),
         (DISPLAY, 12),
-        ({"width": 1350, "height": 800}, 14),
+        ({"width": 1350, "height": 800}, 13),
     ],
     ids=["phone", "four", "900", "wide", "full"],
 )
 def test_each_slot_keeps_its_place_on_every_page_and_whatever_the_count(page, serve, size, count):
     """F194 D1, F281 D1: the slots' left edges are the same on Overview, Planning, Board and
     History, and when the Planning count goes from 1 to 12 (the live poll rewrites #planning-tab),
-    at every width: a phone, the four slots, 900 px, 1280 px and 1350 px (all ten pages)."""
+    at every width: a phone, the four slots, 900 px, 1280 px and 1350 px (all nine pages)."""
     client = serve()
     edges = {}
     for path in ["/", "/planning", "/board", "/history"]:
@@ -1549,17 +1550,17 @@ _PLATE_PAGES = """() => [...document.querySelectorAll('.more-panel a')]
 _HAZARD = """() => { const d = document.createElement('div'); d.style.background = 'var(--hazard)';
   document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; }"""
 _BG = "el => getComputedStyle(el).backgroundColor"
-TEN = [n for _, n in SUB_MENU]
-FULL = {"width": 1350, "height": 800}  # all ten fit (F59 added Reports)
+NINE = [n for _, n in SUB_MENU]
+FULL = {"width": 1350, "height": 800}  # all nine fit
 
 
 def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
-    """F281 D1: at 1350 px the three, a striped seam, then the ten at fixed widths; no More."""
+    """F281 D1: at 1350 px the three, a striped seam, then the nine at fixed widths; no More."""
     page.set_viewport_size(FULL)
     open_page(page, serve(), "/")
     page.evaluate("() => document.fonts.ready")
     slots = page.evaluate(_SLOT_BOXES)
-    assert [s["text"] for s in slots] == ["Overview", "Planning · 1", "Board", "", *TEN]
+    assert [s["text"] for s in slots] == ["Overview", "Planning · 1", "Board", "", *NINE]
     assert [round(s["width"]) for s in slots] == [
         120,
         150,
@@ -1573,7 +1574,6 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
         76,
         76,
         96,
-        86,
         100,
     ]
     for before, after in itertools.pairwise(slots):
@@ -1587,16 +1587,16 @@ def test_at_full_width_every_page_is_in_the_row_and_more_goes(page, serve):
 @pytest.mark.parametrize(
     ("width", "row", "plate"),
     [
-        (645, [], TEN),
-        (900, TEN[:3], TEN[3:]),
-        (1200, TEN[:7], TEN[7:]),
-        (1300, TEN[:8], TEN[8:]),
+        (645, [], NINE),
+        (900, NINE[:3], NINE[3:]),
+        (1200, NINE[:7], NINE[7:]),
+        (1300, NINE[:8], NINE[8:]),
     ],
 )
 def test_more_holds_only_the_pages_the_row_has_no_room_for(page, serve, width, row, plate):
-    """F281 D2: at 900 px the row ends Projects, More, and More's plate holds the other seven;
-    at 645 px the row is the three and More, with all ten in the plate; at 1200 px the row ends
-    Runs, and the plate holds Agents, Bench and Tickets; at 1300 px it ends Agents."""
+    """F281 D2: at 900 px the row ends Projects, More, and More's plate holds the other six;
+    at 645 px the row is the three and More, with all nine in the plate; at 1200 px the row ends
+    Runs, and the plate holds Agents and Tickets; at 1300 px it ends Agents."""
     page.set_viewport_size({"width": width, "height": 800})
     open_page(page, serve(), "/")
     page.evaluate("() => document.fonts.ready")
@@ -2107,7 +2107,7 @@ def test_at_390px_the_top_bar_is_no_taller(page, client):
 _CAPITAL_MIDDLES = """() => {
     const ctx = document.createElement('canvas').getContext('2d');
     const parts = document.querySelectorAll(
-        '.brand-soft, .brand-field, .brand small, #factory-status .words, '
+        '.brand-soft, .brand-field, #factory-status .words, '
         + '.bar-top .tag .key, .bar-top .tag .val');
     const out = [];
     for (const part of parts) {

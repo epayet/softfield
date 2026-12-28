@@ -16,7 +16,6 @@ from factory_dashboard.web import Db, Project
 
 router = APIRouter()
 
-COMMAND = "softfield bench <ticket…> --agents <id…>"
 WOULD_ESCALATE = "would escalate"
 
 
@@ -86,6 +85,11 @@ def bench_grid(conn: sqlite3.Connection, project: str) -> Grid:
     )
 
 
+def has_bench(conn: sqlite3.Connection, project: str) -> bool:
+    """Whether the Bench page has anything to show, so the Agents page links to it."""
+    return bool(bench_grid(conn, project).tickets)
+
+
 @router.get("/bench", response_class=HTMLResponse)
 def bench(request: Request, conn: Db, project: Project) -> HTMLResponse:
     return render(
@@ -93,6 +97,7 @@ def bench(request: Request, conn: Db, project: Project) -> HTMLResponse:
         conn,
         project,
         "bench.html",
-        {"active": "/bench", "grid": bench_grid(conn, project), "command": COMMAND},
+        # Agents is lit (the Bench opens from there); the project picker stays on this page
+        {"active": "/agents", "picker_to": "/bench", "grid": bench_grid(conn, project)},
         is_factory_wide=True,
     )

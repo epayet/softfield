@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Bench · {{ project }}{% endblock %}
+{% block crumbs %}<span aria-hidden="true">&rsaquo;</span> <a href="/agents{{ q }}">Agents</a> <span aria-hidden="true">&rsaquo;</span> <span>Bench</span>{% endblock %}
 {% block content %}
 <div class="page">
 
@@ -23,8 +24,7 @@
     </tbody>
   </table></div>
   {% else %}
-  {% set words %}Nothing benched yet. Replay finished tickets for chosen agents with <code>{{ command }}</code>{% endset %}
-  {% include "_partials/empty.html" %}
+  {% with words="Nothing benched yet. Replays of finished tickets by chosen agents show here." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>
 

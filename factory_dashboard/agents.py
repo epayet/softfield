@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from factory_dashboard.bar import render
+from factory_dashboard.bench import has_bench
 from factory_dashboard.eligibility import eligibility_rows
 from factory_dashboard.queries import (
     EASY_LEAD_UP_TO,
@@ -495,6 +496,7 @@ def agents_page(
             "eligible": eligibility_rows(conn, project),
             "milestone": milestone,
             "agents_at_work": len(at_work),
+            "has_bench": has_bench(conn, project),
         },
         is_factory_wide=True,
     )

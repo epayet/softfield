@@ -34,3 +34,10 @@ The picture to build is the top bar in Proposed under "/queue, /history, /memory
 - the logo has no address under it at any width, and its style rule is gone
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

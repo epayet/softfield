@@ -56,7 +56,6 @@ SUB_MENU = [
     ("/jobs", "Jobs"),
     ("/runs", "Runs"),
     ("/agents", "Agents"),
-    ("/bench", "Bench"),
     ("/tickets", "Tickets"),
 ]
 
@@ -66,7 +65,8 @@ TABS = [
     "/board",
     *[p for p, _ in SUB_MENU],
 ]
-PAGES = [*TABS, "/milestones"]  # the list has no tab since the board (f5-17), and still answers
+# the pages with no tab that still answer: the list since the board (f5-17), Bench from Agents
+PAGES = [*TABS, "/milestones", "/bench"]
 
 
 def test_the_app_refuses_to_write(db_path):

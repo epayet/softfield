@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from factory_dashboard import bench
 from runner import metrics
 from tests.factory_dashboard.conftest import LOCAL, NOW, OTHER_LOCAL, PROJECT
 
@@ -106,7 +107,33 @@ def test_a_cell_links_to_the_last_bench_job(bench_client):
     assert re.search(r'href="/jobs/\d+\?project=coucou"[^>]*>\s*<span[^>]*>passed at', html)
 
 
-def test_without_bench_jobs_the_page_explains_the_command(client):
+def test_without_bench_jobs_the_page_says_so_with_no_terminal_command(client):
     html = client.get("/bench").text
-    assert "softfield bench &lt;ticket…&gt; --agents &lt;id…&gt;" in html
+    assert "Nothing benched yet." in html
+    assert "softfield bench" not in html
     assert "<tbody>" not in html
+    assert not hasattr(bench, "COMMAND")
+
+
+BENCH_LINK = r'<a href="/bench\?project=coucou">Bench: finished tickets replayed</a>'
+
+
+def test_agents_links_to_the_bench_at_its_foot(bench_client):
+    html = bench_client.get("/agents").text
+    page = re.search(r'<div class="page agents-page">(.*)</main>', html, re.S)
+    assert page
+    assert re.search(BENCH_LINK + r"</p>\s*</div>\s*$", page[1])
+
+
+def test_agents_has_no_bench_link_when_the_project_has_no_bench(client):
+    html = client.get("/agents").text
+    assert not re.search(BENCH_LINK, html)
+
+
+def test_bench_lights_agents_and_has_a_way_back(bench_client):
+    html = bench_client.get("/bench").text
+    assert re.search(r'href="/agents\?project=coucou"[^>]*aria-current="page"', html)
+    crumbs = re.search(r'<nav class="crumbs"[^>]*>(.*?)</nav>', html, re.S)
+    assert crumbs and 'href="/agents?project=coucou"' in crumbs[1]
+    # choosing another project stays on the Bench
+    assert re.search(r'<form class="filters"[^>]*action="/bench"', html)

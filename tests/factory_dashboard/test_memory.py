@@ -186,6 +186,7 @@ def test_the_page_shows_waiting_for_you_then_the_three_parts(memory_client):
     assert '<form class="filters" method="get" action="/memory">' in html
     panel = _one(r'<div class="more-panel">(.*?)</details>', html)
     links = re.findall(r'<a data-i="(\d+)" href="([^"?]*)[^"]*"([^>]*)><b>([^<]*)</b>', panel)
+    assert [link[0] for link in links] == [str(i) for i in range(1, 10)]
     assert links[3][1:] == ("/memory", ' aria-current="page"', "Memory")
     assert links[3][0] == "4"
 
