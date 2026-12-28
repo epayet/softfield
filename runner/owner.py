@@ -126,8 +126,9 @@ def owner_items(repo: Path, milestone: str, state: State, review_stop: str) -> l
     for task_id in _ids(repo, "blocked", milestone):
         # as ``block`` wrote it, with no command: the desk's buttons answer it (F106 D1, D3)
         path = repo / ".softfield" / "tasks" / "blocked" / f"{task_id}.md"
-        reason = footer_fields(path.read_text(encoding="utf-8")).get("reason", "see its logs")
-        text = blocked_text(task_id, reason, len(blocked_ids(ready, {task_id})))
+        footer = footer_fields(path.read_text(encoding="utf-8"))
+        reason, said = footer.get("reason", "see its logs"), footer.get("said", "")
+        text = blocked_text(task_id, reason, len(blocked_ids(ready, {task_id})), said)
         items.append(OwnerItem(BLOCKED_KIND, task_id, text, ""))
     for task_id, text in _reserve_waits(repo, state, milestone):
         items.append(OwnerItem("reserve", task_id, text, rerun))

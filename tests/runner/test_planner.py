@@ -703,6 +703,10 @@ def test_a_look_is_the_runners_message_by_its_own_subject():
     assert "f7-02-x blocked: check-all failed." in text and "task/f7-02-x" in text
     assert ".softfield/var/runs/r" in text and "replan" in text
     assert "left no branch" in planner.look_text("f7-02-x", "why", None, "logs")
+    assert "It said" not in text and "final-message" not in text
+    worded = planner.look_text("f7-02-x", "why", None, "logs", "No hook.")
+    assert worded.startswith("f7-02-x blocked: why.\nIt said: “No hook.”\nIt left no branch; ")
+    assert "in logs, the whole message in final-message.md there.\n" in worded
     said = [{"author": "runner", "text": text, "points": None, "proposals": None}]
     assert planner.history(said).startswith(
         "\nWhat was said on this thread before, oldest first:\n\nThe runner:\n"

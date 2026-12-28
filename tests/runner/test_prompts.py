@@ -196,6 +196,13 @@ def test_a_lead_ticket_is_told_it_has_no_web_and_names_a_missing_fact():
     assert "say which fact in your final message, never guess it" in text
 
 
+def test_a_lead_ticket_that_changes_nothing_opens_with_why():
+    """F457 D4: the owner reads those words."""
+    text = " ".join(prompts.LEAD_TICKET.split())
+    assert "When you change nothing, open your final message with the reason" in text
+    assert "two or three plain sentences the owner will read" in text
+
+
 def test_the_planner_prompt_names_the_block_the_branch_and_the_approval_rule():
     """f6-02: the planner plans as the lead did with the owner (ADR 20 items 4–7, f6 D2, D4)."""
     text = prompts.PLANNER

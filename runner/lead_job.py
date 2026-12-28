@@ -46,6 +46,7 @@ from runner.ticket_checks import (
     _main_is_red,
     _merged_line,
     block,
+    last_words,
     merge_ticket,
 )
 from runner.waits import _park_support, claude_hold
@@ -114,7 +115,12 @@ def run_lead_task(s: Session, task: Task, rec: TaskRecord) -> None:
     else:
         s.git.fresh_branch(branch, s.git.main)
     if (result := _call_lead(s, task, rec, job, routed)) is not None:
-        _settle_or_step_up(s, task, rec, logs, job, lead, result.session_id)
+        _settle_or_step_up(s, task, rec, logs, job, lead, result.session_id, _final(result))
+
+
+def _final(result: JobResult) -> str:
+    """The job's own last message; a cut-off one's "timed out" is the runner's word."""
+    return "" if result.timed_out else result.text
 
 
 def _call_lead(
@@ -140,6 +146,7 @@ def _settle_or_step_up(
     job: JobSpec,
     lead: str,
     session_id: str | None,
+    said: str = "",
 ) -> None:
     """ADR 32 item 3 (F153 D3): when ``lead`` isn't the last agent `[roles] lead-ticket` lists
     and its check-all fails, the next agent gets one fresh job on the same branch, told of the
@@ -147,7 +154,7 @@ def _settle_or_step_up(
     ids = list(s.cfg.roles.get(job.role, ()))
     up = ids[ids.index(lead) + 1] if lead in ids[:-1] else None
     with _settling(s, job.role, task, session_id, lead):
-        settled = _settle_lead_task(s, task, rec, logs, job, lead, last=up is None)
+        settled = _settle_lead_task(s, task, rec, logs, job, lead, said=said, last=up is None)
     if settled or up is None:
         return
     branch = f"task/{task.id}"
@@ -162,7 +169,7 @@ def _settle_or_step_up(
     step = replace(job, prompt=job.prompt + note, resume=None)  # a fresh session, not lead's
     if (result := _call_lead(s, task, rec, step, routed)) is not None:
         with _settling(s, step.role, task, result.session_id, up):
-            _settle_lead_task(s, task, rec, logs, step, up)
+            _settle_lead_task(s, task, rec, logs, step, up, said=_final(result))
 
 
 LEAD_STEP_UP_NOTE = (
@@ -200,6 +207,7 @@ def _settle_lead_task(
     job: JobSpec,
     lead: str,
     *,
+    said: str = "",
     last: bool = True,
 ) -> bool:
     """The lead ticket's work, merged once check-all passes, else blocked on its branch;
@@ -211,7 +219,12 @@ def _settle_lead_task(
     if not s.git.changed_files(s.git.main):  # an interrupted run's commit counts too
         s.git.checkout(s.git.main)
         rec.result = "stopped"
-        block(s, task.path, "the lead ticket changed nothing")
+        words = last_words(said)
+        if said.strip():  # the whole of it, for the lead who looks at the block (F457 D3)
+            (logs / "final-message.md").write_text(said, encoding="utf-8", errors="replace")
+        if words:  # the branch holds no work: the look mustn't send the lead to it
+            s.git.run("branch", "-D", branch)
+        block(s, task.path, "the lead ticket changed nothing", said=words)
         return True
     broken = [r for r in _check_results(s, task.id, logs, "check-all.txt") if not r.ok]
     failed = [r.name for r in broken]

@@ -1,6 +1,7 @@
 """What a lead ticket's job and a developer's share (F447 D1): the checks run and judged, a red
 main, a ticket merged or blocked."""
 
+import re
 import sqlite3
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -271,23 +272,90 @@ def _held_by_red_main(repo: Path, state: State, ready: Iterable[Task]) -> set[st
     }
 
 
+LAST_WORDS = 400  # characters of a job's last message that a block keeps (F457 D1)
+
+_FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+_TABLE_RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*")
+_DIVIDER = re.compile(r"\s*(=+|-+|(\*\s*){3,}|(_\s*){3,}|(-\s*){3,})\s*")
+_LINK_DEFINITION = re.compile(r"\s*\[[^\]]+\]:\s*\S+\s*")
+_QUOTE = re.compile(r"^\s*(>\s?)+")
+_HEADING = re.compile(r"^\s*#{1,6}\s+(.*?)(\s+#+)?\s*$")
+_LIST_MARK = re.compile(r"^\s*([-*+]|\d{1,9}[.)])\s+(\[[ xX]\]\s+)?")
+_CODE_SPAN = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+_LINK = re.compile(r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\](\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])")
+# not the ``**`` of a path (``tests/**/x.py``)
+_BOLD = re.compile(r"(?<![\w/*])\*\*(?=[^\s/*])(.+?)(?<=[^\s/*])\*\*(?![\w/*])")
+_UNDERLINED_BOLD = re.compile(r"(?<!\w)__(?=\S)(.+?)(?<=\S)__(?!\w)")
+
+
+def _prose(text: str) -> Iterable[str]:
+    """``text``'s lines outside its code blocks and tables, their line marks removed."""
+    fence = ""
+    lines = text.splitlines()
+    table = False
+    for i, line in enumerate(lines):
+        if fence:
+            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+                fence = ""
+            continue
+        if opened := _FENCE.match(line):
+            fence = opened[1]
+            continue
+        below = lines[i + 1] if i + 1 < len(lines) else ""
+        # a table is its rows, or a line over its rule and every line with a bar after that
+        table = "|" in line and (table or ("|" in below and bool(_TABLE_RULE.fullmatch(below))))
+        if table or line.lstrip().startswith("|"):
+            continue
+        if _DIVIDER.fullmatch(line) or _LINK_DEFINITION.fullmatch(line):
+            continue
+        line = _QUOTE.sub("", line)
+        line = _HEADING.sub(r"\1", line)
+        yield _LIST_MARK.sub("", line)
+
+
+def last_words(message: str) -> str:
+    """A job's last message as a block keeps it (F457 D1): plain text on one line, at most
+    ``LAST_WORDS`` characters, cut between words with "…"; empty for an empty message."""
+    text = "".join(c for c in message if c.isprintable() or c.isspace())
+    text = " ".join(_prose(text))
+    code: list[str] = []
+
+    def aside(span: re.Match[str]) -> str:  # what code holds is no mark: `__init__`
+        code.append(span[2])
+        return f"\0{len(code) - 1}\0"
+
+    text = _CODE_SPAN.sub(aside, text)
+    for mark in (_LINK, _BOLD, _UNDERLINED_BOLD):
+        text = mark.sub(r"\1", text)
+    text = re.sub("\0(\\d+)\0", lambda m: code[int(m[1])], text)
+    text = " ".join(text.replace("`", "").split())  # a backtick would end the footer's fence
+    if len(text) <= LAST_WORDS:
+        return text
+    end = text.rfind(" ", 0, LAST_WORDS)
+    return text[: end if end > 0 else LAST_WORDS - 1] + "…"
+
+
 BLOCKED_KIND = "blocked"  # a blocked ticket's owner item; its subject is the ticket's id
 
 
-def blocked_text(task_id: str, reason: str, waiting: int) -> str:
-    """A blocked ticket's owner item (F106 D1), as ``block`` and the verdict write it."""
-    if not waiting:
-        return f"{task_id} blocked: {reason}"
-    behind = f"{waiting} ticket waits" if waiting == 1 else f"{waiting} tickets wait"
-    return f"{task_id} blocked: {reason} · {behind} behind it"
+def blocked_text(task_id: str, reason: str, waiting: int, said: str = "") -> str:
+    """A blocked ticket's owner item (F106 D1), as ``block`` and the verdict write it; the
+    job's last words are its second line (F457 D2)."""
+    text = f"{task_id} blocked: {reason}"
+    if waiting:
+        behind = f"{waiting} ticket waits" if waiting == 1 else f"{waiting} tickets wait"
+        text += f" · {behind} behind it"
+    return f"{text}\n{said}" if said else text
 
 
-def block(s: Session, task_path: Path, reason: str) -> None:
+def block(s: Session, task_path: Path, reason: str, *, said: str = "") -> None:
     """Move a task to blocked/ with its reason; its dependants pause (ADR 12 item 10). The owner
-    has it on their desk at once (F106 D1), with no command: the desk's buttons answer it."""
+    has it on their desk at once (F106 D1), with no command: the desk's buttons answer it.
+    ``said`` is the job's last words (``last_words``)."""
     target = s.tasks_dir("blocked") / task_path.name
     s.git.move(task_path, target)
-    append_footer(target, {"result": "blocked", "reason": reason})
+    footer: dict[str, object] = {"result": "blocked", "reason": reason}
+    append_footer(target, {**footer, "said": said} if said else footer)
     runner_commit(s, f"runner: {task_path.stem} blocked: {reason}")
     record_ticket(s, target)
     rate_finished(s, task_path.stem)
@@ -301,7 +369,7 @@ def block(s: Session, task_path: Path, reason: str) -> None:
             s.project_id,
             BLOCKED_KIND,
             target.stem,
-            text=blocked_text(target.stem, reason, waiting),
+            text=blocked_text(target.stem, reason, waiting, said),
             command="",  # an older item's rerun command goes too
             created=session.now().isoformat(),
         )
@@ -309,10 +377,10 @@ def block(s: Session, task_path: Path, reason: str) -> None:
             session._notify(s, *notify.item_message(BLOCKED_KIND, target.stem))  # ADR 31 item 3
     where = f"ticket in {target.relative_to(s.repo).as_posix()}"
     s.log(console.stopped(task_path.stem, "blocked", reason, where, waiting))
-    _look_at_block(s, target, reason, escalated=task_path.parent.name == "escalated")
+    _look_at_block(s, target, reason, said, escalated=task_path.parent.name == "escalated")
 
 
-def _look_at_block(s: Session, ticket: Path, reason: str, *, escalated: bool) -> None:
+def _look_at_block(s: Session, ticket: Path, reason: str, said: str, *, escalated: bool) -> None:
     """ADR 29 items 1, 4–6: one look each time a ticket of a card is blocked. The runner's own
     message on the card's thread (an archived one opens again) and its planner row; none for a
     bug, which has no card, nor without the metrics database."""
@@ -326,7 +394,7 @@ def _look_at_block(s: Session, ticket: Path, reason: str, *, escalated: bool) ->
     branch = next((b for b in branches if _has_branch(s.git, b)), None)
     runs = [p for p in s.run_dir.glob(f"{ticket.stem}*") if _run_of(p.name, ticket.stem)]
     logs = max(runs, key=lambda p: _run_of(p.name, ticket.stem) or 0, default=s.run_dir)
-    text = planner.look_text(ticket.stem, reason, branch, _rel(s, logs))
+    text = planner.look_text(ticket.stem, reason, branch, _rel(s, logs), said)
     _record(s, _queue_look, s.project_id, thread, text, session.now().isoformat())
 
 

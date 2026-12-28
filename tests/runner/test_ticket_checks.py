@@ -20,6 +20,46 @@ def test_a_requeued_task_gets_its_own_log_folder(tmp_path):
     assert (first / "opencode-1.jsonl").read_text() == "first run"
 
 
+@pytest.mark.parametrize(
+    ("message", "words"),
+    [
+        ("", ""),
+        (" \n\n ", ""),
+        ("```\nonly code\n```\n", ""),
+        ("Why:\n```python\nx = 1\n```\nBecause.", "Why: Because."),
+        ("Why:\n~~~\nx = 1\n~~~\nBecause.", "Why: Because."),
+        ("Why:\n```\ncut off in a block", "Why:"),
+        ("Why:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nBecause.", "Why: Because."),
+        ("Why:\n\na | b\n--|--\n1 | 2\n\nBecause.", "Why: Because."),
+        ("## Blocked\n\n**It** __can't__ run `x`.", "Blocked It can't run x."),
+        ("- one\n* two\n+ three\n1. four\n2) five\n> six", "one two three four five six"),
+        ("Title\n===\nBody\n\n---\nEnd", "Title Body End"),
+        ("See [the card](cards/f1.md) and [this](https://e.com/a_(b)).", "See the card and this."),
+        ("Run `__init__` on `tests/**/*.py`.", "Run __init__ on tests/**/*.py."),
+        (
+            "Both tests/**/test_*.py and runner/**/x.py.",
+            "Both tests/**/test_*.py and runner/**/x.py.",
+        ),
+        ("A stray ``` fence\ttab\u2028and\x00 nul", "A stray fence tab and nul"),
+    ],
+)
+def test_the_last_words_are_plain_text_on_one_line(message, words):
+    """F457 D1."""
+    assert ticket_checks.last_words(message) == words
+
+
+def test_the_last_words_are_cut_on_a_whole_word():
+    assert ticket_checks.LAST_WORDS == 400
+    fits = "x" * 400
+    assert ticket_checks.last_words(fits) == fits
+    cut = ticket_checks.last_words("word " * 100)
+    assert cut == " ".join(["word"] * 80) + "…" and len(cut) == 400
+    # a word that ends right at the limit goes too: the "…" needs its place
+    assert ticket_checks.last_words("a" * 395 + " bbbb c") == "a" * 395 + "…"
+    assert ticket_checks.last_words("a" * 394 + " bbbb c") == "a" * 394 + " bbbb…"
+    assert ticket_checks.last_words("y" * 500) == "y" * 399 + "…"
+
+
 def test_the_run_names_check_all_while_it_runs(repo, monkeypatch, tmp_path):
     seen: list[object] = []
 

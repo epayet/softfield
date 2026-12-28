@@ -155,11 +155,14 @@ def look_of(subject: str) -> tuple[str, int] | None:
     return thread_key(thread), int(said[1:])
 
 
-def look_text(ticket: str, reason: str, branch: str | None, logs: str) -> str:
-    """The runner's message when it blocks ``ticket`` (ADR 29 items 1 and 2)."""
+def look_text(ticket: str, reason: str, branch: str | None, logs: str, said: str = "") -> str:
+    """The runner's message when it blocks ``ticket`` (ADR 29 items 1 and 2), with the job's
+    last words and where its whole message is (F457 D2, D3)."""
     work = f"Its work is on {branch}" if branch else "It left no branch"
+    words = f"It said: “{said}”\n" if said else ""
+    whole = ", the whole message in final-message.md there" if said else ""
     return (
-        f"{ticket} blocked: {reason}.\n{work}; its run's logs are in {logs}.\n"
+        f"{ticket} blocked: {reason}.\n{words}{work}; its run's logs are in {logs}{whole}.\n"
         "What went wrong, and what is the fix? Propose it as a replan: the ticket reworked,"
         " split or set aside."
     )

@@ -589,6 +589,95 @@ def test_a_decision_for_the_owner_is_recorded(repo, fake_model, fake_lead):
     assert (repo / ".softfield" / "tasks" / "escalated" / "m1-01-thing.md").exists()
 
 
+# --- a ticket blocked with nothing changed keeps the job's last words (F457 D1 to D3) --------
+
+WHY = "I changed **nothing**: the ticket can't be done as written.\n\n```\nTraceback\n```\n\n"
+WHY += "`coucou/thing.py` has no [hook](https://example.com/hook) to call.\n"
+CUT = "I changed nothing: the ticket can't be done as written. coucou/thing.py has no hook to call."
+
+
+def _says(monkeypatch, text: str, *, timed_out: bool = False) -> list[str]:
+    """Headless Claude: a lead ticket changes nothing and ends with ``text``; returns the
+    prompts of the looks."""
+    looks: list[str] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        if job.kind == "lead-ticket":
+            return JobResult(ok=not timed_out, text=text, duration_s=1.0, timed_out=timed_out)
+        looks.append(job.prompt)
+        return JobResult(ok=True, text="", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    return looks
+
+
+def _blocked_parts(repo: Path) -> tuple[str, str, str]:
+    """The blocked ticket's file, its owner item and the runner's message."""
+    ticket = (repo / ".softfield" / "tasks" / "blocked" / "m1-01-lead.md").read_text()
+    [item] = [i for i in _rows(repo, "owner_items") if i["kind"] == "blocked"]
+    [look] = [m for m in _messages(repo) if m["author"] == "runner"]
+    return ticket, str(item["text"]), str(look["text"])
+
+
+def test_a_lead_ticket_that_changes_nothing_keeps_the_jobs_last_words(
+    repo, fake_model, monkeypatch, capsys
+):
+    _lead_task(repo, "m1-01-lead")
+    _add_task(repo, "m1-02-after", "[m1-01-lead]")
+    looks = _says(monkeypatch, WHY)
+    calls = _passes(monkeypatch)
+    report = _run(repo)
+    assert [t.result for t in report.tasks] == ["stopped"] and calls == []
+    ticket, item, look = _blocked_parts(repo)
+    assert f"reason: the lead ticket changed nothing\nsaid: {CUT}\n```" in ticket
+    reason = "m1-01-lead blocked: the lead ticket changed nothing"
+    assert item == f"{reason} · 1 ticket waits behind it\n{CUT}"
+    assert look.startswith(f"{reason}.\nIt said: “{CUT}”\nIt left no branch; ")
+    assert "final-message.md" in look
+    assert "task/m1-01-lead" not in git(repo, "branch")
+    folder = repo / look.split("its run's logs are in ", 1)[1].split(",", 1)[0]
+    assert (folder / "final-message.md").read_text() == WHY  # whole and uncut
+    [prompt] = looks
+    assert CUT in prompt
+    # the commit, the console and the session report stay as they were
+    assert "can't be done" not in git(repo, "log", "--format=%s%n%b")
+    [line] = [x for x in capsys.readouterr().out.splitlines() if "m1-01-lead blocked:" in x]
+    assert "can't be done" not in line
+    assert not any("can't be done" in n for n in report.notes)
+
+
+@pytest.mark.parametrize(("text", "timed_out"), [("", False), (" \n", False), ("timed out", True)])
+def test_a_lead_ticket_with_no_words_is_blocked_as_before(
+    repo, fake_model, monkeypatch, text, timed_out
+):
+    """A cut-off job's "timed out" is the runner's own word, not the job's."""
+    _lead_task(repo, "m1-01-lead")
+    _says(monkeypatch, text, timed_out=timed_out)
+    _run(repo)
+    ticket, item, look = _blocked_parts(repo)
+    assert "reason: the lead ticket changed nothing\n```" in ticket
+    assert item == "m1-01-lead blocked: the lead ticket changed nothing"
+    assert "It said" not in look and "final-message" not in look
+    assert "Its work is on task/m1-01-lead; " in look
+    assert not list((repo / ".softfield" / "var" / "runs").glob("*/m1-01-lead/final-message.md"))
+
+
+def test_a_block_for_another_reason_carries_no_words(repo, fake_model, monkeypatch):
+    _lead_task(repo, "m1-01-lead")
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        if job.kind == "lead-ticket":
+            _implement(repo_, "")
+        return JobResult(ok=True, text="All done.", duration_s=1.0)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _passes(monkeypatch, ok=False)
+    _run(repo)
+    ticket, item, look = _blocked_parts(repo)
+    assert "All done" not in ticket + item + look
+    assert "Its work is on task/m1-01-lead; " in look
+
+
 # --- building on the work (ADR 15 items 7 and 8) -------------------------------------------
 
 

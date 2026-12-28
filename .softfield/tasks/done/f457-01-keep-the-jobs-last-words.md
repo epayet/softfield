@@ -41,3 +41,10 @@ Read D1 to D4 in `.softfield/cards/f457-when-a-lead-ticket-is-blocked.md`.
 - the lead ticket's prompt says to open the final message with the reason, in two or three plain sentences the owner will read, when it changes nothing
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

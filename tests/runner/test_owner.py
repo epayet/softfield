@@ -336,6 +336,18 @@ def test_the_verdicts_blocked_item_says_what_block_said(repo: Path):
     assert said == "m1-04-thing blocked: 2 escalations used · 1 ticket waits behind it"
 
 
+def test_the_verdicts_blocked_item_keeps_the_jobs_words(repo: Path):
+    """F457 D2: read back from the footer, as ``block`` wrote them."""
+    blocked = write_task(repo / ".softfield" / "tasks" / "blocked", "m1-04-thing")
+    footer: dict[str, object] = {"result": "blocked", "reason": "changed nothing"}
+    append_footer(blocked, {**footer, "said": "No hook: it can't run."})
+    write_task(repo / ".softfield" / "tasks" / "ready", "m1-06-after", "[m1-04-thing]")
+    owner.verdict(repo, "m1", State(), "clean", db=_db(repo))
+    assert _open(repo)[("blocked", "m1-04-thing")]["text"] == (
+        "m1-04-thing blocked: changed nothing · 1 ticket waits behind it\nNo hook: it can't run."
+    )
+
+
 RESERVE_TEXT = (
     "m1-03-lead waits for Claude's reserve (21% of the week left, resets Mon 5 Oct 16:00):"
     " rerun and answer y to use it"
