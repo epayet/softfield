@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from tests.factory_dashboard.conftest import (
     SONNET_46,
     _job,
     open_page,
+    token_colour,
 )
 
 CHARTS_JS = Path(__file__).parents[2] / "factory_dashboard" / "static" / "charts.js"
@@ -1344,3 +1346,119 @@ def test_lead_bars_scale_to_their_inline_width(page, lead_client):
         assert label["x"] + label["width"] <= fill["x"]
         assert fill["x"] + fill["width"] <= val["x"]
         assert abs((label["y"] + label["height"] / 2) - (val["y"] + val["height"] / 2)) < 4
+
+
+def plates(html: str) -> dict[str, tuple[str, list[tuple[str, str]]]]:
+    """The machine plates in order: by agent, its work and its (value, words) readouts."""
+    found = {}
+    for body in re.findall(r'<article class="machine"[^>]*>(.*?)</article>', html, re.S):
+        name, work = re.findall(r"<(?:h2|p)>(.*?)</(?:h2|p)>", body, re.S)
+        found[name] = (
+            work.replace("&#39;", "'"),
+            re.findall(r"<b>(.*?)</b><span>(.*?)</span>", body),
+        )
+    return found
+
+
+def test_a_plate_per_agent_at_work_the_dearest_first(serve):
+    html = serve(live=False).get("/agents").text
+    found = plates(html)
+    assert list(found) == [OPUS, SONNET, LOCAL]
+    work, readouts = found[OPUS]
+    # most first, ties in the roles' own order, three at most (not the escalation)
+    assert work == "reviews, lead tickets, directions"
+    assert [words for _, words in readouts] == ["Merged", "Reviews", "Spent"]
+    assert readouts[:2] == [("2", "Merged"), ("2", "Reviews")]
+    assert found[SONNET] == ("checkpoints", [("1", "Checkpoints"), ("$0.30", "Spent")])
+    assert found[LOCAL] == (
+        "developer tickets, last tries",
+        [("2", "Merged"), ("67%", "First time"), ("25.0", "Minutes a merge"), ("$0", "Spent")],
+    )
+    assert html.index('class="page-plate"') < html.index('class="machine"')
+    assert html.index('class="machine"') < html.index("<table")
+
+
+BUSY = "ollama-nemotron-3-ultra-550b-instruct-preview-long"
+
+
+def write_plate_agents(conn: sqlite3.Connection) -> None:
+    """On top of the fixture: an agent with probes only; one with every readout, whose merged
+    ticket failed first (0% first time); and one with no job in 30 days."""
+    project = metrics.upsert_project(conn, PROJECT)
+    f1 = metrics.upsert_milestone(conn, project, "f1")
+    run = metrics.upsert_run(conn, project, "20261001-080000")
+    _job(conn, run, f1, None, "probe", "claude-haiku", 1, "passed", cost_usd=0.01)
+    ticket = metrics.upsert_ticket(
+        conn, project, "f1-70-x", milestone_id=f1, kind="developer", merged_by=BUSY
+    )
+    _job(conn, run, f1, ticket, "developer", BUSY, 1, "failed")
+    _job(conn, run, f1, ticket, "developer", BUSY, 2, "passed")
+    roles = ("review", "planner", "planner", "checkpoint", "probe", "probe", "probe")
+    for attempt, role in enumerate(roles, start=2):  # 1 is the other agent's probe
+        _job(conn, run, f1, None, role, BUSY, attempt, "passed")
+    old = metrics.start_job(
+        conn,
+        run,
+        ticket_id=None,
+        milestone_id=f1,
+        role="planner",
+        agent="ollama-old",
+        attempt=1,
+        started="2026-08-01T10:00:00+02:00",
+    )
+    metrics.finish_job(conn, old, ended="2026-08-01T10:10:00+02:00", outcome="passed")
+
+
+@pytest.fixture
+def plates_client(db_path: Path) -> TestClient:
+    """A client over the fixture, ``write_models``'s rows and ``write_plate_agents``'s."""
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_models(conn)
+        write_plate_agents(conn)
+    finally:
+        conn.close()
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_a_plate_says_what_it_has_and_no_zero(plates_client):
+    found = plates(plates_client.get("/agents").text)
+    assert "ollama-old" not in found
+    assert found["claude-haiku"] == ("only answers the runner's checks", [("$0.01", "Spent")])
+    work, readouts = found[BUSY]
+    # the runner's checks are no kind of work beside real ones, however many
+    assert work == "developer tickets, replies to you, checkpoints"
+    # 0% first time is left out, so the next ones move up; the fourth place is Spent's
+    assert [words for _, words in readouts] == ["Merged", "Reviews", "Replies to you", "Spent"]
+    for _, numbers in found.values():
+        for value, words in numbers:
+            assert words == "Spent" or value not in ("–", "0", "0%", "0.0", "None")
+
+
+def test_plates_and_folds_at_390px(page, plates_client):
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, plates_client, "/agents", origin=LAN)
+    machines = page.locator(".machine").all()
+    assert len(machines) == 5
+    boxes = [machine.bounding_box() for machine in machines]
+    for above, below in pairwise(boxes):
+        assert below["y"] >= above["y"] + above["height"]
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    for machine, box in zip(machines, boxes, strict=True):
+        name = machine.locator("h2")
+        assert name.evaluate("el => el.scrollWidth <= el.clientWidth")
+        drawn = name.bounding_box()
+        assert drawn["x"] >= box["x"] and drawn["x"] + drawn["width"] <= box["x"] + box["width"]
+    for fold in (".fold.by-model", ".fold.unused"):
+        summary = page.locator(f"{fold} > summary")
+        assert summary.bounding_box()["height"] >= 44
+        ground = summary.evaluate("el => getComputedStyle(el).backgroundColor")
+        assert ground == token_colour(page, "--plate")
+        summary.click()
+        assert page.locator(f"{fold} table").is_visible()

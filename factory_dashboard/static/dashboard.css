@@ -2703,6 +2703,25 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .merges > summary::-webkit-details-marker { display: none; }
 .merges > summary .gist { font: 12px var(--mono); text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 
+/* Agents (f440-06): a machine plate per agent at work, its top edge the agent's colour */
+.agents-page .machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 10px; }
+.agents-page .machine { display: flex; flex-direction: column; min-width: 0; background: var(--bay);
+  border: 1px solid var(--rule); border-top: 4px solid var(--who); clip-path: var(--notch); }
+.agents-page .machine h2 { margin: 0; padding: 10px 14px 2px 12px; font: 600 16px/1.25 var(--display);
+  letter-spacing: .04em; overflow-wrap: anywhere; }
+.agents-page .machine p { margin: 0; padding: 0 12px 10px; font-size: 13px; color: var(--ink-2); }
+.agents-page .machine .readouts { margin-top: auto; border-width: 1px 0 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agents-page .machine .readout:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* its two folds: a plate for a summary, as the other folded panels */
+.agents-page .fold { margin-top: 10px; border: 1px solid var(--rule); min-width: 0; }
+.agents-page .fold > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 7px 14px;
+  list-style: none; cursor: pointer; background: var(--plate); color: var(--muted);
+  font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.agents-page .fold > summary::-webkit-details-marker { display: none; }
+.agents-page .fold > summary::before { content: "▸"; }
+.agents-page .fold[open] > summary::before { content: "▾"; }
+.agents-page .fold > summary::after { content: ""; flex: 1; min-width: 12px; height: 8px; background: var(--stripe); opacity: .5; }
+
 /* Job page: readouts, stations, no-empty panels */
 .job-page .job-main { margin-bottom: 14px; }
 .job-page .job-main > h3 { margin: -12px -14px 10px; padding: 7px 14px;

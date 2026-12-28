@@ -3,7 +3,7 @@
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -18,6 +18,8 @@ from factory_dashboard.queries import (
     dollars,
     is_developer_attempt,
     lead_split,
+    pct,
+    usd,
 )
 from factory_dashboard.web import Db, Now, Project
 from runner.ratings import MERGED_FIRST, MERGED_LATER, NOT_MERGED
@@ -43,6 +45,39 @@ ROLES: tuple[str, ...] = (
     "review",
     "planner",
 )
+
+
+# f440-06: a role's jobs as a kind of work, in plain words; a role not named here says itself.
+_WORK_WORDS = {
+    "developer": "developer tickets",
+    "last-attempt": "last tries",
+    "lead-ticket": "lead tickets",
+    "direction": "directions",
+    "escalation": "stuck tickets",
+    "checkpoint": "checkpoints",
+    "checkpoint-shadow": "shadow checkpoints",
+    "checkpoint-stand-in": "stand-in checkpoints",
+    "pre-review": "first reviews",
+    "review": "reviews",
+    "planner": "replies to you",
+    "report": "weekly reports",
+    "narrative": "session stories",
+    "setup": "project setups",
+    "bench": "replays",
+}
+_PROBE = "probe"  # the runner's "is Claude back" check: no kind of work beside a real one
+_PROBE_ONLY = "only answers the runner's checks"
+_MAX_KINDS = 3
+_MAX_READOUTS = 3  # besides Spent
+
+
+@dataclass(frozen=True)
+class Plate:
+    """An agent's machine plate: its work in words and its (value, words) readouts."""
+
+    agent: str
+    work: str
+    readouts: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -253,6 +288,41 @@ def agents_roles(
     return agent_names, roles, dict(counts)
 
 
+def _work(jobs: Mapping[str, int]) -> str:
+    """The kinds of work in an agent's jobs by role, most first, ties in ``ROLES``' order."""
+    kinds = sorted(
+        (role for role in jobs if role != _PROBE),
+        key=lambda r: (-jobs[r], ROLES.index(r) if r in ROLES else len(ROLES), r),
+    )
+    return ", ".join(_WORK_WORDS.get(r, r) for r in kinds[:_MAX_KINDS]) or _PROBE_ONLY
+
+
+def _spent(amount: float) -> str:
+    """Whole dollars, ``$0`` included; under a dollar keeps its cents, so it doesn't read ``$0``."""
+    return usd(amount) if 0 < amount < 1 else f"${round(amount):,}"
+
+
+def machine_plates(
+    rows: Sequence[Efficiency], counts: Mapping[str, Mapping[str, int]]
+) -> list[Plate]:
+    """A plate per agent's row, the one that spent the most first. Its readouts are the first
+    three it has something to say in, then what it spent."""
+    plates = []
+    for e in sorted(rows, key=lambda e: (-e.dollars, -e.jobs, e.agent)):
+        jobs = counts.get(e.agent, {})
+        numbers = (
+            (f"{e.merged:,}" if e.merged else "", "Merged"),
+            (pct(e.first_attempt_pass) if e.first_attempt_pass else "", "First time"),
+            (f"{jobs['review']:,}" if jobs.get("review") else "", "Reviews"),
+            (f"{jobs['planner']:,}" if jobs.get("planner") else "", "Replies to you"),
+            (f"{jobs['checkpoint']:,}" if jobs.get("checkpoint") else "", "Checkpoints"),
+            (str(e.minutes_per_merge) if e.minutes_per_merge else "", "Minutes a merge"),
+        )
+        has = [(value, words) for value, words in numbers if value][:_MAX_READOUTS]
+        plates.append(Plate(e.agent, _work(jobs), (*has, (_spent(e.dollars), "Spent"))))
+    return plates
+
+
 def lead_split_data(
     conn: sqlite3.Connection,
     project: str,
@@ -404,6 +474,7 @@ def agents_page(
     ratings = rating_data(conn, project, milestone)
     by_kind = by_kind_data(conn, project, milestone)
     lead = lead_split_data(conn, project, milestone)
+    working = [e for e in rows if e.agent in at_work and not e.model]
     return render(
         request,
         conn,
@@ -411,7 +482,8 @@ def agents_page(
         "agents.html",
         {
             "active": "/agents",
-            "efficiency": [e for e in rows if e.agent in at_work and not e.model],
+            "plates": machine_plates(working, counts),
+            "efficiency": working,
             "by_model": [e for e in rows if e.model],
             "unused": [e for e in rows if e.agent not in at_work and not e.model],
             "agent_names": agent_names,

@@ -33,3 +33,10 @@ The picture to build is the row of plates in Proposed under "/agents" in `.softf
 - at 390 px wide the plates stack and the page doesn't scroll sideways; the longest agent name stays inside its plate
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

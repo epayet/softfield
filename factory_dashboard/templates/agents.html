@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_partials/page_plate.html" import page_plate %}
 {% block title %}Agents · {{ project }}{% endblock %}
 
 {% macro numbers(rows) %}
@@ -29,12 +30,21 @@
 {% endmacro %}
 
 {% block content %}
-<div class="page">
+<div class="page agents-page">
 
-<div class="page-plate">
-  <h1>Agents</h1>
-  <div><b>{{ agents_at_work }}</b><span>at work this month</span></div>
-</div>
+{{ page_plate("Agents", [(agents_at_work, "at work this month")]) }}
+
+{% if plates %}
+<section class="machines" aria-label="Agents at work">
+  {% for p in plates %}
+  <article class="machine" style="--who: var({{ p.agent | agent_token }})">
+    <h2>{{ p.agent }}</h2>
+    <p>{{ p.work }}</p>
+    <div class="readouts">{% for value, words in p.readouts %}<div class="readout"><b>{{ value }}</b><span>{{ words }}</span></div>{% endfor %}</div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
 
 <section id="efficiency" class="panel">
   <h2>Every number{% if milestone %}, {{ milestone | upper }}{% endif %}</h2>
