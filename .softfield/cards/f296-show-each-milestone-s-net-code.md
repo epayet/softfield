@@ -1,6 +1,7 @@
 # Milestone F296: Show each milestone's net code lines on its card in the…
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F286 · **Edited:** no
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F286 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-28. Base: git tag `f296-show-each-milestone-s-net-code-start`. Report: [`.softfield/reviews/f296-show-each-milestone-s-net-code.md`](../reviews/f296-show-each-milestone-s-net-code.md).
 > Planted by the owner on 2026-11-25.
 
 ## Notes

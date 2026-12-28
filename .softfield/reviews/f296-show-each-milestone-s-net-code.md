@@ -1,6 +1,6 @@
 # Review: F296, Show each milestone's net code lines on its card in the board
 
-- **Status:** second sign-off round, reviewed on 2026-12-28; six findings, all fixed by the review; ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-28.
 
 ## Sign-off sheet
 
