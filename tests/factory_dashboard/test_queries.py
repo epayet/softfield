@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from factory_dashboard import card, meters
+from factory_dashboard import card, meters, web
 from factory_dashboard.away import away
 from factory_dashboard.queries import (
     SEED_DOLLARS_PER_LINE,
@@ -524,11 +524,58 @@ def test_the_runs_and_jobs_pages_print_local_times(paris, serve, db_path):
     finally:
         writer.close()
     client = serve()
-    pages = ("/runs", "/runs/20261029-090000", "/jobs", f"/jobs/{job}", f"/projects/{PROJECT}")
-    for path in pages:
+    pages_with_start = ("/runs", "/runs/20261029-090000", "/jobs", f"/jobs/{job}")
+    for path in pages_with_start:
         html = client.get(path).text
-        assert "29 Oct 09:" in html, path
+        assert "29 Oct 09:00" in html, path
         assert "2026-10-29T" not in html, path
+    # end time only on pages that show it
+    for path in ("/runs/20261029-090000", f"/jobs/{job}", f"/projects/{PROJECT}"):
+        html = client.get(path).text
+        assert "29 Oct 09:30" in html, path
+
+
+def test_the_runs_and_jobs_pages_print_local_times_with_single_digit_day(paris, serve, db_path):
+    """A day under 10 prints without a leading zero (F187 D3)."""
+    writer = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(writer, PROJECT)
+        milestone = metrics.upsert_milestone(writer, project, "f187")
+        run = metrics.upsert_run(
+            writer,
+            project,
+            "20261001-090000",
+            started="2026-10-01T07:00:00+00:00",
+            ended="2026-10-01T07:30:00+00:00",
+        )
+        job = metrics.start_job(
+            writer,
+            run,
+            ticket_id=None,
+            milestone_id=milestone,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-10-01T07:00:00+00:00",
+        )
+        metrics.finish_job(writer, job, ended="2026-10-01T07:30:00+00:00", outcome="passed")
+    finally:
+        writer.close()
+    client = serve()
+    pages_with_start = ("/runs", "/runs/20261001-090000", "/jobs", f"/jobs/{job}")
+    for path in pages_with_start:
+        html = client.get(path).text
+        assert "1 Oct 09:00" in html, path
+        assert "01 Oct 09:00" not in html, path
+    # end time only on pages that show it
+    for path in ("/runs/20261001-090000", f"/jobs/{job}", f"/projects/{PROJECT}"):
+        html = client.get(path).text
+        assert "1 Oct 09:30" in html, path
+
+
+def test_the_when_filter_prints_nothing_for_empty_time():
+    """An empty (None) time prints nothing (F440 D2)."""
+    assert web.when(None) == ""
 
 
 REVIEWER, OTHER_REVIEWER, SHADOW = "copilot-auto", "copilot-gpt", "copilot-shadow"

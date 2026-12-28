@@ -26,3 +26,12 @@ f428-clean-ups-from-reviews-5-C4724-3: Short-time test checks prefixes instead o
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2001
+gate_failures: []
+tokens: 3625906
+```
