@@ -840,6 +840,8 @@ def _built(
         )
     except planner.PlannerError as exc:
         result = str(exc)
+    except GitError as exc:  # main undone: it waits as a refusal does, never in silence
+        result = f"GitError: {exc}"
     at = now.isoformat()
     if not result.startswith("approved"):
         name = planner.thread_name(thread)

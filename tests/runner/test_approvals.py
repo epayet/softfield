@@ -368,6 +368,27 @@ def test_a_refused_build_approval_leaves_main_and_puts_why_on_the_desk(repo, mon
     assert [m for m in _thread(repo, "f7") if m["author"] == planner.RUNNER] == []
 
 
+def test_a_build_approval_git_fails_on_waits_on_the_desk_and_tells_the_phone(repo, monkeypatch):
+    """F470's review: with no notification for an approval, a failure must not be silent."""
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(notify, "to_owner", lambda *a: sent.append(a))
+    _card(repo)
+    _plan(repo, {".softfield/tasks/later/f7-01-a.md": _ticket("f7-01-a")})
+    head = git(repo, "rev-parse", "HEAD")
+
+    def no_commit(*_: object) -> None:
+        raise GitError("no commit today")
+
+    monkeypatch.setattr(Git, "commit_all", no_commit)
+    asked = _ask(repo, "approve_plan", "f7", "build")
+    _apply(repo)
+    assert _request(repo, asked)[1] == "GitError: no commit today"
+    _main_unchanged(repo, head)
+    [item] = _open_planning(repo)
+    assert item.endswith("didn't go through: GitError: no commit today")
+    assert sent == [(repo.name, "The lead answered you", "/planning/f7")]
+
+
 def test_a_build_approval_with_no_plan_branch_puts_why_on_the_desk(repo):
     _card(repo)
     asked = _ask(repo, "approve_plan", "f7", "build")
