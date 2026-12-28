@@ -984,19 +984,14 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .proposal-page .mockup-link:hover { text-decoration: underline; }
 .proposal-page #mockup { width: 100%; height: max(480px, calc(100dvh - 220px)); border: 1px solid var(--rule); background: var(--plate); }
 @media (max-width: 639px) { .proposal-page #mockup { display: none; } }
-.proposal-page .lede { margin: 0; color: var(--ink-2); }
+
 .proposal-page #key-points { display: flex; flex-direction: column; gap: 8px; }
 .proposal-page .key-point { background: var(--plate); border: 1px solid var(--rule); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .proposal-page .key-point > b { font: 700 13px var(--mono); color: var(--muted); min-width: 26px; }
 .proposal-page .key-point > div { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .proposal-page .key-point > div > span { font-size: 14px; color: var(--ink-2); }
 .proposal-page .flag { color: var(--hazard); }
-/* F67 D2, D7: a key point by what it asks, one box for all: information has the --muted edge,
-   a look the hazard one, a choice the --opus one; the key above the points says so */
-.proposal-page .kinds-key { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12.5px var(--mono); color: var(--muted); }
-.proposal-page .kinds-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; background: var(--muted); }
-.proposal-page .kinds-key i.attention { background: var(--hazard); }
-.proposal-page .kinds-key i.choice { background: var(--opus); }
+
 .proposal-page .point-slot { display: flex; flex-direction: column; gap: 8px; }
 .proposal-page .kind-head { margin: 4px 0 0; font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .proposal-page .point-slot + .point-slot > .kind-head { border-top: 1px dashed var(--rule); padding-top: 12px; }

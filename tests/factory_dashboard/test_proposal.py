@@ -2112,13 +2112,13 @@ def test_key_points_show_by_kind_information_first(page, planning, db_path, serv
         "NEEDS A LOOK",
         "YOUR CHOICES",
     ]
-    key = page.locator(".kinds-key")
-    assert key.locator("span").all_inner_texts() == [
-        "grey edge: for your information",
-        "yellow edge: needs a look",
-        "orange edge: your choice",
-    ]
-    assert key.bounding_box()["y"] < tops[0]
+    assert page.locator(".kinds-key").count() == 0
+    content = page.content()
+    assert "Information first" not in content
+    assert "Every key point" not in content
+    assert "grey edge" not in content
+    assert "yellow edge" not in content
+    assert "orange edge" not in content
 
     def edge(n: int) -> tuple[str, str]:
         found = page.locator(f'.key-point[data-point="{n}"]').evaluate(
@@ -2349,7 +2349,7 @@ def test_key_points_without_a_kind_show_as_before(planning, db_path, serve):
     assert [line.split()[0] for line in _key_points(html)] == ["3", "2", "1"]
     for new in ("kinds-key", "kind-head", 'class="tags"', 'choice-option"'):
         assert new not in html, new
-    assert "Every key point, in plain words." in html
+    assert "Every key point" not in html
 
 
 def test_one_get_builds_one_desk(planning, db_path, serve, monkeypatch):

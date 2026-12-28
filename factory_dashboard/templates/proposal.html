@@ -33,17 +33,6 @@
     <div class="gone">The mock-up's file isn't in the repo any more, so there is nothing to show.<br><code>{{ mockup_gone }}</code></div>
     {% endif %}
 
-    {% if kinded %}
-    <p class="lede">Information first, then what needs a look, then your choices. Everything counts as agreed unless you comment or pick another option.</p>
-    <p class="kinds-key">
-      <span><i class="info"></i>grey edge: for your information</span>
-      <span><i class="attention"></i>yellow edge: needs a look</span>
-      <span><i class="choice"></i>orange edge: your choice</span>
-    </p>
-    {% else %}
-    <p class="lede">Every key point, in plain words. Comment on what you'd change; the rest counts as agreed when you send.</p>
-    {% endif %}
-
     {% with deck = key_points %}{% include "_partials/deck_nav.html" %}{% endwith %}
     {# F67: each point by its kind; one without a kind (an older proposal's) is a plain box. The
        deck shows one child at a time on a phone, so a kind's heading sits in its first point's #}

@@ -26,3 +26,12 @@ The picture to build is Proposed under "/planning/f440/proposals/plan" in `.soft
 - no `.lede` or `.kinds-key` rule for `.proposal-page` is left in the CSS
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 613
+gate_failures: []
+tokens: 651745
+```
