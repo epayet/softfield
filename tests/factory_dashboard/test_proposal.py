@@ -2312,6 +2312,22 @@ def test_an_option_is_escaped(planning, db_path, serve):
     assert 'data-label="Now, &#34;here&#34; &lt;b&gt;"' in options
 
 
+def test_redrawing_key_points_and_tapping_an_option_works(page, planning, db_path, serve):
+    """The choice script works after #key-points is redrawn in place: the option is pressed
+    and Send back shows."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _KINDS_PLAN))
+    page.set_viewport_size(_WIDE)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    kp = page.locator("#key-points")
+    html = kp.evaluate("e => e.innerHTML")
+    kp.evaluate("e => e.innerHTML = ''")
+    page.wait_for_timeout(50)
+    kp.evaluate(f"e => e.innerHTML = `{html}`")
+    page.locator(".choice-option").nth(_OTHER).click()
+    assert _pressed(page) == ["false", "false", "true"]
+    assert page.locator("#send-back").is_visible()
+
+
 def test_key_points_without_a_kind_show_as_before(planning, db_path, serve):
     """An older proposal: the same boxes in the lead's order, no key, heading, word or option."""
     old = {**_REVIEW_ADR, "key_points": _REVIEW_ADR["key_points"][::-1]}

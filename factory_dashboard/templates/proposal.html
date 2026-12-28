@@ -61,13 +61,7 @@
           <span>{{ point.text_html | default(point.text) | safe }}</span>
         </div>
         {% if asks == "choice" %}
-        {# D4: the lead's pick is pressed, so leaving it agrees. Another option writes "Chose: …"
-           into the point's comment (the hidden box), which the page sends and keeps as any other #}
-        <div class="choice-options" role="group" aria-label="{{ point.title }}" data-pick="{{ point.pick }}">
-          {% for option in point.options %}
-          <button type="button" class="choice-option" data-label="{{ option.label | trim }}" aria-pressed="{{ 'true' if loop.index0 == point.pick and not said else 'false' }}"{% if standing.state != "open" %} disabled{% endif %}>{% if loop.index0 == point.pick %}<span class="leads-pick">Lead's pick</span>{% endif %}<b>{{ option.label }}</b><small>{{ option.text }}</small></button>
-          {% endfor %}
-        </div>
+        {% with point=point, standing=standing, said=said %}{% include "_partials/choice_options.html" %}{% endwith %}
         <label class="comment-box" hidden>Anything to add? (optional)
           <textarea class="choice-words" rows="2" autocomplete="off"></textarea>
         </label>
@@ -371,6 +365,8 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     }
   }
 
+  window.updateReview = update;
+
   document.querySelectorAll('.change-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var box = document.querySelector('.comment-box[data-point="' + btn.dataset.point + '"]');
@@ -382,45 +378,6 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
       }
       else box.querySelector('textarea').focus();
       update();
-    });
-  });
-  // F67 D4: a choice. An option off the lead's pick is the point's comment, "Chose: <label>" and
-  // on the next line what the owner adds; the pick again empties it. The input event tells the
-  // count, the deck's dot and the tab's kept comments (deck.js), as typing does.
-  document.querySelectorAll('.key-point.choice').forEach(function (point) {
-    var options = Array.from(point.querySelectorAll('.choice-option'));
-    var pick = options[+point.querySelector('.choice-options').dataset.pick];
-    var words = point.querySelector('.choice-words');
-    var comment = point.querySelector('textarea.comment');
-    var chosen = pick;
-
-    function show(option) {
-      chosen = option;
-      options.forEach(function (o) { o.setAttribute('aria-pressed', String(o === option)); });
-      var box = words.closest('.comment-box');
-      box.hidden = option === pick;
-      box.style.display = box.hidden ? '' : 'flex';
-    }
-    function write() {
-      var added = words.value.trim();
-      comment.value = chosen === pick ? '' : 'Chose: ' + chosen.dataset.label + (added ? '\n' + added : '');
-      comment.dispatchEvent(new Event('input', {bubbles: true}));
-    }
-    options.forEach(function (option) {
-      option.addEventListener('click', function () { show(option); write(); });
-    });
-    words.addEventListener('input', write);
-    // a choice that waited in the tab: press its option again, with the words added. One this
-    // draft doesn't offer (written on an earlier draft) goes: its box is hidden, so it would be
-    // sent unseen
-    document.addEventListener('comments-restored', function () {
-      if (!comment.value) return;
-      var option = options.find(function (o) {
-        return o !== pick && (comment.value + '\n').startsWith('Chose: ' + o.dataset.label + '\n');
-      });
-      if (!option) { show(pick); write(); return; }
-      words.value = comment.value.slice(('Chose: ' + option.dataset.label + '\n').length);
-      show(option);
     });
   });
   // Note button: toggle the whole-proposal note box
@@ -493,5 +450,6 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
   });
 })();
 </script>
+<script src="{{ static('choice.js') }}"></script>
 <script src="{{ static('deck.js') }}"></script>
 {% endblock %}

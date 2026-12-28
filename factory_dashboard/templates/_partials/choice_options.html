@@ -1,0 +1,6 @@
+{# F67 D4: the choice options for a key point. #}
+<div class="choice-options" role="group" aria-label="{{ point.title }}" data-pick="{{ point.pick }}">
+  {% for option in point.options %}
+  <button type="button" class="choice-option" data-label="{{ option.label | trim }}" aria-pressed="{{ 'true' if loop.index0 == point.pick and not said else 'false' }}"{% if standing.state != "open" %} disabled{% endif %}>{% if loop.index0 == point.pick %}<span class="leads-pick">Lead's pick</span>{% endif %}<b>{{ option.label }}</b><small>{{ option.text }}</small></button>
+  {% endfor %}
+</div>

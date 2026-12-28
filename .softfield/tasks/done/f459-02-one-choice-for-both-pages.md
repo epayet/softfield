@@ -29,3 +29,12 @@ The option buttons of a proposal's choice, and the script behind them, live in a
 - a new test redraws `#key-points` in place (its HTML set again by the page) and taps an option: it is pressed and Send back shows
 - the listed `tests:` pass, before and after the change (the new test only after)
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 5715
+gate_failures: ['task-tests']
+tokens: 5699027
+```
