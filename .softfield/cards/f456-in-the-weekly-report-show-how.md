@@ -1,6 +1,7 @@
 # Milestone F456: The weekly report says who is steering: your ideas against the factory's
 
-> **State:** ready · **Origin:** review · **From:** F299 · **Edited:** no
+> **State:** done · **Origin:** review · **From:** F299 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-28. Base: git tag `f456-in-the-weekly-report-show-how-start`. Report: [`.softfield/reviews/f456-in-the-weekly-report-show-how.md`](../reviews/f456-in-the-weekly-report-show-how.md).
 > Planted by the owner on 2026-12-26.
 
 ## Notes

@@ -1,6 +1,6 @@
 # Review: F456, The weekly report says who is steering: your ideas against the factory's
 
-- **Status:** reviewed on 2026-12-28, round 1; one should-fix, fixed by the review. Ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-28.
 
 ## Sign-off sheet
 
