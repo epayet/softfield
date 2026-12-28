@@ -2037,8 +2037,8 @@ textarea { max-height: 60vh; overflow-y: auto; }
 .plant-form { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .desk { flex: 999 1 420px; }
 :is(.tile, .plant-form) > h2 { margin-bottom: 4px; }
-.waiting-buttons, .blocked-buttons, .refused-actions { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.plant-status, .waiting-status, .blocked-status, .blocked-ticket .caveat { font-size: 12.5px; color: var(--muted); }
+.waiting-buttons, .refused-actions { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.plant-status, .waiting-status { font-size: 12.5px; color: var(--muted); }
 .edit-label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
 .edit-input { font: 15px var(--body); color: var(--fg); background: var(--floor); border: 1px solid var(--rule); padding: 9px 10px; min-height: 44px; box-sizing: border-box; }
 .edit-box { display: flex; flex-direction: column; gap: 8px; padding: 9px; border: 1px solid var(--rule); border-top: 0; }
@@ -2148,11 +2148,6 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 .blocked-line span { min-width: 0; color: var(--ink-2); }
 .blocked-line.on-its-way { border: 1px dashed var(--hazard); }
 .blocked-line.on-its-way span { color: var(--hazard); }
-.blocked-ticket { display: flex; flex-direction: column; gap: 6px; }
-.blocked-ticket .fix { position: relative; padding: 8px 10px 9px 14px; background: var(--plate); border: 1px solid var(--rule); }
-.fix-hazard { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: repeating-linear-gradient(135deg, var(--hazard) 0 5px, var(--hazard-ink) 5px 10px); }
-.fix-corner { position: absolute; right: -1px; top: -1px; width: 9px; height: 9px; border-top: 2px solid var(--ink-2); border-right: 2px solid var(--ink-2); }
-.fix-heading { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
 /* F333: the star button and starred rows on the desk */
 .desk-group .star-row { display: flex; gap: 6px; align-items: stretch; }
 .desk-group .star-row > .desk-item, .desk-group .star-row > .desk-box { flex: 1; min-width: 0; }
@@ -2173,9 +2168,7 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
   background: var(--plate); color: var(--ink-2); border: 1px solid var(--rule); clip-path: var(--notch); cursor: pointer; white-space: nowrap; }
 .star-btn[aria-pressed="true"] { background: var(--star); color: var(--star-ink); border-color: var(--star); }
 .star-btn.asked { border: 1px dashed var(--hazard); background: var(--plate); color: var(--star); }
-.fix-point { font-size: 14px; margin: 2px 0 0; }
-.fix-note { font: 11.5px var(--mono); color: var(--muted); margin: 2px 0 0; }
-/* F457: the job's words plate on the desk */
+/* F457: the job's words plate on a ticket's page */
 .job-said { position: relative; padding: 8px 10px 9px 20px; background: var(--floor); border: 1px solid var(--rule); }
 .job-said::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--stripe-dim); }
 .job-said::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 0 solid var(--tick); border-width: 0 2px 2px 0; }

@@ -175,67 +175,17 @@
         </div>
         <p class="refused-gone">Dismissed {{ item.title }}: <span id="refused-status-{{ item.id }}"></span></p>
       </article>
-      {% elif group.key == "blocked" and not item.on_its_way %}
-      {# F106 D3: a blocked ticket keeps its link, buttons under it; a press shows
-         it on its way at once (blockedOnItsWay below) #}
-      <article class="blocked-ticket" id="blocked-{{ item.title }}">
-        <a href="{{ item.link }}{{ q }}" class="desk-item">
-          <span class="desk-title">{{ item.title }}</span>
-          <span class="desk-words blocked-words">{{ item.words }}</span>
-        </a>
-        {% if item.said %}
-        <div class="job-said">
-          <b>The job said</b>
-          <p>{{ item.said }}</p>
-        </div>
-        {% endif %}
-        {% if item.fix_card %}
-        <div class="fix">
-          <div class="fix-hazard"></div>
-          <div class="fix-corner"></div>
-          {% if item.lead_replied %}
-          <div class="fix-heading">The lead's fix</div>
-          {% if item.fix_first_point %}
-          <p class="fix-point">{{ item.fix_first_point }}</p>
-          {% endif %}
-          {% if item.fix_replan %}
-          <p class="fix-note">{{ item.fix_replan.title }} · {{ item.fix_replan.key_points }} key point{{ "" if item.fix_replan.key_points == 1 else "s" }} · <a href="/planning/{{ item.fix_card }}{{ q }}">read it on {{ item.fix_card | upper }}'s thread ›</a></p>
-          {% else %}
-          <p class="fix-note">The lead's fix waits on <a href="/planning/{{ item.fix_card }}{{ q }}">{{ item.fix_card | upper }}'s thread</a></p>
-          {% endif %}
-          {% else %}
-          <div class="fix-heading">The lead's fix</div>
-          <p class="fix-point">The lead is reading the work and its logs; its fix comes here</p>
-          {% endif %}
-        </div>
-        {% endif %}
-        <p class="blocked-buttons">
-          {% if item.fix_replan %}
-          <button type="button" id="approve-{{ item.title }}" class="btn go" hx-post="/requests" hx-target="#blocked-status-{{ item.title }}" hx-swap="innerHTML"
-            hx-vals='{"kind": "approve_plan", "project": {{ project | tojson }}, "subject": {{ item.fix_card | tojson }}}'
-            hx-on::before-request="blockedOnItsWay(this, 'Approving the lead\'s fix at the runner\'s next pick')">Approve the lead's fix</button>
-          {% endif %}
-          <button type="button" id="try-again-{{ item.title }}" class="btn {{ 'go' if not item.fix_card else 'plain' }}" hx-post="/requests" hx-target="#blocked-status-{{ item.title }}" hx-swap="innerHTML"
-            hx-vals='{"kind": "queue", "project": {{ project | tojson }}, "subject": {{ item.title | tojson }}}'
-            hx-on::before-request="blockedOnItsWay(this, 'Trying again at the runner\'s next pick')">{% if item.fix_card %}Try again as it is{% else %}Try again{% endif %}</button>
-          <button type="button" id="set-aside-{{ item.title }}" class="btn plain" hx-post="/requests" hx-target="#blocked-status-{{ item.title }}" hx-swap="innerHTML"
-            hx-vals='{"kind": "set_aside", "project": {{ project | tojson }}, "subject": {{ item.title | tojson }}}'
-            hx-on::before-request="blockedOnItsWay(this, 'Set aside at the runner\'s next pick')">Set aside</button>
-        </p>
-        {% if item.fix_card and item.fix_replan %}
-        <span class="caveat">Try again as it is runs the same ticket unchanged; the lead's fix then still waits on {{ item.fix_card | upper }}'s thread.</span>
-        {% endif %}
-        <span id="blocked-status-{{ item.title }}" class="blocked-status"></span>
-      </article>
       {% else %}
       {# the owner acted on it: on its way, dashed orange, until the runner's next pick #}
       {# F84 D5, kept by F74: a thread waiting for the lead shows its place; the one reply being written, in the planner's colour #}
       {% set writing = item.place is not none and item.place.place == 0 %}
       {# F210 D1: a card's box, its conversation's link, then its proposals' links in reading order (D8) #}
-      {% if starrable %}<span class="star-row{% if item.starred is true %} starred{% endif %}">{% endif %}
+      {# F471 D3: a blocked ticket's own row links to its page, and a star belongs to a thread #}
+      {% set star = starrable and item.group != "blocked" %}
+      {% if star %}<span class="star-row{% if item.starred is true %} starred{% endif %}">{% endif %}
       {% set boxed = item.parts or item.blocked %}
       {% if boxed %}<article class="desk-box{% if item.on_its_way %} on-its-way{% endif %}{% if item.blocked %} is-blocked{% endif %}">{% endif %}
-      <a href="{{ item.link }}{{ q }}" class="desk-item{% if item.on_its_way %} on-its-way-item{% if writing %} writing{% endif %}{% endif %}">
+      <a href="{{ item.link }}{{ q }}" class="desk-item{% if item.group == "blocked" %} is-blocked{% endif %}{% if item.on_its_way %} on-its-way-item{% if writing %} writing{% endif %}{% endif %}">
         {% if item.starred is true %}<span class="star-stamp">★ Starred</span>{% endif %}
         {% if writing %}<span class="writing-label">Writing now</span>{% endif %}
         <span class="desk-title">{{ item.title }}</span>
@@ -255,7 +205,7 @@
       {% if boxed %}
       </article>
       {% endif %}
-      {% if starrable %}
+      {% if star %}
       {% set card = item.link.removeprefix("/planning/") %}
       {% set now_starred = item.starred is true %}
       {% if item.asked_star %}{% set now_starred = item.asked_star == "on" %}{% endif %}
@@ -275,22 +225,6 @@
   </div>
 </div>
 <script>
-  // F106 D3: Try again or Set aside on a blocked ticket shows it on its way before the answer
-  // comes, as the desk draws it once the request is stored: dashed orange, its words, no button
-  // F170-03: also hide the fix plate when the lead's fix is approved
-  function blockedOnItsWay(button, words) {
-    const item = button.closest(".blocked-ticket");
-    const link = item.querySelector("a");
-    item.classList.add("on-its-way");
-    link.classList.add("on-its-way-item");
-    const said = item.querySelector(".blocked-words");
-    said.textContent = words;
-    item.querySelector(".blocked-buttons").hidden = true;
-    const fix = item.querySelector(".fix");
-    if (fix) fix.hidden = true;
-    const plate = item.querySelector(".job-said");
-    if (plate) plate.hidden = true;
-  }
   // F48 D2: a retry sent takes the card it retries off the desk at once (its group too, when
   // it was the last), and the form names it no more. The status's own polls bubble here too.
   // Both listeners sit on the document: the form is drawn again after each plant (F13).

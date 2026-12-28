@@ -38,3 +38,10 @@ Read D3 to D5 in `.softfield/cards/f471-i-don-t-think-the-blocked.md`. The pictu
 - no class, field or function that only the section used is left
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

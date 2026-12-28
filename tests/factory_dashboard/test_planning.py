@@ -99,27 +99,24 @@ def test_each_group_shows_its_items_in_order(planning, serve):
     assert _items(groups["seeds"]) == [("/planning/f9", "Parallel developers")]
 
 
-def test_desk_returns_the_five_groups_in_order_empty_ones_too(db_path, db):
+def test_desk_returns_the_four_groups_in_order_empty_ones_too(db_path, db):
     """Without a thread or an idea card, the groups are still there, in order, empty but the
     ripe one: without ``write_live``'s running and ready tickets, f1 is ripe too. No "Proposals
     to review": a card's proposals are in its box (F210 D1)."""
     groups = desk(db, PROJECT, NOW)
     assert [g.name for g in groups] == [
         "Didn't go through",
-        "Blocked tickets",
         "To sign off",
         "Your answers wanted",
         "Seeds, not asked about yet",
     ]
     assert [[i.title for i in g.items] for g in groups] == [
         [],
-        [],
         ["The factory measures itself", "The web app"],
         [],
         [],
     ]
-    assert _group(db, "blocked") == []
-    assert [g.items for g in desk(db, "nowhere", NOW)] == [[], [], [], [], []]
+    assert [g.items for g in desk(db, "nowhere", NOW)] == [[], [], [], []]
 
 
 def test_a_project_the_runner_cant_start_is_on_its_desk(planning, db_path, db, serve):
@@ -250,7 +247,7 @@ def test_the_desk_page_lays_out_at_phone_and_display_sizes(page, planning, db_pa
     open_page(page, serve(), "/planning")
     assert page.locator("#desk-seeds").is_visible()
     assert page.locator("#desk-refused").is_visible()
-    assert page.locator(f"#set-aside-{SECOND}").is_visible()
+    assert page.locator(f'#desk-answers a[href^="/tickets/{SECOND}"]').is_visible()
     assert layout_problems(page) == []
 
 
@@ -2630,7 +2627,7 @@ def test_the_requests_are_read_a_fixed_number_of_times(planning, db_path, db, se
     once = _request_reads(client, path)
     for n in (2, 3, 4):
         _busy(db_path, planning, n)
-    assert len(_group(db, "blocked")) == 4
+    assert sum(len(i.blocked) for i in _group(db, "answers")) == 4
     assert {f"/planning/m{10 + n}" for n in (1, 2, 3, 4)} <= {i.link for i in _group(db, "ripe")}
     assert {f"/planning/f{100 + n}" for n in (1, 2, 3, 4)} <= {
         i.link for i in _group(db, "answers")

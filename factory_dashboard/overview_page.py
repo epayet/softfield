@@ -237,8 +237,8 @@ def _project_live(
         line = live_line(conn, project, now.astimezone(), cards=cards)
     reserve_cards = board.reserve_marked(conn, project, now, found=cards)
     open_needs = needs_you(conn, project, now, jobs, ready_count(conn, project))
-    # the desk's entry stands for its answers wanted, its sign-offs, its blocked tickets and why
-    # it can't start, so no lead reply (f6-09), stored sign-off row (f95-01), blocked or
+    # the desk's entry stands for its answers wanted (blocked tickets among them), its sign-offs
+    # and why it can't start, so no lead reply (f6-09), stored sign-off row (f95-01), blocked or
     # can't-start row shows on its own
     on_desk = ("planning", "signoff", "blocked", metrics.CANT_START)
     needs = [n for n in open_needs if n.kind not in on_desk]

@@ -1,5 +1,5 @@
-"""What the desk and a ticket's page say of a blocked ticket (F106, F170): its reason, whether
-the lead has looked, and the fix on offer."""
+"""What the desk and a ticket's page say of a blocked ticket (F106, F170): its reason and the
+thread the lead was asked on; for the page, whether the lead has looked and the fix on offer."""
 
 import json
 import re
@@ -15,7 +15,7 @@ _WORK_ON_BRANCH = re.compile(r"\s*[.,;]\s*(?:its|the) work is on task/\S+", re.I
 
 @dataclass(frozen=True)
 class BlockedFacts:
-    """What the desk and a ticket's page say of a blocked ticket (f170-04)."""
+    """What a ticket's page says of a blocked ticket (f170-04); the desk reads the first two."""
 
     reason: str  # the runner's reason, without where its work is: the desk's line
     fix_card: str | None = None  # the thread the runner asked the lead on
@@ -122,10 +122,6 @@ def _blocked(conn: sqlite3.Connection, project_id: int, requests: Asked) -> list
                     facts.reason,
                     f"/tickets/{ticket}",
                     fix_card=facts.fix_card,
-                    fix_first_point=facts.fix_first_point,
-                    fix_replan=facts.fix_replan,
-                    lead_replied=facts.lead_replied,
-                    said=facts.said,
                 )
             )
     return items

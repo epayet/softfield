@@ -92,20 +92,14 @@ class DeskItem:
     place: Place | None = field(default=None, kw_only=True)  # a waiting thread's (F84)
     # a card's open proposals in its box (F51 D1, F210 D1), in reading order (F210 D8)
     parts: tuple[Part, ...] = field(default=(), kw_only=True)
-    # blocked ticket fix facts (f170-03): the card's key, the lead's first point title, and the
-    # replan proposal (title + key points count) if the lead replied with one
+    # a blocked ticket's: the thread the lead was asked on, whose row it joins (f471-01)
     fix_card: str | None = field(default=None, kw_only=True)
-    fix_first_point: str | None = field(default=None, kw_only=True)
-    fix_replan: dict[str, object] | None = field(default=None, kw_only=True)
-    lead_replied: bool = field(default=False, kw_only=True)
     # F333: whether the thread is starred (True/False) or unknown (None for seeds)
     starred: bool | None = field(default=None, kw_only=True)
     # F333: the newest open star request's value ("on"/"off"), or None
     asked_star: str | None = field(default=None, kw_only=True)
     # F406: the since-the-review line on the desk row, or None
     since: str | None = field(default=None, kw_only=True)
-    # F457: the job's last words on the desk row, or None
-    said: str | None = field(default=None, kw_only=True)
     # f471-01: this card's blocked tickets
     blocked: tuple["DeskItem", ...] = field(default=(), kw_only=True)
 
@@ -447,13 +441,11 @@ def _acted_on(
     them)."""
     pending = conn.execute(
         "SELECT kind, subject, value FROM owner_requests WHERE project_id = ? AND done IS NULL"
-        " AND kind IN ('archive', 'signoff', 'drop_seed', 'split', 'queue', 'set_aside',"
-        " 'approve_plan')",
+        " AND kind IN ('archive', 'signoff', 'drop_seed', 'split', 'queue', 'set_aside')",
         (project_id,),
     ).fetchall()
     asked: dict[str, str] = {}
     tickets: dict[str, str] = {}  # by ticket id: a blocked ticket's item links to its page
-    fixes = {str(r["subject"] or "") for r in pending if r["kind"] == "approve_plan"}
     for r in pending:
         subject = str(r["subject"] or "")
         if r["kind"] == "archive" and r["value"] == "on":
@@ -479,8 +471,6 @@ def _acted_on(
         thread = item.link.removeprefix("/planning/").split("/")[0]
         if item.link.startswith("/tickets/"):
             words = tickets.get(item.link.removeprefix("/tickets/"))
-            if words is None and item.fix_replan and item.fix_card in fixes:
-                words = "Approving the lead's fix at the runner's next pick"
         else:
             words = asked.get(thread) if "/proposals/" not in item.link else None
             if words is None and thread in closing and "/proposals/" not in item.link:

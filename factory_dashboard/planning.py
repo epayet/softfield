@@ -1,7 +1,7 @@
 """The planning room's desk (f6-06, F6 D6), the owner's: ``/planning`` (``planning_page.py``)
 draws it.
 
-- ``desk(conn, project)``: what waits for the owner, in six groups (D6, and F31 D9's "Didn't go
+- ``desk(conn, project)``: what waits for the owner, in four groups (D6, and F31 D9's "Didn't go
   through" first); the Overview's Needs you and the top bar's count reuse its items' words and
   links (f6-09).
 - What the thread and proposal pages share with it: the way from one waiting page to the next,
@@ -642,27 +642,36 @@ def _order_starred_first(items: list[DeskItem]) -> list[DeskItem]:
 
 
 def _with_blocked(answers: list[DeskItem], blocked: list[DeskItem]) -> list[DeskItem]:
-    """Each answers row with the blocked tickets whose lead was asked on its thread (F471 D1)."""
-    return [
+    """Each answers row with the blocked tickets whose lead was asked on its thread (F471 D1).
+    A ticket with no row there is a row of its own (D3), still of the group ``blocked``, after
+    the last row not on its way."""
+    rows = [
         replace(a, blocked=tuple(b for b in blocked if a.link == f"/planning/{b.fix_card}"))
         for a in answers
     ]
+    links = {a.link for a in answers}
+    alone = [
+        replace(b, words=b.words if b.on_its_way else f"blocked ticket · {b.words}")
+        for b in blocked
+        if f"/planning/{b.fix_card}" not in links
+    ]
+    at = max((i + 1 for i, a in enumerate(rows) if not a.on_its_way), default=0)
+    return rows[:at] + alone + rows[at:]
 
 
 def desk(
     conn: sqlite3.Connection, project: str, now: datetime, *, line: dict[str, Any] | None = None
 ) -> list[DeskGroup]:
-    """What waits for the owner (D6), in five groups in this order, empty ones included: what
-    didn't go through first (F31 D9), blocked tickets (F106 D1), sign-offs, conversations
-    (F185 D1), each card's with its open proposals in one box (F210 D1), and seeds. Before
-    them, only when the runner can't open the project, why (F236 D7)."""
+    """What waits for the owner (D6), in four groups in this order, empty ones included: what
+    didn't go through first (F31 D9), sign-offs, conversations (F185 D1), each card's with its
+    open proposals in one box (F210 D1) and its blocked tickets (F471), and seeds. Before them,
+    only when the runner can't open the project, why (F236 D7)."""
     project_id = metrics.find_project(conn, project)
     if project_id is None:
         refusals: list[DeskItem] = []
         ripe: list[DeskItem] = []
         answers: list[DeskItem] = []
         seeds: list[DeskItem] = []
-        blocked: list[DeskItem] = []
     else:
         requests = read_asked(conn, project_id)  # F324 D4: once for the whole desk
         titles = _card_titles(conn, project_id)
@@ -700,7 +709,6 @@ def desk(
     return [
         *([DeskGroup("stopped", "Can't start", "--hazard", stopped)] if stopped else []),
         DeskGroup("refused", "Didn't go through", "--hazard", refusals),
-        DeskGroup("blocked", "Blocked tickets", "--hazard", blocked),
         DeskGroup(
             "ripe",
             "To sign off",
