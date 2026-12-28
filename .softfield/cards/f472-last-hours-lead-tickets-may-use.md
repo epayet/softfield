@@ -1,4 +1,4 @@
-# Milestone F472: "Last hours lead tickets may use the whole reserve, until…
+# Milestone F472: The "Last hours" plate says Claude may use its whole reserve, in one line
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-28.
