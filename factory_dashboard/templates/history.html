@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% import "_partials/allowance_bar.html" as ab %}
+{% from "_partials/page_plate.html" import page_plate %}
 {% block title %}History{% endblock %}
 {% block crumbs %} › History{% endblock %}
 {% block content %}
 <div class="page history-page">
-<div class="h-head"><h1>History</h1><span class="src">newest first · what ran, in order, and why</span></div>
+{{ page_plate("History", [], "newest first · what ran, in order, and why") }}
 
 <form class="h-span" method="get" action="/history">
   <input type="hidden" name="project" value="{{ project }}">
@@ -72,7 +73,6 @@
           {% endfor %}
           </div>
           {% endif %}
-          {% if block.plate.paced %}<div class="key"><i class="k-pace"></i>pace that day, its flag green under it and yellow past it; past it on Claude's week, lead tickets go after the developers'</div>{% endif %}
           {% if block.plate.kept %}<div class="key"><i class="k-mark"></i>kept back from here: {{ block.plate.kept }}</div>{% endif %}
           <div class="why"><b>Why then:</b> {{ block.plate.why or "not recorded then" }}</div>
           {% if block.plate.sentence %}<div class="why"><b>The order then:</b> {{ block.plate.sentence }}</div>{% endif %}
@@ -93,6 +93,10 @@
   </div>
 </details>
 {% endfor %}
+{# F440 D4: the pace post is explained once, for every pick above #}
+{% if chapters | map(attribute="blocks") | sum(start=[]) | selectattr("plate") | selectattr("plate.paced") | list %}
+<div class="key pace-key"><i class="k-pace"></i>pace that day, its flag green under it and yellow past it; past it on Claude's week, lead tickets go after the developers'</div>
+{% endif %}
 </div>
 <script>
 (function () {

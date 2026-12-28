@@ -33,3 +33,10 @@ The picture to build is Proposed under "/queue, /history, /memory and the top ba
 - Memory says once, under "This project", that a change is saved on the project's main; the README still says when it reaches GitHub
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

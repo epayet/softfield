@@ -480,28 +480,30 @@ def test_formatted_keeps_the_remembered_section_in_the_memory_colour_with_its_li
 
 
 def _mine(part: str) -> list[str]:
-    """The names of a part's files that carry the "This file is yours" line, with its path."""
+    """The names of a part's files whose facts say "yours"."""
     blocks = re.split(r'<div class="mem-file"[^>]*>', part)[1:]
     return [
         _one(r'<div class="name">([^<]*)</div>', block)
         for block in blocks
-        if re.search(r'<p class="mine">This file is yours: press Edit', block)
+        if '<span class="whose">yours</span>' in block
     ]
 
 
-def test_only_your_own_files_say_they_are_yours_to_edit(memory_client, machine):
-    """D17: engineering.md, once the owner has their own, says where to edit it; owner.md
-    (still the author's default), Softfield's shipped files and the project's say nothing."""
+def test_your_own_files_show_their_path_yours_and_edit_with_no_line_about_it(
+    memory_client, machine
+):
+    """F440 D11: engineering.md, once the owner has their own, says "yours" beside its path and
+    Edit, and no sentence explains that; the others don't say "yours"."""
     _write(machine / "engineering.md", "- Low ceremony, mine.\n")
-    parts = _parts(memory_client.get("/memory?project=softfield").text)
+    html = memory_client.get("/memory?project=softfield").text
+    parts = _parts(html)
     mine = f"{machine}/engineering.md"
     assert _mine(parts["Your preferences"]) == [mine]
-    assert (
-        f"This file is yours: press Edit, or change it in any editor (<code>{mine}</code>)."
-        " The next job reads it as it is.</p>"
-    ) in parts["Your preferences"]
+    assert "engineering.md" in _editable(parts["Your preferences"])
     assert _mine(parts["Shipped with Softfield"]) == []
     assert _mine(parts["This project"]) == []
+    for gone in ("This file is yours", "The next job reads it", "change it in any editor"):
+        assert gone not in html, gone
 
 
 def test_the_tabs_switch_in_place_with_no_request(page, memory_client, machine):
@@ -1105,7 +1107,14 @@ def test_only_the_files_the_owner_may_change_have_edit(memory_client):
     ]
     assert _editable(parts["Shipped with Softfield"]) == []
     assert _editable(parts["This project"]) == ["project.md", "README.md"]
-    assert "Saved on softfield's main" in unescape(parts["This project"])
+
+
+def test_this_project_says_once_that_a_change_is_saved_on_its_main(memory_client, repos):
+    _write(repos["softfield"] / "README.md", "# Softfield\n")
+    html = unescape(memory_client.get("/memory?project=softfield").text)
+    assert html.count("Saved on softfield's main") == 1
+    here = unescape(_parts(memory_client.get("/memory?project=softfield").text)["This project"])
+    assert here.index(SAVED_ON) < here.index('class="mem-file')
 
 
 def _ask(db_path: Path, kind: str, subject: str, value: object, result: str | None = None) -> None:
@@ -1405,7 +1414,7 @@ README_TEXT = (
 )
 PEOPLE = '<div class="mem-people"><h3>For people</h3><span class="note">no job is told this</span>'
 SAVED_ON = "Saved on softfield's main."
-TO_GITHUB = "It reaches GitHub with the project's next sign-off."
+TO_GITHUB = "A change here reaches GitHub with the project's next sign-off."
 
 
 def _here(client, project: str = "softfield") -> str:
@@ -1432,7 +1441,9 @@ def test_a_readme_of_a_project_with_an_origin_reaches_github_later(memory_client
     _write(repo / "README.md", "# Softfield\n")
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     subprocess.run(["git", "remote", "add", "origin", str(repo)], cwd=repo, check=True)
-    assert f"{SAVED_ON} {TO_GITHUB}</p>" in _here(memory_client)
+    here = _here(memory_client)
+    assert f"{TO_GITHUB}</p>" in here.split(PEOPLE)[1]  # under the README
+    assert here.count(SAVED_ON) == 1
 
 
 def test_the_picker_changes_which_readme_shows(memory_client, repos):

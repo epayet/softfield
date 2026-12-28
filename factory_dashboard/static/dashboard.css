@@ -560,6 +560,9 @@ textarea[readonly] { color: var(--ink-2); border-style: dashed; }
   .page-plate > div { padding: 4px 10px; }
   .page-plate > div b { font-size: 16px; }
   .page-plate > div span { font-size: 9.5px; letter-spacing: .04em; }
+  /* a plate with a note keeps to 72px: a lower name row, and the note small enough for two lines */
+  .page-plate:has(> p) h1 { padding-block: 6px; }
+  .page-plate > p { padding: 2px 10px 3px; font-size: 10px; line-height: 1.25; }
 }
 .panel > p.left-out { margin-top: 8px; }
 /* the next in line: a numbered belt of crates */
@@ -2324,12 +2327,9 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
   text-align: left; vertical-align: top; min-width: 120px; }
 .mem-file .formatted th { font: 600 12px var(--display); letter-spacing: .06em;
   text-transform: uppercase; color: var(--fg); background: var(--plate); }
-.mem-file .mine { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; overflow-wrap: anywhere; }
-.mem-file .mine code { font: 12px var(--mono); }
+.memory-page .mine { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; overflow-wrap: anywhere; }
 
 /* The queue (F279 D6): the whole factory's line, from the runner's stored plan */
-.queue-page .q-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 2px; }
-.queue-page .q-head .src { font: 11px var(--mono); color: var(--muted); }
 /* F333: the ★ on a starred row in the queue */
 .q-star { color: var(--star); margin-right: 4px; }
 .queue-page .mode { position: relative; margin: 10px 0 12px; padding: 12px 14px 12px 22px; background: var(--plate);
@@ -2340,10 +2340,6 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 .queue-page .mode .say { font: 700 19px/1.25 var(--display); letter-spacing: .02em; margin: 2px 0 6px; text-wrap: balance; }
 .queue-page .mode ul { margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-2); }
 .queue-page .mode li::before { content: "▸ "; color: var(--muted); }
-.queue-page .readouts { grid-template-columns: repeat(3, 1fr); margin: 0 0 12px; }
-.queue-page .readouts div { background: var(--bay); padding: 7px 8px; }
-.queue-page .readouts b { display: block; font: 700 22px/1 var(--display); font-variant-numeric: tabular-nums; }
-.queue-page .readouts span { font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .queue-page .q-projects { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
 .queue-page .bay-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px;
   font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; }
@@ -2429,16 +2425,14 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 .skipping .now-tag, .run-tag { background: none; color: var(--opus); box-shadow: inset 0 0 0 1px var(--opus); }
 
 @media (min-width: 900px) {
-  .queue-page .q-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
-  .queue-page .q-top .readouts { margin-top: 10px; }
+  /* the counts by project sit beside the mode only when there is more than one project */
+  .queue-page .q-top:has(> .q-projects) { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
+  .queue-page .q-top .q-projects { margin-top: 10px; }
   .queue-page .q-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 }
 
 /* The History page (F298 D1, D2): one plate per chapter, one line per job */
 .history-page { grid-template-columns: minmax(0, 1fr); max-width: 860px; margin: 0 auto; }
-.history-page .h-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
-.history-page .h-head h1 { font: 700 22px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
-.history-page .h-head .src { font: 11px var(--mono); color: var(--muted); }
 .history-page .h-span select { min-height: 40px; max-width: 100%; }
 .history-page .h-empty { margin: 0; }
 .history-page .chapter { position: relative; background: var(--bay); border: 1px solid var(--rule); min-width: 0; }
@@ -2507,10 +2501,10 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 /* F298 D12: the pace post and the white bar, named in words under the meters */
 .history-page .fold > summary b { color: var(--warn-ink); font-weight: 600; }
 .history-page .start .meters { row-gap: 10px; }
-.history-page .start .key { display: block; margin: 0; }
-.history-page .start .key i { display: inline-block; height: 13px; vertical-align: -2px; margin: 0 6px 0 2px; }
-.history-page .start .key .k-mark { width: 2px; background: var(--ink); }
-.history-page .start .key .k-pace { width: 0; border-left: 2px dashed var(--hazard); }
+.history-page .key { display: block; margin: 0; }
+.history-page .key i { display: inline-block; height: 13px; vertical-align: -2px; margin: 0 6px 0 2px; }
+.history-page .key .k-mark { width: 2px; background: var(--ink); }
+.history-page .key .k-pace { width: 0; border-left: 2px dashed var(--hazard); }
 .history-page .start .why { font-size: 13.5px; }
 .history-page .start .why b { font-weight: 600; }
 .history-page .start .passed { font-size: 12.5px; color: var(--ink-2); }

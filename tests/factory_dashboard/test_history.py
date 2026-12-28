@@ -286,6 +286,8 @@ def test_the_page_fits_a_phone_and_a_wide_screen(page, night, width):
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     box = page.locator(".history-page").bounding_box()
     assert box and box["width"] <= 860
+    if width == 390:
+        assert page.locator(".page-plate").bounding_box()["height"] <= 72
 
 
 def folds(html: str) -> list[tuple[str, str]]:
@@ -318,7 +320,7 @@ def test_every_ticket_has_one_closed_fold_with_its_pick_and_every_reason(night):
     # the week resets at 05:05, so these picks are in its last 10%; the month began that day
     meters = (
         "Claude 5-hour 42% · resets 05:20 Claude week 73% · last 10% Copilot month 40% · pace 15%"
-        f" {PACE_KEY} {KEPT_KEY}"
+        f" {KEPT_KEY}"
     )
     assert plates(html) == {
         "f123-02-drag": f"When it was picked · 03:00 {meters} Why then: place 2, developer ticket"
@@ -331,11 +333,30 @@ def test_every_ticket_has_one_closed_fold_with_its_pick_and_every_reason(night):
         "f123-03-taken": f"When it was picked · 04:45 {meters} Why then: place 3, developer ticket",
         # the week had reset at 05:05 with no reading since
         "f9-01-trip": "When it was picked · 05:10 Claude 5-hour 96% · resets 05:20"
-        f" Copilot month 40% · pace 15% {PACE_KEY} {KEPT_5H}"
+        f" Copilot month 40% · pace 15% {KEPT_5H}"
         f" Why then: place 4, lead ticket The order then: {ORDER}"
         " Passed over: f8-02-thing (waits for f8-01-other),"
         f" {PROJECT} f8-02-thing (waits for f8-01-other)",
     }
+
+
+def test_the_pace_post_is_explained_once_at_the_foot(night):
+    """F440 D4: several picks have a post, and the page says what it is once, after them all."""
+    client, _ = night
+    html = get(client)
+    assert sum(" · pace 15%" in fold for _, fold in folds(html)) > 1
+    assert text(html).count(PACE_KEY) == 1
+    assert html.count('class="k-pace"') == 1
+    assert html.rindex('<details class="fold">') < html.index('class="k-pace"')
+
+
+def test_the_page_opens_with_the_plate_and_its_note(night):
+    client, _ = night
+    html = get(client)
+    plate = re.search(r'<div class="page-plate">(.*?)</p>\s*</div>', html, re.S)
+    assert plate
+    assert text(plate[1]) == "History newest first · what ran, in order, and why"
+    assert html.count("<h1") == 1
 
 
 def test_a_block_with_reasons_and_no_plate_folds_them_under_why_this_agent(tmp_path):
@@ -368,8 +389,7 @@ def test_the_plate_moves_to_the_first_job_the_stretch_shows(night):
     assert list(found) == ["f123-03-taken", "f9-01-trip"]
     # its 5-hour window resets at 05:20, as the job starts
     assert found["f123-03-taken"] == (
-        f"When it was picked · 05:20 Copilot month 40% · pace 15% {PACE_KEY}"
-        " Why then: not recorded then"
+        "When it was picked · 05:20 Copilot month 40% · pace 15% Why then: not recorded then"
     )
 
 
@@ -459,7 +479,7 @@ def test_a_pick_past_the_weeks_pace_is_striped_and_says_so_on_its_closed_fold(tm
     )
     assert plates(html)["f5-00"] == (
         "When it was picked · 03:49 · Claude over pace Claude 5-hour 48% · resets 05:20"
-        f" Claude week 74% · pace 35% {PACE_KEY} {KEPT_KEY} Why then: not recorded then"
+        f" Claude week 74% · pace 35% {KEPT_KEY} Why then: not recorded then"
     )
     assert 'class="pace" style="left:35%"' in html
     assert 'class="over-pace" style="left:calc(35% + 1px);width:39%"' in html
@@ -484,6 +504,7 @@ def test_no_reset_or_the_last_10_percent_has_no_post(tmp_path, window, resets, w
         f"When it was picked · 02:00 {words}{kept} Why then: not recorded then"
     )
     assert 'class="pace"' not in html and "over-pace" not in html and "under-pace" not in html
+    assert "k-pace" not in html and PACE_KEY not in text(html)  # no post, so nothing to explain
 
 
 def test_a_plate_with_no_reading_yet_still_says_why(tmp_path):

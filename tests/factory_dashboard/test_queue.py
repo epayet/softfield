@@ -161,16 +161,63 @@ def test_the_page_shows_the_plans_sentence_facts_and_time(
     assert f"worked out at {local(AT).strftime('%H:%M')}, the runner's last pick" in html
 
 
+def queue_plate(html: str) -> str:
+    found = re.search(r'<div class="page-plate">(.*?)</p>\s*</div>', html, re.S)
+    assert found, "no page plate with a note"
+    return found.group(1)
+
+
+def test_the_page_opens_with_the_plate_its_three_counts_and_its_note(
+    db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path)
+    html = serve().get("/queue").text
+    at = local(AT).strftime("%H:%M")
+    assert text(queue_plate(html)) == (
+        f"The queue 5 tickets 2 can go 4 wait worked out at {at},"
+        " the runner's last pick · refreshes every 30 s"
+    )
+    assert 'id="q-readouts"' not in html
+    assert html.count("<h1") == 1
+
+
+def test_the_refresh_updates_the_plates_counts(
+    page, db_path: Path, serve: Callable[..., TestClient]
+) -> None:
+    store(db_path)
+    open_queue(page, serve())
+    counts = page.locator("#queue-live .page-plate > div b")
+    before = counts.all_inner_texts()
+    store(db_path, LINES[:3])
+    refresh(page)
+    assert counts.all_inner_texts() != before
+    assert counts.all_inner_texts()[0] == "1"
+
+
+@pytest.mark.parametrize("width", [390, 1200])
+def test_the_plate_with_its_counts_is_low_and_fits(
+    page, db_path: Path, serve: Callable[..., TestClient], width: int
+) -> None:
+    lines = tuple(
+        PlanLine(PROJECT, "ticket", f"f9-{n}", "A.", "lead", "go", None, "place", "f9")
+        for n in range(124)
+    )
+    store(db_path, lines)
+    page.set_viewport_size({"width": width, "height": 800})
+    open_page(page, serve(live=False), "/queue")
+    assert page.locator(".page-plate").bounding_box()["height"] <= (72 if width == 390 else 90)
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+
 def test_the_rows_are_numbered_in_the_plans_order_with_plate_who_card_and_why(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
     store(db_path)
     html = serve().get("/queue").text
-    first = text(row(html, 1)).split(" Why here")[0]
+    first = text(row(html, 1))
     assert first.startswith(f"1 {PROJECT} checkpoint · f199-let-s-improve-the-factory-floor")
-    # a job's summary shows its What, then the rule that puts it there (F386 D1)
-    review = text(row(html, 2)).split(" What ")[0]
-    assert review == (
+    # a job's summary shows its title, then the rule that puts it there (F386 D1)
+    assert text(row(html, 2)).startswith(
         f"2 {PROJECT} review · f279-i-would-like-to-be-able F279's tickets are all done a job ·"
         " F279 · queued jobs go before the tickets · waits until Fri 2 Oct 17:00"
     )
@@ -187,9 +234,10 @@ def test_the_rows_are_numbered_in_the_plans_order_with_plate_who_card_and_why(
     assert "f132-05-floor" not in go
 
 
-def test_a_ticket_row_opens_its_goal_waits_reason_and_preflight_with_its_projects_links(
+def test_an_opened_ticket_row_adds_only_what_the_row_doesnt_say(
     db_path: Path, serve: Callable[..., TestClient]
 ) -> None:
+    """F440 D4: the goal, the reason and the wait are on the row, once."""
     store(db_path)
     html = serve(live=False).get("/queue").text
     trip = row(html, 3)
@@ -197,12 +245,18 @@ def test_a_ticket_row_opens_its_goal_waits_reason_and_preflight_with_its_project
     assert f'href="/tickets/m8-08-trip-by-hand?project={OTHER}"' in trip
     assert f'href="/planning/m8?project={OTHER}"' in trip
     assert f"?project={PROJECT}" not in trip
+    assert "Why early" not in text(trip)
     lead = text(row(html, 4))
-    assert "Goal The Overview's live part." in lead
-    why = "early for f199-01-the-map, lead ticket; it goes early because f199-01-the-map waits"
-    assert f"Why here {why} for it" in lead
-    assert "Waits for goes when nothing else can (Claude's week over its pace)" in lead
+    assert "Why early f199-01-the-map waits for it" in lead
     assert "Pre-flight files: factory_dashboard/gone.py doesn't exist" in lead
+    for once in (
+        "The Overview's live part.",
+        "early for f199-01-the-map, lead ticket",
+        "goes when nothing else can (Claude's week over its pace)",
+    ):
+        assert lead.count(once) == 1, once
+    for label in ("Goal", "Why here", "Waits for"):
+        assert label not in lead and label not in text(trip), label
     assert f'href="/tickets/f132-02-overview-live?project={PROJECT}"' in row(html, 4)
     assert f'href="/planning/f132?project={PROJECT}"' in row(html, 4)
 
@@ -216,7 +270,7 @@ def test_a_job_that_waits_is_in_waits_and_jobs_goes_when_none_can_go(
     jobs = html.split('id="q-jobs"')[1].split('id="q-go"')[0]
     assert re.findall(r'id="row-(\d+)"', jobs) == ["1"]
     assert 'id="row-2"' in section(html, "q-waits")
-    assert "Waits for waits until Fri 2 Oct 17:00" in text(row(html, 2))
+    assert text(row(html, 2)).count("waits until Fri 2 Oct 17:00") == 1
     store(db_path, LINES[1:])
     html = serve().get("/queue").text
     assert 'id="q-jobs"' not in html
@@ -589,7 +643,7 @@ def test_a_job_whose_what_is_its_reason_says_it_once(
     line = PlanLine(PROJECT, "pre-review", "f5-x", words, None, "jobs", None, words, "f5")
     store(db_path, (line,))
     html = serve(live=False).get("/queue").text
-    assert text(row(html, 1)).split(" What ")[0].count(words) == 1
+    assert text(row(html, 1)).count(words) == 1
 
 
 def test_a_ticketless_job_matches_a_card_by_its_whole_key(

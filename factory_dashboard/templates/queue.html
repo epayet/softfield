@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_partials/page_plate.html" import page_plate %}
 {% block title %}The queue{% endblock %}
 {% block crumbs %} › The queue{% endblock %}
 {% macro plate(name) %}{% if many_projects %}<span class="proj">{{ name }}</span>{% endif %}{% endmacro %}
@@ -39,24 +40,24 @@
 <li class="{{ r.classes }}"{% if not now %} id="row-{{ r.n }}"{% endif %}><details id="{{ "now" if now else "q" }}-{{ r.project }}-{{ r.kind }}-{{ r.subject }}"><summary><span class="n">{{ r.n }}</span><span>{% if r.at_work %}<span class="now-tag">{% if not r.at_work.waiting_clock %}<i class="lamp lit"></i>{% endif %}{{ r.now_words }}</span>{% elif r.asked %}<span class="run-tag">Runs next…</span>{% endif %}{% if r.starred %} <span class="q-star">★</span>{% endif %}{{ plate(r.project) }}<span class="id">{% if r.is_ticket %}{{ r.subject }}{% else %}{{ r.kind }} · {{ r.subject }}{% endif %}</span>
   {% if r.title and r.title != r.reason %}<span class="t">{{ r.title }}</span>{% endif %}
   <span class="why"><span class="who-{{ r.who_css }}">{{ r.who_words }}</span>{% if r.card %} · {{ r.card | upper }}{% endif %} · {{ r.reason }}{% if r.waits %} · {{ r.waits }}{% endif %}</span></span></summary>
-  <div class="more-row">
-    <dl>
-      {% if r.title %}<dt>{% if r.is_ticket %}Goal{% else %}What{% endif %}</dt><dd>{{ r.title }}</dd>{% endif %}
-      <dt>Why here</dt><dd>{{ r.reason }}{% if r.early_for %}; it goes early because {{ r.early_for }} waits for it{% endif %}</dd>
-      <dt>Waits for</dt><dd>{{ r.waits or "nothing: it can go" }}</dd>
+  {# F440 D4: only what the summary above doesn't say #}
+  {% if r.is_ticket or r.card or r.early_for %}<div class="more-row">
+    {% if r.is_ticket or r.early_for %}<dl>
+      {% if r.early_for %}<dt>Why early</dt><dd>{{ r.early_for }} waits for it</dd>{% endif %}
       {% if r.is_ticket %}<dt>Pre-flight</dt><dd>{% if r.preflight %}<ul>{% for p in r.preflight %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}no problem{% endif %}</dd>{% endif %}
-    </dl>
+    </dl>{% endif %}
     {% if r.is_ticket %}<a href="/tickets/{{ r.subject }}?project={{ r.project | urlencode }}">The ticket ›</a>{% endif %}{% if r.is_ticket and r.card %} · {% endif %}{% if r.card %}<a href="/planning/{{ r.card | lower }}?project={{ r.project | urlencode }}">{{ r.card | upper }}'s thread ›</a>{% endif %}
-  </div>{% if r.asked or r.runnable %}{{ run_bar(r) }}{% endif %}</details>{% if now %}{% if r.skippable %}{{ skip_bar(r) }}{% endif %}<a class="to-row" href="#row-{{ r.n }}">Row {{ r.n }} in the queue ↓</a>{% endif %}</li>
+  </div>{% endif %}{% if r.asked or r.runnable %}{{ run_bar(r) }}{% endif %}</details>{% if now %}{% if r.skippable %}{{ skip_bar(r) }}{% endif %}<a class="to-row" href="#row-{{ r.n }}">Row {{ r.n }} in the queue ↓</a>{% endif %}</li>
 {% endmacro %}
 {% block content %}
 <div class="page queue-page">
 <div id="queue-live" hx-get="/queue{{ q }}" hx-trigger="every 30s [window.liveIdle()], live-resume[window.liveIdle()] from:document" hx-select="#queue-live" hx-swap="outerHTML">
 {% if plan is none %}
-  <div class="q-head"><h1>The queue</h1></div>
+  {{ page_plate("The queue") }}
   <p id="no-plan" class="sub">{{ no_plan }}</p>
 {% else %}
-<div class="q-head"><h1>The queue</h1><span class="src">worked out at {{ plan.at | local("%H:%M") }}, the runner's last pick · refreshes every 30 s</span></div>
+{% set note %}worked out at {{ plan.at | local("%H:%M") }}, the runner's last pick · refreshes every 30 s{% endset %}
+{{ page_plate("The queue", [(plan.tickets, "ticket" if plan.tickets == 1 else "tickets"), (plan.can_go, "can go"), (plan.waiting, "wait")], note) }}
 {% if plan.working %}
 <section class="q-now" id="q-now">
   <h2>Working now</h2>
@@ -71,14 +72,7 @@
       {% if plan.facts %}<ul>{% for fact in plan.facts %}<li>{{ fact }}</li>{% endfor %}</ul>{% endif %}
     </div>
   </div>
-  <div>
-    <div class="readouts" id="q-readouts">
-      <div><b>{{ plan.tickets }}</b><span>tickets · {{ plan.job_count }} job{{ "" if plan.job_count == 1 else "s" }}</span></div>
-      <div><b>{{ plan.can_go }}</b><span>can go</span></div>
-      <div><b>{{ plan.waiting }}</b><span>wait</span></div>
-    </div>
-    {% if many_projects %}<div class="q-projects">{% for name, count in plan.by_project %}<span class="proj">{{ name }}</span>{{ count }} {% endfor %}</div>{% endif %}
-  </div>
+  {% if many_projects %}<div class="q-projects">{% for name, count in plan.by_project %}<span class="proj">{{ name }}</span>{{ count }} {% endfor %}</div>{% endif %}
 </div>
 {% endif %}
 

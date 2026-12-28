@@ -16,6 +16,8 @@
 <section class="card-plate" id="part-{{ part.key }}">
   <header><h2>{{ part.title }}</h2><span class="scope{% if part.here %} here{% endif %}">{{ part.scope }}</span><span class="stripe"></span><span class="src">{{ part.src }}</span></header>
   <div class="body">
+    {# F440 D4: true of every file of this part, so said once, at its head #}
+    {% if part.key == "project" and part.files %}<p class="mine">Saved on {{ project }}'s main.</p>{% endif %}
     {% for f in part.files %}
     {% set edit = editing(f) %}
     {% set file_name = f.name.rsplit("/", 1)[-1] %}
@@ -62,10 +64,8 @@
       </div>
       <div class="text pending">{{ edit.saving or "" }}</div>
       <p class="saving-note">Saving at the runner's next pick</p>
-      {% if people %}<p class="mine">Saved on {{ project }}'s main.{% if on_github %} It reaches GitHub with the project's next sign-off.{% endif %}</p>
-      {% elif f.part == "project" %}<p class="mine">Saved on {{ project }}'s main, as a kept line is.</p>{% endif %}
+      {% if people and on_github %}<p class="mine">A change here reaches GitHub with the project's next sign-off.</p>{% endif %}
       {% endif %}
-      {% if whose(f) == "yours" %}<p class="mine">This file is yours: press Edit, or change it in any editor (<code>{{ f.name }}</code>). The next job reads it as it is.</p>{% endif %}
     </div>
     {% else %}
     <p class="sub">No file here: {{ part.scope }} has no folder this machine can read.</p>

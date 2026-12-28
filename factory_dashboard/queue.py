@@ -264,7 +264,6 @@ class Queue:
     go: list[Row]
     waits: list[Fold]
     tickets: int
-    job_count: int
     can_go: int
     waiting: int
     by_project: list[tuple[str, int]]
@@ -438,7 +437,6 @@ def build(
         go=go,
         waits=sorted(folds.values(), key=lambda f: -len(f.rows)),
         tickets=len(tickets),
-        job_count=len(rows) - len(tickets),
         can_go=len([r for r in go + lane if r.is_ticket]),
         waiting=len([r for r in rows if r.group == "waits"]),
         by_project=list(per_project.items()),
