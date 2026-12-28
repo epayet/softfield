@@ -31,3 +31,12 @@ The picture to build is Proposed under "/planning" in `.softfield/cards/f440-moc
 - the reset times in the lead's window stay; its words about the pace are f440-16's, so leave them as they are
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 5105
+gate_failures: ['lint', 'stopped']
+tokens: 10557485
+```

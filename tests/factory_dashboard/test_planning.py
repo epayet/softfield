@@ -155,6 +155,33 @@ def test_a_project_the_runner_cant_start_is_on_its_desk(planning, db_path, db, s
 def test_an_idea_card_with_a_thread_is_not_a_seed(planning, db):
     seeds = _group(db, "seeds")
     assert [s.title for s in seeds] == ["Parallel developers"]
+    assert seeds[0].words == ""  # F440 D4: the group's heading says it
+
+
+_BOXES = """e => [e, e.querySelector('.desk-title'), e.querySelector('.desk-words')].map(
+    n => n.getBoundingClientRect().toJSON())"""
+
+
+@pytest.mark.parametrize("title", ["Short", "A very long title that has to wrap " * 8])
+def test_a_desk_row_with_only_a_title_and_words_is_one_line_when_wide(
+    page, planning, db_path, serve, title
+):
+    """F440 D4: from 700 px the words sit on the right of the title; on a phone, under it."""
+    _write(
+        db_path,
+        lambda conn: conn.execute("UPDATE milestones SET title = ? WHERE key = 'm4'", (title,)),
+    )
+    client = serve()
+    page.set_viewport_size(DISPLAY)
+    open_page(page, client, "/planning")
+    row = page.locator('#desk-ripe a.desk-item[href^="/planning/m4?"]')
+    box, name, words = row.evaluate(_BOXES)
+    assert name["right"] <= words["left"]
+    assert words["top"] < name["bottom"] and name["top"] < words["bottom"]
+    assert words["right"] <= box["right"] and box["height"] >= 44
+    page.set_viewport_size(PHONE)
+    box, name, words = row.evaluate(_BOXES)
+    assert words["top"] >= name["bottom"] and box["height"] >= 44
 
 
 @pytest.mark.parametrize(
@@ -1331,26 +1358,21 @@ def test_the_lead_replied_shows_solid_row_with_reply_words(planning, db_path, db
         conn.close()
     [item] = [i for i in _group(db, "ripe") if i.link == "/planning/m4"]
     assert not item.on_its_way
-    assert item.words == "reviewed 2.2 days ago · waits for your sign-off"
+    assert item.words == "reviewed 2.2 days ago"
     assert item.since == "59 min ago · an answer only; the review stands"
     assert "/planning/m4" not in [i.link for i in _group(db, "answers")]
     # f1, ripe with a review job, shows the review time
     [f1] = [i for i in _group(db, "ripe") if i.link == "/planning/f1"]
-    assert (
-        f1.words.startswith("reviewed 2.2 days ago")
-        and f1.words.endswith(" · waits for your sign-off")
-        and not f1.on_its_way
-    )
+    assert f1.words.startswith("reviewed 2.2 days ago") and not f1.on_its_way
     waiting = _waiting_by_group(db_path)
     assert waiting["ripe"] == ("To sign off", 2)
     html = _page(serve())
     assert _desk_count(html) == 3
     ripe_group = _groups(html)["ripe"]
     assert "on-its-way-item" not in ripe_group
-    assert "waits for your sign-off" in ripe_group
 
 
-_REVIEWED = "reviewed 2.2 days ago · waits for your sign-off"  # m4's review job in the fixture
+_REVIEWED = "reviewed 2.2 days ago"  # m4's review job in the fixture
 
 
 def _m4_row(db: sqlite3.Connection) -> Any:
@@ -1451,7 +1473,7 @@ def test_ripe_card_with_no_review_time_keeps_lead_replied_words(planning, db_pat
     _write(db_path, lambda conn: conn.execute("UPDATE jobs SET role = 'x' WHERE role = 'review'"))
     item = _m4_row(db)
     assert item.since is None
-    assert item.words == "the lead replied 2 h ago · reviewed, waits for your sign-off"
+    assert item.words == "the lead replied 2 h ago"
 
 
 def test_a_sign_off_on_its_way_on_a_row_being_revised_says_signing_off(planning, db_path, db):
@@ -1500,7 +1522,10 @@ def test_a_ripe_row_whose_reply_is_being_written_says_writing_now(planning, db_p
         conn.execute("UPDATE work_queue SET started_job = ? WHERE id = ?", (job, row))
 
     _write(db_path, write)
-    groups = _groups(_page(client))
+    html = _page(client)
+    assert "Writing now:" in html and "No other reply in line" not in html  # F440 D4
+    assert "planning may go past" not in html
+    groups = _groups(html)
     m4 = re.search(r'<a href="/planning/m4[^"]*" class="([^"]*)">(.*?)</a>', groups["ripe"], re.S)
     assert m4, groups["ripe"]
     assert m4[1] == "desk-item on-its-way-item writing"
@@ -1831,7 +1856,7 @@ def test_a_ripe_card_says_when_its_review_ended(db_path, db):
     items = [i for i in _group(db, "ripe") if i.link == "/planning/m4"]
     assert len(items) == 1
     item = items[0]
-    assert item.words == "reviewed 2 h ago · waits for your sign-off"
+    assert item.words == "reviewed 2 h ago"
     assert item.on_its_way is False
 
 
@@ -1863,11 +1888,11 @@ def test_two_review_jobs_use_the_later_one(planning, db_path, db):
     items = [i for i in _group(db, "ripe") if i.link == "/planning/m4"]
     assert len(items) == 1
     item = items[0]
-    assert item.words == "reviewed 2 h ago · waits for your sign-off"
+    assert item.words == "reviewed 2 h ago"
 
 
 def test_a_ripe_card_with_no_review_says_reviewed_without_time(planning, db_path, db):
-    """A card to sign off with no finished review job: "reviewed · waits for your sign-off"."""
+    """A card to sign off with no finished review job: "reviewed"."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.find_project(conn, PROJECT)
@@ -1884,7 +1909,7 @@ def test_a_ripe_card_with_no_review_says_reviewed_without_time(planning, db_path
     items = [i for i in _group(db, "ripe") if i.link == "/planning/m4"]
     assert len(items) == 1
     item = items[0]
-    assert item.words == "reviewed · waits for your sign-off"
+    assert item.words == "reviewed"
     assert item.on_its_way is False
 
 
@@ -1918,7 +1943,7 @@ def test_a_ripe_cards_time_is_its_own_projects_review(db_path, db):
         conn.close()
     [item] = [i for i in _group(db, "ripe") if i.link == "/planning/m4"]
     assert "10 min" not in item.words
-    assert item.words.endswith(" · waits for your sign-off")
+    assert item.words.startswith("reviewed")
 
 
 def test_a_proposal_being_revised_says_no_proposed_time(planning, db_path, db):
@@ -2104,7 +2129,6 @@ def test_a_ripe_cards_proposals_are_links_in_its_sign_off_row(planning, db_path,
     assert named == [("ripe", "/planning/m4"), ("ripe", "/planning/m4/proposals/replan")]
     box = _desk_box(_page(serve()), "m4")
     assert _box_links(box) == [("/planning/m4/proposals/replan", "part", "replan 1 key point")]
-    assert "waits for your sign-off" in _text(box)
 
 
 def test_the_desk_draws_its_boxes_without_inline_styles(planning, db_path, serve):

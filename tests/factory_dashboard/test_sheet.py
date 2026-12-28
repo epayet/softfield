@@ -48,9 +48,7 @@ def test_a_ripe_cards_page_shows_its_sheet_and_signs_off(planning, db_path, db, 
     }
     assert html.index('id="review"') < html.index('id="conversation"')
     [item] = _group(db, "ripe")
-    assert re.fullmatch(
-        r"reviewed [0-9.]+ (s|min|h|days?) ago · waits for your sign-off", item.words
-    )
+    assert re.fullmatch(r"reviewed [0-9.]+ (s|min|h|days?) ago", item.words)
 
 
 def test_a_sign_off_on_its_way_shows_and_the_button_goes(planning, db_path, serve):
@@ -2197,9 +2195,8 @@ def test_an_approve_plan_waiting_takes_a_ripe_card_off_the_desk(db, planning, db
     from factory_dashboard.planning import desk
     from tests.factory_dashboard.test_planning import _write
 
-    html = _thread(serve(), "m4")
     # First verify m4 is on the desk
-    assert "waits for your sign-off" in html
+    assert "/planning/m4" in [i.link for i in _group(db, "ripe")]
     # Now add an approve_plan request for m4
     _write(
         db_path,

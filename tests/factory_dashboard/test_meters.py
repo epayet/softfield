@@ -1650,8 +1650,7 @@ def test_the_lead_window_shows_the_75_line(planning, db_path, serve):
     html = _page(serve())
     tile = _text(_tile(html, "lead-window"))
     # NOW is 12:00, so the reset two hours on is later today (f32-01)
-    assert "5-hour window 80% · resets at 14:00 · planning may go past the 75% line" in tile
-    assert "the factory stops there" in tile
+    assert "5-hour window 80% · resets at 14:00" in tile
     assert re.search(r'class="past-mark" style="width:80%"', html)
     assert re.search(r'class="mark"[^>]*style="left:75%"', html)
 
@@ -1729,7 +1728,7 @@ def test_the_lead_window_says_a_reset_since_and_no_reading(planning, db_path, se
         ),
     )
     tile = _text(_tile(_page(serve()), "lead-window"))
-    assert "5-hour window – · reset since, no new reading · planning may go past" in tile
+    assert "5-hour window – · reset since, no new reading" in tile
     assert "week – · no data yet" in tile
     assert "resets" not in tile
 

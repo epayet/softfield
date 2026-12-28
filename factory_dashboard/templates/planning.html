@@ -19,7 +19,7 @@
     {# F84 D6: the reply being written, linked to its thread, and the replies after it #}
     {% set w = factory.writing %}
     <p class="writing-now">Writing now: <a class="key" href="/planning/{{ w.thread }}">{{ w.thread | upper }}</a>, {{ w.title }} · {{ w.elapsed | ago }} in</p>
-    <p class="tile-reply">{% if w.count %}Then {{ w.count }} {{ "reply" if w.count == 1 else "replies" }} in line{% if w.all is not none %}, about {{ w.all | ago }} for all{% endif %}.{% else %}No other reply in line.{% endif %}</p>
+    <p class="tile-reply">{% if w.count %}Then {{ w.count }} {{ "reply" if w.count == 1 else "replies" }} in line{% if w.all is not none %}, about {{ w.all | ago }} for all{% endif %}.{% endif %}</p>
     {% elif factory.next_reply %}
     <p class="tile-reply">Your next reply: {{ factory.next_reply }}.</p>
     {% else %}
@@ -34,9 +34,9 @@
       {% endif %}
     </h2>
     {{ ab.allowance_bar(window) }}
-    <p class="tile-small">5-hour window {{ window.percent if window and window.percent else "–" }}{{ " · " ~ (window.reset_label or window.status) if window and (window.reset_label or window.status) }} · planning may go past the 75% line, the factory stops there</p>
+    <p class="tile-small">5-hour window {{ window.percent if window and window.percent else "–" }}{{ " · " ~ (window.reset_label or window.status) if window and (window.reset_label or window.status) }}</p>
     {{ ab.allowance_bar(week, pace=pace) }}
-    <p class="tile-small">week {{ week.percent if week and week.percent else "–" }}{{ " · " ~ (week.reset_label or week.status) if week and (week.reset_label or week.status) }} · planning may go past the 75% line, the factory stops there</p>
+    <p class="tile-small">week {{ week.percent if week and week.percent else "–" }}{{ " · " ~ (week.reset_label or week.status) if week and (week.reset_label or week.status) }}</p>
     {{ ab.pace_plate(pace, room) }}
   </div>
 </section>

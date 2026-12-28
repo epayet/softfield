@@ -408,7 +408,7 @@ def _closing(
 
 
 def _reviewed_words(reviewed: datetime, now: datetime) -> str:
-    return f"reviewed {ago(now - reviewed)} ago · waits for your sign-off"
+    return f"reviewed {ago(now - reviewed)} ago"
 
 
 def _ripe(
@@ -424,9 +424,7 @@ def _ripe(
             continue
         # F108 D4: when its review ended; milestone keys are unique per project only
         ended = reviewed_at(conn, project, m["key"])
-        words = (
-            _reviewed_words(_when(ended), now) if ended else "reviewed · waits for your sign-off"
-        )
+        words = _reviewed_words(_when(ended), now) if ended else "reviewed"
         items.append(
             DeskItem(
                 "ripe",
@@ -455,7 +453,7 @@ def _seeds(
         (project_id,),
     ).fetchall()
     return [
-        DeskItem("seeds", r["title"] or r["key"], "an idea, not asked about yet", f"/planning/{k}")
+        DeskItem("seeds", r["title"] or r["key"], "", f"/planning/{k}")
         for r in rows
         if (k := short_key(r["key"])) not in threads and k not in waiting
     ]
@@ -551,7 +549,7 @@ def _ripe_takes_its_thread(
             words = revising.get(card, "being revised")
             rows.append(replace(item, words=words, on_its_way=True, place=thread.place))
         else:
-            rows.append(replace(item, words=f"{thread.words} · reviewed, waits for your sign-off"))
+            rows.append(replace(item, words=thread.words))
     return rows, [a for a in answers if a.link not in taken]
 
 
