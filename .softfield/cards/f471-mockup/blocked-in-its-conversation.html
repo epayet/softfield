@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F471 mock-up: a blocked ticket marks its card's conversation</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --fail: #ec5458; --qwen: #8ccf62; --opus: #ff9640; --sonnet: #ffc48a;
+    --good: #5fd17a; --star: #ff6fb1; --star-ink: #2a0b1a; --star-wash: #2b1a24; --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  a { color: var(--sonnet); text-decoration: none; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  p.intro { color: var(--ink-2); max-width: 900px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px; min-height: 44px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; gap: 24px; align-items: flex-start; }
+  .version { flex: 1 1 0; min-width: 0; max-width: 620px; }
+  .version > h2 { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; margin: 0; color: var(--hazard); }
+  .moment { font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 22px 0 6px; }
+  @media (max-width: 999px) { .version[hidden] { display: none; } }
+  @media (min-width: 1000px) { .switch { display: none; } .version[hidden] { display: block; } }
+
+  /* ---- copied from dashboard.css: panels and the desk ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h2::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .desk-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--grid); }
+  .desk-group:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+  .group-head { margin: 0; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--c, var(--muted)); display: flex; align-items: center; gap: 8px; }
+  .group-head::before { content: ""; width: 10px; height: 2px; background: var(--hazard); }
+  .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); color: var(--fg); min-height: 44px; }
+  .desk-title { font-size: 14px; overflow-wrap: anywhere; }
+  .desk-words { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .desk-item.on-its-way-item { border: 1px dashed var(--hazard); }
+  .on-its-way-item .desk-words { color: var(--hazard); }
+  .writing .desk-words { color: var(--opus); }
+  .desk-box { position: relative; display: flex; flex-direction: column; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); }
+  .desk-box::before, .desk-box::after { content: ""; position: absolute; right: -1px; width: 8px; height: 8px; border: 0 solid var(--ink-2); pointer-events: none; }
+  .desk-box::before { top: -1px; border-width: 2px 2px 0 0; }
+  .desk-box::after { bottom: -1px; border-width: 0 2px 2px 0; }
+  .desk-box.on-its-way { border: 1px dashed var(--hazard); }
+  .desk-box > .desk-item, .desk-box > .desk-item.on-its-way-item { border: 0; background: none; }
+  .parts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0 9px 8px 12px; }
+  .parts > .part { font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--bay); border: 1px solid var(--rule); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; color: var(--fg); }
+  .parts > .part small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .star-row { display: flex; gap: 6px; align-items: stretch; }
+  .star-row > .desk-item, .star-row > .desk-box { flex: 1; min-width: 0; }
+  .star-btn { order: -1; flex: 0 0 44px; display: grid; place-items: center; font-size: 20px; background: var(--plate); color: var(--ink-2); border: 1px solid var(--rule); clip-path: var(--notch); }
+  .star-row.starred .star-btn { background: var(--star); color: var(--star-ink); }
+  .star-row.starred .desk-item, .star-row.starred .desk-box { border-left: 4px solid var(--star); background: linear-gradient(90deg, var(--star-wash), var(--plate) 60%); }
+  .star-row.starred .desk-box > .desk-item { border: 0; background: none; }
+  .star-stamp { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--star); }
+
+  /* ---- copied from dashboard.css: the blocked section, which goes ---- */
+  .blocked-ticket { display: flex; flex-direction: column; gap: 6px; }
+  .blocked-ticket .fix { position: relative; padding: 8px 10px 9px 14px; background: var(--plate); border: 1px solid var(--rule); }
+  .fix-hazard { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: repeating-linear-gradient(135deg, var(--hazard) 0 5px, var(--hazard-ink) 5px 10px); }
+  .fix-corner { position: absolute; right: -1px; top: -1px; width: 9px; height: 9px; border-top: 2px solid var(--ink-2); border-right: 2px solid var(--ink-2); }
+  .fix-heading { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+  .fix-point { font-size: 14px; margin: 2px 0 0; }
+  .fix-note { font: 11.5px var(--mono); color: var(--muted); margin: 2px 0 0; }
+  .blocked-buttons { margin: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); border: 0; clip-path: var(--notch); }
+  .caveat { font-size: 12.5px; color: var(--muted); }
+
+  /* ---- PROPOSED ---- */
+  /* the red side: stronger than the star's edge and the dashed one, which keep their other marks */
+  .desk-box.is-blocked, .desk-item.is-blocked, .desk-box.is-blocked.on-its-way, .star-row.starred .desk-box.is-blocked { border-left: 6px solid var(--fail); }
+  .blocked-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; margin: 0 9px 8px 12px; padding: 5px 10px 5px 18px; position: relative;
+    background: color-mix(in srgb, var(--fail) 12%, var(--bay)); border: 1px solid var(--rule); color: var(--fg); font: 12px/1.4 var(--mono); overflow-wrap: anywhere; }
+  .blocked-line::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: repeating-linear-gradient(-45deg, var(--fail) 0 4px, var(--plate) 4px 8px); }
+  .blocked-line b { font: 700 11px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .blocked-line span { min-width: 0; color: var(--ink-2); }
+  .blocked-line.on-its-way { border: 1px dashed var(--hazard); }
+  .blocked-line.on-its-way span { color: var(--hazard); }
+
+  .change { outline: 2px dashed var(--good); outline-offset: 3px; }
+  .tag { margin: 8px 0 0; font: 600 12px/1.4 var(--mono); color: var(--good); }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<h1>F471: a blocked ticket marks its conversation</h1>
+<p class="intro">Your desk on 28 December at 05:50, with f81-13 blocked. Two of the seven sign-offs are drawn. The last two moments are made up from the same card, because nothing is in that state right now.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- TODAY: planning.html's #desk -->
+<section class="version" data-version="today" hidden>
+  <h2>Today</h2>
+
+  <p class="moment">The lead has answered</p>
+  <div class="panel">
+    <h2>Your desk · 9</h2>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Blocked tickets · 1</h3>
+      <article class="blocked-ticket">
+        <div class="desk-item">
+          <span class="desk-title">f81-13-fix-send-order-keeps-its</span>
+          <span class="desk-words">the lead ticket changed nothing</span>
+        </div>
+        <div class="fix">
+          <div class="fix-hazard"></div><div class="fix-corner"></div>
+          <div class="fix-heading">The lead's fix</div>
+          <p class="fix-point">What went wrong: the ticket was out of date</p>
+          <p class="fix-note">Set aside the two out-of-date "Send new order" tickets · 3 key points · <a>read it on F81's thread ›</a></p>
+        </div>
+        <p class="blocked-buttons"><span class="btn go">Approve the lead's fix</span><span class="btn">Try again as it is</span><span class="btn">Set aside</span></p>
+        <span class="caveat">Try again as it is runs the same ticket unchanged; the lead's fix then still waits on F81's thread.</span>
+      </article>
+    </div>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--qwen)">To sign off · 7</h3>
+      <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Projects on any main branch, in any language</span><span class="desk-words">reviewed 4.1 days ago · waits for your sign-off</span></span><span class="star-btn">★</span></span>
+      <span class="star-row"><span class="desk-item"><span class="desk-title">A review runs the tests in parallel, as every other check does</span><span class="desk-words">reviewed 6.6 h ago · waits for your sign-off</span></span><span class="star-btn">☆</span></span>
+    </div>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Your answers wanted · 1</h3>
+      <span class="star-row">
+        <article class="desk-box">
+          <div class="desk-item"><span class="desk-title">Bring the factory theme to the older pages, the Planning room first</span><span class="desk-words">the lead replied 29 min ago · 3 key points</span></div>
+          <span class="parts"><span class="part">replan<small>3 key points</small></span></span>
+        </article>
+        <span class="star-btn">☆</span>
+      </span>
+    </div>
+  </div>
+  <p class="legend">One thing to decide, listed twice and counted twice. The second one doesn't say it's about a blocked ticket.</p>
+
+  <p class="moment">The lead is still looking (about 3 minutes)</p>
+  <div class="panel">
+    <h2>Your desk · 8</h2>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Blocked tickets · 1</h3>
+      <article class="blocked-ticket">
+        <div class="desk-item">
+          <span class="desk-title">f81-13-fix-send-order-keeps-its</span>
+          <span class="desk-words">the lead ticket changed nothing</span>
+        </div>
+        <div class="fix">
+          <div class="fix-hazard"></div><div class="fix-corner"></div>
+          <div class="fix-heading">The lead's fix</div>
+          <p class="fix-point">The lead is reading the work and its logs; its fix comes here</p>
+        </div>
+        <p class="blocked-buttons"><span class="btn">Try again as it is</span><span class="btn">Set aside</span></p>
+      </article>
+    </div>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Your answers wanted</h3>
+      <span class="star-row"><span class="desk-item on-its-way-item writing"><span class="desk-title">Bring the factory theme to the older pages, the Planning room first</span><span class="desk-words">the lead is looking at the blocked ticket · 40 s in, about 2 min left</span></span><span class="star-btn">☆</span></span>
+    </div>
+  </div>
+
+  <p class="moment">A blocked ticket with no conversation</p>
+  <div class="panel">
+    <h2>Your desk · 1</h2>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Blocked tickets · 1</h3>
+      <article class="blocked-ticket">
+        <div class="desk-item">
+          <span class="desk-title">bug-90-broken</span>
+          <span class="desk-words">check-all failed</span>
+        </div>
+        <p class="blocked-buttons"><span class="btn go">Try again</span><span class="btn">Set aside</span></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- PROPOSED -->
+<section class="version" data-version="proposed">
+  <h2>Proposed</h2>
+
+  <p class="moment">The lead has answered</p>
+  <div class="panel">
+    <h2>Your desk · 8</h2>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--qwen)">To sign off · 7</h3>
+      <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Projects on any main branch, in any language</span><span class="desk-words">reviewed 4.1 days ago · waits for your sign-off</span></span><span class="star-btn">★</span></span>
+      <span class="star-row"><span class="desk-item"><span class="desk-title">A review runs the tests in parallel, as every other check does</span><span class="desk-words">reviewed 6.6 h ago · waits for your sign-off</span></span><span class="star-btn">☆</span></span>
+    </div>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Your answers wanted · 1</h3>
+      <span class="star-row">
+        <article class="desk-box is-blocked change">
+          <div class="desk-item"><span class="desk-title">Bring the factory theme to the older pages, the Planning room first</span><span class="desk-words">the lead replied 29 min ago · 3 key points</span></div>
+          <a class="blocked-line"><b>Blocked ticket</b><span>f81-13-fix-send-order-keeps-its · the lead ticket changed nothing</span></a>
+          <span class="parts"><span class="part">replan<small>3 key points</small></span></span>
+        </article>
+        <span class="star-btn">☆</span>
+      </span>
+    </div>
+  </div>
+  <p class="tag">The section is gone. The conversation gets a red side and names the ticket. Tap the ticket for its page, with Try again and Set aside; tap the replan to approve the fix.</p>
+
+  <p class="moment">The lead is still looking (about 3 minutes)</p>
+  <div class="panel">
+    <h2>Your desk · 7</h2>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Your answers wanted</h3>
+      <span class="star-row">
+        <article class="desk-box is-blocked on-its-way change">
+          <div class="desk-item on-its-way-item writing"><span class="desk-title">Bring the factory theme to the older pages, the Planning room first</span><span class="desk-words">the lead is looking at the blocked ticket · 40 s in, about 2 min left</span></div>
+          <a class="blocked-line"><b>Blocked ticket</b><span>f81-13-fix-send-order-keeps-its · the lead ticket changed nothing</span></a>
+        </article>
+        <span class="star-btn">☆</span>
+      </span>
+    </div>
+  </div>
+  <p class="tag">Dashed and not counted until the lead has answered: there is nothing for you to decide yet.</p>
+
+  <p class="moment">A blocked ticket with no conversation</p>
+  <div class="panel">
+    <h2>Your desk · 1</h2>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Your answers wanted · 1</h3>
+      <a class="desk-item is-blocked change"><span class="desk-title">bug-90-broken</span><span class="desk-words">blocked ticket · check-all failed</span></a>
+    </div>
+  </div>
+  <p class="tag">A bug, or a card whose conversation you archived: a red row of its own, opening the ticket's page with its buttons.</p>
+
+  <p class="moment">Starred, and you pressed Try again on the ticket's page</p>
+  <div class="panel">
+    <h2>Your desk · 1</h2>
+    <div class="desk-group">
+      <h3 class="group-head" style="--c: var(--hazard)">Your answers wanted · 1</h3>
+      <span class="star-row starred">
+        <article class="desk-box is-blocked change">
+          <div class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Bring the factory theme to the older pages, the Planning room first</span><span class="desk-words">the lead replied 29 min ago · 3 key points</span></div>
+          <a class="blocked-line on-its-way"><b>Blocked ticket</b><span>f81-13-fix-send-order-keeps-its · Trying again at the runner's next pick</span></a>
+          <span class="parts"><span class="part">replan<small>3 key points</small></span></span>
+        </article>
+        <span class="star-btn">★</span>
+      </span>
+    </div>
+  </div>
+  <p class="tag">The red side wins over the star's pink edge; the star keeps its stamp and its tint.</p>
+</section>
+</div>
+
+<script>
+(function () {
+  document.querySelectorAll(".switch button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll(".switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      document.querySelectorAll("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+})();
+</script>
+</body>
+</html>
