@@ -9,7 +9,7 @@
 <div class="page job-page">
 
 <section class="panel job-main">
-  <h3>{{ job.role }} · attempt {{ job.attempt }}</h3>
+  <h2>{{ job.role }} · attempt {{ job.attempt }}</h2>
   <p class="job-meta">
     <span class="pill {% if job.outcome == 'passed' %}good{% elif job.outcome == 'failed' %}critical{% elif job.outcome == 'running' %}running{% endif %}">{{ job.outcome }}</span>
     <span class="mono">{{ job.agent }}</span>
@@ -40,17 +40,16 @@
     {% endif %}
   </div>
   {% endif %}
-  {% if job.edit_streak is not none or job.refused_commands is not none %}
+  {% if job.edit_streak is not none %}
   <dl class="kv job-edits">
-    {% if job.edit_streak is not none %}<dt>Streak</dt><dd>{{ job.edit_streak }} edits in a row without running a test or check</dd>{% endif %}
-    {% if job.refused_commands is not none %}<dt>Refused</dt><dd>{{ job.refused_commands }}</dd>{% endif %}
+    <dt>Streak</dt><dd>{{ job.edit_streak }} edits in a row without running a test or check</dd>
   </dl>
   {% endif %}
 </section>
 
 {% if job.gates %}
 <section class="panel job-checks">
-  <h3>Checks</h3>
+  <h2>Checks</h2>
   <ol class="stations">
     {% for gate in job.gates %}
     <li class="{{ 'ok' if gate.ok else 'no' }}" title="{{ gate.log if gate.log else '' }}">
@@ -65,14 +64,14 @@
 
 {% if job.note %}
 <section class="panel job-note">
-  <h3>Note</h3>
+  <h2>Note</h2>
   <p>{{ job.note }}</p>
 </section>
 {% endif %}
 
 {% if job.findings %}
 <section class="panel job-findings">
-  <h3>Findings</h3>
+  <h2>Findings</h2>
   <div class="scroll"><table>
     <thead><tr><th>Key</th><th>Severity</th><th>Summary</th></tr></thead>
     <tbody>
@@ -90,7 +89,7 @@
 
 {% if job.session_id or job.log_path %}
 <section class="panel job-session">
-  <h3>Session</h3>
+  <h2>Session</h2>
   <dl class="kv">
     {% if job.session_id %}<dt>Session</dt><dd class="mono">{{ job.session_id }}</dd>{% endif %}
     {% if job.log_path %}<dt>Log</dt><dd class="mono">{{ job.log_path }}</dd>{% endif %}

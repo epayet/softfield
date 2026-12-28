@@ -2714,11 +2714,10 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .agents-page .fold[open] > summary::before { content: "▾"; }
 .agents-page .fold > summary::after { content: ""; flex: 1; min-width: 12px; height: 8px; background: var(--stripe); opacity: .5; }
 
+.stations { flex-wrap: wrap; }
+
 /* Job page: readouts, stations, no-empty panels */
 .job-page .job-main { margin-bottom: 14px; }
-.job-page .job-main > h3 { margin: -12px -14px 10px; padding: 7px 14px;
-  background: var(--plate); border-bottom: 1px solid var(--rule);
-  font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; }
 .job-page .job-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; }
 .job-page .job-meta .mono { font-family: var(--mono); }
 .job-page .job-meta .sub { font-size: 13px; }
@@ -2726,9 +2725,6 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .job-page .job-peak .meter { margin-top: 4px; }
 .job-page .job-edits { margin-top: 8px; }
 .job-page .job-checks { margin-bottom: 14px; }
-.job-page .job-checks > h3 { margin: -12px -14px 10px; padding: 7px 14px;
-  background: var(--plate); border-bottom: 1px solid var(--rule);
-  font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; }
 .job-page .stations { list-style: none; display: flex; flex-wrap: wrap; gap: 14px 0; margin: 0; padding: 0; }
 .job-page .stations li { flex: 1 1 96px; min-width: 96px; padding-right: 10px; font: 12px var(--mono);
   position: relative; }
@@ -2742,11 +2738,6 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .job-page .stations li.no { --dot: var(--fail); }
 .job-page .stations li small { display: block; color: var(--muted); }
 .job-page .stations li .num { font-size: 11px; color: var(--ink-2); }
-.job-page .job-note > h3,
-.job-page .job-findings > h3,
-.job-page .job-session > h3 { margin: -12px -14px 10px; padding: 7px 14px;
-  background: var(--plate); border-bottom: 1px solid var(--rule);
-  font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; }
 .job-page .job-note p { margin: 0; }
 .job-page .job-session .kv { margin: 0; }
 @media (max-width: 390px) {

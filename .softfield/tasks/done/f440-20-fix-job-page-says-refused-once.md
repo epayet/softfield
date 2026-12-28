@@ -34,3 +34,12 @@ A checkpoint on `.softfield/tasks/done/f440-04-job-page.md` found these in `fact
 - in a browser at 390 px wide, a job with eight checks draws them on more than one row, and the page doesn't scroll sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 4883
+gate_failures: ['tests-fail-on-main']
+tokens: 10194268
+```

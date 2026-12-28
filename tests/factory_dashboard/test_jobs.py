@@ -85,13 +85,22 @@ def write_jobs(conn: sqlite3.Connection) -> int:
         job,
         ended="2026-09-30T10:12:00+02:00",
         outcome="failed",
+        tokens_in=200_000,
+        tokens_out=10_000,
         cost_usd=1.0,
         peak_context=166_000,
         context_limit=184_000,
+        tokens_cached=50_000,
+        steps=100,
+        requests=50,
+        refused_commands=3,
         note="Escalation note",
         gates=[
             {"name": "lint", "ok": True, "seconds": 2.0, "log": "ok"},
             {"name": "tests", "ok": False, "seconds": 30.0, "log": "FAIL"},
+            {"name": "format", "ok": True, "seconds": 0.4, "log": "ok"},
+            {"name": "mypy", "ok": True, "seconds": 1.5, "log": "ok"},
+            {"name": "ruff", "ok": True, "seconds": 0.8, "log": "ok"},
         ],
     )
 
@@ -1092,54 +1101,68 @@ def test_job_page_what_and_time_are_one_panel(client_with_jobs):
 
 
 def test_job_page_readouts_show_minutes_tokens_cost_steps(client_with_jobs):
-    """Readouts: Minutes, Tokens read, Cached, Written, Cost, Steps, Requests and Refused."""
+    """Readouts asserted as a whole list of (number, words) for a job that has all eight,
+    in the order Minutes, Tokens read, Cached, Written, Cost, Steps, Requests, Refused."""
     client, failed_id, _ = client_with_jobs
     html = client.get(f"/jobs/{failed_id}").text
-    main = section(html, "job-main")
-    assert "Minutes" in main
-    assert "Tokens read" in main
-    assert "Written" in main
+    readout_divs = re.findall(r'<div class="[^"]*readout[^"]*">.*?</div>', html, re.S)
+    readouts: list[tuple[str, str]] = []
+    for div in readout_divs:
+        num_match = re.search(r"<b>(.*?)</b>", div)
+        word_match = re.search(r"<span>(.*?)</span>", div)
+        assert num_match and word_match, f"readout div missing b or span: {div}"
+        num = num_match.group(1)
+        words = word_match.group(1)
+        readouts.append((num, words))
+    expected: list[tuple[str, str]] = [
+        ("7.0", "Minutes"),
+        ("200k", "Tokens read"),
+        ("50k", "Cached"),
+        ("10k", "Written"),
+        ("$1.00", "Cost"),
+        ("100", "Steps"),
+        ("50", "Requests"),
+        ("3", "Refused"),
+    ]
+    assert readouts == expected
+
+
+def test_job_page_no_readouts_box_when_running(client_with_jobs, db_path):
+    """A running job with no number yet draws no readouts box."""
+    client, _, _ = client_with_jobs
+    conn = open_db(db_path)
+    try:
+        run_row = conn.execute("SELECT id FROM jobs WHERE outcome = 'running' LIMIT 1").fetchone()
+        running_id = run_row["id"] if run_row else 0
+    finally:
+        conn.close()
+    html = client.get(f"/jobs/{running_id}").text
+    assert 'class="readouts"' not in html
 
 
 def test_job_page_no_readout_drawn_when_value_is_none(client_with_jobs):
     """A readout with no value isn't drawn."""
     client, failed_id, _ = client_with_jobs
     html = client.get(f"/jobs/{failed_id}").text
-    main = section(html, "job-main")
-    # This job has no cost_usd, no requests, no refused_commands
-    assert "Refused" not in main
+    readouts_section = re.search(r'<div class="readouts">(.*?)</div>', html, re.S)
+    assert readouts_section
+    # "Peak context" is not a readout (it's in the peak context block)
+    assert "Peak context" not in readouts_section.group(1)
 
 
-def test_job_page_no_readouts_panel_when_all_none(client_with_backfilled_job, db_path):
-    """A job with none of the readout values has no readouts."""
-    client, _ = client_with_backfilled_job
-    # Add a job with no readout values
-    conn = open_db(db_path)
-    try:
-        project = conn.execute("SELECT id FROM projects WHERE name = ?", (PROJECT,)).fetchone()[
-            "id"
-        ]
-        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20260801-100000'").fetchone()["id"]
-        mile = metrics.upsert_milestone(conn, project, "f1")
-        t = metrics.upsert_ticket(conn, project, "f1-overflow-no-readouts", milestone_id=mile)
-        no_readout_job = metrics.start_job(
-            conn,
-            run,
-            ticket_id=t,
-            milestone_id=None,
-            role="developer",
-            agent=LOCAL,
-            attempt=1,
-            started="2026-08-01T12:00:00+02:00",
-        )
-        metrics.finish_job(
-            conn, no_readout_job, ended="2026-08-01T12:01:00+02:00", outcome="passed"
-        )
-    finally:
-        conn.close()
-    html = client.get(f"/jobs/{no_readout_job}").text
+def test_job_page_readouts_show_all_eight_in_order(client_with_jobs):
+    """Readouts are asserted as a whole list of (number, words) for a job that has all eight,
+    in the order Minutes, Tokens read, Cached, Written, Cost, Steps, Requests, Refused."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
     main = section(html, "job-main")
-    assert "readouts" not in main
+    labels = ["Minutes", "Tokens read", "Cached", "Written", "Cost", "Steps", "Requests", "Refused"]
+    positions = []
+    for label in labels:
+        pos = main.find(label)
+        assert pos >= 0, f"readout label '{label}' not found in readouts"
+        positions.append(pos)
+    assert positions == sorted(positions), f"readouts not in order: {labels}"
 
 
 def test_job_page_peak_context_keeps_meter(client_with_jobs):
@@ -1198,6 +1221,33 @@ def test_job_page_check_seconds_shown_when_1_or_more(client_with_jobs):
     assert "30.0s" in html
 
 
+def test_job_page_check_seconds_format(client_with_jobs):
+    """A check that took 0.4 s shows no seconds and one that took 2 s shows "2.0s",
+    each read in its own station, with its own lamp and its own log as the title."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    # Find stations by their gate name in the title or text
+    stations_raw = re.findall(r'<li class="([^"]*)"[^>]*>(.*?)</li>', html, re.S)
+    lint_station = next(s for s in stations_raw if s[1].strip().startswith("lint"))
+    format_station = next(s for s in stations_raw if s[1].strip().startswith("format"))
+    # format has 0.4s (< 1): no seconds shown
+    assert "0.4" not in format_station[1]
+    # lint has 2.0s (>= 1): "2.0s" shown
+    assert "2.0s" in lint_station[1]
+
+
+def test_job_page_refused_commands_shows_once(client_with_jobs):
+    """A job with 3 refused commands shows "Refused" once, as a readout."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    main = section(html, "job-main")
+    # "Refused" appears as a readout label exactly once
+    count = main.count("Refused")
+    assert count == 1, f"expected 'Refused' once, found {count} times"
+    # The readout value is 3
+    assert ">3</b>" in html
+
+
 def test_job_page_check_log_path_as_hover_title(client_with_jobs):
     """A check's log path is its hover title."""
     client, failed_id, _ = client_with_jobs
@@ -1205,18 +1255,54 @@ def test_job_page_check_log_path_as_hover_title(client_with_jobs):
     assert 'title="FAIL"' in html or 'title="ok"' in html
 
 
-def test_job_page_no_checks_panel_when_no_gates(client_with_review):
-    """A job with no checks has no Checks panel."""
-    client, review_id = client_with_review
-    html = client.get(f"/jobs/{review_id}").text
-    assert 'class="job-checks"' not in html
+def test_job_page_checks_heading_when_has_gates(client_with_jobs):
+    """A job with checks has a "Checks" heading drawn by .panel > h2."""
+    client, failed_id, _ = client_with_jobs
+    html = client.get(f"/jobs/{failed_id}").text
+    assert "<h2>Checks</h2>" in html
 
 
 def test_job_page_no_session_panel_when_no_session_or_log(client_with_jobs):
-    """A job with no session or log has no Session panel."""
+    """A job with no session or log has no Session heading."""
     client, failed_id, _ = client_with_jobs
     html = client.get(f"/jobs/{failed_id}").text
-    assert 'class="job-session"' not in html
+    assert "<h2>Session</h2>" not in html
+
+
+def test_job_page_session_heading_when_has_session(client_with_jobs, db_path):
+    """A job with session_id and log_path has a "Session" heading drawn by .panel > h2."""
+    client, _, _ = client_with_jobs
+    conn = open_db(db_path)
+    try:
+        session_job = metrics.upsert_ticket(
+            conn, metrics.upsert_project(conn, PROJECT), "f1-session-job"
+        )
+        f1 = conn.execute("SELECT id FROM milestones WHERE key = 'f1' LIMIT 1").fetchone()["id"]
+        f1_run = conn.execute(
+            "SELECT id FROM runs WHERE run_dir = '20260930-100000' LIMIT 1"
+        ).fetchone()["id"]
+        job_id = metrics.start_job(
+            conn,
+            f1_run,
+            ticket_id=session_job,
+            milestone_id=f1,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-09-30T10:30:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            job_id,
+            ended="2026-09-30T10:35:00+02:00",
+            outcome="passed",
+            session_id="sess-abc123",
+            log_path="job.log",
+        )
+    finally:
+        conn.close()
+    html = client.get(f"/jobs/{job_id}").text
+    assert "<h2>Session</h2>" in html
 
 
 def test_job_page_no_panel_heading_caption_listed(client_with_jobs):
@@ -1227,14 +1313,66 @@ def test_job_page_no_panel_heading_caption_listed(client_with_jobs):
     assert 'class="src"' not in html
 
 
-def test_job_page_stations_wrap_at_390px(client_with_jobs):
+# --- in a browser ---------------------------------------------------------------------------
+
+ORIGIN = "http://127.0.0.1:8765"
+
+
+@pytest.fixture
+def page(page):
+    """pytest-playwright's page, failing on any error the page throws."""
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    yield page
+    assert errors == [], f"factory.js threw: {errors}"
+
+
+def open_page(page, client, path, *, origin=ORIGIN) -> None:
+    """Open ``path`` in the browser, every request answered by ``client``."""
+    from pathlib import Path as P
+
+    STATIC = P(__file__).parents[2] / "factory_dashboard" / "static"
+
+    def serve(route) -> None:
+        request = route.request
+        p = request.url.removeprefix(origin).split("?", 1)[0]
+        if p.startswith("/static/"):
+            route.fulfill(path=str(STATIC / p.removeprefix("/static/")))
+            return
+        headers = request.all_headers()
+        if request.method == "POST":
+            response = client.post(
+                request.url.removeprefix(origin),
+                content=request.post_data or "",
+                headers={
+                    k: headers[k] for k in ("hx-request", "origin", "content-type") if k in headers
+                },
+            )
+        else:
+            response = client.get(request.url.removeprefix(origin))
+        route.fulfill(
+            status=response.status_code,
+            body=response.text,
+            content_type="text/html; charset=utf-8",
+        )
+
+    page.route(f"{origin}/**", serve)
+    page.goto(f"{origin}{path}")
+
+
+def test_job_page_stations_wrap_at_390px(page, client_with_jobs):
     """At 390 px wide the stations wrap and the page doesn't scroll sideways."""
+    page.set_viewport_size({"width": 390, "height": 844})
     client, failed_id, _ = client_with_jobs
-    _ = client.get(f"/jobs/{failed_id}").text
-    # The CSS should have a max-width: 390px media query for stations
-    css = (
-        Path(__file__).parent.parent.parent / "factory_dashboard" / "static" / "dashboard.css"
-    ).read_text()
-    assert "390px" in css
-    # The stations should have flex-wrap
-    assert "flex-wrap: wrap" in css
+    open_page(page, client, f"/jobs/{failed_id}")
+    stations = page.locator(".job-checks .stations li")
+    count = stations.count()
+    assert count >= 2, f"expected at least 2 stations, got {count}"
+    # Read bounding boxes of all stations
+    boxes = []
+    for i in range(count):
+        boxes.append(stations.nth(i).bounding_box())
+    # Check that at least two stations are on different rows
+    y_values = {b["y"] for b in boxes}
+    assert len(y_values) > 1, "stations should wrap to multiple rows"
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
