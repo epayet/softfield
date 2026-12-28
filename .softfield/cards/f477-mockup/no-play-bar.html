@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F477 mock-up: the History without its Play bar</title>
+<style>
+  /* The dashboard's own tokens and rules (factory_dashboard/static/dashboard.css), dark */
+  :root {
+    color-scheme: dark;
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47; --hatch: #1d232b;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --hazard: #f2b10a; --hazard-ink: #1a1405;
+    --opus-ink: #ff9640; --sonnet: #ffc48a; --qwen: #8ccf62; --good-ink: #5fd17a; --tick: var(--ink-2);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+
+  /* the mock-up's own frame */
+  .switch { display: inline-flex; margin: 0 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 28px; }
+  .version { width: 390px; max-width: 100%; min-width: 0; }
+  .version > h2 { display: none; font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  .versions[data-shown="today"] .proposed, .versions[data-shown="proposed"] .today { display: none; }
+  .mark { outline: 2px dashed var(--good-ink); outline-offset: 5px; }
+  .note { font: 12px/1.4 var(--mono); color: var(--good-ink); margin: 0; }
+  @media (min-width: 860px) {
+    .switch { display: none; }
+    .versions { grid-template-columns: 390px 390px; }
+    .version, .versions[data-shown] .today, .versions[data-shown] .proposed { display: block; }
+    .version > h2 { display: block; }
+  }
+
+  /* the History page */
+  .page { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+  .page-plate { position: relative; display: flex; flex-wrap: wrap; align-items: stretch; padding-left: 14px;
+    background: var(--plate) repeating-linear-gradient(135deg, transparent 0 10px, var(--hatch) 10px 12px);
+    border: 1px solid var(--rule); clip-path: var(--notch); }
+  .page-plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 14px; background: var(--stripe); }
+  .page-plate h1 { flex: 1 1 auto; margin: 0; padding: 6px 10px; font: 700 20px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .page-plate > p { flex-basis: 100%; margin: 0; padding: 2px 10px 3px; border-top: 1px solid var(--rule); font: 10px/1.25 var(--mono); color: var(--ink-2); }
+  select { font: 13px var(--body); padding: 3px 6px; border: 1px solid var(--rule); border-radius: 0; background: var(--plate); color: var(--fg); }
+  .h-span select { min-height: 40px; max-width: 100%; }
+  .playbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px; padding: 8px 10px; background: var(--plate);
+    border: 1px solid var(--rule); font: 600 11px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .playbar > * { min-height: 36px; }
+  .playbar button { font: inherit; text-transform: none; border-radius: 0; }
+  .playbar .play { padding: 0 12px; background: var(--hazard); color: var(--hazard-ink); border: 1px solid var(--hazard); }
+  .playbar .step { padding: 0 8px; background: var(--plate); color: var(--ink-2); border: 1px solid var(--rule); }
+  .playbar select { font: inherit; text-transform: none; padding: 0 6px; }
+  .playbar .readout { display: block; width: 100%; margin-top: 4px; font: 11px/1.6 var(--mono); letter-spacing: normal; color: var(--muted); text-transform: none; }
+  .chapter { position: relative; background: var(--bay); border: 1px solid var(--rule); min-width: 0; }
+  .chapter::before, .chapter::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .chapter::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .chapter::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .ch-head { display: grid; gap: 2px; padding: 7px 12px; background: var(--plate); border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+  .ch-head .k { font: 700 12px var(--mono); color: var(--hazard); letter-spacing: .04em; }
+  .ch-head .t { font: 600 15px var(--display); letter-spacing: .03em; }
+  .ch-head .span { font: 11.5px var(--mono); color: var(--muted); }
+  .ch-body { padding: 4px 12px 10px; }
+  .ticket { margin: 10px 0 4px; min-width: 0; overflow-wrap: anywhere; }
+  .t-name { font: 600 12.5px var(--mono); color: var(--sonnet); }
+  .t-goal { color: var(--ink-2); font-size: 13.5px; }
+  .job { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 2px 10px; padding: 6px 0 6px 6px; }
+  .job .at { font: 12px var(--mono); color: var(--muted); padding-top: 1px; }
+  .job .line { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; }
+  .job .role { font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--rule); color: var(--ink-2); }
+  .who { font: 600 12.5px var(--mono); }
+  .who.opus { color: var(--opus-ink); } .who.sonnet { color: var(--sonnet); } .who.qwen { color: var(--qwen); }
+  .out { color: var(--good-ink); }
+  .go { color: var(--muted); }
+  .fold { min-height: 36px; margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font: 600 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions" data-shown="proposed">
+
+<section class="version today">
+  <h2>Today</h2>
+  <div class="page">
+    <div class="page-plate"><h1>History</h1><p>newest first · what ran, in order, and why</p></div>
+    <div class="h-span"><select aria-label="Which stretch"><option>since you last looked (20:00)</option><option>today</option><option>the last 24 h</option></select></div>
+    <div class="playbar">
+      <button type="button" class="play">Play</button>
+      <button type="button" class="step" aria-label="Previous">&#9664;</button>
+      <button type="button" class="step" aria-label="Next">&#9654;</button>
+      <select aria-label="Speed"><option>2×</option><option selected>1×</option><option>½×</option></select>
+      <span class="readout">Play steps through the jobs oldest first, one at a time, and opens the card it is on.</span>
+    </div>
+    <div class="chapter">
+      <div class="ch-head"><span class="k">F476 · softfield</span><span class="t">The pace flag is green only when well under the pace, yellow at normal pace</span><span class="span">22:15 → 22:16 · 0 tickets · 1 job · $0.85 on Claude</span></div>
+      <div class="ch-body"><div class="ticket">
+        <div class="job"><span class="at">22:15</span><span class="line"><span class="role">planner reply</span><span class="who opus">Opus</span><span class="out">passed</span><span>71 s</span><span>$0.85</span><span class="go">›</span></span></div>
+        <div class="fold">▸ When it was picked · 22:15</div>
+      </div></div>
+    </div>
+    <div class="chapter">
+      <div class="ch-head"><span class="k">F440 · softfield</span><span class="t">Say it once on every page, and give the plain table pages the factory look</span><span class="span">18:29 → 22:09 · 8 tickets · 16 jobs · $4.62 on Claude</span></div>
+      <div class="ch-body"><div class="ticket">
+        <span class="t-name">f440-35-fix-tickets-card-column</span>
+        <div class="t-goal">The Tickets list's Card column names a card by its short key, and says "bug" on a bug's row.</div>
+        <div class="job"><span class="at">22:06</span><span class="line"><span class="role">lead ticket</span><span class="who sonnet">Sonnet</span><span class="out">merged</span><span>3 min</span><span>$0.38</span><span class="go">›</span></span></div>
+        <div class="fold">▸ When it was picked · 22:06</div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section class="version proposed">
+  <h2>Proposed</h2>
+  <div class="page">
+    <div class="page-plate"><h1>History</h1><p>newest first · what ran, in order, and why</p></div>
+    <div class="h-span mark"><select aria-label="Which stretch"><option>since you last looked (20:00)</option><option>today</option><option>the last 24 h</option></select>
+      <p class="note">The Play bar under this list is gone; the cards move up.</p></div>
+    <div class="chapter">
+      <div class="ch-head"><span class="k">F476 · softfield</span><span class="t">The pace flag is green only when well under the pace, yellow at normal pace</span><span class="span">22:15 → 22:16 · 0 tickets · 1 job · $0.85 on Claude</span></div>
+      <div class="ch-body"><div class="ticket">
+        <div class="job"><span class="at">22:15</span><span class="line"><span class="role">planner reply</span><span class="who opus">Opus</span><span class="out">passed</span><span>71 s</span><span>$0.85</span><span class="go">›</span></span></div>
+        <div class="fold">▸ When it was picked · 22:15</div>
+      </div></div>
+    </div>
+    <div class="chapter">
+      <div class="ch-head"><span class="k">F440 · softfield</span><span class="t">Say it once on every page, and give the plain table pages the factory look</span><span class="span">18:29 → 22:09 · 8 tickets · 16 jobs · $4.62 on Claude</span></div>
+      <div class="ch-body"><div class="ticket">
+        <span class="t-name">f440-35-fix-tickets-card-column</span>
+        <div class="t-goal">The Tickets list's Card column names a card by its short key, and says "bug" on a bug's row.</div>
+        <div class="job"><span class="at">22:06</span><span class="line"><span class="role">lead ticket</span><span class="who sonnet">Sonnet</span><span class="out">merged</span><span>3 min</span><span>$0.38</span><span class="go">›</span></span></div>
+        <div class="fold">▸ When it was picked · 22:06</div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+</div>
+<script>
+(function () {
+  var versions = document.querySelector(".versions"), buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      versions.dataset.shown = button.dataset.show;
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+    });
+  });
+})();
+</script>
+</body>
+</html>
