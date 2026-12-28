@@ -1,6 +1,7 @@
 # Milestone F465: A review runs the tests in parallel, as every other check does
 
-> **State:** ready · **Origin:** review · **From:** F453 · **Edited:** yes
+> **State:** done · **Origin:** review · **From:** F453 · **Edited:** yes
+> **Status: done.** Signed off by the owner on 2026-12-28. Base: git tag `f465-let-a-review-run-the-tests-start`. Report: [`.softfield/reviews/f465-let-a-review-run-the-tests.md`](../reviews/f465-let-a-review-run-the-tests.md).
 > Planted by the owner on 2026-12-27.
 
 ## Notes

@@ -1,6 +1,6 @@
 # Review: F465, A review runs the tests in parallel, as every other check does
 
-- **Status:** reviewed on 2026-12-27, round 1; one nit about a comment, nothing to fix. Ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-28.
 
 ## Sign-off sheet
 
