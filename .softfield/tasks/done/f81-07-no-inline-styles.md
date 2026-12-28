@@ -24,3 +24,10 @@ Card doc `.softfield/cards/f81-assess-the-current-ui-state-of.md` D6: before F81
 - `developer.md` carries the line
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

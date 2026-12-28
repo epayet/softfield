@@ -130,6 +130,61 @@ def test_no_template_has_a_bare_static_link():
         assert bare.search(html) is None, f"{template.name} has a bare /static/ link"
 
 
+THEMABLE = ["planning.html", "thread.html", "proposal.html"]
+
+_STYLE_ATTR = re.compile(r"""(?<![\w-])style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
+
+
+def _fixed_styles(name: str, source: str) -> list[str]:
+    """``file:line: declaration`` for each inline declaration a stylesheet should hold (F81 D6).
+
+    Only ``width``, ``left`` and custom properties may stay in a ``style=``: they are computed
+    per item. A Jinja tag splits declarations, so each branch is checked on its own.
+    """
+    # Jinja expressions hold quotes and semicolons of their own; keep the line count.
+    bare = re.sub(r"\{\{.*?\}\}", lambda m: "X" + "\n" * m[0].count("\n"), source, flags=re.S)
+    bare = re.sub(r"\{%.*?%\}", lambda m: ";" + "\n" * m[0].count("\n"), bare, flags=re.S)
+    problems = []
+    for found in _STYLE_ATTR.finditer(bare):
+        line = bare.count("\n", 0, found.start()) + 1
+        value = found[1] if found[1] is not None else found[2] or found[3] or ""
+        for declaration in filter(None, (part.strip() for part in value.split(";"))):
+            prop, colon, _ = declaration.partition(":")
+            prop = prop.strip()
+            if not colon or not (prop in ("width", "left") or prop.startswith("--")):
+                problems.append(f"{name}:{line}: {declaration}")
+    return problems
+
+
+@pytest.mark.parametrize("name", THEMABLE)
+def test_a_themable_template_has_no_fixed_inline_style(name):
+    source = (STATIC.parent / "templates" / name).read_text(encoding="utf-8")
+    assert _fixed_styles(name, source) == []
+    line = source.count("\n") + 1
+    added = source + '\n<p style="color: red">x</p>'
+    assert _fixed_styles(name, added) == [f"{name}:{line + 1}: color: red"]
+
+
+def test_only_computed_inline_styles_pass():
+    allowed = (
+        '<i style="width: {{ [100, n] | min }}%; left:{{ x }}px"></i>\n'
+        '<i style="--c: var({{ colors.get(word, \'--muted\') }})" data-style="a"></i>'
+    )
+    assert _fixed_styles("t.html", allowed) == []
+    refused = (
+        '<i style="{{ step }}"></i>\n'
+        "<i style='--c: red; min-width: 0'></i>\n"
+        '<i style="{% if a %}display: none{% endif %}"></i>\n'
+        "<i style=color:red></i>"
+    )
+    assert _fixed_styles("t.html", refused) == [
+        "t.html:1: X",
+        "t.html:2: min-width: 0",
+        "t.html:3: display: none",
+        "t.html:4: color:red",
+    ]
+
+
 FONTS = {  # family -> the weights the mock-ups use (f5-14)
     "Chakra Petch": ("500", "600", "700"),
     "Barlow": ("400", "500", "600"),
