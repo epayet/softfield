@@ -1043,8 +1043,8 @@ def test_a_net_of_one_line_reads_line(board_db, board_client):
 
 
 def test_a_card_with_nothing_counted_and_a_bug_card_show_no_plate(board_db, board_client):
-    html = board_client.get("/board").text
-    assert _plate(html, "f1") == ""
+    assert card(read(board_db), "M3").stage == "harvested"  # the one stage that shows a plate
+    assert _plate(board_client.get("/board").text, "m3") == ""
     write(board_db, _merged_code("bugs", "bug-05-fixed", 5, 1))
     assert card(read(board_db), "bug-05-fixed").code == ""
     html = board_client.get("/board").text

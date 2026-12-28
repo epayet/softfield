@@ -349,7 +349,7 @@ def test_milestone_f1_cells(milestones_client):
     cells = [re.sub(r"<[^>]+>", " ", c).strip() for c in cells]
     assert cells[0] == "F1"  # key cell
     assert "The factory" in cells[1]  # title
-    assert "3" in cells[5]  # merged = 3 (all tickets have commits)
+    assert cells[5] == "3"  # merged = 3 (all tickets have commits)
     assert "50%" in cells[6]  # pass rate as whole percent
     assert cells[7] == "1"  # escalations
     assert cells[8] == "1"  # review rounds
@@ -491,7 +491,7 @@ def test_the_list_has_no_priority_column_and_no_arrows(milestones_client, db_pat
     # Harvested panel: last cell is Review rounds (a number).
     for key in ("F1", "M4"):
         cells, row = _row_cells(html, key)
-        assert cells[-1].isdigit() or cells[-1].lstrip("-").isdigit(), key
+        assert cells[-1].isdigit(), key
         assert "<button" not in row and "hx-post" not in row, key
     # Not-harvested panel: the same columns, with Status after Title.
     for key in ("F2", "F10"):
@@ -704,109 +704,92 @@ def test_page_plate_opens_the_page(milestones_client):
     assert ">Milestones</h1>" in html
 
 
-def test_milestones_panel_has_no_heading(milestones_client):
-    """F440-08: the table's panel has no heading of its own (the harvested panel has an h3)."""
-    html = milestones_client.get("/milestones").text
-    milestones_section = re.search(r'<section id="milestones"[^>]*>(.*?)</section>', html, re.S)
-    assert milestones_section is not None
-    section_content = milestones_section.group(1)
-    assert "<h2>" not in section_content
+# --- harvested first, the others folded (F296 D7) ---------------------------------------------
 
 
-def test_harvested_panel_is_first_with_count(milestones_client):
-    """The first panel is 'Harvested' with a count heading."""
-    html = milestones_client.get("/milestones").text
-    # The harvested panel's h3 shows the count
-    assert "Harvested" in html
-    count_match = re.search(r"<h3>Harvested[^<]*</h3>", html)
-    assert count_match is not None
-    heading = count_match.group(0)
-    # Should contain "2 latest of 2" (F1 and M4 are done)
-    assert "latest of" in heading
+def _panel(html: str, panel: str) -> tuple[str, list[str]]:
+    """A panel's heading or summary as words, and its rows' keys in order."""
+    inside = re.search(rf'<(section|details) id="{panel}"[^>]*>(.*?)</\1>', html, re.S)
+    assert inside is not None, f"no panel {panel}"
+    head = re.search(r"<(h2|summary)>(.*?)</\1>", inside[2], re.S)
+    words = " ".join(re.sub(r"<[^>]+>", "", head[2]).split()) if head else ""
+    return words, re.findall(r'<td class="id"><a [^>]*>([^<]*)</a>', inside[2])
 
 
-def test_harvested_panel_has_no_status_column(milestones_client):
-    """The harvested table has no Status column."""
-    html = milestones_client.get("/milestones").text
-    # Find the harvested panel's table headers
-    harvested_section = re.search(r'<section id="milestones"[^>]*>(.*?)</section>', html, re.S)
-    assert harvested_section is not None
-    harvested_content = harvested_section.group(1)
-    # The first <thead> in the harvested section should not have a Status column
-    thead = re.search(r"<thead>(.*?)</thead>", harvested_content, re.S)
-    assert thead is not None
-    assert "Status" not in thead.group(1)
-
-
-def test_not_harvested_fold_is_closed_with_count(milestones_client):
-    """The not-harvested panel is a closed <details> fold with a count."""
-    html = milestones_client.get("/milestones").text
-    # Should have a <details> element with "Not harvested" in the summary
-    summary_match = re.search(
-        r"<details[^>]*>.*?<summary>(Not harvested[^<]*)</summary>", html, re.S
-    )
-    assert summary_match is not None, "Not-harvested details panel not found"
-    assert "Not harvested" in summary_match.group(1)
-    # Should contain a count separator
-    assert "·" in summary_match.group(1)
-
-
-def test_charts_come_after_both_panels(milestones_client):
-    """The four trend charts come after both panels."""
-    html = milestones_client.get("/milestones").text
-    # Find positions of harvested section and first chart
-    milestones_pos = html.find('id="milestones"')
-    rate_pos = html.find('id="rate"')
-    assert milestones_pos >= 0
-    assert rate_pos >= 0
-    assert rate_pos > milestones_pos, "Charts should come after milestones panels"
-
-
-def test_no_show_all_link_with_fewer_than_30_harvested(milestones_client):
-    """With 30 or fewer harvested milestones, there is no 'Show all' link."""
-    html = milestones_client.get("/milestones").text
-    assert "Show all" not in html
-
-
-def test_harvested_milestones_are_latest_first(milestones_client):
-    """Harvested milestones are ordered by end date, latest first."""
-    html = milestones_client.get("/milestones").text
-    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
-    key_cells = []
-    for row in rows:
-        tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)
-        tds = [re.sub(r"<[^>]+>", " ", c).strip() for c in tds]
-        if tds and tds[0] in ("F1", "M4"):
-            key_cells.append(tds[0])
-    f1_pos = key_cells.index("F1")
-    m4_pos = key_cells.index("M4")
-    assert f1_pos < m4_pos, "F1 (ended 2026-10-01) should come before M4 (ended 2026-09-25)"
-
-
-def test_all_milestones_shown_when_all_param(milestones_client, db_path):
-    """With all=1, all milestones are shown (not split into panels)."""
-    # First add more done milestones to test the split
+def _harvest(db_path: Path, count: int) -> None:
+    """``count`` more done milestones, F500 first; each ends a minute after the one before."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
-        for i in range(35):
-            metrics.upsert_milestone(
-                conn,
-                project,
-                f"f5{i:02d}",
-                title=f"Test milestone {i}",
-                status="done",
-                ended=f"2026-10-{(i % 28) + 1:02d}T10:00:00+02:00",
-            )
+        for i in range(count):
+            ended = f"2026-10-02T10:{i:02d}:00+02:00"
+            metrics.upsert_milestone(conn, project, f"f{500 + i}", status="done", ended=ended)
     finally:
         conn.close()
-    # Without all=1: only harvested panel (up to 30)
-    html_no_all = milestones_client.get("/milestones").text
-    # With all=1: all milestones in a single table
-    html_all = milestones_client.get("/milestones?all=1").text
-    # Both should have milestone data
-    assert "Test milestone" in html_all
-    # The all=1 page should have more milestone rows
-    rows_no_all = re.findall(r"<tr>(.*?)</tr>", html_no_all, re.S)
-    rows_all = re.findall(r"<tr>(.*?)</tr>", html_all, re.S)
-    assert len(rows_all) > len(rows_no_all)
+
+
+def test_harvested_then_a_closed_fold_then_the_charts(milestones_client):
+    html = milestones_client.get("/milestones").text
+    assert _panel(html, "milestones") == ("Harvested 2", ["F1", "M4"])
+    assert _panel(html, "not-harvested") == ("Not harvested · 4", ["F2", "F10", "F3", "F5"])
+    assert re.search(r'<details id="not-harvested"[^>]*\sopen\b', html) is None
+    ids = ("milestones", "not-harvested", "rate", "escalations", "spend", "savings")
+    places = [html.index(f'id="{panel}"') for panel in ids]
+    assert places == sorted(places)
+
+
+def test_with_30_harvested_there_is_no_show_all_link(milestones_client, db_path):
+    _harvest(db_path, 28)  # beside F1 and M4
+    html = milestones_client.get("/milestones").text
+    heading, keys = _panel(html, "milestones")
+    assert (heading, len(keys)) == ("Harvested 30", 30)
+    assert "Show all" not in html
+
+
+def test_past_30_harvested_a_link_shows_them_all(milestones_client, db_path):
+    _harvest(db_path, 29)
+    html = milestones_client.get("/milestones").text
+    latest = [f"F{n}" for n in range(528, 499, -1)]
+    assert _panel(html, "milestones") == ("Harvested 30 latest of 31", [*latest, "F1"])
+    link = re.search(r'<a href="([^"]*)">Show all 31 harvested ›</a>', html)
+    assert link is not None
+    assert link[1] == f"/milestones?project={PROJECT}&amp;all=1"
+    everything = milestones_client.get(link[1].replace("&amp;", "&")).text
+    assert _panel(everything, "milestones") == ("Harvested 31", [*latest, "F1", "M4"])
+    assert _panel(everything, "not-harvested")[0] == "Not harvested · 4"
+    assert "Show all" not in everything
+
+
+def test_nothing_harvested_opens_the_fold(milestones_client, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        conn.execute("UPDATE milestones SET status = 'review' WHERE status = 'done'")
+        conn.commit()
+    finally:
+        conn.close()
+    html = milestones_client.get("/milestones").text
+    assert "Nothing harvested yet." in html
+    assert re.search(r'<details id="not-harvested"[^>]*\sopen\b', html)
+    assert _panel(html, "not-harvested")[0] == "Not harvested · 6"
+
+
+def test_the_folded_table_fits_a_phone(page, milestones_client, db_path):
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        title = '"Planted to build" on the card\'s page, the Milestones list and its thread'
+        metrics.upsert_milestone(conn, project, "f2", title=title, status="review due")
+        _say_planted_to_build(conn, project, "f2")
+    finally:
+        conn.close()
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, milestones_client, "/milestones", origin="http://192.168.1.20:8765")
+    page.locator("#not-harvested > summary").click()
+    table = page.locator("#not-harvested table")
+    table.wait_for(state="visible", timeout=5000)
+    heads = table.locator("th")
+    visible = [
+        heads.nth(i).text_content() for i in range(heads.count()) if heads.nth(i).is_visible()
+    ]
+    assert visible == ["Card", "Title", "Status", "Code lines"]
+    assert table.evaluate("el => el.parentElement.scrollWidth <= el.parentElement.clientWidth")

@@ -28,32 +28,23 @@
 
 {{ page_plate("Milestones") }}
 
-{% if not harvested and not not_harvested %}
+{% set more = total_harvested > harvested | length %}
 <section id="milestones" class="panel">
-  {% with words="No milestones yet." %}{% include "_partials/empty.html" %}{% endwith %}
-</section>
-{% elif not harvested %}
-<section id="milestones" class="panel">
-  <h3>Nothing harvested yet.</h3>
-</section>
-<details class="panel details-section" open>
-  <summary>Not harvested · {{ not_harvested | length }}</summary>
-  <div class="details-inner"><div class="scroll">{{ milestone_table(not_harvested, true) }}</div></div>
-</details>
-{% else %}
-<section id="milestones" class="panel">
-  <h3>Harvested · {{ harvested | length }} latest of {{ total_harvested }}</h3>
+  {% if harvested %}
+  <h2>Harvested <span class="src">{% if more %}{{ harvested | length }} latest of {% endif %}{{ total_harvested }}</span></h2>
   <div class="scroll">{{ milestone_table(harvested, false) }}</div>
-  {% if has_more %}
-  <p class="shown"><a href="{{ show_all_url }}">Show all {{ total_harvested }} harvested ›</a></p>
+  {% if more %}
+  <p class="shown"><a href="/milestones{{ q }}&amp;all=1">Show all {{ total_harvested }} harvested ›</a></p>
+  {% endif %}
+  {% else %}
+  {% with words="Nothing harvested yet." if not_harvested else "No milestones yet." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}
 </section>
 {% if not_harvested %}
-<details class="panel details-section">
+<details id="not-harvested" class="panel details-section"{% if not harvested %} open{% endif %}>
   <summary>Not harvested · {{ not_harvested | length }}</summary>
   <div class="details-inner"><div class="scroll">{{ milestone_table(not_harvested, true) }}</div></div>
 </details>
-{% endif %}
 {% endif %}
 
 <section id="rate" class="panel">

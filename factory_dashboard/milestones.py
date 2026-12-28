@@ -27,6 +27,8 @@ from runner.tasks import TaskError, short_key
 
 router = APIRouter()
 
+HARVESTED_SHOWN = 30  # the latest; `all=1` in the address lists them all (F296 D7)
+
 
 @dataclass(frozen=True)
 class MilestoneRow:
@@ -60,15 +62,10 @@ def milestone_rows(
     project: str,
     trends: list[queries.Trend] | None = None,
     built: set[str] | None = None,
-    *,
-    harvested_limit: int | None = None,
 ) -> tuple[list[MilestoneRow], list[MilestoneRow]]:
-    """Every milestone's summary, split into harvested (done) and not-harvested.
-
-    Returns ``(harvested, not_harvested)``.  When ``harvested_limit`` is set, the
-    harvested list is truncated to that many rows (latest first); the not-harvested
-    list is always complete.
-    """
+    """Every milestone's summary, as two lists (F296 D7): the harvested (done), latest end
+    first; then the others, in progress first (by latest job), then not started (in the
+    queue's order, F222 D5)."""
     if trends is None:
         trends = queries.trends(conn, project)
     if built is None:
@@ -174,7 +171,6 @@ def milestone_rows(
             )
         )
 
-    # Merge and sort: in progress → not started → done
     all_rows = [*with_data, *no_data_rows]
     places = queries.board_places(conn, project)
 
@@ -195,16 +191,10 @@ def milestone_rows(
     not_started = [r for r in all_rows if r.key in not_started_keys]
     done = [r for r in all_rows if r.key in done_keys]
 
-    all_rows = (
-        sorted(in_progress, key=_ip_key)
-        + sorted(not_started, key=_ns_key)
-        + sorted(done, key=_done_key)
+    return (
+        sorted(done, key=_done_key),
+        sorted(in_progress, key=_ip_key) + sorted(not_started, key=_ns_key),
     )
-    done_rows = [r for r in all_rows if r.key in done_keys]
-    not_done_rows = [r for r in all_rows if r.key not in done_keys]
-    if harvested_limit is not None and len(done_rows) > harvested_limit:
-        done_rows = done_rows[:harvested_limit]
-    return (done_rows, not_done_rows)
 
 
 def _rate_chart(points: list[queries.Trend]) -> dict[str, Any]:
@@ -242,14 +232,8 @@ def _savings_chart(points: list[queries.Trend]) -> dict[str, Any]:
 def milestones_list(request: Request, conn: Db, project: Project, now: Now) -> HTMLResponse:
     trends = queries.trends(conn, project)
     built = built_cards(conn, project)
-    all_harvested, not_harvested = milestone_rows(conn, project, trends, built)
-    total_harvested = len(all_harvested)
-    # all=1 shows all harvested milestones; otherwise limit to 30
+    harvested, not_harvested = milestone_rows(conn, project, trends, built)
     show_all = request.query_params.get("all") == "1"
-    harvested = all_harvested if show_all else all_harvested[:30]
-    q = "?project=" + project
-    show_all_url = q + "&all=1"
-    has_more = not show_all and len(all_harvested) > 30
     points = [t for t in trends if t.results.merged > 0]  # what the charts draw
     return render(
         request,
@@ -259,11 +243,9 @@ def milestones_list(request: Request, conn: Db, project: Project, now: Now) -> H
         {
             "active": "/board",  # where its link is, now it has no tab (f5-17)
             "picker_to": "/milestones",
-            "harvested": harvested,
+            "harvested": harvested if show_all else harvested[:HARVESTED_SHOWN],
+            "total_harvested": len(harvested),
             "not_harvested": not_harvested,
-            "total_harvested": total_harvested,
-            "has_more": has_more,
-            "show_all_url": show_all_url,
             "rate": _rate_chart(points),
             "esc": _esc_chart(points),
             "dollars": _dollars_chart(points),
