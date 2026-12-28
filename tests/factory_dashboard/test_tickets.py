@@ -1476,24 +1476,46 @@ def test_tickets_page_header_says_difficulty_not_diff(tickets_client):
     assert "<th>Diff</th>" not in html
 
 
-def test_bug_rows_show_bug_not_dash(db_path, tickets_client):
-    """Bug rows in the tickets list show 'bug' in the Kind column, not '–'."""
-    from runner.metrics import open_db
+def list_cells(html: str, ticket: str) -> tuple[str, str]:
+    """The Card and Kind cells of ``ticket``'s row in the main list, as raw HTML."""
+    for row in re.findall(r"<tr>(.*?)</tr>", html, re.S):
+        if f'href="/tickets/{ticket}?' in row:
+            cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
+            return cells[1].strip(), cells[2].strip()
+    raise AssertionError(f"no row for {ticket}")
 
+
+def test_card_column_names_a_card_by_its_short_key(db_path, tickets_client):
+    key = "f314-if-copilot-has-pacing-logic-it"
+    conn = open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        card = metrics.upsert_milestone(conn, project, key)
+        metrics.upsert_ticket(conn, project, "f314-04-says-why", milestone_id=card, state="ready")
+        metrics.upsert_ticket(conn, project, "loose-01-no-card", state="ready")
+    finally:
+        conn.close()
+
+    html = tickets_client.get("/tickets").text
+    cell, _ = list_cells(html, "f314-04-says-why")
+    link = re.fullmatch(r'<a href="([^"]*)">([^<]*)</a>', cell)
+    assert link, cell
+    assert link[1].startswith(f"/tickets?milestone={key}")
+    assert link[2] == "F314"
+    assert list_cells(html, "loose-01-no-card")[0] == "–"
+
+
+@pytest.mark.parametrize(("kind", "shown"), [(None, "–"), ("lead", "lead")])
+def test_a_bug_row_says_bug_in_the_card_column(db_path, tickets_client, kind, shown):
     conn = open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
         bugs = metrics.upsert_milestone(conn, project, "bugs")
         metrics.upsert_ticket(
-            conn,
-            project,
-            "bug-99-test",
-            milestone_id=bugs,
-            state="ready",
+            conn, project, "bug-99-test", milestone_id=bugs, kind=kind, state="ready"
         )
     finally:
         conn.close()
 
     html = tickets_client.get("/tickets").text
-    # The bug ticket should show "bug" in the Kind column
-    assert "bug" in html
+    assert list_cells(html, "bug-99-test") == ("bug", shown)

@@ -28,3 +28,10 @@ A checkpoint on `.softfield/tasks/done/f440-21-fix-tickets-list-first.md` found 
 - a ticket with no card still shows "–"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

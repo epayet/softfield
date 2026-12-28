@@ -142,6 +142,7 @@ class TicketRow:
     id: int
     ticket: str
     milestone: str | None
+    card: str | None  # the card's short key (F314); a bug has no card
     kind: str | None
     difficulty: int | None
     state: str | None
@@ -278,6 +279,9 @@ def list_tickets(
             id=row["id"],
             ticket=row["ticket"],
             milestone=row["milestone"],
+            card=short_key(row["milestone"]).upper()
+            if row["milestone"] and row["milestone"] != BUGS
+            else None,
             kind=row["kind"],
             difficulty=row["difficulty"],
             state=row["state"],
