@@ -3,6 +3,7 @@ import re
 import sqlite3
 from datetime import timedelta
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -761,26 +762,57 @@ def queue_client(db_path: Path) -> TestClient:
     return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
+class _ListItems(HTMLParser):
+    """Each ``<li>``'s direct parent tag and its words, in the page's order."""
+
+    VOID = frozenset({"br", "hr", "img", "input", "link", "meta", "source", "wbr"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.open: list[str] = []
+        self.parents: list[str] = []
+        self.words: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "li":
+            self.parents.append(self.open[-1] if self.open else "")
+            self.words.append("")
+        if tag not in self.VOID:
+            self.open.append(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self.open:
+            del self.open[len(self.open) - 1 - self.open[::-1].index(tag) :]
+
+    def handle_data(self, data: str) -> None:
+        if "li" in self.open:
+            self.words[-1] += data
+
+
 def test_next_in_line_li_sits_directly_in_ol_and_no_empty_n_spans(client, db_path):
-    """F81-12: every <li> of Next in line sits directly in an <ol>/<ul>,
-    with no <div> between them, no empty <small>, and no empty .n spans."""
-    _plan(db_path, (PROJECT, "f1-05-first"), (PROJECT, "f1-06-second"))
+    """F81-12: every <li> of Next in line, a fast lane row's too, sits directly in an
+    <ol>/<ul>, with no empty .n span, and neither it nor the running readouts hold an empty
+    <small>."""
+    from runner.dispatch import PlanLine
+
+    lane = PlanLine(
+        PROJECT, "ticket", "f1-99-lane", "", "lead", "lane", None, "fast lane", "f1"
+    )  # fmt: skip
+    _plan(db_path, (PROJECT, "f1-05-first"), (PROJECT, "f1-06-second"), extra=(lane,))
     html = client.get("/").text
-    queue_section = html.split('id="queue"', 1)[1].split("</section>", 1)[0]
-    # All <li> elements are direct children of <ol class="belt"> (no <div> wrapper).
-    ol = re.search(r'<ol class="belt">(.*?)</ol>', queue_section, re.S)
-    assert ol, 'no <ol class="belt">'
-    ol_content = ol[1]
-    # No <div> inside the <ol>
-    assert "<div" not in ol_content, "invalid <div> inside <ol>"
-    # Every <li> is a direct child: no <div> between <ol> and <li>
-    li_tags = re.findall(r"<li[^>]*>(.*?)</li>", ol_content, re.S)
-    assert len(li_tags) >= 2, f"expected ≥2 <li> in <ol>, got {len(li_tags)}"
-    # No empty <small> tags
-    empty_small = re.findall(r"<small\s*/?>\s*</small>", ol_content)
-    assert not empty_small, f"empty <small> tags found: {empty_small}"
-    # No empty .n spans
-    empty_n = re.findall(r'<span class="n">\s*</span>', ol_content)
+    queue_section = section_raw(html, "queue")
+    items = _ListItems()
+    items.feed(queue_section)
+    assert len(items.parents) == 3, items.words
+    assert any("f1-99-lane" in words for words in items.words), items.words
+    assert set(items.parents) <= {"ol", "ul"}, f"<li> outside a list: {items.parents}"
+    # The running job's readouts are on the page, difficulty's among them
+    now_section = section_raw(html, "now")
+    assert "<span>Difficulty</span>" in now_section
+    for part in (queue_section, now_section):
+        empty_small = re.findall(r"<small\b[^>]*>\s*</small>|<small\b[^>]*/>", part)
+        assert not empty_small, f"empty <small> tags found: {empty_small}"
+    empty_n = re.findall(r'<span class="n">\s*</span>', queue_section)
     assert not empty_n, f"empty .n spans found: {empty_n}"
 
 
