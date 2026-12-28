@@ -351,6 +351,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 14px 16px 48px; }
 h1 { font: 700 20px/1.2 var(--display); letter-spacing: .03em; margin: 0; text-wrap: balance; }
 .sub { color: var(--ink-2); margin: 2px 0 0; }
 .goal { color: var(--ink-2); max-width: 60ch; }
+/* the queue's goal: one line, cut with ellipsis, full goal as hover title */
+.belt .goal { display: block; margin: 2px 0 0; font-size: 13px; color: var(--ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.belt li.at-work .goal { white-space: normal; overflow: visible; text-overflow: clip; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th { text-align: left; font: 600 11.5px var(--display); color: var(--muted); text-transform: uppercase;
@@ -531,6 +535,9 @@ textarea[readonly] { color: var(--ink-2); border-style: dashed; }
 .readout b { font: 600 22px/1.1 var(--display); font-variant-numeric: tabular-nums; }
 .readout b small { font: 500 12px var(--mono); color: var(--muted); margin-left: 3px; }
 .readout span { font: 600 10.5px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+/* dash for a running job with no tokens reported yet */
+.readout .dash { font: 600 22px/1 var(--display); font-variant-numeric: tabular-nums;
+  color: var(--muted); }
 /* the page plate (f440 D1): a page's name and its counts, ornament in the ink, rules, hatch and
    hazard stripe only */
 .page-plate { position: relative; display: flex; flex-wrap: wrap; align-items: stretch; padding-left: 14px;
@@ -563,6 +570,8 @@ textarea[readonly] { color: var(--ink-2); border-style: dashed; }
 .count small { font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-left: 6px; }
 /* rows without a number span both columns, their text clear of the edge */
 .belt li:not(:has(> .n)) { grid-template-columns: 1fr; padding-left: 10px; }
+/* the first line of a ticket row */
+.row-header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
 .lane-way { font: 600 11.5px var(--mono); color: var(--warn-ink); white-space: nowrap; }
 .warnline { color: var(--serious-ink); font-size: 13px; }
 .steps { list-style: none; margin: 0; padding: 0; }
@@ -2728,4 +2737,7 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 @media (max-width: 390px) {
   .job-page .stations { flex-wrap: wrap; }
   .job-page .stations li { flex: 1 1 80px; min-width: 80px; }
+  .belt li { font-size: 12.5px; }
+  .belt li .n { font-size: 11px; }
+  .belt li .row-header { flex-wrap: wrap; gap: 4px 8px; }
 }

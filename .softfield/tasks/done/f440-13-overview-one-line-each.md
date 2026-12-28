@@ -28,3 +28,12 @@ The picture to build is Proposed under "/ (Next in line and the week)" in `.soft
 - a running job with no tokens yet shows a dash over "Read · 0 turns"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1571
+gate_failures: []
+tokens: 3216979
+```

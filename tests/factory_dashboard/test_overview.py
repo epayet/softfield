@@ -605,7 +605,7 @@ def test_cached_only_shown_when_input_null(client, db_path):
 
 def test_a_running_job_with_no_tokens_says_no_tokens_reported_yet(client, db_path):
     """A running job whose tokens_in and tokens_cached are both 0/None shows
-    'no tokens reported yet' instead of '0 tokens'."""
+    a dash over 'Read · N turns' instead of '0 tokens'."""
     from runner import metrics
 
     conn = metrics.open_db(db_path)
@@ -637,7 +637,7 @@ def test_a_running_job_with_no_tokens_says_no_tokens_reported_yet(client, db_pat
     finally:
         conn.close()
     now = section(client.get("/").text, "now")
-    assert "no tokens reported yet" in now
+    assert "–" in now
     assert "0 tokens" not in now
 
 
@@ -887,11 +887,13 @@ def test_the_queue_panel_has_the_whole_queue_link_text(serve, db_path):
     assert "Over pace." in queue_section
     # Plan-derived count
     assert "2 tickets waiting" in queue_section
-    # Ordered Next in line rows: number, id, title, who, card
+    # Ordered Next in line rows: number, id, who, card on the first line; goal on the second
     next_in_line = queue_section.split("Next in line", 1)[1]
-    first = re.search(r"1 f1-01-alpha Alpha title · the lead · F1", next_in_line)
-    second = re.search(r"2 f1-02-beta Beta title · a developer · F1", next_in_line)
+    first = re.search(r"1 f1-01-alpha · the lead · F1", next_in_line)
+    second = re.search(r"2 f1-02-beta · a developer · F1", next_in_line)
     assert first and second and first.start() < second.start()
+    # The goal appears on its own line after the first line's content
+    assert "Alpha title" in queue_section and "Beta title" in queue_section
     # Each ticket links to its own page, in its project
     raw = section_raw(html, "queue")
     project = quote(PROJECT)
@@ -961,8 +963,11 @@ def test_next_in_line_shows_job_lane_and_go_tickets_in_plan_order(serve, db_path
     next_in_line = queue_section.split("Next in line", 1)[1]
     # All three show in plan order with their numbers
     assert re.search(r"\b1 checkpoint: f199-check\b", next_in_line)
-    assert re.search(r"\b2 f1-99-lane Lane ticket\b", next_in_line)
-    assert re.search(r"\b3 f1-98-go Go ticket\b", next_in_line)
+    assert re.search(r"\b2 f1-99-lane", next_in_line)
+    assert re.search(r"\b3 f1-98-go", next_in_line)
+    assert re.search(r"after f199 merged", next_in_line)
+    assert re.search(r"Lane ticket\.", next_in_line)
+    assert re.search(r"Go ticket\.", next_in_line)
     assert (
         next_in_line.index("1 checkpoint")
         < next_in_line.index("2 f1-99-lane")
