@@ -31,3 +31,12 @@ Read D7 in `.softfield/cards/f296-show-each-milestone-s-net-code.md`. The pictur
 - the four trend charts are unchanged and come after both
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2507
+gate_failures: []
+tokens: 6211238
+```

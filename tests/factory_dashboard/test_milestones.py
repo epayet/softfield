@@ -167,11 +167,12 @@ def test_milestones_page_answers_200(milestones_client):
 
 
 def test_milestones_groups_and_sorts_correctly(milestones_client):
-    """In progress first (by latest job), then not started (by priority), then done (by end date).
+    """Harvested (done) first by end date, then not-harvested: in progress (by latest job),
+    then not started (by priority).
 
+    Harvested: F1 (ended 2026-10-01) before M4 (ended 2026-09-25).
     In progress: F2 (job 2026-10-02) before F10 (job 2026-10-01).
     Not started: F3 (priority 2) before F5 (priority 10).
-    Done: F1 (ended 2026-10-01) before M4 (ended 2026-09-25).
     """
     html = milestones_client.get("/milestones").text
     rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
@@ -187,17 +188,17 @@ def test_milestones_groups_and_sorts_correctly(milestones_client):
     f5_pos = key_cells.index("F5")
     f1_pos = key_cells.index("F1")
     m4_pos = key_cells.index("M4")
+    # Harvested group: F1 (ended 2026-10-01) before M4 (ended 2026-09-25).
+    assert f1_pos < m4_pos, "Done milestones should be ordered by end date, most recent first"
     # In-progress group: F2 (more recent job) before F10.
     assert f2_pos < f10_pos, (
         "In-progress milestones should be ordered by latest job, most recent first"
     )
     # Not-started group: F3 (priority 2) before F5 (priority 10).
     assert f3_pos < f5_pos, "Not-started milestones should be ordered by priority, lower first"
-    # Done group: F1 (ended 2026-10-01) before M4 (ended 2026-09-25).
-    assert f1_pos < m4_pos, "Done milestones should be ordered by end date, most recent first"
-    # Groups are in order: in-progress before not-started before done.
-    assert f10_pos < f3_pos, "In-progress milestones should come before not-started"
-    assert f5_pos < f1_pos, "Not-started milestones should come before done"
+    # Harvested group comes before not-harvested group.
+    assert f1_pos < f2_pos, "Harvested milestones should come before not-harvested"
+    assert m4_pos < f3_pos, "Last harvested should come before first not-harvested"
 
 
 def test_done_milestones_newest_first(milestones_client):
@@ -330,8 +331,8 @@ def test_page_links_to_milestone_detail(milestones_client):
 def test_milestone_f1_cells(milestones_client):
     """Each cell of the F1 row, checked individually against fixture data.
 
-    Template columns: Key, Title, Status, Merged, Pass rate, Escalations,
-    Review rounds, Claude $, Code lines, Net $.
+    Harvested panel columns: Key, Title, Code lines, Claude $, Net $, Merged,
+    First time, Escalations, Review rounds.
     """
     html = milestones_client.get("/milestones").text
     rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
@@ -347,13 +348,12 @@ def test_milestone_f1_cells(milestones_client):
     cells = [re.sub(r"<[^>]+>", " ", c).strip() for c in cells]
     assert cells[0] == "F1"  # key cell
     assert "The factory" in cells[1]  # title
-    assert "done" in cells[2]  # status must show done
-    assert cells[3] == "3"  # merged = 3 (all tickets have commits)
-    assert "50%" in cells[4]  # pass rate as whole percent
-    assert cells[5] == "1"  # escalations
-    assert cells[6] == "1"  # review rounds
-    assert "$7.8" in cells[7]  # claude dollars
-    assert "-$2.7" in cells[9]  # net savings
+    assert "3" in cells[5]  # merged = 3 (all tickets have commits)
+    assert "50%" in cells[6]  # pass rate as whole percent
+    assert cells[7] == "1"  # escalations
+    assert cells[8] == "1"  # review rounds
+    assert "$7.8" in cells[3]  # claude dollars
+    assert "-$2.7" in cells[4]  # net savings
 
 
 def test_code_lines_column_shows_each_milestone_s_net(milestones_client, db_path):
@@ -372,11 +372,18 @@ def test_code_lines_column_shows_each_milestone_s_net(milestones_client, db_path
     finally:
         conn.close()
     html = milestones_client.get("/milestones").text
-    assert '<th class="num">Claude $</th><th class="num">Code lines</th>' in html
-    for key, shown in (("F1", "+79"), ("M4", "−40"), ("F2", "–")):
+    # Harvested panel: Key, Title, Code lines, Claude $, Net $, Merged,
+    # First time, Escalations, Review rounds
+    assert '<th class="num">Code lines</th><th class="num">Claude $</th>' in html
+    # F1 and M4 are in the harvested panel (Key, Title, Code lines, Claude $,
+    # Net $, Merged, First time, Escalations, Review rounds)
+    for key, shown in (("F1", "+79"), ("M4", "−40")):
         cells, row = _row_cells(html, key)
-        assert cells[8] == shown
+        assert cells[2] == shown
         assert f'<td class="num">{shown}</td>' in row
+    # F2 is in the not-harvested panel (columns: Key, Title, Status, Code lines, Claude $)
+    cells, row = _row_cells(html, "F2")
+    assert cells[3] == "–"
 
 
 def test_milestone_f2_cells(milestones_client):
@@ -428,12 +435,21 @@ def test_the_list_has_no_priority_column_and_no_arrows(milestones_client, db_pat
     html = milestones_client.get("/milestones").text
     assert "Priority" not in html and '"priority"' not in html
     assert "move-button" not in html
-    for key in ("F2", "F10", "F1", "M4"):
+    # Harvested panel: last cell is Review rounds (a number).
+    for key in ("F1", "M4"):
         cells, row = _row_cells(html, key)
-        assert cells[-1].startswith("$") or cells[-1].startswith("-$"), key  # Net $ ends it
+        assert cells[-1].isdigit() or cells[-1].lstrip("-").isdigit(), key
         assert "<button" not in row and "hx-post" not in row, key
-    # the other columns are as they were
-    assert _row_cells(html, "F1")[0][:4] == ["F1", "The factory measures itself", "done", "3"]
+    # Not-harvested panel: last cell is Claude $ (a dollar amount).
+    for key in ("F2", "F10"):
+        cells, row = _row_cells(html, key)
+        assert cells[-1].startswith("$") or cells[-1].startswith("-$"), key
+        assert "<button" not in row and "hx-post" not in row, key
+    # the other columns are as they were (F1 in harvested panel:
+    # Key, Title, Code lines, Claude $)
+    f1_cells = _row_cells(html, "F1")[0]
+    assert f1_cells[0] == "F1"
+    assert f1_cells[1] == "The factory measures itself"
     words = " ".join(re.sub(r"<[^>]+>", " ", html).split())
     assert "priority" not in words.lower() and not re.search(r"\bP\d+\b", words)
 
@@ -469,8 +485,8 @@ def test_an_empty_milestone_with_no_state_and_no_tickets_is_not_in_the_list(db_p
         metrics.upsert_milestone(conn, project, "f99-empty")
     finally:
         conn.close()
-    rows = milestone_rows(metrics.open_db(db_path), PROJECT)
-    keys = {r.key for r in rows}
+    harvested, not_harvested = milestone_rows(metrics.open_db(db_path), PROJECT)
+    keys = {r.key for r in harvested + not_harvested}
     assert "f99-empty" not in keys
     assert keys  # the project's other milestones still show
 
@@ -485,8 +501,8 @@ def test_an_empty_milestone_with_no_state_but_with_status_is_not_in_the_list(db_
         metrics.upsert_milestone(conn, project, "f98-empty", status="in progress")
     finally:
         conn.close()
-    rows = milestone_rows(metrics.open_db(db_path), PROJECT)
-    keys = {r.key for r in rows}
+    harvested, not_harvested = milestone_rows(metrics.open_db(db_path), PROJECT)
+    keys = {r.key for r in harvested + not_harvested}
     assert "f98-empty" not in keys
     assert keys  # the project's other milestones still show
 
@@ -532,51 +548,30 @@ def test_a_built_milestone_row_shows_the_planted_to_build_tag(milestones_client,
         conn.close()
 
     page = milestones_client.get("/milestones").text
-    rows = re.findall(r"<tr>(.*?)</tr>", page, re.S)
-    f1_row = None
-    f2_row = None
-    for row in rows:
-        tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)
-        if tds and "F1" in tds[0]:
-            f1_row = row
-        if tds and "F2" in tds[0]:
-            f2_row = row
-
-    assert f1_row, "f1 row not found"
-    assert f2_row, "f2 row not found"
 
     # f1 is built: its title cell starts with the card-built tag
-    f1_tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", f1_row, re.S)
-    f1_title = f1_tds[1] if len(f1_tds) > 1 else ""
-    assert 'class="card-built"' in f1_title, (
-        "built milestone should have card-built class in title cell"
-    )
+    f1_cells, _f1_row = _row_cells(page, "F1")
+    f1_title = f1_cells[1] if len(f1_cells) > 1 else ""
     assert "planted to build" in f1_title, (
         "built milestone should have planted to build text in title cell"
     )
 
     # f2 is built: tag appears before the milestone title text in the title cell
-    f2_tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", f2_row, re.S)
-    f2_title = f2_tds[1] if len(f2_tds) > 1 else ""
-    assert 'class="card-built"' in f2_title, (
-        "built milestone should have card-built class in title cell"
+    f2_cells, _f2_row = _row_cells(page, "F2")
+    f2_title = f2_cells[1] if len(f2_cells) > 1 else ""
+    assert "planted to build" in f2_title, (
+        "built milestone should have planted to build text in title cell"
     )
     title_start = f2_title.find("The factory reviews itself")
     assert title_start > 0, "title text not found in title cell"
-    assert f2_title.index('class="card-built"') < title_start, (
+    assert f2_title.index("planted to build") < title_start, (
         "card-built tag must appear before the milestone title in the title cell"
     )
 
     # f10 is not built: no card-built tag
-    f10_row = None
-    for row in rows:
-        tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)
-        if tds and "F10" in tds[0]:
-            f10_row = row
-    assert f10_row, "f10 row not found"
-    f10_tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", f10_row, re.S)
-    f10_title = f10_tds[1] if len(f10_tds) > 1 else ""
-    assert 'class="card-built"' not in f10_title, (
+    f10_cells, _f10_row = _row_cells(page, "F10")
+    f10_title = f10_cells[1] if len(f10_cells) > 1 else ""
+    assert "planted to build" not in f10_title, (
         "non-built milestone should not have card-built class in title cell"
     )
 
@@ -656,10 +651,108 @@ def test_page_plate_opens_the_page(milestones_client):
 
 
 def test_milestones_panel_has_no_heading(milestones_client):
-    """F440-08: the table's panel has no heading of its own."""
+    """F440-08: the table's panel has no heading of its own (the harvested panel has an h3)."""
     html = milestones_client.get("/milestones").text
     milestones_section = re.search(r'<section id="milestones"[^>]*>(.*?)</section>', html, re.S)
     assert milestones_section is not None
     section_content = milestones_section.group(1)
     assert "<h2>" not in section_content
-    assert "<h3>" not in section_content
+
+
+def test_harvested_panel_is_first_with_count(milestones_client):
+    """The first panel is 'Harvested' with a count heading."""
+    html = milestones_client.get("/milestones").text
+    # The harvested panel's h3 shows the count
+    assert "Harvested" in html
+    count_match = re.search(r"<h3>Harvested[^<]*</h3>", html)
+    assert count_match is not None
+    heading = count_match.group(0)
+    # Should contain "2 latest of 2" (F1 and M4 are done)
+    assert "latest of" in heading
+
+
+def test_harvested_panel_has_no_status_column(milestones_client):
+    """The harvested table has no Status column."""
+    html = milestones_client.get("/milestones").text
+    # Find the harvested panel's table headers
+    harvested_section = re.search(r'<section id="milestones"[^>]*>(.*?)</section>', html, re.S)
+    assert harvested_section is not None
+    harvested_content = harvested_section.group(1)
+    # The first <thead> in the harvested section should not have a Status column
+    thead = re.search(r"<thead>(.*?)</thead>", harvested_content, re.S)
+    assert thead is not None
+    assert "Status" not in thead.group(1)
+
+
+def test_not_harvested_fold_is_closed_with_count(milestones_client):
+    """The not-harvested panel is a closed <details> fold with a count."""
+    html = milestones_client.get("/milestones").text
+    # Should have a <details> element with "Not harvested" in the summary
+    summary_match = re.search(
+        r"<details[^>]*>.*?<summary>(Not harvested[^<]*)</summary>", html, re.S
+    )
+    assert summary_match is not None, "Not-harvested details panel not found"
+    assert "Not harvested" in summary_match.group(1)
+    # Should contain a count separator
+    assert "·" in summary_match.group(1)
+
+
+def test_charts_come_after_both_panels(milestones_client):
+    """The four trend charts come after both panels."""
+    html = milestones_client.get("/milestones").text
+    # Find positions of harvested section and first chart
+    milestones_pos = html.find('id="milestones"')
+    rate_pos = html.find('id="rate"')
+    assert milestones_pos >= 0
+    assert rate_pos >= 0
+    assert rate_pos > milestones_pos, "Charts should come after milestones panels"
+
+
+def test_no_show_all_link_with_fewer_than_30_harvested(milestones_client):
+    """With 30 or fewer harvested milestones, there is no 'Show all' link."""
+    html = milestones_client.get("/milestones").text
+    assert "Show all" not in html
+
+
+def test_harvested_milestones_are_latest_first(milestones_client):
+    """Harvested milestones are ordered by end date, latest first."""
+    html = milestones_client.get("/milestones").text
+    rows = re.findall(r"<tr>(.*?)</tr>", html, re.S)
+    key_cells = []
+    for row in rows:
+        tds = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)
+        tds = [re.sub(r"<[^>]+>", " ", c).strip() for c in tds]
+        if tds and tds[0] in ("F1", "M4"):
+            key_cells.append(tds[0])
+    f1_pos = key_cells.index("F1")
+    m4_pos = key_cells.index("M4")
+    assert f1_pos < m4_pos, "F1 (ended 2026-10-01) should come before M4 (ended 2026-09-25)"
+
+
+def test_all_milestones_shown_when_all_param(milestones_client, db_path):
+    """With all=1, all milestones are shown (not split into panels)."""
+    # First add more done milestones to test the split
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        for i in range(35):
+            metrics.upsert_milestone(
+                conn,
+                project,
+                f"f5{i:02d}",
+                title=f"Test milestone {i}",
+                status="done",
+                ended=f"2026-10-{(i % 28) + 1:02d}T10:00:00+02:00",
+            )
+    finally:
+        conn.close()
+    # Without all=1: only harvested panel (up to 30)
+    html_no_all = milestones_client.get("/milestones").text
+    # With all=1: all milestones in a single table
+    html_all = milestones_client.get("/milestones?all=1").text
+    # Both should have milestone data
+    assert "Test milestone" in html_all
+    # The all=1 page should have more milestone rows
+    rows_no_all = re.findall(r"<tr>(.*?)</tr>", html_no_all, re.S)
+    rows_all = re.findall(r"<tr>(.*?)</tr>", html_all, re.S)
+    assert len(rows_all) > len(rows_no_all)

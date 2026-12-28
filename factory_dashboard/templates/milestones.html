@@ -6,31 +6,76 @@
 
 {{ page_plate("Milestones") }}
 
+{% if not harvested and not not_harvested %}
 <section id="milestones" class="panel">
-  {% if milestones %}
-  <div class="scroll"><table>
-    <thead><tr><th>Card</th><th>Title</th><th>Status</th><th class="num">Merged</th><th class="num">First time</th><th class="num">Escalations</th><th class="num">Review rounds</th><th class="num">Claude $</th><th class="num">Code lines</th><th class="num">Net $</th></tr></thead>
+  {% with words="No milestones yet." %}{% include "_partials/empty.html" %}{% endwith %}
+</section>
+{% elif not harvested %}
+<section id="milestones" class="panel">
+  <h3>Nothing harvested yet.</h3>
+</section>
+<details class="panel details-section" open>
+  <summary>Not harvested · {{ not_harvested | length }}</summary>
+  <div class="details-inner"><div class="scroll"><table>
+    <thead><tr><th>Card</th><th>Title</th><th>Status</th><th class="num">Code lines</th><th class="num">Claude $</th></tr></thead>
     <tbody>
-      {% for m in milestones %}
+      {% for m in not_harvested %}
       <tr>
         <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
         <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
         <td>{{ m.status or "–" }}</td>
+        <td class="num">{{ m.code_lines | signed if m.code_lines is not none else "–" }}</td>
+        <td class="num">{{ m.claude_dollars | usd }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div></div>
+</details>
+{% else %}
+<section id="milestones" class="panel">
+  <h3>Harvested · {{ harvested | length }} latest of {{ total_harvested }}</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Card</th><th>Title</th><th class="num">Code lines</th><th class="num">Claude $</th><th class="num">Net $</th><th class="num">Merged</th><th class="num">First time</th><th class="num">Escalations</th><th class="num">Review rounds</th></tr></thead>
+    <tbody>
+      {% for m in harvested %}
+      <tr>
+        <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
+        <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
+        <td class="num">{{ m.code_lines | signed if m.code_lines is not none else "–" }}</td>
+        <td class="num">{{ m.claude_dollars | usd }}</td>
+        <td class="num">{{ m.net_savings | usd }}</td>
         <td class="num">{{ m.merged }}</td>
         <td class="num">{{ ((m.pass_rate * 100) | round | int) ~ "%" if m.pass_rate is not none else "–" }}</td>
         <td class="num">{{ m.escalations }}</td>
         <td class="num">{{ m.review_rounds }}</td>
-        <td class="num">{{ m.claude_dollars | usd }}</td>
-        <td class="num">{{ m.code_lines | signed if m.code_lines is not none else "–" }}</td>
-        <td class="num">{{ m.net_savings | usd }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table></div>
-  {% else %}
-  {% with words="No milestones yet." %}{% include "_partials/empty.html" %}{% endwith %}
+  {% if has_more %}
+  <p class="shown"><a href="{{ show_all_url }}">Show all {{ total_harvested }} harvested ›</a></p>
   {% endif %}
 </section>
+{% if not_harvested %}
+<details class="panel details-section">
+  <summary>Not harvested · {{ not_harvested | length }}</summary>
+  <div class="details-inner"><div class="scroll"><table>
+    <thead><tr><th>Card</th><th>Title</th><th>Status</th><th class="num">Code lines</th><th class="num">Claude $</th></tr></thead>
+    <tbody>
+      {% for m in not_harvested %}
+      <tr>
+        <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
+        <td>{% if m.built %}<span class="card-built">planted to build</span>{% endif %}{{ m.title or "" }}</td>
+        <td>{{ m.status or "–" }}</td>
+        <td class="num">{{ m.code_lines | signed if m.code_lines is not none else "–" }}</td>
+        <td class="num">{{ m.claude_dollars | usd }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div></div>
+</details>
+{% endif %}
+{% endif %}
 
 <section id="rate" class="panel">
   <h2>First-attempt pass rate <span class="src">oldest first</span></h2>
