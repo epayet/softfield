@@ -35,3 +35,10 @@ Build the Proposed picture of `.softfield/cards/f459-mockup/question-options.htm
 - the options are at least 44 px tall and the page passes the layout check at 390 px, where the deck marks the point's dot once it is answered
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

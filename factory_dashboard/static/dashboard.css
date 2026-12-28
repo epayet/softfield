@@ -855,7 +855,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 :is(.thread-page, .proposal-page) .aside { font-size: 12.5px; color: var(--muted); }
 :is(.thread-page, .proposal-page) .stamp { font: 600 12px var(--mono); color: var(--muted); }
 :is(.thread-page, .proposal-page) textarea { font: 15px var(--body); color: var(--fg); background: var(--floor); border: 1px solid var(--rule); padding: 9px 10px; }
-.thread-page textarea.comment { width: 100%; box-sizing: border-box; font-size: 14px; border-color: var(--hazard); padding: 8px; }
+.thread-page :is(textarea.comment, .choice-words) { width: 100%; box-sizing: border-box; font-size: 14px; border-color: var(--hazard); padding: 8px; }
 :is(.thread-page, .proposal-page) .card-head { background: var(--bay); border: 1px solid var(--rule); border-left: 6px solid var(--c, var(--hazard)); padding: 12px 16px; display: flex; flex-direction: column; }
 
 /* Thread page */
@@ -892,7 +892,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .thread-page .message .stamp.lead { color: var(--opus); }
 .thread-page .message .on-its-way { margin: 0; font-size: 12.5px; color: var(--hazard); }
 .thread-page .message p.aside { margin: 0; }
-.thread-page .message .comment-on { margin: 0; font-size: 14px; color: var(--ink-2); }
+.thread-page .message .comment-on { margin: 0; font-size: 14px; color: var(--ink-2); white-space: pre-line; }
 .thread-page .waiting-message { display: flex; flex-direction: column; gap: 8px; }
 .thread-page :is(.waiting-message, #reply) label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .thread-page .waiting-message .row-of { margin: 0; gap: 8px; }
@@ -904,6 +904,10 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .thread-page .point .answer { font-size: 14px; color: var(--ink-2); }
 .thread-page .point .action { font-size: 14px; }
 .thread-page .point .action > i { font-style: normal; color: var(--opus); font-weight: 600; }
+/* F459: a question with options, drawn as a proposal's choice is (the options' rules are below) */
+.thread-page .point.choice { border-left: 6px solid var(--opus); }
+.thread-page .point .tag { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--opus-ink); font-style: normal; }
+.thread-page .point .choice-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 /* F37 D2: a card, ticket or ADR the lead named, and the name the page added in muted ink */
 /* one box each (inline-block), so a reference that wraps never spans its neighbours' lines */
 .thread-page a.ref { display: inline-block; max-width: 100%; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }

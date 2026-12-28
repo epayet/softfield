@@ -1,6 +1,9 @@
-{# F67 D4: the choice options for a key point. #}
+{# F67 D4: a choice's options, on a proposal's point and on a thread's question (F459). A
+   proposal presses the lead's pick until the owner sends another and is off once settled; a
+   thread's question passes `bare` (F459 D3: nothing pressed) and its own `off`. #}
+{% set off = off if off is defined else standing.state != "open" %}
 <div class="choice-options" role="group" aria-label="{{ point.title }}" data-pick="{{ point.pick }}">
   {% for option in point.options %}
-  <button type="button" class="choice-option" data-label="{{ option.label | trim }}" aria-pressed="{{ 'true' if loop.index0 == point.pick and not said else 'false' }}"{% if standing.state != "open" %} disabled{% endif %}>{% if loop.index0 == point.pick %}<span class="leads-pick">Lead's pick</span>{% endif %}<b>{{ option.label }}</b><small>{{ option.text }}</small></button>
+  <button type="button" class="choice-option" data-label="{{ option.label | trim }}" aria-pressed="{{ 'true' if loop.index0 == point.pick and not (bare or said) else 'false' }}"{% if off %} disabled{% endif %}>{% if loop.index0 == point.pick %}<span class="leads-pick">Lead's pick</span>{% endif %}<b>{{ option.label }}</b><small>{{ option.text }}</small></button>
   {% endfor %}
 </div>

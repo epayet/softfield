@@ -47,6 +47,7 @@ from tests.factory_dashboard.test_planning import (
 )
 from tests.factory_dashboard.test_proposal import (
     _REVIEW_MOCKUP,
+    _asked,
     _f6_mockup_review,
     _hazard,
     _not_sent,
@@ -1653,3 +1654,216 @@ def test_one_get_builds_one_desk(planning, serve, monkeypatch):
 
     assert serve().get("/planning/f1").status_code == 200
     assert len(desk_calls) == 1
+
+
+# --- tap an answer on a question (F459 D3, D4, D5, f459-03) -------------------------------------
+
+_LOGS = [
+    {"label": "Leave Logs closed", "text": "Run moves nothing."},
+    {"label": 'Open "Logs" <now>', "text": "You see the build at once."},
+]
+_ASKING: list[dict[str, Any]] = [
+    {"n": 1, "title": "Run", "answer": "It runs.", "action": "Nothing", "outcome": "info"},
+    {"n": 2, "title": "Which computer?", "answer": "Tell me.", "outcome": "question"},
+    {"n": 3, "title": "Stop", "answer": "It stops.", "action": "Nothing", "outcome": "info"},
+    {
+        "n": 4,
+        "title": "Should Run open the Logs box?",
+        "answer": "On a phone the line is cut.",
+        "outcome": "question",
+        "options": _LOGS,
+        "pick": 0,
+    },
+]
+_OTHER_LABEL = 'Chose: Open "Logs" <now>'
+_Q = 'li[data-point="4"]'
+_FOLLOWS = "A question you leave follows the lead's pick."
+
+
+def _asking(conn: sqlite3.Connection, project_id: int, ago: int = 30) -> None:
+    """On f6's thread, the lead's reply ``ago`` minutes old: two points, an open question and
+    one with options."""
+    f6 = metrics.planner_thread(conn, project_id, "f6", _at(timedelta(hours=5)))["id"]
+    metrics.add_planner_message(
+        conn, f6, "lead", _at(timedelta(minutes=ago)), "My answers.", points=_ASKING
+    )
+
+
+def _asking_page(page, planning, db_path, serve, size: dict[str, int] = DISPLAY) -> None:
+    _write(db_path, lambda conn: _asking(conn, planning))
+    page.set_viewport_size(size)
+    open_page(page, serve(), "/planning/f6")
+
+
+def _taps(page) -> list[str | None]:
+    options = page.locator(f"{_Q} .choice-option").all()
+    return [o.get_attribute("aria-pressed") for o in options]
+
+
+def _tap(page, n: int) -> None:
+    page.locator(f"{_Q} .choice-option").nth(n).click()
+
+
+def _words_box(page):
+    """The point's words box, its Comment… fold opened."""
+    fold = page.locator(f"{_Q} details.comment-box")
+    if fold.get_attribute("open") is None:
+        fold.locator("summary").click()
+    return page.locator(f"{_Q} textarea.choice-words")
+
+
+def _counted(page) -> str:
+    return str(page.locator("#progress").text_content())
+
+
+def test_a_question_with_options_shows_them_with_nothing_pressed(page, planning, db_path, serve):
+    """The tag, both options with the lead's pick marked, none pressed, Comment… under them;
+    the open question without options is as today."""
+    _asking_page(page, planning, db_path, serve)
+    point = page.locator(_Q)
+    assert point.locator(".tag").text_content() == "Your choice"
+    assert point.locator(".tag").is_visible()
+    assert _taps(page) == ["false", "false"]
+    pick = point.locator(".choice-option").first.locator(".leads-pick")
+    assert pick.text_content() == "Lead's pick"
+    assert point.locator(".leads-pick").count() == 1
+    options = point.locator(".choice-options").bounding_box()
+    fold = point.locator("details.comment-box").bounding_box()
+    assert options["y"] + options["height"] <= fold["y"]
+    assert point.evaluate("e => getComputedStyle(e).borderLeftWidth") == "6px"
+    assert _counted(page) == "4 points · 0 of 1 answered · 0 comments"
+    assert _FOLLOWS in page.locator("#reply-status").text_content()
+    plain = page.locator('li[data-point="2"]')
+    assert plain.locator(".tag, .choice-option, .choice-words").count() == 0
+    assert plain.locator("textarea.comment").count() == 1
+    assert plain.evaluate("e => getComputedStyle(e).borderLeftWidth") == "1px"
+
+
+def test_a_reply_without_options_counts_as_before(planning, db_path, serve):
+    _write(db_path, lambda conn: _seven_points(conn, planning))
+    html = _thread(serve(), "f6")
+    assert ">7 points · 0 comments</span>" in html
+    assert "follows the lead" not in html and "choice-option" not in html
+
+
+def test_a_tap_presses_one_option_and_a_second_takes_it_back(page, planning, db_path, serve):
+    _asking_page(page, planning, db_path, serve)
+    _tap(page, 0)  # the lead's pick is an answer like any other
+    assert _taps(page) == ["true", "false"]
+    assert _counted(page) == "4 points · 1 of 1 answered · 0 comments"
+    _tap(page, 1)
+    assert _taps(page) == ["false", "true"]
+    _tap(page, 1)
+    assert _taps(page) == ["false", "false"]
+    assert _counted(page) == "4 points · 0 of 1 answered · 0 comments"
+    page.click('li[data-point="2"] summary')
+    page.fill('li[data-point="2"] textarea.comment', "A laptop.")
+    assert _counted(page) == "4 points · 0 of 1 answered · 1 comment"
+
+
+@pytest.mark.parametrize(
+    ("tap", "words", "comment"),
+    [
+        (True, "", _OTHER_LABEL),
+        (True, "Only on a phone.", f"{_OTHER_LABEL}\nOnly on a phone."),
+        (False, "Neither of them.", "Neither of them."),
+    ],
+    ids=["option", "option and words", "words"],
+)
+def test_send_posts_the_answer_as_the_points_comment(
+    page, planning, db_path, serve, tap, words, comment
+):
+    """One ``plan_message``; the message shows at once, and Edit then Save keeps the answer."""
+    _asking_page(page, planning, db_path, serve)
+    if words:
+        _words_box(page).fill(words)  # words typed before the tap follow it too
+    if tap:
+        _tap(page, 1)
+    page.click('#reply button[type="submit"]')
+    page.wait_for_selector("#reply.plated")
+    [(kind, subject, value)] = _asked(db_path, planning)
+    assert (kind, subject) == ("plan_message", "f6")
+    assert json.loads(value) == {"text": "", "comments": {"4": comment}}
+    sent = page.locator("#conversation .message[data-waiting] .comment-on")
+    assert sent.inner_text() == f"On 4: {comment}"  # as drawn: the words on the next line
+    assert _taps(page) == ["false", "false"]
+    page.click('.waiting-message button:text("Edit")')
+    page.fill('.waiting-message textarea[name="text"]', "And hurry.")
+    page.click('.waiting-message button:text("Save")')
+    page.wait_for_selector("#conversation >> text=changed · the runner picks it up")
+    change = json.loads(_asked(db_path, planning)[-1][2])
+    assert change == {"text": "And hurry.", "comments": {"4": comment}}
+    assert sent.inner_text() == f"On 4: {comment}"
+
+
+@pytest.mark.parametrize(
+    ("tap", "words"),
+    [(True, ""), (True, "Only on a phone."), (False, "Neither of them.")],
+    ids=["option", "option and words", "words"],
+)
+def test_an_answer_comes_back_after_a_reload_and_a_redraw(
+    page, planning, db_path, serve, tap, words
+):
+    _asking_page(page, planning, db_path, serve)
+    if tap:
+        _tap(page, 1)
+    if words:
+        _words_box(page).fill(words)
+
+    def kept() -> None:
+        assert _taps(page) == ["false", "true" if tap else "false"]
+        assert page.locator(f"{_Q} textarea.choice-words").input_value() == words
+        assert page.locator(f"{_Q} textarea.choice-words").is_visible() == bool(words)
+        assert _counted(page) == "4 points · 1 of 1 answered · 0 comments"
+
+    page.reload()
+    kept()
+    for _ in range(2):
+        _redraw(page)
+        kept()
+    if tap:  # the redrawn options still work: a second tap takes the answer back
+        _tap(page, 1)
+        assert _taps(page) == ["false", "false"]
+
+
+@pytest.mark.parametrize("why", ["older", "waiting"])
+def test_options_are_switched_off_on_an_older_reply_and_while_one_is_coming(
+    page, planning, db_path, serve, why
+):
+    _write(db_path, lambda conn: _asking(conn, planning))
+    if why == "older":
+        _write(db_path, lambda conn: _asking(conn, planning, ago=10))
+    else:
+        _write(
+            db_path,
+            lambda conn: metrics.queue_job(
+                conn, planning, "planner", "f6#1", "a message", _at(timedelta(minutes=4))
+            ),
+        )
+    open_page(page, serve(), "/planning/f6")
+    scope = "#earlier " if why == "older" else "#conversation "
+    if why == "older":
+        page.click("#earlier > summary")
+    options = page.locator(f"{scope}{_Q} .choice-option")
+    assert options.count() == 2 and all(o.is_disabled() for o in options.all())
+    assert page.locator(f"{scope}{_Q} details.comment-box").count() == 0
+    assert page.locator(f"{scope}{_Q} textarea").count() == 0
+    if why == "waiting":
+        assert page.locator("#progress").count() == 0
+        assert _FOLLOWS not in page.locator("#reply").text_content()
+
+
+def test_on_a_phone_the_options_are_a_thumbs_target_and_mark_the_dot(
+    page, planning, db_path, serve
+):
+    _asking_page(page, planning, db_path, serve, PHONE)
+    following = page.locator(".deck-arrows button").nth(1)
+    for _ in range(3):
+        following.click()
+    _tap(page, 1)
+    assert "commented" in page.locator(".deck-dots span").nth(3).get_attribute("class")
+    boxes = [o.bounding_box() for o in page.locator(f"{_Q} .choice-option").all()]
+    assert all(b["height"] >= 44 and b["x"] + b["width"] <= PHONE["width"] for b in boxes)
+    page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
+    page.evaluate("() => window.scrollTo(0, 0)")
+    assert layout_problems(page) == []

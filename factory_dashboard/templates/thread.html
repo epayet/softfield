@@ -340,21 +340,30 @@
       {% if msg.points %}
       {% with deck = msg.points %}{% include "_partials/deck_nav.html" %}{% endwith %}
       <ol class="deck">
+      {% set live = msg.latest and next_reply is none and not merged_on %}
       {% for p in msg.points %}
-        <li class="point" data-point="{{ p.n }}">
+        {# F459: a question the lead gave options is answered by tapping one, as a choice is #}
+        {% set asks = p.outcome == "question" and p.options %}
+        <li class="point{{ ' choice' if asks }}" data-point="{{ p.n }}">
           <b>{{ p.n }}</b>
           <div>
+            {% if asks %}<i class="tag">Your choice</i>{% endif %}
             <b>{{ p.title_html | safe if p.title_html else p.title }}</b>
             {% if p.answer %}<span class="answer">{{ p.answer_html | safe }}</span>{% endif %}
             {% if p.action and not p.memory_plate %}<span class="action"><i>→ </i>{{ p.action_html | safe }}</span>{% endif %}
             {% if p.memory_plate %}
             {{ p.memory_plate | safe }}
             {% endif %}
-            {% if msg.latest and next_reply is none and not merged_on %}
+            {% if asks %}
+            {% with point=p, bare=true, off=not live %}{% include "_partials/choice_options.html" %}{% endwith %}
+            {% endif %}
+            {% if live %}
             <details class="comment-box">
               <summary class="fold">Comment…</summary>
-              <textarea class="comment" data-point="{{ p.n }}" rows="2" aria-label="Your comment on point {{ p.n }}"></textarea>
+              {# a question's words go into the hidden comment below, with the option (choice.js) #}
+              <textarea {% if asks %}class="choice-words" autocomplete="off"{% else %}class="comment" data-point="{{ p.n }}"{% endif %} rows="2" aria-label="Your comment on point {{ p.n }}"></textarea>
             </details>
+            {% if asks %}<textarea class="comment" data-point="{{ p.n }}" autocomplete="off" aria-hidden="true" hidden></textarea>{% endif %}
             {% endif %}
           </div>
         </li>
@@ -402,7 +411,9 @@
       {% endif %}
       {# F48 D2: the refused message Try again brought here; the send names it, once #}
       <input type="hidden" name="again" value="{{ again_id }}">
-      {% if points and not next_reply %}<span id="progress" data-points="{{ points }}">{{ points }} points · 0 comments</span>{% endif %}
+      {# F459: the latest reply's questions with options, while they can be tapped #}
+      {% set questions = 0 if merged_on or next_reply else messages | selectattr("latest") | map(attribute="points") | sum(start=[]) | selectattr("outcome", "equalto", "question") | selectattr("options") | list | length %}
+      {% if points and not next_reply %}<span id="progress" data-points="{{ points }}" data-questions="{{ questions }}">{{ points }} points · {% if questions %}0 of {{ questions }} answered · {% endif %}0 comments</span>{% endif %}
       {% if next_reply %}
       <label>Add a note · the lead reads it after this reply
       {% else %}
@@ -419,7 +430,7 @@
         <span id="reply-status" class="aside">Every note sent before the lead starts again goes in one reply.</span>
         {% else %}
         <button type="submit" class="btn go" data-sending="Sending…">{{ "Send" if has_thread else "Send to the lead" }}</button>
-        <span id="reply-status" class="aside">Every point is agreed unless you comment on it.</span>
+        <span id="reply-status" class="aside">Every point is agreed unless you comment on it.{% if questions %} A question you leave follows the lead's pick.{% endif %}</span>
         {% endif %}
       </div>
     </form>
@@ -427,8 +438,12 @@
       document.addEventListener("input", () => {
         const progress = document.getElementById("progress");
         if (!progress) return;
-        const n = Array.from(document.querySelectorAll("textarea.comment")).filter(t => t.value.trim()).length;
-        progress.textContent = `${progress.dataset.points} points · ${n} comment${n === 1 ? "" : "s"}`;
+        const said = Array.from(document.querySelectorAll("textarea.comment")).filter(t => t.value.trim());
+        const answered = said.filter(t => t.closest(".point.choice")).length;
+        const n = said.length - answered;
+        const questions = Number(progress.dataset.questions);
+        const answers = questions ? `${answered} of ${questions} answered · ` : "";
+        progress.textContent = `${progress.dataset.points} points · ${answers}${n} comment${n === 1 ? "" : "s"}`;
       });
       // The box emptied: what comes next is a new message, and the refused one keeps its card
       document.getElementById("reply").elements.text.addEventListener("input", (event) => {
@@ -507,7 +522,7 @@
         const details = summary.parentElement;
         details.open = !details.open;
         if (details.open) {
-          const textarea = details.querySelector("textarea.comment");
+          const textarea = details.querySelector("textarea");
           if (textarea) textarea.focus();
         }
       });
@@ -544,6 +559,7 @@
   </div>
 
 </div>
+<script src="{{ static('choice.js') }}"></script>
 <script src="{{ static('deck.js') }}"></script>
 <script src="{{ static('files.js') }}"></script>
 {% endblock %}
