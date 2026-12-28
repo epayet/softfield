@@ -17,6 +17,7 @@ from tests.factory_dashboard.conftest import (
     NOW,
     PROJECT,
     _at,
+    open_page,
     write_tickets,
 )
 
@@ -1307,3 +1308,138 @@ def test_ticket_body_fallback_shows_raw_when_no_parsed_body(tickets_client):
     # No parsed structure in the goal section
     assert "<ul>" not in goal_section
     assert "<li>" not in goal_section
+
+
+def test_blocked_ticket_page_shows_job_said_plate(planning, db_path, serve):
+    """A ticket blocked with the words "I changed nothing: the page is gone." shows, in
+    its Blocked panel, "The lead ticket changed nothing." with "The job said" and those
+    words under it."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m_id = metrics.upsert_milestone(
+            conn,
+            project,
+            "f9-lead-briefs",
+            title="The lead's briefs",
+            status="ripe",
+            started=_at(timedelta(days=-10)),
+            ended=_at(timedelta(days=-2)),
+        )
+        metrics.upsert_ticket(conn, project, "f9-01-x", milestone_id=m_id, state="ripe")
+        first = "f9-01-x blocked: the lead ticket changed nothing"
+        second = "I changed nothing: the page is gone."
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text=f"{first}\n{second}",
+            created=_at(timedelta(hours=4)),
+        )
+    finally:
+        conn.close()
+
+    html = serve().get("/tickets/f9-01-x").text
+    raw = section_raw(html, "blocked")
+    assert 'class="job-said"' in raw
+    assert "The job said" in raw
+    assert "I changed nothing: the page is gone." in raw
+
+
+@pytest.mark.parametrize("in_bugs", [True, False])
+def test_blocked_bug_ticket_page_shows_job_said_plate(db_path, serve, in_bugs):
+    """A bug ticket, which has no card, shows the job's words too."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m_id = metrics.upsert_milestone(conn, project, "bugs") if in_bugs else None
+        metrics.upsert_ticket(conn, project, "bug-90-broken", milestone_id=m_id, state="blocked")
+        first = "bug-90-broken blocked: waiting on f12-03"
+        second = "I changed nothing: the page is gone."
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "bug-90-broken",
+            text=f"{first}\n{second}",
+            created=_at(timedelta(hours=4)),
+        )
+    finally:
+        conn.close()
+
+    html = serve().get("/tickets/bug-90-broken").text
+    raw = section_raw(html, "blocked")
+    assert 'class="job-said"' in raw
+    assert "The job said" in raw
+    assert "I changed nothing: the page is gone." in raw
+
+
+def test_blocked_ticket_with_no_words_has_no_plate(db_path, serve):
+    """A blocked ticket with no words has no plate, and its panel looks as today."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m_id = metrics.upsert_milestone(
+            conn,
+            project,
+            "f9-lead-briefs",
+            title="The lead's briefs",
+            status="ripe",
+            started=_at(timedelta(days=-10)),
+            ended=_at(timedelta(days=-2)),
+        )
+        metrics.upsert_ticket(conn, project, "f9-01-x", milestone_id=m_id, state="ripe")
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text="f9-01-x blocked: the lead ticket changed nothing",
+            created=_at(timedelta(hours=4)),
+        )
+    finally:
+        conn.close()
+
+    html = serve().get("/tickets/f9-01-x").text
+    raw = section_raw(html, "blocked")
+    assert 'class="job-said"' not in raw
+    assert "The job said" not in raw
+    assert 'id="blocked"' in html
+
+
+def test_at_390px_long_word_in_ticket_plate_wraps_and_page_does_not_scroll(page, db_path, serve):
+    """At 390 px wide, a long word in the plate wraps and the page doesn't scroll sideways."""
+    long_word = "x" * 200
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        m_id = metrics.upsert_milestone(
+            conn,
+            project,
+            "f9-lead-briefs",
+            title="The lead's briefs",
+            status="ripe",
+            started=_at(timedelta(days=-10)),
+            ended=_at(timedelta(days=-2)),
+        )
+        metrics.upsert_ticket(conn, project, "f9-01-x", milestone_id=m_id, state="ripe")
+        first = "f9-01-x blocked: the lead ticket changed nothing"
+        metrics.upsert_owner_item(
+            conn,
+            project,
+            "blocked",
+            "f9-01-x",
+            text=f"{first}\n{long_word}",
+            created=_at(timedelta(hours=4)),
+        )
+    finally:
+        conn.close()
+
+    open_page(page, serve(), "/tickets/f9-01-x")
+    page.set_viewport_size({"width": 390, "height": 800})
+    plate = page.locator(".job-said p")
+    plate.wait_for()
+    bbox = plate.bounding_box()
+    assert bbox is not None
+    assert bbox["width"] <= 390

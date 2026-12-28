@@ -2172,6 +2172,7 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 .job-said::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 0 solid var(--tick); border-width: 0 2px 2px 0; }
 .job-said b { display: block; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
 .job-said p { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.aside .job-said { margin: 0 0 10px; }
 .refused-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; }
 .refused-words { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 /* Set aside and Archived fold: their plate is the summary, which .panel > h2 can't reach */

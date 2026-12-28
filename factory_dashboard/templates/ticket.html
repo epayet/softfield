@@ -15,6 +15,12 @@
 <section id="blocked" class="panel aside blocked{% if blocked_sent %} sent{% endif %}">
   <div class="plate"><b>Blocked</b><span>.softfield/tasks/blocked/</span></div>
   <p class="say">{{ blocked.sentence }}</p>
+  {% if blocked.said %}
+  <div class="job-said">
+    <b>The job said</b>
+    <p>{{ blocked.said }}</p>
+  </div>
+  {% endif %}
   <p class="then">It won't run again until you choose below.</p>
   {% if fix_card %}
   <div class="fix">
