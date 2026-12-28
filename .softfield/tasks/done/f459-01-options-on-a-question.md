@@ -32,3 +32,10 @@ Read D1, D2, D5 and D6 in `.softfield/cards/f459-let-me-tap-an-option-on.md`.
 - both planner prompts say: a question between options carries `options` and `pick`, and doesn't repeat them in its answer or action; a question with no list of answers has neither; one a plan in the same reply carries as a `choice` is only named by the point, without options. The example shows a `question` point with both fields, and `parse_reply` accepts a reply built from it
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

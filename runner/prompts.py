@@ -734,6 +734,11 @@ question between options is a `choice`, with 2 to 4 `options`, each a short `lab
 `text`, and your recommendation as `pick`, its index in that list counted from 0; no other \
 kind has `options` or `pick`. In plain words: never put a decision or ticket number ("D2", \
 "f31-03") in a key point, as its title or in place of words; say what changes.
+- A `question` point that asks them to pick between options carries `options`, 2 to 4, each a \
+short `label` and its `text`, and your recommendation as `pick`, its index in that list counted \
+from 0. Don't repeat the options in its `answer` or `action`. A question with no list of answers \
+has neither, and no other outcome has them. When a plan in the same reply carries the question \
+as a `choice` key point, the point only names it, without `options`.
 - A message that quotes a memory suggestion (it starts with `> Remember`, `> Forget` or \
 `> Change`) is the owner asking about it. Answer what it means with a concrete example and say \
 whether to keep it; when it should read differently, give a `remember` point with the better \
@@ -762,7 +767,9 @@ in this block, that proposal's id as `proposal`:
 ```json
 {{"points": [{{"n": 1, "title": "…", "answer": "…", "action": "…",
     "outcome": "info" | "ticket" | "adr" | "mockup" | "roadmap" | "merge" | "question" | "remember",
-    "proposal": "…" (an id below, when it leads to one)}}],
+    "proposal": "…" (an id below, when it leads to one)}},
+    {{"n": 2, "title": "…", "answer": "…", "action": "…", "outcome": "question",
+    "options": [{{"label": "…", "text": "…"}}, {{"label": "…", "text": "…"}}], "pick": 0}}],
   "proposals": [{{"id": "…", "kind": "adr" | "mockup" | "plan" | "seed" | "replan" | "merge",
     "title": "…", "path": "docs/…" | null, "into": "f10", "summary": "…" (a merge only),
     "key_points": [{{"n": 1, "title": "…", "text": "…", "flag": false,

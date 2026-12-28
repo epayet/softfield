@@ -1,6 +1,7 @@
 """The developer's prompt (ADR 12 item 1): one finish line, last before any retry text."""
 
 import inspect
+import json
 import re
 import shlex
 import time
@@ -12,7 +13,7 @@ import pytest
 
 from factory_dashboard.queries import LeadRow
 from factory_dashboard.reports import ClaudeWeek, LastAttempts, Week
-from runner import allowance, memory, milestone, prompts, shots
+from runner import allowance, memory, milestone, planner, prompts, shots
 from runner.config import Checks
 from runner.prompts import local_prompt
 from runner.tasks import parse_task
@@ -780,6 +781,28 @@ def test_both_planner_prompts_ask_for_each_key_points_kind_in_plain_words(text):
     example = block[block.index('"key_points"') :]
     assert '"kind": "info" | "attention" | "choice"' in example
     assert '"options": [{"label": "…", "text": "…"}, ' in example and '"pick": 0' in example
+
+
+@pytest.mark.parametrize(
+    "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
+)
+def test_both_planner_prompts_ask_for_a_questions_options_on_its_point(text):
+    """F459 D1, D6: a question between options carries them once, one with no list has none,
+    and one a proposal's `choice` asks is only named. The example's own point is read."""
+    rendered = text.format(thread="F1", card="f1", comments="", text="x", threads="none")
+    rules, block = rendered.split("```json", 1)
+    [rule] = [b for b in rules.split("\n- ") if b.startswith("A `question` point")]
+    assert "`options`" in rule and "`pick`" in rule and "2 to 4" in rule
+    assert "`label`" in rule and "`text`" in rule and "counted from 0" in rule
+    assert "Don't repeat the options in its `answer` or `action`" in rule
+    assert "no list of answers has neither" in rule
+    assert "`choice` key point" in rule and "only names it, without `options`" in rule
+    [example] = re.findall(r'\{"n": 2, "title": "…", "answer".*?"pick": 0\}', block, re.DOTALL)
+    point = json.loads(example)
+    assert point["outcome"] == "question"
+    reply = planner.parse_reply(f"```json\n{json.dumps({'points': [point]})}\n```")
+    assert reply.points == (point,) and (reply.note, reply.ignored) == (None, None)
+    assert len(point["options"]) == 2 and point["pick"] == 0
 
 
 @pytest.mark.parametrize(

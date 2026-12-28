@@ -89,7 +89,8 @@ class EmptyMessage(PlannerError):
 class Reply:
     """A planner job's reply: its free text, and the block's points and proposals. ``note``
     says why there are none when the block was missing or broken. ``title`` is the block's
-    name for a card still an idea (F31 D7); ``ignored`` says why when it can't be one."""
+    name for a card still an idea (F31 D7); ``ignored`` says what of a block that was read
+    couldn't be used, and why: a title, a question's options, a ``remember`` line."""
 
     text: str
     points: tuple[dict[str, Any], ...] = ()
@@ -861,6 +862,23 @@ def without_merged(doc: str, key: str, notes: str) -> str | None:
     return f"{before}\n\n{rest}" if rest else f"{before}\n"
 
 
+def _listed(point: Mapping[str, Any]) -> str:
+    """A question's options as lines under its point, the lead's pick marked (F459 D5): the
+    answer's text no longer says them. Nothing for a point without any, or with ones stored
+    before they were checked."""
+    if point.get("outcome") != "question":
+        return ""
+    try:
+        _options(point, "a point")
+    except PlannerError:
+        return ""
+    return "".join(
+        f"\n   - {option['label']}: {option['text']}"
+        + (" (lead's pick)" if n == point["pick"] else "")
+        for n, option in enumerate(point["options"])
+    )
+
+
 def history(messages: Sequence[sqlite3.Row | Mapping[str, Any]], merged: str | None = None) -> str:
     """A thread's earlier messages in words, for a job with no session to resume: the lead's
     text and its points. Lead replies written outside a job (2026-10-07) have no session. With
@@ -874,7 +892,7 @@ def history(messages: Sequence[sqlite3.Row | Mapping[str, Any]], merged: str | N
             lines = [f"On point {p['n']}: {p['comment']}" for p in points if "comment" in p]
         else:
             lines = [
-                f"{p.get('n')}. {p.get('title')}: {p.get('answer')} ({p.get('action')})"
+                f"{p.get('n')}. {p.get('title')}: {p.get('answer')} ({p.get('action')}){_listed(p)}"
                 for p in points
             ]
         said.append("\n".join([f"{who}:", str(message["text"]).strip(), *lines]).strip())
@@ -1030,6 +1048,7 @@ def _exported(message: sqlite3.Row | Mapping[str, Any]) -> str:
     else:
         said = [
             f"{p.get('n')}. **{p.get('title')}**: {p.get('answer')}\n   Action: {p.get('action')}"
+            + _listed(p)
             for p in points
         ]
     parts.append("\n".join(said))
@@ -1170,17 +1189,44 @@ def parse_reply(text: str, known: Collection[str] = ()) -> Reply:
     except PlannerError as exc:
         return Reply(whole, note=f"the reply's json block was not read: {exc}")
     around = [whole[: block.start()].strip(), whole[block.end() :].strip()]
-    title, ignored = _title(given)
+    title, no_title = _title(given)
     said = "\n\n".join(part for part in around if part)
-    points, note = _remembered(points)
-    return Reply(said, points, proposals, title=title, ignored=ignored, note=note)
+    points, no_line = _remembered(points)
+    points, no_options = _offered(points)
+    ignored = "; ".join(why for why in (no_title, no_line, *no_options) if why)
+    return Reply(said, points, proposals, title=title, ignored=ignored or None)
+
+
+def _offered(
+    points: tuple[dict[str, Any], ...],
+) -> tuple[tuple[dict[str, Any], ...], list[str]]:
+    """F459 D1 and D2: a ``question`` point may carry ``options`` and the lead's ``pick``,
+    checked as a choice's are. Bad ones, and any on a point of another outcome, are left out,
+    with why; a question's answer says so too. A null is one not given."""
+    read, why = [], []
+    for point in points:
+        given = {key: point[key] for key in ("options", "pick") if point.get(key) is not None}
+        point = {key: value for key, value in point.items() if key not in ("options", "pick")}
+        if given:
+            what = f"point {point['n']}"
+            if point.get("outcome") != "question":
+                why.append(f"{what} has options or a pick, but only a question does")
+            else:
+                try:
+                    _options(given, what)
+                    point |= given
+                except PlannerError as exc:
+                    why.append(str(exc))
+                    point["answer"] = f"{point['answer']} (Its options couldn't be read.)"
+        read.append(point)
+    return tuple(read), why
 
 
 def _remembered(
     points: tuple[dict[str, Any], ...],
 ) -> tuple[tuple[dict[str, Any], ...], str | None]:
     """F180 D5: a ``remember`` point carries one suggestion line in its ``action``. One whose
-    action isn't a line stays as an ``info`` point, and the note says which."""
+    action isn't a line stays as an ``info`` point, and the reason names it."""
     read, bad = [], []
     for point in points:
         if point.get("outcome") == "remember":
@@ -1373,11 +1419,17 @@ def _kind(point: Mapping[str, Any], what: str) -> None:
         raise PlannerError(f"{what}'s kind is one of {', '.join(KINDS)}, not {kind!r}")
     if kind == "info" and point.get("flag") is True:
         raise PlannerError(f"{what} is flagged, so it needs a look: its kind isn't info")
-    options, pick = point.get("options"), point.get("pick")
     if kind != "choice":
-        if options is not None or pick is not None:
+        if point.get("options") is not None or point.get("pick") is not None:
             raise PlannerError(f"{what} has options or a pick, but only a choice does")
         return
+    _options(point, what)
+
+
+def _options(point: Mapping[str, Any], what: str) -> None:
+    """A choice's ``options`` and the lead's ``pick`` among them (F67 D4): a key point's, and a
+    question's on a thread (F459 D1)."""
+    options, pick = point.get("options"), point.get("pick")
     if not (
         isinstance(options, list)
         and _MIN_OPTIONS <= len(options) <= _MAX_OPTIONS

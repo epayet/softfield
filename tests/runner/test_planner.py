@@ -283,12 +283,114 @@ def test_a_remember_point_with_a_valid_line_is_kept_as_it_is():
 
 
 @pytest.mark.parametrize("action", ["Nothing", "> Remember: no scope", "> Forget (you):", ""])
-def test_a_remember_point_without_a_valid_line_becomes_info_with_a_note(action):
+def test_a_remember_point_without_a_valid_line_becomes_info_and_keeps_the_points(action):
     point = _point(1, outcome="remember", action=action)
     other = _point(2, outcome="ticket")
     reply = planner.parse_reply(_reply({"points": [point, other]}))
     assert reply.points == (_point(1, outcome="info", action=action), other)
-    assert reply.note is not None and "point 1" in reply.note and "remember" in reply.note
+    assert reply.note is None
+    assert reply.ignored is not None
+    assert "point 1" in reply.ignored and "remember" in reply.ignored
+
+
+# --- a question's options on a thread's point (F459 D1, D2) ------------------------------------
+
+
+@pytest.mark.parametrize("count", [2, 4])
+def test_a_questions_options_and_pick_are_read_with_it(count):
+    point = _point(1, outcome="question", options=_options(count), pick=count - 1)
+    reply = planner.parse_reply(_reply({"points": [point]}))
+    assert reply.points == (point,)
+    assert (reply.note, reply.ignored) == (None, None)
+
+
+@pytest.mark.parametrize("more", [{}, {"options": None, "pick": None}])
+def test_a_question_without_options_reads_as_before(more):
+    reply = planner.parse_reply(_reply({"points": [_point(1, outcome="question", **more)]}))
+    assert reply.points == (_point(1, outcome="question"),)
+    assert (reply.note, reply.ignored) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("bad", "why"),
+    [
+        ({"pick": 0}, "options"),
+        ({"options": _options(1), "pick": 0}, "options"),
+        ({"options": _options(5), "pick": 0}, "options"),
+        ({"options": "ab", "pick": 0}, "options"),
+        ({"options": [{"label": "A"}, {"label": "B"}], "pick": 0}, "options"),
+        ({"options": _options(2)}, "pick"),
+        ({"options": _options(2), "pick": 2}, "pick"),
+        ({"options": _options(2), "pick": True}, "pick"),
+    ],
+)
+def test_a_questions_bad_options_cost_only_the_buttons(bad, why):
+    point = _point(3, outcome="question", **bad)
+    other = _point(4, outcome="ticket")
+    reply = planner.parse_reply(_reply({"points": [point, other], "proposals": [PROPOSAL]}))
+    said = "So. (Its options couldn't be read.)"
+    assert reply.points == ({**_point(3, outcome="question"), "answer": said}, other)
+    assert reply.proposals == (PROPOSAL,)
+    assert reply.note is None
+    assert reply.ignored is not None and "point 3" in reply.ignored and why in reply.ignored
+
+
+@pytest.mark.parametrize("more", [{}, {"outcome": "info"}, {"outcome": "ticket"}])
+@pytest.mark.parametrize("given", [{"options": _options(2), "pick": 0}, {"pick": 0}])
+def test_options_on_a_point_that_is_no_question_are_left_out(more, given):
+    reply = planner.parse_reply(_reply({"points": [_point(1, **more, **given), _point(2)]}))
+    assert reply.points == (_point(1, **more), _point(2))  # its answer is as given
+    assert reply.note is None
+    assert reply.ignored is not None and "point 1" in reply.ignored
+
+
+def test_a_bad_title_and_bad_options_both_give_their_reason():
+    point = _point(1, outcome="question", options=_options(1), pick=0)
+    remember = _point(2, outcome="remember")
+    reply = planner.parse_reply(_reply({"points": [point, remember], "title": "x" * 81}))
+    assert reply.note is None and reply.ignored is not None
+    for why in ("title", "point 1", "options", "point 2", "remember"):
+        assert why in reply.ignored
+
+
+OFFERED = _point(
+    1,
+    outcome="question",
+    options=[{"label": "Keep", "text": "As now."}, {"label": "Drop", "text": "Remove it."}],
+    pick=1,
+)
+
+
+def test_a_threads_history_and_export_list_a_questions_options_and_the_pick():
+    message = {
+        "author": "lead",
+        "at": "2026-10-29T12:00:00+00:00",
+        "text": "Hello.",
+        "points": json.dumps([OFFERED]),
+        "proposals": None,
+    }
+    earlier = planner.history([message])
+    assert "1. Point 1: So. (Nothing)\n   - Keep: As now.\n   - Drop: Remove it. (lead's pick)" in (
+        earlier
+    )
+    assert earlier.count("lead's pick") == 1
+    exported = planner._exported(message)
+    assert (
+        "Action: Nothing\n>    - Keep: As now.\n>    - Drop: Remove it. (lead's pick)" in exported
+    )
+    assert exported.count("lead's pick") == 1
+
+
+def test_an_older_points_unchecked_options_are_not_listed():
+    """Before F459 any field of a point was stored as given."""
+    message = {
+        "author": "lead",
+        "at": "2026-10-29T12:00:00+00:00",
+        "text": "Hello.",
+        "points": json.dumps([_point(1, outcome="question", options="yes or no", pick=7)]),
+        "proposals": None,
+    }
+    assert "yes or no" not in planner.history([message]) + planner._exported(message)
 
 
 @pytest.mark.parametrize(
