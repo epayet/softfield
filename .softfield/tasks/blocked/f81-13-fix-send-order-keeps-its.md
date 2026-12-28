@@ -26,3 +26,9 @@ f69-i-want-a-button-to-switch-C1830-1: Disabled Send new order button loses its 
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: blocked
+reason: the lead ticket changed nothing
+```
