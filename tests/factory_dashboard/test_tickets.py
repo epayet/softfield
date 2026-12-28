@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from runner import metrics
 from runner.metrics import open_db
+from runner.ticket_checks import blocked_text
 from tests.factory_dashboard.conftest import (
     LOCAL,
     NOW,
@@ -1310,136 +1311,47 @@ def test_ticket_body_fallback_shows_raw_when_no_parsed_body(tickets_client):
     assert "<li>" not in goal_section
 
 
-def test_blocked_ticket_page_shows_job_said_plate(planning, db_path, serve):
-    """A ticket blocked with the words "I changed nothing: the page is gone." shows, in
-    its Blocked panel, "The lead ticket changed nothing." with "The job said" and those
-    words under it."""
+def _changed_nothing(
+    db_path: Path, words: str, ticket: str = "f9-01-x", card: str | None = "f9-lead-briefs"
+) -> None:
+    """``ticket`` of ``card`` blocked because its job changed nothing, with the job's last
+    ``words`` as the runner stores them: the item's second line, or none."""
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
-        m_id = metrics.upsert_milestone(
-            conn,
-            project,
-            "f9-lead-briefs",
-            title="The lead's briefs",
-            status="ripe",
-            started=_at(timedelta(days=-10)),
-            ended=_at(timedelta(days=-2)),
-        )
-        metrics.upsert_ticket(conn, project, "f9-01-x", milestone_id=m_id, state="ripe")
-        first = "f9-01-x blocked: the lead ticket changed nothing"
-        second = "I changed nothing: the page is gone."
-        metrics.upsert_owner_item(
-            conn,
-            project,
-            "blocked",
-            "f9-01-x",
-            text=f"{first}\n{second}",
-            created=_at(timedelta(hours=4)),
-        )
+        m_id = metrics.upsert_milestone(conn, project, card) if card else None
+        metrics.upsert_ticket(conn, project, ticket, milestone_id=m_id, state="blocked")
+        text = blocked_text(ticket, "the lead ticket changed nothing", 0, words)
+        created = _at(timedelta(hours=4))
+        metrics.upsert_owner_item(conn, project, "blocked", ticket, text=text, created=created)
     finally:
         conn.close()
 
-    html = serve().get("/tickets/f9-01-x").text
-    raw = section_raw(html, "blocked")
-    assert 'class="job-said"' in raw
-    assert "The job said" in raw
-    assert "I changed nothing: the page is gone." in raw
+
+@pytest.mark.parametrize(
+    ("ticket", "card"),
+    [("f9-01-x", "f9-lead-briefs"), ("bug-90-broken", "bugs"), ("bug-90-broken", None)],
+)
+def test_a_blocked_tickets_page_shows_what_the_job_said(db_path, serve, ticket, card):
+    """Under the reason, once and as typed; a bug ticket, which has no card, shows it too."""
+    _changed_nothing(db_path, "No <b>hook</b> to call.", ticket, card)
+    raw = section_raw(serve().get(f"/tickets/{ticket}").text, "blocked")
+    reason, plate = raw.split('class="job-said"')
+    assert "The lead ticket changed nothing." in reason
+    assert "The job said" in plate
+    assert raw.count("No &lt;b&gt;hook&lt;/b&gt; to call.") == 1
 
 
-@pytest.mark.parametrize("in_bugs", [True, False])
-def test_blocked_bug_ticket_page_shows_job_said_plate(db_path, serve, in_bugs):
-    """A bug ticket, which has no card, shows the job's words too."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        m_id = metrics.upsert_milestone(conn, project, "bugs") if in_bugs else None
-        metrics.upsert_ticket(conn, project, "bug-90-broken", milestone_id=m_id, state="blocked")
-        first = "bug-90-broken blocked: waiting on f12-03"
-        second = "I changed nothing: the page is gone."
-        metrics.upsert_owner_item(
-            conn,
-            project,
-            "blocked",
-            "bug-90-broken",
-            text=f"{first}\n{second}",
-            created=_at(timedelta(hours=4)),
-        )
-    finally:
-        conn.close()
-
-    html = serve().get("/tickets/bug-90-broken").text
-    raw = section_raw(html, "blocked")
-    assert 'class="job-said"' in raw
-    assert "The job said" in raw
-    assert "I changed nothing: the page is gone." in raw
+def test_a_blocked_ticket_whose_job_said_nothing_has_no_plate(db_path, serve):
+    _changed_nothing(db_path, "")
+    raw = section_raw(serve().get("/tickets/f9-01-x").text, "blocked")
+    assert "The lead ticket changed nothing." in raw
+    assert "job-said" not in raw
 
 
-def test_blocked_ticket_with_no_words_has_no_plate(db_path, serve):
-    """A blocked ticket with no words has no plate, and its panel looks as today."""
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        m_id = metrics.upsert_milestone(
-            conn,
-            project,
-            "f9-lead-briefs",
-            title="The lead's briefs",
-            status="ripe",
-            started=_at(timedelta(days=-10)),
-            ended=_at(timedelta(days=-2)),
-        )
-        metrics.upsert_ticket(conn, project, "f9-01-x", milestone_id=m_id, state="ripe")
-        metrics.upsert_owner_item(
-            conn,
-            project,
-            "blocked",
-            "f9-01-x",
-            text="f9-01-x blocked: the lead ticket changed nothing",
-            created=_at(timedelta(hours=4)),
-        )
-    finally:
-        conn.close()
-
-    html = serve().get("/tickets/f9-01-x").text
-    raw = section_raw(html, "blocked")
-    assert 'class="job-said"' not in raw
-    assert "The job said" not in raw
-    assert 'id="blocked"' in html
-
-
-def test_at_390px_long_word_in_ticket_plate_wraps_and_page_does_not_scroll(page, db_path, serve):
-    """At 390 px wide, a long word in the plate wraps and the page doesn't scroll sideways."""
-    long_word = "x" * 200
-    conn = metrics.open_db(db_path)
-    try:
-        project = metrics.upsert_project(conn, PROJECT)
-        m_id = metrics.upsert_milestone(
-            conn,
-            project,
-            "f9-lead-briefs",
-            title="The lead's briefs",
-            status="ripe",
-            started=_at(timedelta(days=-10)),
-            ended=_at(timedelta(days=-2)),
-        )
-        metrics.upsert_ticket(conn, project, "f9-01-x", milestone_id=m_id, state="ripe")
-        first = "f9-01-x blocked: the lead ticket changed nothing"
-        metrics.upsert_owner_item(
-            conn,
-            project,
-            "blocked",
-            "f9-01-x",
-            text=f"{first}\n{long_word}",
-            created=_at(timedelta(hours=4)),
-        )
-    finally:
-        conn.close()
-
-    open_page(page, serve(), "/tickets/f9-01-x")
+def test_a_long_word_of_the_job_wraps_on_a_phone(page, db_path, serve):
+    _changed_nothing(db_path, "x" * 200)
     page.set_viewport_size({"width": 390, "height": 800})
-    plate = page.locator(".job-said p")
-    plate.wait_for()
-    bbox = plate.bounding_box()
-    assert bbox is not None
-    assert bbox["width"] <= 390
+    open_page(page, serve(), "/tickets/f9-01-x")
+    assert page.locator(".job-said p").evaluate("p => p.scrollWidth <= p.clientWidth")
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390

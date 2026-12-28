@@ -48,13 +48,9 @@ def get_blocked_info(
     ).fetchone()
     if row is None:
         return None
-    _text = row["text"]
-    said: str | None = None
-    if "\n" in _text:
-        _text, said = _text.split("\n", 1)
-        if not said.strip():
-            said = None
-    reason = _text.removeprefix(f"{ticket} blocked: ")
+    first, _, words = row["text"].partition("\n")  # as ``blocked_text`` writes it
+    said = words or None
+    reason = first.removeprefix(f"{ticket} blocked: ")
     # Find the latest runner message starting with "<ticket> blocked:" on this project
     runner = conn.execute(
         "SELECT m.at, m.thread_id, t.card FROM planner_messages m"

@@ -41,6 +41,14 @@ def test_a_requeued_task_gets_its_own_log_folder(tmp_path):
             "Both tests/**/test_*.py and runner/**/x.py.",
         ),
         ("A stray ``` fence\ttab\u2028and\x00 nul", "A stray fence tab and nul"),
+        (  # f81-13's own of 28 December, shortened
+            "I changed nothing: `f81-13` can't be done as written.\n\n**Why:**\n"
+            "- **The rule it cites is gone.** `.btn.go:disabled` overrides it. F123"
+            " (`f614bfab`, 2026-12-03) removed both `.send-order` rules.\n",
+            "I changed nothing: f81-13 can't be done as written. Why: The rule it cites is gone."
+            " .btn.go:disabled overrides it. F123 (f614bfab, 2026-12-03) removed both"
+            " .send-order rules.",
+        ),
     ],
 )
 def test_the_last_words_are_plain_text_on_one_line(message, words):
