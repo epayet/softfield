@@ -23,3 +23,4 @@ The code rules are in `AGENTS.md`, for anyone working here. Softfield is the fac
 
 - **A milestone key is unique per project only:** every lookup by key carries its project, and a card is stored by its short key in lower case (`f304`), never "F1". (owner, 2026-12-10, from the backfill)
 - A test never reads a file I change from the dashboard (project.md, the board order, cards, the README); it builds its own copy in a temporary folder. Nothing automatically checks what I write in a README, because its words are mine. (owner, 2026-12-25, from F424's thread)
+- A link that leaves Softfield opens in a new tab, and a link inside it stays in the same tab, so I never lose the page I was on. (owner, 2026-12-28, from F464's thread)
