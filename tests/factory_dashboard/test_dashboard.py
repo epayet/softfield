@@ -6,9 +6,9 @@ import re
 
 import pytest
 
-from tests.factory_dashboard.conftest import STATIC, open_page, token_colour
+from tests.factory_dashboard.conftest import PROJECT, STATIC, open_page, token_colour
 from tests.factory_dashboard.test_app import _pause_asked
-from tests.factory_dashboard.test_overview import open_overview
+from tests.factory_dashboard.test_overview import _plan, open_overview
 from tests.layout import DISPLAY, PHONE, layout_problems
 
 
@@ -313,12 +313,22 @@ def test_queue_panel_title_is_h2():
     assert "<h2>Queue</h2>" in queue_html
 
 
-def test_queued_job_count_has_text_separator():
+@pytest.mark.parametrize(
+    ("tickets", "words"),
+    [
+        (("f1-05-first",), "1 ticket waiting"),
+        (("f1-05-first", "f1-06-second"), "2 tickets waiting"),
+    ],
+)
+def test_queued_job_count_has_text_separator(serve, db_path, tickets, words):
     """f81-10: the count has a whitespace separator so it does not touch the <small> text."""
-    queue_html = (STATIC.parent / "templates" / "_partials" / "queue.html").read_text()
-    assert "{{ plan.tickets }} <small>" in queue_html, (
-        "the plan's count must be separated from <small> by a space",
-    )
+    _plan(db_path, *((PROJECT, ticket) for ticket in tickets))
+    html = serve().get("/").text
+    count = re.search(r'<span class="count">(.*?)</span>\s*</p>', html, re.S)
+    assert count, "no queue count"
+    # As a browser's textContent: tags go and add nothing, so only the page's own spaces remain.
+    text = " ".join(re.sub(r"<[^>]+>", "", count[1]).split())
+    assert text.startswith(f"{words}: "), text
 
 
 def test_about_uses_tick_token():
