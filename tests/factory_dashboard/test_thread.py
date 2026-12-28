@@ -1664,12 +1664,19 @@ _LOGS = [
 ]
 _ASKING: list[dict[str, Any]] = [
     {"n": 1, "title": "Run", "answer": "It runs.", "action": "Nothing", "outcome": "info"},
-    {"n": 2, "title": "Which computer?", "answer": "Tell me.", "outcome": "question"},
+    {
+        "n": 2,
+        "title": "Which computer?",
+        "answer": "I can't tell from here.",
+        "action": "Tell me here.",
+        "outcome": "question",
+    },
     {"n": 3, "title": "Stop", "answer": "It stops.", "action": "Nothing", "outcome": "info"},
     {
         "n": 4,
         "title": "Should Run open the Logs box?",
         "answer": "On a phone the line is cut.",
+        "action": "A small ticket either way.",
         "outcome": "question",
         "options": _LOGS,
         "pick": 0,

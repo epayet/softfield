@@ -765,6 +765,8 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
         reply = planner.Reply("", note=failed)
     if reply.note is not None:
         s.report.notes.append(f"The setup's reply on {row.subject}: {reply.note}.")
+    if reply.ignored is not None:
+        s.report.notes.append(f"The setup's reply on {row.subject}: {reply.ignored}.")
     if result.session_id:
         _record(s, metrics.set_thread_session, found["id"], result.session_id)
     _record(

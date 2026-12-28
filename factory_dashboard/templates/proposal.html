@@ -365,8 +365,6 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     }
   }
 
-  window.updateReview = update;
-
   document.querySelectorAll('.change-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var box = document.querySelector('.comment-box[data-point="' + btn.dataset.point + '"]');
@@ -393,7 +391,7 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     }
     update();
   });
-  document.querySelectorAll('textarea.comment').forEach(function (t) { t.addEventListener('input', update); });
+  document.addEventListener('input', function (e) { if (e.target.matches('textarea.comment')) update(); });
   document.getElementById('proposal-note').addEventListener('input', update);
   // F210 D5: comments that waited in the tab come back into their boxes (deck.js): open
   // them, and Send back takes Approve's place

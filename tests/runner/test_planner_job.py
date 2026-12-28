@@ -1578,6 +1578,24 @@ def test_the_owners_message_on_a_setting_up_project_runs_the_setup_again_with_it
     )
 
 
+def test_a_setups_reply_keeps_its_points_and_says_what_it_could_not_use(
+    repo, fake_model, monkeypatch
+):
+    """F459 D2: a question's bad options cost only the buttons, and the session report says why,
+    on a setup's reply as on a planner's."""
+    _started_from_the_page(repo)
+    point = {"n": 1, "title": "Which?", "answer": "Either.", "action": "Pick one."}
+    asks = {**point, "outcome": "question", "options": [], "pick": 0}
+    _sets_up(monkeypatch, [], reply=f"Hi.\n```json\n{json.dumps({'points': [asks]})}\n```")
+    _run(repo)
+    [reply] = _messages(repo)
+    [kept] = json.loads(str(reply["points"]))
+    assert kept["answer"] == "Either. (Its options couldn't be read.)"
+    reports = (repo / ".softfield/var/sessions").glob("*.md")
+    said = "".join(r.read_text(encoding="utf-8") for r in reports)
+    assert "The setup's reply on m1: point 1's options are 2 to 4 of a label and a text." in said
+
+
 def test_a_setups_message_with_a_file_tells_the_lead_to_open_it(repo, fake_model, monkeypatch):
     """F268 D6: a project being set up answers through its setup, which opens files too."""
     _started_from_the_page(repo)

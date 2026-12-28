@@ -2304,6 +2304,19 @@ def test_a_choice_kept_from_an_earlier_draft_is_never_sent_unseen(
     assert page.locator("#approve-noted").inner_text().lower() == "approve with 1 change"
 
 
+def test_a_settled_proposal_never_shows_an_unsent_option_as_chosen(page, planning, db_path, serve):
+    """Another option tapped and not sent, then the plan approved: the tab still keeps it, but
+    the page shows the pick, which is what was approved, and no words box."""
+    _kinds_page(page, planning, db_path, serve, _WIDE)
+    page.locator(".choice-option").nth(_OTHER).click()
+    page.fill(".choice-words", "Not worth it.")
+    _finished(db_path, planning, "approve_plan", "f6", None, "approved: 2 tickets queued")
+    page.reload()
+    assert page.locator("#settled").is_visible()
+    assert _pressed(page) == ["false", "true", "false"]
+    assert not page.locator(".choice-words").is_visible()
+
+
 def test_an_option_is_escaped(planning, db_path, serve):
     _write(db_path, lambda conn: _review(conn, planning, "f6", _KINDS_PLAN))
     html = _review_page(serve(), "/planning/f6/proposals/plan")

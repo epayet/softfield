@@ -36,7 +36,6 @@
   function answer(p) {
     var chosen = p.options.find(function (o) { return o.getAttribute('aria-pressed') === 'true'; });
     var added = p.words.value.trim();
-    if (!chosen && !p.thread) return; // a sent proposal's: nothing to make it from
     if (!chosen) p.comment.value = p.words.value;
     else if (chosen === p.pick) p.comment.value = '';
     else p.comment.value = 'Chose: ' + chosen.dataset.label + (added ? '\n' + added : '');
@@ -57,7 +56,6 @@
     press(p.options, taken ? null : option);
     showWords(p, option);
     answer(p);
-    window.updateReview && window.updateReview();
   });
 
   // the tab's kept comments are back in their boxes (deck.js): press and fill what they say
@@ -65,6 +63,7 @@
     document.querySelectorAll(POINTS).forEach(function (point) {
       var p = parts(point);
       if (!p.comment || !p.comment.value) return;
+      if (p.options[0].disabled) return; // a settled proposal: what was never sent isn't shown
       var option = p.options.find(function (o) {
         return o !== p.pick && (p.comment.value + '\n').startsWith('Chose: ' + o.dataset.label + '\n');
       });
@@ -90,7 +89,6 @@
       press(p.options, option);
       showWords(p, option);
       if (option !== p.pick) answer(p);
-      window.updateReview && window.updateReview();
     });
   });
 })();
