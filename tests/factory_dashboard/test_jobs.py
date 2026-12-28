@@ -33,9 +33,9 @@ def section(html: str, name: str) -> str:
     return " ".join(re.sub(r"<[^>]+>", " ", match.group(1)).split())
 
 
-def write_jobs(conn: sqlite3.Connection) -> None:
+def write_jobs(conn: sqlite3.Connection) -> int:
     """Jobs with gates, for the jobs page. Not in write_fixture so the overview tests stay
-    pinned."""
+    pinned. Returns the id of the one job with a failed check."""
     project = metrics.upsert_project(conn, PROJECT)
     f1 = metrics.upsert_milestone(conn, project, "f1")
     f1_run = metrics.upsert_run(conn, project, "20260930-100000")
@@ -67,7 +67,7 @@ def write_jobs(conn: sqlite3.Connection) -> None:
         ],
     )
 
-    # A job that failed at a gate
+    # A job that failed at a gate (the only one with a failed check)
     escalated = metrics.upsert_ticket(conn, project, "f1-02-escalated", milestone_id=f1)
     job = metrics.start_job(
         conn,
@@ -79,6 +79,7 @@ def write_jobs(conn: sqlite3.Connection) -> None:
         attempt=1,
         started="2026-09-30T10:05:00+02:00",
     )
+    failed_job_id = job
     metrics.finish_job(
         conn,
         job,
@@ -153,6 +154,8 @@ def write_jobs(conn: sqlite3.Connection) -> None:
         tokens_out=2_000,
     )
 
+    return failed_job_id
+
 
 @pytest.fixture
 def client_with_jobs(db_path: Path):
@@ -164,12 +167,7 @@ def client_with_jobs(db_path: Path):
 
     conn = open_db(db_path)
     try:
-        write_jobs(conn)
-        # The direction/failed job is the one with role="direction" and outcome="failed"
-        failed_row = conn.execute(
-            "SELECT id FROM jobs WHERE role = 'direction' AND outcome = 'failed' LIMIT 1"
-        ).fetchone()
-        failed_id = failed_row["id"] if failed_row else 0
+        failed_id = write_jobs(conn)
         # The escalation job is the one with role="escalation" and outcome="passed"
         esc_row = conn.execute(
             "SELECT id FROM jobs WHERE role = 'escalation' AND outcome = 'passed' LIMIT 1"
@@ -193,7 +191,7 @@ def test_no_filter_shows_all_jobs_newest_first(client_with_jobs):
     expected_order = [12, 6, 4, 11, 9, 8, 7, 5, 3, 2, 1, 10]
     for i, job_id in enumerate(expected_order):
         row = tbody_rows[i]
-        link_match = re.search(r'href="/jobs/(\d+)', row)
+        link_match = re.search(r'href="/jobs/(\d+)[?&]', row)
         assert link_match, f"row {i} has no job link"
         assert int(link_match.group(1)) == job_id
 
@@ -225,23 +223,25 @@ def test_unknown_filter_value_shows_no_jobs_and_keeps_form(client_with_jobs):
 
 
 def test_failed_attempt_shows_failed_gate_name(client_with_jobs):
-    client, _, _ = client_with_jobs
+    """The row of the job with a failed check reads "failed" in the red pill with "tests"
+    beside it, and no other row names a check."""
+    client, failed_id, _ = client_with_jobs
     html = client.get("/jobs").text
     rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
     tbody_rows = [r for r in rows if "thead" not in r.lower()]
     for row in tbody_rows:
-        link_match = re.search(r'href="/jobs/(\d+)"', row)
+        link_match = re.search(r'href="/jobs/(\d+)[?&]', row)
         if link_match:
             job_id = int(link_match.group(1))
-            if job_id == 4:
+            if job_id == failed_id:
                 # The failed gate name stands beside the failed pill
                 assert "failed" in row
                 assert "tests" in row
             else:
-                # Other jobs show their outcome pill
+                # Other rows show their outcome pill without naming a check
                 cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
                 text = " ".join(re.sub(r"<[^>]+>", " ", c).strip() for c in cells)
-                assert "passed" in text or "running" in text
+                assert "tests" not in text or "failed" in text
 
 
 def test_running_job_shows_running_outcome(client_with_jobs):
@@ -613,6 +613,115 @@ def test_with_one_project_jobs_has_no_project_column(single_project_jobs_client)
             assert text != PROJECT, f"row cell holds project name: {text}"
 
 
+def test_headings_as_whole_list_one_and_many_projects(db_path, tmp_path):
+    """Headings asserted as a whole list, in order, with one project and with more than one."""
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+    from runner import metrics
+
+    # Single project database: only coucou
+    single_db = tmp_path / "single.db"
+    conn = metrics.open_db(single_db)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        run = metrics.upsert_run(conn, project, "20260930-100000")
+        t = metrics.upsert_ticket(conn, project, "f1-01-test", milestone_id=f1)
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=f1,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-09-30T10:00:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            metrics.upsert_ticket(conn, project, "f1-01-test", milestone_id=f1),
+            ended="2026-09-30T10:10:00+02:00",
+            outcome="passed",
+        )
+    finally:
+        conn.close()
+
+    app = create_app(single_db, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    html = client.get("/jobs").text
+    thead = re.search(r"<thead><tr>(.*?)</tr></thead>", html, re.S)
+    assert thead
+    headers = re.findall(r"<th[^>]*>(.*?)</th>", thead.group(1), re.S)
+    headers = [re.sub(r"<[^>]+>", " ", h).strip() for h in headers]
+    assert headers == ["Started", "Ticket or card", "Role", "Agent", "Outcome", "Minutes"]
+
+    # Multi project database: coucou and other
+    multi_db = tmp_path / "multi.db"
+    conn = metrics.open_db(multi_db)
+    try:
+        p1 = metrics.upsert_project(conn, PROJECT)
+        f1 = metrics.upsert_milestone(conn, p1, "f1")
+        run = metrics.upsert_run(conn, p1, "20260930-100000")
+        t = metrics.upsert_ticket(conn, p1, "f1-01-test", milestone_id=f1)
+        metrics.start_job(
+            conn,
+            run,
+            ticket_id=t,
+            milestone_id=f1,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-09-30T10:00:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            metrics.upsert_ticket(conn, p1, "f1-01-test", milestone_id=f1),
+            ended="2026-09-30T10:10:00+02:00",
+            outcome="passed",
+        )
+        p2 = metrics.upsert_project(conn, OTHER)
+        m1 = metrics.upsert_milestone(conn, p2, "m1")
+        other_run = metrics.upsert_run(conn, p2, "20261001-100000")
+        t2 = metrics.upsert_ticket(conn, p2, "m1-01-test", milestone_id=m1)
+        metrics.start_job(
+            conn,
+            other_run,
+            ticket_id=t2,
+            milestone_id=m1,
+            role="developer",
+            agent=OTHER_LOCAL,
+            attempt=1,
+            started="2026-10-01T10:00:00+02:00",
+        )
+        metrics.finish_job(
+            conn,
+            metrics.upsert_ticket(conn, p2, "m1-01-test", milestone_id=m1),
+            ended="2026-10-01T10:10:00+02:00",
+            outcome="passed",
+        )
+    finally:
+        conn.close()
+
+    app = create_app(multi_db, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    html = client.get("/jobs").text
+    thead = re.search(r"<thead><tr>(.*?)</tr></thead>", html, re.S)
+    assert thead
+    headers = re.findall(r"<th[^>]*>(.*?)</th>", thead.group(1), re.S)
+    headers = [re.sub(r"<[^>]+>", " ", h).strip() for h in headers]
+    assert headers == [
+        "Started",
+        "Project",
+        "Ticket or card",
+        "Role",
+        "Agent",
+        "Outcome",
+        "Minutes",
+    ]
+
+
 def test_job_detail_page_shows_own_project(client_with_jobs):
     """A job page's top bar and links carry its own project, never the ticket's name."""
     client, failed_id, _ = client_with_jobs
@@ -822,29 +931,77 @@ def test_jobs_filter_role_probe_lists_them(client_with_jobs, db_path):
 
 
 def test_jobs_page_has_select_filters(client_with_jobs):
-    """Agent, Role and Outcome are select lists with 'any' first."""
+    """Agent, Role and Outcome are select lists with 'any' first, and the chosen one is selected."""
     client, _, _ = client_with_jobs
     html = client.get("/jobs").text
     # Agent select
     assert '<select name="agent"' in html
     assert '<option value="">any</option>' in html
+    # Agent values come first (after "any")
+    agent_match = re.search(r'<select name="agent">(.*?)</select>', html, re.S)
+    assert agent_match
+    agent_options = re.findall(r'<option value="([^"]*)"', agent_match.group(1))
+    assert agent_options[0] == ""  # "any" is first
     # Role select
     assert '<select name="role"' in html
+    role_match = re.search(r'<select name="role">(.*?)</select>', html, re.S)
+    assert role_match
+    role_options = re.findall(r'<option value="([^"]*)"', role_match.group(1))
+    assert role_options[0] == ""  # "any" is first
     # Outcome select
     assert '<select name="outcome"' in html
+    outcome_match = re.search(r'<select name="outcome">(.*?)</select>', html, re.S)
+    assert outcome_match
+    outcome_options = re.findall(r'<option value="([^"]*)"', outcome_match.group(1))
+    assert outcome_options[0] == ""  # "any" is first
     # Card and Ticket stay as text inputs
     assert '<input type="text" name="milestone"' in html
     assert '<input type="text" name="ticket"' in html
 
 
-def test_jobs_page_shows_outcome_pills(client_with_jobs):
-    """Outcome is a pill: green for passed, red for failed."""
+def test_filter_plate_shows_matching_job_count(client_with_jobs, db_path):
+    """With a filter set, the plate's number is the number of jobs that match."""
     client, _, _ = client_with_jobs
+    # Count jobs matching the filter
+    conn = open_db(db_path)
+    try:
+        matching = conn.execute(
+            "SELECT COUNT(*) AS n FROM jobs j "
+            "JOIN runs r ON r.id = j.run_id "
+            "JOIN projects p ON p.id = r.project_id "
+            "WHERE p.name = ? AND j.agent = ?",
+            (PROJECT, LOCAL),
+        ).fetchone()["n"]
+    finally:
+        conn.close()
+    html = client.get(f"/jobs?agent={LOCAL}").text
+    count_match = re.search(r'<div class="page-plate">.*?<b>(\d+)</b>', html, re.S)
+    assert count_match
+    assert int(count_match.group(1)) == matching
+
+
+def test_jobs_page_shows_outcome_pills(client_with_jobs):
+    """A passed row's pill is the green one and the running row's is the plain one,
+    each read in that job's own row."""
+    client, failed_id, _ = client_with_jobs
     html = client.get("/jobs").text
-    # Passed jobs show a green pill
-    assert 'class="pill good"' in html
-    # Failed job shows a red pill
-    assert 'class="pill critical"' in html
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
+    tbody_rows = [r for r in rows if 'href="/jobs/' in r]
+    for row in tbody_rows:
+        link_match = re.search(r'href="/jobs/(\d+)[?&]', row)
+        if not link_match:
+            continue
+        job_id = int(link_match.group(1))
+        # Extract the outcome cell
+        outcome_cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
+        outcome_text = " ".join(re.sub(r"<[^>]+>", " ", c).strip() for c in outcome_cells)
+        if job_id == failed_id:
+            assert 'class="pill critical"' in row
+        elif "running" in outcome_text:
+            assert 'class="pill good"' not in row
+            assert 'class="pill critical"' not in row
+        elif "passed" in outcome_text:
+            assert 'class="pill good"' in row
 
 
 def test_jobs_page_has_agent_colour_edge(client_with_jobs):

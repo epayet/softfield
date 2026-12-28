@@ -28,3 +28,12 @@ A checkpoint on `.softfield/tasks/done/f440-03-jobs-list.md` found the code righ
 - with a filter set, the plate's number is the number of jobs that match
 - the listed `tests:` pass, with only tests changed
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1769
+gate_failures: []
+tokens: 2005694
+```
