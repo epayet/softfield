@@ -2118,6 +2118,9 @@ form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
   #desk :not(.desk-box) > .desk-item:not(:has(> :not(.desk-title, .desk-words))) { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
   #desk :not(.desk-box) > .desk-item:not(:has(> :not(.desk-title, .desk-words))) > .desk-title { min-width: 0; }
   #desk :not(.desk-box) > .desk-item:not(:has(> :not(.desk-title, .desk-words))) > .desk-words { flex: 0 0 auto; max-width: 60%; text-align: right; }
+  #archived > .details-inner > .desk-item, #set-aside > .details-inner > .desk-item { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+  #archived > .details-inner > .desk-item > .desk-title, #set-aside > .details-inner > .desk-item > .desk-title { min-width: 0; }
+  #archived > .details-inner > .desk-item > .desk-words, #set-aside > .details-inner > .desk-item > .desk-words { flex: 0 0 auto; max-width: 60%; text-align: right; }
 }
 .desk-since { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 3px 0 2px; padding: 3px 8px 3px 16px; position: relative; background: var(--bay); border: 1px solid var(--rule); font: 12px/1.4 var(--mono); color: var(--ink-2); }
 .desk-since::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }

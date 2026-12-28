@@ -777,6 +777,103 @@ def test_a_set_aside_thread_is_on_no_desk_group_and_not_in_the_planning_count(
     assert _groups(aside).keys() == _groups(plain).keys()
 
 
+# --- the 20 latest archived threads (F440 D6) -----------------------------------------------
+
+
+def _make_archived_threads(db_path: Path, project_id: int, count: int) -> None:
+    """Create ``count`` archived threads (f100 to f100+count-1), newest first."""
+
+    def write(conn: sqlite3.Connection) -> None:
+        for i in range(count):
+            card = f"f1{i:03d}"
+            metrics.planner_thread(conn, project_id, card, _at(timedelta(hours=count - i)))
+            found = metrics.find_thread(conn, project_id, card)
+            assert found is not None, card
+            metrics.set_thread_archived(conn, found["id"], _at(timedelta(hours=1)), "done")
+
+    _write(db_path, write)
+
+
+def test_the_archived_fold_shows_the_total_count_in_its_heading(planning, db_path, serve):
+    """With 21 archived threads the fold's heading says 'Archived · 21'."""
+    _make_archived_threads(db_path, planning, 21)
+    html = _page(serve())
+    found = re.search(r'<details id="archived"(.*?)</details>', html, re.S)
+    assert found is not None
+    assert "Archived · 21" in _text(found[1])
+
+
+def test_the_archived_fold_shows_twenty_rows_and_a_link_when_more_than_twenty(
+    planning, db_path, serve
+):
+    """With 21 archived threads 20 rows show, latest first, and a line says 'the 20 latest show'
+    with a link 'all 21 ›'."""
+    _make_archived_threads(db_path, planning, 21)
+    html = _page(serve())
+    items = _archived(html)
+    assert len(items) == 20
+    # All archived at the same time: sorted by id DESC (highest first)
+    assert items[0][0] == "/planning/f1020"
+    assert items[-1][0].startswith("/planning/f10")
+    found = re.search(r'<details id="archived"(.*?)</details>', html, re.S)
+    assert found is not None
+    assert "the 20 latest show" in _text(found[1])
+    link = re.search(r"all 21 ›", found[1])
+    assert link is not None
+
+
+def test_the_all_link_opens_the_page_with_archived_all(planning, db_path, serve):
+    """The link opens the Planning page with archived=all, the same project, the fold open."""
+    _make_archived_threads(db_path, planning, 21)
+    html = _page(serve())
+    found = re.search(r'<details id="archived"(.*?)</details>', html, re.S)
+    assert found is not None
+    href_match = re.search(r'href="(/planning\?archived=all[^"]*)"', found[1])
+    assert href_match is not None
+    href = href_match[1]
+    assert f"project={PROJECT}" in href
+    assert "#archived" in href
+
+
+def test_no_all_line_when_twenty_or_fewer(planning, db_path, serve):
+    """With 20 or fewer archived threads there is no 'all X ›' line."""
+    _make_archived_threads(db_path, planning, 20)
+    html = _page(serve())
+    found = re.search(r'<details id="archived"(.*?)</details>', html, re.S)
+    assert found is not None
+    assert "the 20 latest show" not in _text(found[1])
+
+
+def test_set_aside_still_lists_every_thread(planning, db_path, serve):
+    """Set aside lists threads archived by the owner with open proposals; archived ones don't."""
+    _archive(db_path, planning, "general", timedelta(hours=2), "by you")
+    _archive(db_path, planning, "f6", timedelta(minutes=30), "by you")
+    html = _page(serve())
+    items = _archived(html, "set-aside")
+    # f6 has open proposals (PLANNING_ADR + PLANNING_PLAN), general does not
+    assert len(items) == 1
+    assert items[0][0] == "/planning/f6"
+
+
+def test_archived_and_set_aside_rows_are_one_line_at_seven_hundred_px(
+    page, planning, db_path, serve
+):
+    """From 700 px wide, an Archived or Set aside row has its title and its words on one line."""
+    _make_archived_threads(db_path, planning, 21)
+    client = serve()
+    page.set_viewport_size(DISPLAY)
+    open_page(page, client, "/planning")
+    page.wait_for_selector("#archived", state="visible")
+    archived_row = page.locator("#archived .desk-item").first
+    _, name, words = archived_row.evaluate(_BOXES)
+    assert name["right"] <= words["left"]
+    assert words["top"] < name["bottom"] and name["top"] < words["bottom"]
+    page.set_viewport_size(PHONE)
+    archived_row = page.locator("#archived .desk-item").first
+    _, name, words = archived_row.evaluate(_BOXES)
+    assert words["top"] >= name["bottom"]
+
+
 # --- "Didn't go through": the owner's words a request refused (F31 D9) -----------------------
 
 DUCKS = json.dumps({"title": "Rubber ducks", "thoughts": "Yellow ones.\nFor Mum.", "ask": True})

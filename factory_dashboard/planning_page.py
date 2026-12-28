@@ -151,7 +151,10 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
     pace = claude_pace(conn, project, now)
     groups = desk_reader.desk(conn, project, now)
     planning_count = len(desk_reader.waiting_for_you(groups))
-    archived, set_aside = archived_lists(conn, project, now)
+    archived_all, set_aside = archived_lists(conn, project, now)
+    archived_total = len(archived_all)
+    show_all = request.query_params.get("archived") == "all"
+    archived_shown = archived_all if show_all else archived_all[:20]
     return render(
         request,
         conn,
@@ -167,7 +170,9 @@ def planning(request: Request, conn: Db, project: Project, now: Now) -> HTMLResp
             "coming": c,
             "groups": groups,
             "planning_count": planning_count,
-            "archived": archived,
+            "archived": archived_shown,
+            "archived_total": archived_total,
+            "archived_show_all": show_all,
             "set_aside": set_aside,
         },
     )

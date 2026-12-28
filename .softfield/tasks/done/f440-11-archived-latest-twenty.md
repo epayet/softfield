@@ -28,3 +28,12 @@ The picture to build is the open Archived fold in Proposed under "/planning" in 
 - from 700 px wide, an Archived or Set aside row has its title and its words on one line, the words on the right; on a phone they stay on two lines
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 3062
+gate_failures: ['stopped']
+tokens: 5891495
+```
