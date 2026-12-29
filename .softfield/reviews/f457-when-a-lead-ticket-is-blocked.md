@@ -1,6 +1,6 @@
 # Review: F457, A ticket blocked with nothing changed says why, in the job's own words
 
-- **Status:** reviewed in one round on 2026-12-28, waiting for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-29.
 
 ## Sign-off sheet
 

@@ -1,6 +1,7 @@
 # Milestone F457: A ticket blocked with nothing changed says why, in the job's own words
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2026-12-29. Base: git tag `f457-when-a-lead-ticket-is-blocked-start`. Report: [`.softfield/reviews/f457-when-a-lead-ticket-is-blocked.md`](../reviews/f457-when-a-lead-ticket-is-blocked.md).
 > Planted by the owner on 2026-12-27.
 
 ## Notes
