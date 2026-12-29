@@ -1,0 +1,5 @@
+# What a text search skips (ripgrep, so OpenCode's and Claude's Grep). OpenCode searches the whole
+# folder of the file it is given, and fails when a match sits on a line over 64 KB, as here.
+factory_dashboard/static/vendor/
+.softfield/cards/f1-factory-mockup.html
+.softfield/cards/f1-mockup.html
