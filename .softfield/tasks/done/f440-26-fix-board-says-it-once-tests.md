@@ -27,3 +27,12 @@ f440-let-s-find-opportunities-to-reduce-C4973-2: Board tests miss several merged
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1103
+gate_failures: []
+tokens: 1290321
+```

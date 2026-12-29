@@ -3466,3 +3466,49 @@ def test_a_harvested_card_with_tickets_shows_no_meter_or_count(board_db, board_c
     harvested = _columns(html)["harvested"]
     assert "meter" not in harvested
     assert "3 of 3 tickets" not in harvested
+
+
+def test_a_planted_card_with_no_completed_tickets_shows_empty_bar_and_count(board_db, board_client):
+    """F440-12: a planted card whose tickets are all ready shows a 0% bar and "0 of N tickets"."""
+    html = _page(board_client)
+    # f23-planted has two ready tickets, none done: done=0, total=2
+    _, words, _ = _card(html, "/milestones/f23-planted")
+    assert "0 of 2 tickets" in words
+    slot_match = re.search(
+        rf'<a class="card[^"]*" href="{re.escape("/milestones/f23-planted")}[^"]*">'
+        r"(.*?)</a>",
+        html,
+        re.S,
+    )
+    assert slot_match
+    meter = re.search(r'<span class="meter"><span style="width:\s*0%"', slot_match[1])
+    assert meter
+
+
+def test_a_ripe_card_has_no_action_line(board_db, board_client):
+    """F440-12: a ripe card shows no card-action element."""
+    html = _page(board_client)
+    found = read(board_db)
+    for c in found.stages["ripe"]:
+        raw = _card(html, f"/milestones/{c.full_key}")[2]
+        assert 'class="card-action"' not in raw
+        assert "card-action" not in raw
+
+
+def test_the_fold_asserts_open_absent_and_links_outside(board_client):
+    """F440-12: the closed-fold test asserts the fold has no open attribute and the two
+    links stay outside the fold."""
+    html = _page(board_client)
+    foot = re.search(r'<div class="field-foot">(.*?)</div>\s*</section>', html, re.S)
+    assert foot
+    fold = re.search(r'<details class="legend"[^>]*>(.*?)</details>', foot[1], re.S)
+    assert fold
+    # the fold's opening tag should not have the open attribute
+    fold_open_tag = re.search(r'<details class="legend"[^>]*>', foot[1], re.S)
+    assert fold_open_tag
+    assert "open" not in fold_open_tag[0].lower()
+    # the two links are outside the fold (after </details> in field-foot)
+    after_fold = foot[1].split("</details>")[1]
+    links = re.findall(r'<a href="([^"]*)"', after_fold)
+    assert "/floor" in links[0]
+    assert "/milestones" in links[1]
