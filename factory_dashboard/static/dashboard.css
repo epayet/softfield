@@ -2750,3 +2750,38 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
   .belt li .n { font-size: 11px; }
   .belt li .row-header { flex-wrap: wrap; gap: 4px 8px; }
 }
+
+/* The Bench: each benched agent against the one that did the work */
+.bench-page .match + .match { margin-top: 12px; }
+.bench-page .scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; margin-bottom: 12px; }
+.bench-page .score { min-width: 0; background: var(--bay); border: 1px solid var(--rule); border-top: 3px solid var(--who); }
+.bench-page .score h3 { margin: 0; padding: 8px 12px; font: 600 15px/1.25 var(--display); overflow-wrap: anywhere; }
+.bench-page .score .readouts { border-width: 1px 0 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bench-page .match td { vertical-align: top; }
+.bench-page .what { min-width: 220px; }
+.bench-page .what small { display: block; margin-top: 3px; color: var(--ink-2); }
+.bench-page .tries { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bench-page .tries .late { opacity: .6; }
+.bench-page .tries small { white-space: nowrap; }
+.bench-page .how { display: block; margin-top: 6px; color: var(--muted); }
+.bench-page .void { margin-top: 12px; }
+.bench-page .void > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--ink-2); }
+.bench-page .void > summary::before { content: "▸"; margin-right: 10px; }
+.bench-page .void[open] > summary::before { content: "▾"; }
+.bench-page .diff { margin: 0; overflow-x: auto; font: 12px/1.5 var(--mono); }
+.bench-page .diff span { display: block; width: max-content; min-width: 100%; }
+.bench-page .diff .add { background: color-mix(in srgb, var(--good) 14%, transparent); }
+.bench-page .diff .del { background: color-mix(in srgb, var(--critical) 14%, transparent); }
+.bench-page .diff .file { margin-top: 14px; font-weight: 700; border-top: 1px solid var(--rule); }
+@media (max-width: 639px) {
+  .bench-page .match thead { display: none; }
+  .bench-page .match table, .bench-page .match tbody { display: block; }
+  .bench-page .match tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px 0; border-top: 1px solid var(--rule); }
+  .bench-page .match td { border: 0; padding: 4px 6px 4px 0; min-width: 0; }
+  .bench-page .match .what { grid-column: 1 / -1; }
+  .bench-page .match .level { grid-column: 1 / -1; text-align: left; }
+  .bench-page .match .level::before { content: "difficulty "; color: var(--muted); }
+  .bench-page .match .side::before { content: attr(data-side); display: block; margin-bottom: 4px; font: 600 11px var(--display); color: var(--muted); overflow-wrap: anywhere; }
+  .bench-page .match .pill { white-space: normal; }
+  .bench-page .match .tries small { display: block; white-space: normal; }
+}

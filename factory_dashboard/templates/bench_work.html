@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}What it wrote · {{ job.ticket }}{% endblock %}
+{% block crumbs %}<span aria-hidden="true">&rsaquo;</span> <a href="/agents{{ q }}">Agents</a> <span aria-hidden="true">&rsaquo;</span> <a href="/bench{{ q }}">Bench</a> <span aria-hidden="true">&rsaquo;</span> <span>What it wrote</span>{% endblock %}
+{% block content %}
+<div class="page bench-page">
+<section class="panel">
+  <h2>What {{ job.agent }} wrote <span class="src">{{ words }}</span></h2>
+  <p><a class="mono" href="/tickets/{{ job.ticket }}{{ q }}">{{ job.ticket }}</a> {{ job.title or "" }} · <a href="/jobs/{{ job.id }}{{ q }}">the job</a></p>
+  {% if lines %}
+  <pre class="diff">{% for line in lines %}<span{% if line.startswith("diff ") %} class="file"{% elif line.startswith("+") %} class="add"{% elif line.startswith("-") %} class="del"{% endif %}>{{ line }}
+</span>{% endfor %}</pre>
+  {% if cut %}<p class="sub">The rest is too long to show here.</p>{% endif %}
+  {% else %}<p>It changed no file.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

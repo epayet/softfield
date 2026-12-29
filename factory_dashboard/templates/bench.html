@@ -1,32 +1,75 @@
 {% extends "base.html" %}
+{% from "_partials/page_plate.html" import page_plate %}
 {% block title %}Bench · {{ project }}{% endblock %}
 {% block crumbs %}<span aria-hidden="true">&rsaquo;</span> <a href="/agents{{ q }}">Agents</a> <span aria-hidden="true">&rsaquo;</span> <span>Bench</span>{% endblock %}
-{% block content %}
-<div class="page">
 
-<section id="bench" class="panel">
-  <h2>Bench <span class="src">finished tickets replayed by chosen agents</span></h2>
-  {% if grid.tickets %}
+{% macro tries_of(side, rival=False) %}
+  {% if side %}
+  <ol class="tries">
+    {% for t in side.tries %}
+    <li{% if loop.index > tries %} class="late"{% endif %}><a href="/jobs/{{ t.job }}{{ q }}"><span class="pill {{ "good" if t.passed else "running" if t.outcome == "running" else "warn" }}">{{ t.words }}</span></a>
+      <small>{{ "%.0f" | format(t.minutes) }} min{% if t.has_work %} · <a href="/bench/{{ t.job }}/work{{ q }}">what it wrote</a>{% endif %}</small></li>
+    {% endfor %}
+  </ol>
+  {% if rival %}<small class="how">{{ side.agent }}, {{ "replayed" if side.replayed else "its real work" }}</small>{% endif %}
+  {% else %}–{% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="page bench-page">
+
+{{ page_plate("Bench", note="finished tickets done again by another agent, to see who does them better") }}
+
+{% for match in bench.matches %}
+<section class="panel match" aria-label="{{ match.agent }}">
+  <h2>{{ match.agent }} <span class="src">{{ match.settled }} of {{ match.rows | length }} ticket{{ "" if match.rows | length == 1 else "s" }} compared</span></h2>
+  {% if match.scores %}
+  <div class="scores">
+    {% for s in match.scores %}
+    <article class="score" style="--who: var({{ s.agent | agent_token }})">
+      <h3>{{ s.agent }}{% if not loop.first and s.agent == match.agent %}, its real work{% endif %}</h3>
+      <div class="readouts">
+        <div class="readout"><b>{{ s.no_claude }}<small>of {{ s.tickets }}</small></b><span>done without Claude</span></div>
+        <div class="readout"><b>{{ s.first }}<small>of {{ s.tickets }}</small></b><span>right first time</span></div>
+        <div class="readout"><b>{{ "%.1f" | format(s.minutes / 60) }}<small>h</small></b><span>spent on them</span></div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>No ticket to compare yet: it needs a result from both sides.</p>
+  {% endif %}
   <div class="scroll"><table>
-    <thead><tr><th>Ticket</th><th class="num">Difficulty</th>{% for agent in grid.agents %}<th>{{ agent }}</th>{% endfor %}</tr></thead>
+    <thead><tr><th>Ticket</th><th class="num">Difficulty</th><th>{{ match.agent }}</th><th>Compared with</th></tr></thead>
     <tbody>
-      {% for ticket, difficulty in grid.tickets %}
+      {% for row in match.rows %}
       <tr>
-        <td class="id"><a href="/tickets/{{ ticket }}{{ q }}">{{ ticket }}</a></td>
-        <td class="num">{{ difficulty or "–" }}</td>
-        {% for agent in grid.agents %}
-        {% set cell = grid.cells.get((ticket, agent)) %}
-        <td>{% if cell %}<a href="/jobs/{{ cell.job }}{{ q }}"><span class="pill{% if not cell.passed %} warn{% endif %}">{{ cell.result }}</span></a>
-          <small>{{ "%.1f" | format(cell.minutes) }} min · {{ cell.tokens | tokens }} tokens</small>{% endif %}</td>
-        {% endfor %}
+        <td class="what"><a class="mono" href="/tickets/{{ row.ticket }}{{ q }}">{{ row.ticket }}</a><small>{{ row.title }}</small></td>
+        <td class="num level">{{ row.difficulty or "–" }}</td>
+        <td class="side" data-side="{{ match.agent }}">{{ tries_of(row.benched) }}</td>
+        <td class="side" data-side="Compared with">{{ tries_of(row.rival, rival=True) }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table></div>
-  {% else %}
-  {% with words="Nothing benched yet. Replays of finished tickets by chosen agents show here." %}{% include "_partials/empty.html" %}{% endwith %}
-  {% endif %}
 </section>
+{% endfor %}
+
+{% if bench.matches %}
+<p class="sub">Done without Claude: passed every check within {{ tries }} tries, since Claude takes the third. Passing the checks doesn't say the work is good: read what it wrote.</p>
+{% elif not bench.void %}
+<section id="bench" class="panel">
+  <h2>Results</h2>
+  {% with words="Nothing benched yet. Replays of finished tickets by chosen agents show here." %}{% include "_partials/empty.html" %}{% endwith %}
+</section>
+{% endif %}
+
+{% if bench.void %}
+<details class="fold void">
+  <summary>{{ bench.void | length }} replay{{ "" if bench.void | length == 1 else "s" }} that count{{ "s" if bench.void | length == 1 else "" }} for nobody: the bench itself went wrong</summary>
+  <ul>{% for ticket, agent in bench.void %}<li><a class="mono" href="/tickets/{{ ticket }}{{ q }}">{{ ticket }}</a> · {{ agent }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
 
 </div>
 {% endblock %}
