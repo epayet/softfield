@@ -26,3 +26,12 @@ f440-let-s-find-opportunities-to-reduce-C4965-4: Project milestone and run tests
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 2
+duration_s: 5739
+gate_failures: ['lint']
+tokens: 4872651
+```
