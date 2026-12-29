@@ -1,6 +1,6 @@
 # Review: F471, A blocked ticket shows on its card's conversation, with a red side
 
-- **Status:** reviewed in one round on 2026-12-28; waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-29.
 
 ## Sign-off sheet
 

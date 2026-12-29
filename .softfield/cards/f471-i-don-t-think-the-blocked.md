@@ -1,6 +1,7 @@
 # Milestone F471: A blocked ticket shows on its card's conversation, with a red side
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2026-12-29. Base: git tag `f471-i-don-t-think-the-blocked-start`. Report: [`.softfield/reviews/f471-i-don-t-think-the-blocked.md`](../reviews/f471-i-don-t-think-the-blocked.md).
 > Planted by the owner on 2026-12-28.
 
 ## Notes
