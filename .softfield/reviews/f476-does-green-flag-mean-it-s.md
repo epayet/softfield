@@ -1,6 +1,6 @@
 # Review: F476, The pace flag is green only when well under the pace, yellow at normal pace
 
-- **Status:** reviewed in one round on 2026-12-29; waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-29.
 
 ## Sign-off sheet
 

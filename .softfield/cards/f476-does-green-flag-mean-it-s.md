@@ -1,6 +1,7 @@
 # Milestone F476: The pace flag is green only when well under the pace, yellow at normal pace
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2026-12-29. Base: git tag `f476-does-green-flag-mean-it-s-start`. Report: [`.softfield/reviews/f476-does-green-flag-mean-it-s.md`](../reviews/f476-does-green-flag-mean-it-s.md).
 > Planted by the owner on 2026-12-28.
 
 ## Notes
