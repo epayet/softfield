@@ -27,3 +27,10 @@ A checkpoint on `.softfield/tasks/done/f440-19-fix-jobs-list-tests.md` found two
 - exactly one row of the list has a check's name after its pill: the failed job's, and it reads "tests" after a red "failed" pill
 - the listed `tests:` pass, with only tests changed
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

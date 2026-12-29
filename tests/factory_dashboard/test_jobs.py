@@ -233,24 +233,21 @@ def test_unknown_filter_value_shows_no_jobs_and_keeps_form(client_with_jobs):
 
 def test_failed_attempt_shows_failed_gate_name(client_with_jobs):
     """The row of the job with a failed check reads "failed" in the red pill with "tests"
-    beside it, and no other row names a check."""
+    after it, and every other row's outcome is its pill alone."""
     client, failed_id, _ = client_with_jobs
     html = client.get("/jobs").text
-    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
-    tbody_rows = [r for r in rows if "thead" not in r.lower()]
-    for row in tbody_rows:
-        link_match = re.search(r'href="/jobs/(\d+)[?&]', row)
-        if link_match:
-            job_id = int(link_match.group(1))
-            if job_id == failed_id:
-                # The failed gate name stands beside the failed pill
-                assert "failed" in row
-                assert "tests" in row
-            else:
-                # Other rows show their outcome pill without naming a check
-                cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
-                text = " ".join(re.sub(r"<[^>]+>", " ", c).strip() for c in cells)
-                assert "tests" not in text or "failed" in text
+    more_than_a_pill: dict[int, str] = {}
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
+        link = re.search(r'href="/jobs/(\d+)[?&]', row)
+        if not link:
+            continue
+        # Outcome is the cell before Minutes
+        outcome = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)[-2].strip()
+        if not re.fullmatch(r'<span class="pill[^"]*">[^<]*</span>', outcome):
+            more_than_a_pill[int(link.group(1))] = outcome
+    assert more_than_a_pill == {
+        failed_id: '<span class="pill critical">failed</span> <span class="sub">tests</span>'
+    }
 
 
 def test_running_job_shows_running_outcome(client_with_jobs):
@@ -939,33 +936,57 @@ def test_jobs_filter_role_probe_lists_them(client_with_jobs, db_path):
     assert "left out" not in html
 
 
+def select_options(html: str, name: str) -> list[tuple[str, str, bool]]:
+    """Every option of the select ``name``, in order, as (value, words, selected)."""
+    select = re.search(rf'<select name="{name}">(.*?)</select>', html, re.S)
+    assert select, f"no select {name}"
+    options = []
+    for attributes, words in re.findall(r"<option([^>]*)>(.*?)</option>", select.group(1), re.S):
+        value = re.search(r'value="([^"]*)"', attributes)
+        assert value, f"option without a value in {name}: {words}"
+        options.append((value.group(1), words.strip(), "selected" in attributes.split()))
+    return options
+
+
+FILTER_LISTS = {
+    "agent": ["claude-opus", "claude-sonnet", LOCAL],
+    "role": [
+        "checkpoint",
+        "developer",
+        "direction",
+        "escalation",
+        "last-attempt",
+        "lead-ticket",
+        "review",
+    ],
+    "outcome": ["failed", "passed", "running"],
+}
+
+
 def test_jobs_page_has_select_filters(client_with_jobs):
-    """Agent, Role and Outcome are select lists with 'any' first, and the chosen one is selected."""
+    """Agent, Role and Outcome are select lists with 'any' first, then every value in order."""
     client, _, _ = client_with_jobs
     html = client.get("/jobs").text
-    # Agent select
-    assert '<select name="agent"' in html
-    assert '<option value="">any</option>' in html
-    # Agent values come first (after "any")
-    agent_match = re.search(r'<select name="agent">(.*?)</select>', html, re.S)
-    assert agent_match
-    agent_options = re.findall(r'<option value="([^"]*)"', agent_match.group(1))
-    assert agent_options[0] == ""  # "any" is first
-    # Role select
-    assert '<select name="role"' in html
-    role_match = re.search(r'<select name="role">(.*?)</select>', html, re.S)
-    assert role_match
-    role_options = re.findall(r'<option value="([^"]*)"', role_match.group(1))
-    assert role_options[0] == ""  # "any" is first
-    # Outcome select
-    assert '<select name="outcome"' in html
-    outcome_match = re.search(r'<select name="outcome">(.*?)</select>', html, re.S)
-    assert outcome_match
-    outcome_options = re.findall(r'<option value="([^"]*)"', outcome_match.group(1))
-    assert outcome_options[0] == ""  # "any" is first
+    for name, values in FILTER_LISTS.items():
+        assert select_options(html, name) == [
+            ("", "any", False),
+            *((value, value, False) for value in values),
+        ]
     # Card and Ticket stay as text inputs
     assert '<input type="text" name="milestone"' in html
     assert '<input type="text" name="ticket"' in html
+
+
+def test_jobs_page_selects_the_chosen_filters(client_with_jobs):
+    """With a filter chosen in each list, that option is the only one selected in it."""
+    client, _, _ = client_with_jobs
+    chosen = {"agent": "claude-opus", "role": "escalation", "outcome": "passed"}
+    html = client.get("/jobs", params=chosen).text
+    for name, values in FILTER_LISTS.items():
+        assert select_options(html, name) == [
+            ("", "any", False),
+            *((value, value, value == chosen[name]) for value in values),
+        ]
 
 
 def test_filter_plate_shows_matching_job_count(client_with_jobs, db_path):
