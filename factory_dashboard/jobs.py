@@ -12,8 +12,9 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard.bar import render
 from factory_dashboard.overview import job_card
-from factory_dashboard.queries import _failed_gate, _parse_gates, _repo
+from factory_dashboard.queries import _failed_gate, _parse_gates, _repo, usd
 from factory_dashboard.web import Db, Project
+from runner.usage import short
 
 router = APIRouter()
 
@@ -71,6 +72,22 @@ class JobDetail:
     ticket: str | None
     milestone_key: str | None
     project: str
+
+    @property
+    def readouts(self) -> list[tuple[str, str]]:
+        """The (value, words) of each readout that has one, in the page's order. No minutes
+        is nothing to read, and so is 0.0."""
+        found = (
+            (f"{self.minutes:.1f}" if self.minutes else None, "Minutes"),
+            (None if self.tokens_in is None else short(self.tokens_in), "Tokens read"),
+            (None if self.tokens_cached is None else short(self.tokens_cached), "Cached"),
+            (None if self.tokens_out is None else short(self.tokens_out), "Written"),
+            (None if self.cost_usd is None else usd(self.cost_usd), "Cost"),
+            (None if self.steps is None else str(self.steps), "Steps"),
+            (None if self.requests is None else str(self.requests), "Requests"),
+            (None if self.refused_commands is None else str(self.refused_commands), "Refused"),
+        )
+        return [(value, words) for value, words in found if value is not None]
 
 
 def get_job_detail(conn: sqlite3.Connection, job_id: int) -> JobDetail | None:

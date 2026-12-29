@@ -2719,8 +2719,6 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .agents-page .fold[open] > summary::before { content: "▾"; }
 .agents-page .fold > summary::after { content: ""; flex: 1; min-width: 12px; height: 8px; background: var(--stripe); opacity: .5; }
 
-.stations { flex-wrap: wrap; }
-
 /* Job page: readouts, stations, no-empty panels */
 .job-page .job-main { margin-bottom: 14px; }
 .job-page .job-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; }

@@ -36,3 +36,10 @@ A checkpoint on `.softfield/tasks/done/f440-20-fix-job-page-says-refused-once.md
 - in a browser at 390 px wide, a job with eight checks draws them on more than one row, and the page doesn't scroll sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 2
+```

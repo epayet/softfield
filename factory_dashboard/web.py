@@ -96,25 +96,6 @@ def static(path: str) -> str:
 templates.env.globals["static"] = static
 
 
-def _has_readouts(job: object) -> bool:
-    """Whether a job has at least one readout value."""
-    for attr in (
-        "minutes",
-        "tokens_in",
-        "tokens_cached",
-        "tokens_out",
-        "cost_usd",
-        "steps",
-        "requests",
-        "refused_commands",
-    ):
-        if getattr(job, attr, None) is not None:
-            return True
-    return False
-
-
-templates.env.globals["_has_readouts"] = _has_readouts
-
 # A page's poller (base.html): asks every 10 s whether the dashboard's code is still ``version``.
 VERSION_POLL = (
     '<span hx-get="/version?seen={version}" hx-trigger="every 10s" hx-swap="outerHTML"></span>'

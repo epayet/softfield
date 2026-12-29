@@ -96,9 +96,9 @@ def write_jobs(conn: sqlite3.Connection) -> int:
         refused_commands=3,
         note="Escalation note",
         gates=[
-            {"name": "lint", "ok": True, "seconds": 2.0, "log": "ok"},
+            {"name": "lint", "ok": True, "seconds": 2.0, "log": "lint log"},
             {"name": "tests", "ok": False, "seconds": 30.0, "log": "FAIL"},
-            {"name": "format", "ok": True, "seconds": 0.4, "log": "ok"},
+            {"name": "format", "ok": False, "seconds": 0.4, "log": "format log"},
             {"name": "mypy", "ok": True, "seconds": 1.5, "log": "ok"},
             {"name": "ruff", "ok": True, "seconds": 0.8, "log": "ok"},
         ],
@@ -1171,19 +1171,38 @@ def test_job_page_no_readout_drawn_when_value_is_none(client_with_jobs):
     assert "Peak context" not in readouts_section.group(1)
 
 
-def test_job_page_readouts_show_all_eight_in_order(client_with_jobs):
-    """Readouts are asserted as a whole list of (number, words) for a job that has all eight,
-    in the order Minutes, Tokens read, Cached, Written, Cost, Steps, Requests, Refused."""
-    client, failed_id, _ = client_with_jobs
-    html = client.get(f"/jobs/{failed_id}").text
-    main = section(html, "job-main")
-    labels = ["Minutes", "Tokens read", "Cached", "Written", "Cost", "Steps", "Requests", "Refused"]
-    positions = []
-    for label in labels:
-        pos = main.find(label)
-        assert pos >= 0, f"readout label '{label}' not found in readouts"
-        positions.append(pos)
-    assert positions == sorted(positions), f"readouts not in order: {labels}"
+def add_job(db_path: Path, *, ended: str, gates: list[dict[str, object]] | None = None) -> int:
+    """A passed job started at 10:30 with no number but what ``ended`` and ``gates`` give it."""
+    conn = open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        run = metrics.upsert_run(conn, project, "20260930-100000")
+        job = metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=None,
+            role="developer",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-09-30T10:30:00+02:00",
+        )
+        metrics.finish_job(conn, job, ended=ended, outcome="passed", gates=gates)
+    finally:
+        conn.close()
+    return job
+
+
+def test_job_page_no_readouts_box_when_it_ended_as_it_started(client_with_jobs, db_path):
+    client, _, _ = client_with_jobs
+    job_id = add_job(db_path, ended="2026-09-30T10:30:00+02:00")
+    assert 'class="readouts"' not in client.get(f"/jobs/{job_id}").text
+
+
+def test_job_page_no_checks_panel_when_no_gates(client_with_jobs):
+    """A job with no checks has no "Checks" heading."""
+    client, _, esc_id = client_with_jobs
+    assert "<h2>Checks</h2>" not in client.get(f"/jobs/{esc_id}").text
 
 
 def test_job_page_peak_context_keeps_meter(client_with_jobs):
@@ -1247,14 +1266,14 @@ def test_job_page_check_seconds_format(client_with_jobs):
     each read in its own station, with its own lamp and its own log as the title."""
     client, failed_id, _ = client_with_jobs
     html = client.get(f"/jobs/{failed_id}").text
-    # Find stations by their gate name in the title or text
-    stations_raw = re.findall(r'<li class="([^"]*)"[^>]*>(.*?)</li>', html, re.S)
-    lint_station = next(s for s in stations_raw if s[1].strip().startswith("lint"))
-    format_station = next(s for s in stations_raw if s[1].strip().startswith("format"))
-    # format has 0.4s (< 1): no seconds shown
-    assert "0.4" not in format_station[1]
-    # lint has 2.0s (>= 1): "2.0s" shown
-    assert "2.0s" in lint_station[1]
+    stations = {
+        body.split()[0]: (lamp, title, " ".join(re.sub(r"<[^>]+>", " ", body).split()))
+        for lamp, title, body in re.findall(
+            r'<li class="([^"]*)" title="([^"]*)">(.*?)</li>', html, re.S
+        )
+    }
+    assert stations["format"] == ("no", "format log", "format fail")
+    assert stations["lint"] == ("ok", "lint log", "lint pass 2.0s")
 
 
 def test_job_page_refused_commands_shows_once(client_with_jobs):
@@ -1381,19 +1400,24 @@ def open_page(page, client, path, *, origin=ORIGIN) -> None:
     page.goto(f"{origin}{path}")
 
 
-def test_job_page_stations_wrap_at_390px(page, client_with_jobs):
-    """At 390 px wide the stations wrap and the page doesn't scroll sideways."""
+def test_job_page_stations_wrap_at_390px(page, client_with_jobs, db_path):
+    """At 390 px wide eight checks wrap and the page doesn't scroll sideways."""
     page.set_viewport_size({"width": 390, "height": 844})
-    client, failed_id, _ = client_with_jobs
-    open_page(page, client, f"/jobs/{failed_id}")
+    client, _, _ = client_with_jobs
+    gates = [{"name": f"check-{i}", "ok": True, "seconds": 2.0, "log": "ok"} for i in range(8)]
+    job_id = add_job(db_path, ended="2026-09-30T10:35:00+02:00", gates=gates)
+    open_page(page, client, f"/jobs/{job_id}")
     stations = page.locator(".job-checks .stations li")
-    count = stations.count()
-    assert count >= 2, f"expected at least 2 stations, got {count}"
-    # Read bounding boxes of all stations
-    boxes = []
-    for i in range(count):
-        boxes.append(stations.nth(i).bounding_box())
-    # Check that at least two stations are on different rows
-    y_values = {b["y"] for b in boxes}
-    assert len(y_values) > 1, "stations should wrap to multiple rows"
+    assert stations.count() == 8
+    assert len({stations.nth(i).bounding_box()["y"] for i in range(8)}) > 1
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_projects_setup_stations_do_not_wrap(page, client_with_jobs):
+    """The job page's station styles touch no other page."""
+    client, _, _ = client_with_jobs
+    open_page(page, client, "/projects")
+    wraps = page.locator(".projects-page .stations").evaluate_all(
+        "found => found.map((e) => getComputedStyle(e).flexWrap)"
+    )
+    assert wraps and set(wraps) == {"nowrap"}

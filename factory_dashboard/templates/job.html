@@ -17,16 +17,9 @@
     {% if job.ended %}<span>→ {{ job.ended | when }}</span>{% endif %}
     {% if job.routing_reason %}<span class="sub">{{ job.routing_reason }}</span>{% endif %}
   </p>
-  {% if _has_readouts(job) %}
+  {% if job.readouts %}
   <div class="readouts">
-    {% if job.minutes %}<div class="readout"><b>{{ "%.1f" | format(job.minutes) }}</b><span>Minutes</span></div>{% endif %}
-    {% if job.tokens_in is not none %}<div class="readout"><b>{{ job.tokens_in | tokens }}</b><span>Tokens read</span></div>{% endif %}
-    {% if job.tokens_cached is not none %}<div class="readout"><b>{{ job.tokens_cached | tokens }}</b><span>Cached</span></div>{% endif %}
-    {% if job.tokens_out is not none %}<div class="readout"><b>{{ job.tokens_out | tokens }}</b><span>Written</span></div>{% endif %}
-    {% if job.cost_usd is not none %}<div class="readout"><b>{{ job.cost_usd | usd }}</b><span>Cost</span></div>{% endif %}
-    {% if job.steps is not none %}<div class="readout"><b>{{ job.steps }}</b><span>Steps</span></div>{% endif %}
-    {% if job.requests is not none %}<div class="readout"><b>{{ job.requests }}</b><span>Requests</span></div>{% endif %}
-    {% if job.refused_commands is not none %}<div class="readout"><b>{{ job.refused_commands }}</b><span>Refused</span></div>{% endif %}
+    {% for value, words in job.readouts %}<div class="readout"><b>{{ value }}</b><span>{{ words }}</span></div>{% endfor %}
   </div>
   {% endif %}
   {% if job.peak_context is not none %}
