@@ -27,3 +27,10 @@ f440-let-s-find-opportunities-to-reduce-C4978-2: Short-time tests still use subs
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

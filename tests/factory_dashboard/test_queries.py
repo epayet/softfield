@@ -498,6 +498,29 @@ def test_a_reset_after_midnight_local_is_not_today(paris):
     assert meters._reset_label(resets, now) == "resets on Oct 3 00:30"
 
 
+def _assert_time_fields(client, run_dir: str, job: int, start: str, end: str) -> None:
+    """Each page's start and end fields, whole: nothing before or after the short time."""
+    link = r'(?:\?[^"]*)?">([^<]*)</a></td>'
+    listed = {
+        "/runs": rf'<td class="time"><a href="/runs/{run_dir}{link}',
+        "/jobs": rf'<td class="time"><a href="/jobs/{job}{link}',
+    }
+    for path, pattern in listed.items():
+        assert re.findall(pattern, client.get(path).text) == [start], path
+
+    run_html = client.get(f"/runs/{run_dir}").text
+    for label, shown in (("Started", start), ("Ended", end)):
+        found = re.findall(rf'<dt>{label}</dt><dd class="time">([^<]*)</dd>', run_html)
+        assert found == [shown], label
+
+    meta = re.search(r'<p class="job-meta">(.*?)</p>', client.get(f"/jobs/{job}").text, re.S)
+    assert meta, "the job's details"
+    assert re.findall(r"<span>([^<]*)</span>", meta.group(1)) == [start, f"→ {end}"]
+
+    project_html = client.get(f"/projects/{PROJECT}").text
+    assert re.findall(rf'<td><a href="/runs/{run_dir}{link}', project_html) == [end]
+
+
 def test_the_runs_and_jobs_pages_print_local_times(paris, serve, db_path):
     writer = metrics.open_db(db_path)
     try:
@@ -523,16 +546,7 @@ def test_the_runs_and_jobs_pages_print_local_times(paris, serve, db_path):
         metrics.finish_job(writer, job, ended="2026-10-29T08:30:00+00:00", outcome="passed")
     finally:
         writer.close()
-    client = serve()
-    pages_with_start = ("/runs", "/runs/20261029-090000", "/jobs", f"/jobs/{job}")
-    for path in pages_with_start:
-        html = client.get(path).text
-        assert "29 Oct 09:00" in html, path
-        assert "2026-10-29T" not in html, path
-    # end time only on pages that show it
-    for path in ("/runs/20261029-090000", f"/jobs/{job}", f"/projects/{PROJECT}"):
-        html = client.get(path).text
-        assert "29 Oct 09:30" in html, path
+    _assert_time_fields(serve(), "20261029-090000", job, "29 Oct 09:00", "29 Oct 09:30")
 
 
 def test_the_runs_and_jobs_pages_print_local_times_with_single_digit_day(paris, serve, db_path):
@@ -561,16 +575,7 @@ def test_the_runs_and_jobs_pages_print_local_times_with_single_digit_day(paris, 
         metrics.finish_job(writer, job, ended="2026-10-01T07:30:00+00:00", outcome="passed")
     finally:
         writer.close()
-    client = serve()
-    pages_with_start = ("/runs", "/runs/20261001-090000", "/jobs", f"/jobs/{job}")
-    for path in pages_with_start:
-        html = client.get(path).text
-        assert "1 Oct 09:00" in html, path
-        assert "01 Oct 09:00" not in html, path
-    # end time only on pages that show it
-    for path in ("/runs/20261001-090000", f"/jobs/{job}", f"/projects/{PROJECT}"):
-        html = client.get(path).text
-        assert "1 Oct 09:30" in html, path
+    _assert_time_fields(serve(), "20261001-090000", job, "1 Oct 09:00", "1 Oct 09:30")
 
 
 def test_the_when_filter_prints_nothing_for_empty_time():
