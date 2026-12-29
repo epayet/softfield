@@ -47,7 +47,7 @@
     <tbody>
     {% for r in runs %}
     <tr>
-      <td>{% if r.ended %}<a href="/runs/{{ r.run_dir }}{{ q }}">{{ r.ended | when }}</a>{% else %}running{% endif %}</td>
+      <td>{% if r.ended %}<a href="/runs/{{ r.run_dir }}{{ q }}">{{ r.ended | when }}</a>{% else %}<a href="/runs/{{ r.run_dir }}{{ q }}">running</a>{% endif %}</td>
       <td>{% if r.ended %}ended{% else %}running{% endif %}</td>
     </tr>
     {% endfor %}

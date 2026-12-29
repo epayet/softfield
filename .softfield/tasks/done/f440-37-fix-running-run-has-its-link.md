@@ -23,3 +23,12 @@ In `tests/factory_dashboard/test_projects.py`, `test_runs_shows_running_when_no_
 - an ended run still reads by its short end time and links as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 650
+gate_failures: []
+tokens: 300749
+```

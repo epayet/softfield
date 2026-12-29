@@ -435,9 +435,9 @@ def test_runs_shows_short_time_or_running(project_client):
     """Each run shows a short time or 'running', and links to the run with the project."""
     html = project_client.get("/projects/coucou").text
     runs = section(html, "runs")
-    # Exactly 2 run links in the runs section.
+    # All 3 runs link to the run with the project.
     run_links = re.findall(r'href="/runs/\d{8}-\d{6}\?project=', html)
-    assert len(run_links) == 2, f"expected 2 run links, got {len(run_links)}"
+    assert len(run_links) == 3, f"expected 3 run links, got {len(run_links)}"
     # Both runs show "ended" with a short time format (e.g. "2 Oct 11:00").
     assert runs.count("ended") == 2
     # Each row has a short time (day followed by month abbreviation).
@@ -478,10 +478,11 @@ def test_runs_shows_running_when_no_end_time(db_path):
     client = TestClient(app, base_url="http://127.0.0.1:8765")
     html = client.get("/projects/noruns").text
     runs = section(html, "runs")
-    # One row, with "running" label and no "ended".
+    # One row, with a link reading "running" and no "ended".
     run_links = re.findall(r'href="/runs/\d{8}-\d{6}\?project=', html)
-    assert len(run_links) == 0, f"expected 0 run links (no end time), got {len(run_links)}"
-    assert "running" in runs
+    assert len(run_links) == 1, f"expected 1 run link, got {len(run_links)}"
+    assert 'href="/runs/20261001-120000?project=' in html
+    assert ">running<" in html
     assert "ended" not in runs
 
 
