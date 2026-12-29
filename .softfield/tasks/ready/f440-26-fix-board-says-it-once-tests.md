@@ -2,7 +2,7 @@
 id: f440-26-fix-board-says-it-once-tests
 milestone: f440-let-s-find-opportunities-to-reduce
 difficulty: 4
-depends_on: []
+depends_on: [f440-36-fix-harvested-cards-no-meter]
 files:
 - tests/factory_dashboard/test_board.py
 tests:
@@ -16,6 +16,7 @@ Fix a checkpoint finding on f440-12-board-says-it-once's tests: Board tests miss
 
 ### Context
 By copilot-auto, standing in for the lead at a checkpoint, on the merge of `.softfield/tasks/done/f440-12-board-says-it-once.md`. It found the code right and its tests weak: change only tests. They pass on main's code, as they should. What it found is under Finding:
+- A harvested card shows no bar and no count (f440-36): the "0 of 2 tickets" case is a card in an earlier stage.
 - f440-let-s-find-opportunities-to-reduce-C4973-2, should-fix: in `tests/factory_dashboard/test_board.py`, line 1243.
 
 ### Finding
