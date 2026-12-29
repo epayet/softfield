@@ -42,3 +42,12 @@ The picture to build is `.softfield/cards/f476-mockup/three-flags.html`, Propose
 - the legend and the History's line have the words above, and "its flag green under it" is on neither page
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 7321
+gate_failures: ['task-tests', 'task-tests']
+tokens: 10706779
+```

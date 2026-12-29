@@ -295,7 +295,12 @@ def window_pace(window: allowance.Window, at: datetime, cost: float = 0.0) -> We
         return None
     share = line / (window.capacity or 1.0)
     held = allowance.lead_hold(window.name, [window], cost, at) is not None
-    return WeekPace("over" if held else "on", min(share, 1.0), used, f"{share:.0%}", None)
+    room_val = allowance.room(window, at)
+    if room_val is not None and room_val >= allowance.ROOM - allowance.EPS and not held:
+        state = "under"
+    else:
+        state = "over" if held else "on"
+    return WeekPace(state, min(share, 1.0), used, f"{share:.0%}", None)
 
 
 def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPace | None:
@@ -316,7 +321,7 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPa
     if allowance.resting(week, now):
         return None
     pace = window_pace(week, now, waits.LEAD_COST)
-    if pace is None or (lever and pace.state != "on"):
+    if pace is None or (lever and pace.state not in ("on", "under")):
         return None
     if pace.state == "last":
         ends = week.resets_at

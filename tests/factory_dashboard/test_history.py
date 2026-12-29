@@ -21,7 +21,7 @@ TODAY = "2026-10-02T00:00:00+00:00"
 QWEN, OPUS, HAIKU = "local-qwen3.6-35b-a3b", "claude-opus", "claude-haiku"
 ORDER = "Your board's order, the lead and developers alike"
 PACE_KEY = (
-    "pace that day, its flag green under it and yellow past it;"
+    "pace that day, its flag green 15 points or more under it;"
     " past it on Claude's week, lead tickets go after the developers'"
 )
 KEPT_5H = "kept back from here: the 5-hour's last 25% for you"
@@ -447,18 +447,18 @@ def test_each_pick_has_the_pace_of_its_own_time(tmp_path):
     assert "Claude week 20% · pace 25% " in found["f5-01"]
     assert 'class="pace" style="left:21%"' in html and 'class="pace" style="left:25%"' in html
     assert "over-pace" not in html and "Claude over pace" not in html
-    assert 'class="under-pace" style="left:calc(20% + 1px);width:1%"' in html
-    assert 'class="under-pace" style="left:calc(20% + 1px);width:5%"' in html
+    assert "under-pace" not in html  # gaps are 1% and 5%, both under 15%
 
 
 def test_a_pick_under_the_weeks_pace_has_green_stripes_post_and_flag(page, tmp_path):
-    path = tmp_path / "factory-metrics.sqlite"
-    picks(
+    """11% used at a 47% pace when picked, 3 days, 7 hours and 12 minutes before the reset."""
+    html = picks(
         tmp_path,
-        [("claude-opus", "seven_day", 0.11, "2026-10-08T00:00:00+00:00")],
-        ["2026-10-02T11:00:00+00:00"],
+        [("claude-opus", "seven_day", 0.11, "2026-10-05T09:12:00+00:00")],
+        ["2026-10-02T02:00:00+00:00"],
     )
-    app = create_app(path, PROJECT)
+    assert 'class="under-pace"' in html and 'class="pace" style="left:47%"' in html
+    app = create_app(tmp_path / "factory-metrics.sqlite", PROJECT)
     app.dependency_overrides[get_now] = lambda: NOW
     client = TestClient(app, base_url="http://127.0.0.1:8765")
     open_page(page, client, f"/history?since={quote(TODAY)}")

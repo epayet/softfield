@@ -95,7 +95,7 @@
 {% endfor %}
 {# F440 D4: the pace post is explained once, for every pick above #}
 {% if chapters | map(attribute="blocks") | sum(start=[]) | selectattr("plate") | selectattr("plate.paced") | list %}
-<div class="key pace-key"><i class="k-pace"></i>pace that day, its flag green under it and yellow past it; past it on Claude's week, lead tickets go after the developers'</div>
+<div class="key pace-key"><i class="k-pace"></i>pace that day, its flag green 15 points or more under it; past it on Claude's week, lead tickets go after the developers'</div>
 {% endif %}
 </div>
 <script>
