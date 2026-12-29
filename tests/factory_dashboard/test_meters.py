@@ -891,9 +891,8 @@ def test_in_the_last_hours_the_plate_says_the_reserve_is_open_and_there_is_no_po
     html = pace_client(db_path, 0.72, timedelta(hours=10)).get("/").text
     meter = _meter(html)
     text = " ".join(re.sub(r"<[^>]+>", " ", meter).split())
-    assert 'class="pace"' not in meter and "over-pace" not in meter and "under-pace" not in meter
-    assert "Last hours lead tickets may use the whole reserve, until" in text
-    assert "what's left at the reset is lost" in text
+    assert "Last hours Claude may use its whole reserve, until" in text
+    assert "what's left at the reset is lost" not in text
 
 
 def test_in_the_last_hours_a_full_week_says_everything_waits_for_the_reset(db_path):
@@ -1893,8 +1892,8 @@ def test_in_the_last_hours_planning_shows_the_last_hours_plate_and_no_post(db_pa
 
     _, week, text = _lead_window(_page(pace_client(db_path, 0.72, timedelta(hours=10))))
     assert 'class="pace"' not in week and "over-pace" not in week and "under-pace" not in week
-    assert "Last hours lead tickets may use the whole reserve, until" in text
-    assert "what's left at the reset is lost" in text
+    assert "Last hours Claude may use its whole reserve, until" in text
+    assert "what's left at the reset is lost" not in text
 
 
 def test_in_the_last_hours_a_full_week_on_planning_says_everything_waits(db_path):

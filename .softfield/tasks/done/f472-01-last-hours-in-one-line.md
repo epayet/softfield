@@ -27,3 +27,12 @@ Read D1 and D2 in `.softfield/cards/f472-last-hours-lead-tickets-may-use.md`. Th
 - the "Over pace" and "Room to spare" plates don't change
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 551
+gate_failures: []
+tokens: 295837
+```
