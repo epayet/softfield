@@ -3444,3 +3444,26 @@ def test_the_plate_shows_once_the_box_is_behind_the_top_bar(page, board_db):
         }"""
     )
     plate.wait_for(state="visible", timeout=2000)
+
+
+def test_a_harvested_card_with_tickets_shows_its_progress(board_db, board_client):
+    """F440-25: harvested cards with tickets keep their progress bar and count."""
+
+    def add_harvested(conn: sqlite3.Connection, p: int) -> None:
+        mid = metrics.upsert_milestone(
+            conn,
+            p,
+            "f99-harvested",
+            title="Harvested with tickets",
+            status="done",
+            ended="2026-10-01T12:00:00+02:00",
+        )
+        for n in (1, 2, 3):
+            metrics.upsert_ticket(conn, p, f"f99-0{n}-done", milestone_id=mid, state="done")
+
+    write(board_db, add_harvested)
+    html = _page(board_client)
+    harvested = _columns(html)["harvested"]
+    assert re.search(r'<span class="meter"><span style="width: 100%">', harvested)
+    assert "3 of 3 tickets" in harvested
+    assert "3 of 3 tickets" in harvested
