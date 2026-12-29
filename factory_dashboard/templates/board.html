@@ -44,10 +44,10 @@
   {% endif %}
   <span class="card-meta">{% if c.place %}<b>#{{ c.place }}</b> {% endif %}<span>{{ c.key }}</span> <span>{% if c.bug %}bug{% endif %}</span>{% if c.built %} <span class="card-built">planted to build</span>{% endif %}{% if c.started %} <span class="card-growing">{{ icon("growing", 14) }}growing</span>{% endif %}</span>
   <span class="card-title">{{ c.title or c.key }}</span>
-  {% if c.total %}
-  <span class="meter"><span style="width: {{ (100 * c.done / c.total) | round | int }}%"></span></span>
-  <span class="card-count">{{ c.done }} of {{ c.total }} ticket{{ "" if c.total == 1 else "s" }}{% if c.set_aside %} · {{ c.set_aside }} set aside, won't run{% endif %}</span>
-  {% endif %}
+   {% if c.total and c.stage != "harvested" %}
+   <span class="meter"><span style="width: {{ (100 * c.done / c.total) | round | int }}%"></span></span>
+   <span class="card-count">{{ c.done }} of {{ c.total }} ticket{{ "" if c.total == 1 else "s" }}{% if c.set_aside %} · {{ c.set_aside }} set aside, won't run{% endif %}</span>
+   {% endif %}
   {% if c.code and c.stage == "harvested" %}<span class="card-code"><b>Code</b> <span>{{ c.code }}</span></span>{% endif %}
   {% if c.note %}<span class="{{ 'card-action' if c.bug and c.stage == 'seed' else 'card-note' }}">{{ c.note }}</span>{% endif %}
   {% if c.lane_asked == "first" %}<span class="card-reserve on-its-way"><i></i>goes first · fast lane · on its way · at the runner's next pick</span>{% elif c.lane_asked == "on" %}<span class="card-reserve on-its-way"><i></i>fast lane · on its way · at the runner's next pick</span>{% elif c.lane_asked == "off" %}<span class="card-reserve on-its-way leaving"><i></i>leaving the fast lane · on its way</span>{% elif c.reserve %}<span class="card-reserve"><i></i>fast lane</span>{% endif %}

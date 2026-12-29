@@ -23,3 +23,12 @@ In `tests/factory_dashboard/test_board.py`, `test_a_harvested_card_with_tickets_
 - a card with tickets in an earlier stage still shows both, one with none done included ("0 of 2 tickets")
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 469
+gate_failures: []
+tokens: 159065
+```
