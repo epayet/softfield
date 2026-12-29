@@ -63,10 +63,16 @@ from runner.agents import (
 )
 from runner.claude_job import _record_readings
 from runner.config import Checks, Config, project_checks, read_protected
-from runner.developer_job import _log_running, _prompt, _read_blocked
+from runner.developer_job import (
+    STOPPED_GATE,
+    _log_running,
+    _prompt,
+    _read_blocked,
+    stopped_output,
+)
 from runner.gates import NO_CHANGES, GateContext, GateResult, parse_blocked, run_gates
 from runner.gitops import Git, with_trailers
-from runner.local_model import empty_cause, warmup
+from runner.local_model import empty_cause, stop_reason, warmup
 from runner.rating_store import BENCH, rate_bench, starting_ratings
 from runner.report import SessionReport
 from runner.review import Finding, ReviewFileError, parse_checkpoint
@@ -374,7 +380,11 @@ def _attempts(
         git.commit_all(with_trailers(f"bench {ticket} attempt {attempt}", by=agent, agent=agent.id))
         # the work so far, kept: the copy goes, and passing the gates doesn't say how good it is
         (logs / f"work-{attempt}.diff").write_text(git.run("diff", base, "HEAD"), encoding="utf-8")
-        if git.changed_files(base):
+        stopped = stop_reason(run)
+        if stopped:  # told as in the factory: why, and what filled its room
+            log = logs / f"{agent.harness}-{attempt}.jsonl"  # only OpenCode's are stopped
+            results = [GateResult(STOPPED_GATE, False, stopped_output(stopped, log, work))]
+        elif git.changed_files(base):
             results = run_gates(GateContext(work, git, task, base, protected, s.cfg.gate_timeout))
         else:
             cause = empty_cause(run.refused_commands, run.timed_out)
@@ -393,7 +403,8 @@ def _attempts(
         ]
         outcome = "passed" if last is None else "timeout" if run.timed_out else "failed"
         escalates = WOULD_ESCALATE if last is not None and final else None
-        _finish_attempt(s, job_id, run, outcome, gates=gates, note=escalates)
+        ended = "; ".join(n for n in (stopped, escalates) if n) or None
+        _finish_attempt(s, job_id, run, outcome, gates=gates, note=ended)
         if last is None:
             _attempt_end(s, agent.id, what, run, "passed")
             return BenchResult(ticket, agent.id, "passed", attempt)

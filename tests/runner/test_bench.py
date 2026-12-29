@@ -14,6 +14,7 @@ from runner import bench, claude_job, gates, metrics, rating_store, sandbox, ses
 from runner.agents import Agent, JobResult, JobSpec, Refusal
 from runner.config import Config
 from runner.gitops import Git, with_trailers
+from runner.local_model import STOP_NO_EDIT
 from runner.review import Finding
 from runner.tasks import append_footer
 from tests.runner.conftest import git, write_task
@@ -196,6 +197,24 @@ def test_each_attempts_work_is_kept_after_its_copy_goes(repo, copies, fake_agent
     first, second = ((logs / f"work-{n}.diff").read_text() for n in (1, 2))
     assert "coucou/secret.py" in first and "return 42" not in first
     assert "coucou/secret.py" not in second and "+    return 42" in second
+
+
+def test_after_a_stopped_attempt_the_next_is_told_why(repo, copies, fake_agents):
+    """As in the factory: it was told its commands were refused, whatever had stopped it."""
+    _history(repo)
+    prompts_seen: list[str] = []
+
+    def stopped(repo: Path, spec: JobSpec) -> JobResult:
+        prompts_seen.append(spec.prompt)
+        return JobResult(ok=False, text=STOP_NO_EDIT, duration_s=1.0, refused_commands=1)
+
+    fake_agents["fake-a"] = [stopped, stopped, stopped]
+    bench.run_bench(_config(repo, copies), [TICKET], ["fake-a"])
+    assert STOP_NO_EDIT not in prompts_seen[0]
+    for prompt in prompts_seen[1:]:
+        assert STOP_NO_EDIT in prompt and "commands were refused" not in prompt
+    notes = [j["note"] for j in _jobs(repo)]
+    assert notes == [STOP_NO_EDIT, STOP_NO_EDIT, f"{STOP_NO_EDIT}; would escalate"]
 
 
 def test_the_warmup_loads_the_benched_model_not_the_machines(
