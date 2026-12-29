@@ -342,7 +342,7 @@
     {% endfor %}
   </div>
   {% if archived_total > 20 and not archived_show_all %}
-  <p class="shown">the 20 latest show · <a href="/planning?archived=all{{ q }}#archived">all {{ archived_total }} ›</a></p>
+  <p class="shown">the 20 latest show · <a href="/planning?archived=all{{ q | replace('?', '&') }}#archived">all {{ archived_total }} ›</a></p>
   {% endif %}
 </details>
 {% endif %}

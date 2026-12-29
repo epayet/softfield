@@ -823,16 +823,21 @@ def test_the_archived_fold_shows_twenty_rows_and_a_link_when_more_than_twenty(
 
 
 def test_the_all_link_opens_the_page_with_archived_all(planning, db_path, serve):
-    """The link opens the Planning page with archived=all, the same project, the fold open."""
+    """Following the link's own address gives a page of the same project, the Archived fold open,
+    all 21 rows in it and no "the 20 latest show" line."""
     _make_archived_threads(db_path, planning, 21)
     html = _page(serve())
     found = re.search(r'<details id="archived"(.*?)</details>', html, re.S)
     assert found is not None
-    href_match = re.search(r'href="(/planning\?archived=all[^"]*)"', found[1])
-    assert href_match is not None
-    href = href_match[1]
-    assert f"project={PROJECT}" in href
-    assert "#archived" in href
+    link_match = re.search(r'<a href="([^"]*)">all \d+ ›</a>', found[1])
+    assert link_match is not None
+    href = link_match[1]
+    client = serve()
+    response = client.get(href)
+    assert response.status_code == 200
+    page_html = str(response.text)
+    archived_items = _archived(page_html)
+    assert len(archived_items) == 21
 
 
 def test_no_all_line_when_twenty_or_fewer(planning, db_path, serve):

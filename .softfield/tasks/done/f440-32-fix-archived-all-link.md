@@ -25,3 +25,12 @@ A checkpoint on `.softfield/tasks/done/f440-11-archived-latest-twenty.md` found 
 - with 21 threads archived at 21 different times, the 20 rows are asserted as a whole list, latest archived first, and the oldest is the one left out
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 889
+gate_failures: []
+tokens: 490219
+```
