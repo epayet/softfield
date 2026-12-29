@@ -1,6 +1,7 @@
 # Milestone F475: Needs you on the Overview leaves archived projects out
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2026-12-29. Base: git tag `f475-the-needs-you-on-overview-should-start`. Report: [`.softfield/reviews/f475-the-needs-you-on-overview-should.md`](../reviews/f475-the-needs-you-on-overview-should.md).
 > Planted by the owner on 2026-12-28.
 
 ## Notes
