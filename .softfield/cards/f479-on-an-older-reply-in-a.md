@@ -1,4 +1,4 @@
-# Milestone F479: On an older reply in a conversation, mark the option I…
+# Milestone F479: Mark the option I tapped on an older reply's questions
 
 > **State:** idea · **Origin:** review · **From:** F459 · **Edited:** no
 > Planted by the owner on 2026-12-29.
