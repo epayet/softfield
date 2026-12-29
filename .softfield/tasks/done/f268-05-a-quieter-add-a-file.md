@@ -31,3 +31,12 @@ In `tests/factory_dashboard/test_coming.py`, `test_six_files_and_the_buttons_fit
 - the `.btn.pic` rules are gone from the style sheet
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1874
+gate_failures: []
+tokens: 3411075
+```

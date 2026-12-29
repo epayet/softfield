@@ -148,15 +148,22 @@
   });
 
   const dragsFiles = (event) => event.dataTransfer?.types.includes("Files");
+  const hint = document.querySelector(".drop-hint");
+  const HINT_DRAG = "Drop the file here";
+  const HINT_DEFAULT = "Drop or paste a file here";
   document.addEventListener("dragover", (event) => {
     const form = boxOf(event.target);
     if (!form || !dragsFiles(event)) return;
     event.preventDefault();  // else the browser opens the file in the page's place
     form.classList.add("dropping");
+    if (hint) { hint.textContent = HINT_DRAG; hint.classList.add("drop"); }
   });
   document.addEventListener("dragleave", (event) => {
     const form = boxOf(event.target);
-    if (form && !form.contains(event.relatedTarget)) form.classList.remove("dropping");
+    if (form && !form.contains(event.relatedTarget)) {
+      form.classList.remove("dropping");
+      if (hint) { hint.textContent = HINT_DEFAULT; hint.classList.remove("drop"); }
+    }
   });
   document.addEventListener("drop", (event) => {
     const form = boxOf(event.target);

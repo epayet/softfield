@@ -51,10 +51,11 @@
     <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
       <textarea name="text" rows="4" required placeholder="The pause button did nothing the first time…" class="edit-input"></textarea>
     </label>
-    {# F268 D4: the files to send, drawn by files.js; empty, the style sheet's drop hint #}
+    {# F268 D4: the files to send, drawn by files.js; the drop hint #}
     <div class="tray" data-tray aria-live="polite"></div>
-    {# F48 D2: the refused note Try again put in the box; the send names it, once #}
+    <p class="drop-hint">Drop or paste a file here</p>
     <input type="hidden" name="again" value="">
+    {# F48 D2: the refused note Try again put in the box; the send names it, once #}
     <div>
       <p class="then-label">Then</p>
       <div class="ways" role="group" aria-label="What happens after planting">
@@ -65,7 +66,7 @@
     </div>
     <div class="options">
       <button type="button" class="opt" data-opt="lane" aria-pressed="false"><i></i><span class="lamp"></span>Fast lane <small></small></button>
-      <button type="button" class="btn pic" data-add-file>Add a file</button><input type="file" multiple hidden>
+      {% include "_partials/add_file.html" %}
     </div>
     <div class="send-row">
       <button type="submit" data-send class="btn go" disabled data-sending="Planting…">Plant and ask the lead</button>

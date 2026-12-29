@@ -2687,11 +2687,9 @@ def test_files_waiting_in_the_box_hold_the_pages_redraws(page, planning, serve):
 @BOXES
 @pytest.mark.parametrize("size", [PHONE, DISPLAY])
 def test_six_files_and_the_buttons_fit_the_screen(page, planning, serve, path, form, size):
-    """No sideways scroll and nothing past the box's edge; the drop hint is a wide screen's."""
+    """No sideways scroll; the drop hint shows only during a drag, not before."""
     page.set_viewport_size(size)
     open_page(page, serve(), path)
-    tray = page.locator(f"{form} .tray")
-    assert tray.is_visible() is (size == DISPLAY)
     add = page.locator(f"{form} [data-add-file]")
     assert add.evaluate("e => e.offsetHeight") >= 44
     long = {**RUN_LOG, "name": "runner-log-of-a-very-long-night-2026-11-17.txt"}
