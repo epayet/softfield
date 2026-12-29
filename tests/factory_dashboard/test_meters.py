@@ -19,6 +19,7 @@ from tests.factory_dashboard.conftest import (
     SONNET,
     STATIC,
     open_page,
+    token_colour,
     write_allowance,
 )
 from tests.factory_dashboard.test_overview import row_text, section
@@ -829,8 +830,8 @@ def test_over_pace_at_100_percent_shows_lead_tickets_wait(db_path):
     assert "developers first" not in plate
 
 
-def test_under_pace_the_week_shows_the_post_and_stripes_but_no_plate(db_path):
-    """30% used at a 33% pace: gap is only 3%, so no under-pace (normal pace, yellow flag)."""
+def test_at_normal_pace_the_week_shows_the_post_but_no_stripes_or_plate(db_path):
+    """f476: 30% used at a 33% pace line, 3 points under it."""
     resets_in = timedelta(days=4, hours=16)
     html = pace_client(db_path, 0.30, resets_in).get("/").text
     meter = _meter(html)
@@ -840,19 +841,9 @@ def test_under_pace_the_week_shows_the_post_and_stripes_but_no_plate(db_path):
     assert "under pace" not in meter
 
 
-def good_colour(page) -> str:
-    """``var(--good)`` as the browser computes it."""
-    return str(
-        page.evaluate(
-            "() => { const e = document.createElement('i'); e.style.color = 'var(--good)';"
-            " document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; }"
-        )
-    )
-
-
 def assert_green_pace(page, meter: str) -> None:
     """The meter at ``meter`` has green stripes, and a green post and flag after them."""
-    good = good_colour(page)
+    good = token_colour(page, "--good")
     stripes = page.locator(f"{meter} > .under-pace")
     assert good in stripes.evaluate("e => getComputedStyle(e).backgroundImage")
     post = page.locator(f"{meter} > .under-pace + .pace")
@@ -860,30 +851,53 @@ def assert_green_pace(page, meter: str) -> None:
     assert post.evaluate("e => getComputedStyle(e, '::before').backgroundColor") == good
 
 
-def test_under_pace_the_week_no_pace_when_lever_is_off(db_path, tmp_path):
-    """With the week's lever off, pace still shows (same as original behavior)."""
-    client = _room_client(
-        db_path, tmp_path, 0.11, timedelta(days=3, hours=7, minutes=12), switches={}
-    )
-    meter = _meter(client.get("/").text)
-    assert 'class="under-pace"' in meter
-    assert 'class="pace"' in meter
+def assert_yellow_pace(page, meter: str) -> None:
+    """Every post in the meters at ``meter`` is yellow with a yellow flag, and none has stripes."""
+    hazard = token_colour(page, "--hazard")
+    assert page.locator(f"{meter} > :is(.under-pace, .over-pace)").count() == 0
+    posts = page.locator(f"{meter} > .pace").all()
+    assert posts
+    for post in posts:
+        assert post.evaluate("e => getComputedStyle(e).borderLeftColor") == hazard
+        assert post.evaluate("e => getComputedStyle(e, '::before').backgroundColor") == hazard
 
 
-def test_under_pace_the_weeks_stripes_post_and_flag_are_green(page, db_path, tmp_path):
-    """11% used at a 47% pace line: gap is 36 points, so green stripes show."""
-    client = _room_client(
-        db_path,
-        tmp_path,
-        0.11,
-        timedelta(days=3, hours=7, minutes=12),
-        switches={"week": "2026-10-02T09:30:00+00:00"},
-    )
-    meter = _meter(client.get("/").text)
-    assert 'class="under-pace"' in meter
-    assert 'class="pace" style="left:47%"' in meter
-    open_page(page, client, "/")
-    assert_green_pace(page, "#allow-claude-seven_day .meter")
+both_levers = pytest.mark.parametrize(
+    "switches", [{}, {"week": "2026-10-02T09:30:00+00:00"}], ids=["lever-off", "lever-on"]
+)
+both_pages = pytest.mark.parametrize(
+    ("address", "meter"),
+    [("/", "#allow-claude-seven_day .meter"), ("/planning", "#lead-window .meter")],
+    ids=["overview", "planning"],
+)
+
+
+@both_levers
+@both_pages
+def test_well_under_pace_the_weeks_stripes_post_and_flag_are_green(
+    page, db_path, tmp_path, address, meter, switches
+):
+    """f476: 11% used at a 47% pace line, with the week's lever either way."""
+    resets_in = timedelta(days=3, hours=7, minutes=12)
+    client = _room_client(db_path, tmp_path, 0.11, resets_in, switches=switches)
+    html = client.get(address).text
+    assert 'class="under-pace" style="left:calc(11% + 1px);width:36%"' in html
+    assert 'class="pace" style="left:47%" title="today\'s pace: 47%"' in html
+    open_page(page, client, address)
+    assert_green_pace(page, meter)
+
+
+@both_levers
+@both_pages
+def test_at_normal_pace_the_weeks_post_and_flag_are_yellow_with_no_stripes(
+    page, db_path, tmp_path, address, meter, switches
+):
+    """f476: 30% used at a 33% pace line, with the week's lever either way."""
+    resets_in = timedelta(days=4, hours=16)
+    client = _room_client(db_path, tmp_path, 0.30, resets_in, switches=switches)
+    assert 'class="pace" style="left:33%" title="today\'s pace: 33%"' in client.get(address).text
+    open_page(page, client, address)
+    assert_yellow_pace(page, meter)
 
 
 def test_over_pace_with_the_weeks_lever_on_draws_no_post_stripe_or_plate(db_path, tmp_path):
@@ -907,6 +921,14 @@ def test_under_pace_copilots_month_is_green(page, db_path):
     open_page(page, client, "/")
     assert_green_pace(page, "#allow-copilot-month .meter")
     assert "under pace" not in _copilot_row(client.get("/").text)
+
+
+def test_at_normal_pace_copilots_month_is_yellow_with_no_stripes(page, db_path):
+    """f476: 40% used at a 48% pace line."""
+    client = copilot_pace_client(db_path, 0.40, timedelta(days=20))
+    assert 'class="pace" style="left:48%"' in meter(client.get("/").text, "copilot-month")
+    open_page(page, client, "/")
+    assert_yellow_pace(page, "#allow-copilot-month .meter")
 
 
 def test_copilots_month_with_no_reading_has_no_stripes_or_post(db_path):
@@ -947,11 +969,11 @@ def test_the_weeks_lever_on_draws_neither_post_nor_plate(db_path, tmp_path):
     assert 'class="pace"' not in meter and "stop-plate" not in meter
 
 
-def test_copilot_pace_on_under_pace_line(db_path):
-    """Copilot's month under the pace line: "under" with post equal to pace_line / capacity."""
-    pace = copilot_pace_at(db_path, 0.30, timedelta(days=20, hours=4, minutes=30))
+def test_copilot_pace_under_pace_line(db_path):
+    """Copilot's month well under the pace line: "under", its post at pace_line / capacity."""
+    pace = copilot_pace_at(db_path, 0.30, timedelta(days=20))
     assert pace is not None and pace.state == "under" and pace.until is None
-    assert pace.post == pytest.approx(0.47, abs=0.01) and pace.pace == "47%"
+    assert pace.post == pytest.approx(0.48, abs=0.01) and pace.pace == "48%"
 
 
 def test_copilot_pace_over_pace_line(db_path):
@@ -1013,8 +1035,8 @@ def test_window_pace_is_the_pace_of_one_fixed_window_at_a_given_time():
     at = datetime(2026, 12, 3, 3, 49, tzinfo=UTC)
     over = window_pace(week(0.74, resets), at)
     assert over is not None and (over.state, over.pace, over.used) == ("over", "35%", 0.74)
-    later = window_pace(week(0.20, resets), datetime(2026, 12, 4, 8, 48, tzinfo=UTC))
-    assert later is not None and (later.state, later.pace) == ("under", "47%")
+    later = window_pace(week(0.20, resets), at + timedelta(days=1))
+    assert later is not None and (later.state, later.pace) == ("under", "45%")
     last = window_pace(week(0.74, resets), resets - timedelta(hours=1))
     assert last is not None and (last.state, last.post) == ("last", None)
     assert window_pace(week(0.74, None), at) is None
@@ -1022,27 +1044,20 @@ def test_window_pace_is_the_pace_of_one_fixed_window_at_a_given_time():
     assert window_pace(rolling, at) is None
 
 
-def test_window_pace_gives_under_at_exactly_15_points_and_on_at_14():
-    """The 15-point boundary: exactly 15 under is 'under', 14 under is 'on'."""
+@pytest.mark.parametrize(
+    ("used", "state"), [(0.32, "under"), (0.33, "on"), (0.47, "on"), (0.48, "over")]
+)
+def test_window_pace_is_under_from_exactly_15_points_below_the_line(used, state):
+    """f476 D1: the pace line is at 47% here."""
     from factory_dashboard.meters import window_pace
     from runner import allowance
 
     resets = datetime(2026, 12, 7, 16, 0, tzinfo=UTC)
-
-    def week(used: float, resets_at: datetime | None) -> allowance.Window:
-        return allowance.Window("seven_day", "fixed", allowance.WEEK, resets_at, 1.0, used, 0.3)
-
-    # Exactly 15 points under the pace line: "under"
-    # Pace line at 0.35, used at 0.20 → gap = 0.15
-    at_under = datetime(2026, 12, 4, 4, 0, tzinfo=UTC)
-    under = window_pace(week(0.20, resets), at_under)
-    assert under is not None and under.state == "under"
-
-    # 14 points under the pace line: "on"
-    # Pace line at 0.34, used at 0.20 → gap = 0.14
-    at_on = datetime(2026, 12, 2, 3, 33, tzinfo=UTC)
-    on = window_pace(week(0.20, resets), at_on)
-    assert on is not None and on.state == "on"
+    at = resets - timedelta(days=3, hours=7, minutes=12)
+    week = allowance.Window("seven_day", "fixed", allowance.WEEK, resets, 1.0, used, 0.3)
+    assert allowance.pace_line(week, at) == pytest.approx(0.47)
+    pace = window_pace(week, at)
+    assert pace is not None and pace.state == state
 
 
 def _copilot_row(html: str) -> str:
@@ -1899,7 +1914,7 @@ def test_over_pace_the_planning_week_bar_has_the_post_the_stripes_and_the_plate(
     assert "under pace ·" not in text and "under-pace" not in week
 
 
-def test_under_pace_the_planning_week_shows_the_post_and_stripes(db_path):
+def test_at_normal_pace_the_planning_week_shows_the_post_but_no_stripes_or_plate(db_path):
 
     _, week, text = _lead_window(_page(pace_client(db_path, 0.30, timedelta(days=4, hours=16))))
     assert (
@@ -1909,41 +1924,6 @@ def test_under_pace_the_planning_week_shows_the_post_and_stripes(db_path):
     assert "under-pace" not in week
     assert "Over pace" not in text and "Last hours" not in text
     assert "under pace" not in text
-
-
-def test_under_pace_the_planning_week_with_enough_room_shows_green_stripes(db_path):
-    """11% used at a 47% pace line: gap is 36 points, so green stripes show."""
-    resets_in = timedelta(days=3, hours=7, minutes=12)
-    _, week, text = _lead_window(_page(pace_client(db_path, 0.11, resets_in)))
-    assert 'class="pace" style="left:47%"' in week
-    assert 'class="under-pace"' in week
-    assert "Over pace" not in text and "Last hours" not in text
-
-
-def test_under_pace_the_planning_no_pace_when_lever_is_off(db_path, tmp_path):
-    """With the week's lever off, pace still shows (same as original behavior)."""
-    client = _room_client(
-        db_path, tmp_path, 0.11, timedelta(days=3, hours=7, minutes=12), switches={}
-    )
-    _, week, _text = _lead_window(_page(client))
-    assert 'class="under-pace"' in week
-    assert 'class="pace"' in week
-
-
-def test_under_pace_the_planning_stripes_post_and_flag_are_green(page, db_path, tmp_path):
-    """11% used at a 47% pace line: gap is 36 points, so green stripes show."""
-    client = _room_client(
-        db_path,
-        tmp_path,
-        0.11,
-        timedelta(days=3, hours=7, minutes=12),
-        switches={"week": "2026-10-02T09:30:00+00:00"},
-    )
-    _, week, _text = _lead_window(_page(client))
-    assert 'class="under-pace"' in week
-    assert 'class="pace" style="left:47%" title="today\'s pace: 47%"' in week
-    open_page(page, client, "/planning")
-    assert_green_pace(page, "#lead-window .meter")
 
 
 def test_with_the_lever_on_planning_shows_the_stripes_and_the_room_plate(page, db_path, tmp_path):
@@ -1960,7 +1940,7 @@ def test_with_the_lever_on_planning_shows_the_stripes_and_the_room_plate(page, d
     assert_green_pace(page, "#lead-window .meter")
     title = page.locator("#lead-window .stop-plate.room b")
     assert title.inner_text().lower() == "room to spare"
-    assert title.evaluate("e => getComputedStyle(e).color") == good_colour(page)
+    assert title.evaluate("e => getComputedStyle(e).color") == token_colour(page, "--good")
 
 
 def test_in_the_last_hours_planning_shows_the_last_hours_plate_and_no_post(db_path):

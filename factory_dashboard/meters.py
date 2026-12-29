@@ -267,7 +267,8 @@ def reserve_switches(conn: sqlite3.Connection, project: str, now: datetime) -> d
 class WeekPace:
     """What the week meter says about the pace that holds lead tickets back (F9, f9-29)."""
 
-    state: str  # "on" pace, "over" it, or "last" hours (the last 10% of the week)
+    # "under" pace by `allowance.ROOM` or more, "on" it, "over" it, or "last" hours (the last 10%)
+    state: str
     post: float | None  # today's pace line, 0..1: the post; None in the last hours
     used: float  # 0..1: the stretch past ``post`` is hazard-striped
     pace: str  # "33%"
@@ -295,11 +296,8 @@ def window_pace(window: allowance.Window, at: datetime, cost: float = 0.0) -> We
         return None
     share = line / (window.capacity or 1.0)
     held = allowance.lead_hold(window.name, [window], cost, at) is not None
-    room_val = allowance.room(window, at)
-    if room_val is not None and room_val >= allowance.ROOM - allowance.EPS and not held:
-        state = "under"
-    else:
-        state = "over" if held else "on"
+    roomy = (allowance.room(window, at) or 0.0) >= allowance.ROOM - allowance.EPS
+    state = "over" if held else "under" if roomy else "on"
     return WeekPace(state, min(share, 1.0), used, f"{share:.0%}", None)
 
 
@@ -308,7 +306,7 @@ def claude_pace(conn: sqlite3.Connection, project: str, now: datetime) -> WeekPa
     refusals with its reserve (the config's, else the mark above), the owner's lever from
     state.json, and ``allowance.lead_hold``, ``pace_line`` and ``lead_goes_at`` for every
     answer, so the page can't disagree with the pick. None at rest; with the lever on, only
-    under the pace is answered, as over it and in the last hours it holds nothing (f437 D6)."""
+    "under" and "on" are answered, as over it and in the last hours it holds nothing (f437 D6)."""
     config, state = _runner_state(conn, project)
     lever = state is not None and session.switch_on(state, session.WEEK, now)
     readings = metrics.latest_readings(conn, queries.LEAD_PREFIX)

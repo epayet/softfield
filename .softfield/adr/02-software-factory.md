@@ -1653,6 +1653,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the deleted check still passed, so it had no reason to go; every gate passed without it. F268's round 2 had loosened tests too.
 - **Decisions affected:** none.
 
+### F476 (2026-12-29): the pace flag is green only well under the pace ([review](../reviews/f476-does-green-flag-mean-it-s.md))
+
+- **Q1:** one developer ticket (difficulty 3, page): local Qwen failed twice in 117 minutes (`task-tests`, both times on the same History test), and Sonnet passed it in 5 minutes for $0.17. No checkpoint. Review round 1: the pages were right; two should-fix points on the tests and one nit, all fixed by the review. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** the test of "exactly 15 points" measured 25, and its "14" measured 5, with comments that said otherwise. The ticket gave a worked reading for two pages and none for the History, where the model guessed dates.
+- **Decisions affected:** F437 D6: the green stripes start at 15 points under the pace, no longer at any distance.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

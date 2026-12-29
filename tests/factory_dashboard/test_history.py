@@ -14,7 +14,7 @@ from factory_dashboard.app import create_app
 from factory_dashboard.web import get_now
 from runner import metrics
 from tests.factory_dashboard.conftest import OTHER, PROJECT, open_page
-from tests.factory_dashboard.test_meters import assert_green_pace
+from tests.factory_dashboard.test_meters import assert_green_pace, assert_yellow_pace
 
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 TODAY = "2026-10-02T00:00:00+00:00"
@@ -436,7 +436,16 @@ def picks(
     return get(TestClient(app, base_url="http://127.0.0.1:8765"), since)
 
 
-def test_each_pick_has_the_pace_of_its_own_time(tmp_path):
+def open_picks(page, tmp_path: Path) -> None:
+    """The History of ``picks`` in the browser."""
+    app = create_app(tmp_path / "factory-metrics.sqlite", PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    open_page(page, client, f"/history?since={quote(TODAY)}")
+
+
+def test_each_pick_has_the_pace_of_its_own_time_and_a_yellow_flag(page, tmp_path):
+    """1 and 5 points under the pace: a normal pace, so no stripes (f476)."""
     html = picks(
         tmp_path,
         [("claude-opus", "seven_day", 0.20, "2026-10-08T00:00:00+00:00")],
@@ -447,7 +456,9 @@ def test_each_pick_has_the_pace_of_its_own_time(tmp_path):
     assert "Claude week 20% · pace 25% " in found["f5-01"]
     assert 'class="pace" style="left:21%"' in html and 'class="pace" style="left:25%"' in html
     assert "over-pace" not in html and "Claude over pace" not in html
-    assert "under-pace" not in html  # gaps are 1% and 5%, both under 15%
+    assert "under-pace" not in html
+    open_picks(page, tmp_path)
+    assert_yellow_pace(page, ".history-page .start .meter")
 
 
 def test_a_pick_under_the_weeks_pace_has_green_stripes_post_and_flag(page, tmp_path):
@@ -457,11 +468,9 @@ def test_a_pick_under_the_weeks_pace_has_green_stripes_post_and_flag(page, tmp_p
         [("claude-opus", "seven_day", 0.11, "2026-10-05T09:12:00+00:00")],
         ["2026-10-02T02:00:00+00:00"],
     )
-    assert 'class="under-pace"' in html and 'class="pace" style="left:47%"' in html
-    app = create_app(tmp_path / "factory-metrics.sqlite", PROJECT)
-    app.dependency_overrides[get_now] = lambda: NOW
-    client = TestClient(app, base_url="http://127.0.0.1:8765")
-    open_page(page, client, f"/history?since={quote(TODAY)}")
+    assert 'class="under-pace" style="left:calc(11% + 1px);width:36%"' in html
+    assert 'class="pace" style="left:47%"' in html
+    open_picks(page, tmp_path)
     assert_green_pace(page, ".history-page .start .meter")
 
 
