@@ -56,3 +56,26 @@ The planning thread behind F268's plan, oldest first, as it was when the owner a
 > - ADR 49: Files with the owner's words (adr)
 > - Files in the Plant box and on a thread (mockup)
 > - F268, files with a plant or a message: 4 tickets (plan)
+
+## The lead, 2026-11-18 08:07
+
+> Approved by the owner on 2026-11-18: approved plan/f268: queued f268-01-pictures-stored-with-the-request, f268-02-pictures-reach-the-card-and-the-lead, f268-03-add-a-picture-in-both-boxes, f268-04-pictures-on-waiting-items-and-messages; F268 goes last on the board
+
+## The owner, 2026-12-29 02:23
+
+> As this is a feature I use rarely is there a way to make it more discreet in n ui
+
+## The lead, 2026-12-29 02:32
+
+> Yes: "Add a file" can shrink to a small grey paperclip. I've drafted a mock-up and one small ticket.
+>
+> 1. **Yes: a small grey paperclip**: In both boxes, the dashed "Add a file" button becomes a grey paperclip with no words and no border. In the Plant box it sits at the right end of Fast lane's row. In a thread's box it comes just after Send. I'd keep that one mark rather than hide it completely: a phone can't drop a file, so without a button there would be no reliable way to add one there.
+>    Action: One small ticket for a developer, with a mock-up.
+> 2. **The "Drop or paste a file here" strip goes too**: On the computer, that strip takes a full line in both boxes all the time. It would show only while you drag a file over the box. Pasting and dropping still work as they do now, and hovering over the paperclip says so.
+>    Action: Part of the same ticket.
+> 3. **The mock-up**: It shows both boxes, Today and Proposed, and the thread's box during a drag. I couldn't open it in a browser from here, so tell me if something looks off.
+>    Action: Look at the paperclip's place and how faint it is.
+>
+> Proposals:
+> - A quieter Add a file (mockup)
+> - F268, Add pictures to a plant or a thread message: a quieter Add a file (plan)

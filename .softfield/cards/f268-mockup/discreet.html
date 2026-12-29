@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F268 mock-up: a quieter Add a file</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --mark: #5fd17a;
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --stripe-dim: repeating-linear-gradient(135deg, var(--rule) 0 6px, transparent 6px 12px);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  h3 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
+  .lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 12px 0 0; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .versions > div { flex: 1 1 340px; max-width: 520px; min-width: 0; }
+  .version-name { font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--hazard); margin: 16px 0 0; }
+  .new { outline: 1px dashed var(--mark); outline-offset: 2px; }
+  .note { display: block; font: 600 11.5px/1.35 var(--mono); color: var(--mark); margin: 6px 0 0; }
+  [hidden] { display: none; }
+  @media (min-width: 900px) { .switch { display: none; } .versions > div[hidden] { display: block; } }
+
+  /* ---- copied from dashboard.css: panels, the Plant box, the reply box ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; min-width: 0; }
+  .panel > h2 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 4px; padding: 7px 14px; border-bottom: 1px solid var(--rule);
+    font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .panel > h2::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .plant-form, .dock { display: flex; flex-direction: column; gap: 8px; }
+  .dock { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  textarea { width: 100%; font: 15px var(--body); color: var(--fg); background: var(--floor); border: 1px solid var(--rule); padding: 9px 10px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .then-label { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 2px 0 2px; }
+  .ways { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--rule); background: var(--floor); }
+  .ways button { min-height: 44px; font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: transparent; border: 0; border-right: 1px solid var(--rule); position: relative; padding: 4px 6px; }
+  .ways button:last-child { border-right: 0; }
+  .ways button[aria-pressed="true"] { color: var(--fg); background: var(--plate); }
+  .ways button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--hazard); }
+  .options { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opt { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 0; background: var(--plate); border: 1px solid var(--rule); color: var(--fg); font: 600 12.5px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .opt i { width: 14px; align-self: stretch; background: var(--stripe-dim); }
+  .opt .lamp { width: 26px; height: 14px; border: 1px solid var(--rule); background: var(--floor); position: relative; }
+  .opt .lamp::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; background: var(--muted); }
+  .send-row { display: flex; flex-direction: column; gap: 6px; }
+  .way-hint { font-size: 12.5px; color: var(--ink-2); margin: 0; }
+  .way-hint b { color: var(--fg); font-weight: 600; }
+  .row-of { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .aside { flex: 1 1 160px; font-size: 12.5px; color: var(--muted); }
+  .btn.pic { background: transparent; color: var(--fg); border: 1px dashed var(--ink-2); gap: 8px; }
+  .btn.pic::before { content: ""; width: 14px; height: 12px; border: 2px solid currentColor;
+    background: radial-gradient(circle at 70% 35%, currentColor 0 1.5px, transparent 2px); }
+  .hint { border: 1px dashed var(--rule); padding: 8px 10px; font: 600 11.5px var(--mono); color: var(--muted); text-align: center; }
+
+  /* ---- proposed ---- */
+  .clip { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; background: transparent; border: 0; color: var(--muted); cursor: pointer; }
+  .clip:hover, .clip:focus-visible { color: var(--fg); }
+  .clip svg { width: 18px; height: 18px; }
+  .options .clip { margin-left: auto; }
+  .hint.over { border-color: var(--hazard); color: var(--fg); }
+</style>
+</head>
+<body>
+<h1>F268: a quieter "Add a file"</h1>
+<p class="lede">The two boxes that take files, with none added yet. Once a file is added, it shows as it does today.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+
+<!-- Today: copied from factory_dashboard/templates/planning.html and thread.html -->
+<div data-version="today" hidden>
+  <p class="version-name">Today</p>
+  <h3>Planning · the Plant box, on the phone</h3>
+  <div class="panel plant-form">
+    <h2>Plant an idea</h2>
+    <label>What's on your mind? As rough as you like: the lead names the card
+      <textarea rows="4" placeholder="The pause button did nothing the first time…"></textarea>
+    </label>
+    <div>
+      <p class="then-label">Then</p>
+      <div class="ways"><button type="button" aria-pressed="true">Ask the lead</button><button type="button">Build</button><button type="button">Just plant</button></div>
+    </div>
+    <div class="options">
+      <button type="button" class="opt"><i></i><span class="lamp"></span>Fast lane</button>
+      <button type="button" class="btn pic">Add a file</button>
+    </div>
+    <div class="send-row">
+      <button type="button" class="btn go">Plant and ask the lead</button>
+      <p class="way-hint"><b>Ask the lead:</b> the lead answers it on its thread, and its plan waits for your Approve.</p>
+    </div>
+  </div>
+
+  <h3>A thread's reply box, on the computer</h3>
+  <div class="dock">
+    <label>Anything else? A question, a new thought
+      <textarea rows="2">As this is a feature I use rarely is there a way to make it more discreet</textarea>
+    </label>
+    <div class="hint">Drop or paste a file here</div>
+    <div class="row-of">
+      <button type="button" class="btn pic">Add a file</button>
+      <button type="button" class="btn go">Send</button>
+      <span class="aside">Every point is agreed unless you comment on it.</span>
+    </div>
+  </div>
+</div>
+
+<!-- Proposed -->
+<div data-version="proposed">
+  <p class="version-name">Proposed</p>
+  <h3>Planning · the Plant box, on the phone</h3>
+  <div class="panel plant-form">
+    <h2>Plant an idea</h2>
+    <label>What's on your mind? As rough as you like: the lead names the card
+      <textarea rows="4" placeholder="The pause button did nothing the first time…"></textarea>
+    </label>
+    <div>
+      <p class="then-label">Then</p>
+      <div class="ways"><button type="button" aria-pressed="true">Ask the lead</button><button type="button">Build</button><button type="button">Just plant</button></div>
+    </div>
+    <div class="options">
+      <button type="button" class="opt"><i></i><span class="lamp"></span>Fast lane</button>
+      <button type="button" class="clip new" aria-label="Add a file" title="Add a file, or paste or drop one"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M12.5 5v7.2a3.5 3.5 0 0 1-7 0V4.6a2.4 2.4 0 0 1 4.8 0v7.2a1.2 1.2 0 0 1-2.4 0V5.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+    </div>
+    <span class="note">Changed: a grey paperclip at the end of the row, in place of the dashed button</span>
+    <div class="send-row">
+      <button type="button" class="btn go">Plant and ask the lead</button>
+      <p class="way-hint"><b>Ask the lead:</b> the lead answers it on its thread, and its plan waits for your Approve.</p>
+    </div>
+  </div>
+
+  <h3>A thread's reply box, on the computer</h3>
+  <div class="dock">
+    <label>Anything else? A question, a new thought
+      <textarea rows="2">As this is a feature I use rarely is there a way to make it more discreet</textarea>
+    </label>
+    <div class="row-of">
+      <button type="button" class="btn go">Send</button>
+      <button type="button" class="clip new" aria-label="Add a file" title="Add a file, or paste or drop one"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M12.5 5v7.2a3.5 3.5 0 0 1-7 0V4.6a2.4 2.4 0 0 1 4.8 0v7.2a1.2 1.2 0 0 1-2.4 0V5.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      <span class="aside">Every point is agreed unless you comment on it.</span>
+    </div>
+    <span class="note">Changed: Send comes first, the paperclip after it; the "Drop or paste" strip is gone</span>
+  </div>
+
+  <h3>The same box, while you drag a file over it</h3>
+  <div class="dock">
+    <label>Anything else? A question, a new thought
+      <textarea rows="2">As this is a feature I use rarely is there a way to make it more discreet</textarea>
+    </label>
+    <div class="hint over new">Drop the file here</div>
+    <div class="row-of">
+      <button type="button" class="btn go">Send</button>
+      <button type="button" class="clip" aria-label="Add a file"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M12.5 5v7.2a3.5 3.5 0 0 1-7 0V4.6a2.4 2.4 0 0 1 4.8 0v7.2a1.2 1.2 0 0 1-2.4 0V5.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      <span class="aside">Every point is agreed unless you comment on it.</span>
+    </div>
+    <span class="note">Changed: the strip shows only during the drag</span>
+  </div>
+</div>
+
+</div>
+
+<script>
+(() => {
+  const buttons = document.querySelectorAll(".switch button");
+  buttons.forEach((b) => b.addEventListener("click", () => {
+    buttons.forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+    document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== b.dataset.show; });
+  }));
+})();
+</script>
+</body>
+</html>
