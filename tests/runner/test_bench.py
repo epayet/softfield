@@ -187,6 +187,31 @@ def test_two_agents_get_their_own_bench_jobs_and_main_is_untouched(repo, copies,
     assert not list(copies.iterdir())
 
 
+def test_each_attempts_work_is_kept_after_its_copy_goes(repo, copies, fake_agents):
+    _history(repo)
+    fake_agents["fake-a"] = [_stray, _fix]
+    bench.run_bench(_config(repo, copies), [TICKET], ["fake-a"])
+    assert not list(copies.iterdir())
+    (logs,) = (repo / ".softfield" / "var" / "bench").glob(f"*/{TICKET}-fake-a")
+    first, second = ((logs / f"work-{n}.diff").read_text() for n in (1, 2))
+    assert "coucou/secret.py" in first and "return 42" not in first
+    assert "coucou/secret.py" not in second and "+    return 42" in second
+
+
+def test_the_warmup_loads_the_benched_model_not_the_machines(
+    repo, copies, fake_agents, monkeypatch
+):
+    """A second local model: warming up `[local_model]`'s made LM Studio swap them each attempt."""
+    _history(repo)
+    warmed: list[str] = []
+    monkeypatch.setattr(bench, "warmup", lambda url, model, timeout: warmed.append(model))
+    fake_agents["fake-a"] = [_implement]
+    local = Agent("fake-a", "fake", "lmstudio/qwen/other", 5)
+    cfg = replace(_config(repo, copies), agents={"fake-a": local})
+    bench.run_bench(cfg, [TICKET], ["fake-a"])
+    assert warmed == ["qwen/other"]
+
+
 def test_a_merge_is_found_on_the_projects_main_branch(on_master):
     parent = _history(on_master)
     assert git(on_master, "rev-parse", f"{bench.merge_commit(Git(on_master), TICKET)}^") == (

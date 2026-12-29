@@ -7,8 +7,8 @@ the ticket's merge, with today's workflow files overlaid and the ticket back in
 `bench`;
 no Claude, so a failed last attempt is recorded as "would escalate". Nothing reaches main,
 `.softfield/tasks/` or a branch. The first refusal stops the bench. The logs stay in
-`.softfield/var/bench/`. Each replay that ends without a refusal is a rating game for its agent (ADR
-24 item 3).
+`.softfield/var/bench/`, each attempt's work as `work-N.diff`. Each replay that ends without a
+refusal is a rating game for its agent (ADR 24 item 3).
 
 The copy is a clone with its own `.git`, never a `git worktree`: OpenCode takes its project
 from the git common dir, so in a worktree it edited the main checkout (f2-12). Nor does the
@@ -282,7 +282,9 @@ def _attempt(
 ) -> tuple[JobResult, int | None]:
     what = f"bench {task.id} attempt {attempt}/{s.cfg.max_attempts}"
     if is_local(agent):
-        warmup(s.cfg.lm_base_url, s.cfg.lm_model, s.cfg.warmup_timeout)
+        # its own model, not `[local_model]`'s: LM Studio would swap the two at every attempt
+        model = agent.model.partition("/")[2]
+        warmup(s.cfg.lm_base_url, model, s.cfg.warmup_timeout)
     opencode = agent.harness == "opencode"
     log = logs / (f"{agent.harness}-{attempt}" + (".jsonl" if opencode else ".log"))
     s.log(console.start(agent.id, what))
@@ -370,6 +372,8 @@ def _attempts(
             _finish_attempt(s, job_id, run, "failed", note=note)
             return BenchResult(ticket, agent.id, WOULD_ESCALATE, attempt)
         git.commit_all(with_trailers(f"bench {ticket} attempt {attempt}", by=agent, agent=agent.id))
+        # the work so far, kept: the copy goes, and passing the gates doesn't say how good it is
+        (logs / f"work-{attempt}.diff").write_text(git.run("diff", base, "HEAD"), encoding="utf-8")
         if git.changed_files(base):
             results = run_gates(GateContext(work, git, task, base, protected, s.cfg.gate_timeout))
         else:

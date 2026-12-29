@@ -12,6 +12,11 @@
           "name": "Qwen3.6 35B A3B (LM Studio)",
           "tool_call": true,
           "reasoning": true
+        },
+        "qwen/qwen4-35b-a3b": {
+          "name": "Qwen4 35B A3B (LM Studio)",
+          "tool_call": true,
+          "reasoning": true
         }
       }
     },
