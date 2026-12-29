@@ -658,11 +658,14 @@ def test_table_shows_short_key_for_long_milestone(milestones_client, db_path):
     finally:
         conn.close()
     page = milestones_client.get("/milestones").text
-    # The short key F314 appears in the table, not the full key
-    assert ">F314</a>" in page
-    # The full key should not appear in the first column
-    first_col = page.split('class="id">')[1].split("</td>")[0]
-    assert "f314-if-copilot-has-pacing-logic-it" not in first_col
+    # The F314 row's first cell reads exactly "F314", and its link goes to the full key
+    link = re.search(
+        r'href="/milestones/f314-if-copilot-has-pacing-logic-it([^"]*)">'
+        r"([^<]*)</a>",
+        page,
+    )
+    assert link is not None, "F314 link not found"
+    assert link[2] == "F314", f"F314 cell text should be 'F314', got '{link[2]}'"
 
 
 def test_table_shows_short_key_for_m4(milestones_client):
@@ -678,14 +681,37 @@ def test_table_link_unchanged(milestones_client):
     assert 'href="/milestones/m4?project=' in page
 
 
-def test_charts_labels_are_short_keys(milestones_client):
+def test_charts_labels_are_short_keys(milestones_client, db_path):
     """F440-08: the four charts' labels are the same short keys."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        f314 = metrics.upsert_milestone(
+            conn,
+            project,
+            "f314-if-copilot-has-pacing-logic-it",
+            title="Copilot's month",
+            status="done",
+            started=_at(timedelta(days=13)),
+            ended="2026-10-01T10:00:00+02:00",
+        )
+        metrics.upsert_ticket(
+            conn,
+            project,
+            "f314-01-test",
+            milestone_id=f314,
+            kind="developer",
+            state="done",
+            commit="a" * 40,
+        )
+    finally:
+        conn.close()
     html = milestones_client.get("/milestones").text
     ch = charts(html)
     for chart_name in ("milestone-rate", "milestone-esc", "milestone-dollars", "milestone-savings"):
         chart_data = cast(dict[str, Any], ch[chart_name])
-        assert chart_data["labels"] == ["M4", "F1"], (
-            f"chart {chart_name} labels should be short keys ['M4', 'F1']"
+        assert chart_data["labels"] == ["F314", "M4", "F1"], (
+            f"chart {chart_name} labels should be short keys ['F314', 'M4', 'F1']"
         )
 
 

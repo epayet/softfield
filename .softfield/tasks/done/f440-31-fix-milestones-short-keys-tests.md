@@ -26,3 +26,12 @@ A checkpoint on `.softfield/tasks/done/f440-08-milestones-short-keys.md` found t
 - each of these assertions would fail if the page printed the whole key in capitals
 - the listed `tests:` pass, with only tests changed
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1170
+gate_failures: []
+tokens: 1342188
+```
