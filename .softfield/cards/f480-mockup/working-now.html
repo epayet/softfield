@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F480 mock-up: the reply being written looks like the queue's work</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --opus-ink: #ff9640; --good: #5fd17a;
+    --sonnet: #ffc48a; --tick: var(--ink-2);
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); }
+  h1 { font: 700 20px/1.2 var(--display); letter-spacing: .03em; margin: 0 0 6px; }
+  .lede { color: var(--ink-2); max-width: 70ch; margin: 0 0 12px; }
+  .switch { display: inline-flex; border: 1px solid var(--rule); margin-bottom: 14px; }
+  .switch button { min-height: 44px; padding: 0 18px; border: 0; background: var(--bay); color: var(--muted); cursor: pointer;
+    font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .halves { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+  .half > h2 { font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  .where { font: 600 11px var(--mono); color: var(--muted); margin: 18px 0 6px; }
+  .note { font-size: 13px; color: var(--good); margin: 7px 0 0; }
+  .mark { outline: 1px dashed var(--good); outline-offset: 5px; }
+  @media (min-width: 900px) {
+    .switch { display: none; }
+    .halves { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 899px) {
+    .halves[data-show="today"] .proposed, .halves[data-show="proposed"] .today { display: none; }
+  }
+
+  /* ---- copied from dashboard.css ---- */
+  .panel { position: relative; background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; min-width: 0; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .panel > h3 { display: flex; align-items: center; gap: 10px; margin: 0 -14px 10px; padding: 7px 14px; background: var(--plate);
+    border-bottom: 1px solid var(--rule); font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; }
+  .panel > h3::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .panel p { margin: 0 0 6px; } .panel p:last-child { margin-bottom: 0; }
+  .key { font: 600 12.5px var(--mono); color: var(--opus-ink); }
+  .desk-group { display: flex; flex-direction: column; gap: 10px; }
+  .group-head { margin: 0; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+    display: flex; align-items: center; gap: 8px; }
+  .group-head::before { content: ""; width: 10px; height: 2px; background: var(--hazard); }
+  .star-row { display: flex; gap: 6px; align-items: stretch; }
+  .star-row > .desk-item { flex: 1; min-width: 0; }
+  .star { flex: 0 0 44px; display: grid; place-items: center; border: 1px solid var(--rule); background: var(--plate); color: var(--ink-2); font-size: 20px; }
+  .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; background: var(--plate);
+    border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); min-height: 44px; }
+  .desk-title { font-size: 14px; overflow-wrap: anywhere; }
+  .desk-words { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .desk-item.on-its-way-item { border: 1px dashed var(--hazard); }
+  .on-its-way-item .desk-words { color: var(--hazard); }
+  .waiting { margin: 0; background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; color: var(--muted); }
+
+  /* today only: what this card removes */
+  .writing { border-left: 3px solid var(--opus) !important; }
+  .writing .desk-words { color: var(--opus-ink); }
+  .writing-label { align-self: flex-start; font: 600 10.5px var(--display); letter-spacing: .12em; text-transform: uppercase;
+    color: var(--hazard-ink); background: var(--opus); padding: 1px 7px; margin-bottom: 4px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+  .writing-bar { display: block; height: 3px; background: var(--grid); margin-top: 5px; }
+  .writing-bar > span { display: block; height: 100%; background: var(--opus); }
+  .writing-elapsed { font: 10.5px var(--mono); color: var(--muted); }
+  .waiting.writing-line { color: var(--opus-ink); }
+
+  /* the queue's row at work (F343), as it is on main */
+  .lead { --who: var(--opus); }
+  .now-tag { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 2px 0; padding: 1px 8px; background: var(--who);
+    color: var(--hazard-ink); font: 700 11px var(--display); letter-spacing: .1em; text-transform: uppercase; vertical-align: 1px; }
+  .now-tag .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--hazard-ink);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--hazard-ink) 25%, transparent); }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 7px transparent; } }
+  @media (prefers-reduced-motion: no-preference) { .now-tag .lamp { animation: breathe 2.6s ease-in-out infinite; } }
+  .q-row { padding: 7px 10px; font-size: 13.5px; }
+  .q-row .id { font: 600 12px var(--mono); }
+  /* proposed: the same rule, now for the desk's box and the conversation's line too */
+  .q-row.at-work, .desk-item.at-work, .waiting.at-work {
+    border: 1px solid var(--who); border-left: 6px solid var(--who);
+    background: color-mix(in srgb, var(--who) 12%, var(--plate));
+    box-shadow: 0 0 0 1px var(--who), 0 0 14px color-mix(in srgb, var(--who) 35%, transparent); }
+  .desk-item.at-work .now-tag { align-self: flex-start; margin-bottom: 4px; }
+  .desk-item.at-work .desk-words, .waiting.at-work { color: var(--fg); }
+</style>
+</head>
+<body>
+<h1>The reply being written looks like the queue's work</h1>
+<p class="lede">F480 as it was on 29 December at 02:46. The rows for F474 and F450 are examples of replies waiting in line: nothing else was in line then. Dashed green marks each change.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-to="today" aria-pressed="false">Today</button>
+  <button type="button" data-to="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="halves" data-show="proposed">
+  <section class="half today">
+    <h2>Today</h2>
+    <p class="where">Planning · The factory now</p>
+    <div class="panel"><h3>The factory now</h3>
+      <p>Writing now: <span class="key">F480</span>, The planning timing slider when lead is replying is fake,… · 1 min in</p>
+      <p>Then 2 replies in line, about 6 min for all.</p>
+    </div>
+    <p class="where">Planning · Your desk</p>
+    <div class="panel"><h3>Your desk</h3>
+      <div class="desk-group">
+        <h4 class="group-head">Your answers wanted</h4>
+        <div class="star-row"><span class="star">☆</span>
+          <div class="desk-item on-its-way-item writing">
+            <span class="writing-label">Writing now</span>
+            <span class="desk-title">The planning timing slider when lead is replying is fake,…</span>
+            <span class="desk-words">the lead is writing this reply · 1 min in, about 1 min left</span>
+            <span class="writing-bar"><span style="width:50%"></span></span>
+            <span class="writing-elapsed">1 min of about 2 min (a reply's usual length)</span>
+          </div></div>
+        <div class="star-row"><span class="star">☆</span>
+          <div class="desk-item on-its-way-item">
+            <span class="desk-title">A Settings page: see the config, and change the everyday settings from the web</span>
+            <span class="desk-words">next, after F480's reply · about 1 min</span>
+          </div></div>
+        <div class="star-row"><span class="star">☆</span>
+          <div class="desk-item on-its-way-item">
+            <span class="desk-title">Approve a plan with a note, and a note box that works on a phone</span>
+            <span class="desk-words">3rd in line · about 4 min</span>
+          </div></div>
+      </div>
+    </div>
+    <p class="where">A card's conversation · /planning/f480</p>
+    <p class="waiting writing-line">Next for the lead · the lead is writing this reply · 1 min in, about 1 min left</p>
+    <p class="where">For comparison: the queue's row</p>
+    <div class="q-row at-work lead"><span class="now-tag"><i class="lamp"></i>Working now · 1 min</span><span class="id">planner · f480#3281</span></div>
+  </section>
+
+  <section class="half proposed">
+    <h2>Proposed</h2>
+    <p class="where">Planning · The factory now</p>
+    <div class="panel"><h3>The factory now</h3>
+      <p><span class="lead mark"><span class="now-tag"><i class="lamp"></i>Working now</span></span> <span class="key">F480</span>, The planning timing slider when lead is replying is fake,… · 1 min in</p>
+      <p>Then 2 replies in line.</p>
+      <p class="note">The queue's tag, and no guess for the line.</p>
+    </div>
+    <p class="where">Planning · Your desk</p>
+    <div class="panel"><h3>Your desk</h3>
+      <div class="desk-group">
+        <h4 class="group-head">Your answers wanted</h4>
+        <div class="star-row mark"><span class="star">☆</span>
+          <div class="desk-item at-work lead">
+            <span class="now-tag"><i class="lamp"></i>Working now</span>
+            <span class="desk-title">The planning timing slider when lead is replying is fake,…</span>
+            <span class="desk-words">the lead is writing this reply · 1 min in</span>
+          </div></div>
+        <p class="note">The queue's frame, tint, glow and tag. The bar and "about 1 min left" are gone; how long it has run stays.</p>
+        <div class="star-row"><span class="star">☆</span>
+          <div class="desk-item on-its-way-item">
+            <span class="desk-title">A Settings page: see the config, and change the everyday settings from the web</span>
+            <span class="desk-words">next, after F480's reply</span>
+          </div></div>
+        <div class="star-row"><span class="star">☆</span>
+          <div class="desk-item on-its-way-item">
+            <span class="desk-title">Approve a plan with a note, and a note box that works on a phone</span>
+            <span class="desk-words">3rd in line</span>
+          </div></div>
+        <p class="note">The place in line stays, the minutes go.</p>
+      </div>
+    </div>
+    <p class="where">A card's conversation · /planning/f480</p>
+    <p class="waiting at-work lead mark"><span class="now-tag"><i class="lamp"></i>Working now</span>the lead is writing this reply · 1 min in</p>
+    <p class="note">The same look on the conversation itself.</p>
+    <p class="where">For comparison: the queue's row, unchanged</p>
+    <div class="q-row at-work lead"><span class="now-tag"><i class="lamp"></i>Working now · 1 min</span><span class="id">planner · f480#3281</span></div>
+  </section>
+</div>
+<script>
+(function () {
+  const halves = document.querySelector(".halves");
+  const buttons = document.querySelectorAll(".switch button");
+  buttons.forEach((button) => button.addEventListener("click", () => {
+    halves.dataset.show = button.dataset.to;
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+  }));
+})();
+</script>
+</body>
+</html>
