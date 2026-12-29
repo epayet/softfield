@@ -30,3 +30,10 @@ Read D5 in `.softfield/cards/f480-the-planning-timing-slider-when-lead.md` and D
 - F33's doc says the same as its tickets, with its Notes unchanged
 - no test is added: this is wording; the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
