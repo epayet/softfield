@@ -350,7 +350,7 @@ h1 { font: 700 20px/1.2 var(--display); letter-spacing: .03em; margin: 0; text-w
 /* the queue's goal: one line, cut with ellipsis, full goal as hover title */
 .belt .goal { display: block; margin: 2px 0 0; font-size: 13px; color: var(--ink-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.belt li.at-work .goal { white-space: normal; overflow: visible; text-overflow: clip; }
+
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th { text-align: left; font: 600 11.5px var(--display); color: var(--muted); text-transform: uppercase;

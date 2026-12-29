@@ -25,3 +25,12 @@ f440-let-s-find-opportunities-to-reduce-C4973-3: Worked and early rows still bre
 - what each finding describes no longer holds, and a test shows it
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 994
+gate_failures: []
+tokens: 2093328
+```

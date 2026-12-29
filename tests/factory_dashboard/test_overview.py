@@ -3464,3 +3464,47 @@ def test_copilot_runs_with_and_without_reading(db_path):
         assert _ran_unread(conn, read_at) is not None
     finally:
         conn.close()
+
+
+def test_the_overview_queue_goal_stays_one_line_even_when_at_work():
+    """f440-27: .belt li.at-work .goal no longer removes ellipsis; the goal is always one line."""
+    css = (STATIC / "dashboard.css").read_text()
+    rules = [line for line in css.splitlines() if ".belt li.at-work .goal" in line]
+    assert rules == [], f"at-work goal override still present: {rules}"
+
+
+def test_an_early_ticket_shows_its_card_name_on_the_overview_queue(serve, db_path):
+    """f440-27: a ticket with early_for shows its card name alongside the wait reason."""
+    from runner.dispatch import FactoryPlan, PlanLine
+
+    conn = metrics.open_db(db_path)
+    try:
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-01-alpha",
+                        "Alpha title.",
+                        "lead",
+                        "go",
+                        None,
+                        "goes when nothing else can",
+                        "f1",
+                        early_for="f1-02-beta",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+    html = serve().get("/").text
+    queue_section = section(html, "queue")
+    assert "early: f1-02-beta waits for it" in queue_section
+    assert "F1" in queue_section
