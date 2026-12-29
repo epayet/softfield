@@ -27,3 +27,12 @@ f440-let-s-find-opportunities-to-reduce-C4978-1: Pace-post tests miss exact hove
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1353
+gate_failures: []
+tokens: 2559156
+```
