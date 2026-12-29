@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F479 mock-up: the option you tapped, marked on an older reply</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark */
+  :root {
+    color-scheme: dark;
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --warn-ink: #f2b10a;
+    --opus: #ff9640; --opus-ink: #ff9640; --good: #5fd17a;
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 16px; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); }
+  h1 { font: 700 20px/1.2 var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .lede { color: var(--ink-2); max-width: 760px; margin: 0 0 10px; }
+  .switch { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--rule); margin: 0 0 12px; }
+  .switch button { min-height: 44px; padding: 0 14px; border: 0; background: var(--bay); color: var(--muted); cursor: pointer;
+    font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 16px; align-items: start; }
+  .version { min-width: 0; }
+  .version > h2 { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  @media (min-width: 900px) {
+    .versions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .versions > .version[hidden] { display: block !important; }
+    #which { display: none; }
+  }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .legend { color: var(--ink-2); font-size: 13px; margin: 10px 0 0; padding: 0 0 0 18px; }
+
+  /* ---- copied from dashboard.css: the thread page ---- */
+  .thread-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .fold { font: 600 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-height: 44px; display: flex; align-items: center; }
+  .message { background: var(--plate); border: 1px solid var(--rule); padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .message[data-waiting] { border-style: dashed; border-color: var(--hazard); }
+  .message.lead-message { background: var(--bay); border-color: var(--opus); gap: 10px; }
+  .stamp { font: 600 12px var(--mono); color: var(--muted); }
+  .stamp.owner { color: var(--hazard); } .stamp.lead { color: var(--opus); }
+  .comment-on { margin: 0; font-size: 14px; color: var(--ink-2); white-space: pre-line; }
+  .aside { font-size: 12.5px; color: var(--muted); }
+  .deck { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .point { background: var(--plate); border: 1px solid var(--rule); padding: 10px 12px; display: flex; gap: 10px; align-items: baseline; }
+  .point > b { font: 700 13px var(--mono); color: var(--muted); min-width: 22px; }
+  .point > div { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+  .point > div > b { font-size: 15px; }
+  .point .answer { font-size: 14px; color: var(--ink-2); }
+  .point .action { font-size: 14px; }
+  .point .action > i { font-style: normal; color: var(--opus); font-weight: 600; }
+  .point.choice { border-left: 6px solid var(--opus); }
+  .point .tag { font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--opus-ink); font-style: normal; }
+  .choice-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .choice-option { flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px;
+    text-align: left; overflow-wrap: anywhere; font: 14px var(--body); color: var(--fg); background: transparent; border: 1px solid var(--rule); border-radius: 0; }
+  .choice-option b { font: 600 13px var(--display); letter-spacing: .04em; text-transform: uppercase; }
+  .choice-option small { font-size: 13px; color: var(--muted); }
+  .choice-option .leads-pick { font: 600 10.5px var(--mono); color: var(--opus-ink); }
+  .choice-option[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--opus); border-color: var(--opus);
+    background: color-mix(in srgb, var(--opus) 10%, transparent); }
+  .choice-option:disabled { color: var(--muted); }
+
+  /* ---- proposed: the option you tapped, on a reply that can't be tapped any more ---- */
+  .choice-option:disabled[aria-pressed="true"] { color: var(--fg); }
+  .choice-option:disabled[aria-pressed="true"] small { color: var(--ink-2); }
+  .choice-option .you-chose { font: 600 10.5px var(--mono); color: var(--warn-ink); }
+  .choice-option.on-its-way { border: 1px dashed var(--hazard); box-shadow: none; }
+</style>
+</head>
+<body>
+<h1>F479: the option you tapped, marked</h1>
+<p class="lede">The lead's question of 28 December on F464, the lines added and removed in a review. You answered that one in your own words, so the taps here are examples. Its other points don't change and aren't drawn.</p>
+
+<div class="switch" id="which" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+<div></div>
+<div class="switch" id="state" role="group" aria-label="What you did">
+  <button type="button" data-state="other" aria-pressed="true">Tapped another</button>
+  <button type="button" data-state="pick" aria-pressed="false">Tapped the pick</button>
+  <button type="button" data-state="way" aria-pressed="false">Just sent</button>
+  <button type="button" data-state="none" aria-pressed="false">Left it alone</button>
+</div>
+
+<div class="versions">
+
+<section class="version" data-version="today" hidden>
+  <h2>Today</h2>
+  <div class="thread-page">
+    <div class="fold" data-earlier>Earlier in this thread (2)</div>
+    <article class="message" data-sent>
+      <span class="stamp owner">You · 2026-12-28 07:14</span>
+      <p class="comment-on" data-words></p>
+      <span class="aside" data-way hidden>Sent · the runner picks it up at its next pick</span>
+    </article>
+    <article class="message lead-message">
+      <span class="stamp lead">The lead · 2026-12-28 07:04</span>
+      <ol class="deck">
+        <li class="point choice"><b>3</b><div>
+          <i class="tag">Your choice</i>
+          <b>How should a review get its links?</b>
+          <span class="answer">I recommend pushing when a review ends. The links would then normally be there when you read it, for a small change to the runner.</span>
+          <span class="action"><i>→ </i>Pick one. For the first I'd draft the change to the push decision and one lead ticket; for the second, a mock-up and its tickets.</span>
+          <div class="choice-options" role="group" aria-label="How should a review get its links?">
+            <button type="button" class="choice-option" disabled aria-pressed="false"><span class="leads-pick">Lead's pick</span><b>Push when a review ends</b><small>Main goes to GitHub as soon as a card's review is finished, with the same key scan first. Your sign-off still marks the card done and sends its tag.</small></button>
+            <button type="button" class="choice-option" disabled aria-pressed="false"><b>Show the diff in Softfield</b><small>A commit's row opens its diff on a page of the dashboard, pushed or not, also for projects that aren't on GitHub.</small></button>
+            <button type="button" class="choice-option" disabled aria-pressed="false"><b>Leave it</b><small>Links come with the next sign-off, whichever card it is for.</small></button>
+          </div>
+        </div></li>
+      </ol>
+    </article>
+  </div>
+  <ul class="legend"><li>All three options look the same: your answer is only in your message, by the point's number.</li></ul>
+</section>
+
+<section class="version" data-version="proposed">
+  <h2>Proposed</h2>
+  <div class="thread-page">
+    <div class="fold" data-earlier>Earlier in this thread (2)</div>
+    <article class="message" data-sent>
+      <span class="stamp owner">You · 2026-12-28 07:14</span>
+      <p class="comment-on" data-words></p>
+      <span class="aside" data-way hidden>Sent · the runner picks it up at its next pick</span>
+    </article>
+    <article class="message lead-message">
+      <span class="stamp lead">The lead · 2026-12-28 07:04</span>
+      <ol class="deck">
+        <li class="point choice"><b>3</b><div>
+          <i class="tag">Your choice</i>
+          <b>How should a review get its links?</b>
+          <span class="answer">I recommend pushing when a review ends. The links would then normally be there when you read it, for a small change to the runner.</span>
+          <span class="action"><i>→ </i>Pick one. For the first I'd draft the change to the push decision and one lead ticket; for the second, a mock-up and its tickets.</span>
+          <div class="choice-options" id="marked" role="group" aria-label="How should a review get its links?">
+            <button type="button" class="choice-option" disabled aria-pressed="false"><span class="you-chose" hidden>You chose</span><span class="leads-pick">Lead's pick</span><b>Push when a review ends</b><small>Main goes to GitHub as soon as a card's review is finished, with the same key scan first. Your sign-off still marks the card done and sends its tag.</small></button>
+            <button type="button" class="choice-option new" disabled aria-pressed="true"><span class="you-chose">You chose</span><b>Show the diff in Softfield</b><small>A commit's row opens its diff on a page of the dashboard, pushed or not, also for projects that aren't on GitHub.</small></button>
+            <button type="button" class="choice-option" disabled aria-pressed="false"><span class="you-chose" hidden>You chose</span><b>Leave it</b><small>Links come with the next sign-off, whichever card it is for.</small></button>
+          </div>
+        </div></li>
+      </ol>
+    </article>
+  </div>
+  <ul class="legend">
+    <li><span class="new">Dashed green</span> marks what changes.</li>
+    <li>The option you tapped keeps the look it had when you tapped it, and says "You chose". It still can't be tapped again.</li>
+    <li>Just sent: "You chose · on its way", with a dashed edge, until the runner takes your message.</li>
+    <li>Left alone, or answered in words only: nothing is marked.</li>
+  </ul>
+</section>
+</div>
+
+<script>
+(function () {
+  function all(selector) { return Array.from(document.querySelectorAll(selector)); }
+  function press(buttons, button) { buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); }); }
+  var labels = ["Push when a review ends", "Show the diff in Softfield", "Leave it"];
+
+  function draw(state) {
+    var chosen = { other: 1, pick: 0, way: 1, none: -1 }[state];
+    var way = state === "way";
+    all("#marked .choice-option").forEach(function (option, i) {
+      var mine = i === chosen;
+      var words = option.querySelector(".you-chose");
+      option.setAttribute("aria-pressed", String(mine));
+      option.classList.toggle("new", mine);
+      option.classList.toggle("on-its-way", mine && way);
+      words.hidden = !mine;
+      words.textContent = way ? "You chose · on its way" : "You chose";
+    });
+    all("[data-words]").forEach(function (p) {
+      p.textContent = chosen < 0 ? "Go on with the two small tickets." : "On 3: Chose: " + labels[chosen];
+    });
+    all("[data-sent]").forEach(function (m) { m.toggleAttribute("data-waiting", way); });
+    all("[data-way]").forEach(function (s) { s.hidden = !way; });
+    all("[data-earlier]").forEach(function (f) { f.hidden = way; });
+  }
+  all("#state button").forEach(function (button) {
+    button.addEventListener("click", function () { press(all("#state button"), button); draw(button.dataset.state); });
+  });
+  all("#which button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      press(all("#which button"), button);
+      all("[data-version]").forEach(function (v) { v.hidden = v.dataset.version !== button.dataset.show; });
+    });
+  });
+  draw("other");
+})();
+</script>
+</body>
+</html>
