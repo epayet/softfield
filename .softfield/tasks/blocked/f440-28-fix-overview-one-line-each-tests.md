@@ -28,3 +28,9 @@ f440-38 runs first and adds drawn tests of the goal's width, ellipsis and row he
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: blocked
+reason: tests/factory_dashboard/test_overview.py: 4038 lines, over the limit of 4000; it needs a planned split
+```
