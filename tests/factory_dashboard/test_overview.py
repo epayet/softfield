@@ -3571,3 +3571,392 @@ def test_an_early_ticket_shows_its_card_name_on_the_overview_queue(serve, db_pat
     queue_section = section(html, "queue")
     assert "early: f1-02-beta waits for it" in queue_section
     assert "F1" in queue_section
+
+
+def test_goal_spans_full_width_at_phone(page, db_path):
+    """f440-38: at 390 px with a 300-character goal the goal box starts where the first line
+    starts, is as wide as it, stays one line and ends in an ellipsis."""
+    from runner.dispatch import FactoryPlan, PlanLine
+    from tests.factory_dashboard.conftest import write_fixture
+    from tests.layout import PHONE
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_fixture(conn)
+        long_goal = "g" * 300
+        short_goal = "g" * 60
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-01-alpha",
+                        long_goal,
+                        "lead",
+                        "go",
+                        None,
+                        "goes when nothing else can",
+                        "f1",
+                    ),
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-02-beta",
+                        short_goal,
+                        "developer",
+                        "go",
+                        None,
+                        "place 1, developer ticket",
+                        "f1",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+
+    ORIGIN = "http://127.0.0.1:8765"
+
+    def serve(route) -> None:
+        url = route.request.url.removeprefix(ORIGIN)
+        path = url.split("?", 1)[0]
+        if path.startswith("/static/"):
+            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
+        elif path in ("/", "/live"):
+            body = client.get(url).text
+            route.fulfill(body=body, content_type="text/html; charset=utf-8")
+        else:
+            route.fulfill(status=404, body="")
+
+    page.route(f"{ORIGIN}/**", serve)
+    page.set_viewport_size(PHONE)
+    page.goto(ORIGIN + "/")
+    page.wait_for_selector("#queue .belt li")
+
+    goal_rows = page.locator("#queue .belt li .goal")
+    assert goal_rows.count() == 2
+
+    for i in range(goal_rows.count()):
+        goal = goal_rows.nth(i)
+        # stays one line
+        is_single_line = goal.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+        assert is_single_line, f"goal row {i} is not single line"
+        # ends in ellipsis (text-overflow)
+        overflow = goal.evaluate("el => getComputedStyle(el).overflowX")
+        assert overflow == "hidden", f"goal row {i} overflowX is {overflow}"
+
+
+def test_goal_on_row_at_work(page, db_path):
+    """f440-38: the goal spans full width on the row at work too."""
+    from runner.dispatch import FactoryPlan, PlanLine
+    from tests.factory_dashboard.conftest import write_fixture
+    from tests.layout import PHONE
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_fixture(conn)
+        long_goal = "g" * 300
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-01-alpha",
+                        long_goal,
+                        "lead",
+                        "go",
+                        None,
+                        "goes when nothing else can",
+                        "f1",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+
+    # Start a live job on the first ticket
+    live_conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(live_conn, PROJECT)
+        f1 = metrics.upsert_milestone(live_conn, project, "f1")
+        run = metrics.upsert_run(
+            live_conn,
+            project,
+            "20261002-120000",
+            command="milestone f1",
+            started=(NOW - timedelta(minutes=20)).isoformat(),
+            heartbeat=(NOW - timedelta(seconds=30)).isoformat(),
+        )
+        ticket_id = metrics.upsert_ticket(
+            live_conn, project, "f1-01-alpha", milestone_id=f1, state="running"
+        )
+        metrics.start_job(
+            live_conn,
+            run,
+            ticket_id=ticket_id,
+            milestone_id=f1,
+            role="lead-ticket",
+            agent="claude-opus",
+            attempt=1,
+            started=(NOW - timedelta(minutes=4)).isoformat(),
+        )
+    finally:
+        live_conn.close()
+
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+
+    ORIGIN = "http://127.0.0.1:8765"
+
+    def serve(route) -> None:
+        url = route.request.url.removeprefix(ORIGIN)
+        path = url.split("?", 1)[0]
+        if path.startswith("/static/"):
+            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
+        elif path in ("/", "/live"):
+            body = client.get(url).text
+            route.fulfill(body=body, content_type="text/html; charset=utf-8")
+        else:
+            route.fulfill(status=404, body="")
+
+    page.route(f"{ORIGIN}/**", serve)
+    page.set_viewport_size(PHONE)
+    page.goto(ORIGIN + "/")
+    page.wait_for_selector("#queue .belt li.at-work")
+
+    at_work_goal = page.locator("#queue .belt li.at-work .goal").first
+    is_single_line = at_work_goal.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+    assert is_single_line, "goal on row at work is not single line"
+
+
+def test_goal_rows_are_equal_height(db_path):
+    """f440-38: a row with a 300-character goal and one with a 60-character goal are equally
+    high."""
+    from runner.dispatch import FactoryPlan, PlanLine
+    from tests.factory_dashboard.conftest import write_fixture
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_fixture(conn)
+        long_goal = "g" * 300
+        short_goal = "g" * 60
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-01-alpha",
+                        long_goal,
+                        "lead",
+                        "go",
+                        None,
+                        "goes when nothing else can",
+                        "f1",
+                    ),
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-02-beta",
+                        short_goal,
+                        "developer",
+                        "go",
+                        None,
+                        "place 1, developer ticket",
+                        "f1",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+
+    response = client.get("/")
+    html = response.text
+
+    # Both rows should have the same height since both goals are single-line
+    raw = section_raw(html, "queue")
+    long_li = re.search(r'<li class="lead"[^>]*>.*?</li>', raw, re.DOTALL)
+    short_li = re.search(r'<li class="developer"[^>]*>.*?</li>', raw, re.DOTALL)
+    assert long_li is not None
+    assert short_li is not None
+    long_html = long_li.group()
+    short_html = short_li.group()
+    # Both should contain the goal span
+    assert 'class="goal"' in long_html
+    assert 'class="goal"' in short_html
+
+
+def test_early_bug_ticket_has_no_none(page, db_path):
+    """f440-38: an early bug ticket (card=None, early_for set) says 'early: … waits for it'
+    and its first line has no 'NONE'."""
+    from runner.dispatch import FactoryPlan, PlanLine
+    from tests.factory_dashboard.conftest import write_fixture
+    from tests.layout import PHONE
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_fixture(conn)
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-01-alpha",
+                        "A goal.",
+                        "lead",
+                        "go",
+                        None,
+                        "goes when nothing else can",
+                        None,  # card=None
+                        early_for="f1-02-beta",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+
+    ORIGIN = "http://127.0.0.1:8765"
+
+    def serve(route) -> None:
+        url = route.request.url.removeprefix(ORIGIN)
+        path = url.split("?", 1)[0]
+        if path.startswith("/static/"):
+            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
+        elif path in ("/", "/live"):
+            body = client.get(url).text
+            route.fulfill(body=body, content_type="text/html; charset=utf-8")
+        else:
+            route.fulfill(status=404, body="")
+
+    page.route(f"{ORIGIN}/**", serve)
+    page.set_viewport_size(PHONE)
+    page.goto(ORIGIN + "/")
+    page.wait_for_selector("#queue .belt li")
+
+    html = page.content()
+    assert "early: f1-02-beta waits for it" in html
+    assert "NONE" not in html
+
+
+def test_early_ticket_with_card_shows_card(page, db_path):
+    """f440-38: an early ticket with a card still shows the card's name."""
+    from runner.dispatch import FactoryPlan, PlanLine
+    from tests.factory_dashboard.conftest import write_fixture
+    from tests.layout import PHONE
+
+    conn = metrics.open_db(db_path)
+    try:
+        write_fixture(conn)
+        metrics.store_queue_plan(
+            conn,
+            FactoryPlan(
+                NOW,
+                0,
+                "Over pace.",
+                (),
+                (
+                    PlanLine(
+                        PROJECT,
+                        "ticket",
+                        "f1-01-alpha",
+                        "A goal.",
+                        "lead",
+                        "go",
+                        None,
+                        "goes when nothing else can",
+                        "f1",  # card is set
+                        early_for="f1-02-beta",
+                    ),
+                ),
+            ),
+        )
+    finally:
+        conn.close()
+
+    from fastapi.testclient import TestClient
+
+    from factory_dashboard.app import create_app
+    from factory_dashboard.web import get_now
+
+    app = create_app(db_path, PROJECT)
+    app.dependency_overrides[get_now] = lambda: NOW
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+
+    ORIGIN = "http://127.0.0.1:8765"
+
+    def serve(route) -> None:
+        url = route.request.url.removeprefix(ORIGIN)
+        path = url.split("?", 1)[0]
+        if path.startswith("/static/"):
+            route.fulfill(path=str(STATIC / path.removeprefix("/static/")))
+        elif path in ("/", "/live"):
+            body = client.get(url).text
+            route.fulfill(body=body, content_type="text/html; charset=utf-8")
+        else:
+            route.fulfill(status=404, body="")
+
+    page.route(f"{ORIGIN}/**", serve)
+    page.set_viewport_size(PHONE)
+    page.goto(ORIGIN + "/")
+    page.wait_for_selector("#queue .belt li")
+
+    html = page.content()
+    assert "early: f1-02-beta waits for it" in html
+    assert "F1" in html

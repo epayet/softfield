@@ -27,3 +27,12 @@ On the Overview's queue, draw a ticket's goal under its first line at the row's 
 - an early ticket with a card still shows the card's name
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1612
+gate_failures: []
+tokens: 2414835
+```
