@@ -1,6 +1,6 @@
 # Review: F459, Tap an answer on a question the lead asks in a conversation
 
-- **Status:** reviewed on 2026-12-28, round 1; four should-fix, all fixed by the review. Ready for your sign-off.
+- **Status:** done, signed off by the owner on 2026-12-29.
 
 ## Sign-off sheet
 

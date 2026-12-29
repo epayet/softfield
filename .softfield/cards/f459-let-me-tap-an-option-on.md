@@ -1,6 +1,7 @@
 # Milestone F459: Tap an answer on a question the lead asks in a conversation
 
-> **State:** ready · **Origin:** review · **From:** F67 · **Edited:** no
+> **State:** done · **Origin:** review · **From:** F67 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2026-12-29. Base: git tag `f459-let-me-tap-an-option-on-start`. Report: [`.softfield/reviews/f459-let-me-tap-an-option-on.md`](../reviews/f459-let-me-tap-an-option-on.md).
 > Planted by the owner on 2026-12-27.
 
 ## Notes
