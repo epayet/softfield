@@ -730,7 +730,7 @@ def live_line(
     the one picked: ``cards`` are its board, or the boards already built by project's name."""
     live = at is None  # the board knows only the present
     at = at or now
-    names = list(projects) if projects is not None else [project]
+    names = list(projects) if projects else [project]
     midnight = at.replace(hour=0, minute=0, second=0, microsecond=0)
     tickets = _tickets(conn, names)
     jobs = _jobs(conn, names)

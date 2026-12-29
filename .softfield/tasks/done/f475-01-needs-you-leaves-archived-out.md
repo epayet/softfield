@@ -31,3 +31,12 @@ Read D1 to D4 in `.softfield/cards/f475-the-needs-you-on-overview-should.md`. Th
 - `data-notices` still carries an archived project's notice
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1714
+gate_failures: []
+tokens: 2712514
+```

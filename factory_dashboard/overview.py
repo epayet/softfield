@@ -44,14 +44,20 @@ def every_project(conn: sqlite3.Connection, project: str) -> list[str]:
 
 def on_the_floor(conn: sqlite3.Connection, project: str, now: datetime) -> list[str]:
     """F262 D4: the projects the live lanes and the floor draw: ``every_project``'s, less an
-    archived one, which stays only while a job of it still runs (it shows until it ends).
-    Needs you and the history keep ``every_project``."""
+    archived one, which stays only while a job of it still runs (it shows until it ends)."""
     shelved = {p.name for p in metrics.projects_in_order(conn) if metrics.is_archived(p)}
     return [
         name
         for name in every_project(conn, project)
         if name not in shelved or any(job.live for job in running_jobs(conn, name, now))
     ]
+
+
+def _desks_filter(conn: sqlite3.Connection, project: str) -> list[str]:
+    """Projects that show on the desk: every project's, less any ``metrics.is_archived``
+    names, even while its last job ends and even when it is the project picked."""
+    shelved = {p.name for p in metrics.projects_in_order(conn) if metrics.is_archived(p)}
+    return [name for name in every_project(conn, project) if name not in shelved]
 
 
 # --- Running now and the runner's heartbeat (D3) ------------------------------------------

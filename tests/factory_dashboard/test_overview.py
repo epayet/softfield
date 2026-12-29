@@ -2456,7 +2456,7 @@ def _floor_projects(client: Any) -> set[str]:
 
 def test_an_archived_project_leaves_the_floor(tmp_path):
     """f262-03 (F262 D4): coucou archived, the floor has no coucou and the two others as
-    before; Needs you still lists coucou's ADR item."""
+    before; Needs you leaves coucou out. Unarchiving brings the plate back."""
     path = _factory(tmp_path)
     client = _client(path)
     assert _floor_projects(client) == {TRAVEL, SOFTFIELD, PROJECT}  # before: all three
@@ -2468,12 +2468,22 @@ def test_an_archived_project_leaves_the_floor(tmp_path):
     assert _floor_projects(client) == {TRAVEL, SOFTFIELD}
     for name in (TRAVEL, SOFTFIELD, PROJECT):
         html = client.get(f"/?project={name}").text
-        assert "coucou Coucou's decision." in section(html, "needs-you")
+        assert "coucou Coucou's decision." not in section(html, "needs-you")
+    # unarchive: the plate and its items come back
+    conn = metrics.open_db(path)
+    try:
+        metrics.set_project_paused(conn, PROJECT, None)
+    finally:
+        conn.close()
+    client = _client(path)
+    html = client.get(f"/?project={TRAVEL}").text
+    assert "coucou Coucou's decision." in section(html, "needs-you")
 
 
 def test_an_archived_projects_running_job_shows_until_it_ends(tmp_path):
     """f262-03: softfield archived while its planner job runs: Now still shows the job and the
-    floor still has softfield; once the job ends, softfield leaves the floor."""
+    floor still has softfield; its desk plate is not in Needs you; once the job ends,
+    softfield leaves the floor."""
     from factory_dashboard.overview import every_project, on_the_floor
 
     path = _factory(tmp_path)
@@ -2487,15 +2497,73 @@ def test_an_archived_projects_running_job_shows_until_it_ends(tmp_path):
     html = client.get(f"/?project={TRAVEL}").text
     now = section(html, "now")
     assert now.startswith("Now refreshes every 5 s softfield F1 claude-opus planner"), now
+    assert 'id="desk-entry-softfield"' not in section(html, "needs-you")
     conn = metrics.open_db(path)
     try:
         (job,) = conn.execute("SELECT id FROM jobs WHERE outcome = 'running'").fetchall()
         metrics.finish_job(conn, job["id"], ended=NOW.isoformat(), outcome="answered")
         assert on_the_floor(conn, TRAVEL, NOW) == [TRAVEL, PROJECT]
-        assert every_project(conn, TRAVEL) == [TRAVEL, SOFTFIELD, PROJECT]  # Needs you's list
+        assert every_project(conn, TRAVEL) == [TRAVEL, SOFTFIELD, PROJECT]
     finally:
         conn.close()
     assert _floor_projects(client) == {TRAVEL, PROJECT}
+
+
+def _minimal_factory(tmp_path: Path) -> Path:
+    """One project with a planning item, at ``NOW``."""
+    path = tmp_path / "factory.sqlite"
+    conn = metrics.open_db(path)
+    try:
+        pid = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_milestone(conn, pid, "f1", started=NOW.isoformat())
+        run = metrics.upsert_run(
+            conn,
+            pid,
+            "run-minimal",
+            started=NOW.isoformat(),
+            heartbeat=NOW.isoformat(),
+        )
+        metrics.update_run_activity(conn, run, "picking", None)
+        thread = metrics.planner_thread(conn, pid, "f1", NOW.isoformat())
+        metrics.add_planner_message(conn, thread["id"], "lead", NOW.isoformat(), "Hi.")
+        metrics.upsert_owner_item(conn, pid, "planning", "f1", text="Answered.")
+    finally:
+        conn.close()
+    return path
+
+
+def test_when_every_project_with_something_waiting_is_archived_the_page_has_no_needs_you(
+    tmp_path,
+):
+    """f475-01: with every project that has something waiting archived, the page has no
+    needs-you section."""
+    path = _minimal_factory(tmp_path)
+    conn = metrics.open_db(path)
+    try:
+        metrics.set_project_paused(conn, PROJECT, metrics.ARCHIVED)
+    finally:
+        conn.close()
+    client = _client(path)
+    html = client.get("/").text
+    assert 'id="needs-you"' not in html
+
+
+def test_data_notices_still_carries_an_archived_projects_notice(tmp_path):
+    """f475-01: data-notices still carries an archived project's notice."""
+    path = _factory(tmp_path)
+    conn = metrics.open_db(path)
+    try:
+        metrics.set_project_paused(conn, PROJECT, metrics.ARCHIVED)
+    finally:
+        conn.close()
+    client = _client(path)
+    html = client.get(f"/live/bar?project={TRAVEL}").text
+    match = re.search(r"data-notices='([^']*)'", html)
+    assert match, "no data-notices attribute"
+    notices = json.loads(match.group(1))
+    coucou_notices = [v for k, v in notices.items() if k.startswith("coucou/")]
+    assert len(coucou_notices) >= 1
+    assert any("Coucou's decision." in n.get("body", "") for n in coucou_notices)
 
 
 def test_a_running_review_job_shows_card_link_and_role_line(client, db_path):
