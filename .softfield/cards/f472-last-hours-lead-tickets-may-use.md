@@ -38,3 +38,7 @@ f440-16 and f451-03 edit the same macro and keep this plate's words as they find
 | # | Ticket | Who | d | Depends on | What |
 |---|---|---|---|---|---|
 | 01 | last-hours-in-one-line | D | 1 | – | D1, D2 |
+
+## Before and after
+- `/`
+- `/planning`

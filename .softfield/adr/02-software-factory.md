@@ -1646,6 +1646,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the developer's own test met an older crash (every project archived: the Overview failed). It went round it in `line.py`, outside its files, and nothing but the session report's "changed files outside" line said so.
 - **Decisions affected:** F262 D4: an archived project's items no longer show in the Overview's Needs you.
 
+### F472 (2026-12-29): the "Last hours" plate in one line ([review](../reviews/f472-last-hours-lead-tickets-may-use.md))
+
+- **Q1:** one developer ticket (difficulty 1) by local Qwen at the first attempt (9 minutes). No checkpoint. Review round 1: the plate was right; two should-fix points on its tests, both fixed by the review: a check deleted from an existing test, and nothing that pinned the plate's small line. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the deleted check still passed, so it had no reason to go; every gate passed without it. F268's round 2 had loosened tests too.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

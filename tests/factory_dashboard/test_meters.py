@@ -891,6 +891,7 @@ def test_in_the_last_hours_the_plate_says_the_reserve_is_open_and_there_is_no_po
     html = pace_client(db_path, 0.72, timedelta(hours=10)).get("/").text
     meter = _meter(html)
     text = " ".join(re.sub(r"<[^>]+>", " ", meter).split())
+    assert 'class="pace"' not in meter and "over-pace" not in meter and "under-pace" not in meter
     assert "Last hours Claude may use its whole reserve, until" in text
     assert "what's left at the reset is lost" not in text
 
@@ -1590,20 +1591,21 @@ def test_no_room_plate_when_five_hour_past_mark_and_lever_off(db_path, tmp_path)
     assert "stop-plate room" not in meter
 
 
-def test_last_hours_plate_gains_claude_takes_when_room(db_path, tmp_path):
-    """f437-02: in the week's last 10% with room and the lever off, the Last hours plate
-    adds "Claude takes developer tickets too", and no second plate shows."""
-    html = _room_client(db_path, tmp_path, 0.72, timedelta(hours=10)).get("/").text
-    meter = _meter(html)
-    # The Last hours plate should have "Claude takes developer tickets too"
-    plate_match = re.search(r'<div class="stop-plate">(.*?)</div>', meter, re.S)
-    assert plate_match, "no stop-plate in last hours"
-    plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
-    assert "Last hours" in plate
-    assert "Claude takes developer tickets too" in plate
-    # No second plate (Room to spare)
-    room_plates = re.findall(r'<div class="stop-plate room">', meter)
-    assert len(room_plates) == 0, "Room to spare plate should not show in last hours"
+@pytest.mark.parametrize("address", ["/", "/planning"])
+@pytest.mark.parametrize(
+    ("used", "small"), [(0.72, ["Claude takes developer tickets too"]), (0.96, [])]
+)
+def test_the_last_hours_plate_word_for_word(db_path, tmp_path, address, used, small):
+    """F472: the one plate of the week's last 10%. Its small line shows only with room to spare
+    (15 points left or more), and no second plate does (f437-02)."""
+    resets_in = timedelta(hours=10)
+    html = _room_client(db_path, tmp_path, used, resets_in).get(address).text
+    plates = re.findall(r'<div class="stop-plate[^"]*">(.*?)</div>', html, re.S)
+    assert len(plates) == 1
+    reset = (NOW + resets_in).astimezone()
+    line = f"Claude may use its whole reserve, until {reset:%a} {reset.day} {reset:%b %H:%M}"
+    assert _text(plates[0]) == " ".join(["Last hours", line, *small])
+    assert len(re.findall("<small>", plates[0])) == len(small)
 
 
 def test_over_pace_plates_and_copilot_meter_unchanged(db_path):
@@ -1945,20 +1947,3 @@ def test_no_room_plate_on_planning_when_less_than_fifteen_points(db_path, tmp_pa
     )
     tile = _lead_window_tile(html)
     assert "stop-plate room" not in tile
-
-
-def test_last_hours_on_planning_gains_claude_takes_when_room(db_path, tmp_path):
-    """f437-02: in the week's last 10% with room and the lever off, the planning page's
-    Last hours plate adds "Claude takes developer tickets too", and no second plate shows."""
-
-    html = _room_client(db_path, tmp_path, 0.72, timedelta(hours=10)).get("/planning").text
-    tile = _lead_window_tile(html)
-    # The Last hours plate should have "Claude takes developer tickets too"
-    plate_match = re.search(r'<div class="stop-plate">(.*?)</div>', tile, re.S)
-    assert plate_match, "no stop-plate in last hours on planning"
-    plate = " ".join(re.sub(r"<[^>]+>", " ", plate_match[0]).split())
-    assert "Last hours" in plate
-    assert "Claude takes developer tickets too" in plate
-    # No second plate (Room to spare)
-    room_plates = re.findall(r'<div class="stop-plate room">', tile)
-    assert len(room_plates) == 0
