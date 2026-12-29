@@ -1,6 +1,7 @@
 # Milestone F450: Approve a plan with a note, and a note box that works on a phone
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2026-12-29. Base: git tag `f450-the-send-back-with-a-note-start`. Report: [`.softfield/reviews/f450-the-send-back-with-a-note.md`](../reviews/f450-the-send-back-with-a-note.md).
 > Planted by the owner on 2026-12-26.
 
 ## Notes

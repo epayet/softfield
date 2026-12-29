@@ -1,6 +1,6 @@
 # Review: F450, Approve a plan with a note, and a note box that works on a phone
 
-- **Status:** reviewed on 2026-12-27, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2026-12-29.
 
 ## Sign-off sheet
 
