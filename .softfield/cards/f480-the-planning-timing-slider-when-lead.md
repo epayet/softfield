@@ -1,4 +1,4 @@
-# Milestone F480: The planning timing slider when lead is replying is fake,…
+# Milestone F480: Planning: no guessed times, and the lead's replies are always read
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2026-12-29.
