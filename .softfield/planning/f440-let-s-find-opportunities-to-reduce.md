@@ -85,3 +85,25 @@ The planning thread behind F440's plan, oldest first, as it was when the owner a
 > Proposals:
 > - Two more explanations go: the review page's intro and key, and Memory's "This file is yours" (replan)
 > - Mock-up: the review page added, Memory corrected (mockup)
+
+## The lead, 2026-12-27 09:49
+
+> Approved by the owner on 2026-12-27: approved plan/f440: queued f440-18-review-page-no-key; changed f440-14-queue-history-memory
+
+## The runner, 2026-12-29 07:27
+
+> f440-28-fix-overview-one-line-each-tests blocked: tests/factory_dashboard/test_overview.py: 4038 lines, over the limit of 4000; it needs a planned split.
+> Its work is on task/f440-28-fix-overview-one-line-each-tests; its run's logs are in .softfield/var/runs/20261229-063732/f440-28-fix-overview-one-line-each-tests.
+> What went wrong, and what is the fix? Propose it as a replan: the ticket reworked, split or set aside.
+
+## The lead, 2026-12-29 07:30
+
+> The ticket's work was fine: its test file went 38 lines over the size limit. The fix is one move-only ticket first, then this ticket reworked, because I also found that the goal line it was testing is drawn in the wrong place.
+>
+> 1. **Why it blocked: a test file reached its size limit**: The Overview's test file may hold 4,000 lines. The ticket that ran just before added 389 and left it at 3,962. This one added 76 more, which made 4,038. The attempt stopped at the size check, so its tests never ran in the checks.
+>    Action: A new lead ticket goes first and only moves tests: about 930 lines on Next in line go to the test file of the Overview's page, which has 132 today. The Overview's file drops to about 3,030, so other cards' waiting tickets have room there too.
+> 2. **The goal line in Next in line starts in the wrong place**: In the mock-up you approved, a ticket's goal starts under its name. On the page it starts further left, under the row's number. The ticket that was meant to fix this merged anyway, because its tests never measured where the goal starts, and the one on equal row heights never opened a browser. I read this in the style sheet; I haven't seen it drawn.
+>    Action: The blocked ticket comes back under the same name, now with the style fix as well as the tests. It rewrites the four weak tests to measure the drawn page on a phone and on a computer. It starts again from main and doesn't reuse the blocked attempt.
+>
+> Proposals:
+> - Move Next in line's tests, then put the goal under its ticket's name (replan)

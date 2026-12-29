@@ -82,6 +82,15 @@ Read on 2026-12-26 at 10:44 on the live dashboard, and in the templates. "Now" i
 | f440-16-pace-is-drawn-not-written | today's pace off the Overview's and Planning's words | developer |
 | f440-17-fix-short-times-tests | a checkpoint's finding on 01's tests | developer |
 | f440-18-review-page-no-key | the review page's opening sentence and colour key go | developer |
+| f440-19 to f440-38 | checkpoints' findings on the tickets above | both |
+| f440-39-next-in-line-tests-move | Next in line's tests move to the page's own test file; nothing else changes | lead |
+| f440-28-fix-overview-one-line-each-tests | after 39: the goal starts under the ticket's name, held by tests that measure it | developer |
+
+## Replan of 2026-12-29: f440-28 blocked on a file's size
+- **Why:** `tests/factory_dashboard/test_overview.py` had 3,573 lines before f440-38, which added 389 (3,962). f440-28 added 76: 4,038, over `max_test_lines` (4,000). Its attempt failed the size check only; the later checks never ran.
+- **The split:** about 930 lines, Next in line's tests, go to `tests/factory_dashboard/test_overview_page.py` (132 lines), the test file of the module that draws the panel. Not to `tests/factory_dashboard/test_queue.py`: it has a `section` of its own, so calls would need editing. The priority test and its fixture stay, because f463-01 names that test in its old file.
+- **Found on the way:** f440-38 merged without meeting its own Done when. `.belt .goal` has `grid-column: 1 / -1`, so the goal starts under the row's number, where the mock-up has it under the ticket's name; its tests measure neither the left edge nor the width, and its equal-height test opens no browser. A true test fails on main, so f440-28 is no longer `tests_only` and lists the style sheet.
+- **Not reused:** the blocked branch's work. The reworked ticket asks for the same checks (no sideways scroll, the hover title, no second line, the dash) in the new file.
 
 ## Facts found
 - `shown()` in `factory_dashboard/app.py` returns `isoformat()` with no form; `job.html`, `jobs.html`, `run.html`, `runs.html` and `project.html` are the only templates that call it so. `test_the_runs_and_jobs_pages_print_local_times` in `tests/factory_dashboard/test_queries.py` pins the raw form.
@@ -90,7 +99,7 @@ Read on 2026-12-26 at 10:44 on the live dashboard, and in the templates. "Now" i
 - Jobs by role on 2026-12-26: 474 of 4,685 are `probe`, 472 of them passed.
 - Bench's last job started on 2026-10-06; the page holds 39 jobs.
 - Planning's page is 42,689 characters as text, most of it the Archived list, and the desk's 5-second refresh fetches the whole page each time.
-- The size check counts Python files only (`size_problems` in `runner/gates.py`), so `dashboard.css` can't trip it. No module here comes near its limit; the long test files are already listed in `over_limit`.
+- The size check counts Python files only (`size_problems` in `runner/gates.py`), so `dashboard.css` can't trip it. No module here comes near its limit; `tests/factory_dashboard/test_overview.py` reached its own on 2026-12-29 (see the Replan), and `over_limit` is gone since F446.
 - On a proposal's review page the "Your review" panel also says "Every point is agreed unless you comment on it" (`#review-status` in `factory_dashboard/templates/proposal.html`), but `dashboard.css` hides that line on a phone, so after 18 a phone no longer says it. "What happens next" there is generic too; left alone, since f112-01 (Plain words for replan) rewords it and it is where a replan says it applies at once, even while paused.
 - Ruled out: a merge with F81 (Bring the factory theme to the older pages, the Planning room first), which themed panels and buttons but removed nothing; lighting row 1 of Next in line, which repeats Now but was asked for; a grid behind the pages, taken off by F215.
 
