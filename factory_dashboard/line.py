@@ -37,6 +37,7 @@ browser tests of the map.
 import math
 import re
 import sqlite3
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -730,7 +731,7 @@ def live_line(
     the one picked: ``cards`` are its board, or the boards already built by project's name."""
     live = at is None  # the board knows only the present
     at = at or now
-    names = list(projects) if projects else [project]
+    names = list(projects) if projects is not None else [project]
     midnight = at.replace(hour=0, minute=0, second=0, microsecond=0)
     tickets = _tickets(conn, names)
     jobs = _jobs(conn, names)
@@ -796,13 +797,13 @@ def live_line(
         boards: Mapping[str, board.Board] = (
             cards if isinstance(cards, Mapping) else {project: cards} if cards else {}
         )
-        stages: dict[str, int] = {}
+        stages: Counter[str] = Counter()  # all 0 with no project on the floor
         more = 0
         planted: list[dict[str, Any]] = []  # the map's tiles (F199 D4): the board's order
         for name in names:
             its = boards.get(name) or board.board(conn, name, now)
             for stage, listed in its.stages.items():
-                stages[stage] = stages.get(stage, 0) + len(listed)
+                stages[stage] += len(listed)
             more += its.more_harvested
             planted += [
                 {

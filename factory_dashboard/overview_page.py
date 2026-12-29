@@ -32,8 +32,8 @@ from factory_dashboard.overview import (
     REPORT,
     Need,
     Running,
-    _desks_filter,
     _week_of,
+    archived_projects,
     attempt_words,
     every_project,
     has_work,
@@ -75,10 +75,8 @@ def _live_context(
     project is picked. ``cards`` are the projects' boards by name and ``line`` the floor
     (every project's, F132 D9), when handed in; else each is built once here (F228)."""
     names = every_project(conn, project)
-    # D1: an archived project has no desk plate or other line in Needs you, whichever project
-    # is picked. The floor and line_stops use on_the_floor (keeps it while its job runs).
+    # F262 D4: an archived project's running job still shows; its lanes don't
     floor = on_the_floor(conn, project, now)
-    desks_projects = _desks_filter(conn, project)
     boards = dict(cards or {})
     for name in names:
         if name not in boards:
@@ -106,16 +104,14 @@ def _live_context(
     runs = [] if jobs else live_runs(conn, leading, now)[:1]
 
     # Needs you (D6, F97 D2): one desk plate a project with something on it (its count, no
-    # titles), then every project's other items; archived projects left out
-    desks = [
-        {"project": p.name, "count": len(p.items)}
-        for p in every
-        if p.items and p.name in desks_projects
-    ]
-    # F97 D3: what stops the line shows in Now, not in Needs you
+    # titles), then every project's other items; nothing of an archived one (F475 D1)
+    archived = archived_projects(conn)
+    kept = [p for p in every if p.name not in archived]
+    desks = [{"project": p.name, "count": len(p.items)} for p in kept if p.items]
+    # F97 D3: what stops the line shows in Now, not in Needs you, an archived project's too
     stops = ("runner", "queue", ticket_checks.MAIN_RED_KIND)
     line_stops = [n for p in every for n in p.needs if n.kind in stops]
-    needs = [n for p in every for n in p.needs if n.kind not in stops and p.name in desks_projects]
+    needs = [n for p in kept for n in p.needs if n.kind not in stops]
 
     return {
         "needs": needs,

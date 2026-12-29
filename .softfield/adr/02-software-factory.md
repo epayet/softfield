@@ -1638,6 +1638,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan had read the 13 recorded weeks before choosing what counts as a fall, and the review's own query found the same two falls and no other.
 - **Decisions affected:** F454 D4: a week in which the meter fell gets no verdict on the 15 points.
 
+### F475 (2026-12-29): the Overview's Needs you leaves archived projects out ([review](../reviews/f475-the-needs-you-on-overview-should.md))
+
+- **Q1:** one developer ticket (difficulty 1) by local Qwen at the first attempt (29 minutes). No checkpoint. Review round 1: the filter was right; three should-fix points, all fixed by the review: the archived rule written twice though the ticket said not to, a guard that drew an archived project's floor, and tests that could not fail. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** the developer's own test met an older crash (every project archived: the Overview failed). It went round it in `line.py`, outside its files, and nothing but the session report's "changed files outside" line said so.
+- **Decisions affected:** F262 D4: an archived project's items no longer show in the Overview's Needs you.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
