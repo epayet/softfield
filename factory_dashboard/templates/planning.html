@@ -51,11 +51,10 @@
     <label class="edit-label">What's on your mind? As rough as you like: the lead names the card
       <textarea name="text" rows="4" required placeholder="The pause button did nothing the first time…" class="edit-input"></textarea>
     </label>
-    {# F268 D4: the files to send, drawn by files.js; the drop hint #}
+    {# F268 D4: the files to send, drawn by files.js; empty, seen only during a drag #}
     <div class="tray" data-tray aria-live="polite"></div>
-    <p class="drop-hint">Drop or paste a file here</p>
-    <input type="hidden" name="again" value="">
     {# F48 D2: the refused note Try again put in the box; the send names it, once #}
+    <input type="hidden" name="again" value="">
     <div>
       <p class="then-label">Then</p>
       <div class="ways" role="group" aria-label="What happens after planting">

@@ -1072,9 +1072,7 @@ def _note_box(html: str) -> str:
     assert form.startswith('<form id="reply" class="dock plated"')
     plate = re.search(r'<div class="plate">(.*?)</div>', form, re.S)
     assert plate and plate[1] == "<i></i><b>Add a note</b><span>after this reply</span>"
-    # the hint is in the form too
-    assert _words(form).endswith(f"Add note {_NOTE_ASIDE}")
-    assert "Drop or paste a file here" in _words(form)
+    assert _words(form) == f"Add a note after this reply {_NOTE_LABEL} Add note {_NOTE_ASIDE}"
     return form
 
 
@@ -1124,9 +1122,10 @@ def test_with_nothing_waiting_the_box_reads_as_today(planning, db_path, serve):
     form = _form(html)
     assert form.startswith('<form id="reply" class="dock"') and "plated" not in form
     assert 'class="plate"' not in form
-    # the hint is in the form too
-    assert _words(form).endswith("Send Every point is agreed unless you comment on it.")
-    assert "Drop or paste a file here" in _words(form)
+    assert _words(form) == (
+        "7 points · 0 comments Anything else? A question, a new thought Send "
+        "Every point is agreed unless you comment on it."
+    )
     assert html.count("Comment…") == 7
 
 

@@ -2078,15 +2078,15 @@ textarea { max-height: 60vh; overflow-y: auto; }
 /* Files with a plant or a message (F268 D4, after .softfield/cards/f268-mockup/pictures.html): the
    tray files.js fills, a picture a .thumb, any other file a .chip, each with its ✕ (.x) */
 .tray { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; min-width: 0; }
-.drop-hint { display: none; font: 600 11.5px var(--mono); color: var(--muted); text-align: center; padding: 8px 10px; }
-.drop-hint.drop { display: block; border: 1px dashed var(--hazard); color: var(--fg); }
-@media (max-width: 639px) { .drop-hint { display: none !important; } }  /* a phone has the button alone */
-/* A quieter "Add a file" (F268-05: a grey paperclip, no words, no border) */
+.tray:empty { display: none; }
+form.dropping .tray:empty { display: flex; }
+form.dropping .tray:empty::before { content: "Drop the file here"; flex: 1; border: 1px dashed var(--hazard); padding: 8px 10px; font: 600 11.5px var(--mono); color: var(--fg); text-align: center; }
+/* "Add a file", a grey paperclip (F268 D7) */
 .clip { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; background: transparent; border: 0; color: var(--muted); cursor: pointer; }
 .clip:hover, .clip:focus-visible { color: var(--fg); }
 .clip svg { width: 18px; height: 18px; }
 .options .clip { margin-left: auto; }
-form.dropping .tray { outline: 1px dashed var(--hazard); outline-offset: 3px; }
+form.dropping .tray:not(:empty) { outline: 1px dashed var(--hazard); outline-offset: 3px; }
 .tray-label { flex-basis: 100%; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .tray-refused { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--fail); overflow-wrap: anywhere; }
 .thumb { position: relative; width: 84px; height: 84px; background: var(--shot-frame); border: 1px solid var(--rule); padding: 4px; box-sizing: border-box; }

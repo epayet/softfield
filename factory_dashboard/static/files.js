@@ -62,8 +62,8 @@
     return tile;
   }
 
-  // The tray as it is now, with a line for each thing just refused; empty, its style sheet
-  // draws the drop hint
+  // The tray as it is now, with a line for each thing just refused; empty, the style sheet
+  // hides it, but for the drop strip during a drag
   function draw(form, refused = []) {
     const list = listOf(form);
     const count = `${list.length} file${list.length === 1 ? "" : "s"} · up to ${MOST}, ${BIGGEST / MB} MB each`;
@@ -148,22 +148,15 @@
   });
 
   const dragsFiles = (event) => event.dataTransfer?.types.includes("Files");
-  const hint = document.querySelector(".drop-hint");
-  const HINT_DRAG = "Drop the file here";
-  const HINT_DEFAULT = "Drop or paste a file here";
   document.addEventListener("dragover", (event) => {
     const form = boxOf(event.target);
     if (!form || !dragsFiles(event)) return;
     event.preventDefault();  // else the browser opens the file in the page's place
     form.classList.add("dropping");
-    if (hint) { hint.textContent = HINT_DRAG; hint.classList.add("drop"); }
   });
   document.addEventListener("dragleave", (event) => {
     const form = boxOf(event.target);
-    if (form && !form.contains(event.relatedTarget)) {
-      form.classList.remove("dropping");
-      if (hint) { hint.textContent = HINT_DEFAULT; hint.classList.remove("drop"); }
-    }
+    if (form && !form.contains(event.relatedTarget)) form.classList.remove("dropping");
   });
   document.addEventListener("drop", (event) => {
     const form = boxOf(event.target);

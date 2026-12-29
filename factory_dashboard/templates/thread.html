@@ -421,16 +421,14 @@
       {% endif %}
         <textarea name="text" rows="2">{{ again }}</textarea>
       </label>
-      {# F268 D4: the files to send, drawn by files.js; the drop hint #}
+      {# F268 D4: the files to send, drawn by files.js; empty, seen only during a drag #}
       <div class="tray" data-tray aria-live="polite"></div>
-      <p class="drop-hint">Drop or paste a file here</p>
       <div class="row-of">
+        <button type="submit" class="btn go" data-sending="Sending…">{{ "Add note" if next_reply else "Send" if has_thread else "Send to the lead" }}</button>
         {% include "_partials/add_file.html" %}
         {% if next_reply %}
-        <button type="submit" class="btn go" data-sending="Sending…">Add note</button>
         <span id="reply-status" class="aside">Every note sent before the lead starts again goes in one reply.</span>
         {% else %}
-        <button type="submit" class="btn go" data-sending="Sending…">{{ "Send" if has_thread else "Send to the lead" }}</button>
         <span id="reply-status" class="aside">Every point is agreed unless you comment on it.{% if questions %} A question you leave follows the lead's pick.{% endif %}</span>
         {% endif %}
       </div>

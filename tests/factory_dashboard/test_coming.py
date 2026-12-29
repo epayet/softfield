@@ -2567,6 +2567,33 @@ def test_a_pasted_or_dropped_file_shows_as_a_picked_one_does(
 
 
 @BOXES
+def test_the_drop_strip_shows_only_while_a_file_is_over_the_box(page, planning, serve, path, form):
+    """It goes when the drag leaves and when the file lands, and a drag of words shows none."""
+    open_page(page, serve(), path)
+    drag = """([form, kind, file]) => {
+        const data = new DataTransfer();
+        if (file) data.items.add(new File(["x"], "a.txt")); else data.setData("text/plain", "x");
+        document.querySelector(`${form} textarea[name=text]`).dispatchEvent(
+            new DragEvent(kind, {dataTransfer: data, bubbles: true, cancelable: true}));
+    }"""
+    tray = page.locator(f"{form} .tray")
+    strip = "e => getComputedStyle(e, '::before').content"
+    page.evaluate(drag, [form, "dragover", False])
+    assert tray.is_visible() is False
+    page.evaluate(drag, [form, "dragover", True])
+    assert tray.bounding_box()["height"] > 20
+    assert tray.evaluate(strip) == '"Drop the file here"'
+    page.evaluate(drag, [form, "dragleave", True])
+    assert tray.is_visible() is False
+    page.evaluate(drag, [form, "dragover", True])
+    page.evaluate(drag, [form, "drop", True])
+    assert _tiles(page, form) == ["a.txt"]
+    assert tray.evaluate(strip) == "none"
+    page.locator(f"{form} .x").click()
+    assert tray.is_visible() is False
+
+
+@BOXES
 def test_a_seventh_file_or_one_too_big_is_refused_at_once_and_the_others_stay(
     page, planning, db_path, serve, path, form
 ):
@@ -2687,11 +2714,18 @@ def test_files_waiting_in_the_box_hold_the_pages_redraws(page, planning, serve):
 @BOXES
 @pytest.mark.parametrize("size", [PHONE, DISPLAY])
 def test_six_files_and_the_buttons_fit_the_screen(page, planning, serve, path, form, size):
-    """No sideways scroll; the drop hint shows only during a drag, not before."""
+    """No sideways scroll and nothing past the box's edge; with no file, a paperclip alone."""
     page.set_viewport_size(size)
     open_page(page, serve(), path)
-    add = page.locator(f"{form} [data-add-file]")
-    assert add.evaluate("e => e.offsetHeight") >= 44
+    assert page.locator(f"{form} .tray").is_visible() is False
+    add = page.get_by_role("button", name="Add a file")
+    assert add.inner_text() == ""
+    clip, before = add.bounding_box(), page.locator(f"{form} .row-of .go, {form} .opt")
+    assert clip["width"] >= 44 and clip["height"] >= 44
+    # after Send in a thread, after Fast lane in the Plant box, on the same row
+    beside = before.bounding_box()
+    assert clip["x"] >= beside["x"] + beside["width"]
+    assert abs(clip["y"] - beside["y"]) < 5
     long = {**RUN_LOG, "name": "runner-log-of-a-very-long-night-2026-11-17.txt"}
     _pick(page, form, SHOT, long, SHOT, SHOT, long, SHOT)
     assert len(_tiles(page, form)) == 6
