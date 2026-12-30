@@ -621,6 +621,13 @@ tr.few .gauge { opacity: .35; }
 .key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
 .key .gauge { width: 40px; display: inline-block; vertical-align: middle; margin-right: 6px; }
 
+/* The Agents page's faults per ticket: a bar, the rate, and how many tickets it is over */
+#faults h3 { margin: 14px 0 4px; font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.fault-cell { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.fault-cell .val { font: 600 12.5px var(--mono); } .fault-cell .of { font: 11px var(--mono); color: var(--muted); }
+.faults-grid .gauge { width: 54px; }
+td.few .fault-cell { opacity: .45; }
+
 /* F179: the Lead tickets by model panel */
 .panel.lead { padding: 12px 14px 14px; }
 .panel.lead .readout { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center;

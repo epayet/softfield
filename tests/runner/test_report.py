@@ -254,6 +254,24 @@ def test_the_report_gives_the_projects_lead_saving_to_date(lead_db):
         assert "**All milestones:** $2.50 saved to date." in _lead_section(lead_db, key), key
 
 
+def test_the_report_gives_each_agents_faults_beside_the_projects_so_far(lead_db):
+    """f1's three findings on Sonnet's ticket, once f1 is reviewed; f2 has no review."""
+
+    def section(key: str) -> str:
+        return _lead_section(lead_db, key).split("### Faults per ticket\n", 1)[1]
+
+    assert "No reviewed tickets." in section("f1")
+    conn = metrics.open_db(lead_db)
+    project = metrics.upsert_project(conn, PROJECT)
+    run = metrics.upsert_run(conn, project, "20261002-120000")
+    f1 = metrics.upsert_milestone(conn, project, "f1")
+    metrics.upsert_ticket(conn, project, "f1-03-lead", merged_by=SONNET)
+    _job(conn, run, f1, None, "review", OPUS, 1, "passed")
+    conn.close()
+    assert "| claude-sonnet | 1 | 3.00 | 1 | 3.0 | 3.00 over 1 |" in section("f1")
+    assert "No reviewed tickets." in section("f2")
+
+
 def test_the_report_says_when_a_milestone_has_no_lead_ticket(lead_db):
     section = _lead_section(lead_db, "f3")
     assert section.startswith("### Lead tickets by model\n\nNo lead tickets.\n")

@@ -243,12 +243,25 @@ class Git:
     def commit_code_lines(self, sha: str) -> tuple[int, int]:
         """Lines one commit added and removed in code: not under ``tests/``, ``docs/`` or
         ``.softfield/``, and not ``*.md``. A commit git doesn't have counts as nothing."""
-        code = [
-            (added, removed)
-            for added, removed, path in self._numstat(sha, "--no-renames", check=False)
-            if not path.startswith(NOT_CODE_DIRS) and not path.endswith(".md")
+        code = self._code(sha)
+        return sum(a for a, _, _ in code), sum(r for _, r, _ in code)
+
+    def commit_largest_file(self, sha: str) -> int:
+        """The lines of the longest code file (as ``commit_code_lines`` says it) one commit
+        changed, as it left it; 0 with none, or for a commit git doesn't have."""
+        if not (paths := [path for *_, path in self._code(sha)]):
+            return 0
+        # -I leaves pictures and other binary files out
+        count = ("grep", "-I", "-c", "-e", "", sha, "--")
+        out = self.run("--literal-pathspecs", *count, *paths, check=False)
+        return max((int(line.rpartition(":")[2]) for line in out.splitlines()), default=0)
+
+    def _code(self, sha: str) -> list[tuple[int, int, str]]:
+        return [
+            row
+            for row in self._numstat(sha, "--no-renames", check=False)
+            if not row[2].startswith(NOT_CODE_DIRS) and not row[2].endswith(".md")
         ]
-        return sum(a for a, _ in code), sum(r for _, r in code)
 
     def move(self, src: Path, dst: Path) -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)

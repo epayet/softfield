@@ -98,6 +98,55 @@
 </section>
 {% endif %}
 
+{% macro faults_cell(q, top) %}
+{% if q %}
+<td{% if q.few %} class="few"{% endif %}><div class="fault-cell"><span class="gauge"><span class="fill" style="width:{{ [100 * q.per_ticket / top, 100] | min | round(1) }}%"></span></span>
+<span class="val">{{ "%.1f" % q.per_ticket }}</span> <span class="of">{{ q.tickets }}</span></div></td>
+{% else %}<td class="none">–</td>{% endif %}
+{% endmacro %}
+<section id="faults" class="panel bay-kind">
+  <h2>Faults per ticket <span class="src">what reviews found in merged work</span></h2>
+  <p class="sub">A fault is something a review said must be fixed, or should be; small remarks don't count. Lower is better. Compare agents at a similar difficulty.</p>
+  {% if faults.agents %}
+  <div class="scroll"><table>
+    <thead><tr><th>Agent</th><th>Faults per ticket · tickets</th><th class="num">Must be fixed</th><th class="num">Average difficulty</th></tr></thead>
+    <tbody>
+    {% for agent, q in faults.agents.items() %}
+    <tr style="--who: var({{ agent | agent_token }})">
+      <td class="mono agent-cell">{{ agent }}</td>
+      {{ faults_cell(q, faults.top) }}
+      <td class="num">{{ q.blocking }}</td>
+      <td class="num">{{ "%.1f" % q.difficulty if q.difficulty is not none else "–" }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% for title, columns, rows in (("Month by month", faults.months, faults.monthly), ("By the longest file it changed", faults.sizes, faults.by_size)) %}
+  {% if columns %}
+  <h3>{{ title }}</h3>
+  <div class="scroll"><table class="faults-grid">
+    <thead><tr><th>Agent</th>{% for _, name in columns %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for agent in faults.agents if agent in rows %}{% set row = rows[agent] %}
+    <tr style="--who: var({{ agent | agent_token }})">
+      <td class="mono agent-cell">{{ agent }}</td>
+      {% for key, _ in columns %}{{ faults_cell(row.get(key), faults.top) }}{% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  {% endfor %}
+  <div class="key">
+    <span>The bar and the first number are the faults per ticket; the small number is how many tickets.</span>
+    <span>Faded: under 5 tickets, too few to say.</span>
+    <span>Reviews can get stricter or milder over time, so a change from month to month isn't always the agent's.</span>
+  </div>
+  {% else %}
+  {% with words="No reviewed tickets to show." %}{% include "_partials/empty.html" %}{% endwith %}
+  {% endif %}
+</section>
+
 <section id="by-kind" class="panel bay-kind">
   <h2>By kind of work <span class="src">coding, against the rating</span></h2>
   <p class="sub">How each agent did on each kind of ticket, beside what its rating expected then. A ticket with a template, CSS or JavaScript file is a page.</p>

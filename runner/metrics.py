@@ -398,6 +398,12 @@ CREATE TABLE owner_files (
 );
 """
 
+# The lines of the longest code file a merged ticket's commit changed, as the commit left it; 0 for
+# a commit with no code, NULL until counted. Reviews find more faults in work on long files.
+_V27 = """
+ALTER TABLE tickets ADD COLUMN largest_file INTEGER;
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -433,6 +439,7 @@ MIGRATIONS: list[str] = [
     _V24,
     _V25,
     _V26,
+    _V27,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
@@ -827,6 +834,7 @@ def upsert_ticket(
     lines_changed: int | None = None,
     code_added: int | None = None,
     code_removed: int | None = None,
+    largest_file: int | None = None,
     area: str | None = None,
 ) -> int:
     values = _given(
@@ -844,6 +852,7 @@ def upsert_ticket(
         lines_changed=lines_changed,
         code_added=code_added,
         code_removed=code_removed,
+        largest_file=largest_file,
         area=area,
     )
     key: dict[str, Value] = {"project_id": project_id, "ticket": ticket}
@@ -851,9 +860,11 @@ def upsert_ticket(
 
 
 def uncounted_commits(conn: sqlite3.Connection, project_id: int) -> list[tuple[str, str]]:
-    """The project's (ticket, commit) rows whose code lines aren't counted yet (F296 D1)."""
+    """The project's (ticket, commit) rows whose code lines, or whose longest file's, aren't
+    counted yet (F296 D1)."""
     rows = conn.execute(
-        'SELECT ticket, "commit" FROM tickets WHERE project_id = ? AND code_added IS NULL'
+        'SELECT ticket, "commit" FROM tickets WHERE project_id = ?'
+        " AND (code_added IS NULL OR largest_file IS NULL)"
         " AND \"commit\" != '' ORDER BY id",
         (project_id,),
     )

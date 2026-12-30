@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from factory_dashboard.quality import Quality
 from factory_dashboard.queries import LeadRow
 from factory_dashboard.reports import ClaudeWeek, Fall, LastAttempts, Steering, Week
 from runner import allowance, memory, milestone, planner, prompts, shots
@@ -373,6 +374,23 @@ def _a_week(monday: date, merged: int, timeouts: int) -> Week:
         previous=before,
         jobs=200,
     )
+
+
+def test_the_weeks_faults_are_beside_the_week_befores_and_only_when_there_are_some():
+    monday = date(2026, 10, 19)
+    plain = _a_week(monday, 80, 4)
+    assert "Faults" not in prompts.report_prompt(monday, "x.md", [("softfield", plain)])
+    assert plain.previous is not None
+    then = replace(plain.previous, faults={"local-m": Quality(4, 2.5, 1, 1)})
+    week = replace(plain, faults={"local-m": Quality(10, None, 2, 13)}, previous=then)
+    text = " ".join(prompts.report_prompt(monday, "x.md", [("softfield", week)]).split())
+    assert "say how each agent did beside the week before" in text
+    assert (
+        "local-m 1.50 over 10 tickets, 2 blocking"
+        " (the week before: local-m 0.50 over 4 tickets, 1 blocking, difficulty 2.5)" in text
+    )
+    alone = prompts.week_numbers(replace(week, previous=None))
+    assert "2 blocking (the week before: none reviewed)" in alone
 
 
 def test_the_report_prompt_carries_every_scopes_numbers_its_sections_and_quoted_ideas():

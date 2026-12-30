@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse
 from factory_dashboard.bar import render
 from factory_dashboard.bench import has_bench
 from factory_dashboard.eligibility import eligibility_rows
+from factory_dashboard.quality import quality_data
 from factory_dashboard.queries import (
     EASY_LEAD_UP_TO,
     LOCAL_ROLES,
@@ -492,6 +493,7 @@ def agents_page(
             "counts": counts,
             "ratings": ratings,
             "by_kind": by_kind,
+            "faults": quality_data(conn, project, milestone),
             "lead": lead,
             "eligible": eligibility_rows(conn, project),
             "milestone": milestone,

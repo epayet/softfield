@@ -458,6 +458,34 @@ def test_a_runs_start_counts_an_older_merges_code_lines_once(repo, monkeypatch):
     assert asked == []
 
 
+def test_a_merges_longest_code_file_is_counted_at_the_merge_and_for_older_ones(repo):
+    """Its lines as the commit left it: a longer test, doc or file it didn't touch isn't it."""
+    (repo / "coucou" / "untouched.py").write_text("x = 1\n" * 50)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "before")
+    (repo / "coucou" / "thing.py").write_text("a = 1\n" * 7)
+    (repo / "coucou" / "short.py").write_text("b = 1\n")
+    (repo / "tests" / "unit" / "test_more.py").write_text("x = 1\n" * 30)
+    (repo / "NOTES.md").write_text("n\n" * 40)
+    (repo / "coucou" / "picture.png").write_bytes(b"\xde\x00\n" * 60)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "code")
+    sha = git(repo, "rev-parse", "HEAD").strip()
+    conn = metrics.open_db(_config(repo).metrics_db)
+    project = metrics.upsert_project(conn, repo.name)
+    metrics.upsert_ticket(conn, project, "m1-01-old", state="done", commit=sha)
+    metrics.upsert_ticket(conn, project, "m1-02-lost", state="done", commit="c" * 40)
+    conn.close()
+    s = runs.open_session(_config(repo))
+    path = write_task(repo / ".softfield" / "tasks" / "done", "m1-03-now")
+    session.record_ticket(s, path, merged_by="claude-opus", commit=sha)
+    assert {t["ticket"]: t["largest_file"] for t in _rows(repo, "tickets")} == {
+        "m1-01-old": 7,
+        "m1-02-lost": 0,
+        "m1-03-now": 7,
+    }
+
+
 def test_counting_code_lines_that_fails_never_stops_the_run(repo, monkeypatch):
     conn = metrics.open_db(_config(repo).metrics_db)
     project = metrics.upsert_project(conn, repo.name)

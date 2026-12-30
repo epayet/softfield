@@ -364,8 +364,9 @@ def sync_tickets(s: Session) -> None:
 
 
 def _count_code_lines(s: Session, project_id: int) -> None:
-    """The code lines of merges recorded without them, each counted once (F296 D1). A failure is
-    a report note and never stops the run: the next sync tries again."""
+    """The code lines of merges recorded without them, and their longest file's, each counted
+    once (F296 D1). A failure is a report note and never stops the run: the next sync tries
+    again."""
     try:
         for ticket, commit in _record(s, metrics.uncounted_commits, project_id) or []:
             added, removed = s.git.commit_code_lines(commit)
@@ -376,6 +377,7 @@ def _count_code_lines(s: Session, project_id: int) -> None:
                 ticket,
                 code_added=added,
                 code_removed=removed,
+                largest_file=s.git.commit_largest_file(commit),
             )
     except Exception as exc:
         line = f"counting the merged tickets' code lines failed ({exc})."
@@ -619,6 +621,7 @@ def record_ticket(
         lines_changed=s.git.commit_size(commit) if commit else None,
         code_added=added,
         code_removed=removed,
+        largest_file=s.git.commit_largest_file(commit) if commit else None,
     )
 
 

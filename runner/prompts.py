@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 
+from factory_dashboard.quality import Quality
 from factory_dashboard.queries import LeadRow
 from factory_dashboard.reports import ClaudeWeek, Steering, Week
 from runner import allowance, config
@@ -1059,6 +1060,13 @@ say how Sonnet did on them beside Opus, and the dollars it saved.
 """
 
 
+FAULTS_LINE = """
+The faults reviews found per ticket are below, by who wrote it. Under What changed, in one bullet, \
+say how each agent did beside the week before, naming the difficulty when it moved. Under 5 \
+tickets, say it is too few. A week reviewed only in part can still change.
+"""
+
+
 def _short_day(day: date) -> str:
     return f"{day.day} {day:%b}"
 
@@ -1159,6 +1167,11 @@ def week_numbers(week: Week) -> str:
             )
         )
     lines += [_lead_line(row, then.lead) for row in week.lead]  # F179 D7
+    if week.faults:
+        lines.append(
+            "- Faults reviews found per ticket merged in the week and reviewed since, by who wrote"
+            f" it: {_faults(week.faults)}{before(_faults(then.faults) or 'none reviewed')}"
+        )
     if week.claude:  # F454 D1, D2
         old = _claude_numbers(then.claude) if then.claude else "no reading"
         lines.append(
@@ -1170,6 +1183,14 @@ def week_numbers(week: Week) -> str:
         old = _steering(then.steering) if then.steering is not None else "no numbers"
         lines.append(f"- New cards by who had the idea: {_steering(week.steering)}{before(old)}")
     return "\n".join(lines)
+
+
+def _faults(faults: Mapping[str, Quality]) -> str:
+    return "; ".join(
+        f"{agent} {q.per_ticket:.2f} over {q.tickets} tickets, {q.blocking} blocking"
+        + (f", difficulty {q.difficulty:.1f}" if q.difficulty is not None else "")
+        for agent, q in faults.items()
+    )
 
 
 def _lead_line(row: LeadRow, then: Sequence[LeadRow]) -> str:
@@ -1233,6 +1254,8 @@ def report_prompt(
             head += FALL_LINE.format(points=points)
     if any(row.agent != "claude-opus" for _, week in scopes for row in week.lead):
         head += LEAD_SPLIT
+    if any(week.faults for _, week in scopes):
+        head += FAULTS_LINE
     if any(week.steering is not None for _, week in scopes):
         head += STEERING_LINE
     numbers = [f"### Numbers: {name}\n\n{week_numbers(week)}\n" for name, week in scopes]

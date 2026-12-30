@@ -18,6 +18,7 @@ from pathlib import Path
 from statistics import median
 
 from factory_dashboard import queries
+from factory_dashboard.quality import Quality, by_agent, reviewed
 from runner import allowance
 
 MERGING_ROLES = ("developer", "last-attempt", "lead-ticket")  # a `passed` one merged a ticket
@@ -147,6 +148,9 @@ class Week:
     # fills it, for the report's brief: the page shows none, and ``lead_split`` reads the jobs
     # for each ticket, which the page may not (F59 D10).
     lead: list[queries.LeadRow] = field(default_factory=list)
+    # The faults reviews found in the tickets merged in the week, by who wrote them; filled as
+    # ``lead`` is.
+    faults: dict[str, Quality] = field(default_factory=dict)
     # Filled by the report's brief only, on the whole factory's numbers (F454 D2): Claude's
     # allowance is shared, so no project has it. None with no reading for that week's reset.
     claude: ClaudeWeek | None = None
@@ -465,6 +469,19 @@ def _lead(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> li
     return [found[key] for key in sorted(found)]
 
 
+def _faults(conn: sqlite3.Connection, projects: Sequence[str], monday: date) -> dict[str, Quality]:
+    return by_agent(t for t in reviewed(conn, projects) if monday_of(t.merged) == monday)
+
+
+def _with_brief(conn: sqlite3.Connection, projects: Sequence[str], week: Week) -> Week:
+    """``week`` with what only the report's brief needs."""
+    return replace(
+        week,
+        lead=_lead(conn, projects, week.monday),
+        faults=_faults(conn, projects, week.monday),
+    )
+
+
 def claude_week(conn: sqlite3.Connection, monday: date) -> ClaudeWeek | None:
     """Claude's week that resets in the week after ``monday``'s, over every project (F454 D1,
     D2), or None with no reading for that reset. The unused share is the last reading's, not the
@@ -528,8 +545,8 @@ def week(conn: sqlite3.Connection, projects: list[str], monday: date) -> Week:
     found = _week(_book(conn, projects, _every_job(conn)), monday)
     before = found.previous
     if before is not None:
-        before = replace(before, lead=_lead(conn, projects, before.monday))
-    return replace(found, lead=_lead(conn, projects, monday), previous=before)
+        before = _with_brief(conn, projects, before)
+    return replace(_with_brief(conn, projects, found), previous=before)
 
 
 def _week(book: _Book, monday: date) -> Week:

@@ -110,7 +110,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 26 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 27 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -299,18 +299,22 @@ def test_only_a_projects_own_merged_and_uncounted_tickets_wait_for_their_code_li
     mine = metrics.upsert_project(db, "coucou")
     other = metrics.upsert_project(db, "softfield")
     metrics.upsert_ticket(db, mine, "m1-01", commit="a")
-    metrics.upsert_ticket(db, mine, "m1-02", commit="b", code_added=0, code_removed=0)
+    metrics.upsert_ticket(
+        db, mine, "m1-02", commit="b", code_added=0, code_removed=0, largest_file=0
+    )
     metrics.upsert_ticket(db, mine, "m1-03")
     metrics.upsert_ticket(db, mine, "m1-04", commit="")
     metrics.upsert_ticket(db, other, "m1-05", commit="c")
     assert metrics.uncounted_commits(db, mine) == [("m1-01", "a")]
     metrics.upsert_ticket(db, mine, "m1-01", code_added=3, code_removed=2)
+    assert metrics.uncounted_commits(db, mine) == [("m1-01", "a")]  # its longest file's still
+    metrics.upsert_ticket(db, mine, "m1-01", largest_file=400)
     assert metrics.uncounted_commits(db, mine) == []
     metrics.upsert_ticket(db, mine, "m1-01", state="done")  # a later write keeps them
     row = db.execute(
-        "SELECT code_added, code_removed FROM tickets WHERE ticket = 'm1-01'"
+        "SELECT code_added, code_removed, largest_file FROM tickets WHERE ticket = 'm1-01'"
     ).fetchone()
-    assert tuple(row) == (3, 2)
+    assert tuple(row) == (3, 2, 400)
 
 
 def test_a_project_can_be_renamed_with_its_history_and_names_run_on_from_a_number(db):

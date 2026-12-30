@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from factory_dashboard.quality import by_agent, reviewed
 from factory_dashboard.queries import (
     MilestoneResults,
     Savings,
@@ -242,6 +243,28 @@ def _lead_lines(conn: sqlite3.Connection, project: str, key: str) -> list[str]:
     return [*lines, "", f"**All milestones:** {_usd(saved)} saved to date.", ""]
 
 
+def _quality_lines(conn: sqlite3.Connection, project: str, key: str) -> list[str]:
+    """The faults its reviews found per ticket, by who wrote it, beside the project's so far."""
+    lines = ["### Faults per ticket", ""]
+    here = by_agent(reviewed(conn, [project], key))
+    if not here:
+        return [*lines, "No reviewed tickets.", ""]
+    every = by_agent(reviewed(conn, [project]))
+    lines += [
+        "What reviews said must or should be fixed in merged tickets, by who wrote them.",
+        "",
+        "| Agent | Tickets | Faults per ticket | Must be fixed | Difficulty | Project to date |",
+        "|---|---|---|---|---|---|",
+    ]
+    for agent, q in here.items():
+        difficulty = f"{q.difficulty:.1f}" if q.difficulty is not None else "-"
+        lines.append(
+            f"| {agent} | {q.tickets} | {q.per_ticket:.2f} | {q.blocking} | {difficulty}"
+            f" | {every[agent].per_ticket:.2f} over {every[agent].tickets} |"
+        )
+    return [*lines, ""]
+
+
 def _results_lines(r: MilestoneResults) -> list[str]:
     findings = ", ".join(f"{n} {severity}" for severity, n in r.findings.items()) or "none"
     return [
@@ -294,6 +317,7 @@ def milestone_report(conn: sqlite3.Connection, project: str, key: str) -> str:
         f" supporting ≈{short(s.supporting_tokens)}.",
         "",
         *_lead_lines(conn, project, key),
+        *_quality_lines(conn, project, key),
         "### By agent",
         "",
         "| Agent | Jobs | Tokens (Claude: token-equivalents) | Dollars |",

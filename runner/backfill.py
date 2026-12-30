@@ -596,6 +596,7 @@ def _merges(b: _Backfill) -> None:
             lines_changed=git.commit_size(sha),
             code_added=added,
             code_removed=removed,
+            largest_file=git.commit_largest_file(sha),
         )
         b.count(_key_of(ticket), "merges", ticket)
 
