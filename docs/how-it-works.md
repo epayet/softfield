@@ -52,7 +52,7 @@ The owner starts a whole milestone with `softfield milestone N` ([ADR 12](../.so
 1. **Pick** the lowest id in `ready/` whose `depends_on` tasks are all in `done/`.
 2. **Branch** `task/<id>` from main.
 3. **Pre-flight.** Every file path in backticks in the spec must exist (or be one the task creates), and every quoted `class`/`def` must be found in those files. If not, the task escalates straight away without spending model time.
-4. **Local model.** A one-token warm-up request makes LM Studio load Qwen with the owner's settings. Then OpenCode runs with a short prompt: the rules, the task, and the commands to finish with.
+4. **Local model.** A one-token warm-up request makes LM Studio load Qwen with the owner's settings. Then OpenCode, or pi, runs with a short prompt: the rules, the task, and the commands to finish with.
 5. **Gates**, stopping at the first failure: deterministic checks run in order and stop at the first failure, from protected paths to the whole test suite; see [`workflow.md#per-task-loop`](workflow.md#per-task-loop).
 6. **Pass:** squash-merge into main and move the spec to `done/`. **Fail:**
    - attempt 2 continues on the same branch, with a one-line hint and the gate output at the end of the prompt;

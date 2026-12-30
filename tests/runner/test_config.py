@@ -1,4 +1,5 @@
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -494,10 +495,33 @@ def test_a_level_that_isnt_one_of_the_five_is_refused(tmp_path, value):
         load_config(repo)
 
 
-@pytest.mark.parametrize("harness", ["opencode", "copilot"])
-def test_only_claude_code_takes_an_effort(tmp_path, harness):
-    repo = _repo(tmp_path, _agent_toml(harness, 'effort = "high"'))
-    with pytest.raises(ConfigError, match=r"\[agents\.one\].*only Claude Code takes"):
+def test_the_developers_model_is_the_first_local_ones(tmp_path):
+    """Switching developer is one line in `[roles]` (ADR 70)."""
+    cfg = load_config(_repo(tmp_path))
+    other = Agent("mine", "pi", "lmstudio/other", 5)
+    claude = Agent("cloud", "claude", "sonnet", 7)
+    agents = {**cfg.agents, "mine": other, "cloud": claude}
+    chosen = replace(cfg, agents=agents, roles={**cfg.roles, "developer": ("cloud", "mine")})
+    assert chosen.developer_model == "other"
+    none = replace(chosen, roles={**cfg.roles, "developer": ("cloud",)})
+    assert none.developer_model == cfg.lm_model
+
+
+def test_copilot_takes_no_effort(tmp_path):
+    repo = _repo(tmp_path, _agent_toml("copilot", 'effort = "high"'))
+    with pytest.raises(ConfigError, match=r"\[agents\.one\].*copilot takes none"):
+        load_config(repo)
+
+
+@pytest.mark.parametrize("harness", ["opencode", "pi"])
+def test_a_model_in_opencode_or_pi_takes_its_own_levels(tmp_path, harness):
+    """ADR 70: `off` but not `max`, which is Claude Code's."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    cfg = load_config(_repo(tmp_path / "a", _agent_toml(harness, 'effort = "off"')))
+    assert cfg.agents["one"].effort == "off"
+    repo = _repo(tmp_path / "b", _agent_toml(harness, 'effort = "max"'))
+    with pytest.raises(ConfigError, match=r"\[agents\.one\].*off, low, medium, high or xhigh"):
         load_config(repo)
 
 

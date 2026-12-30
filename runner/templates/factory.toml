@@ -12,8 +12,9 @@ model = {model}                         # its name in LM Studio, loaded with the
 # The agents: who can work. Each is a program and the model it runs.
 # <local>
 [agents.{local}]
-harness = "opencode"                    # the program: OpenCode
-model = {opencode_model}                # the same model, as OpenCode names it
+harness = "opencode"                    # the program: OpenCode, or "pi" for pi
+model = {opencode_model}                # the same model, as OpenCode and pi name it
+# effort = "high"                       # how hard it thinks: off, low, medium, high or xhigh, if the model has levels
 rating = 5                              # how good it is, from 1 to 10: a first guess, results move it
 
 # </local>

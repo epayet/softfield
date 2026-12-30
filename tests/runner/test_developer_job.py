@@ -32,7 +32,7 @@ from runner import (
     ticket_checks,
     waits,
 )
-from runner.agents import Agent, JobResult
+from runner.agents import Agent, JobResult, JobSpec
 from runner.claude import LoginExpired, UsageLimited
 from runner.config import Checks, Config
 from runner.gates import GateResult
@@ -1538,6 +1538,54 @@ def test_a_session_writes_its_run_and_a_job_per_attempt(repo, fake_model, monkey
     for gate in failed_gates:
         assert isinstance(gate["seconds"], float) and gate["log"].endswith("gates-1.txt")
     assert all(gate["ok"] for gate in json.loads(str(passed["gates"])))
+
+
+PI = Agent("local-pi", "pi", "lmstudio/qwen/other", 5)
+
+
+@pytest.fixture
+def in_pi(monkeypatch) -> list[tuple[JobSpec, Path]]:
+    """pi faked: each job's spec and its log; it does the ticket."""
+    from runner import pi
+
+    seen: list[tuple[JobSpec, Path]] = []
+
+    def run(agent, spec, repo, log_path, now, on_progress=None):
+        seen.append((spec, log_path))
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text("")
+        log_path.with_name("thinking-1.md").write_text("Its own thoughts.\n")
+        _implement(repo, "")
+        return JobResult(ok=True, text="", duration_s=1.0, num_turns=2, session_id="s1")
+
+    monkeypatch.setattr(pi.ADAPTER, "run", run)
+    return seen
+
+
+def test_a_developer_in_pi_is_told_its_own_models_context(repo, fake_model, in_pi, monkeypatch):
+    """ADR 70: the agent's model, not `[local_model]`'s, warmed up, measured and credited."""
+    _add_task(repo, "m1-01-thing")
+    warmed: list[str] = []
+
+    def warmup(url: str, model: str, timeout: int) -> float:
+        warmed.append(model)
+        return 0.1
+
+    monkeypatch.setattr(developer_job, "warmup", warmup)
+    monkeypatch.setattr(developer_job, "loaded_context_length", lambda url, m: len(m) * 1_000)
+    cfg = _config(repo)
+    roles = {**cfg.roles, "developer": (PI.id,), "last-attempt": (PI.id,)}
+    cfg = replace(cfg, agents={**cfg.agents, PI.id: PI}, roles=roles)
+    report = loop.run_session(cfg, once=True, dry_run=False, escalate=False)
+    [(spec, log)] = in_pi
+    assert warmed == ["qwen/other"] and spec.context == 10_000
+    assert log.name == "pi-1.jsonl" and spec.system == ""  # pi's options carry the guides
+    [job] = _rows(repo, "jobs")
+    assert (job["agent"], job["outcome"], job["context_limit"]) == (PI.id, "passed", 10_000)
+    assert "Model: qwen/other" in git(repo, "log", "--format=%B")
+    assert report is not None
+    assert "LM Studio loaded qwen/other with 10,000 tokens of context." in report.notes
+    assert log.with_name("thinking-1.md").read_text() == "Its own thoughts.\n"
 
 
 def test_a_timed_out_attempt_is_a_timeout(repo, fake_model):

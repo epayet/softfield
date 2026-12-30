@@ -1,6 +1,7 @@
 import itertools
 import json
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,6 +16,7 @@ from runner.local_model import (
     STOP_LOST,
     STOP_NO_EDIT,
     STOP_REPEATING,
+    OpencodeRun,
     StreamFacts,
     TokenTotals,
     cannot_resume,
@@ -23,6 +25,7 @@ from runner.local_model import (
     parse_events,
     repeating,
     session_reasoning,
+    session_summaries,
     stop_reason,
     stream_facts,
     whole_reads,
@@ -370,6 +373,26 @@ def test_the_developers_thinking_is_read_from_opencodes_database(tmp_path):
     assert session_reasoning(tmp_path / "missing.db", "ses_1") == ""
 
 
+def test_opencodes_summaries_are_found_by_their_message(tmp_path):
+    db = tmp_path / "opencode.db"
+    con = sqlite3.connect(db)
+    con.execute("create table message (id text, session_id text, time_created int, data text)")
+    rows: list[tuple[str, str, dict[str, object]]] = [
+        ("m1", "s", {}),
+        ("m2", "s", {"summary": True}),
+        ("m3", "other", {"summary": True}),
+    ]
+    # a user's message holds a summary of another kind
+    rows.append(("m4", "s", {"summary": {"diffs": []}}))
+    con.executemany(
+        "insert into message values (?, ?, 1, ?)", [(i, s, json.dumps(d)) for i, s, d in rows]
+    )
+    con.commit()
+    con.close()
+    assert session_summaries(db, "s") == {"m2"}
+    assert session_summaries(tmp_path / "missing.db", "s") == frozenset()
+
+
 # --- stuck attempts (f2-05) -----------------------------------------------------------------
 
 # f1-13's first attempt ended in thousands of lines of this (thinking-1.md, 205 KB).
@@ -393,7 +416,7 @@ def test_varied_or_short_reasoning_is_not_repeating():
     assert not repeating("")
 
 
-def _ticking(monkeypatch, frames: list[tuple[float, list[str]]]):
+def _ticking(monkeypatch, frames: Sequence[tuple[float, list[str]]]):
     """`run_streaming` faked: at each (minute, new lines) frame the stream grows by its lines
     and a tick comes; it ends after the last frame unless a tick stops it. Returns the clock
     and the minutes of the ticks that came."""
@@ -538,6 +561,36 @@ def test_an_attempt_that_lost_what_it_read_is_stopped_at_that_step(
     assert ticked[-1] == stopped_at and run.exit_code is None and not run.timed_out
     assert f"--- {STOP_LOST} ---" in (tmp_path / "logs" / "opencode-1.jsonl").read_text()
     assert (tmp_path / "logs" / "thinking-1.md").read_text() == VARIED + "\n"
+
+
+def _said(prompt: int, message: str) -> str:
+    step = json.loads(_step(prompt, 1))
+    step["part"]["messageID"] = message
+    return json.dumps(step)
+
+
+def test_opencode_summarising_is_no_lost_reading(tmp_path, monkeypatch):
+    """The 2026-12-30 bench's own numbers: 105k, its summary's step at 39k, then 38k (ADR 70)."""
+    frames = [
+        (1, [_tool("read"), _said(105_000, "m1")]),
+        (2, [_said(39_000, "m2")]),
+        (3, [_said(28_000, "m3")]),
+    ]
+    _thinking(monkeypatch, VARIED)
+    clock, _ = _ticking(monkeypatch, frames)
+    assert _attempt(tmp_path, clock).stopped == STOP_LOST
+    monkeypatch.setattr(local_model, "session_summaries", lambda db, session: {"m2"})
+    clock, _ = _ticking(monkeypatch, frames)
+    assert _attempt(tmp_path, clock).stopped == ""
+
+
+def test_a_drop_long_after_a_summary_is_still_a_lost_reading(tmp_path, monkeypatch):
+    monkeypatch.setattr(local_model, "session_summaries", lambda db, session: {"m2"})
+    _thinking(monkeypatch, VARIED)
+    said = [(105_000, "m1"), (39_000, "m2"), (90_000, "m3"), (30_000, "m4")]
+    clock, ticked = _ticking(monkeypatch, [(n, [_said(*s)]) for n, s in enumerate(said, 1)])
+    assert _attempt(tmp_path, clock).stopped == STOP_LOST
+    assert ticked[-1] == 4
 
 
 def test_a_lost_reading_stop_is_one_of_the_stop_reasons(tmp_path, monkeypatch):
@@ -787,6 +840,42 @@ def test_every_opencode_agents_model_is_declared_under_its_provider(tmp_path, mo
     assert "sonnet" not in json.dumps(providers)  # not an `opencode` agent
 
 
+def test_the_agents_run_tells_opencode_its_context_and_thinking(tmp_path):
+    """ADR 70: with its limit OpenCode summarises in time; without one it never does."""
+
+    def model(agent: Agent, context: int | None) -> dict[str, Any]:
+        config = json.loads(opencode_config(tmp_path, agent, context))
+        found: dict[str, Any] = config["provider"]["lmstudio"]["models"]["m"]
+        return found
+
+    assert model(LOCAL, 131_072)["limit"] == {"context": 131_072, "output": 16_384}
+    assert "limit" not in model(LOCAL, None) and "options" not in model(LOCAL, None)
+    assert model(replace(LOCAL, effort="low"), None)["options"] == {"reasoningEffort": "low"}
+    assert model(replace(LOCAL, effort="off"), None)["options"] == {"reasoningEffort": "none"}
+
+
+def test_a_jobs_context_reaches_opencode(tmp_path, monkeypatch):
+    seen: dict[str, Any] = {}
+
+    def fake(*args: Any, config: str, **live: Any) -> OpencodeRun:
+        seen.update(json.loads(config))
+        return OpencodeRun(exit_code=0, duration_s=1.0, tokens=TokenTotals())
+
+    monkeypatch.setattr(local_model, "run_opencode", fake)
+    spec = replace(_spec(), context=50_000)
+    adapter_for("opencode").run(LOCAL, spec, tmp_path, tmp_path / "log", NOW)
+    assert seen["provider"]["lmstudio"]["models"]["m"]["limit"]["context"] == 50_000
+
+
+def test_settings_an_attempt_broke_never_stop_the_next(tmp_path):
+    """Its own gates say so; the run's config falls back on the machine's (2026-12-30)."""
+    folder = tmp_path / ".softfield"
+    folder.mkdir()
+    (folder / "project.toml").write_text("[checks\n")
+    (folder / "opencode.json").write_text("{broken")
+    assert json.loads(opencode_config(tmp_path))["provider"]["lmstudio"]["options"]["baseURL"]
+
+
 def test_lm_studios_address_is_the_machines(tmp_path, monkeypatch):
     repo = _another_machine(tmp_path, monkeypatch)
     providers = json.loads(opencode_config(repo))["provider"]
@@ -824,7 +913,7 @@ def test_opencode_runs_with_that_config_in_its_environment(tmp_path, monkeypatch
 
     seen = {}
 
-    def fake(cmd, repo, timeout, log_path, tick, clock, env):
+    def fake(cmd, repo, timeout, log_path, tick, clock, env, stdin):
         seen.update(env)
         log_path.write_text("")
         return "", 0

@@ -23,7 +23,7 @@ _JOBS = {
     "narrative": "tells the story of a session",
     "planner": "plans with you and answers your messages",
 }
-_PROGRAMS = {"claude": "Claude Code", "opencode": "OpenCode", "copilot": "Copilot"}
+_PROGRAMS = {"claude": "Claude Code", "opencode": "OpenCode", "pi": "pi", "copilot": "Copilot"}
 _OPINIONS = {
     "owner.md": "How to work with you",
     "engineering.md": "Your taste in code",

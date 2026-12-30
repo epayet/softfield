@@ -60,6 +60,9 @@ from runner.agents import (
     adapter_for,
     check_commands,
     is_local,
+    local_model,
+    log_suffix,
+    streamed,
 )
 from runner.claude_job import _record_readings
 from runner.config import Checks, Config, project_checks, read_protected
@@ -72,7 +75,7 @@ from runner.developer_job import (
 )
 from runner.gates import NO_CHANGES, GateContext, GateResult, parse_blocked, run_gates
 from runner.gitops import Git, with_trailers
-from runner.local_model import empty_cause, stop_reason, warmup
+from runner.local_model import empty_cause, loaded_context_length, stop_reason, warmup
 from runner.rating_store import BENCH, rate_bench, starting_ratings
 from runner.report import SessionReport
 from runner.review import Finding, ReviewFileError, parse_checkpoint
@@ -141,11 +144,21 @@ def merge_commit(git: Git, ticket: str, recorded: str | None = None) -> str:
     return found
 
 
+def _start(cfg: Config, git: Git, ticket: str) -> str:
+    """The commit a ticket is benched from: the one before its merge, or main as it is for one
+    still in ready/, which stays there."""
+    if (cfg.repo / ".softfield" / "tasks" / "ready" / f"{ticket}.md").is_file():
+        return git.run("rev-parse", git.main).strip()
+    return git.run("rev-parse", merge_commit(git, ticket) + "^").strip()
+
+
 def _ticket_text(cfg: Config, ticket: str) -> str:
-    path = cfg.repo / ".softfield" / "tasks" / "done" / f"{ticket}.md"
-    if not path.is_file():
+    tasks = cfg.repo / ".softfield" / "tasks"
+    paths = (tasks / stage / f"{ticket}.md" for stage in ("ready", "done"))
+    path = next((p for p in paths if p.is_file()), None)
+    if path is None:
         raise RunnerError(
-            f"{ticket} isn't a finished ticket (no .softfield/tasks/done/{ticket}.md)"
+            f"{ticket} is neither a finished ticket nor a ready one (.softfield/tasks/)"
         )
     return _FOOTER_BLOCK_RE.sub("\n", path.read_text(encoding="utf-8")).rstrip("\n") + "\n"
 
@@ -287,12 +300,13 @@ def _attempt(
     project: Checks,
 ) -> tuple[JobResult, int | None]:
     what = f"bench {task.id} attempt {attempt}/{s.cfg.max_attempts}"
+    context = None
     if is_local(agent):
-        # its own model, not `[local_model]`'s: LM Studio would swap the two at every attempt
-        model = agent.model.partition("/")[2]
+        model = local_model(agent)
         warmup(s.cfg.lm_base_url, model, s.cfg.warmup_timeout)
-    opencode = agent.harness == "opencode"
-    log = logs / (f"{agent.harness}-{attempt}" + (".jsonl" if opencode else ".log"))
+        context = loaded_context_length(s.cfg.lm_base_url, model)
+    streams = streamed(agent)
+    log = logs / f"{agent.harness}-{attempt}{log_suffix(agent)}"
     s.log(console.start(agent.id, what))
     job_id = record_start(
         s,
@@ -308,11 +322,12 @@ def _attempt(
     spec = JobSpec(
         ROLE,
         prompt,
-        s.cfg.opencode_timeout if opencode else s.cfg.claude_timeout,
+        s.cfg.opencode_timeout if streams else s.cfg.claude_timeout,
         edit=("**",),
-        commands=commands if opencode else (*commands, *GIT_READ_COMMANDS),
+        commands=commands if streams else (*commands, *GIT_READ_COMMANDS),
         title=f"bench {task.id} attempt {attempt}",
-        writable=(work,) if sandboxed(agent) else (),
+        writable=(work,) if streams else (),
+        context=context,
     )
     run = with_progress(
         partial(adapter_for(agent.harness).run, agent, spec, work, log, now()),
@@ -321,18 +336,13 @@ def _attempt(
     return run, job_id
 
 
-def sandboxed(agent: Agent) -> bool:
-    """Whether the agent runs in the sandbox, which only OpenCode's adapter applies."""
-    return agent.harness == "opencode"
-
-
 def bench_one(s: Session, agent: Agent, ticket: str, parent: str, text: str) -> BenchResult:
     """One agent on one ticket, in its own copy, removed afterwards. Unless it's sandboxed,
     void if the main checkout changed meanwhile."""
     work = s.cfg.bench_copies / f"{s.run_dir.name}-{ticket}-{agent.id}"
     logs = s.run_dir / f"{ticket}-{agent.id}"
     logs.mkdir(parents=True, exist_ok=True)
-    canary = not sandboxed(agent)
+    canary = not streamed(agent)  # the sandbox covers the others
     before = main_status(s.cfg) if canary else set()
     try:
         base = make_copy(s.cfg, work, parent, ticket, text)
@@ -382,7 +392,7 @@ def _attempts(
             return BenchResult(ticket, agent.id, WOULD_ESCALATE, attempt)
         stopped = stop_reason(run)
         if stopped:  # told as in the factory: why, and what filled its room
-            log = logs / f"{agent.harness}-{attempt}.jsonl"  # only OpenCode's are stopped
+            log = logs / f"{agent.harness}-{attempt}.jsonl"  # only the streamed are stopped
             results = [GateResult(STOPPED_GATE, False, stopped_output(stopped, log, work))]
         elif git.changed_files(base):
             results = run_gates(GateContext(work, git, task, base, protected, s.cfg.gate_timeout))
@@ -417,11 +427,11 @@ def run_bench(cfg: Config, tickets: list[str], agent_ids: list[str]) -> BenchRep
     if unknown := [a for a in agent_ids if a not in cfg.agents]:
         raise RunnerError(f"no such agent in the machine's factory.toml: {', '.join(unknown)}")
     _check_outside_repo(cfg)
-    if any(sandboxed(cfg.agents[a]) for a in agent_ids) and not sandbox.available():
+    if any(streamed(cfg.agents[a]) for a in agent_ids) and not sandbox.available():
         raise RunnerError(f"the bench's sandbox needs Landlock ABI {sandbox.MIN_ABI}+ (Linux 6.2+)")
     git = Git(cfg.repo)
-    plan = [(t, merge_commit(git, t) + "^", _ticket_text(cfg, t)) for t in tickets]
-    parents = [(t, git.run("rev-parse", parent).strip(), text) for t, parent, text in plan]
+    texts = [(t, _ticket_text(cfg, t)) for t in tickets]
+    parents = [(t, _start(cfg, git, t), text) for t, text in texts]
     git.run("worktree", "prune", check=False)  # leftovers of benches that used worktrees
     s = _open(cfg)
     report = BenchReport()
@@ -639,14 +649,13 @@ def review_one(s: Session, agent: Agent, cp: Checkpoint) -> ReviewResult:
 
 
 def _review(s: Session, agent: Agent, cp: Checkpoint, work: Path, logs: Path) -> ReviewResult:
-    opencode = agent.harness == "opencode"
     spec = JobSpec(
         ROLE,
         prompts.CHECKPOINT_SHADOW.format(merges=_merge_files(s, cp.merges)),
-        s.cfg.opencode_timeout if opencode else s.cfg.claude_timeout,
+        s.cfg.opencode_timeout if streamed(agent) else s.cfg.claude_timeout,
         title=f"bench review of checkpoint {cp.job}",
     )
-    log = logs / (f"{agent.harness}.jsonl" if opencode else f"{agent.harness}.log")
+    log = logs / f"{agent.harness}{log_suffix(agent)}"
     what = f"bench review of {cp.milestone} checkpoint {cp.job}"
     s.log(console.start(agent.id, what))
     job_id = record_start(

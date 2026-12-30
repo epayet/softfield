@@ -164,8 +164,7 @@ class Session:
     state: State
     report: SessionReport
     run_dir: Path
-    context_checked: bool = False
-    context_limit: int | None = None  # the context LM Studio loaded, if it said
+    contexts: dict[str, int] = field(default_factory=dict)  # by model, what LM Studio loaded
     # The metrics database (f1 D2), best effort: None when it couldn't be opened.
     db: sqlite3.Connection | None = None
     project_id: int | None = None

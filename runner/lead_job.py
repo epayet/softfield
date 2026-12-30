@@ -514,7 +514,7 @@ def _finish_branch(
         agent=CLAUDE_HEADLESS_AGENT,
         developer=LOCAL_MODEL_AGENT,
         task=task.id,
-        model=s.cfg.lm_model,
+        model=s.cfg.developer_model,
     )
     footer: dict[str, object] = {"result": "done", "finished_by": "lead"}
     commit, target = merge_ticket(s, branch, message, escalated, footer)

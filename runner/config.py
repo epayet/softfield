@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from runner import metrics
-from runner.agents import Agent, WindowSeed, is_local
+from runner.agents import STREAMED, Agent, WindowSeed, is_local, local_model
 
 DEFAULT_METRICS_DB = "~/.local/share/software-factory/factory-metrics.sqlite"
 # Outside any repo; a copy holds a .venv of a few hundred MB, and /tmp may be RAM (f2-12). Never
@@ -31,6 +31,8 @@ PROTECTED = Path(".softfield") / "protected-paths.txt"
 _CO_AUTHOR_RE = re.compile(r"[^<>\n]+ <[^<>@\s]+@[^<>@\s]+>")
 # The levels of Claude Code's `--effort` an agent may name; `ultracode` is left out (f204 D14)
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Those of a model run by OpenCode or pi (ADR 70). A model may take only some: Qwen4 has no medium
+MODEL_EFFORTS = ("off", "low", "medium", "high", "xhigh")
 
 
 class ConfigError(ValueError):
@@ -97,6 +99,13 @@ class Config:
     def runs_dir(self) -> Path:
         return self.repo / ".softfield" / "var" / "runs"
 
+    @property
+    def developer_model(self) -> str:
+        """The local model that writes the code: the first local developer's, else
+        `[local_model]`'s."""
+        listed = (self.agents[i] for i in self.roles.get("developer", ()))
+        return next((local_model(a) for a in listed if is_local(a)), self.lm_model)
+
     def agent_for(self, role: str) -> Agent:
         """The first agent `[roles]` names for ``role`` (f1-25 routes among them)."""
         if not (ids := self.roles.get(role)):
@@ -108,11 +117,12 @@ def _effort(agent_id: str, table: dict[str, Any]) -> str:
     """The agent's ``effort``, "" without one. One that would be ignored is refused."""
     if "effort" not in table:
         return ""
-    if table.get("harness") != "claude":
-        raise ConfigError(f"[agents.{agent_id}] effort: only Claude Code takes one; remove it")
-    effort = table["effort"]
-    if effort not in EFFORTS:
-        levels = f"{', '.join(EFFORTS[:-1])} or {EFFORTS[-1]}"
+    harness = table.get("harness")
+    if harness != "claude" and harness not in STREAMED:
+        raise ConfigError(f"[agents.{agent_id}] effort: {harness} takes none; remove it")
+    effort, efforts = table["effort"], EFFORTS if harness == "claude" else MODEL_EFFORTS
+    if effort not in efforts:
+        levels = f"{', '.join(efforts[:-1])} or {efforts[-1]}"
         raise ConfigError(f"[agents.{agent_id}] effort must be {levels}")
     return str(effort)
 
@@ -178,11 +188,16 @@ def machine_file() -> Path:
     return Path(os.environ.get(MACHINE_ENV) or DEFAULT_MACHINE).expanduser()
 
 
+def machine_tables() -> dict[str, Any]:
+    """The machine's own settings, without any project's; nothing on a machine with none."""
+    machine = machine_file()
+    return tomllib.loads(machine.read_text(encoding="utf-8")) if machine.is_file() else {}
+
+
 def read_tables(repo: Path) -> dict[str, Any]:
     """The machine's tables, then the project's over them: a table in both is merged, the
     project's keys winning."""
-    machine = machine_file()
-    data = tomllib.loads(machine.read_text(encoding="utf-8")) if machine.is_file() else {}
+    data = machine_tables()
     project = tomllib.loads((repo / PROJECT_TOML).read_text(encoding="utf-8"))
     for name, table in project.items():
         both = isinstance(table, dict) and isinstance(data.get(name), dict)
@@ -198,16 +213,14 @@ def author_override(name: str) -> Path:
 def machine_metrics_db() -> Path:
     """The metrics database the machine's file names, without any project: `softfield run`
     reads the projects there (ADR 30 item 6)."""
-    machine = machine_file()
-    data = tomllib.loads(machine.read_text(encoding="utf-8")) if machine.is_file() else {}
+    data = machine_tables()
     return Path(data.get("metrics", {}).get("db", DEFAULT_METRICS_DB)).expanduser()
 
 
 def machine_ntfy() -> str | None:
     """`[notify] ntfy` in the machine's file, the ntfy topic's address; never a project's:
     the topic is the only lock on what it shows (ADR 31 item 5). None: nothing is sent."""
-    machine = machine_file()
-    data = tomllib.loads(machine.read_text(encoding="utf-8")) if machine.is_file() else {}
+    data = machine_tables()
     table = data.get("notify")
     address = table.get("ntfy") if isinstance(table, dict) else None
     return str(address) if address else None
@@ -221,8 +234,7 @@ def projects_root(db: Path | None = None) -> Path:
     `[projects] root` in the machine's file, ``~`` expanded; without it, the folder every live
     (not forgotten) project's repo is in, when they share one; else ``~/projects``. ``db``: the
     metrics database, the machine's by default; one that isn't there is not made."""
-    machine = machine_file()
-    data = tomllib.loads(machine.read_text(encoding="utf-8")) if machine.is_file() else {}
+    data = machine_tables()
     table = data.get("projects")
     if isinstance(table, dict) and table.get("root"):
         return Path(str(table["root"])).expanduser()

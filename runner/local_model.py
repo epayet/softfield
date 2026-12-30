@@ -1,4 +1,5 @@
-"""Headless OpenCode runs, the ``opencode`` harness's adapter, and LM Studio's warm-up.
+"""Headless OpenCode runs, the ``opencode`` harness's adapter, and LM Studio's warm-up. What
+reads and watches a run's events is shared with pi's adapter (`runner.pi`), which streams the same.
 
 The agent's model picks the provider in the run's config (`opencode_config`): ``lmstudio/…`` is the
 local model,
@@ -11,8 +12,9 @@ import os
 import re
 import sqlite3
 import time
+import tomllib
 import urllib.request
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -21,7 +23,7 @@ from typing import Any
 from runner import sandbox
 from runner.agents import LOCAL_PROVIDER, Agent, JobResult, JobSpec, Refusal, is_local
 from runner.claude import usage_limit_reset
-from runner.config import HOME, PROJECT_TOML, read_tables
+from runner.config import HOME, PROJECT_TOML, machine_tables, read_tables
 
 # Shared with Claude's adapter since f1-51; loop and the tests still find them here.
 from runner.procs import LIVE_EVERY as LIVE_EVERY
@@ -49,10 +51,14 @@ def _merged(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
 def _add_machines_models(providers: dict[str, Any], repo: Path) -> None:
     """The machine's settings in the providers (F204 D6): LM Studio's address, and each
     `opencode` agent's model, one already listed keeping its entry. A folder with no
-    project.toml is no project: nothing."""
+    project.toml is no project: nothing. One an attempt has broken is the gates' to say: the
+    next attempt runs with the machine's own."""
     if not (repo / PROJECT_TOML).is_file():
         return
-    tables = read_tables(repo)  # not load_config: only these two tables matter here
+    try:
+        tables = read_tables(repo)  # not load_config: only these two tables matter here
+    except tomllib.TOMLDecodeError:
+        tables = machine_tables()
     if address := tables.get("local_model", {}).get("base_url"):
         providers[LOCAL_PROVIDER]["options"]["baseURL"] = f"{address}/v1"
     for agent in tables.get("agents", {}).values():
@@ -62,15 +68,41 @@ def _add_machines_models(providers: dict[str, Any], repo: Path) -> None:
             models.setdefault(model, {"tool_call": True})
 
 
-def opencode_config(repo: Path) -> str:
+OUTPUT_ROOM = 16_384  # tokens kept free for an answer: a conversation is summarised before that
+NO_THINKING = "none"  # what an OpenAI-style server calls the effort "off"
+
+
+def _tell_model(providers: dict[str, Any], agent: Agent, context: int | None) -> None:
+    """The agent's model with its thinking level, and the ``context`` LM Studio loaded it with:
+    without one OpenCode never summarises, and LM Studio cuts the conversation (ADR 70)."""
+    provider, _, name = agent.model.partition("/")
+    model = providers.setdefault(provider, {}).setdefault("models", {}).setdefault(name, {})
+    if context:
+        model["limit"] = {"context": context, "output": OUTPUT_ROOM}
+    if agent.effort:
+        effort = NO_THINKING if agent.effort == "off" else agent.effort
+        model["options"] = {**model.get("options", {}), "reasoningEffort": effort}
+
+
+def project_config(repo: Path) -> dict[str, Any]:
+    """The project's own `.softfield/opencode.json`; nothing without one, or with one an attempt
+    has broken."""
+    try:
+        own = json.loads((repo / PROJECT_CONFIG).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return own if isinstance(own, dict) else {}
+
+
+def opencode_config(repo: Path, agent: Agent | None = None, context: int | None = None) -> str:
     """The run's config, a project needing no opencode.json (ADR 41 item 2): providers and
     permissions, the machine's models, a project's own additions in its dot folder, and the
-    factory's context."""
+    factory's context; for ``agent``'s run, what `_tell_model` says of its model."""
     settings = json.loads(_BASE_CONFIG.read_text(encoding="utf-8"))
     _add_machines_models(settings["provider"], repo)
-    own = repo / PROJECT_CONFIG
-    if own.is_file():
-        settings = _merged(settings, json.loads(own.read_text(encoding="utf-8")))
+    settings = _merged(settings, project_config(repo))
+    if agent is not None:
+        _tell_model(settings["provider"], agent, context)
     settings["instructions"] = developer_instructions(HOME, repo)
     return json.dumps(settings)
 
@@ -110,7 +142,7 @@ class OpencodeRun:
 
 
 def _step_tokens(lines: Iterable[str]) -> Iterable[dict[str, Any]]:
-    for event in _events(lines):
+    for event in events(lines):
         if event.get("type") == "step_finish":
             yield (event.get("part") or {}).get("tokens") or {}
 
@@ -140,7 +172,7 @@ EDIT_TOOLS = ("edit", "write", "patch", "multiedit")
 OPENCODE_DB = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
 
 
-def _events(lines: Iterable[str]) -> Iterable[dict[str, Any]]:
+def events(lines: Iterable[str]) -> Iterable[dict[str, Any]]:
     for line in lines:
         line = line.strip()
         if line.startswith("{"):
@@ -152,7 +184,7 @@ def _events(lines: Iterable[str]) -> Iterable[dict[str, Any]]:
 
 def stream_facts(lines: Iterable[str]) -> StreamFacts:
     session, streak, longest, refused, edits = "", 0, 0, 0, 0
-    for event in _events(lines):
+    for event in events(lines):
         session = session or str(event.get("sessionID") or "")
         if event.get("type") != "tool_use":
             continue
@@ -182,7 +214,7 @@ def whole_reads(lines: Iterable[str], repo: Path) -> list[tuple[str, int]]:
     """The long files an attempt read whole (no ``offset`` or ``limit``), each once, in the
     order read: the path, from the repo's root if inside it, and its length."""
     found: dict[str, int] = {}
-    for event in _events(lines):
+    for event in events(lines):
         part = event.get("part") or {}
         if event.get("type") != "tool_use" or part.get("tool") != "read":
             continue
@@ -203,7 +235,7 @@ def whole_reads(lines: Iterable[str], repo: Path) -> list[tuple[str, int]]:
 
 def stream_errors(lines: Iterable[str]) -> str:
     """The stream's error events, one per line (their shape for a cloud refusal is unknown)."""
-    errors = (event for event in _events(lines) if event.get("type") == "error")
+    errors = (event for event in events(lines) if event.get("type") == "error")
     return "\n".join(json.dumps(event.get("error") or event) for event in errors)
 
 
@@ -217,30 +249,44 @@ def empty_cause(refused: int, timed_out: bool) -> str:
     return "stopped"
 
 
-def session_reasoning(db: Path, session_id: str) -> str:
-    """The developer's thinking in one OpenCode session, oldest first; empty if unavailable."""
+def _session_rows(db: Path, table: str, session_id: str) -> list[tuple[str, dict[str, Any]]]:
+    """One OpenCode session's rows of ``table`` (part or message), oldest first, each its id
+    and its data; empty if unavailable."""
     if not session_id or not db.is_file():
-        return ""
+        return []
     try:
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
         try:
             rows = con.execute(
-                "select data from part where session_id = ? order by time_created, id",
+                f"select id, data from {table} where session_id = ? order by time_created, id",  # noqa: S608 - our own two names
                 (session_id,),
             ).fetchall()
         finally:
             con.close()
     except sqlite3.Error:
-        return ""
-    texts = []
-    for (data,) in rows:
+        return []
+    found = []
+    for row_id, data in rows:
         try:
-            part = json.loads(data)
+            found.append((str(row_id), json.loads(data)))
         except json.JSONDecodeError:
             continue
-        if part.get("type") == "reasoning" and part.get("text"):
-            texts.append(str(part["text"]).strip())
-    return "\n\n".join(texts)
+    return found
+
+
+def session_reasoning(db: Path, session_id: str) -> str:
+    """The developer's thinking in one OpenCode session, oldest first; empty if unavailable."""
+    parts = [part for _, part in _session_rows(db, "part", session_id)]
+    return "\n\n".join(
+        str(p["text"]).strip() for p in parts if p.get("type") == "reasoning" and p.get("text")
+    )
+
+
+def session_summaries(db: Path, session_id: str) -> frozenset[str]:
+    """The messages in which OpenCode summarised the session: its stream shows each as a step
+    like any other (1.18.32)."""
+    rows = _session_rows(db, "message", session_id)
+    return frozenset(message_id for message_id, message in rows if message.get("summary") is True)
 
 
 # f2-05: in f1, 6 of 24 failed local attempts made no edit in 25-30 minutes, some thinking
@@ -256,6 +302,7 @@ STOP_NO_EDIT = f"stopped: no edit after {NO_EDIT_AFTER / 60:.0f} min"  # stays t
 STOP_REPEATING = "stopped: repeating itself"
 # F338 D2: a session's prompt only grows, so a step that sends much less has lost part of what
 # was read; before the first edit nothing holds it, and the model only reads it all again.
+# ADR 70: unless its harness summarised the conversation, which holds what mattered in it.
 STOP_LOST = "stopped: lost what it read"
 LOST_BELOW = 0.8  # of the largest earlier step's prompt
 STOP_REASONS = (STOP_NO_EDIT, STOP_REPEATING, STOP_LOST)
@@ -270,19 +317,32 @@ def repeating(reasoning: str) -> bool:
     return any(tail[n:] == tail[:-n] for n in range(1, MAX_PHRASE + 1))
 
 
-def lost_reading(lines: Iterable[str]) -> bool:
+def lost_reading(lines: Iterable[str], summaries: Collection[str] = ()) -> bool:
     """Whether the latest finished step's prompt is under ``LOST_BELOW`` of the largest earlier
-    one's. A step with no count says nothing."""
-    prompts = [n for n in map(_prompt_tokens, _step_tokens(lines)) if n]
+    one's. A step with no count says nothing. A summary starts the count again: pi's stream has
+    an event for it; in OpenCode's it is a step, whose message ``summaries`` names."""
+    prompts: list[int] = []
+    for event in events(lines):
+        part = event.get("part") or {}
+        if event.get("type") == "compaction" or part.get("messageID") in summaries:
+            prompts = []
+        elif event.get("type") == "step_finish" and (n := _prompt_tokens(part.get("tokens") or {})):
+            prompts.append(n)
     return len(prompts) > 1 and prompts[-1] < LOST_BELOW * max(prompts[:-1])
 
 
-def stuck(lines: list[str], reasoning: str, elapsed: float, resumed: bool = False) -> str:
+def stuck(
+    lines: list[str],
+    reasoning: str,
+    elapsed: float,
+    resumed: bool = False,
+    summaries: Collection[str] = (),
+) -> str:
     """Why an attempt so far should be stopped (one of ``STOP_REASONS``), or ''. A ``resumed``
     conversation starts with its room nearly full, and its edits before the stop aren't in this
     stream: a smaller prompt is no sign that it lost what it read (F420 D7)."""
     if not stream_facts(lines).edits:
-        if not resumed and lost_reading(lines):
+        if not resumed and lost_reading(lines, summaries):
             return STOP_LOST
         if elapsed >= NO_EDIT_AFTER:
             return STOP_NO_EDIT
@@ -290,7 +350,7 @@ def stuck(lines: list[str], reasoning: str, elapsed: float, resumed: bool = Fals
 
 
 def stop_reason(result: JobResult) -> str | None:
-    """Why an OpenCode attempt was stopped early, or None if it wasn't."""
+    """Why a developer's attempt was stopped early, or None if it wasn't."""
     return result.text if not result.ok and result.text in STOP_REASONS else None
 
 
@@ -338,14 +398,64 @@ def run_opencode(
     clock: Callable[[], float] = time.monotonic,
     writable: tuple[Path, ...] = (),
     resume: str | None = None,
+    config: str | None = None,
 ) -> OpencodeRun:
     """One attempt. Its stream goes into ``log_path`` line by line; every ``LIVE_EVERY``
     seconds ``on_progress`` gets the tokens so far (f1 D3), and an attempt found ``stuck``
     is stopped (f2-05). Its reasoning isn't in the stream: OpenCode's database has it.
-    ``resume``: a session to carry on with ``prompt``, judged on what it does from here only."""
+    ``resume``: a session to carry on with ``prompt``, judged on what it does from here only.
+    ``config``: `opencode_config`'s, the repo's own by default."""
     named = ["--session", resume] if resume else ["--title", title]
     cmd = ["opencode", "run", "--format", "json", "-m", model, *named, prompt]
     thought = session_reasoning(OPENCODE_DB, resume) if resume else ""  # before this go
+
+    def thinking(lines: list[str]) -> str:
+        reasoning = session_reasoning(OPENCODE_DB, stream_facts(lines).session_id)
+        return reasoning.removeprefix(thought).lstrip() if thought else reasoning
+
+    def summaries(lines: list[str]) -> Collection[str]:
+        return session_summaries(OPENCODE_DB, stream_facts(lines).session_id)
+
+    env = {**os.environ, **SHELL_TIMEOUT_ENV, CONFIG_ENV: config or opencode_config(repo)}
+    return watch(
+        cmd,
+        repo,
+        timeout,
+        log_path,
+        env,
+        thinking,
+        summaries,
+        on_progress=on_progress,
+        clock=clock,
+        writable=writable,
+        resumed=resume is not None,
+    )
+
+
+def thinking_path(log_path: Path) -> Path:
+    """Where an attempt's thinking goes: opencode-N[-M].jsonl keeps thinking-N[-M].md beside it."""
+    _, _, number = log_path.stem.partition("-")
+    return log_path.with_name(f"thinking-{number}.md")
+
+
+def watch(
+    cmd: list[str],
+    repo: Path,
+    timeout: int,
+    log_path: Path,
+    env: Mapping[str, str],
+    thinking: Callable[[list[str]], str],
+    summaries: Callable[[list[str]], Collection[str]] = lambda lines: (),
+    *,
+    on_progress: Callable[[TokenTotals], None] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    writable: tuple[Path, ...] = (),
+    resumed: bool = False,
+    stdin: int | None = None,
+) -> OpencodeRun:
+    """A developer's attempt, run and watched as `run_opencode` says, whichever program streams
+    its events. ``thinking`` and ``summaries`` read the model's thinking and the messages that
+    summarised its conversation, given the stream so far."""
     if writable:  # a bench copy: writes anywhere else fail (2026-10-06)
         cmd = sandbox.wrap(cmd, writable)
     started = time.monotonic()
@@ -363,19 +473,18 @@ def run_opencode(
         if on_progress is not None:
             on_progress(parse_events(lines))
         elapsed = clock() - begun
-        reasoning = session_reasoning(OPENCODE_DB, stream_facts(lines).session_id)
-        last_reasoning = reasoning.removeprefix(thought).lstrip() if thought else reasoning
-        stopped = stuck(lines, last_reasoning, elapsed, resumed=resume is not None)
+        last_reasoning = thinking(lines)
+        stopped = stuck(lines, last_reasoning, elapsed, resumed, summaries(lines))
         return bool(stopped)
 
-    env = {**os.environ, **SHELL_TIMEOUT_ENV, CONFIG_ENV: opencode_config(repo)}
-    stderr, exit_code = run_streaming(cmd, repo, timeout, log_path, tick, clock=clock, env=env)
+    stderr, exit_code = run_streaming(
+        cmd, repo, timeout, log_path, tick, clock=clock, env=env, stdin=stdin
+    )
     lines = read()
     if stopped:
         marker = f"\n--- {stopped} ---\n"
-        if last_reasoning:  # opencode-N[-M].jsonl keeps thinking-N[-M].md beside it
-            name = log_path.stem.replace("opencode", "thinking", 1) + ".md"
-            (log_path.parent / name).write_text(last_reasoning + "\n", encoding="utf-8")
+        if last_reasoning:
+            thinking_path(log_path).write_text(last_reasoning + "\n", encoding="utf-8")
     elif exit_code is None:
         marker = "\n--- timed out ---\n"
     else:
@@ -424,6 +533,39 @@ def classify(run: OpencodeRun, local: bool, now: datetime) -> tuple[Refusal | No
     return Refusal(None, None, certain=False), False
 
 
+def job_result(run: OpencodeRun, agent: Agent, now: datetime) -> JobResult:
+    """A watched run as the loop reads it."""
+    refusal, transient = classify(run, is_local(agent), now)
+    tokens, facts = run.tokens, run.facts
+    failed = run.exit_code != 0 or bool(run.errors)
+    if run.stopped:
+        text = run.stopped
+    elif run.timed_out:
+        text = "timed out"
+    else:
+        text = (run.errors or run.stderr.strip())[:500]
+    return JobResult(
+        ok=not failed,
+        text=text,
+        duration_s=run.duration_s,
+        usage={
+            "input_tokens": tokens.input,
+            "output_tokens": tokens.output,
+            "reasoning_tokens": tokens.reasoning,
+        },
+        refusal=refusal,
+        transient=transient,
+        num_turns=tokens.steps,
+        session_id=facts.session_id or None,
+        peak_context=tokens.peak,
+        edit_streak=facts.edit_streak,
+        refused_commands=facts.refused,
+        edits=facts.edits,
+        timed_out=run.timed_out,
+        model=agent.model,  # the stream doesn't name it; the agent's is exact
+    )
+
+
 class OpencodeAdapter:
     """A `JobSpec` as an ``opencode run`` on the agent's model. Its permissions are
     `opencode_config`'s: edits anywhere in the repo and the check commands, the developer's.
@@ -438,47 +580,19 @@ class OpencodeAdapter:
         now: datetime,
         on_progress: Callable[[TokenTotals], None] | None = None,
     ) -> JobResult:
-        title = spec.title or spec.role
         run = run_opencode(
             repo,
             agent.model,
-            title,
+            spec.title or spec.role,
             spec.whole_prompt,
             spec.timeout,
             log_path,
             on_progress=on_progress,
             writable=spec.writable,
             resume=spec.resume,
+            config=opencode_config(repo, agent, spec.context),
         )
-        refusal, transient = classify(run, is_local(agent), now)
-        tokens, facts = run.tokens, run.facts
-        failed = run.exit_code != 0 or bool(run.errors)
-        if run.stopped:
-            text = run.stopped
-        elif run.timed_out:
-            text = "timed out"
-        else:
-            text = (run.errors or run.stderr.strip())[:500]
-        return JobResult(
-            ok=not failed,
-            text=text,
-            duration_s=run.duration_s,
-            usage={
-                "input_tokens": tokens.input,
-                "output_tokens": tokens.output,
-                "reasoning_tokens": tokens.reasoning,
-            },
-            refusal=refusal,
-            transient=transient,
-            num_turns=tokens.steps,
-            session_id=facts.session_id or None,
-            peak_context=tokens.peak,
-            edit_streak=facts.edit_streak,
-            refused_commands=facts.refused,
-            edits=facts.edits,
-            timed_out=run.timed_out,
-            model=agent.model,  # OpenCode's stream doesn't name it; the agent's is exact
-        )
+        return job_result(run, agent, now)
 
 
 ADAPTER = OpencodeAdapter()

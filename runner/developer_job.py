@@ -34,6 +34,10 @@ from runner.agents import (
     adapter_for,
     check_commands,
     is_local,
+    local_model,
+    log_suffix,
+    streamed,
+    streamed_adapter,
 )
 from runner.claude_job import (
     LOGIN_CHECK,
@@ -61,7 +65,6 @@ from runner.gitops import (
     with_trailers,
 )
 from runner.lead_job import run_lead_task
-from runner.local_model import ADAPTER as OPENCODE
 from runner.local_model import (
     OPENCODE_DB,
     STOP_LOST,
@@ -218,14 +221,14 @@ def route_developer(
 # --- one task ---------------------------------------------------------------------
 
 
-def _check_context(s: Session) -> None:
-    """Record the context LM Studio loaded, for the report. The owner sets it there, not here."""
-    if s.context_checked:
-        return
-    s.context_checked = True
-    loaded = s.context_limit = loaded_context_length(s.cfg.lm_base_url, s.cfg.lm_model)
-    if loaded:
-        s.report.notes.append(f"LM Studio loaded the model with {loaded:,} tokens of context.")
+def _loaded_context(s: Session, model: str) -> int | None:
+    """The context LM Studio loaded ``model`` with, asked before each attempt and noted in the
+    report when it changes. The owner sets it there, not here."""
+    loaded = loaded_context_length(s.cfg.lm_base_url, model)
+    if loaded and s.contexts.get(model) != loaded:
+        s.contexts[model] = loaded
+        s.report.notes.append(f"LM Studio loaded {model} with {loaded:,} tokens of context.")
+    return loaded
 
 
 def _read_blocked(repo: Path) -> str | None:
@@ -319,9 +322,10 @@ def _save_thinking(rec: TaskRecord, logs: Path, repo: Path) -> list[str]:
     written = []
     for attempt, session_id in enumerate(rec.sessions, start=1):
         text = session_reasoning(OPENCODE_DB, session_id)
+        path = logs / f"thinking-{attempt}.md"
         if text:
-            path = logs / f"thinking-{attempt}.md"
             path.write_text(text + "\n", encoding="utf-8")
+        if path.is_file():  # pi's adapter writes its own
             written.append(path.relative_to(repo).as_posix())
     return written
 
@@ -578,7 +582,7 @@ class Conversation:
     prompt: str
 
 
-def _run_opencode(
+def _run_streamed(
     s: Session,
     agent: Agent,
     spec: JobSpec,
@@ -586,13 +590,14 @@ def _run_opencode(
     progress: Callable[[TokenTotals], None],
     carried: Conversation | None,
 ) -> JobResult:
-    """An OpenCode attempt: in the ``carried`` conversation, else, or when OpenCode can't carry it
-    on, in a new one with ``spec``'s own prompt (the failed go's log is kept as ``…-resume``).
+    """An attempt in OpenCode or pi: in the ``carried`` conversation, else, or when it can't be
+    carried on, in a new one with ``spec``'s own prompt (the failed go's log: ``…-resume``).
     Stopped by the owner, its session goes into the in-flight entry (F420 D7)."""
 
     def go(spec: JobSpec) -> JobResult:
         try:
-            return OPENCODE.run(agent, spec, s.repo, log, session.now(), on_progress=progress)
+            adapter = streamed_adapter(agent.harness)
+            return adapter.run(agent, spec, s.repo, log, session.now(), on_progress=progress)
         except procs.Skipped:
             if log.is_file():
                 lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -646,10 +651,12 @@ def _develop(
             s, task, role, attempt, failed=failed, refused=refused, last_resort=last_resort
         )
         local = is_local(agent)
+        context_limit = None
         if local:
+            model = local_model(agent)
             try:
                 with doing(s, "warm-up"):
-                    rec.warmup_s += warmup(s.cfg.lm_base_url, s.cfg.lm_model, s.cfg.warmup_timeout)
+                    rec.warmup_s += warmup(s.cfg.lm_base_url, model, s.cfg.warmup_timeout)
             except (OSError, HTTPException) as exc:
                 # A model that just crashed answers with an error, and this stopped every
                 # project's run (2026-11-03). The attempt finds out for itself, and costs one.
@@ -657,15 +664,14 @@ def _develop(
                 s.log(note)
                 s.report.notes.append(note)
             else:
-                _check_context(s)
-        context_limit = s.context_limit if local else None
+                context_limit = _loaded_context(s, model)
         name = f"{agent.harness}-{attempt}" + (f"-{n}" if n > 1 else "")
-        suffix = "jsonl" if agent.harness == "opencode" else "log"
-        log = logs / f"{name}.{suffix}"
+        suffix = log_suffix(agent)
+        log = logs / f"{name}{suffix}"
         # the same attempt, run before (refused, or stopped by the owner): its log stays
         again = itertools.count(n + 1)
         while any(logs.glob(f"{log.name}*")):  # compressed, perhaps
-            log = logs / f"{agent.harness}-{attempt}-{next(again)}.{suffix}"
+            log = logs / f"{agent.harness}-{attempt}-{next(again)}{suffix}"
         s.log(console.start(agent.id, what + (" (directed)" if directed else "")))
         job_id = record_start(
             s,
@@ -678,8 +684,8 @@ def _develop(
             context_limit=context_limit,
             routing_reason=reason,
         )
-        opencode = agent.harness == "opencode"
-        same = opencode and conversation is not None and conversation.agent == agent.id
+        streams = streamed(agent)
+        same = streams and conversation is not None and conversation.agent == agent.id
         carried = conversation if same else None
         _set_in_flight(
             s,
@@ -697,16 +703,17 @@ def _develop(
         spec = JobSpec(
             role,
             prompt,
-            s.cfg.opencode_timeout if opencode else s.cfg.claude_timeout,
+            s.cfg.opencode_timeout if streams else s.cfg.claude_timeout,
             edit=(ANY,),
-            commands=commands if opencode else (*commands, *GIT_READ_COMMANDS),
+            commands=commands if streams else (*commands, *GIT_READ_COMMANDS),
             title=f"{task.id} attempt {attempt}",
-            # OpenCode's config injects the guides itself (`developer_instructions`)
-            system="" if opencode else prompts.guides(config.HOME, s.repo),
+            # OpenCode's config and pi's options carry the guides (`developer_instructions`)
+            system="" if streams else prompts.guides(config.HOME, s.repo),
+            context=context_limit,
         )
-        if opencode:
+        if streams:
             progress = partial(attempt_progress, s, agent.id, job_id, what, log, Ticker())
-            run = _run_opencode(s, agent, spec, log, progress, carried)
+            run = _run_streamed(s, agent, spec, log, progress, carried)
         else:
             run = with_progress(
                 partial(adapter_for(agent.harness).run, agent, spec, s.repo, log, session.now()),
@@ -1086,7 +1093,7 @@ def _merge(s: Session, task: Task, rec: TaskRecord, agent: str) -> None:
     rec.changed_tests = [f for f in tests if s.git.exists_at(s.git.main, f)]
     developer = s.cfg.agents[agent]
     local = is_local(developer)
-    model = s.cfg.lm_model if local else developer.model
+    model = local_model(developer) if local else developer.model
     message = with_trailers(
         messages.merge_message(task, rec),
         by=developer,

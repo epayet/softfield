@@ -15,7 +15,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from runner.config import Checks  # config.py is above this one
+    from runner.local_model import TokenTotals  # and so is local_model.py
 
 ANY = "**"  # an edit glob for the whole repo
 # No job may run git beyond the read-only tools, the owner's commands, or the loop itself; nor a
@@ -118,12 +121,12 @@ class WindowSeed:
 @dataclass(frozen=True)
 class Agent:
     id: str  # `<harness>-<model>` (D6)
-    harness: str  # "claude", "opencode", "copilot"
+    harness: str  # "claude", "opencode", "pi", "copilot"
     model: str  # as the harness names it
     rating: int  # 1–10, the lead's estimate until results move it (ADR 15 item 9)
     windows: tuple[WindowSeed, ...] = ()
     co_author: str = ""  # `Name <email>` for its commits' co-author line; "": `gitops.co_author`
-    effort: str = ""  # how hard it thinks, Claude Code's `--effort`; "": its own default
+    effort: str = ""  # how hard it thinks, in its harness's words; "": its own default
 
 
 LOCAL_PROVIDER = "lmstudio"
@@ -132,6 +135,25 @@ LOCAL_PROVIDER = "lmstudio"
 def is_local(agent: Agent) -> bool:
     """Whether the agent's model is LM Studio's (``lmstudio/…``) rather than a cloud one."""
     return agent.model.split("/", 1)[0] == LOCAL_PROVIDER
+
+
+def local_model(agent: Agent) -> str:
+    """The agent's model as LM Studio names it: its own, not `[local_model]`'s, or LM Studio
+    would swap the two at every attempt."""
+    return agent.model.partition("/")[2]
+
+
+# The harnesses that run a local or cloud model for a developer. Each logs its run as the events
+# `runner.local_model` reads (`.jsonl`), so an attempt can be watched, stopped and sandboxed.
+STREAMED = ("opencode", "pi")
+
+
+def streamed(agent: Agent) -> bool:
+    return agent.harness in STREAMED
+
+
+def log_suffix(agent: Agent) -> str:
+    return ".jsonl" if streamed(agent) else ".log"
 
 
 @dataclass(frozen=True)
@@ -144,12 +166,15 @@ class JobSpec:
     resume: str | None = None  # a session to carry on, where the harness keeps them
     title: str = ""  # the session's name, where the harness shows one
     # Sandboxed: it may write only under these folders (runner/sandbox.py; the bench's copy).
-    # OpenCode only for now; empty: no sandbox.
+    # The ``STREAMED`` harnesses only; empty: no sandbox.
     writable: tuple[Path, ...] = ()
     # The factory's context (ADR 41 item 2): the system prompt where the harness has one
     system: str = ""
     # ADR 33: web search and fetch; reads then narrow to the repo and the live docs (Claude only)
     web: bool = False
+    # The tokens LM Studio loaded the model with, so its harness summarises the conversation
+    # before it is full (ADR 70); None: unknown
+    context: int | None = None
 
     @property
     def read_only(self) -> bool:
@@ -219,6 +244,20 @@ class Adapter(Protocol):
     ) -> JobResult: ...
 
 
+class StreamedAdapter(Protocol):
+    """A ``STREAMED`` harness's: it says its tokens so far as it runs."""
+
+    def run(
+        self,
+        agent: Agent,
+        spec: JobSpec,
+        repo: Path,
+        log_path: Path,
+        now: datetime,
+        on_progress: "Callable[[TokenTotals], None] | None" = None,
+    ) -> JobResult: ...
+
+
 class UnknownHarness(KeyError):
     pass
 
@@ -227,6 +266,7 @@ class UnknownHarness(KeyError):
 HARNESSES = {
     "claude": "runner.claude",
     "opencode": "runner.local_model",
+    "pi": "runner.pi",
     "copilot": "runner.copilot",
 }
 
@@ -235,3 +275,9 @@ def adapter_for(harness: str) -> Adapter:
     if harness not in HARNESSES:
         raise UnknownHarness(f"no adapter for the harness {harness!r}")
     return cast(Adapter, importlib.import_module(HARNESSES[harness]).ADAPTER)
+
+
+def streamed_adapter(harness: str) -> StreamedAdapter:
+    if harness not in STREAMED:
+        raise UnknownHarness(f"{harness!r} streams no events")
+    return cast(StreamedAdapter, adapter_for(harness))

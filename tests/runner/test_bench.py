@@ -114,6 +114,7 @@ def fake_agents(monkeypatch) -> dict[str, list[Act]]:
         pytest.fail("bench called Claude")
 
     monkeypatch.setattr(bench, "adapter_for", adapter_for)
+    monkeypatch.setattr(bench, "loaded_context_length", lambda url, model: 77_000)
     monkeypatch.setattr(claude_job, "call_claude", no_claude)
     file_gates = tuple(
         g
@@ -240,11 +241,38 @@ def test_the_warmup_loads_the_benched_model_not_the_machines(
     _history(repo)
     warmed: list[str] = []
     monkeypatch.setattr(bench, "warmup", lambda url, model, timeout: warmed.append(model))
-    fake_agents["fake-a"] = [_implement]
+    told: list[int | None] = []
+
+    def act(repo: Path, spec: JobSpec) -> None:
+        told.append(spec.context)
+        _implement(repo, spec)
+
+    fake_agents["fake-a"] = [act]
     local = Agent("fake-a", "fake", "lmstudio/qwen/other", 5)
     cfg = replace(_config(repo, copies), agents={"fake-a": local})
     bench.run_bench(cfg, [TICKET], ["fake-a"])
-    assert warmed == ["qwen/other"]
+    assert warmed == ["qwen/other"] and told == [77_000]
+
+
+def test_a_ready_ticket_is_benched_from_main_and_stays_ready(repo, copies, fake_agents):
+    """A real comparison before anyone builds it (2026-12-30)."""
+    _history(repo)
+    ticket = "m1-02-next"
+    path = write_task(repo / ".softfield" / "tasks" / "ready", ticket)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", f"add {ticket}")
+    main = git(repo, "rev-parse", "HEAD")
+    seen: list[str] = []
+
+    def act(work: Path, spec: JobSpec) -> None:
+        seen.append((work / "coucou" / "thing.py").read_text())
+        (work / "coucou" / "thing.py").write_text("X = 3\n")
+
+    fake_agents["fake-a"] = [act]
+    [result] = bench.run_bench(_config(repo, copies), [ticket], ["fake-a"]).results
+    assert (result.ticket, result.outcome) == (ticket, "passed")
+    assert "return 42" in seen[0]  # main as it is, the other ticket's work included
+    assert path.is_file() and git(repo, "rev-parse", "HEAD") == main
 
 
 def test_a_merge_is_found_on_the_projects_main_branch(on_master):

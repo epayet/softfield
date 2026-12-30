@@ -96,7 +96,7 @@ More in [docs/how-it-works.md](docs/how-it-works.md). Why it is built this way:
   logged in. The lead is always Claude, so the factory uses your Claude allowance.
 - Optional: a **local model**, served by **[LM Studio](https://lmstudio.ai)** and run by
   **[OpenCode](https://opencode.ai)**. It writes the code first, and Claude takes over when it
-  fails, which saves your allowance. Without one, Claude writes all the code: that uses more of
+  fails, which saves your allowance. **[pi](https://pi.dev)** can run it instead of OpenCode. Without one, Claude writes all the code: that uses more of
   your allowance, and at a usage limit the factory waits for the reset.
 - Optional: **[Docker](https://docs.docker.com)** with Compose, to run your projects from the
   dashboard.
@@ -130,6 +130,7 @@ had changed that it didn't keep.
 | Who leads (plans, reviews, does the hardest tickets): Claude Opus (the default) or Claude Sonnet | `softfield setup --again`, or `[roles]` in `~/.config/softfield/factory.toml` |
 | How hard the lead thinks: Claude Code's own choice (the default), or low to max; more effort uses more of your allowance | `softfield setup --again`, or `effort` under the lead's `[agents.…]` in `~/.config/softfield/factory.toml`; it applies to all that agent does |
 | Who writes the code: Claude Sonnet (the default), Claude Opus, or a local model found on this computer, then Claude | `softfield setup --again`, or `[roles]`, `[agents]` and `[local_model]` in `~/.config/softfield/factory.toml` |
+| Which program runs a local model, OpenCode (the default) or pi, and how hard the model thinks | `harness` (`opencode` or `pi`) and `effort` (`off`, `low`, `medium`, `high` or `xhigh`, as far as the model has them) under the model's `[agents.…]` in `~/.config/softfield/factory.toml` |
 | Whose opinions on working with you the lead starts from: a short page of your own (the default), or the author's | `~/.config/softfield/owner.md`: edit it, or delete it to get the author's |
 | Which folder gets the copies of the factory's database | `softfield setup --again`, or `[backup] dir` in `~/.config/softfield/factory.toml` |
 | Which folder gets the projects started from the dashboard's Projects page (`~/projects` by default); `softfield init` uses the folder you run it in instead | `softfield setup --again`, or `[projects] root` in `~/.config/softfield/factory.toml` |

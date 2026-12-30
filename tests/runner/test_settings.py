@@ -81,6 +81,16 @@ def test_an_agents_effort_shows_beside_its_model(machine, capsys):
     assert "claude-sonnet (Claude Code, sonnet)" in out
 
 
+def test_a_developer_in_pi_shows_its_program_and_effort(machine, capsys):
+    text = machine.read_text()
+    text += (
+        '\n[agents.local-pi]\nharness = "pi"\nmodel = "lmstudio/m"\nrating = 5\neffort = "low"\n'
+    )
+    text = text.replace('developer = ["', 'developer = ["local-pi", "', 1)
+    machine.write_text(text)
+    assert "local-pi (pi, lmstudio/m, low effort)" in _said(capsys, ["config"])
+
+
 @pytest.mark.parametrize("local", ["qwen/qwen3-8b", None])
 def test_the_packaged_settings_show_effort_commented_out(machine, tmp_path, local):
     text = setup.machine_settings(local, str(tmp_path / "copies"))
