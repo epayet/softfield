@@ -15,10 +15,12 @@ from urllib.parse import parse_qs
 import pytest
 from fastapi.testclient import TestClient
 
-from factory_dashboard.coming import reading_order, reviewed_at
+from factory_dashboard.coming import reading_order, refused_press, reviewed_at
 from factory_dashboard.planning import desk
 from factory_dashboard.requests import MAX_FILE_BYTES, MAX_FILES
 from runner import metrics
+from runner.planner import MERGE
+from runner.requests import CANCELLED_BY_YOU, PLANT
 from tests.factory_dashboard.conftest import (
     NOW,
     OPUS,
@@ -2875,3 +2877,101 @@ def test_a_waiting_plants_files_have_the_dashed_edge(page, planning, db_path, se
     for look in ("thumb", "chip"):
         item = page.locator(f".waiting-plant summary .{look}")
         assert item.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"
+
+
+def _press_rows(
+    db_path: Path,
+    project: int,
+    *rows: tuple[str, str | None, str | None, str | None],
+) -> list[sqlite3.Row]:
+    """``rows`` of ``(kind, subject, value, result)``, each made 20 minutes ago and finished 10
+    minutes ago (``_finished``'s shape), unless ``result`` is None, which leaves it on its way;
+    the rows as ``refused_press`` reads them."""
+    conn = metrics.open_db(db_path)
+    try:
+        for kind, subject, value, result in rows:
+            at = _at(timedelta(minutes=20))
+            rid = metrics.add_request(conn, project, kind, subject, value, at)
+            if result is not None:
+                metrics.finish_request(conn, rid, "done", result)
+        return conn.execute("SELECT * FROM owner_requests ORDER BY id").fetchall()
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("kind", "subject", "value", "result", "name", "proposal_kind"),
+    [
+        # a merge's Approve button sends the same approve_plan as Approve plan's, on the merge
+        # proposal; its name comes from the proposal's kind, not the request's
+        ("approve_plan", "f6", None, "nope", "Approve plan", "plan"),
+        ("approve_plan", "f6", "first", "nope", "Approve first", "plan"),
+        ("accept_adr", "f6", "20", "nope", "Accept ADR", "adr"),
+        (PLANT, "f6/s1", None, "nope", "Plant it", "seed"),
+        ("approve_plan", "f6", None, "nope", "Approve", MERGE),
+        # a reject's subject is the thread and the proposal's id (``f6/plan``)
+        ("reject", "f6/plan", None, "nope", "Reject", "plan"),
+    ],
+)
+def test_refused_press_names_the_press_as_its_button_says_it(
+    db_path, planning, kind, subject, value, result, name, proposal_kind
+):
+    """F448 D1, D2: each press the runner refuses names itself as its button does."""
+    pid = "s1" if kind == PLANT else "merge-f9" if proposal_kind == MERGE else "plan"
+    proposal: dict[str, object] = {"id": pid, "kind": proposal_kind}
+    if proposal_kind == "adr":
+        proposal["path"] = ".softfield/adr/20-the-planning-room.md"
+    rows = _press_rows(db_path, planning, (kind, subject, value, result))
+    found = refused_press(proposal, "f6", rows)
+    assert found is not None
+    assert (found.name, found.reason) == (name, "nope")
+    assert found.at == _at(timedelta(minutes=20))
+
+
+@pytest.mark.parametrize(
+    ("rows", "proposal"),
+    [
+        pytest.param((), {"id": "plan", "kind": "plan"}, id="no-press"),
+        pytest.param(
+            (("send_back", "f6/plan", "", "nope"),),
+            {"id": "plan", "kind": "plan"},
+            id="send-back",
+        ),
+        pytest.param(
+            (("approve_plan", "f6", "build", "nope"),),
+            {"id": "plan", "kind": "plan"},
+            id="held-build",
+        ),
+        pytest.param(
+            (("approve_plan", "f6", None, None),),
+            {"id": "plan", "kind": "plan"},
+            id="on-its-way",
+        ),
+        pytest.param(
+            (("approve_plan", "f6", None, "approved f6 plan branch"),),
+            {"id": "plan", "kind": "plan"},
+            id="worked",
+        ),
+        pytest.param(
+            (("approve_plan", "f6", None, "nope"), ("approve_plan", "f6", None, "approved")),
+            {"id": "plan", "kind": "plan"},
+            id="worked-after-a-refusal",
+        ),
+        pytest.param(
+            (("accept_adr", "f6", "20", "nope"),),
+            {"id": "plan", "kind": "plan"},
+            id="another-proposals-press",
+        ),
+        pytest.param(
+            ((PLANT, "f6/s1", None, CANCELLED_BY_YOU),),
+            {"id": "s1", "kind": "seed"},
+            id="cancelled-seed",
+        ),
+    ],
+)
+def test_refused_press_gives_nothing_for_a_press_it_isnt(db_path, planning, rows, proposal):
+    """F448 D2: nothing when there is no press, when the latest is a send-back (the desk's
+    "Didn't go through" says it), when the approval is the runner's own held build, when a later
+    press is on its way or worked, or when the owner cancelled the seed."""
+    found = refused_press(proposal, "f6", _press_rows(db_path, planning, *rows))
+    assert found is None

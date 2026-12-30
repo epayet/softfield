@@ -35,3 +35,10 @@ D2 in `.softfield/cards/f473-clean-ups-from-reviews-18.md`. A rule can be in the
 - the file is shorter than before
 - the listed `tests:` pass, with no change outside `tests/`
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

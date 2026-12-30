@@ -2548,3 +2548,20 @@ def test_the_key_points_layout_at_390_px_has_no_scroll(page, planning, db_path, 
     assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
     page.evaluate("() => document.querySelector('.dock').style.position = 'static'")
     assert layout_problems(page) == []
+
+
+def test_a_refused_press_with_a_long_reason_wraps_at_390_px(page, planning, db_path, serve):
+    """F448: at 390 px a long reason wraps and nothing is cut, and the buttons can still be
+    reached: the page does not scroll sideways, the whole reason is drawn, and Approve plan is
+    on the page."""
+    why = "f6-01-a: referenced path does not exist: " + "a" * 200
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    _finished(db_path, planning, "approve_plan", "f6", None, why)
+    page.set_viewport_size(PHONE)
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    plate = page.locator(".press-refused")
+    assert plate.is_visible()
+    assert plate.locator(".why").inner_text().endswith(why)
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
+    assert page.locator("#approve-plan").is_visible()
+    assert layout_problems(page) == []

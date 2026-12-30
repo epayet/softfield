@@ -107,6 +107,16 @@
       {% set open = standing.state == "open" %}
       <div id="actions" class="{% if standing.state == 'on its way' or (standing.sent and not standing.sent.taken) %}on-its-way{% endif %}">
       <p class="way-title">On its way · the runner applies it at its next pick</p>
+      {% if standing.press %}
+      {# F448 D1, D4: the runner refused the proposal's latest press; the plate says it above
+         the buttons, with the runner's reason whole. It leaves when the owner presses again,
+         sends back or rejects, or the lead proposes anew (D3) #}
+      <div class="press-refused">
+        <b>{{ standing.press.name }} didn't go through</b>
+        <span class="why">The runner said: {{ standing.press.reason }}</span>
+        <span class="then">You pressed it on {{ standing.press.at | local("%d %b at %H:%M") }}. Nothing changed. Press again.</span>
+      </div>
+      {% endif %}
       {% if standing.sent %}
       {# F308 D1: what was sent, as sent; each note dashed until the runner takes it #}
       <div id="sent" class="sent-list">
@@ -229,7 +239,7 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
       <p id="settled">{{ standing.state[:1] | upper }}{{ standing.state[1:] }}</p>
       {% if kind == "merge" and proposal.applied %}<span id="merged-by-lead" class="aside">Done: the lead merged them. Not a repeat? Split it back from either card's page, until work starts on the kept card.</span>{% endif %}
       {% endif %}
-      <span id="review-status" class="aside" data-has-answer="{% if standing.pending or (standing.said and standing.state in ('open', 'approved', 'rejected')) %}true{% else %}false{% endif %}">{% if standing.pending %}{% with asked = standing.pending %}{% include "_partials/request.html" %}{% endwith %}{% elif standing.said and standing.state in ("open", "approved", "rejected") %}The runner said: {{ standing.said }}{% elif open %}Every point is agreed unless you comment on it{{ " or pick another option" if kinded }}.{% endif %}</span>
+      <span id="review-status" class="aside" data-has-answer="{% if standing.pending or (standing.said and standing.state in ('approved', 'rejected')) %}true{% else %}false{% endif %}">{% if standing.pending %}{% with asked = standing.pending %}{% include "_partials/request.html" %}{% endwith %}{% elif standing.said and standing.state in ("approved", "rejected") %}The runner said: {{ standing.said }}{% elif open %}Every point is agreed unless you comment on it{{ " or pick another option" if kinded }}.{% endif %}</span>
       </div>
     </section>
     {% set refresh = kind in ("plan", "mockup", "replan") %}
@@ -414,6 +424,11 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     if (e.target.id === 'review-status') {
       e.target.setAttribute('data-has-answer', 'true');
     }
+  });
+  // F448: once the runner has answered what was on its way, the page as it is now says it (the
+  // refused press's plate, or "Approved"); comments being typed are kept in the tab
+  document.addEventListener('htmx:afterSwap', function () {
+    if (document.querySelector('#review-status .request.done')) location.reload();
   });
   // F210 D7: the approval box redrawn by its poll keeps the fold as the owner left it, and
   // Send back keeps Approve's place while comments are typed

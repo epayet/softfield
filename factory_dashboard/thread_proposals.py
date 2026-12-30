@@ -7,7 +7,13 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from factory_dashboard.coming import _waiting_for_lead, _when, reading_order
+from factory_dashboard.coming import (
+    RefusedPress,
+    _waiting_for_lead,
+    _when,
+    reading_order,
+    refused_press,
+)
 from factory_dashboard.merges import _gone_merge
 from factory_dashboard.thread_messages import Message
 from runner import metrics
@@ -217,13 +223,15 @@ class Sent:
 class Standing:
     """Where a proposal stands on its review page (F31 D3): its state; the request on its
     way (its status polls); the runner's word on the latest request about it (a refusal's
-    reason while it is open again); what its send-back sent (F308 D1)."""
+    reason while it is open again); what its send-back sent (F308 D1); the press the runner
+    refused (F448 D1), while the proposal is open and not being revised."""
 
     state: str
     pending: sqlite3.Row | Mapping[str, Any] | None
     said: str
     revising: bool = False  # F100: open, but the owner's message waits for the lead
     sent: Sent | None = None
+    press: RefusedPress | None = None
 
 
 def _worked(row: sqlite3.Row | Mapping[str, Any]) -> bool:
@@ -305,7 +313,9 @@ def _standing(
         state = WITH_NOTE
         sent = None if sent is None else replace(sent, approved=True)
     waits = state == ON_ITS_WAY or (sent is not None and not sent.taken)
-    return Standing(state, pending if waits else None, said, revising, sent)
+    # F448 D3: while the owner's message waits for the lead, "Being revised" says it instead
+    press = None if revising else refused_press(proposal, thread, requests)
+    return Standing(state, pending if waits else None, said, revising, sent, press)
 
 
 def _build_plate(

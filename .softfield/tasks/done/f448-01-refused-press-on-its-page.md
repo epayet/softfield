@@ -35,3 +35,10 @@ A proposal whose latest press the runner refused says so above its buttons, with
 - at 390 px wide a long reason wraps and nothing is cut, and the buttons can still be reached
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 2
+```

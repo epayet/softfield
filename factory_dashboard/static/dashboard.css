@@ -1109,6 +1109,9 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
   .proposal-page #actions:has(#add-note) { flex-direction: column; align-items: stretch; }
   .proposal-page #actions, .proposal-page .action-buttons { flex-direction: row; align-items: center; }
   .proposal-page #actions:has(#reject[open], #approve-first[open]) { flex-wrap: wrap; }
+  /* F448: a refused press's plate takes the dock's whole row, the buttons wrapping below it */
+  .proposal-page #actions:has(.press-refused) { flex-wrap: wrap; }
+  .proposal-page .press-refused { flex: 1 1 100%; }
   /* f450 D1: the buttons wrap when they don't fit; the tighter gap and Note… keep the closed
      dock's four on one row */
   .proposal-page .action-buttons { flex: 1 1 auto; flex-wrap: wrap; min-width: 0; gap: 6px; }
@@ -1229,7 +1232,19 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 #actions .way-title { display: none; }
 #actions.on-its-way { border: 1px dashed var(--hazard); padding: 10px 12px; }
 #actions.on-its-way .way-title { display: block; }
-#actions.on-its-way .action-buttons, #actions.on-its-way #settled { display: none !important; }
+#actions.on-its-way .action-buttons, #actions.on-its-way #settled, #actions.on-its-way .press-refused { display: none !important; }
+
+/* F448 D4: a press the runner refused says so above the proposal's buttons: a plate with a
+   --fail edge and a striped edge, the same look in the thread and on the desk (f448-03, f448-04) */
+.press-refused { position: relative; margin: 0 0 10px; padding: 8px 10px 9px 18px;
+  background: var(--floor); border: 1px solid var(--fail); }
+.press-refused::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px;
+  background: repeating-linear-gradient(-45deg, var(--fail) 0 6px, transparent 6px 12px); }
+.press-refused b { display: block; font: 700 12.5px var(--display); letter-spacing: .1em;
+  text-transform: uppercase; color: var(--critical-ink); }
+.press-refused .why { display: block; font: 12px/1.45 var(--mono); color: var(--fg);
+  overflow-wrap: anywhere; }
+.press-refused .then { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
 
 /* The board (f5-16, after docs/milestones/f5-board-mockup/): the plots, the search and the
     kind, then the field, a column per stage, six side by side from 900 px and one at a time

@@ -7,17 +7,21 @@ from here."""
 
 import json
 import sqlite3
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from factory_dashboard.overview import CANCELLING, Running, open_changes
 from factory_dashboard.queries import ago
 from runner import dispatch, memory, metrics
 from runner.dispatch import SETUP
 from runner.planner import (
+    APPROVE_PLAN,
+    MERGE,
+    OPEN,
     PLANNER,
+    WORKED,
     PlannerError,
     asks,
     builds,
@@ -25,12 +29,16 @@ from runner.planner import (
     file_size,
     lanes,
     plant_words,
+    proposal_requests,
+    proposal_state,
     thread_key,
     thread_name,
 )
 from runner.requests import (
+    CANCELLED_BY_YOU,
     CHANGE,
     DISMISS,
+    FIRST,
     NEW_PROJECT,
     PLAN_MESSAGE,
     PLANT,
@@ -693,6 +701,67 @@ def _about(left: timedelta) -> str:
 def _writing(places: Mapping[str, Place]) -> str | None:
     """The thread whose reply the lead is writing, if any."""
     return next((thread for thread, p in places.items() if p.place == 0), None)
+
+
+@dataclass(frozen=True)
+class RefusedPress:
+    """A press on a proposal the runner refused (F448 D1): the button's name, the runner's
+    reason, and when it was pressed."""
+
+    name: str
+    reason: str
+    at: str
+
+
+_PRESS_NAMES = {
+    "accept_adr": "Accept ADR",
+    PLANT: "Plant it",
+    "reject": "Reject",
+}
+
+
+def _press_name(row: sqlite3.Row | Mapping[str, Any], proposal: Mapping[str, object]) -> str | None:
+    """The press's name as its button says it (F448 D2); None when the request isn't one of
+    the proposal's buttons: a send-back shows on the desk (F31 D9), and an approval the runner
+    made itself (a held build's value) is the hold plate's, not this one's (F321 D5)."""
+    kind = str(row["kind"])
+    if kind == APPROVE_PLAN:
+        value = str(row["value"] or "").strip()
+        if value not in ("", FIRST):
+            return None
+        if str(proposal.get("kind")) == MERGE:
+            return "Approve"
+        return "Approve first" if value == FIRST else "Approve plan"
+    if kind == SEND_BACK:
+        return None
+    return _PRESS_NAMES.get(kind)
+
+
+def refused_press(
+    proposal: Mapping[str, object],
+    card: str,
+    requests: Sequence[sqlite3.Row | Mapping[str, Any]],
+) -> RefusedPress | None:
+    """The proposal's latest press the runner refused (F448 D1): ``None`` unless the proposal
+    is open again and its latest request is done, refused, carries no words of the owner's (the
+    desk's "Didn't go through" says those, F31 D9), isn't a send-back, isn't a seed the owner
+    cancelled, and is an approval the owner pressed: an ``approve_plan`` valued "first" at most,
+    never the runner's own held build."""
+    if proposal_state(proposal, card, requests) != OPEN:
+        return None
+    about = proposal_requests(proposal, card, requests)
+    if not about:
+        return None
+    row = about[-1]
+    result = str(row["result"] or "")
+    if row["done"] is None or result.startswith(WORKED) or result == CANCELLED_BY_YOU:
+        return None
+    if owners_words(row) is not None:
+        return None
+    name = _press_name(row, proposal)
+    if name is None:
+        return None
+    return RefusedPress(name, result, str(row["created"]))
 
 
 def reply_line(

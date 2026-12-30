@@ -9,6 +9,7 @@ from datetime import timedelta
 
 import pytest
 
+from factory_dashboard.queries import local
 from runner import metrics
 from tests.factory_dashboard.conftest import NOW, POLL, _at, open_page, poll
 from tests.factory_dashboard.test_planning import (
@@ -670,3 +671,160 @@ def test_a_held_plan_approved_with_a_note_says_why(db_path, planning, serve):
     card = " ".join(_text(_card_section(_thread(serve(), "f6"))).split())
     assert "Approved with your note · held for you the plan drafts ADR 57" in card
     assert "Planted to build" not in card
+
+
+# --- F448: a press the runner refused says so above the buttons --------------------------------
+
+_REFUSED = "f6-01-a: referenced path does not exist"
+
+
+def _refuse_last(planning: int, result: str):
+    """A writer that finishes the project's latest request (the one a press just made) with
+    ``result``, a minute after NOW."""
+
+    def write(conn: sqlite3.Connection) -> None:
+        last = metrics.last_request(conn, planning)
+        assert last is not None
+        metrics.finish_request(conn, last["id"], _at(timedelta(minutes=1)), result)
+
+    return write
+
+
+def test_a_refused_press_shows_its_plate_above_the_buttons(planning, db_path, serve):
+    """F448 D1: the open proposal whose latest press the runner refused shows the plate above
+    its buttons: the button's name, the runner's reason whole, when it was pressed, and "Nothing
+    changed. Press again." The buttons are there to press again."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    _finished(db_path, planning, "approve_plan", "f6", None, _REFUSED)
+    dock = _text(
+        _review_page(serve(), "/planning/f6/proposals/plan")
+        .split('id="actions"', 1)[1]
+        .split("</section>", 1)[0]
+    )
+    assert "Approve plan didn't go through" in dock
+    assert f"The runner said: {_REFUSED}" in dock
+    assert "Nothing changed. Press again." in dock
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    plate = html.index('class="press-refused"')
+    buttons = html.index('class="action-buttons"')
+    assert plate < buttons  # the plate sits above the buttons
+    assert 'id="approve-plan"' in html  # the buttons are there to press again
+
+
+def test_a_refused_press_does_not_repeat_in_the_grey_line_while_open(planning, db_path, serve):
+    """F448 D1: the grey line (``#review-status``) no longer repeats the reason while the
+    proposal is open; the plate says it. Approved or rejected, the grey line keeps "The runner
+    said: …"."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    _finished(db_path, planning, "approve_plan", "f6", None, _REFUSED)
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    status = html.split('id="review-status"', 1)[1].split("</span>", 1)[0]
+    assert "The runner said" not in status
+    assert 'class="press-refused"' in html
+
+
+@pytest.mark.parametrize(
+    ("kind", "subject", "result"),
+    [("approve_plan", "f6", "approved plan/f6"), ("reject", "f6/plan", "rejected")],
+)
+def test_a_settled_proposal_keeps_the_runners_word_and_has_no_plate(
+    planning, db_path, serve, kind, subject, result
+):
+    """F448 D1: approved or rejected, the grey line keeps "The runner said: …"."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    _finished(db_path, planning, kind, subject, None, result)
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    status = html.split('id="review-status"', 1)[1].split("</span>", 1)[0]
+    assert f"The runner said: {result}" in status
+    assert 'class="press-refused"' not in html
+
+
+def test_a_refused_press_plate_leaves_while_the_proposal_is_being_revised(planning, db_path, serve):
+    """F448 D3: while the owner's message waits for the lead, "Being revised" shows and the
+    plate does not."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    _finished(db_path, planning, "approve_plan", "f6", None, _REFUSED)
+    value = '{"text": "Why?"}'
+    _write(
+        db_path,
+        lambda conn: metrics.add_request(
+            conn, planning, "plan_message", "f6", value, _at(timedelta(minutes=5))
+        ),
+    )
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    assert "Being revised" in html
+    assert 'class="press-refused"' not in html
+
+
+def test_a_refused_press_then_a_later_press_on_its_way_hides_the_plate(planning, db_path, serve):
+    """F448 D2: when a later press is on its way, the plate is not shown."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    _finished(db_path, planning, "approve_plan", "f6", None, _REFUSED)
+    _write(
+        db_path,
+        lambda conn: metrics.add_request(
+            conn, planning, "approve_plan", "f6", None, _at(timedelta(minutes=5))
+        ),
+    )
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    assert 'class="press-refused"' not in html
+
+
+def test_a_press_the_runner_refuses_shows_its_plate_without_a_reload(
+    page, planning, db_path, serve
+):
+    """F448 D1: on the open page, a press the runner then refuses shows the plate, once, and the
+    buttons again, with the time of the press and not of the answer; a comment typed meanwhile
+    stays. Pressed again, the plate leaves until the runner answers."""
+    pressed = _at(timedelta(minutes=25))
+
+    def age(conn: sqlite3.Connection) -> None:
+        conn.execute("UPDATE owner_requests SET created = ?", (pressed,))
+
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    page.clock.install()
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#approve-plan")
+    page.wait_for_selector("#review-status >> text=Asked")
+    _write(db_path, age)
+    _write(db_path, _refuse_last(planning, _REFUSED))
+    with page.expect_navigation():
+        page.clock.run_for(POLL)
+    plate = page.locator(".press-refused")
+    assert plate.count() == 1
+    words = plate.evaluate(r"el => el.textContent.replace(/\s+/g, ' ')")
+    assert "Approve plan didn't go through" in words
+    assert f"The runner said: {_REFUSED}" in words
+    assert f"You pressed it on {local(pressed):%d %b at %H:%M}." in words
+    assert _REFUSED not in page.locator("#review-status").evaluate("el => el.textContent")
+    assert page.locator("#approve-plan").is_visible()
+    page.click("#approve-plan")
+    page.wait_for_selector("#review-status >> text=Asked")
+    assert not plate.is_visible()
+    page.evaluate(
+        """() => { const box = document.querySelector("textarea.comment"); box.value = "Why two?";
+        box.dispatchEvent(new Event("input", { bubbles: true })); }"""
+    )
+    _write(db_path, _refuse_last(planning, "a second reason"))
+    with page.expect_navigation():
+        page.clock.run_for(POLL)
+    assert plate.count() == 1
+    assert "a second reason" in plate.evaluate("el => el.textContent")
+    assert page.locator("textarea.comment").first.input_value() == "Why two?"
+
+
+def test_a_press_the_runner_approves_shows_approved_without_a_reload(
+    page, planning, db_path, serve
+):
+    """F448 D1: on the open page, a press the runner then approves shows "Approved" and the
+    buttons go, without the owner reloading."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    page.clock.install()
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#approve-plan")
+    page.wait_for_selector("#review-status >> text=Asked")
+    _write(db_path, _refuse_last(planning, "approved plan/f6"))
+    with page.expect_navigation():
+        page.clock.run_for(POLL)
+    assert page.locator("#settled").text_content() == "Approved"
+    assert not page.locator("#approve-plan").is_visible()
