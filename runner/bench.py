@@ -371,15 +371,15 @@ def _attempts(
         timed_out = run.timed_out
         final = attempt == s.cfg.max_attempts
         blocked = _read_blocked(work)
+        git.commit_all(with_trailers(f"bench {ticket} attempt {attempt}", by=agent, agent=agent.id))
+        # the work so far, kept: the copy goes, and passing the gates doesn't say how good it is
+        (logs / f"work-{attempt}.diff").write_text(git.run("diff", base, "HEAD"), encoding="utf-8")
         if blocked is not None:
             (logs / f"BLOCKED-{attempt}.md").write_text(blocked, encoding="utf-8")
             note = f"BLOCKED: {parse_blocked(blocked) or 'invalid'}; {WOULD_ESCALATE}"
             _attempt_end(s, agent.id, what, run, note)
             _finish_attempt(s, job_id, run, "failed", note=note)
             return BenchResult(ticket, agent.id, WOULD_ESCALATE, attempt)
-        git.commit_all(with_trailers(f"bench {ticket} attempt {attempt}", by=agent, agent=agent.id))
-        # the work so far, kept: the copy goes, and passing the gates doesn't say how good it is
-        (logs / f"work-{attempt}.diff").write_text(git.run("diff", base, "HEAD"), encoding="utf-8")
         stopped = stop_reason(run)
         if stopped:  # told as in the factory: why, and what filled its room
             log = logs / f"{agent.harness}-{attempt}.jsonl"  # only OpenCode's are stopped

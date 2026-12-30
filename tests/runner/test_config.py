@@ -294,7 +294,7 @@ def test_a_project_with_a_broken_check_setting_doesnt_load(tmp_path):
 def test_the_bench_dir_is_read_from_the_toml_or_defaults_outside_the_repo(tmp_path):
     repo = _repo(tmp_path, '[bench]\ndir = "~/elsewhere/bench"\n')
     assert load_config(repo).bench_copies == Path.home() / "elsewhere" / "bench"
-    expected = Path.home() / ".cache/software-factory/bench"
+    expected = Path.home() / ".cache/softfield/bench"
     (tmp_path / "default").mkdir()
     assert load_config(_repo(tmp_path / "default")).bench_copies == expected
 

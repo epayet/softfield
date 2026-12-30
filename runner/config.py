@@ -13,8 +13,10 @@ from runner import metrics
 from runner.agents import Agent, WindowSeed, is_local
 
 DEFAULT_METRICS_DB = "~/.local/share/software-factory/factory-metrics.sqlite"
-# Outside any repo; a copy holds a .venv of a few hundred MB, and /tmp may be RAM (f2-12)
-DEFAULT_BENCH_DIR = "~/.cache/software-factory/bench"
+# Outside any repo; a copy holds a .venv of a few hundred MB, and /tmp may be RAM (f2-12). Never
+# under a "software-factory" folder: Softfield's own test that no page shows that name reads the
+# copy's path on /memory, so no replay of its tickets could pass (2026-12-30)
+DEFAULT_BENCH_DIR = "~/.cache/softfield/bench"
 DEFAULT_BACKUP_DIR = "~/Dropbox/software-factory-backups"
 # The machine's settings: agents, roles, Claude, the local model, metrics, backup, bench
 DEFAULT_MACHINE = "~/.config/softfield/factory.toml"

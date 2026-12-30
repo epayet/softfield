@@ -199,6 +199,22 @@ def test_each_attempts_work_is_kept_after_its_copy_goes(repo, copies, fake_agent
     assert "coucou/secret.py" not in second and "+    return 42" in second
 
 
+def test_a_blocked_attempts_work_is_kept_too(repo, copies, fake_agents):
+    """A blocked try can hold finished work: 2026-12-30's was rebuilt from the agent's log."""
+    _history(repo)
+
+    def block(work: Path, spec: JobSpec) -> None:
+        _implement(work, spec)
+        (work / "BLOCKED.md").write_text("CATEGORY: needs-file\nother.py\n")
+
+    fake_agents["fake-a"] = [block]
+    bench.run_bench(_config(repo, copies), [TICKET], ["fake-a"])
+    (logs,) = (repo / ".softfield" / "var" / "bench").glob(f"*/{TICKET}-fake-a")
+    assert "needs-file" in (logs / "BLOCKED-1.md").read_text()
+    work = (logs / "work-1.diff").read_text()
+    assert "+    return 42" in work and "BLOCKED.md" not in work
+
+
 def test_after_a_stopped_attempt_the_next_is_told_why(repo, copies, fake_agents):
     """As in the factory: it was told its commands were refused, whatever had stopped it."""
     _history(repo)
