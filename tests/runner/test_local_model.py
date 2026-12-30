@@ -14,7 +14,6 @@ from runner.agents import FAILURE, LIMIT, TRANSIENT, Agent, JobSpec, adapter_for
 from runner.config import load_config
 from runner.local_model import (
     STOP_LOST,
-    STOP_NO_EDIT,
     STOP_REPEATING,
     OpencodeRun,
     StreamFacts,
@@ -125,7 +124,6 @@ def test_opencode_reports_progress_as_it_runs(tmp_path, monkeypatch):
     so far. The clock is a parameter, so the test doesn't wait 30 s."""
     from runner.local_model import run_opencode
 
-    # The edit first: this clock passes NO_EDIT_AFTER in a few ticks, and stops an attempt with none
     _fake_opencode(tmp_path, monkeypatch, "\n".join([_tool("edit"), _step(100, 1), _step(200, 2)]))
     monkeypatch.setattr(local_model, "session_reasoning", lambda db, session: "")
     ticks = itertools.count(0, 40)  # every read of the clock is 40 s later
@@ -447,48 +445,27 @@ def _attempt(tmp_path: Path, clock):
     return local_model.run_opencode(tmp_path, "m", "t", "p", 45 * 60, log, clock=clock)
 
 
-def test_a_stream_with_no_edit_for_20_minutes_is_stopped(tmp_path, monkeypatch):
-    """f1: 6 of 24 failed local attempts made no edit in 25-30 minutes; F93: 10 was too soon."""
-    frames = [(m / 2, [_tool("read"), _step(100, 1)]) for m in range(1, 61)]
-    clock, ticked = _ticking(monkeypatch, frames)
+def test_reading_long_without_an_edit_is_no_stop(tmp_path, monkeypatch):
+    """ADR 70 item 5: a stop at minute 20 cut Qwen4 as it settled on the right rule."""
+    clock, ticked = _ticking(
+        monkeypatch, [(m, [_tool("read"), _step(100, 1)]) for m in range(1, 41)]
+    )
     _thinking(monkeypatch, VARIED)
     run = _attempt(tmp_path, clock)
-    assert run.stopped == STOP_NO_EDIT == "stopped: no edit after 20 min"
-    assert ticked[-1] == 20 and run.exit_code is None
-    assert not run.timed_out  # stopped, not out of time
-    assert f"--- {STOP_NO_EDIT} ---" in (tmp_path / "logs" / "opencode-1.jsonl").read_text()
-
-
-def _quiet_after(minute: float):
-    """Frames every half minute to 30: a read and a step each until `minute`, then nothing:
-    a step is in hand."""
-    return [
-        (m / 2, [_tool("read"), _step(100, 1)] if m / 2 <= minute else []) for m in range(1, 61)
-    ]
-
-
-def test_a_step_in_hand_at_minute_20_is_not_waited_for(tmp_path, monkeypatch):
-    """F338: none of the 7 attempts F208 let finish their step, until minute 35, made an edit."""
-    clock, ticked = _ticking(monkeypatch, _quiet_after(19.5))
-    _thinking(monkeypatch, VARIED)
-    run = _attempt(tmp_path, clock)
-    assert run.stopped == STOP_NO_EDIT and ticked[-1] == 20
-    assert f"--- {STOP_NO_EDIT} ---" in (tmp_path / "logs" / "opencode-1.jsonl").read_text()
+    assert run.stopped == "" and ticked[-1] == 40
 
 
 def test_a_stopped_attempt_leaves_its_thinking_beside_its_log(tmp_path, monkeypatch):
-    clock, _ = _ticking(monkeypatch, _quiet_after(19.5))
-    _thinking(monkeypatch, VARIED)
+    clock, _ = _ticking(monkeypatch, [(1, [_step(100, 1)])])
+    _thinking(monkeypatch, LOOPING)
     run = local_model.run_opencode(
         tmp_path, "m", "t", "p", 45 * 60, tmp_path / "logs" / "opencode-2-3.jsonl", clock=clock
     )
-    assert run.stopped == STOP_NO_EDIT
-    assert (tmp_path / "logs" / "thinking-2-3.md").read_text() == VARIED + "\n"
+    assert run.stopped == STOP_REPEATING
+    assert (tmp_path / "logs" / "thinking-2-3.md").read_text() == LOOPING + "\n"
 
 
-def test_a_repeating_attempt_with_no_reasoning_found_writes_no_file_and_still_stops(
-    tmp_path, monkeypatch
-):
+def test_an_attempt_with_no_reasoning_found_writes_no_file(tmp_path, monkeypatch):
     clock, _ = _ticking(monkeypatch, [(0.5, [_step(100, 1)])])
     _thinking(monkeypatch, "")
     run = _attempt(tmp_path, clock)
@@ -497,11 +474,6 @@ def test_a_repeating_attempt_with_no_reasoning_found_writes_no_file_and_still_st
     _thinking(monkeypatch, LOOPING)
     assert _attempt(tmp_path, clock).stopped == STOP_REPEATING
     assert (tmp_path / "logs" / "thinking-1.md").read_text() == LOOPING + "\n"
-    (tmp_path / "logs" / "thinking-1.md").unlink()
-    clock, _ = _ticking(monkeypatch, _quiet_after(19.5))
-    _thinking(monkeypatch, "")
-    assert _attempt(tmp_path, clock).stopped == STOP_NO_EDIT
-    assert not list((tmp_path / "logs").glob("thinking-*"))
 
 
 def test_a_stream_whose_reasoning_repeats_one_phrase_is_stopped_within_one_tick(
@@ -676,14 +648,6 @@ def test_a_resumed_attempt_whose_prompt_shrinks_goes_on(tmp_path, monkeypatch):
     assert _attempt(tmp_path, clock).stopped == STOP_LOST
 
 
-def test_a_resumed_attempt_has_the_whole_no_edit_limit_again(tmp_path, monkeypatch):
-    """Re-reading its whole context is no stall before minute 20, as for a new attempt."""
-    _thinking(monkeypatch, VARIED)
-    clock, ticked = _ticking(monkeypatch, [(m / 2, []) for m in range(1, 61)])
-    assert _resumed(tmp_path, clock).stopped == STOP_NO_EDIT
-    assert ticked[-1] == 20
-
-
 @pytest.mark.parametrize(
     ("lines", "stderr", "code", "lost"),
     [
@@ -703,10 +667,9 @@ def test_a_session_that_ends_in_an_error_before_any_step_cannot_be_resumed(
 
 def test_an_attempt_stopped_as_stuck_before_any_step_was_resumed(tmp_path, monkeypatch):
     _ticking(monkeypatch, [(21, [])])
-    _thinking(monkeypatch, "")
-    monkeypatch.setattr(local_model, "NO_EDIT_AFTER", 0.0)
+    _thinking(monkeypatch, LOOPING)
     result = _run(LOCAL, tmp_path)
-    assert result.num_turns == 0 and stop_reason(result) == STOP_NO_EDIT
+    assert result.num_turns == 0 and stop_reason(result) == STOP_REPEATING
     assert not cannot_resume(result)
 
 

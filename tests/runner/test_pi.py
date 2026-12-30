@@ -157,9 +157,9 @@ def test_a_summary_isnt_a_loss_but_a_drop_after_it_is():
     """pi's stream says when it summarised (ADR 70)."""
     read = [_event("tool_use", tool="read"), _step(100_000)]
     summary = [_event("compaction"), _step(20_000)]
-    assert stuck([*read, *summary], "", 60) == ""
-    assert stuck([*read, _step(20_000)], "", 60) == STOP_LOST
-    assert stuck([*read, *summary, _step(5_000)], "", 60) == STOP_LOST
+    assert stuck([*read, *summary], "") == ""
+    assert stuck([*read, _step(20_000)], "") == STOP_LOST
+    assert stuck([*read, *summary, _step(5_000)], "") == STOP_LOST
 
 
 # --- the extension --------------------------------------------------------------------------

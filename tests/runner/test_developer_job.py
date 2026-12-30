@@ -39,7 +39,6 @@ from runner.gates import GateResult
 from runner.gitops import Git
 from runner.local_model import (
     STOP_LOST,
-    STOP_NO_EDIT,
     STOP_REPEATING,
     OpencodeRun,
     StreamFacts,
@@ -132,12 +131,11 @@ def test_a_retry_after_lost_reading_with_no_long_file_still_says_how_to_read(tmp
     assert "read only the parts you need" in output and "whole" not in output
 
 
-@pytest.mark.parametrize("why", [STOP_NO_EDIT, STOP_REPEATING])
-def test_the_other_stops_keep_their_words(tmp_path, why):
+def test_the_other_stop_keeps_its_words(tmp_path):
     log = tmp_path / "opencode-1.jsonl"
     log.write_text(_whole_read(tmp_path / "milestones.py", 1212))
-    assert developer_job.stopped_output(why, log, tmp_path) == (
-        f"The attempt was stopped early ({why}): it was getting nowhere. Its"
+    assert developer_job.stopped_output(STOP_REPEATING, log, tmp_path) == (
+        f"The attempt was stopped early ({STOP_REPEATING}): it was getting nowhere. Its"
         " changes so far are committed on this branch. Make one small edit at a time, starting now,"
         " and don't plan the whole change before the first."
     )

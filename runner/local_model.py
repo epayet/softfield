@@ -289,23 +289,18 @@ def session_summaries(db: Path, session_id: str) -> frozenset[str]:
     return frozenset(message_id for message_id, message in rows if message.get("summary") is True)
 
 
-# f2-05: in f1, 6 of 24 failed local attempts made no edit in 25-30 minutes, some thinking
-# one phrase over and over; at each tick an attempt stuck like this is stopped. F93: 20 minutes,
-# not 10: from 10 to 13 October, 16 of 29 attempts were stopped at 10 minutes while the first
-# edits of the others came as late as 9.2. F338: the stop is plain again, the step in hand not
-# waited for: F208 let it finish, until minute 35 at most, and none of the 7 attempts given that
-# time since 18 November made an edit.
-NO_EDIT_AFTER = 20 * 60.0
+# f2-05: some attempts think one phrase over and over; at each tick one stuck like this is
+# stopped. Reading or thinking long without an edit is no stop any more (ADR 70 item 5): only
+# the attempt's own time limit ends that.
 REPEAT_WINDOW = 4000  # the characters of reasoning, last first, that must all repeat
 MAX_PHRASE = 200  # how long the repeated phrase may be
-STOP_NO_EDIT = f"stopped: no edit after {NO_EDIT_AFTER / 60:.0f} min"  # stays true (stop_reason)
 STOP_REPEATING = "stopped: repeating itself"
 # F338 D2: a session's prompt only grows, so a step that sends much less has lost part of what
 # was read; before the first edit nothing holds it, and the model only reads it all again.
 # ADR 70: unless its harness summarised the conversation, which holds what mattered in it.
 STOP_LOST = "stopped: lost what it read"
 LOST_BELOW = 0.8  # of the largest earlier step's prompt
-STOP_REASONS = (STOP_NO_EDIT, STOP_REPEATING, STOP_LOST)
+STOP_REASONS = (STOP_REPEATING, STOP_LOST)
 
 
 def repeating(reasoning: str) -> bool:
@@ -334,18 +329,14 @@ def lost_reading(lines: Iterable[str], summaries: Collection[str] = ()) -> bool:
 def stuck(
     lines: list[str],
     reasoning: str,
-    elapsed: float,
     resumed: bool = False,
     summaries: Collection[str] = (),
 ) -> str:
     """Why an attempt so far should be stopped (one of ``STOP_REASONS``), or ''. A ``resumed``
     conversation starts with its room nearly full, and its edits before the stop aren't in this
     stream: a smaller prompt is no sign that it lost what it read (F420 D7)."""
-    if not stream_facts(lines).edits:
-        if not resumed and lost_reading(lines, summaries):
-            return STOP_LOST
-        if elapsed >= NO_EDIT_AFTER:
-            return STOP_NO_EDIT
+    if not resumed and not stream_facts(lines).edits and lost_reading(lines, summaries):
+        return STOP_LOST
     return STOP_REPEATING if repeating(reasoning) else ""
 
 
@@ -459,7 +450,6 @@ def watch(
     if writable:  # a bench copy: writes anywhere else fail (2026-10-06)
         cmd = sandbox.wrap(cmd, writable)
     started = time.monotonic()
-    begun = clock()
     stopped = ""
     last_reasoning = ""
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -472,9 +462,8 @@ def watch(
         lines = read()
         if on_progress is not None:
             on_progress(parse_events(lines))
-        elapsed = clock() - begun
         last_reasoning = thinking(lines)
-        stopped = stuck(lines, last_reasoning, elapsed, resumed, summaries(lines))
+        stopped = stuck(lines, last_reasoning, resumed, summaries(lines))
         return bool(stopped)
 
     stderr, exit_code = run_streaming(

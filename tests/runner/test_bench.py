@@ -14,7 +14,7 @@ from runner import bench, claude_job, gates, metrics, rating_store, sandbox, ses
 from runner.agents import Agent, JobResult, JobSpec, Refusal
 from runner.config import Config
 from runner.gitops import Git, with_trailers
-from runner.local_model import STOP_NO_EDIT
+from runner.local_model import STOP_REPEATING
 from runner.review import Finding
 from runner.tasks import append_footer
 from tests.runner.conftest import git, write_task
@@ -223,15 +223,15 @@ def test_after_a_stopped_attempt_the_next_is_told_why(repo, copies, fake_agents)
 
     def stopped(repo: Path, spec: JobSpec) -> JobResult:
         prompts_seen.append(spec.prompt)
-        return JobResult(ok=False, text=STOP_NO_EDIT, duration_s=1.0, refused_commands=1)
+        return JobResult(ok=False, text=STOP_REPEATING, duration_s=1.0, refused_commands=1)
 
     fake_agents["fake-a"] = [stopped, stopped, stopped]
     bench.run_bench(_config(repo, copies), [TICKET], ["fake-a"])
-    assert STOP_NO_EDIT not in prompts_seen[0]
+    assert STOP_REPEATING not in prompts_seen[0]
     for prompt in prompts_seen[1:]:
-        assert STOP_NO_EDIT in prompt and "commands were refused" not in prompt
+        assert STOP_REPEATING in prompt and "commands were refused" not in prompt
     notes = [j["note"] for j in _jobs(repo)]
-    assert notes == [STOP_NO_EDIT, STOP_NO_EDIT, f"{STOP_NO_EDIT}; would escalate"]
+    assert notes == [STOP_REPEATING, STOP_REPEATING, f"{STOP_REPEATING}; would escalate"]
 
 
 def test_the_warmup_loads_the_benched_model_not_the_machines(
