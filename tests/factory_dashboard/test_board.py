@@ -2862,8 +2862,7 @@ def test_live_idle_held_shows_its_message_and_catches_up(page, board_db):
     write(board_db, _planted(("f27-third", 9)))
     _idle(page)
     page.evaluate("() => document.dispatchEvent(new Event('live-resume'))")
-    page.wait_for_timeout(200)
-    assert "f27" in _order(page, "planted")
+    page.locator("#stage-planted .slot[data-key=f27]").wait_for(state="attached", timeout=2_000)
     assert _fresh(page) == [(EVERY, False)]
 
 
