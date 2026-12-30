@@ -1626,7 +1626,7 @@ body:has(.map-page) .to-top { display: none; }
 .aside .plate b { font: 700 13px var(--display); letter-spacing: .12em; text-transform: uppercase; }
 .aside .plate span { font: 11px var(--mono); color: var(--muted); margin-left: auto; }
 .panel.aside::before, .panel.aside::after { content: ""; position: absolute; width: 8px; height: 8px; border: 0 solid var(--tick); }
-.panel.aside::before { left: -1px; bottom: -1px; border-width: 0 0 2px 2px; }
+.panel.aside::before { top: auto; left: -1px; bottom: -1px; border-width: 0 0 2px 2px; }
 .panel.aside::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
 .aside .say { font-size: 15px; margin: 0 0 6px; }
 .aside .then { color: var(--ink-2); font-size: 13.5px; margin: 0 0 12px; }

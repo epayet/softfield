@@ -199,42 +199,6 @@ def test_every_light_rule_is_scoped_to_the_light_theme():
 # --- plate panels (f81-01) ---------------------------------------------------------------------
 
 
-def test_the_new_tokens_exist_in_dark_root():
-    """D2: --tick, --stripe and --notch are defined in the dark :root."""
-    css = (STATIC / "dashboard.css").read_text()
-    dark = _block(css, ":root {")
-    assert "--tick" in dark
-    assert "--stripe" in dark
-    assert "--notch" in dark
-
-
-def test_the_new_tokens_resolve_in_dark_root():
-    """The new tokens resolve to concrete values in dark mode."""
-    css = (STATIC / "dashboard.css").read_text()
-    tokens = _resolve_tokens(css, "dark")
-    # --tick resolves to ink-2
-    assert _hex_to_rgb(tokens["--tick"]) == _hex_to_rgb(tokens["--ink-2"])
-    # --stripe is a repeating-linear-gradient containing var(--hazard)
-    assert "var(--hazard)" in tokens["--stripe"]
-    # --notch is a polygon
-    assert "polygon" in tokens["--notch"]
-
-
-def test_the_new_tokens_exist_in_light_root():
-    """D2: --tick inherits --ink-2 from the light theme;
-    --stripe and --notch are theme-independent.
-    """
-    css = (STATIC / "dashboard.css").read_text()
-    light_start = css.index(':root[data-theme="light"]')
-    light_body_start = css.index("{", light_start) + 1
-    light_body_end = css.index("}", light_body_start)
-    light_block = css[light_start:light_body_end]
-    # --tick inherits --ink-2 (no need to repeat it explicitly)
-    # --stripe uses --hazard which is the same in both themes
-    # --notch is a geometric value, theme-independent
-    assert "--tick" in light_block or "--ink-2" in light_block
-
-
 def test_grid_token_exists_in_both_themes():
     """F215: --grid is defined in both the dark :root and the light theme block."""
     css = (STATIC / "dashboard.css").read_text()
@@ -256,55 +220,6 @@ def test_body_has_no_grid():
     assert "background-color: var(--bg)" in body_decls
     assert "background-image" not in body_decls
     assert "background-size" not in body_decls
-
-
-def test_panel_has_position_relative_and_corner_ticks():
-    """Every .panel gets position: relative and two corner ticks via ::before / ::after."""
-    css = (STATIC / "dashboard.css").read_text()
-    panel_block = re.search(r"\.panel\s*\{([^}]*)\}", css)
-    assert panel_block
-    assert "position: relative" in panel_block[1]
-    # corner ticks use var(--tick)
-    assert re.search(r"\.panel::before.*var\(--tick\)", css, re.S)
-    assert re.search(r"\.panel::after.*var\(--tick\)", css, re.S)
-
-
-def test_panel_with_h2_has_plate_header():
-    """.panel > h2 is the plate header: plate background, rule border-bottom, stripe via ::after."""
-    css = (STATIC / "dashboard.css").read_text()
-    # panel > h2 has plate background
-    h2_block = re.search(r"\.panel > h2\s*\{([^}]*)\}", css)
-    assert h2_block
-    assert "background: var(--plate)" in h2_block[1]
-    assert "border-bottom: 1px solid var(--rule)" in h2_block[1]
-    # stripe via ::after
-    assert re.search(r"\.panel > h2::after.*var\(--stripe\)", css, re.S)
-
-
-def test_panel_needs_has_yellow_plate():
-    """.panel.needs > h2 has hazard-yellow background."""
-    css = (STATIC / "dashboard.css").read_text()
-    needs_h2 = re.search(r"\.panel\.needs > h2\s*\{([^}]*)\}", css)
-    assert needs_h2
-    assert "background: var(--hazard)" in needs_h2[1]
-    assert "color: var(--hazard-ink)" in needs_h2[1]
-
-
-def test_panel_needs_stripe_uses_hazard_ink():
-    """.panel.needs > h2::after stripe uses hazard-ink."""
-    css = (STATIC / "dashboard.css").read_text()
-    # The needs variant's stripe must reference hazard-ink
-    needs_after = re.search(r"\.panel\.needs > h2::after\s*\{([^}]*)\}", css)
-    assert needs_after
-    assert "var(--hazard-ink)" in needs_after[1]
-
-
-def test_panel_removes_top_padding_only_when_h2_first():
-    """Only panels whose first child is h2 lose their top padding."""
-    css = (STATIC / "dashboard.css").read_text()
-    # The :has() selector removes padding-top
-    assert ":has(> h2:first-child)" in css
-    assert "padding-top: 0" in css
 
 
 def test_queue_panel_title_is_h2():
@@ -331,132 +246,90 @@ def test_queued_job_count_has_text_separator(serve, db_path, tickets, words):
     assert text.startswith(f"{words}: "), text
 
 
-def test_about_uses_tick_token():
-    """.about corner ticks use var(--tick)."""
-    css = (STATIC / "dashboard.css").read_text()
-    about_ticks = re.search(r"\.about::before.*?var\(--tick\)", css)
-    assert about_ticks, ".about::before must use var(--tick)"
-    about_after = re.search(r"\.about::after.*?var\(--tick\)", css)
-    assert about_after, ".about::after must use var(--tick)"
+def _corners(el) -> dict[str, list[str]]:
+    """An element's two ticks as drawn: the corner each sits on ("" when it isn't drawn), its four
+    border widths (top, right, bottom, left) and its colour."""
+    corners: dict[str, list[str]] = el.evaluate(
+        """(el) => {
+        const read = (p) => { const s = getComputedStyle(el, p);
+            const at = (a, b) => s[a] === "-1px" ? a : s[b] === "-1px" ? b : "elsewhere";
+            const drawn = s.content !== "none" && s.display !== "none";
+            return [drawn ? `${at("top", "bottom")} ${at("left", "right")}` : "",
+                    s.borderWidth, ...new Set([s.borderTopColor, s.borderRightColor,
+                    s.borderBottomColor, s.borderLeftColor])]; };
+        return { before: read("::before"), after: read("::after") };
+    }"""
+    )
+    return corners
 
 
-def test_aside_uses_tick_token():
-    """.aside corner ticks use var(--tick)."""
-    css = (STATIC / "dashboard.css").read_text()
-    aside_ticks = re.search(r"\.aside::before.*?var\(--tick\)", css)
-    assert aside_ticks, ".aside::before must use var(--tick)"
-    aside_after = re.search(r"\.aside::after.*?var\(--tick\)", css)
-    assert aside_after, ".aside::after must use var(--tick)"
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_a_panel_with_h2_draws_its_plate_header_in_both_themes(page, client, scheme):
+    """D2: a plain panel's h2 header is filled with --plate, has a 1 px solid --rule line under
+    it and a striped ::after with a height, and starts at the panel's top edge; the panel's two
+    ticks are in --tick, at its top left and bottom right."""
+    page.emulate_media(color_scheme=scheme)
+    open_page(page, client, "/")
+    panel = page.locator(".panel:has(> h2:first-child):not(.needs)").first
+    h2 = panel.locator("> h2")
+    assert h2.is_visible()
+    header = h2.evaluate(
+        """(el) => { const s = getComputedStyle(el); const a = getComputedStyle(el, '::after');
+        return { ground: s.backgroundColor,
+                 line: `${s.borderBottomWidth} ${s.borderBottomStyle} ${s.borderBottomColor}`,
+                 stripe: a.backgroundImage, stripe_height: a.height }; }"""
+    )
+    assert header["ground"] == token_colour(page, "--plate")
+    assert header["line"] == f"1px solid {token_colour(page, '--rule')}"
+    assert "linear-gradient" in header["stripe"]
+    assert float(header["stripe_height"].removesuffix("px")) > 0
+    # the header starts at the panel's top edge: only the panel's 1 px border between them
+    assert h2.bounding_box()["y"] - panel.bounding_box()["y"] == 1
+    tick = token_colour(page, "--tick")
+    corners = _corners(panel)
+    assert corners["before"] == ["top left", "2px 0px 0px 2px", tick]
+    assert corners["after"] == ["bottom right", "0px 2px 2px 0px", tick]
 
 
-def test_about_stripe_uses_stripe_token():
-    """.about > header .stripe uses var(--stripe)."""
-    css = (STATIC / "dashboard.css").read_text()
-    stripe_decl = re.search(r"\.about > header \.stripe[^{]*\{([^}]*)\}", css)
-    assert stripe_decl
-    assert "var(--stripe)" in stripe_decl[1]
-
-
-def test_panel_with_h2_shows_plate_in_dark(page, client):
-    """A non-needs .panel with h2 shows the plate header and ticks in dark mode."""
-    page.set_viewport_size(DISPLAY)
+def test_the_needs_you_panel_wears_the_hazard_plate(page, client):
+    """D2: the "Needs you" panel's header is filled with --hazard, its words are --hazard-ink,
+    and its stripe is not the other panels' stripe."""
     page.emulate_media(color_scheme="dark")
     open_page(page, client, "/")
-    page.evaluate("() => document.fonts.ready")
-
-    # Find a .panel (not .needs) with h2 on the overview page
-    panels = page.locator(".panel:not(.needs):has(> h2)")
-    assert panels.count() > 0, "Overview should have non-needs panels with h2"
-
-    # Check the first panel's h2 has plate background
-    first_panel = panels.first
-    h2 = first_panel.locator("h2")
+    h2 = page.locator(".panel.needs > h2").first
     assert h2.is_visible()
-
-    # The h2 background should be the plate color
-    h2_bg = h2.evaluate("el => getComputedStyle(el).backgroundColor")
-    # var(--plate) in dark mode is #1f2730 -> rgb(31, 39, 48)
-    assert h2_bg == "rgb(31, 39, 48)", f"plate h2 background {h2_bg} != rgb(31, 39, 48)"
-
-
-def test_panel_with_h2_shows_plate_in_light(page, client):
-    """A non-needs .panel with h2 shows the plate header and ticks in light mode."""
-    page.set_viewport_size(DISPLAY)
-    page.emulate_media(color_scheme="light")
-    open_page(page, client, "/")
-    page.evaluate("() => document.fonts.ready")
-
-    panels = page.locator(".panel:not(.needs):has(> h2)")
-    assert panels.count() > 0
-
-    first_panel = panels.first
-    h2 = first_panel.locator("h2")
-    assert h2.is_visible()
-
-    # The h2 background should be the plate color (light theme)
-    h2_bg = h2.evaluate("el => getComputedStyle(el).backgroundColor")
-    # var(--plate) in light mode is #ffffff -> rgb(255, 255, 255)
-    assert h2_bg == "rgb(255, 255, 255)", f"plate h2 background {h2_bg} != rgb(255, 255, 255)"
+    look = h2.evaluate(
+        """(el) => { const s = getComputedStyle(el); const a = getComputedStyle(el, '::after');
+        return { ground: s.backgroundColor, words: s.color, stripe: a.backgroundImage }; }"""
+    )
+    assert look["ground"] == token_colour(page, "--hazard")
+    assert look["words"] == token_colour(page, "--hazard-ink")
+    plain = page.locator(".panel:has(> h2:first-child):not(.needs) > h2").first
+    assert look["stripe"] != plain.evaluate("el => getComputedStyle(el, '::after').backgroundImage")
 
 
-def test_needs_you_panel_shows_yellow_plate(page, client):
-    """The 'Needs you' panel shows the hazard-yellow plate."""
-    page.set_viewport_size(DISPLAY)
-    page.emulate_media(color_scheme="dark")
-    open_page(page, client, "/")
-    page.evaluate("() => document.fonts.ready")
-
-    # The needs panel
-    needs_panel = page.locator(".panel.needs")
-    assert needs_panel.count() > 0
-
-    h2 = needs_panel.locator("h2")
-    assert h2.is_visible()
-
-    # The h2 background should be hazard yellow
-    h2_bg = h2.evaluate("el => getComputedStyle(el).backgroundColor")
-    # var(--hazard) is #f2b10a -> rgb(242, 177, 10)
-    assert h2_bg == "rgb(242, 177, 10)", f"needs h2 background {h2_bg} != hazard yellow"
+def test_the_about_plate_places_its_ticks_at_the_top_left_and_bottom_right(
+    page, milestone_detail_with_scores_client
+):
+    """D2: #about's two ticks are in --tick, at its top left and bottom right, and its header
+    carries the stripe."""
+    open_page(page, milestone_detail_with_scores_client, "/milestones/f10")
+    tick = token_colour(page, "--tick")
+    corners = _corners(page.locator("#about"))
+    assert corners["before"] == ["top left", "2px 0px 0px 2px", tick]
+    assert corners["after"] == ["bottom right", "0px 2px 2px 0px", tick]
+    stripe = page.locator("#about > header .stripe")
+    assert "linear-gradient" in stripe.evaluate("el => getComputedStyle(el).backgroundImage")
+    assert stripe.bounding_box()["height"] > 0
 
 
-def test_about_and_aside_place_their_own_ticks():
-    """.about and .aside keep their own corners for the ticks, in the stylesheet."""
-    css = (STATIC / "dashboard.css").read_text()
-    # .about still has its own tick positioning
-    assert re.search(r"\.about::before.*top: -1px.*left: -1px", css, re.S)
-    assert re.search(r"\.about::after.*bottom: -1px.*right: -1px", css, re.S)
-    # .aside has bottom ticks
-    assert re.search(r"\.aside::before.*left: -1px.*bottom: -1px", css, re.S)
-    assert re.search(r"\.aside::after.*right: -1px.*bottom: -1px", css, re.S)
-
-
-# --- one button set (f81-03) --------------------------------------------------------------------
-
-
-def test_btn_go_has_clip_path_notch():
-    """D5: .btn.go has clip-path: var(--notch)."""
-    css = (STATIC / "dashboard.css").read_text()
-    go_block = re.search(r"\.btn\.go\s*\{([^}]*)\}", css)
-    assert go_block, ".btn.go rule not found"
-    assert "clip-path: var(--notch)" in go_block[1]
-
-
-def test_btn_has_44px_min_height():
-    """D5: .btn has min-height: 44px."""
-    css = (STATIC / "dashboard.css").read_text()
-    btn_block = re.search(r"\.btn\s*\{([^}]*)\}", css)
-    assert btn_block, ".btn rule not found"
-    assert "min-height: 44px" in btn_block[1]
-
-
-def test_btn_go_disabled_is_muted():
-    """D5: .btn:disabled is muted, transparent, dashed border."""
-    css = (STATIC / "dashboard.css").read_text()
-    disabled_block = re.search(r"\.btn:disabled[^{]*\{([^}]*)\}", css)
-    assert disabled_block, ".btn:disabled rule not found"
-    assert "color: var(--muted)" in disabled_block[1]
-    assert "background: transparent" in disabled_block[1]
-    assert re.search(r"border.*dashed", disabled_block[1])
+def test_the_set_aside_panel_places_its_ticks_at_the_bottom(page, later_client):
+    """D2: #aside keeps its own corners for the ticks, both at the bottom, in --tick."""
+    open_page(page, later_client, "/tickets/f1-99-later")
+    tick = token_colour(page, "--tick")
+    corners = _corners(page.locator("#aside"))
+    assert corners["before"] == ["bottom left", "0px 0px 2px 2px", tick]
+    assert corners["after"] == ["bottom right", "0px 2px 2px 0px", tick]
 
 
 # --- square parts (f81-02) ---------------------------------------------------------------------
@@ -535,37 +408,52 @@ def test_next_in_line_is_a_small_muted_heading(page, serve, db_path):
     assert look == ["12px", "uppercase", token_colour(page, "--muted")]
 
 
-def test_pill_is_square_with_square_lamp():
-    """Tags are square with a square lamp, colours as before (f81-02)."""
-    css = (STATIC / "dashboard.css").read_text()
-    # .pill has no border-radius
-    pill_block = re.search(r"\.pill\s*\{([^}]*)\}", css)
-    assert pill_block
-    assert "border-radius" not in pill_block[1], ".pill must not have border-radius"
-    # .pill uses mono font, uppercase
-    assert "var(--mono)" in pill_block[1]
-    assert "text-transform: uppercase" in pill_block[1]
-    # The lamp (::before) is a square (no border-radius)
-    pill_dot = re.search(r"\.pill::before\s*\{([^}]*)\}", css)
-    assert pill_dot
-    assert "border-radius" not in pill_dot[1], ".pill::before must be square"
-    # The dot keeps its colours (good, warn, running)
-    assert "--dot: var(--good)" in css
-    assert "--dot: var(--warn)" in css
-    assert "--dot: var(--a1)" in css
+def test_tags_are_square_with_a_square_lamp(page, client):
+    """D2: a tag (.pill) is square, in capitals and the mono font, with a square lamp of equal
+    width and height; the lamp is --good on a passed job, --a1 on a running ticket and --warn on
+    a "Needs you" tag."""
+    page.set_viewport_size(DISPLAY)
+
+    def drawn(address: str, selector: str, lamp: str) -> None:
+        open_page(page, client, address)
+        tag = page.locator(selector).first
+        assert tag.is_visible()
+        look = tag.evaluate(
+            """(el) => { const s = getComputedStyle(el); const l = getComputedStyle(el, '::before');
+            return { lamp_drawn: l.content !== "none" && l.display !== "none",
+                     corner: s.borderRadius, words: s.textTransform, font: s.fontFamily,
+                     lamp_width: l.width, lamp_height: l.height, lamp_corner: l.borderRadius,
+                     lamp: l.backgroundColor }; }"""
+        )
+        assert look["lamp_drawn"]
+        assert look["corner"] == "0px"
+        assert look["words"] == "uppercase"
+        assert look["font"].startswith('"JetBrains Mono"')
+        assert look["lamp_width"] == look["lamp_height"]
+        assert look["lamp_corner"] == "0px"
+        assert look["lamp"] == token_colour(page, lamp)
+
+    drawn("/jobs", ".pill.good", "--good")
+    drawn("/tickets/f1-04-live", ".pill.running", "--a1")
+    drawn("/", "#needs-you .pill.warn", "--warn")
 
 
-def test_meter_has_slot_styling():
-    """The meter sits in a slot with border and floor background."""
-    css = (STATIC / "dashboard.css").read_text()
-    meter_block = re.search(r"\.meter\s*\{([^}]*)\}", css)
-    assert meter_block
-    assert "border: 1px solid var(--rule)" in meter_block[1]
-    assert "background: var(--floor)" in meter_block[1]
-    # The fill is inset
-    meter_span = re.search(r"\.meter > span\s*\{([^}]*)\}", css)
-    assert meter_span
-    assert "inset: 1px" in meter_span[1]
+def test_a_meter_sits_its_fill_one_pixel_inside(page, allowance_client):
+    """D2: a meter has a 1 px solid --rule edge and a --floor ground, and its fill sits 1 px
+    inside it."""
+    open_page(page, allowance_client, "/")
+    meter = page.locator("#allowance .meter").first
+    edge = meter.evaluate(
+        """(el) => { const s = getComputedStyle(el);
+        return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.backgroundColor]; }"""
+    )
+    assert edge == ["1px", "solid", token_colour(page, "--rule"), token_colour(page, "--floor")]
+    fill = meter.locator("span").first
+    m_box, f_box = meter.bounding_box(), fill.bounding_box()
+    # the fill sits 1 px inside the edge: the border, then the inset
+    assert f_box["x"] - m_box["x"] == 2
+    assert f_box["y"] - m_box["y"] == 2
+    assert m_box["y"] + m_box["height"] - f_box["y"] - f_box["height"] == 2
 
 
 def test_no_template_or_stylesheet_names_meter_ticks():
@@ -600,6 +488,9 @@ def test_the_projects_send_order_button_carries_btn_and_go(page, client):
     enabled = drawn()
     assert enabled["ground"] == token_colour(page, "--hazard")
     assert enabled["words"] == token_colour(page, "--hazard-ink")
+    # D5: the cut corner (--notch, a polygon) and a height of at least 44 px for a thumb
+    assert button.evaluate("el => getComputedStyle(el).clipPath").startswith("polygon(")
+    assert button.evaluate("el => el.getBoundingClientRect().height") >= 44
 
     button.evaluate("(el) => { el.disabled = true; }")
     muted = token_colour(page, "--muted")
