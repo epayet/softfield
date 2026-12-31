@@ -26,7 +26,7 @@
 3. ⚑ **Everything is updated once a week,** at the runner's first pick of the week on Softfield, between tickets: the three programs, Softfield's Python packages (`uv.lock`), and Node and Python themselves, each to its latest (Node's latest long-term version). It goes to main as one commit.
 4. **The tests run at every update** (the owner, 2026-12-31): the full `check-all`, on the new versions, before the commit reaches main. When they fail, nothing is updated and the desk says which check failed. Other installs get the new versions with `softfield update`.
 5. **No Node or Python of the machine's is used:** uv brings the Python that `.python-version` names, for the tests and the running copy alike, 3.14 to begin with. Softfield downloads the Node that `.node-version` names from nodejs.org into the tools folder, its checksum verified, 26 to begin with. A project's own Node and Python stay its own.
-6. **A version is taken once it has been out three days** (`min-release-age` in npm, `exclude-newer` in uv). The runner installs these unattended on a machine logged in to Claude and GitHub, and a hijacked release is usually found and pulled within days.
+6. **A package is taken once it has been out three days,** by npm's and uv's own settings (`min-release-age=3` in `.npmrc`, `exclude-newer = "3 days"` in `pyproject.toml`) and nothing of ours: Node and Python have no such setting, so they don't wait (the owner, 2026-12-31). The runner installs these unattended on a machine logged in to Claude and GitHub, and a hijacked release is usually found and pulled within days.
 7. **An install that fails changes nothing:** the new versions are installed beside the old and take their place only once complete. Offline, the week is skipped.
 8. **Every attempt records the version of the program it ran in.** Going back is reverting the commit; a version written without a range in `package.json` stays there.
 9. **Outside this:** Claude Code updates itself, and LM Studio is the owner's.
@@ -35,7 +35,6 @@
 - **The latest installed straight into the tools folder, with no lock:** no weekly commit, but nothing in git says what ran, and other installs would each run something else.
 - **A weekly `npm install -g`:** least work, but it changes the owner's own copies and is lost with a new Node.
 - **A trial of each version on a ticket before it is taken:** the owner turned it down (2026-12-31). A bad version shows in the attempts, and item 8 says which one it was.
-
 - **A Docker image for the factory:** the same versions everywhere, but it would have to be let into nearly all of the machine: the projects' folders, git's and Claude's logins, LM Studio, the services, and Docker itself, which the factory uses to run the projects' apps. Item 5 gives the same versions without that.
 - **nvm:** it fits a person's terminal, not a service, and other owners may not have it.
 
