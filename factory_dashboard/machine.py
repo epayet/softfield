@@ -16,11 +16,11 @@ def booted_at(now: datetime) -> datetime | None:
     """When the computer last started, or None when neither Linux's nor macOS's source answers."""
     try:
         return now - timedelta(seconds=float(UPTIME.read_text().split()[0]))
-    except (OSError, ValueError, IndexError):
+    except OSError, ValueError, IndexError:
         pass
     try:
         out = subprocess.run(BOOTTIME, capture_output=True, text=True, timeout=2, check=True).stdout
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
     sec = re.search(r"\bsec = (\d+)", out)
     return datetime.fromtimestamp(int(sec[1]), UTC) if sec else None

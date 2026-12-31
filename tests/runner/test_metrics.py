@@ -110,7 +110,7 @@ def test_a_fresh_path_gets_every_table_and_the_latest_version(tmp_path):
     conn = metrics.open_db(path)
     assert path.is_file()
     assert _tables(conn) >= TABLES
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 27 == len(metrics.MIGRATIONS)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 28 == len(metrics.MIGRATIONS)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     conn.close()
@@ -153,7 +153,7 @@ def test_an_older_database_gains_the_per_milestone_indexes_and_keeps_its_rows(tm
         "SELECT * FROM milestones",
         "SELECT id, project_id, milestone_id, ticket FROM tickets",  # later steps add columns
         "SELECT * FROM runs",
-        "SELECT * FROM jobs",
+        "SELECT id, run_id, ticket_id, milestone_id, role, agent, attempt, started FROM jobs",
     )
     before = [old.execute(query).fetchall() for query in reads]
     old.close()

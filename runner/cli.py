@@ -251,6 +251,7 @@ def _update() -> int:
         print("a running runner restarts on the same code at its next pick.")
     else:
         print(f"The dashboard is on Softfield's main already ({head}).")
+    _bring_programs()
     return 0
 
 
@@ -262,8 +263,10 @@ def _upgrade(left: str) -> int:
     now = self_update.read_record().commit
     if now == left:
         print(f"Softfield was the newest already ({left[:9]}).")
+        _bring_programs()
         return 0
     print(f"Softfield moved from {left[:9]} to {now[:9] if now else 'a newer one'}.")
+    _bring_programs()
     print("If they are open, restart `softfield run` and `softfield dashboard`.")
     units = setup.unit_dir()
     services = [name for name in setup.UNITS if (units / f"{name}.service").is_file()]
@@ -367,7 +370,7 @@ def _setup(given: setup.Answers, again: bool = False) -> int:
             else:
                 done = setup.write_again(answers, present, _today())
                 written = done.written
-        except (EOFError, KeyboardInterrupt):
+        except EOFError, KeyboardInterrupt:
             print(f"\nsoftfield: stopped: nothing was {'changed' if anew else 'written'}")
             return 1
         except (setup.SetupError, OSError, ValueError) as exc:
@@ -382,11 +385,17 @@ def _setup(given: setup.Answers, again: bool = False) -> int:
         print(f"Projects started from the dashboard go to {answers.projects}.")
         for line in setup.who_does_what(answers):
             print(line)
+    _bring_programs()
     ready = setup.passes(findings)
     if not ready:
         print("Before you go on, get what is marked -- under Needed.")
     print(setup.SETUP_NEXT)
     return 0 if ready else 1
+
+
+def _bring_programs() -> None:
+    if (line := setup.bring_programs()) is not None:
+        print(line)
 
 
 def _say_again(done: setup.Again) -> None:
@@ -465,7 +474,7 @@ def _machine_command(args: argparse.Namespace) -> int:
                 origin, written = setup.init(
                     folder, db, args.previous, ask, args.yes, input if ask else None, args.main
                 )
-            except (EOFError, KeyboardInterrupt):  # Ctrl-D or Ctrl-C at a question
+            except EOFError, KeyboardInterrupt:  # Ctrl-D or Ctrl-C at a question
                 print("\nsoftfield: stopped before the setup was done")
                 return 1
             except (setup.SetupError, GitError) as exc:

@@ -220,7 +220,7 @@ def _contents(file: sqlite3.Row) -> bytes | None:
         if not path.is_relative_to((repo / ".softfield" / "var" / "files").resolve()):
             return None
         return path.read_bytes()
-    except (OSError, ValueError):  # gone, a folder, or no path at all
+    except OSError, ValueError:  # gone, a folder, or no path at all
         return None
 
 

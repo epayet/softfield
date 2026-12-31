@@ -119,7 +119,7 @@ def parse_claude_log(text: str) -> ClaudeLog | None:
             session_id=str(data["session_id"]) if data.get("session_id") else None,
             duration_s=int(data.get("duration_ms") or 0) / 1000,
         )
-    except (ValueError, TypeError, AttributeError):
+    except ValueError, TypeError, AttributeError:
         return None
 
 
@@ -148,7 +148,7 @@ def _event_times(lines: Iterable[str]) -> list[int]:
         if line.startswith("{"):
             try:
                 at = json.loads(line).get("timestamp")
-            except (json.JSONDecodeError, AttributeError):
+            except json.JSONDecodeError, AttributeError:
                 continue
             if isinstance(at, int):
                 times.append(at)

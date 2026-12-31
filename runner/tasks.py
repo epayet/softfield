@@ -133,7 +133,7 @@ def named_keys(repo: Path) -> dict[str, str]:
         try:
             meta, _ = split_frontmatter(path.read_text(encoding="utf-8"))
             key = milestone_key(meta.get("milestone"))
-        except (TaskError, yaml.YAMLError, UnicodeDecodeError):
+        except TaskError, yaml.YAMLError, UnicodeDecodeError:
             continue
         if _named(key):
             found.setdefault(short_key(key), key)
@@ -503,7 +503,7 @@ def _fix_of_fix(task: Task, repo: Path, context: str) -> bool:
         try:
             if parse_task(repo / ".softfield" / "tasks" / "done" / f"{ticket}.md", 1).finding:
                 return True
-        except (OSError, ValueError, yaml.YAMLError):
+        except OSError, ValueError, yaml.YAMLError:
             continue
     return False
 
@@ -524,7 +524,7 @@ def _stale_branch(task: Task, repo: Path) -> bool:
 def _says_priority(path: Path) -> bool:
     try:
         meta, _ = split_frontmatter(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError):
+    except OSError, UnicodeDecodeError, ValueError, yaml.YAMLError:
         return False
     return "priority" in meta
 

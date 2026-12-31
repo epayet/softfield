@@ -200,7 +200,7 @@ def elapsed(since: str) -> str:
     """How long since ``since``, an ISO time: under a minute in seconds, then "N min SS s"."""
     try:
         total = int((datetime.now(UTC) - datetime.fromisoformat(since)).total_seconds())
-    except (ValueError, TypeError, OverflowError):
+    except ValueError, TypeError, OverflowError:
         return "0 s"
     if total < 60:
         return f"{max(total, 0)} s"
@@ -210,7 +210,7 @@ def elapsed(since: str) -> str:
 def _checkout_commit(stack: stacks.Stack) -> str:
     try:
         return Git(stack.checkout).head() if stack.checkout.is_dir() else ""
-    except (GitError, OSError):
+    except GitError, OSError:
         return ""
 
 
@@ -252,7 +252,7 @@ def stack_of(conn: sqlite3.Connection, name: str) -> stacks.Stack | None:
         return None
     try:
         return stacks.stack_for(Path(row.repo))
-    except (ConfigError, OSError):
+    except ConfigError, OSError:
         return None
 
 

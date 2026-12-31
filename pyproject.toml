@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "A software factory: a frontier lead plans, local and cloud developers build, one runner gates and merges, for every project on this machine."
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.15,<3.16"
 dependencies = [
     "pyyaml>=6",
     "fastapi>=0.142.2",
@@ -38,10 +38,15 @@ packages = ["runner", "factory_dashboard"]
 [tool.hatch.build.targets.wheel.force-include]
 "docs/workflow.md" = "docs/workflow.md"
 
+# A package is taken once it has been out three days (ADR 71 item 6): a hijacked release is usually
+# pulled within days. npm's is in runner/node/.npmrc
+[tool.uv]
+exclude-newer = "3 days"
+
 # --- ruff ---------------------------------------------------------------
 [tool.ruff]
 line-length = 100
-target-version = "py313"
+target-version = "py315"
 extend-exclude = ["*.md"]  # Markdown never gates code (ADR 01, item 2)
 
 [tool.ruff.lint]
@@ -58,7 +63,7 @@ ignore = [
 
 # --- mypy ---------------------------------------------------------------
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.15"
 strict = true
 disallow_untyped_defs = true
 warn_unused_ignores = true

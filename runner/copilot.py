@@ -14,6 +14,7 @@ import time
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from runner import tools
 from runner.agents import Agent, JobResult, JobSpec, Reading, Refusal
 from runner.claude import usage_limit_reset
 from runner.local_model import TRANSIENT_RE
@@ -39,7 +40,7 @@ def review_command(prompt: str, model: str | None) -> list[str]:
     if model is not None and not _MODEL_RE.fullmatch(model):
         raise CopilotError(f"not a model name: {model!r}")
     return [
-        "copilot",
+        *tools.command("copilot"),
         f"--prompt={prompt}",  # bound to its flag, so a prompt like "--yolo" stays text
         "--silent",
         *(("--model", model) if model else ()),
@@ -63,7 +64,7 @@ def probe_review(repo: Path, prompt: str, model: str | None, today: date) -> str
     counts_path = repo / ".softfield" / "var" / "copilot-probe-reviews.json"
     try:
         counts = json.loads(counts_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         counts = {}
     used = int(counts.get(today.isoformat(), 0))
     if used >= PROBE_REVIEWS_PER_DAY:

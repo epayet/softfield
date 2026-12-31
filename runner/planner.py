@@ -464,7 +464,7 @@ def project_series(repo: Path) -> str:
     is missing or not valid (F133 D1)."""
     try:
         data = tomllib.loads((repo / ".softfield" / "project.toml").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return _NO_SERIES
     project = data.get("project")
     series = project.get("series") if isinstance(project, dict) else None

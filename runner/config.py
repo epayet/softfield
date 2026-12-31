@@ -254,7 +254,7 @@ def project_name(repo: Path) -> str:
     """`[project] name` in the repo's ``.softfield/project.toml``, else its folder's name."""
     try:
         data = tomllib.loads((repo / PROJECT_TOML).read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
+    except OSError, tomllib.TOMLDecodeError:
         return repo.name
     return str(data.get("project", {}).get("name") or repo.name)
 
@@ -271,7 +271,7 @@ def project_main(repo: Path) -> str:
     once (``Git.main``)."""
     try:
         data = tomllib.loads((repo / PROJECT_TOML).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return DEFAULT_MAIN
     project = data.get("project")
     name = project.get("main") if isinstance(project, dict) else None

@@ -119,7 +119,7 @@ def readme(repo: Path | None) -> memory.MemoryFile | None:
             what = "No README yet: press Edit to write one"
         who = "people who open the repo"
         return memory._file(path, memory.PROJECT, memory.README, what, who, None)
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return None
 
 

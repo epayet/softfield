@@ -552,7 +552,7 @@ def _read_only_review(
 # --- a stand-in for Claude's checkpoint (ADR 16 item 9) ------------------------------------
 
 
-def stand_in_checkpoint(s: Session, milestone: str, merged: list[str], hold: "Hold") -> bool:
+def stand_in_checkpoint(s: Session, milestone: str, merged: list[str], hold: Hold) -> bool:
     """A checkpoint Claude can't take, done read-only by the first agent `[roles]
     checkpoint-stand-in` lists that may (its month a cap, not a pace). It is acted on as
     Claude's would be: each finding that isn't a nit goes in a fix ticket (`fix_tickets`, one
@@ -801,7 +801,7 @@ def fix_ticket(repo: Path, milestone: str, findings: Mapping[str, Finding], by: 
     source_path = repo / ".softfield" / "tasks" / "done" / f"{first.ticket}.md"
     try:
         source = parse_task(source_path, 1)
-    except (OSError, ValueError, yaml.YAMLError):
+    except OSError, ValueError, yaml.YAMLError:
         return None
     keep_tests = test_kind or source.tests_only  # its fix changes tests too (f317-03)
     if not card_docs.signed_off(repo, source.milestone):

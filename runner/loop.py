@@ -34,6 +34,8 @@ from runner.claude_job import LOGIN_HELD, LOGIN_KIND
 from runner.claude_update import KIND as CLAUDE_UPDATE_KIND
 from runner.claude_update import check_update
 from runner.config import Config, read_protected
+from runner.dependencies import KIND as DEPENDENCIES_KIND
+from runner.dependencies import check_dependencies
 from runner.developer_job import _save_thinking, run_task
 from runner.due_reviews import _reviewed, due_reviews, ripe_cards
 from runner.factory_plan import PAUSED_WORDS, _counted, _project_plan, dry_run_plan, store_plan
@@ -459,6 +461,7 @@ OWNER_WAITS = {
     MAIN_RED_KIND: "failing check on main",
     LOGIN_KIND: "expired Claude login",
     CLAUDE_UPDATE_KIND: "failing Claude Code update",
+    DEPENDENCIES_KIND: "dropped weekly update",
 }
 
 
@@ -881,6 +884,7 @@ def work_queue(
             return False
         check_backup(s)
         check_update(s)
+        check_dependencies(s)
         check_newer(s)
         check_push(s)
         set_aside_unreadable(s)

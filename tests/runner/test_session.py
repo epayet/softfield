@@ -17,6 +17,7 @@ from runner import (
     review_job,
     runs,
     session,
+    tools,
     waits,
 )
 from runner.agents import JobResult
@@ -34,6 +35,8 @@ from tests.runner.test_loop import (
     _rows,
 )
 from tests.runner.test_waits import REAL_FRESH_READING
+
+REAL_PROGRAM_VERSION = session._program_version  # before `conftest` stands in for it
 
 # --- a Claude agent's new model, told once (F407 D4) ---------------------------------------
 
@@ -513,3 +516,16 @@ def test_a_ticket_set_aside_is_recorded_as_later(repo):
     runs.open_session(_config(repo))
     states = {row["ticket"]: row["state"] for row in _rows(repo, "tickets")}
     assert states == {"m1-02-aside": "later"}
+
+
+# --- the version of the program a job ran in (ADR 71 item 8) ---------------------------------
+
+
+def test_a_job_keeps_its_programs_version(repo, monkeypatch):
+    monkeypatch.setattr(session, "_program_version", REAL_PROGRAM_VERSION)
+    monkeypatch.setattr(tools, "version", {"opencode": "1.19.6", "claude": "2.1.355"}.get)
+    s = runs.open_session(_config(repo))
+    local = next(a.id for a in s.cfg.agents.values() if a.harness == "opencode")
+    session.record_start(s, None, "m1", "review", "claude-opus")
+    session.record_start(s, None, "m1", "developer", local)
+    assert [j["program_version"] for j in _rows(repo, "jobs")] == ["2.1.355", "1.19.6"]

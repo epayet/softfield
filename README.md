@@ -91,13 +91,15 @@ More in [docs/how-it-works.md](docs/how-it-works.md). Why it is built this way:
 
 - **On Windows**, install and run Softfield inside WSL2: native Windows can't work.
 - **[git](https://git-scm.com)**, with your name and email set, for the commits.
-- **[uv](https://docs.astral.sh/uv/)**. It fetches Python 3.13 by itself if you don't have it.
+- **[uv](https://docs.astral.sh/uv/)**. It fetches the Python that Softfield needs by itself.
 - **A Claude subscription**, with **[Claude Code](https://code.claude.com/docs)** installed and
   logged in. The lead is always Claude, so the factory uses your Claude allowance.
-- Optional: a **local model**, served by **[LM Studio](https://lmstudio.ai)** and run by
-  **[OpenCode](https://opencode.ai)**. It writes the code first, and Claude takes over when it
-  fails, which saves your allowance. **[pi](https://pi.dev)** can run it instead of OpenCode. Without one, Claude writes all the code: that uses more of
-  your allowance, and at a usage limit the factory waits for the reset.
+- Optional: a **local model**, served by **[LM Studio](https://lmstudio.ai)**. It writes the code
+  first, and Claude takes over when it fails, which saves your allowance. Without one, Claude writes
+  all the code: that uses more of your allowance, and at a usage limit the factory waits for the
+  reset. The program it works in, **[OpenCode](https://opencode.ai)** or **[pi](https://pi.dev)**,
+  comes with Softfield: `softfield setup` installs both, with a Node of their own, in
+  `~/.local/share/softfield/tools` (about 1 GB). Copies of your own are never touched.
 - Optional: **[Docker](https://docs.docker.com)** with Compose, to run your projects from the
   dashboard.
 
@@ -276,6 +278,15 @@ default in `~/.local/share/software-factory/`, and its copies in the folder you 
 them if you don't want them.
 
 ## How Softfield updates itself
+
+`softfield update` brings the newest Softfield, with the versions of OpenCode, pi and Copilot it
+was tested with. Claude Code updates itself, and LM Studio is yours to update.
+
+What Softfield depends on is updated once a week, here, in this repo: at the week's first pick the
+author's runner takes the latest OpenCode, pi, Copilot, Node, Python and Python packages, runs every
+check on them, and commits them to `main` when they pass. When one fails, nothing changes and the
+dashboard says which. To keep one of the three programs at a version, write it without `^` in
+`runner/node/package.json`.
 
 **The author's setup** is different, to work on Softfield and run it at once. `softfield` runs
 from `~/.local/share/softfield/live`, a second checkout of this repo's `main`. When `main` moves

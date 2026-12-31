@@ -88,7 +88,7 @@ def claude_tokens(folder: Path, since: datetime, until: datetime | None = None) 
                     continue
                 try:
                     at = datetime.fromisoformat(entry["timestamp"])
-                except (KeyError, TypeError, ValueError):
+                except KeyError, TypeError, ValueError:
                     continue
                 if at < since or (until is not None and at >= until):
                     continue

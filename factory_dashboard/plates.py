@@ -153,7 +153,7 @@ def _asked_state(conn: Db, suggestion: memory.Suggestion) -> tuple[str | None, s
         return None, ""
     try:
         value = json.loads(row[0])
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         return None, ""
     text = value.get("text", "")
     if not text:

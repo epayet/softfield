@@ -131,7 +131,7 @@ def stored_sheet(signoff: str | None) -> dict[str, Any] | None:
     }
 
 
-def gists(detail: "MilestoneDetail", grew: "list[Grown]") -> Gists:
+def gists(detail: MilestoneDetail, grew: list[Grown]) -> Gists:
     sheet = detail.signoff or {}
     later = _items(sheet.get("later"))
     lessons = _items(sheet.get("lessons"))
@@ -519,7 +519,7 @@ class Review:
     ripe: bool
     signing_off: bool
     refused: str | None  # the runner's word on the last sign-off, the card still ripe
-    round_plate: "RoundPlate | None"  # None when not in a round
+    round_plate: RoundPlate | None  # None when not in a round
 
 
 @dataclass(frozen=True)

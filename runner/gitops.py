@@ -184,7 +184,7 @@ class Git:
         self.run("commit", "-q", "--no-verify", "-m", message)
         return self.head()
 
-    def local_model_commits(self, base: str) -> list["AgentCommit"]:
+    def local_model_commits(self, base: str) -> list[AgentCommit]:
         """Commits the local model made since ``base``, oldest first (ADR 00 A4). Its author is
         the commit's co-author when it has one (F312 D3), else its git author.
 

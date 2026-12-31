@@ -414,7 +414,7 @@ def notices(
     open_needs: list[Need],
     card_titles: dict[str, str],
     project: str,
-    proposals: Sequence["DeskItem"],
+    proposals: Sequence[DeskItem],
 ) -> dict[str, Notices]:
     """For every open need, its title, body and link, worded from the item's kind and its card.
 

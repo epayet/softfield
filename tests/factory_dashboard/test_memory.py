@@ -843,7 +843,7 @@ def test_after_sending_ask_the_lead_shows_asked_with_thread_link(page, memory_cl
 
             try:
                 v = _json.loads(value)
-            except (json.JSONDecodeError, TypeError):
+            except json.JSONDecodeError, TypeError:
                 continue
             if v.get("about") == "f290/r1":
                 found = (rid, kind, value)

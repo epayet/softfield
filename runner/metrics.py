@@ -404,6 +404,12 @@ _V27 = """
 ALTER TABLE tickets ADD COLUMN largest_file INTEGER;
 """
 
+# The version of the program a job ran in (ADR 71 item 8): Claude Code's, OpenCode's, pi's or
+# Copilot's own, so a better or worse week can be traced to an update.
+_V28 = """
+ALTER TABLE jobs ADD COLUMN program_version TEXT;
+"""
+
 UTC_STEP = "f187 utc"  # F187 D5: old local times become UTC, once
 ONCE_STEPS = ("f55 clear-out", UTC_STEP)  # one-off steps an older database still owes (F55 D3)
 
@@ -440,6 +446,7 @@ MIGRATIONS: list[str] = [
     _V25,
     _V26,
     _V27,
+    _V28,
 ]
 
 type Value = str | int | float | Sequence[object] | Mapping[str, object] | None
@@ -578,7 +585,7 @@ def set_board_order(conn: sqlite3.Connection, project_id: int, keys: Sequence[st
         raise
 
 
-def store_queue_plan(conn: sqlite3.Connection, plan: "FactoryPlan") -> None:
+def store_queue_plan(conn: sqlite3.Connection, plan: FactoryPlan) -> None:
     """The factory's plan (F279 D1), replacing the one stored before."""
     at = plan.at.astimezone(UTC).isoformat()
     body = {**asdict(plan), "at": at}
@@ -612,7 +619,7 @@ FORGOTTEN = "forgotten"  # `softfield forget`: gone from every list, its rows ke
 ARCHIVED = "archived"  # the owner's archive (F262): held as a pause holds, off the picker
 
 
-def is_archived(project: "ProjectRow | str | None") -> bool:
+def is_archived(project: ProjectRow | str | None) -> bool:
     """Whether a project, or its ``paused``, says "archived" (F262 D1)."""
     paused = project.paused if isinstance(project, ProjectRow) else project
     return paused == ARCHIVED
@@ -972,6 +979,7 @@ def start_job(
     log_path: str | None = None,
     model: str | None = None,
     picked_why: Mapping[str, object] | None = None,
+    program_version: str | None = None,
 ) -> int:
     """Write a job as ``running`` (f1 D3), with why it was picked when a pick started it (F298
     D4). Starting it again restarts the same row, unless the owner stopped that one (ADR 64)."""
@@ -995,6 +1003,7 @@ def start_job(
         log_path=log_path,
         model=model,
         picked_why=picked_why,
+        program_version=program_version,
     )
     conflict = "run_id, ifnull(ticket_id, 0), role, attempt"
     return _upsert(conn, "jobs", conflict, key, values, among=_IN_JOBS_KEY)

@@ -285,7 +285,7 @@ def _all_cards(repo: Path) -> list[tuple[str, str]]:
         try:
             key = milestone_key(path.stem)
             text = path.read_text(encoding="utf-8")
-        except (TaskError, OSError, UnicodeDecodeError):
+        except TaskError, OSError, UnicodeDecodeError:
             continue
         if key != BUGS:
             found.append((short_key(key), card_docs.card(key, text).state, milestone_order(key)))

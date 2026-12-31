@@ -155,9 +155,9 @@ class Row:
     # F333 D4: a reply of a starred thread (`dispatch.is_starred`); tickets never are
     starred: bool = False
     skipping: bool = False  # an open skip names the job on this row (F381 D5)
-    takes: "Row | None" = None  # on a row at work: the line that goes if it is skipped
+    takes: Row | None = None  # on a row at work: the line that goes if it is skipped
     asked: bool = False  # the newest open run_now names this row (F415 D7)
-    hand: "Row | None" = None  # the job in hand, which Run this now stops or waits for
+    hand: Row | None = None  # the job in hand, which Run this now stops or waits for
 
     @property
     def is_ticket(self) -> bool:

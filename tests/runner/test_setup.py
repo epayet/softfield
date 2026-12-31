@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from runner import checks, cli, config, metrics, owner, prompts, setup
+from runner import checks, cli, config, metrics, owner, prompts, setup, tools
 from runner.config import load_config
 from tests.runner.conftest import MACHINE, git, shell_project
 
@@ -1761,11 +1761,11 @@ def test_setup_lists_each_need_with_how_to_get_what_is_missing(computer, capsys)
     needed, optional = out.split("Optional:")
     for words in ("git", "your name and email in git", "uv", "Claude Code", "Claude Code's login"):
         assert f"  ok  {words}" in needed
-    assert "  ok  OpenCode" in optional and "  ok  Docker" in optional
+    assert "  ok  Docker" in optional and "OpenCode" not in out  # Softfield brings it
     assert _line(optional, "local model in LM Studio").startswith("  --")
 
     computer.machine.unlink()
-    computer.missing = {"git", "uv", "claude", "opencode", "docker"}
+    computer.missing = {"git", "uv", "claude", "docker"}
     assert cli.main(["setup", *ALL_FLAGS]) == 1  # written all the same, and says what to get
     out = capsys.readouterr().out
     assert "  ok" not in out and computer.machine.is_file()
@@ -1775,11 +1775,30 @@ def test_setup_lists_each_need_with_how_to_get_what_is_missing(computer, capsys)
         ("name and email", 'git config --global user.email "your email"'),
         ("  uv:", "https://docs.astral.sh/uv/"),
         ("  Claude Code:", "https://code.claude.com/docs"),
-        ("OpenCode, which lets a local model write code", "https://opencode.ai"),
         ("local model in LM Studio, which saves", "https://lmstudio.ai"),
         ("Docker with Compose, which runs your projects", "https://docs.docker.com"),
     ):
         assert how in _line(out, words)
+
+
+def test_setup_brings_the_programs_only_for_agents_that_use_them(computer, monkeypatch, capsys):
+    brought = []
+    monkeypatch.setattr(tools, "follow", lambda: brought.append(1))
+    monkeypatch.setattr(tools, "version", {"pi": "1.12.0"}.get)
+    assert cli.main(["setup", *ALL_FLAGS]) == 0  # Claude alone
+    assert brought == [] and "OpenCode" not in capsys.readouterr().out
+
+    computer.models = [QWEN]
+    flags = [*ALL_FLAGS, "--developer", "local", "--model", QWEN]
+    assert cli.main(["setup", "--again", *flags]) == 0
+    assert brought == [1] and "Installed: pi 1.12.0, " in capsys.readouterr().out
+
+    def offline() -> None:
+        raise tools.ToolsError("https://nodejs.org didn't answer")
+
+    monkeypatch.setattr(tools, "follow", offline)
+    assert cli.main(["setup"]) == 0  # the machine's own copies go on
+    assert "couldn't be installed (https://nodejs.org didn't answer)" in capsys.readouterr().out
 
 
 def test_setup_tells_a_missing_login_or_git_email_apart(computer, capsys):
@@ -1857,13 +1876,10 @@ def test_a_local_model_develops_first_when_chosen(computer, monkeypatch, capsys)
 
 
 @pytest.mark.parametrize(
-    ("missing", "models"),
-    [({"opencode"}, [QWEN]), (set(), None), (set(), []), (set(), ["text-embedding-x"])],
+    "models", [None, [], ["text-embedding-x"]], ids=["no server", "no model", "no coder"]
 )
-def test_a_local_model_is_offered_only_when_one_can_run(
-    computer, monkeypatch, capsys, missing, models
-):
-    computer.missing, computer.models = missing, models
+def test_a_local_model_is_offered_only_when_one_can_run(computer, monkeypatch, capsys, models):
+    computer.models = models
     computer.answers(monkeypatch, "", "", "", "", "", "")
     assert cli.main(["setup"]) == 0
     assert "on this computer, then Claude" not in capsys.readouterr().out
@@ -2233,7 +2249,6 @@ def test_again_adds_a_local_model_and_takes_the_flags(computer, capsys):
 
 
 def test_again_keeps_a_local_model_that_nothing_serves_now(computer, monkeypatch):
-    computer.missing = {"opencode"}
     old = _settled(computer, QWEN)
     computer.answers(monkeypatch, "", "", "", "", "")
     assert cli.main(["setup", "--again"]) == 0

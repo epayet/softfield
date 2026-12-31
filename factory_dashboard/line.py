@@ -1013,7 +1013,7 @@ def chosen_stretch(request: Request, now: datetime) -> tuple[datetime, datetime]
     looked = overnight(now, request.cookies.get(SEEN))
     try:
         since = datetime.fromisoformat(request.query_params["since"]).astimezone(now.tzinfo)
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         return looked, looked
     return looked, since if since < now else looked
 

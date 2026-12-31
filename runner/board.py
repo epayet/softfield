@@ -88,7 +88,7 @@ def _split_header(doc: str) -> tuple[str, str]:
     return doc[:end], doc[end:]
 
 
-def _old_number(placed: "_Placed") -> int:
+def _old_number(placed: _Placed) -> int:
     """The number a card's header or a bug's frontmatter said before the list (100 and 50 when
     none), for the move alone to keep today's order (F222 D4): nothing else reads it."""
     if placed.card is not None:
@@ -96,7 +96,7 @@ def _old_number(placed: "_Placed") -> int:
         return int(said.group(1)) if said else _OLD_CARD
     try:
         value = split_frontmatter(placed.text)[0].get("priority")
-    except (ValueError, yaml.YAMLError):
+    except ValueError, yaml.YAMLError:
         value = None
     return value if type(value) is int and value >= 0 else _OLD_BUG
 
@@ -129,13 +129,13 @@ def _bug_unnumbered(text: str) -> str | None:
     changed = "---\n" + "\n".join(kept) + sep + body
     try:
         before, after = split_frontmatter(text), split_frontmatter(changed)
-    except (ValueError, yaml.YAMLError):
+    except ValueError, yaml.YAMLError:
         return None
     meta = {key: value for key, value in before[0].items() if key != "priority"}
     return changed if after == (meta, before[1]) else None
 
 
-def _unnumbered(placed: "_Placed") -> str | None:
+def _unnumbered(placed: _Placed) -> str | None:
     """The card's doc or bug ticket without its number (F222 D8), or None (`_card_unnumbered`,
     `_bug_unnumbered`)."""
     if placed.card is not None:
@@ -185,7 +185,7 @@ def _board(repo: Path, state: State) -> dict[str, _Placed]:
         for path in sorted((repo / ".softfield" / "tasks" / folder).glob("bug-*.md")):
             try:
                 task = parse_task(path, _MAX_DIFF)
-            except (ValueError, yaml.YAMLError, OSError):  # as ticket_problems: it won't read
+            except ValueError, yaml.YAMLError, OSError:  # as ticket_problems: it won't read
                 continue
             if task.milestone != BUGS or task.id == running:
                 continue
@@ -389,7 +389,7 @@ def _free_parked(
     for path in sorted((repo / ".softfield" / "tasks" / "ready").glob("*.md")):
         try:
             ready.append(parse_task(path, _MAX_DIFF))
-        except (ValueError, yaml.YAMLError, OSError):  # as ticket_problems: it won't read
+        except ValueError, yaml.YAMLError, OSError:  # as ticket_problems: it won't read
             continue
     held = (session.RESERVE_KIND, session.FIVE_HOUR_KIND)
     freed = {

@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from runner import sandbox
+from runner import sandbox, tools
 from runner.agents import LOCAL_PROVIDER, Agent, JobResult, JobSpec, Refusal, is_local
 from runner.claude import usage_limit_reset
 from runner.config import HOME, PROJECT_TOML, machine_tables, read_tables
@@ -90,7 +90,7 @@ def project_config(repo: Path) -> dict[str, Any]:
     has broken."""
     try:
         own = json.loads((repo / PROJECT_CONFIG).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     return own if isinstance(own, dict) else {}
 
@@ -398,7 +398,7 @@ def run_opencode(
     ``resume``: a session to carry on with ``prompt``, judged on what it does from here only.
     ``config``: `opencode_config`'s, the repo's own by default."""
     named = ["--session", resume] if resume else ["--title", title]
-    cmd = ["opencode", "run", "--format", "json", "-m", model, *named, prompt]
+    cmd = [*tools.command("opencode"), "run", "--format", "json", "-m", model, *named, prompt]
     thought = session_reasoning(OPENCODE_DB, resume) if resume else ""  # before this go
 
     def thinking(lines: list[str]) -> str:

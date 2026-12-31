@@ -420,7 +420,7 @@ def _kept_before(listed: Mapping[str, object], folder: Path) -> dict[str, Pictur
 def read_list(folder: Path) -> dict[str, object]:
     try:
         listed = json.loads((folder / LIST_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     return listed if isinstance(listed, dict) else {}
 
@@ -447,7 +447,7 @@ def stale(repo: Path, key: str) -> bool:
             return False
         listed = read_list(repo / SHOTS_DIR / key)
         return listed.get("setup") != _fingerprint(shots) or listed.get("pages") != addresses
-    except (ConfigError, OSError, ValueError):
+    except ConfigError, OSError, ValueError:
         return False
 
 

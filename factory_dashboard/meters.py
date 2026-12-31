@@ -229,13 +229,13 @@ class Switch:
     asked: str | None  # "on" or "off": the owner's latest request the runner hasn't taken
 
 
-def _runner_state(conn: sqlite3.Connection, project: str) -> tuple["Config | None", State | None]:
+def _runner_state(conn: sqlite3.Connection, project: str) -> tuple[Config | None, State | None]:
     """The project's config and the runner's state.json (in the config's ``runs_dir``, found as
     ``queries._config`` finds the config): None for each that can't be read."""
     config = queries._config(conn, project)
     try:
         state = load_state(config.runs_dir / "state.json") if config else None
-    except (OSError, ValueError):  # unreadable: shown off, as the runner's own would be lost
+    except OSError, ValueError:  # unreadable: shown off, as the runner's own would be lost
         state = None
     return config, state
 

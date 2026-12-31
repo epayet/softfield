@@ -115,7 +115,7 @@ class Queued:
     id: int | None = None
 
     @classmethod
-    def from_row(cls, row: sqlite3.Row) -> "Queued":
+    def from_row(cls, row: sqlite3.Row) -> Queued:
         return cls(
             queue_kind(row["kind"]),
             row["subject"] or "",

@@ -417,7 +417,7 @@ def _settle_escalation(
     branch = f"task/{task.id}"
     try:
         decision = json.loads(decision_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         decision = {}
     outcome = decision.get("outcome")
     if result.timed_out:

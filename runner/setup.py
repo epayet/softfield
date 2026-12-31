@@ -27,7 +27,7 @@ from string import ascii_lowercase
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from runner import card_docs, checks, config, metrics, planner, prompts
+from runner import card_docs, checks, config, metrics, planner, prompts, tools
 from runner.claude import MEMORY_OFF
 from runner.config import PROJECT_TOML, ConfigError, load_config
 from runner.gitops import Git, GitError
@@ -72,7 +72,7 @@ def project_name(folder: Path) -> str | None:
     try:
         text = (folder / PROJECT_TOML).read_text(encoding="utf-8")
         return str(tomllib.loads(text)["project"]["name"])
-    except (OSError, KeyError, ValueError):
+    except OSError, KeyError, ValueError:
         return None
 
 
@@ -92,7 +92,7 @@ def carrying_on(folder: Path, db: Path) -> str | None:
     try:
         data = tomllib.loads((folder / PROJECT_TOML).read_text(encoding="utf-8"))
         return str(data["project"].get("origin", "existing"))
-    except (OSError, KeyError, ValueError):
+    except OSError, KeyError, ValueError:
         return "existing"
 
 
@@ -420,12 +420,12 @@ def form(folder: Path, project: str) -> Form:
     key = planner.thread_key(name).upper()
     try:
         found = _SEED_RE.match(seed.read_bytes().decode("utf-8"))  # its line ends as written
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         found = None
     idea = found[1] if found else ""
     try:
         text = card.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         text = ""
     pattern = rf"^# Milestone {key}: {re.escape(_FIRST_VERSION)}(.+)$"
     heading = re.search(pattern, text, re.MULTILINE)
@@ -555,7 +555,7 @@ def publish_cards(folder: Path, name: str, db: Path) -> list[str]:
             try:
                 key = milestone_key(path.stem)
                 text = path.read_text(encoding="utf-8")
-            except (TaskError, OSError, UnicodeDecodeError):
+            except TaskError, OSError, UnicodeDecodeError:
                 continue
             found = card_docs.card(key, text)
             metrics.upsert_milestone(
@@ -900,7 +900,7 @@ def _outside(call: list[str] | str) -> str | None:
             stdin=subprocess.DEVNULL,
             timeout=LOOK_TIMEOUT,
         )
-    except (OSError, ValueError, HTTPException, subprocess.SubprocessError):
+    except OSError, ValueError, HTTPException, subprocess.SubprocessError:
         return None
     return ran.stdout if ran.returncode == 0 else None
 
@@ -910,14 +910,15 @@ def _served_models() -> list[str]:
     try:
         listed = json.loads(_outside(f"{LM_STUDIO}/v1/models") or "{}")["data"]
         names = [str(model["id"]) for model in listed]
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return []
     return [name for name in names if not name.startswith(_EMBEDDING)]
 
 
 def machine_needs() -> tuple[list[Finding], list[str]]:
     """What is installed on this computer, each found or missing with how to get it, and the
-    local models that can develop here: LM Studio's, once OpenCode is there to run them."""
+    local models that can develop here: LM Studio's. The programs they run in aren't asked for:
+    Softfield brings them (`bring_programs`)."""
 
     def has(*command: str) -> bool:
         return _outside(list(command)) is not None
@@ -931,7 +932,6 @@ def machine_needs() -> tuple[list[Finding], list[str]]:
     unset = [key for key in ("name", "email") if not in_git(key)]
     commands = " and ".join(f'`git config --global user.{key} "your {key}"`' for key in unset)
     claude = has("claude", "--version")
-    opencode = has("opencode", "--version")
     served = _served_models()
     model = "a local model in LM Studio" + (f" ({', '.join(served)})" if served else "")
     found = [
@@ -943,12 +943,6 @@ def machine_needs() -> tuple[list[Finding], list[str]]:
             claude and has("claude", "auth", "status"),
             "Claude Code's login",
             "run `claude` and log in" if claude else "once Claude Code is installed",
-        ),
-        finding(
-            opencode,
-            "OpenCode, which lets a local model write code",
-            "install it from https://opencode.ai",
-            False,
         ),
         finding(
             bool(served),
@@ -963,7 +957,7 @@ def machine_needs() -> tuple[list[Finding], list[str]]:
             False,
         ),
     ]
-    return found, served if opencode else []
+    return found, served
 
 
 def machine_config() -> config.Config:
@@ -974,6 +968,24 @@ def machine_config() -> config.Config:
         project.parent.mkdir()
         project.write_text((TEMPLATES / "project.toml").read_text(encoding="utf-8"))
         return load_config(Path(folder))
+
+
+def bring_programs() -> str | None:
+    """pi, OpenCode and Copilot, brought or updated when this computer's agents use one (ADR
+    71): a line saying how it went, None when there was nothing to do."""
+    try:
+        roles, agents = (cfg := machine_config()).roles, cfg.agents
+        used = {agents[i].harness for ids in roles.values() for i in ids if i in agents}
+        if not tools.stale(used):
+            return None
+        print("Installing pi, OpenCode and Copilot in the factory's own folder: a few minutes.")
+        tools.follow()
+    except (tools.ToolsError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return (
+            f"They couldn't be installed ({exc}). The runner tries again when it starts work;"
+            " until then your own copies are used."
+        )
+    return f"Installed: {', '.join(f'{name} {tools.version(name)}' for name in tools.PACKAGES)}."
 
 
 def settings_finding() -> Finding:

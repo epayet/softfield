@@ -1,0 +1,10 @@
+{
+  "name": "softfield-tools",
+  "private": true,
+  "description": "The coding programs the factory runs (ADR 71): installed in a folder of its own by runner/tools.py, updated every week by runner/dependencies.py. A version written without ^ stays there.",
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "^1.12.0",
+    "@github/copilot": "^1.0.129",
+    "opencode-ai": "^1.19.6"
+  }
+}

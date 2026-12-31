@@ -553,7 +553,7 @@ def _changed(path: Path) -> date | None:
         if done.returncode == 0 and done.stdout.strip():
             return date.fromisoformat(done.stdout.strip())
         return datetime.fromtimestamp(path.stat().st_mtime).astimezone().date()
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except OSError, ValueError, subprocess.SubprocessError:
         return None
 
 

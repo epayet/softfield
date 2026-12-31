@@ -109,7 +109,7 @@ class DeskItem:
     # F406: the since-the-review line on the desk row, or None
     since: str | None = field(default=None, kw_only=True)
     # f471-01: this card's blocked tickets
-    blocked: tuple["DeskItem", ...] = field(default=(), kw_only=True)
+    blocked: tuple[DeskItem, ...] = field(default=(), kw_only=True)
 
 
 @dataclass(frozen=True)

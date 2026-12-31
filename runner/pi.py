@@ -33,6 +33,7 @@ from runner.local_model import (
     watch,
 )
 from runner.prompts import developer_instructions
+from runner.tools import command as program
 
 EXTENSION = Path(__file__).parent / "templates" / "pi.js"
 # Under a folder the bench's sandbox lets a run write to (`sandbox.TOOL_DIRS`)
@@ -116,7 +117,7 @@ def command(agent: Agent, spec: JobSpec, repo: Path, folder: Path) -> list[str]:
     """`pi` in one go: the factory's extension, tools and guides, and nothing of the machine's
     or the project's own (extensions, skills, MCP servers)."""
     tools = READ_TOOLS if spec.read_only else (*READ_TOOLS, *WRITE_TOOLS)
-    cmd = ["pi", "--print", "--no-extensions", "--extension", str(EXTENSION)]
+    cmd = [*program("pi"), "--print", "--no-extensions", "--extension", str(EXTENSION)]
     cmd += ["--no-skills", "--no-prompt-templates", "--no-mcp", "--no-approve"]
     cmd += ["--session-dir", str(folder / "sessions"), "--tools", ",".join(tools)]
     cmd += ["--model", agent.model, "--thinking", agent.effort or DEFAULT_EFFORT]

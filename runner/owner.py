@@ -58,7 +58,7 @@ def _milestone_of(repo: Path, task_id: str) -> str:
         try:
             meta, _ = split_frontmatter(path.read_text(encoding="utf-8"))
             return short_key(milestone_key(meta["milestone"]))
-        except (TaskError, KeyError, yaml.YAMLError):
+        except TaskError, KeyError, yaml.YAMLError:
             break
     return task_id.split("-", 1)[0]
 

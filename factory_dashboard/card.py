@@ -456,7 +456,7 @@ def shots_panel(
         taken = _date(
             datetime.fromtimestamp((folder / LIST_FILE).stat().st_mtime, tz=UTC).isoformat()
         )
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     pages = listed.get("pages") if isinstance(listed, dict) else None
     if not isinstance(pages, list):

@@ -161,7 +161,7 @@ def _zone(text: str, now: datetime) -> datetime:
     if match := _ZONE_RE.search(text):
         try:
             return now.astimezone(ZoneInfo(match.group(1)))
-        except (ZoneInfoNotFoundError, ValueError):
+        except ZoneInfoNotFoundError, ValueError:
             pass
     return now.astimezone()
 

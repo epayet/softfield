@@ -97,7 +97,7 @@ def command_prefix(command: tuple[str, ...]) -> str:
     return shlex.join(command)
 
 
-def check_commands(checks: "Checks") -> tuple[str, ...]:
+def check_commands(checks: Checks) -> tuple[str, ...]:
     """The command prefixes a job may run to check its work (F121 D6): the project's lint, fix,
     test and mypy commands, and ``softfield check-all``. One that ``refused_command`` names is
     left out."""
@@ -254,7 +254,7 @@ class StreamedAdapter(Protocol):
         repo: Path,
         log_path: Path,
         now: datetime,
-        on_progress: "Callable[[TokenTotals], None] | None" = None,
+        on_progress: Callable[[TokenTotals], None] | None = None,
     ) -> JobResult: ...
 
 

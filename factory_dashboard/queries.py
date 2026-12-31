@@ -124,7 +124,7 @@ class Savings:
     doing_itself_tokens: float = 0.0
     supporting_tokens: float = 0.0
     agent: str | None = None
-    agents: tuple["Savings", ...] = field(default=())
+    agents: tuple[Savings, ...] = field(default=())
 
     @property
     def net(self) -> float:
@@ -897,7 +897,7 @@ def _config(conn: sqlite3.Connection, project: str) -> Config | None:
         return None
     try:
         return load_config(Path(row["repo"]))
-    except (OSError, ValueError, KeyError, TypeError):  # missing, unreadable or invalid
+    except OSError, ValueError, KeyError, TypeError:  # missing, unreadable or invalid
         return None
 
 

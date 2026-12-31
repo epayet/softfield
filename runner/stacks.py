@@ -183,7 +183,7 @@ def _is_softfield(repo: Path) -> bool:
         return True
     try:
         return _common_dir(home) == _common_dir(repo)
-    except (GitError, OSError):
+    except GitError, OSError:
         return False
 
 
@@ -262,7 +262,7 @@ def _doing(stack: Stack) -> dict[str, Any] | None:
     """The record of a command still at work; one whose process is gone counts as absent."""
     try:
         record = json.loads(stack.doing_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(record, dict) or record.get("doing") not in _BUSY_WORDS:
         return None
@@ -556,7 +556,7 @@ def _failed_update(stack: Stack) -> dict[str, Any] | None:
     try:
         record = json.loads(stack.result_file.read_text(encoding="utf-8"))
         commit = Git(stack.checkout).head() if stack.checkout.is_dir() else ""
-    except (OSError, ValueError, GitError):
+    except OSError, ValueError, GitError:
         return None
     if not isinstance(record, dict) or record.get("ok") is not False:
         return None

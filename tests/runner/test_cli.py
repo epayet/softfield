@@ -852,9 +852,11 @@ def _uv(tmp_path, monkeypatch, moves_to=None, result=(0, "", "")):
 
 def test_update_moves_an_install_and_says_to_restart(tmp_path, monkeypatch, capsys):
     calls = _uv(tmp_path, monkeypatch, moves_to=NEWER)
+    monkeypatch.setattr("runner.setup.bring_programs", lambda: "Installed: pi 1.12.0.")
     assert cli.main(["update"]) == 0
     out = capsys.readouterr().out
     assert calls == [UPGRADE]
+    assert "Installed: pi 1.12.0." in out  # the new code's programs, with it
     assert f"from {COMMIT[:9]} to {NEWER[:9]}" in out
     assert "restart `softfield run` and `softfield dashboard`" in out
     assert "systemctl" not in out

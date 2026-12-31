@@ -388,7 +388,7 @@ def _look_at_block(s: Session, ticket: Path, reason: str, said: str, *, escalate
         return
     try:
         thread = planner.thread_key(parse_task(ticket, s.cfg.default_max_diff).milestone)
-    except (TaskError, planner.PlannerError):  # a bug's thread key is refused: no card
+    except TaskError, planner.PlannerError:  # a bug's thread key is refused: no card
         return
     branches = ([f"escalation/{ticket.stem}"] if escalated else []) + [f"task/{ticket.stem}"]
     branch = next((b for b in branches if _has_branch(s.git, b)), None)

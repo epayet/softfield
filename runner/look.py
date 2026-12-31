@@ -325,7 +325,7 @@ def written(proc: Path = Path("/proc"), block: Path = Path("/sys/class/block")) 
 def _hours_up(proc: Path) -> float | None:
     try:
         return float((proc / "uptime").read_text().split()[0]) / 3600
-    except (OSError, ValueError, IndexError):
+    except OSError, ValueError, IndexError:
         return None
 
 

@@ -101,7 +101,7 @@ def _who(path: str, text: str | None) -> tuple[str, str]:
         return "", ""
     try:
         meta, _ = split_frontmatter(text)
-    except (ValueError, yaml.YAMLError):
+    except ValueError, yaml.YAMLError:
         return "", ""
     agent = meta.get("agent") or "developer"
     who = "lead" if agent == "lead" else "developer"

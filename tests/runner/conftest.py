@@ -11,6 +11,7 @@ from runner import claude, developer_job, gates, local_model, runs, session, set
 from runner.agents import JobResult
 from runner.claude import ClaudeJob
 from runner.local_model import OpencodeRun, TokenTotals
+from runner.tools import ToolsError
 
 
 @pytest.fixture(autouse=True)
@@ -282,6 +283,20 @@ def _no_claude_update(monkeypatch):
 
     monkeypatch.setattr("runner.loop.check_update", lambda s: None)
     monkeypatch.setattr("runner.claude_update.run_bounded", refused)
+
+
+@pytest.fixture(autouse=True)
+def _no_tools(tmp_path, monkeypatch):
+    """The machine's own programs (ADR 71): no set of ours is installed, none is brought, no
+    program is asked its version, and nothing is updated, unless a test asks for it."""
+
+    def refused(address: str) -> bytes:
+        raise ToolsError("a test reached nodejs.org")
+
+    monkeypatch.setattr("runner.tools.fetch", refused)
+    monkeypatch.setattr("runner.tools.TOOLS", tmp_path / "no-tools")
+    monkeypatch.setattr("runner.session._program_version", lambda s, agent: None)
+    monkeypatch.setattr("runner.loop.check_dependencies", lambda s: None)
 
 
 class Script(list[Callable[[Path, str], object]]):

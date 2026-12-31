@@ -60,7 +60,7 @@ def read_record() -> Record:
             vcs.get("requested_revision"),
             vcs.get("vcs"),
         )
-    except (metadata.PackageNotFoundError, OSError, ValueError, AttributeError):
+    except metadata.PackageNotFoundError, OSError, ValueError, AttributeError:
         return Record()
     return Record(*(value if isinstance(value, str) else None for value in found))
 
@@ -181,7 +181,7 @@ def update_live(repo: Path) -> bool:
             return False
         changed = here.run("diff", "--name-only", "HEAD", main).split()
         here.run("checkout", "-q", "--detach", main)
-    except (GitError, OSError):
+    except GitError, OSError:
         return False
     if {"pyproject.toml", "uv.lock"} & set(changed):
         _reinstall(home)  # the new code's dependencies, before the restart imports it
@@ -207,7 +207,7 @@ def softfield_repo() -> Path | None:
         return None
     try:
         common = Git(config.HOME).run("rev-parse", "--path-format=absolute", "--git-common-dir")
-    except (GitError, OSError):
+    except GitError, OSError:
         return None
     repo = Path(common.strip()).parent
     return None if repo.resolve() == config.HOME.resolve() else repo
@@ -220,7 +220,7 @@ def _reinstall(home: Path) -> None:
     new code anyway."""
     what = "softfield's reinstall"
     try:
-        # said outright: left to itself, uv put the tool on 3.14 and the tests run on 3.13
+        # said outright: left to itself, uv once put the tool on a newer Python than the tests'
         python = (home / ".python-version").read_text(encoding="utf-8").strip()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             pins = str(Path(folder) / "constraints.txt")  # outside ``live``: nothing written there

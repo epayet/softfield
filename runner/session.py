@@ -23,6 +23,7 @@ from runner import (
     order,
     procs,
     router,
+    tools,
 )
 from runner.agents import (
     Agent,
@@ -138,19 +139,19 @@ def with_progress[T](
     return value
 
 
-def runner_commit(s: "Session", message: str, by: Agent | None = None) -> bool:
+def runner_commit(s: Session, message: str, by: Agent | None = None) -> bool:
     """The runner's own commit (task moves, reports), `Agent: runner` (ADR 00 A4); one that
     holds an agent's work (a stand-in's checkpoint) is co-authored ``by`` it (F312 D3)."""
     return s.git.commit_all(with_trailers(message, by=by, agent=RUNNER_AGENT))
 
 
-def local_wip_commit(s: "Session", message: str, agent: str) -> bool:
+def local_wip_commit(s: Session, message: str, agent: str) -> bool:
     """The developer ``agent``'s work on its task branch; squashed away on merge, kept on
     escalation."""
     return s.git.commit_all(with_trailers(message, by=s.agent(agent), agent=LOCAL_MODEL_AGENT))
 
 
-def claude_commit(s: "Session", message: str, agent: str | None = None, **trailers: str) -> bool:
+def claude_commit(s: Session, message: str, agent: str | None = None, **trailers: str) -> bool:
     """A lead job's work, `Agent: claude-headless`, co-authored by ``agent`` (an id), else by the
     agent the last lead job ran on (F312 D3)."""
     by = s.agent(agent) if agent is not None else s.last_agent
@@ -401,7 +402,7 @@ def sync_cards(s: Session) -> None:
         present.add(short_key(key))  # an unreadable doc's card stays where it is
         try:
             text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             continue
         found = card_docs.card(key, text)
         # A review's sheet too: the desk lists a milestone for sign-off once it is stored, and
@@ -413,7 +414,7 @@ def sync_cards(s: Session) -> None:
                 if review.is_file()
                 else {}
             )
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             sheet = {}
         _record(
             s,
@@ -644,6 +645,12 @@ def set_picked_why(repo: Path, why: Mapping[str, object] | None) -> None:
         PICKED_WHY[repo] = why
 
 
+def _program_version(s: Session, agent: str) -> str | None:
+    """The version of the program ``agent`` runs in (ADR 71 item 8)."""
+    known = s.cfg.agents.get(agent)
+    return tools.version(known.harness) if known is not None else None
+
+
 def record_start(
     s: Session,
     ticket: str | None,
@@ -682,6 +689,7 @@ def record_start(
         context_limit=context_limit,
         log_path=log_path,
         picked_why=PICKED_WHY.pop(s.repo, None),
+        program_version=_program_version(s, agent),
     )
     row = s.running_row
     if job_id is not None and row is not None and row.kind == role and row.id and row.id > 0:
@@ -1123,5 +1131,5 @@ def _record_refusal(
 def _main_head(s: Session) -> str | None:
     try:
         return s.git.run("rev-parse", s.git.main).strip()
-    except (GitError, OSError):
+    except GitError, OSError:
         return None

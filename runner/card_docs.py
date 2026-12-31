@@ -236,7 +236,7 @@ def merge_card(done: Path, ticket: str) -> str | None:
         text = (done / f"{ticket}.md").read_text(encoding="utf-8")
         meta, _ = split_frontmatter(text)
         return milestone_key(meta.get("milestone"))
-    except (OSError, TaskError, yaml.YAMLError, UnicodeDecodeError):
+    except OSError, TaskError, yaml.YAMLError, UnicodeDecodeError:
         return None
 
 
@@ -251,7 +251,7 @@ def _ticket_milestones(repo: Path, folder: str) -> set[str]:
             meta, _ = split_frontmatter(path.read_text(encoding="utf-8"))
             if meta.get("milestone") != BUGS:
                 found.add(short_key(milestone_key(meta.get("milestone"))))
-        except (TaskError, yaml.YAMLError, UnicodeDecodeError):
+        except TaskError, yaml.YAMLError, UnicodeDecodeError:
             continue
     return found
 
@@ -262,7 +262,7 @@ def _done_tickets(repo: Path, milestone: str) -> list[str]:
     for path in (repo / ".softfield" / "tasks" / "done").glob("*.md"):
         try:
             meta, _ = split_frontmatter(path.read_text(encoding="utf-8"))
-        except (TaskError, yaml.YAMLError, UnicodeDecodeError):
+        except TaskError, yaml.YAMLError, UnicodeDecodeError:
             continue
         if short_key(milestone_key(meta.get("milestone"))) == short_key(milestone):
             found.append(path.stem)
