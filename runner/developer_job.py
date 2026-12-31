@@ -59,6 +59,7 @@ from runner.gates import (
     outside_allowed,
     parse_blocked,
     run_gates,
+    within_time,
 )
 from runner.gitops import (
     LOCAL_MODEL_AGENT,
@@ -760,14 +761,14 @@ def _regate(
 ) -> GateResult | None:
     """The gates a stop cut off, on the finished attempt's branch: the gate that failed, or
     None when they all pass. The attempt's job, ended as interrupted, gets its real outcome."""
-    attempt = entry["attempt"]
+    attempt, timed_out = entry["attempt"], bool(entry.get("timed_out"))
     started = time.monotonic()
     if changed := s.git.changed_files(s.git.main):
         if autoformat(s.repo, changed, s.cfg.gate_timeout):
             local_wip_commit(s, f"wip {task.id} attempt {attempt} (formatted)", entry["agent"])
         context = GateContext(s.repo, s.git, task, s.git.main, protected, s.cfg.gate_timeout)
         with doing(s, f"gates · {task.id}"):
-            results = run_gates(context)
+            results = within_time(run_gates(context), timed_out)
     else:
         results = [GateResult(NO_CHANGES, False, "The attempt changed no file.")]
     rec.gates_s += time.monotonic() - started
@@ -785,7 +786,7 @@ def _regate(
             s,
             metrics.regate_job,
             entry["job_id"],
-            outcome="passed" if failed is None else "failed",
+            outcome="passed" if failed is None else "timeout" if timed_out else "failed",
             gates=[
                 {
                     "name": r.name,
@@ -890,6 +891,8 @@ def run_task(
         talk = None
     if regate is not None and not reset_at_start and isinstance(regate.get("attempt"), int):
         rec.attempts, timeouts = regate["attempt"], [False] * regate["attempt"]
+        if timeouts:
+            timeouts[-1] = bool(regate.get("timed_out"))
         last = _regate(s, task, rec, logs, protected, regate)
         if last is None:
             _merge(s, task, rec, str(regate["agent"]))
@@ -984,6 +987,9 @@ def run_task(
                 _park_attempt(s, task, rec, parked, logs, timeouts, last, reset, failed_agent)
             return rec
         timeouts.append(run.timed_out)
+        if run.timed_out and s.state.in_flight is not None:  # known if a stop cuts its gates
+            s.state.in_flight["timed_out"] = True
+            save_state(s.state, s.state_path)
 
         end = partial(_attempt_end, s, agent, what, run)
         finish = partial(_finish_attempt, s, job_id, run, context_limit=context_limit)
@@ -1015,7 +1021,7 @@ def run_task(
                 local_wip_commit(s, f"wip {task.id} attempt {attempt} (formatted)", agent)
             context = GateContext(s.repo, s.git, task, s.git.main, protected, s.cfg.gate_timeout)
             with doing(s, f"gates · {task.id}"):
-                results = run_gates(context)
+                results = within_time(run_gates(context), run.timed_out)
         else:
             # An untouched tree passes every gate, and there'd be nothing to merge (m4-06).
             cause = empty_cause(run.refused_commands, run.timed_out)
@@ -1053,7 +1059,7 @@ def run_task(
         if (
             check
             and not _is_mender(s, task)
-            and _waits_for_red_main(s, task, logs, attempt, job_id, agent, check)
+            and _waits_for_red_main(s, task, logs, attempt, job_id, agent, check, run.timed_out)
         ):
             rec.attempts = attempt - 1  # it costs no attempt (F80 F1)
             rec.result = "waits for main"

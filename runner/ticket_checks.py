@@ -202,7 +202,14 @@ MAIN_CHECKS = {ALL_TESTS: MAIN_TESTS, "e2e": "e2e", **{name: name for name in ST
 
 
 def _waits_for_red_main(
-    s: Session, task: Task, logs: Path, attempt: int, job_id: int | None, agent: str, check: str
+    s: Session,
+    task: Task,
+    logs: Path,
+    attempt: int,
+    job_id: int | None,
+    agent: str,
+    check: str,
+    timed_out: bool = False,
 ) -> bool:
     """F80 F1: a developer attempt failed only ``check`` (all its tests, the end-to-end ones,
     ADR 63, or a structure check, ADR 55); whether main fails it too. Then it waits on its
@@ -217,6 +224,7 @@ def _waits_for_red_main(
         "agent": agent,
         "job_id": job_id,
         "note": "gates run again once main passed",
+        **({"timed_out": True} if timed_out else {}),
     }
     save_state(s.state, s.state_path)
     return True

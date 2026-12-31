@@ -461,6 +461,7 @@ def _recover(
                 "attempt": attempt,
                 "agent": agent,
                 "job_id": job.get("job_id"),
+                **({"timed_out": True} if job.get("timed_out") else {}),
                 **({"note": f"{note}; its gates ran again"} if skipped else {}),
             }
             after = "it had finished, so only its gates run again"

@@ -1340,6 +1340,24 @@ def test_a_developer_attempt_failing_where_main_passes_costs_the_attempt(
     assert _rows(repo, "owner_items") == []
 
 
+def test_a_cut_off_attempt_that_waited_for_main_still_isnt_merged(repo, fake_model, monkeypatch):
+    """ADR 72: main was red, not the attempt, but the time limit had cut it off all the same."""
+    _add_task(repo, "m1-01-thing")
+    fake_model.append(_implement_cut_off)
+    _gates_fail_first(monkeypatch, ALL_TESTS_FAIL)
+    fails: dict[str | None, list[str]] = {None: ["tests"]}
+    _red_main(monkeypatch, fails)
+    _run(repo)
+    fails.clear()
+    _fix_main(repo)
+    with sqlite3.connect(_config(repo).metrics_db) as conn:  # an earlier second than the rerun's
+        conn.execute("UPDATE runs SET run_dir = '20000101-000000'")
+    fake_model.append(lambda repo, prompt: None)
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["time-limit"])
+    assert [j["outcome"] for j in _rows(repo, "jobs")] == ["timeout", "passed"]
+
+
 def test_once_main_passes_the_waiting_developer_tickets_gates_run_again_and_it_merges(
     repo, fake_model, monkeypatch
 ):
@@ -1586,6 +1604,47 @@ def test_a_developer_in_pi_is_told_its_own_models_context(repo, fake_model, in_p
     assert log.with_name("thinking-1.md").read_text() == "Its own thoughts.\n"
 
 
+def _implement_cut_off(repo: Path, prompt: str) -> OpencodeRun:
+    _implement(repo, prompt)
+    return _timed_out(repo, prompt)
+
+
+def test_an_attempt_cut_off_with_every_gate_passing_isnt_merged(repo, fake_model):
+    """ADR 72: f473-02 was cut off with 2 of its 20 tests replaced, and every gate passed."""
+    _add_task(repo, "m1-01-thing")
+
+    def finish(repo: Path, prompt: str) -> None:
+        assert "return 42" in (repo / "coucou" / "thing.py").read_text()  # its work is kept
+        assert "return 42" not in git(repo, "show", "main:coucou/thing.py")
+        assert "Your previous attempt ran out of time" in prompt
+        assert "failed the `time-limit` gate. Every other gate passes" in prompt
+        assert 'Go through "Done when" line by line' in prompt
+
+    fake_model.extend([_implement_cut_off, finish])
+    [task] = _run(repo, once=True).tasks
+    assert (task.result, task.attempts, task.timeouts) == ("done", 2, 1)
+    assert task.gate_failures == ["time-limit"]
+    assert [j["outcome"] for j in _rows(repo, "jobs")] == ["timeout", "passed"]
+    assert "return 42" in git(repo, "show", "main:coucou/thing.py")
+
+
+def test_a_cut_off_attempt_whose_gate_fails_is_told_that_gate(repo, fake_model):
+    _add_task(repo, "m1-01-thing")
+
+    def stray(repo: Path, prompt: str) -> OpencodeRun:
+        _implement(repo, prompt)
+        (repo / "coucou" / "secret.py").write_text("X = 1\n")
+        return _timed_out(repo, prompt)
+
+    def fix(repo: Path, prompt: str) -> None:
+        assert "time-limit" not in prompt
+        (repo / "coucou" / "secret.py").unlink()
+
+    fake_model.extend([stray, fix])
+    [task] = _run(repo, once=True).tasks
+    assert (task.result, task.gate_failures) == ("done", ["protected-paths"])
+
+
 def test_a_timed_out_attempt_is_a_timeout(repo, fake_model):
     _add_task(repo, "m1-01-thing")
     fake_model.extend([_timed_out, _implement])
@@ -1714,14 +1773,14 @@ def test_the_next_run_marks_an_interrupted_attempt_interrupted(repo, fake_model)
     assert again["outcome"] == "passed"
 
 
-def _stopped_during_its_gates(repo: Path, fake_model, monkeypatch) -> None:
+def _stopped_during_its_gates(repo: Path, fake_model, monkeypatch, attempt=_implement) -> None:
     """One attempt that finished, then a stop while the runner's gates ran."""
     _add_task(repo, "m1-01-thing")
 
     def stop(context: gates.GateContext) -> list[GateResult]:
         raise RuntimeError("stopped")
 
-    fake_model.append(_implement)
+    fake_model.append(attempt)
     with monkeypatch.context() as patched:
         patched.setattr(developer_job, "run_gates", stop)
         with pytest.raises(RuntimeError, match="stopped"):
@@ -1748,6 +1807,22 @@ def test_a_stop_during_the_gates_runs_the_gates_again_not_the_developer(
     out = capsys.readouterr().out
     assert "it had finished, so only its gates run again" in out
     assert "attempt 1 of m1-01-thing, gates run again: passed" in out
+
+
+def test_a_cut_off_attempt_isnt_merged_by_gates_run_again_after_a_stop(
+    repo, fake_model, monkeypatch
+):
+    """ADR 72: the restart remembers that the time limit cut the attempt off."""
+    _stopped_during_its_gates(repo, fake_model, monkeypatch, _implement_cut_off)
+
+    def finish(repo: Path, prompt: str) -> None:
+        assert "Your previous attempt ran out of time" in prompt
+        assert "failed the `time-limit` gate" in prompt
+
+    fake_model.append(finish)
+    [task] = _run(repo).tasks
+    assert (task.result, task.attempts, task.gate_failures) == ("done", 2, ["time-limit"])
+    assert [j["outcome"] for j in _rows(repo, "jobs")] == ["timeout", "passed"]
 
 
 def test_gates_that_fail_when_run_again_cost_the_attempt_they_judge(repo, fake_model, monkeypatch):

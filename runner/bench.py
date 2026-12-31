@@ -73,7 +73,14 @@ from runner.developer_job import (
     _read_blocked,
     stopped_output,
 )
-from runner.gates import NO_CHANGES, GateContext, GateResult, parse_blocked, run_gates
+from runner.gates import (
+    NO_CHANGES,
+    GateContext,
+    GateResult,
+    parse_blocked,
+    run_gates,
+    within_time,
+)
 from runner.gitops import Git, with_trailers
 from runner.local_model import empty_cause, loaded_context_length, stop_reason, warmup
 from runner.rating_store import BENCH, rate_bench, starting_ratings
@@ -395,7 +402,8 @@ def _attempts(
             log = logs / f"{agent.harness}-{attempt}.jsonl"  # only the streamed are stopped
             results = [GateResult(STOPPED_GATE, False, stopped_output(stopped, log, work))]
         elif git.changed_files(base):
-            results = run_gates(GateContext(work, git, task, base, protected, s.cfg.gate_timeout))
+            context = GateContext(work, git, task, base, protected, s.cfg.gate_timeout)
+            results = within_time(run_gates(context), run.timed_out)
         else:
             cause = empty_cause(run.refused_commands, run.timed_out)
             output = "The attempt changed no file. " + prompts.EMPTY[cause]

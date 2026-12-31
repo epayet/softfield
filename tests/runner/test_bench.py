@@ -200,6 +200,25 @@ def test_each_attempts_work_is_kept_after_its_copy_goes(repo, copies, fake_agent
     assert "coucou/secret.py" not in second and "+    return 42" in second
 
 
+def test_a_replay_cut_off_by_the_time_limit_never_passes(repo, copies, fake_agents):
+    """ADR 72, as in the factory: every gate passes on what it left, and it goes on."""
+    _history(repo)
+    prompts_seen: list[str] = []
+
+    def cut_off(work: Path, spec: JobSpec) -> JobResult:
+        _implement(work, spec)
+        return JobResult(ok=False, text="timed out", duration_s=1.0, timed_out=True)
+
+    def finish(work: Path, spec: JobSpec) -> None:
+        prompts_seen.append(spec.prompt)
+
+    fake_agents["fake-a"] = [cut_off, finish]
+    [result] = bench.run_bench(_config(repo, copies), [TICKET], ["fake-a"]).results
+    assert (result.outcome, result.attempts) == ("passed", 2)
+    assert [j["outcome"] for j in _jobs(repo)] == ["timeout", "passed"]
+    assert "failed the `time-limit` gate" in prompts_seen[0]
+
+
 def test_a_blocked_attempts_work_is_kept_too(repo, copies, fake_agents):
     """A blocked try can hold finished work: 2026-12-30's was rebuilt from the agent's log."""
     _history(repo)

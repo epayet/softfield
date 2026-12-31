@@ -32,10 +32,14 @@ _OUTPUT_LIMIT = 6000
 # One line per gate, told to the local model on a retry: what to do, not only what failed
 # (ADR 07 item 6).
 NO_CHANGES = "no-changes"
+# ADR 72: the gates judge what is there, not whether the ticket is finished.
+TIME_LIMIT = "time-limit"
 
 HINTS = {
     NO_CHANGES: "Your previous attempt changed nothing: it ended before any edit. Make the"
     " changes the task asks for, starting with the smallest one.",
+    TIME_LIMIT: "Every other gate passes, but the attempt was cut off, so nothing says the task is"
+    ' done. Go through "Done when" line by line and finish what is missing, its tests included.',
     "protected-paths": "Undo your changes to the protected files listed below. If the goal"
     " can't be reached without them, write BLOCKED.md with `CATEGORY: needs-file`.",
     "no-new-skips": "Remove the skip/xfail you added. Fix the code, or the test if it's wrong.",
@@ -80,6 +84,15 @@ class GateResult:
     ok: bool
     output: str = ""
     seconds: float = field(default=0.0, compare=False)  # set by run_gates, for the metrics
+
+
+def within_time(results: list[GateResult], timed_out: bool) -> list[GateResult]:
+    """An attempt's gates; one cut off by the time limit never passes, whatever they say
+    (ADR 72)."""
+    if not timed_out or not all(r.ok for r in results):
+        return results
+    output = "The time limit cut the attempt off. The gates pass on what it had done by then."
+    return [*results, GateResult(TIME_LIMIT, False, output)]
 
 
 NO_E2E = "no end-to-end tests in [checks]"
