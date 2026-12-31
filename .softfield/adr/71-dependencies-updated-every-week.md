@@ -1,6 +1,6 @@
 # ADR 71: Softfield's dependencies, the coding programs included, are updated every week
 
-- **Status:** Proposed
+- **Status:** Accepted (by the owner, 2026-12-31)
 - **Date:** 2026-12-31
 - **Deciders:** project owner (accepts), Claude (drafts)
 - **Builds on:** [ADR 30](30-many-projects-one-factory.md) item 5: Softfield runs from `live`, which follows main and reinstalls when the dependencies changed.
