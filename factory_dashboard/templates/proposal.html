@@ -239,7 +239,10 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
       <p id="settled">{{ standing.state[:1] | upper }}{{ standing.state[1:] }}</p>
       {% if kind == "merge" and proposal.applied %}<span id="merged-by-lead" class="aside">Done: the lead merged them. Not a repeat? Split it back from either card's page, until work starts on the kept card.</span>{% endif %}
       {% endif %}
-      <span id="review-status" class="aside" data-has-answer="{% if standing.pending or (standing.said and standing.state in ('approved', 'rejected')) %}true{% else %}false{% endif %}">{% if standing.pending %}{% with asked = standing.pending %}{% include "_partials/request.html" %}{% endwith %}{% elif standing.said and standing.state in ("approved", "rejected") %}The runner said: {{ standing.said }}{% elif open %}Every point is agreed unless you comment on it{{ " or pick another option" if kinded }}.{% endif %}</span>
+      {# F448: the plate says a refused press; the grey line says any other answer, a refused
+         Refresh or Send back too, which have no plate #}
+      {% set grey = standing.said and (standing.state in ("approved", "rejected") or (open and not standing.press and not standing.revising)) %}
+      <span id="review-status" class="aside" data-has-answer="{% if standing.pending or (grey) %}true{% else %}false{% endif %}">{% if standing.pending %}{% with asked = standing.pending %}{% include "_partials/request.html" %}{% endwith %}{% elif grey %}The runner said: {{ standing.said }}{% elif open %}Every point is agreed unless you comment on it{{ " or pick another option" if kinded }}.{% endif %}</span>
       </div>
     </section>
     {% set refresh = kind in ("plan", "mockup", "replan") %}
@@ -316,6 +319,19 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
 })();
 </script>
 {% endif %}
+
+<script>
+// F448: once the runner has answered what was on its way, the page as it is now says it (the
+// refused press's plate, or "Approved"), on a page that opened on its way too. Comments being
+// typed are kept in the tab; a note being added isn't, so the page waits as it is. Set aside is
+// no press on the proposal: a reload would lose the runner's reason, so its answer stays here
+document.addEventListener('htmx:afterSwap', function () {
+  if (!document.querySelector('#review-status .request.done')) return;
+  if (document.querySelector('#set-aside-button:disabled')) return;
+  var adding = document.querySelector('#add-note textarea');
+  if (!adding || !adding.value.trim()) location.reload();
+});
+</script>
 
 <script>
 (function () {
@@ -424,11 +440,6 @@ hx-vals='js:{kind: "plan_message", project: {{ project | tojson }}, subject: {{ 
     if (e.target.id === 'review-status') {
       e.target.setAttribute('data-has-answer', 'true');
     }
-  });
-  // F448: once the runner has answered what was on its way, the page as it is now says it (the
-  // refused press's plate, or "Approved"); comments being typed are kept in the tab
-  document.addEventListener('htmx:afterSwap', function () {
-    if (document.querySelector('#review-status .request.done')) location.reload();
   });
   // F210 D7: the approval box redrawn by its poll keeps the fold as the owner left it, and
   // Send back keeps Approve's place while comments are typed

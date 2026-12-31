@@ -828,3 +828,63 @@ def test_a_press_the_runner_approves_shows_approved_without_a_reload(
         page.clock.run_for(POLL)
     assert page.locator("#settled").text_content() == "Approved"
     assert not page.locator("#approve-plan").is_visible()
+
+
+def test_a_press_answered_after_a_reload_shows_its_plate(page, planning, db_path, serve):
+    """F448 D1: a page opened while the press is on its way shows the answer too, the plate and
+    the buttons, without the owner reloading."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    page.clock.install()
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.click("#approve-plan")
+    page.wait_for_selector("#review-status >> text=Asked")
+    page.reload()
+    page.wait_for_selector("#review-status >> text=Asked")
+    _write(db_path, _refuse_last(planning, _REFUSED))
+    with page.expect_navigation():
+        page.clock.run_for(POLL)
+    assert _REFUSED in page.locator(".press-refused").evaluate("el => el.textContent")
+    assert page.locator("#approve-plan").is_visible()
+
+
+def test_a_refused_set_aside_keeps_its_reason_on_the_page(page, planning, db_path, serve):
+    """F448: Set aside is no press on the proposal, so no plate would say its refusal: the
+    page stays as it is, with the runner's reason."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    page.clock.install()
+    open_page(page, serve(), "/planning/f6/proposals/plan")
+    page.evaluate("() => { window.loadedOnce = true; }")
+    page.click("#set-aside-button")
+    page.wait_for_selector("#review-status >> text=Asked")
+    _write(db_path, _refuse_last(planning, "f6 has a ticket running"))
+    poll(page)
+    page.wait_for_selector("#review-status >> text=f6 has a ticket running")
+    assert page.evaluate("() => window.loadedOnce") is True
+
+
+def test_a_refused_send_back_says_why_in_the_grey_line(planning, db_path, serve):
+    """F448 D1: a refused Send back or Refresh has no plate, so the grey line gives the reason."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    value = '{"text": "Look at main again", "comments": {}}'
+    _finished(db_path, planning, "send_back", "f6/plan", value, "f6 is archived")
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    status = html.split('id="review-status"', 1)[1].split("</span>", 1)[0]
+    assert "The runner said: f6 is archived" in status
+    assert 'class="press-refused"' not in html
+
+
+def test_a_note_being_added_stays_when_the_runner_answers(page, planning, db_path, serve):
+    """F448, F308 D3: the runner takes a send-back while the owner types one more note; the page
+    doesn't reload under them, and the words stay."""
+    _write(db_path, lambda conn: _review(conn, planning, "f6", _REVIEW_PLAN))
+    page.clock.install()
+    client = serve()
+    open_page(page, client, "/planning/f6/proposals/plan")
+    page.click("#refresh-button")
+    page.wait_for_selector("#review-status >> text=Asked")
+    page.reload()
+    page.fill("#add-note textarea", "One more thing")
+    _write(db_path, _refuse_last(planning, "queued for the lead"))
+    poll(page)
+    page.wait_for_selector("#review-status .request.done")
+    assert page.locator("#add-note textarea").input_value() == "One more thing"
