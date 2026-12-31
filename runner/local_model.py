@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import time
 import tomllib
 import urllib.request
@@ -420,6 +421,7 @@ def run_opencode(
         clock=clock,
         writable=writable,
         resumed=resume is not None,
+        stdin=subprocess.DEVNULL,  # `opencode run` reads its input to the end before it starts
     )
 
 

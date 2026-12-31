@@ -1,5 +1,6 @@
 import itertools
 import json
+import os
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import replace
@@ -884,3 +885,24 @@ def test_opencode_runs_with_that_config_in_its_environment(tmp_path, monkeypatch
     monkeypatch.setattr(local_model, "run_streaming", fake)
     local_model.run_opencode(tmp_path, "m", "t", "p", 60, tmp_path / "log")
     assert json.loads(seen["OPENCODE_CONFIG_CONTENT"]) == json.loads(opencode_config(tmp_path))
+
+
+def test_opencode_never_waits_for_the_runners_input(tmp_path, monkeypatch):
+    """`opencode run` reads its input to the end before it starts: a runner started with an open
+    pipe left two attempts frozen for their whole two hours (2026-12-31)."""
+    _fake_opencode(tmp_path, monkeypatch, "")
+    script = tmp_path / "bin" / "opencode"
+    script.write_text("#!/bin/sh\ncat > /dev/null\necho started\n")
+    monkeypatch.setattr(local_model, "session_reasoning", lambda db, session: "")
+    reading, writing = os.pipe()  # never written to, never closed: as that runner's input
+    kept = os.dup(0)
+    os.dup2(reading, 0)
+    try:
+        log = tmp_path / "opencode-1.jsonl"
+        run = local_model.run_opencode(tmp_path, "m", "t", "p", 5, log)
+    finally:
+        os.dup2(kept, 0)
+        for end in (kept, reading, writing):
+            os.close(end)
+    assert run.exit_code == 0
+    assert "started" in log.read_text()
