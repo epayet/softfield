@@ -1,6 +1,6 @@
 # ADR 72: an attempt cut off by the time limit isn't done
 
-- **Status:** Proposed
+- **Status:** Accepted (by the owner, 2026-12-31)
 - **Date:** 2026-12-31
 - **Deciders:** project owner (accepts), Claude (drafts)
 - **Changes:** [ADR 15](15-allowance-aware-routing.md) item 7 (what follows a timed-out attempt). Keeps [ADR 07](07-spend-less-frontier.md) item 4, [ADR 53](53-copilots-checkpoint-is-final.md) and [ADR 61](61-a-refactor-ticket-keeps-main-s-behaviour.md) as they are: no new rule about tests.
