@@ -217,6 +217,7 @@ def test_a_replay_cut_off_by_the_time_limit_never_passes(repo, copies, fake_agen
     assert (result.outcome, result.attempts) == ("passed", 2)
     assert [j["outcome"] for j in _jobs(repo)] == ["timeout", "passed"]
     assert "failed the `time-limit` gate" in prompts_seen[0]
+    assert "Files changed on this branch so far: coucou/thing.py" in prompts_seen[0]
 
 
 def test_a_blocked_attempts_work_is_kept_too(repo, copies, fake_agents):

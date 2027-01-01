@@ -376,7 +376,8 @@ def _attempts(
     last: GateResult | None = None
     timed_out = False
     for attempt in range(1, s.cfg.max_attempts + 1):
-        prompt = _prompt(task, last, timed_out=timed_out, project=project)
+        kept = git.changed_files(base) if timed_out else ()  # told as in the factory
+        prompt = _prompt(task, last, timed_out=timed_out, kept=kept, project=project)
         run, job_id = _attempt(s, agent, task, work, prompt, attempt, logs, project)
         what = f"bench {ticket} attempt {attempt}/{s.cfg.max_attempts}"
         if run.refusal is not None:
