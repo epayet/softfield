@@ -4,22 +4,24 @@
 - **Date:** 2027-01-01
 - **Deciders:** project owner (accepts), Claude (drafts)
 - **Changes:** how tickets are written and routed (`runner/instructions/task-writing.md` and the planner's brief). No new gate.
-- **Evidence:** the 393 developer tickets since 1 November 2026 that Qwen3.6 tried and whose text is kept, and the benchmark runs of Qwen4 from 30 December to 1 January.
+- **Evidence:** the 645 developer tickets since 1 November 2026 that Qwen3.6 tried, in seven projects, and the benchmark runs of Qwen4 from 30 December to 1 January.
 
 ## Context
 - **The more a ticket asks for, the less often the local model finishes it.** Counting the lines under Done when that are the ticket's own (not "all gates pass" or "the listed tests pass"):
-  - up to 2 lines: 139 of 156 passed (89%)
-  - 3 or 4: 93 of 142 (65%)
-  - 5 or 6: 35 of 70 (50%)
-  - 7 or more: 6 of 25 (24%)
-- **It isn't only that those tickets are harder:** at difficulty 3 alone it goes 90%, 62%, 48%, 30%.
+  - up to 2 lines: 171 of 190 passed (90%)
+  - 3 or 4: 207 of 275 (75%)
+  - 5 or 6: 82 of 140 (58%)
+  - 7 or more: 14 of 40 (35%)
+- **It isn't only that those tickets are harder:** at difficulty 3 alone it goes 91%, 73%, 59%, 45%.
+- **Softfield's own tickets drop the most:** 87%, 67%, 48%, 21%, against 94%, 85%, 74%, 66% in the other projects.
+- **A long ticket about one thing does better than one that holds several.** The lead read 40 of the 180 tickets with 5 lines or more, picked at random: 23 held parts that could merge alone, and Qwen passed 10 of them; 17 were one feature with its edge cases, and it passed 12. A small sample, sorted by judgement with the results in view.
 - **Qwen4 shows the same.** f473-02 (9 lines) and f448-01 (7 lines) had nine runs on high and extra high, in pi and OpenCode, with a changed memory setting, and with four hours in place of two. Two finished: one was good work, the other left out the hardest line and said it was complete. The day before, on an older pi, each had finished once on high: f473-02 in 29 minutes, f448-01 on its second try with two or three blocking faults. So a big ticket can pass, but mostly by luck. On six older, smaller tickets it passed 6 of 6, where Qwen3.6 passed 2.
-- **Sonnet doesn't mind.** With 5 lines or more it passed 76 of 77 lead tickets, at $0.73 each, and 18 of 19 last attempts, at $0.61.
+- **Sonnet doesn't mind.** With 5 lines or more it passed 113 of 114 lead-ticket jobs, at $0.68 each, and 34 of 35 last attempts, at $0.57.
 - **Others see it too:** the chance of meeting every requirement falls much faster than that of meeting each one ([constraint saturation](https://arxiv.org/pdf/2608.12426), [many instructions at once](https://arxiv.org/html/2509.21051v1)).
 
 ## Decisions (⚑ = deviates from an earlier decision)
 1. ⚑ **A developer's ticket has at most four Done when lines of its own.** The planner splits a longer one, so that each part works and can be merged alone.
-2. **What can't be split goes to the lead,** which means Sonnet up to difficulty 4, as today.
+2. **What can't be split stays with the developer up to six lines,** and goes to the lead from seven, which means Sonnet up to difficulty 4, as today.
 3. **One line is one thing to check.** Joining two with "and" to stay under four doesn't count as splitting.
 4. **It is guidance, not a gate:** the planner and the lead follow it, and nothing refuses a longer ticket. Tickets already queued stay as they are, unless the owner asks.
 
@@ -27,7 +29,8 @@
 - **A four-hour limit:** the one run that used it finished without the hardest line.
 - **Keeping less in memory after a summary** (pi's `keepRecentTokens` at 0): both tries were cut off, and one reread far more.
 - **A pre-flight check that refuses a longer ticket:** it would stop work over a count.
-- **Everything with five lines or more straight to Sonnet, unsplit:** Qwen passed 41 of those 95 for nothing.
+- **Everything with five lines or more straight to Sonnet, unsplit:** Qwen passed 96 of those 180 for nothing.
+- **Everything that can't be split to the lead,** this ADR's first draft: Qwen passed 12 of the 17 read.
 
 ## Consequences
 - More, smaller tickets in a plan, and more merges to check.
