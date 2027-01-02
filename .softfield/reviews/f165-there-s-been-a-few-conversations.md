@@ -1,6 +1,6 @@
 # Review: F165, A point that speaks of a mock-up opens it in one tap
 
-- **Status:** reviewed on 2027-01-02, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 

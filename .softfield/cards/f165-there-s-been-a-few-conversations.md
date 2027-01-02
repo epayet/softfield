@@ -1,6 +1,7 @@
 # Milestone F165: A point that speaks of a mock-up opens it in one tap
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f165-there-s-been-a-few-conversations-start`. Report: [`.softfield/reviews/f165-there-s-been-a-few-conversations.md`](../reviews/f165-there-s-been-a-few-conversations.md).
 > Planted by the owner on 2026-10-21.
 
 ## Notes
