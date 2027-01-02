@@ -1,6 +1,6 @@
 # Review: F487, Clean-up cards gather five lines instead of three
 
-- **Status:** reviewed in one round on 2027-01-02; waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 

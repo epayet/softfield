@@ -1,6 +1,7 @@
 # Milestone F487: Clean-up cards gather five lines instead of three
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f487-there-s-a-lot-of-small-start`. Report: [`.softfield/reviews/f487-there-s-a-lot-of-small.md`](../reviews/f487-there-s-a-lot-of-small.md).
 > Planted by the owner on 2027-01-02.
 
 ## Notes
