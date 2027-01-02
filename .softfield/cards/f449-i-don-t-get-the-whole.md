@@ -1,6 +1,7 @@
 # Milestone F449: A re-review shows its sections directly, without "The whole card, as it is now"
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f449-i-don-t-get-the-whole-start`. Report: [`.softfield/reviews/f449-i-don-t-get-the-whole.md`](../reviews/f449-i-don-t-get-the-whole.md).
 > Planted by the owner on 2026-12-26.
 
 ## Notes

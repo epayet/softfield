@@ -1,6 +1,6 @@
 # Review: F449, A re-review shows its sections directly, without "The whole card, as it is now"
 
-- **Status:** reviewed on 2027-01-02, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 
