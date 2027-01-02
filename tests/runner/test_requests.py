@@ -24,7 +24,7 @@ from runner import (
     session,
     threads,
 )
-from runner.gitops import GitError
+from runner.gitops import Git, GitError
 from runner.state import State, load_state, save_state
 from runner.tasks import append_footer
 from tests.runner.conftest import git, write_task
@@ -323,6 +323,119 @@ def test_a_round_drop_with_nothing_to_drop_changes_nothing(repo, subject, said):
     _apply(repo)
     assert _request(repo, asked)[1] == said
     assert git(repo, "rev-parse", "HEAD") == head and git(repo, "status", "--porcelain") == ""
+
+
+# --- a set-aside ticket removed (F231 D1) ------------------------------------------------------
+
+
+def _ticket_row(repo: Path, ticket: str, state: str | None = None) -> object:
+    """The ticket's state on its row, set first when ``state`` is given."""
+    conn = metrics.open_db(_db(repo))
+    try:
+        project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+        if state is not None:
+            metrics.upsert_ticket(conn, project, ticket, state=state)
+        row = conn.execute(
+            "SELECT state FROM tickets WHERE project_id = ? AND ticket = ?", (project, ticket)
+        ).fetchone()
+        return None if row is None else row["state"]
+    finally:
+        conn.close()
+
+
+def test_dropping_a_ticket_removes_its_file_in_one_commit_and_marks_its_row(repo):
+    _later(repo, "f11-01-a", "f11-02-b")
+    _ticket_row(repo, "f11-01-a", "later")
+    head = git(repo, "rev-parse", "HEAD").strip()
+    asked = _ask(repo, "drop_ticket", "f11-01-a")
+    result = "removed .softfield/tasks/later/f11-01-a.md"
+    assert _apply(repo) == [f"drop_ticket f11-01-a: {result}"]
+    assert _request(repo, asked) == (NOW.isoformat(), result)
+    assert _in(repo, "later") == ["f11-02-b"]
+    assert git(repo, "rev-parse", "HEAD~1").strip() == head  # one commit
+    assert git(repo, "log", "-1", "--format=%s").strip() == "f11-01-a removed by the owner"
+    assert "Agent: runner" in git(repo, "log", "-1", "--format=%B")
+    changed = git(repo, "show", "--name-status", "--format=", "HEAD").split("\n")
+    assert list(filter(None, changed)) == ["D\t.softfield/tasks/later/f11-01-a.md"]
+    assert git(repo, "status", "--porcelain") == ""
+    assert _ticket_row(repo, "f11-01-a") == "removed"
+
+
+@pytest.mark.parametrize(
+    ("subject", "said"),
+    [
+        *(
+            (ticket, f"{ticket} is not set aside: not removed")
+            for ticket in ("f11-02-ready", "f11-03-blocked", "f11-04-done", "f11-09-none")
+        ),
+        ("f11", "f11 is not set aside: not removed"),
+        ("*", "* is not set aside: not removed"),
+        ("../ready/f11-02-ready", "../ready/f11-02-ready is not set aside: not removed"),
+        ("", "a drop_ticket request names its ticket: not removed"),
+        (None, "a drop_ticket request names its ticket: not removed"),
+    ],
+)
+def test_a_ticket_not_set_aside_is_not_dropped(repo, subject, said):
+    _later(repo, "f11-01-a")
+    for folder, task_id in (
+        ("ready", "f11-02-ready"),
+        ("blocked", "f11-03-blocked"),
+        ("done", "f11-04-done"),
+    ):
+        _round_tickets(repo, folder, task_id)
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "drop_ticket", subject)
+    _apply(repo)
+    assert _request(repo, asked) == (NOW.isoformat(), said)
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
+    assert _in(repo, "later") == ["f11-01-a"]
+
+
+def test_a_ticket_drop_waits_for_main(repo):
+    _later(repo, "f11-01-a")
+    git(repo, "checkout", "-q", "-b", "elsewhere")
+    asked = _ask(repo, "drop_ticket", "f11-01-a")
+    assert _apply(repo) == ["drop_ticket f11-01-a: waits for the repo to be on main"]
+    assert _request(repo, asked) == (None, None)
+    assert _in(repo, "later") == ["f11-01-a"]
+
+
+def test_a_ticket_drop_git_refuses_keeps_the_owners_edit(repo):
+    _later(repo, "f11-01-a")
+    path = repo / ".softfield" / "tasks" / "later" / "f11-01-a.md"
+    path.write_text(path.read_text() + "the owner's note\n")
+    _ticket_row(repo, "f11-01-a", "later")
+    head = git(repo, "rev-parse", "HEAD")
+    asked = _ask(repo, "drop_ticket", "f11-01-a")
+    _apply(repo)
+    assert str(_request(repo, asked)[1]).startswith("GitError: ")
+    assert path.read_text().endswith("the owner's note\n")
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert _ticket_row(repo, "f11-01-a") == "later"
+
+
+def test_a_ticket_drop_that_cant_commit_puts_the_file_back(repo, monkeypatch):
+    _later(repo, "f11-01-a")
+    real = Git.run
+
+    def run(self, *args, **kwargs):
+        if "commit" in args:
+            raise GitError("no commit today")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Git, "run", run)
+    asked = _ask(repo, "drop_ticket", "f11-01-a")
+    _apply(repo)
+    assert _request(repo, asked)[1] == "GitError: no commit today"
+    assert _in(repo, "later") == ["f11-01-a"]
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_the_dashboard_may_send_a_ticket_drop():
+    from factory_dashboard.requests import KINDS
+
+    assert requests.DROP_TICKET == "drop_ticket" and requests.DROP_TICKET in KINDS
 
 
 @pytest.mark.parametrize(

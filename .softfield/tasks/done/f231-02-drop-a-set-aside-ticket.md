@@ -30,3 +30,10 @@ Read D1 and D2 in `.softfield/cards/f231-there-are-many-bugs-in-the.md`, `def _d
 - `POST /requests` with `kind=drop_ticket` writes the row
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

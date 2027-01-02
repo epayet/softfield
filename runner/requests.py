@@ -78,6 +78,7 @@ SIGNOFF, QUEUE, SET_ASIDE = switches.SIGNOFF, switches.QUEUE, switches.SET_ASIDE
 RESERVE, PAUSE, RESUME = switches.RESERVE, switches.PAUSE, switches.RESUME
 ACCEPT_ADR, REJECT, CHANGE = switches.ACCEPT_ADR, switches.REJECT, switches.CHANGE
 DROP_SEED, SPLIT = switches.DROP_SEED, switches.SPLIT
+DROP_TICKET = switches.DROP_TICKET
 REORDER, PROJECT_ORDER = switches.REORDER, switches.PROJECT_ORDER
 NEW_PROJECT = switches.NEW_PROJECT
 ROUND = "round"  # a SET_ASIDE's value: the card's tickets not yet started (F65 D6)
@@ -555,6 +556,8 @@ def _apply(
             return _plant(repo, conn, project_id, now, row, copies)
         if kind == DROP_SEED:
             return _drop_seed(repo, conn, project_id, now, subject)
+        if kind == DROP_TICKET:
+            return _drop_ticket(repo, conn, project_id, subject)
         if kind == SPLIT:
             return _split(repo, conn, project_id, now, subject, value)
         if kind == REMEMBER:
@@ -808,6 +811,32 @@ def _drop_round(
     if any(short_key(due) == key for due in due_reviews.due_reviews(repo, state)):
         return f"set aside {named}: a review of the merged part of {name} comes first"
     return f"set aside {named}: {name} is back for your sign-off"
+
+
+def _drop_ticket(repo: Path, conn: sqlite3.Connection, project_id: int, subject: object) -> str:
+    """The owner removes a set-aside ticket (F231 D1): its file ``git rm``ed from later/ in a
+    commit of its own and its row marked ``removed`` at once, as ``_drop_seed`` drops a card.
+    Refused, main unchanged, for any other ticket."""
+    if not subject:
+        return f"a {DROP_TICKET} request names its ticket: not removed"
+    # looked up by its name among later/'s files, so a subject is never read as a path or glob
+    later = {p.stem: p for p in (repo / ".softfield" / "tasks" / LATER).glob("*.md")}
+    path = later.get(str(subject))
+    if path is None:
+        return f"{subject} is not set aside: not removed"
+    rel = path.relative_to(repo).as_posix()
+    git = Git(repo)
+    try:
+        git.run("rm", "-q", "--", rel)
+        message = with_trailers(f"{path.stem} removed by the owner", agent="runner")
+        git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
+    except GitError:
+        git.run("reset", "-q", "--", rel, check=False)
+        if not path.is_file():  # git refuses to rm an edited file: the edit stays
+            git.run("checkout", "-q", "--", rel, check=False)
+        raise
+    metrics.upsert_ticket(conn, project_id, path.stem, state=metrics.REMOVED)
+    return f"removed {rel}"
 
 
 REVIEW_NOT_STOPPED = "its review has not stopped: nothing to start again"

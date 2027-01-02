@@ -33,6 +33,7 @@ from runner.requests import (
     CHANGE,
     DISMISS,
     DROP_SEED,
+    DROP_TICKET,
     FORGET_PROJECT,
     NEW_PROJECT,
     PAUSE,
@@ -107,6 +108,7 @@ WAY: dict[str, Way] = {
     ARCHIVE: Way("Archive {key}", "nothing runs", link=_THREAD),
     STAR: Way("Star {key}", "its replies go first", link=_THREAD),  # F333 D3
     DROP_SEED: Way("Remove seed · {key}", "nothing runs", link="/board"),
+    DROP_TICKET: Way("Remove ticket · {subject}", "nothing runs", link=_TICKET),  # F231 D1
     TURN_DOWN: Way("Turn down · {subject}", "the idea is turned down; nothing runs"),  # F357
     SPLIT: Way("Split {key} back", "it is its own card again", link=_THREAD),  # F311 D2
     REMEMBER: Way("Memory line · {subject}", "kept or dropped; nothing runs"),

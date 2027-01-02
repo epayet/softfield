@@ -20,6 +20,7 @@ SET_ASIDE = "set_aside"  # value ROUND: its tickets not yet started all move the
 ACCEPT_ADR = "accept_adr"  # subject: the card; value: the ADR's number
 DROP_SEED = "drop_seed"  # subject: the idea card's short key; no value (f6-17)
 SPLIT = "split"  # subject: a merged-away card's short key; value: the card it joined (F311 D2)
+DROP_TICKET = "drop_ticket"  # subject: a set-aside ticket's id; no value (F231 D1)
 PAUSE = "pause"  # no subject, no value (f5-18); the runner's usage event while it holds too
 RESUME = "resume"
 REJECT = "reject"  # subject: <thread>/<proposal id>; no value: won't do (F31 D2)
@@ -38,6 +39,7 @@ _COMMITS = (
     SET_ASIDE,
     PLANT,
     DROP_SEED,
+    DROP_TICKET,
     SPLIT,
     REORDER,
     REJECT,
