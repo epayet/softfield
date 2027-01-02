@@ -1709,8 +1709,10 @@ body:has(.map-page) .to-top { display: none; }
   border-top: 1px solid var(--muted); border-right: 1px solid var(--muted); }
 .projects-page .proj:is(.moved, .sent) > .plate { border-style: dashed; border-color: var(--hazard);
   border-left-style: solid; }
-.proj .plate { display: grid; gap: 3px; }
-.proj .head { display: flex; align-items: baseline; gap: 10px; }
+/* one column as wide as the plate, and Pause drops under a long name: neither pushes the app row
+   past the plate's edge on a phone (F422 D7) */
+.proj .plate { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.proj .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .proj .rankno { font: 700 20px var(--display); color: var(--hazard); min-width: 30px; }
 .proj .way { font: 600 11.5px/1.35 var(--mono); color: var(--hazard); }
 .projects-page .name { font: 700 17px var(--display); letter-spacing: .03em; }
@@ -2575,7 +2577,7 @@ form.dropping .tray:not(:empty) { outline: 1px dashed var(--hazard); outline-off
   border-bottom: 1px solid var(--grid); font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .tail .bar a { margin-left: auto; font: 600 12px var(--display); letter-spacing: .06em; }
 .tail pre { margin: 0; padding: 8px 10px; font: 12px/1.5 var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
-  height: calc(12 * 1.5em + 16px); max-height: calc(12 * 1.5em + 16px); overflow: auto; }
+  height: calc(12 * 1.5em + 16px); overflow: auto; }
 pre .part { display: block; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hazard); margin: 2px 0; }
 pre .part.app { color: var(--muted); margin-top: 8px; }
 

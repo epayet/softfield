@@ -1779,6 +1779,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the gap was the plan's: it moved the open questions out of the reply's points and left the sentence that announces them. No setup has run since the change, so a real one is the owner's check.
 - **Decisions affected:** none.
 
+### F422 (2027-01-02): an app's row keeps its height through a Run and a Stop ([review](../reviews/f422-there-is-some-layout-shifting-going.md))
+
+- **Q1:** one lead ticket (difficulty 4) by Sonnet at the first attempt (8 minutes, $1.25); two developer tickets (difficulty 2) by the local Qwen, one at the second attempt, one (the checkpoint's fix) at the first. Two checkpoints: one should-fix point and one nit, both right. Review round 1: two should-fix points, the row still passing its plate's edge under a long project name, and the test that couldn't see it; fixed by the review. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** the after picture of the real page showed the fault while every test passed: the tests' project has a name that wraps at its hyphen, and the real `epayet.github.io` doesn't.
+- **Decisions affected:** F422's D7: `min-width: 0` on the row wasn't enough; its plate's column is now held to the plate's width too.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

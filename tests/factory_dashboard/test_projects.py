@@ -1826,15 +1826,21 @@ def _long_work_order(db_path) -> None:
 
 
 @pytest.mark.parametrize("where", ["list", "archived"])
-@pytest.mark.parametrize("why", ["a long build line", "a long reason", "a long work order"])
+@pytest.mark.parametrize(
+    "why", ["a long build line", "a long reason", "a long work order", "a long project name"]
+)
 def test_the_app_row_stays_inside_its_plate_on_a_phone(
     page, projects_client, docker, app_repo, db_path, where, why
 ):
     from playwright.sync_api import expect
 
+    name = APP
     docker.ps = _running()
     if why == "a long build line":
         _busy(app_repo, build=LONG_BUILD + "\n")
+    elif why == "a long project name":  # one word: it can't wrap, as coaster-ranker does
+        name = "epayet.github.io"
+        _register(db_path, name, app_repo)
     else:
         web = json.loads(_crashed())
         web.update(Status="Exited (1) " + "x" * 120)
@@ -1842,17 +1848,17 @@ def test_the_app_row_stays_inside_its_plate_on_a_phone(
     if why == "a long work order":
         _long_work_order(db_path)
     if where == "archived":
-        _archive(db_path, APP)
+        _archive(db_path, name)
     page.set_viewport_size(PHONE)
     open_page(page, projects_client, "/projects")
     page.evaluate("() => document.fonts.ready")
     if where == "archived":
         page.locator("#projects-archived > summary").click()
-    plate_ = page.locator(f'.crate[data-key="{APP}"], .proj[data-key="{APP}"] .plate').first
+    plate_ = page.locator(f'.crate[data-key="{name}"], .proj[data-key="{name}"] .plate').first
     row = plate_.locator(".app-row")
     expect(row).to_be_visible()
     right = plate_.bounding_box()["x"] + plate_.bounding_box()["width"]
-    for part in [row, *row.locator("> *").all()]:
+    for part in [row, *row.locator("> *").all(), *plate_.locator(".head > *").all()]:
         box = part.bounding_box()
         if box:
             assert box["x"] + box["width"] <= right + 0.5, part.get_attribute("class")
