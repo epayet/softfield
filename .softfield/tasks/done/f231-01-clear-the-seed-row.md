@@ -26,3 +26,10 @@ Read "The triage" in `.softfield/cards/f231-there-are-many-bugs-in-the.md`. The 
 - `softfield look page /board` lists none of those ids in the Seed column
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
