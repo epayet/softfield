@@ -145,6 +145,59 @@ def test_milestone_filter_filters_every_query(serve):
     assert row[1:3] == ["4", "1"]
 
 
+def test_milestone_filter_limits_roles_and_ratings(db_path: Path) -> None:
+    """f439-03 D3: the milestone filter reaches the roles table and the ratings chart like it
+    reaches the other two: with one, each holds only that milestone's jobs and its tickets'
+    ratings; without one, both hold the whole project's."""
+    from factory_dashboard.agents import agents_roles, rating_data
+    from runner import metrics
+
+    agent = "filter-agent"
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, "filtercheck")
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        m4 = metrics.upsert_milestone(conn, project, "m4")
+        run = metrics.upsert_run(conn, project, "r-filter")
+        t_f1 = metrics.upsert_ticket(
+            conn, project, "f1-01-x", milestone_id=f1, kind="developer", state="done"
+        )
+        t_m4 = metrics.upsert_ticket(
+            conn, project, "m4-01-x", milestone_id=m4, kind="developer", state="done"
+        )
+        _job(conn, run, f1, t_f1, "developer", agent, 1, "passed")
+        _job(conn, run, f1, t_f1, "review", agent, 1, "passed")
+        _job(conn, run, m4, t_m4, "developer", agent, 1, "passed")
+        metrics.add_rating_change(
+            conn, agent, "coding", 4.0, 4.5, at="2026-09-30T11:00:00+02:00", ticket_id=t_f1
+        )
+        metrics.add_rating_change(
+            conn, agent, "coding", 3.0, 3.5, at="2026-09-30T12:00:00+02:00", ticket_id=t_m4
+        )
+
+        # With the milestone: only that milestone's jobs and ratings.
+        names, roles, counts = agents_roles(conn, "filtercheck", milestone="f1")
+        assert names == [agent]
+        assert roles == ("developer", "review")
+        assert counts == {agent: {"developer": 1, "review": 1}}
+        ratings = rating_data(conn, "filtercheck", milestone="f1")
+        assert ratings["labels"] == ["2026-09-30T11:00:00+02:00"]
+        assert ratings["agents"] == [agent]
+        assert ratings["skills"] == ["coding"]
+        assert ratings["scores"] == [4.5]
+
+        # Without one: the whole project's.
+        names, roles, counts = agents_roles(conn, "filtercheck")
+        assert names == [agent]
+        assert roles == ("developer", "review")
+        assert counts == {agent: {"developer": 2, "review": 1}}
+        ratings = rating_data(conn, "filtercheck")
+        assert ratings["labels"] == ["2026-09-30T11:00:00+02:00", "2026-09-30T12:00:00+02:00"]
+        assert ratings["scores"] == [4.5, 3.5]
+    finally:
+        conn.close()
+
+
 def efficiency_rows(html: str) -> list[list[str]]:
     """The efficiency table's rows, each a list of its cells' text."""
     rows = re.findall(r"<tr[^>]*>(.*?)</tr>", section_raw(html, "efficiency"), re.S)

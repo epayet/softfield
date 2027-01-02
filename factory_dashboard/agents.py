@@ -104,16 +104,24 @@ NOT_RECORDED = "model not recorded"
 NOT_RECORDED_LABEL = f"before 2 Oct ({NOT_RECORDED})"
 
 
+def _only(project: str, milestone: str | None) -> tuple[str, list[str]]:
+    """The Agents page's project and milestone filter (f439-03 D3): the condition's text and
+    its parameters, built once for the page's queries. The project and the milestone stay ``?``
+    parameters, never written into the SQL text."""
+    cond = "p.name = ?"
+    params: list[str] = [project]
+    if milestone:
+        cond += " AND m.key = ?"
+        params.append(milestone)
+    return cond, params
+
+
 def efficiency(
     conn: sqlite3.Connection,
     project: str,
     milestone: str | None = None,
 ) -> list[Efficiency]:
-    base_cond = "p.name = ?"
-    base_params: list[str] = [project]
-    if milestone:
-        base_cond += " AND m.key = ?"
-        base_params.append(milestone)
+    base_cond, base_params = _only(project, milestone)
     where_clause = " WHERE " + base_cond
     agents = conn.execute(
         "SELECT DISTINCT j.agent FROM jobs j"  # noqa: S608
@@ -152,12 +160,13 @@ def efficiency(
 def agents_at_work(conn: sqlite3.Connection, project: str, since: datetime) -> set[str]:
     """Agents with at least one job since ``since``, a bench replay not counted: trying an agent
     out on a finished ticket is no work of its own."""
+    cond, params = _only(project, None)
     rows = conn.execute(
-        "SELECT DISTINCT j.agent FROM jobs j"
+        "SELECT DISTINCT j.agent FROM jobs j"  # noqa: S608
         " JOIN runs r ON r.id = j.run_id"
         " JOIN projects p ON p.id = r.project_id"
-        " WHERE p.name = ? AND julianday(j.started) >= julianday(?) AND j.role != 'bench'",
-        [project, since.isoformat()],
+        " WHERE " + cond + " AND julianday(j.started) >= julianday(?) AND j.role != 'bench'",
+        [*params, since.isoformat()],
     ).fetchall()
     return {r["agent"] for r in rows}
 
@@ -263,11 +272,7 @@ def agents_roles(
 ) -> tuple[list[str], tuple[str, ...], dict[str, dict[str, int]]]:
     """Who did what: the agents (those in ``only``, when given), the roles one of them has done,
     and each pair's jobs."""
-    base_cond = "p.name = ?"
-    base_params: list[str] = [project]
-    if milestone:
-        base_cond += " AND m.key = ?"
-        base_params.append(milestone)
+    base_cond, base_params = _only(project, milestone)
     where_clause = " WHERE " + base_cond
     agents = conn.execute(
         "SELECT DISTINCT j.agent FROM jobs j"  # noqa: S608
@@ -389,11 +394,7 @@ def by_kind_data(
     """By kind of work (F80 D2): one row per agent and kind with its coding games' count, average
     score and average expected, in whole percent, and the gap's words. Bench games and finding
     penalties carry other results and are left out; so is a game whose ticket has no difficulty."""
-    base_cond = "p.name = ?"
-    base_params: list[str] = [project]
-    if milestone:
-        base_cond += " AND m.key = ?"
-        base_params.append(milestone)
+    base_cond, base_params = _only(project, milestone)
     rows = conn.execute(
         (
             "SELECT rc.agent, rc.before, rc.result, t.files,"  # noqa: S608
@@ -440,11 +441,7 @@ def rating_data(
     project: str,
     milestone: str | None = None,
 ) -> dict[str, Sequence[str] | Sequence[float]]:
-    base_cond = "p.name = ?"
-    base_params: list[str] = [project]
-    if milestone:
-        base_cond += " AND m.key = ?"
-        base_params.append(milestone)
+    base_cond, base_params = _only(project, milestone)
     where_clause = " WHERE " + base_cond
     changes = conn.execute(
         (
