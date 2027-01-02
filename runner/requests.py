@@ -65,6 +65,7 @@ from runner.threads import (
     _close_if_settled,
     _latest,
     _plan_message,
+    _replies_queued,
     _resolve_items,
     _send_back,
     _settled,
@@ -914,9 +915,8 @@ def _reject(
         git.run("checkout", "-q", "--", rel, check=False)
         raise
     at = now.isoformat()
-    for row in metrics.open_jobs(conn, project_id):
-        if row["kind"] == planner.PLANNER and str(row["subject"]).rpartition("#")[0] == thread:
-            metrics.finish_queued(conn, row["id"], at)
+    for row in _replies_queued(conn, project_id, thread):
+        metrics.finish_queued(conn, row["id"], at)
     metrics.remove_cards(conn, project_id, gone=thread)
     return f"{said}; {name} removed"
 

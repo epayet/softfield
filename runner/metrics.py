@@ -263,8 +263,9 @@ _V11 = """
 ALTER TABLE owner_requests ADD COLUMN dismissed TEXT;
 """
 
-# F31 D1: why a thread was archived, `approved` (every proposal settled) or `by you` (the
-# owner's Archive); NULL while open. F55 D3: the one-off steps done on this database, by name.
+# F31 D1: why a thread was archived: `approved` or `rejected` (every proposal settled), `by you`
+# (the owner's Archive) or `signed off` (the card's, F481 D2); NULL while open. F55 D3: the
+# one-off steps done on this database, by name.
 _V12 = """
 ALTER TABLE planner_threads ADD COLUMN archived_why TEXT;
 CREATE TABLE once_steps (

@@ -323,6 +323,15 @@ def _resolve_items(
             metrics.resolve_owner_item(conn, item["id"], now.isoformat())
 
 
+def _replies_queued(conn: sqlite3.Connection, project_id: int, thread: str) -> list[sqlite3.Row]:
+    """The ``planner`` jobs about the thread still in the queue (``planner.row_subject``)."""
+    return [
+        row
+        for row in metrics.open_jobs(conn, project_id)
+        if row["kind"] == planner.PLANNER and str(row["subject"]).rpartition("#")[0] == thread
+    ]
+
+
 def _settled(
     proposal: dict[str, object], card: str, asked: list[sqlite3.Row], known: set[str]
 ) -> bool:
@@ -404,10 +413,7 @@ def _close_at_signoff(
     points = json.loads(last["points"] or "[]")
     if any(isinstance(p, dict) and p.get("outcome") == "question" for p in points):
         return
-    if any(
-        job["kind"] == planner.PLANNER and str(job["subject"]).rpartition("#")[0] == thread
-        for job in metrics.open_jobs(conn, project_id)
-    ):
+    if _replies_queued(conn, project_id, thread):
         return
     listed, asked = _latest(conn, project_id, found["id"])
     known = planner.cards(repo)

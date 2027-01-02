@@ -1667,6 +1667,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the tile's line was drawn on three lines since F84, because its link shares the class of the charts' legends; every test read its words and passed. The card's own pictures couldn't show it: the state lasts only while the lead writes. Pictures of the test's sample data did.
 - **Decisions affected:** F84 D2 (the estimate) and the look of its D5 are gone; F33 no longer estimates.
 
+### F481 (2027-01-02): Sign off also closes the card's conversation when nothing in it waits ([review](../reviews/f481-signing-a-card-off-also-closes.md))
+
+- **Q1:** one lead ticket (difficulty 3), done by Sonnet the first time in under 4 minutes for $0.65. No checkpoint. Review round 1: three should-fix points, two on the tests and one on a repeated search, all fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** two tests passed with the code broken on purpose: the press and the pick had the same time, and the card `m1` has the same full and short key, which no planted card has.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

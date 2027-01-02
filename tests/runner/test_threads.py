@@ -657,35 +657,38 @@ def test_a_thread_with_no_proposals_stays_until_the_owner_archives_it(repo):
 # --- Sign off closes the card's conversation when nothing in it waits (F481 D1 to D3) ----------
 
 BEFORE = NOW - timedelta(hours=1)  # a message written before the owner pressed Sign off
+PICK = NOW + timedelta(minutes=2)  # when the runner applies the Sign off pressed at NOW
 QUESTION = {"n": 1, "title": "Which?", "outcome": "question"}
 PLAN_M1 = {"id": "plan", "kind": "plan", "title": "The plan"}
 
 
-def _wrote(repo: Path, author: str = "lead", at: Any = BEFORE, **fields: Any) -> None:
-    """A message on M1's thread, with its planning item open."""
+def _wrote(
+    repo: Path, author: str = "lead", at: Any = BEFORE, card: str = "m1", **fields: Any
+) -> None:
+    """A message on the card's thread, with its planning item open."""
     conn = metrics.open_db(_db(repo))
     try:
         conn.execute("PRAGMA foreign_keys = OFF")  # no job row: only that one is named is read
         project = metrics.upsert_project(conn, repo.name, repo=str(repo))
-        found = metrics.planner_thread(conn, project, "m1", BEFORE.isoformat())
+        found = metrics.planner_thread(conn, project, card, BEFORE.isoformat())
         metrics.add_planner_message(conn, found["id"], author, at.isoformat(), "Words.", **fields)
         metrics.upsert_owner_item(
-            conn, project, planner.PLANNING, "m1", text="answers", created=BEFORE.isoformat()
+            conn, project, planner.PLANNING, card, text="answers", created=BEFORE.isoformat()
         )
     finally:
         conn.close()
 
 
-def _signed_off(repo: Path) -> list[str]:
-    asked = _ask(repo, "signoff", "m1")
-    lines = _apply(repo)
-    assert _request(repo, asked) == (NOW.isoformat(), "signed off m1")
+def _signed_off(repo: Path, key: str = "m1") -> list[str]:
+    asked = _ask(repo, "signoff", key)
+    lines = _apply(repo, at=PICK)
+    assert _request(repo, asked) == (PICK.isoformat(), f"signed off {key}")
     return lines
 
 
-def _open(repo: Path) -> bool:
-    """Whether M1's thread is still on the desk, its item with it."""
-    row = _thread_row(repo, "m1")
+def _open(repo: Path, card: str = "m1") -> bool:
+    """Whether the card's thread is still on the desk, its item with it."""
+    row = _thread_row(repo, card)
     assert (row["archived"] is None) == bool(row["items"])
     return row["archived"] is None
 
@@ -767,6 +770,20 @@ def test_a_signoff_leaves_a_conversation_that_waits_for_the_owner(repo, waits):
         _wrote(repo, job_id=7)
     assert _signed_off(repo) == ["signoff m1: signed off m1"]
     assert _open(repo)
+
+
+def test_a_signoff_by_a_cards_full_key_archives_its_conversation(repo):
+    """As the dashboard sends it: the request has the full key, the thread the short one."""
+    cards = repo / ".softfield" / "cards"
+    cards.mkdir(parents=True)
+    (cards / "f7-one-queue.md").write_text("# Milestone F7: one queue\n\n> **State:** ready\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "docs")
+    _wrote(repo, card="f7", points=[], job_id=7)
+    assert _signed_off(repo, "f7-one-queue") == [
+        "signoff f7-one-queue: signed off f7-one-queue",
+    ]
+    assert not _open(repo, "f7")
 
 
 def test_a_signoff_compares_the_press_and_the_reply_as_times(repo):

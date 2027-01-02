@@ -26,6 +26,8 @@ from runner.threads import (
     QUEUED_FOR_THE_LEAD,
     Copies,
     _plan_message,
+    _replies_queued,
+    _resolve_items,
     _tell_the_lead,
     files_kept,
     remove_files,
@@ -334,12 +336,9 @@ def _drop_seed(
         thread_id = metrics.planner_thread(conn, project_id, thread, at)["id"]
         text = f"Removed by the owner on {now.astimezone().date().isoformat()}."
         metrics.add_planner_message(conn, thread_id, "lead", at, text)
-    for row in metrics.open_jobs(conn, project_id):
-        if row["kind"] == planner.PLANNER and str(row["subject"]).rpartition("#")[0] == thread:
-            metrics.finish_queued(conn, row["id"], at)
-    for item in metrics.open_owner_items(conn, project_id):
-        if item["kind"] == planner.PLANNING and item["subject"] == thread:
-            metrics.resolve_owner_item(conn, item["id"], at)
+    for row in _replies_queued(conn, project_id, thread):
+        metrics.finish_queued(conn, row["id"], at)
+    _resolve_items(conn, project_id, now, [thread])
     metrics.remove_cards(conn, project_id, gone=thread)
     return f"removed {rel}"
 
