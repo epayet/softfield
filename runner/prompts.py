@@ -515,8 +515,8 @@ says that picture was taken after the review) or a control the work left out (a 
 
 The hours, jobs and counts the report quotes come from the metrics database: read it with
 `softfield look sql "<one SELECT>"` (read-only; `PRAGMA table_list` shows the tables; and
-the project's app database with `--app`), and a dashboard page as text with
-`softfield look page <address>` (ADR 28).
+the project's app database with `--app`, another project's with `--app <project>`),
+and a dashboard page as text with `softfield look page <address>` (ADR 28).
 
 Grade each finding blocking / should-fix / nit and route it:
 - local: write a ticket in .softfield/tasks/ready/ (runner/instructions/task-format.md),

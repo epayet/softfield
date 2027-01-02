@@ -718,9 +718,13 @@ def main(argv: list[str] | None = None) -> int:
     look_sql = look_what.add_parser(
         "sql", help="the rows of one SELECT; `PRAGMA table_list` and `table_info(<table>)` too"
     )
-    look_sql.add_argument("query", help="one statement, in quotes")
+    look_sql.add_argument("query", nargs="?", help="one statement, in quotes")
     look_sql.add_argument(
-        "--app", action="store_true", help="read the database of this project's app (ADR 56)"
+        "--app",
+        nargs="?",
+        const=True,  # bare: this project's
+        metavar="PROJECT",
+        help="read the database of this project's app (ADR 56), or of PROJECT's (ADR 60)",
     )
     look_page = look_what.add_parser(
         "page", help="a dashboard page as plain text, or its data as is (/line/live)"
@@ -880,6 +884,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if getattr(args, "lan", False) and args.host:
         dashboard.error("--lan finds this machine's address itself: give --lan or --host, not both")
+    if args.command == "look" and args.what == "sql" and args.query is None:
+        if not isinstance(args.app, str):
+            look_sql.error("the following arguments are required: query")
+        args.query, args.app = args.app, True  # `--app "SELECT …"`: its word is the query
     restarted = os.environ.pop(RESTARTED_ENV, None) == "1"
     if args.version:
         print(_version())
@@ -1119,12 +1127,12 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if problems else 0
         elif args.command == "look":
             if args.what == "sql":
-                rows = (
-                    look.app_sql(repo, args.query)
-                    if args.app
-                    else look.sql(cfg.metrics_db, args.query)
-                )
-                print(rows)
+                if args.app is None:
+                    print(look.sql(cfg.metrics_db, args.query))
+                elif args.app is True:
+                    print(look.app_sql(repo, args.query))
+                else:
+                    print(look.app_sql_named(machine_metrics_db(), args.app, args.query))
             elif args.what == "disk":
                 run_logs = repo / ".softfield" / "var" / "runs"
                 print(look.disk(cfg.metrics_db, bench.bench_dir(cfg), run_logs))

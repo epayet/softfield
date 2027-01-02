@@ -32,3 +32,10 @@ tests:
 - The planner's and review's briefs mention `--app <project>` for another project's app.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -6,8 +6,9 @@ it, f344, and what each disk wrote since boot, f305):
   read-only, and SQLite's authorizer allows reads only: a write, an ``ATTACH`` (which makes a
   file even on a read-only connection) or a ``PRAGMA`` that changes anything is refused by
   SQLite itself, whatever the statement's text looks like. With ``--app``, the same of the
-  database of the project's app instead (ADR 56), from a temporary copy when reading it in
-  place would fail or make a file in its data folder.
+  database of the project's app instead (ADR 56), or with ``--app <project>`` of another
+  registered project's (ADR 60), from a temporary copy when reading it in place would fail or
+  make a file in its data folder.
 - ``look page <address>`` prints a dashboard page as plain text, or its data as is when the
   address serves JSON. It asks the dashboard's own app, in this process: no server, no port,
   and only ever a GET, so no form is sent and nothing can be approved or signed off. A long
@@ -26,12 +27,12 @@ import stat
 import tempfile
 import time
 import warnings
-from contextlib import suppress
+from contextlib import closing, suppress
 from html.parser import HTMLParser
 from pathlib import Path
 
 from factory_dashboard.queries import connect  # the dashboard's read-only open
-from runner import config, stacks
+from runner import config, metrics, stacks
 from runner.gitops import Git
 
 COMMAND = "softfield look"  # the prefix in a planner's and a review's tool list, no other's
@@ -272,6 +273,26 @@ def app_sql(repo: Path, query: str) -> str:
     except OSError as exc:
         raise LookError(f"{db} can't be read: {_one_line(exc)}") from None
     return f"{rows}\n{note}" if note else rows
+
+
+def app_sql_named(db: Path, name: str, query: str) -> str:
+    """``app_sql`` of the project called ``name`` in the machine's metrics database ``db``,
+    which is only read (ADR 60): any project that isn't forgotten, an archived one too."""
+    _present(db)
+    try:
+        with closing(connect(db)) as conn:
+            projects = {row.name: row.repo for row in metrics.projects_in_order(conn)}
+    except sqlite3.Error as exc:
+        raise LookError(f"{db} can't be read: {_one_line(exc)}") from None
+    if name not in projects:
+        known = _one_line(", ".join(projects) or "none")
+        raise LookError(f"no project named {name!r}; the projects are: {known}")
+    if not (repo := projects[name]):
+        raise LookError(f"no app database for {_one_line(name)}: no folder is recorded for it")
+    try:
+        return app_sql(Path(repo), query)
+    except config.ConfigError as exc:  # another project's project.toml, not loaded until now
+        raise LookError(f"no app database for {_one_line(name)}: {_one_line(exc)}") from None
 
 
 # --- where the disk went ----------------------------------------------------------------------

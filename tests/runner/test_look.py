@@ -1141,6 +1141,109 @@ def test_the_command_reads_the_apps_database_with_app(
     assert "not authorized" in capsys.readouterr().err
 
 
+@pytest.fixture
+def two_projects(in_repo, monkeypatch, tmp_path_factory) -> Path:
+    """The current project and travel-companion, both with an app database, registered in a
+    temporary machine metrics database, with a forgotten project and an archived one."""
+    monkeypatch.setattr(stacks, "SHARE", tmp_path_factory.mktemp("share"))
+    machine_db: Path = tmp_path_factory.mktemp("machine") / "factory-metrics.sqlite"
+    machine = tmp_path_factory.mktemp("machine-file") / "factory.toml"
+    text = Path(os.environ["SOFTFIELD_CONFIG"]).read_text()
+    machine.write_text(re.sub(r"(?m)^db = .*$", f'db = "{machine_db.as_posix()}"', text, count=1))
+    monkeypatch.setenv("SOFTFIELD_CONFIG", str(machine))
+    assert config.machine_metrics_db() == machine_db
+
+    other = tmp_path_factory.mktemp("other") / "travel-companion"
+    (other / ".softfield").mkdir(parents=True)
+    (other / ".softfield" / "project.toml").write_text('[project]\nname = "travel-companion"\n')
+    _with_run(other)
+    _with_run(in_repo)
+    for repo, word in ((in_repo, "here"), (other, "Lille")):
+        stack = stacks.stack_for(repo)
+        assert stack
+        _app_db(stack.data / "app.sqlite3", word)
+    conn = metrics.open_db(machine_db)
+    try:
+        metrics.upsert_project(conn, in_repo.name, repo=str(in_repo))
+        metrics.upsert_project(conn, "travel-companion", repo=str(other))
+        metrics.upsert_project(conn, "old-shelf", repo=str(other))
+        metrics.upsert_project(conn, "gone-away", repo=str(other))
+        with conn:
+            for name, paused in (("old-shelf", metrics.ARCHIVED), ("gone-away", metrics.FORGOTTEN)):
+                conn.execute("UPDATE projects SET paused = ? WHERE name = ?", (paused, name))
+    finally:
+        conn.close()
+    return machine_db
+
+
+_WORDS = "SELECT words FROM asks"
+
+
+@pytest.mark.parametrize(
+    ("argv", "word"),
+    [
+        (["--app", "travel-companion", _WORDS], "Lille"),
+        ([_WORDS, "--app", "travel-companion"], "Lille"),
+        (["--app=travel-companion", _WORDS], "Lille"),
+        (["--app", "old-shelf", _WORDS], "Lille"),  # archived: its data is still there
+        (["--app", _WORDS], "here"),
+        ([_WORDS, "--app"], "here"),
+    ],
+)
+def test_app_takes_a_projects_name(two_projects, capsys, argv, word):
+    before = two_projects.read_bytes()
+    assert cli.main(["look", "sql", *argv]) == 0
+    assert capsys.readouterr().out == f"words\n{word}\n"
+    assert two_projects.read_bytes() == before
+
+
+@pytest.mark.parametrize("name", ["travel", "gone-away", ""])
+def test_app_with_a_name_it_doesnt_know_lists_the_names(two_projects, in_repo, capsys, name):
+    assert cli.main(["look", "sql", "--app", name, _WORDS]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and len(captured.err.splitlines()) == 1
+    known = captured.err.split("the projects are: ")[1].strip().split(", ")
+    assert sorted(known) == sorted([in_repo.name, "travel-companion", "old-shelf"])
+
+
+def test_another_projects_app_is_only_read(two_projects, capsys):
+    assert cli.main(["look", "sql", "--app", "travel-companion", "DELETE FROM asks"]) == 1
+    assert "not authorized" in capsys.readouterr().err
+    assert cli.main(["look", "sql", "--app", "travel-companion", _WORDS]) == 0
+    assert capsys.readouterr().out == "words\nLille\n"
+
+
+@pytest.mark.parametrize(
+    ("toml", "said"),
+    [
+        (None, "it has no stack"),
+        ('[run]\nservice = "web"\ndb = "../x.db"\n', "db is a file's name"),
+    ],
+)
+def test_another_project_that_cant_be_read_is_one_line(two_projects, capsys, toml, said):
+    conn = metrics.open_db(two_projects)
+    try:
+        [row] = [r for r in metrics.projects_in_order(conn) if r.name == "travel-companion"]
+    finally:
+        conn.close()
+    assert row.repo
+    project = Path(row.repo) / ".softfield" / "project.toml"
+    if toml is None:
+        project.unlink()
+    else:
+        project.write_text(toml)
+    assert cli.main(["look", "sql", "--app", "travel-companion", _WORDS]) == 1
+    captured = capsys.readouterr()
+    assert said in captured.err and len(captured.err.splitlines()) == 1
+
+
+def test_a_named_look_without_a_machine_database_makes_none(two_projects, capsys):
+    two_projects.unlink()
+    assert cli.main(["look", "sql", "--app", "travel-companion", _WORDS]) == 1
+    assert "no metrics database" in capsys.readouterr().err
+    assert not two_projects.exists()
+
+
 def test_the_command_has_only_its_two_forms(in_repo, capsys):
     for argv in (
         ["look"],
@@ -1201,6 +1304,7 @@ def test_the_review_job_may_look_and_is_told_so(repo, monkeypatch):
     assert tools and all(LOOK in job for job in tools)
     assert all('`softfield look sql "<one SELECT>"`' in prompt for prompt in prompts)
     assert all("the project's app database with `--app`" in prompt for prompt in prompts)
+    assert all("with `--app <project>`" in " ".join(prompt.split()) for prompt in prompts)
 
 
 @pytest.mark.parametrize("thread", ["f7", "general"])
@@ -1210,5 +1314,6 @@ def test_the_planners_prompt_says_it_can_look_in_one_line(thread):
     assert '`softfield look sql "<one SELECT>"`' in line
     assert "`softfield look page <address>`" in line
     assert "the project's app database with `--app`" in line
+    assert "another project's with `--app <project>`" in line
     assert "look before answering what the owner sees" in line
     assert prompt.index(line) < prompt.index("What is on my desk?")
