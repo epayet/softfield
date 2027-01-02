@@ -30,7 +30,8 @@ written in this one place only.
 [run]
 service = "web"   # the main service: its published port is the app's link
 path = "/"        # the page the link opens, if it isn't "/"
-db = "db.sqlite3" # only with several database files in the data folder: the one the lead reads
+db = "db.sqlite3" # the database the lead reads: only when the data folder holds several files
+                  # and the code on main doesn't name exactly one of them
 ```
 Without `[run]` the Projects page offers to plant a card for a stack instead of Run.
 

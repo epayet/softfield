@@ -1744,6 +1744,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the browser check itself belongs to Travel companion, and the plan left it to the owner to paste there. Nothing on the dashboard kept track of that, so it was never planted, and blocking swap bugs kept coming on that project. A plan whose main part lives on another board needs something that remembers it.
 - **Decisions affected:** none.
 
+### F346 (2027-01-02): look sql --app finds the app's database from the app's own code ([review](../reviews/f346-softfield-look-sql-app-refused-to.md))
+
+- **Q1:** one lead ticket (difficulty 2) by Sonnet at the first attempt (under 4 minutes). No checkpoint. Review round 1: two should-fix points, an outdated line in the stack guide and a test short of the real case, both fixed by the review; the code was right. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the ticket updated `docs/workflow.md` but not the guide the lead follows to write `[run]`. A relaxed rule is looked for in `runner/instructions/` too.
+- **Decisions affected:** ADR 56 item 2: of several databases, the only one the code on main names is read; `[run] db` stays as the override.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

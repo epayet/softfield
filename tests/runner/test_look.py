@@ -316,6 +316,18 @@ def test_the_database_the_code_names_is_read_and_the_others_are_said(repo, data)
     )
 
 
+def test_a_name_in_many_files_lists_three_and_counts_the_rest(repo, data):
+    """travel-companion's shape: three modules and four test files name the live database."""
+    _renamed(data)
+    modules = [f"stampu/{name}.py" for name in ("sample", "serve", "settings")]
+    tests = [f"tests/test_{name}.py" for name in ("backup", "sample", "serve", "settings")]
+    _commit(repo, dict.fromkeys(modules + tests, SETTINGS))
+    assert look.app_sql(repo, "SELECT words FROM asks").splitlines()[-1] == (
+        "(read stampu.sqlite3, named in stampu/sample.py, stampu/serve.py, stampu/settings.py "
+        "and 4 more; also in the data folder: tabi.sqlite3)"
+    )
+
+
 @pytest.mark.parametrize(
     ("code", "also"),
     [
