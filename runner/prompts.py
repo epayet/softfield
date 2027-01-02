@@ -319,6 +319,18 @@ your final message, never guess it. When you change nothing, open your final mes
 reason, in two or three plain sentences the owner will read.
 """
 
+# F483 D3: added to `LEAD_TICKET` for a ticket that has waited (`lead_job.OLD_DAYS`).
+LEAD_OLD_NOTE = """
+This ticket was queued on {day}, {days} days ago, so check it still holds before you build it:
+look at what changed in its files since (`{command}`) and at the ADRs accepted since.
+- A detail moved (a rule now in another file, a count or a size, a renamed function) and the goal
+  still holds: correct it, build the ticket, and add one line to its card's doc
+  (.softfield/cards/{milestone}.md, when there is one) saying what you corrected. `files:` is a
+  pointer, not a limit, so another file may be the right one.
+- The goal is already met, or what it is about is gone: change nothing and say so.
+- A later decision of the owner's goes against it: change nothing and say which.
+"""
+
 # A green gate hid a part that was never built (2027-01-01): a developer wrote a test that reloaded
 # the page where the ticket asked for a live update, and said it was done.
 EACH_LINE = """\

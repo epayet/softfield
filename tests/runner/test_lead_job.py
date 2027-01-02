@@ -3,6 +3,7 @@ checks and merge, the look at a blocked one, an escalation's decision and requeu
 of a ticket a Claude job wrote."""
 
 import json
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -184,6 +185,86 @@ def test_a_lead_tickets_job_may_run_the_projects_own_checks(
     _run(repo)
     assert "Bash(npx vitest:*)" in jobs[0].allowed_tools
     assert "Bash(uv run pytest:*)" not in jobs[0].allowed_tools
+
+
+def _queued(repo: Path, monkeypatch, when: datetime) -> None:
+    """m1-01-lead, added to ready/ by a commit of ``when``."""
+    with monkeypatch.context() as then:
+        then.setenv("GIT_COMMITTER_DATE", when.isoformat())
+        _lead_task(repo, "m1-01-lead")
+
+
+def _lead_prompt(repo: Path, fake_lead, monkeypatch) -> str:
+    script, jobs = fake_lead
+    script.append(_lead_implements)
+    _passes(monkeypatch)
+    _run(repo)
+    return str(jobs[0].prompt)
+
+
+def _plain_prompt() -> str:
+    return prompts.LEAD_TICKET.format(id="m1-01-lead", task=".softfield/tasks/ready/m1-01-lead.md")
+
+
+@pytest.fixture
+def auckland(monkeypatch):
+    """A zone that is never the machine's UTC day late in the evening."""
+    monkeypatch.setenv("TZ", "Pacific/Auckland")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_an_old_lead_ticket_is_told_its_day_and_how_to_see_what_changed(
+    repo, fake_model, fake_lead, fake_clock, auckland, monkeypatch
+):
+    """F483 D2, D3: 14 days on the dot; a later edit of the file doesn't make it younger, and
+    the day shown is the local one."""
+    queued = THURSDAY - timedelta(days=14)  # 12:00 UTC: already the next day in Auckland
+    _queued(repo, monkeypatch, queued)
+    ticket = repo / ".softfield" / "tasks" / "ready" / "m1-01-lead.md"
+    ticket.write_text(ticket.read_text() + "\nSwept.\n")
+    git(repo, "commit", "-qam", "a sweep over the tickets")
+    prompt = _lead_prompt(repo, fake_lead, monkeypatch)
+    assert prompt.startswith(_plain_prompt())
+    note = prompt.removeprefix(_plain_prompt())
+    assert "queued on 2026-09-18, 14 days ago" in note
+    task = parse_task(repo / ".softfield/tasks/done/m1-01-lead.md", 150)
+    assert task.files
+    files = " ".join(task.files)
+    assert f"`git log --stat --since=2026-09-17T12:00:00+00:00 -- {files}`" in note
+    assert f".softfield/cards/{task.milestone}.md" in note
+
+
+def test_a_ticket_queued_again_is_as_old_as_its_last_queueing(
+    repo, fake_model, fake_lead, fake_clock, monkeypatch
+):
+    _queued(repo, monkeypatch, THURSDAY - timedelta(days=40))
+    git(repo, "rm", "-q", ".softfield/tasks/ready/m1-01-lead.md")
+    git(repo, "commit", "-qm", "set aside")
+    _queued(repo, monkeypatch, THURSDAY - timedelta(days=2))
+    assert _lead_prompt(repo, fake_lead, monkeypatch) == _plain_prompt()
+
+
+def test_a_lead_ticket_queued_less_than_14_days_ago_gets_no_note(
+    repo, fake_model, fake_lead, fake_clock, monkeypatch
+):
+    _queued(repo, monkeypatch, THURSDAY - timedelta(days=14) + timedelta(minutes=1))
+    assert _lead_prompt(repo, fake_lead, monkeypatch) == _plain_prompt()
+
+
+def test_a_lead_ticket_whose_day_git_cant_tell_runs_with_no_note(
+    repo, fake_model, fake_lead, fake_clock, monkeypatch
+):
+    _queued(repo, monkeypatch, THURSDAY - timedelta(days=40))
+    real = Git.run
+
+    def run(self, *args: str, check: bool = True) -> str:
+        return "" if "--diff-filter=A" in args else real(self, *args, check=check)
+
+    monkeypatch.setattr(Git, "run", run)
+    assert _lead_prompt(repo, fake_lead, monkeypatch) == _plain_prompt()
 
 
 def test_a_lead_ticket_that_fails_check_all_is_blocked_with_its_branch_kept(

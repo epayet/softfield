@@ -28,3 +28,10 @@ Read D1 to D4 in `.softfield/cards/f483-i-m-wondering-if-old-tickets.md`, and th
 - the note says D3's three cases: a detail that moved, a goal already met or gone, a later decision against it
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

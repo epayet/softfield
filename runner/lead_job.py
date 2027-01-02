@@ -3,9 +3,11 @@ settling, the escalation's decision, the repair of a ticket a Claude job wrote, 
 of a developer's branch."""
 
 import json
+import shlex
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +53,8 @@ from runner.ticket_checks import (
 )
 from runner.waits import _park_support, claude_hold
 
+OLD_DAYS = 14  # F483 D2: a lead ticket queued this long ago is checked by the job that builds it
+
 
 @contextmanager
 def _settling(
@@ -84,11 +88,10 @@ def run_lead_task(s: Session, task: Task, rec: TaskRecord) -> None:
     logs = rec.logs or _logs_dir(s.run_dir, task.id)
     branch = f"task/{task.id}"
     rec.attempts = 1
+    prompt = prompts.LEAD_TICKET.format(id=task.id, task=task.path.relative_to(s.repo).as_posix())
     job = JobSpec(
         role="lead-ticket",
-        prompt=prompts.LEAD_TICKET.format(
-            id=task.id, task=task.path.relative_to(s.repo).as_posix()
-        ),
+        prompt=prompt + _old_note(s, task),
         timeout=s.cfg.claude_timeout,
         edit=(ANY,),
         # read here, on main: the branch's project.toml may be its own work
@@ -116,6 +119,31 @@ def run_lead_task(s: Session, task: Task, rec: TaskRecord) -> None:
         s.git.fresh_branch(branch, s.git.main)
     if (result := _call_lead(s, task, rec, job, routed)) is not None:
         _settle_or_step_up(s, task, rec, logs, job, lead, result.session_id, _final(result))
+
+
+def _old_note(s: Session, task: Task) -> str:
+    """F483 D2: the note for a ticket queued ``OLD_DAYS`` or more ago, else nothing. The day is
+    the newest commit that added its file to ready/ (a sweep's later edit doesn't count). When
+    git can't tell, there is no note: it never stops a job."""
+    path = s.tasks_dir("ready").relative_to(s.repo) / task.path.name
+    added = s.git.run(
+        *("log", "-1", "--diff-filter=A", "--no-renames", "--format=%cI"),
+        *(s.git.main, "--", path.as_posix()),
+        check=False,
+    ).strip()
+    if not added:
+        return ""
+    queued = datetime.fromisoformat(added).astimezone(UTC)
+    age = session.now() - queued
+    if age < timedelta(days=OLD_DAYS):
+        return ""
+    since = f"--since={queued.isoformat()}"
+    return prompts.LEAD_OLD_NOTE.format(
+        day=queued.astimezone().date().isoformat(),
+        days=age.days,
+        command=shlex.join(("git", "log", "--stat", since, "--", *task.files)),
+        milestone=task.milestone,
+    )
 
 
 def _final(result: JobResult) -> str:
