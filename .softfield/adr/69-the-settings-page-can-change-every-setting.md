@@ -17,6 +17,7 @@
 2. ⚑ **What can start a program or say where files go changes only in a browser on this computer:** both files as text, the local model's address and name, the database, its copies and the projects' folder. Everywhere else (a phone, another computer) they are shown. Who does each job, Claude's marks, the thinking effort and the daily update change from any device. The dashboard's server checks where the request comes from; the page only shows it.
 3. **The runner writes, and a bad change never stays.** It reads the new file back as it would at a start; if that fails, the old file returns, and the page says why.
 4. **The notification address is never shown,** in a box, a file's text, a result or a stored request. A new one can be typed over it, on this computer.
+   - **Amended by the owner, 2027-01-02 (F474):** the page shows it, from any device, in its box and in the file's text, because the owner copies it from there. It still changes only on this computer, and stays out of results, notifications, what `softfield look page` prints for an agent and, once a request is applied or refused, its stored value.
 5. **The owner's own change needs no ADR.** The notes "changing caps needs an Accepted ADR" in the files hold for agents, not for the owner on this page.
 6. **A project's name and card letters stay out:** its history is kept under them, so a new name would start an empty project.
 

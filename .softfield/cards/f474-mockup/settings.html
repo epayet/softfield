@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F474 mock-up: the Settings page</title>
+<style>
+  /* dashboard.css tokens, dark theme */
+  :root {
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47; --hatch: #1d232b;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2; --tick: var(--ink-2);
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --good: #5fd17a; --fail: #ec5458; --sonnet: #ffc48a;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  .intro { color: var(--ink-2); max-width: 820px; margin: 0 0 10px; }
+  .switch { display: inline-flex; margin: 0 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 0 18px; min-height: 44px; background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .versions { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+  .off { display: none; }
+  @media (min-width: 1100px) { .versions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } .off { display: block; } .switch.top { display: none; } }
+  .vh { font: 600 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  .new { outline: 1px dashed var(--good); outline-offset: 3px; }
+  .mark { font: 600 11px/1.4 var(--mono); color: var(--good); margin: 8px 0 14px; }
+
+  /* copied: the menu's sub menu (base.html, .more-panel) */
+  .more-panel { background: var(--plate); border: 1px solid var(--rule); max-width: 340px; margin: 0 0 14px; }
+  .more-panel::before { content: ""; display: block; height: 6px; background: var(--stripe); opacity: .8; }
+  .more-head { font: 600 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 6px 12px 2px; }
+  .more-panel div.item { display: flex; align-items: baseline; gap: 10px; padding: 11px 12px; min-height: 44px; border-top: 1px solid var(--rule); }
+  .more-panel b { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; flex: 0 0 84px; }
+  .more-panel span { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+  .more-panel .here, .more-panel .here span { background: var(--hazard); color: var(--hazard-ink); }
+  pre { font: 12px/1.5 var(--mono); color: var(--ink-2); background: var(--floor); border: 1px solid var(--grid); padding: 10px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* copied: .page-plate, .card-plate, .btn */
+  .page-plate { display: flex; flex-wrap: wrap; position: relative; padding-left: 14px; margin: 0 0 14px; border: 1px solid var(--rule); clip-path: var(--notch);
+    background: var(--plate) repeating-linear-gradient(135deg, transparent 0 10px, var(--hatch) 10px 12px); }
+  .page-plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 14px; background: var(--stripe); }
+  .page-plate h1 { flex: 1 1 auto; margin: 0; padding: 12px 16px; font: 700 26px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .page-plate p { flex-basis: 100%; margin: 0; padding: 3px 16px 4px; border-top: 1px solid var(--rule); font: 12px var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+  .card-plate { background: var(--bay); border: 1px solid var(--rule); position: relative; margin: 0 0 14px; }
+  .card-plate::before, .card-plate::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--tick); }
+  .card-plate::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .card-plate::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .card-plate > header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; background: var(--plate); border-bottom: 1px solid var(--rule); }
+  .card-plate h3 { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .1em; margin: 0; }
+  .card-plate .stripe { flex: 1; min-width: 12px; height: 8px; background: var(--stripe); opacity: .55; }
+  .card-plate .body { padding: 4px 14px 10px; }
+  .btn { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px; border: 0; cursor: pointer; }
+  .btn.go { background: var(--hazard); color: var(--hazard-ink); clip-path: var(--notch); }
+  .btn.plain { background: transparent; color: var(--fg); border: 1px solid var(--rule); }
+
+  /* proposed: which file this part changes */
+  .file-head { border-left: 6px solid var(--hazard); background: var(--plate); padding: 10px 14px; margin: 22px 0 12px; }
+  .file-head h2 { font: 700 18px/1.2 var(--display); letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+  .file-head code { font: 12px var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+  .file-head p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
+  /* proposed: a setting's row */
+  .set { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 270px); gap: 4px 16px; align-items: center; padding: 10px 0 10px 10px; border-top: 1px solid var(--grid); border-left: 3px solid transparent; }
+  .set:first-child { border-top: 0; }
+  .set .say small { display: block; color: var(--muted); font-size: 13px; line-height: 1.35; }
+  .set .then { grid-column: 1 / -1; margin: 2px 0 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.4; }
+  .set .val { font: 600 13px var(--mono); overflow-wrap: anywhere; }
+  .set .val small { display: block; font: 12px var(--body); color: var(--muted); }
+  .set select, .set input { width: 100%; min-height: 44px; padding: 0 10px; font: 600 13px var(--mono); color: var(--fg); background: var(--plate); border: 1px solid var(--rule); border-radius: 0; }
+  .set input::placeholder { color: var(--muted); }
+  .set .wide { grid-column: 1 / -1; }
+  .set.changed { border-left-color: var(--hazard); background: var(--plate); }
+  .set.way { border: 1px dashed var(--opus); }
+  .set.way small { color: var(--opus); font: 600 12px var(--mono); }
+  @media (max-width: 560px) { .set { grid-template-columns: minmax(0, 1fr); } }
+  .send { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--plate); border: 1px solid var(--hazard); padding: 8px 12px; margin: 0 0 14px; }
+  .send b { flex: 1 1 140px; font: 600 14px var(--display); letter-spacing: .04em; }
+  .send.none { display: none; }
+  .whole { margin: 0 0 14px; }
+  .whole textarea { display: block; width: 100%; height: 300px; font: 12px/1.5 var(--mono); color: var(--fg); background: var(--floor); border: 1px solid var(--rule); padding: 10px; margin: 8px 0; resize: vertical; }
+  .whole .acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
+  [hidden] { display: none !important; }
+  .phone .pc, .proposed:not(.phone) .ph { display: none; }
+  .refused { font: 600 12.5px/1.45 var(--mono); color: var(--fail); border: 1px solid var(--fail); padding: 8px 10px; margin: 0; }
+  .state { font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 8px; margin: 16px 0 8px; }
+</style>
+</head>
+<body>
+<p class="intro">Settings, with softfield picked. The values come from the settings file's copy in the repo and later decisions on who does what, not from your live file, which a planning job may not read; the notification address is made up. In Proposed, change a list and the line under it follows, or open a whole file.</p>
+<div class="switch top" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+
+<div class="versions">
+<!-- ============ TODAY ============ -->
+<div data-version="today" class="off">
+  <p class="vh">Today: no page</p>
+  <div class="more-panel"><div class="more-head">More pages · the last two</div>
+    <div class="item"><b>Agents</b><span>who did what, and how well</span></div>
+    <div class="item"><b>Tickets</b><span>this project's tickets, latest work first</span></div>
+  </div>
+  <p class="intro">The settings are seen in a terminal only, with <code>softfield config</code>:</p>
+<pre>This computer's settings: ~/.config/softfield/factory.toml loads
+
+Who does each kind of job, in order of preference
+  writes the code of a ticket: local-qwen3.6-35b-a3b (OpenCode, lmstudio/qwen/qwen3.6-35b-a3b)
+  takes a ticket that failed twice: claude-sonnet (Claude Code, sonnet), then local-qwen3.6-35b-a3b (OpenCode, lmstudio/qwen/qwen3.6-35b-a3b)
+  reads the latest work in the middle of a milestone: claude-sonnet (Claude Code, sonnet), then claude-opus (Claude Code, opus)
+  does the tickets kept for the lead: claude-sonnet (Claude Code, sonnet), then claude-opus (Claude Code, opus)
+  reviews a finished milestone: claude-opus (Claude Code, opus)
+  plans with you and answers your messages: claude-opus (Claude Code, opus)
+
+Local model: qwen/qwen3.6-35b-a3b at http://127.0.0.1:1234
+Claude kept back: 30% of the week for planning, reviews and rescues, 25% of the 5-hour allowance for you
+Notifications on your phone: on
+…
+To change this computer's settings: `softfield config edit`.</pre>
+</div>
+
+<!-- ============ PROPOSED ============ -->
+<div data-version="proposed" class="proposed" id="proposed">
+  <p class="vh">Proposed</p>
+  <div class="switch" role="group" aria-label="Seen from (this mock-up only)">
+    <button type="button" data-from="pc" aria-pressed="true">On this computer</button>
+    <button type="button" data-from="phone" aria-pressed="false">From a phone</button>
+  </div>
+  <p class="mark">↑ this mock-up's only: the page itself knows where you are</p>
+  <div class="more-panel"><div class="more-head">More pages · the last two</div>
+    <div class="item"><b>Tickets</b><span>this project's tickets, latest work first</span></div>
+    <div class="item here new"><b>Settings</b><span>this computer's and this project's</span></div>
+  </div>
+
+  <div class="page-plate"><h1>Settings</h1><p>two files: this computer's, then softfield's own</p></div>
+
+  <div class="file-head new"><h2>This computer</h2><code>~/.config/softfield/factory.toml</code>
+    <p>For every project. The lists and boxes down to the next yellow heading change this file.</p></div>
+  <p class="mark">↑ new: each part says which file it changes</p>
+
+  <section class="card-plate new">
+    <header><h3>Who does what</h3><span class="stripe"></span></header>
+    <div class="body">
+      <div class="set"><div class="say">Writes the code of a ticket</div>
+        <select id="writes" aria-label="Writes the code"><option>local-qwen3.6-35b-a3b</option><option>claude-sonnet</option><option>claude-opus</option></select>
+        <p class="then" id="writes-says"></p></div>
+      <div class="set"><div class="say">Takes a ticket that failed twice</div>
+        <select id="failed-twice" aria-label="Takes a ticket that failed twice"><option>claude-sonnet</option><option>claude-opus</option><option>local-qwen3.6-35b-a3b</option></select>
+        <p class="then" id="failed-twice-says"></p></div>
+      <div class="set"><div class="say">Does the easier lead tickets<small>lead tickets are those only Claude may do, such as security</small></div>
+        <select aria-label="Easier lead tickets"><option>claude-sonnet</option><option>claude-opus</option></select></div>
+      <div class="set" data-none="Nobody: the agent above does every lead ticket, and one it fails is blocked." data-some="It also gets one try at an easier ticket the agent above failed."><div class="say">Does the harder lead tickets</div>
+        <select data-second aria-label="Harder lead tickets"><option>claude-opus</option><option>nobody</option></select>
+        <p class="then"></p></div>
+      <div class="set"><div class="say">A lead ticket is a harder one above difficulty</div>
+        <select aria-label="Harder above difficulty"><option>4</option><option>3</option><option>5</option><option>6</option><option>0</option></select></div>
+      <div class="set"><div class="say">Checks the latest work in the middle of a milestone</div>
+        <select aria-label="Checks the latest work"><option>claude-sonnet</option><option>claude-opus</option></select></div>
+      <div class="set" data-none="Nobody: the agent above then checks its own work." data-some="So no agent checks its own work."><div class="say">Does that check when the agent above wrote some of the work</div>
+        <select data-second aria-label="Checks the other's work"><option>claude-opus</option><option>nobody</option></select>
+        <p class="then"></p></div>
+      <div class="set" data-none="Nobody: the check waits until Claude is back." data-some="It only reads, and changes nothing."><div class="say">Does that check when Claude's allowance has run out</div>
+        <select data-second aria-label="Checks when Claude has run out"><option>copilot-auto</option><option>nobody</option></select>
+        <p class="then"></p></div>
+      <div class="set"><div class="say">Rescues a ticket nobody could finish</div><select aria-label="Rescues"><option>claude-opus</option><option>claude-sonnet</option></select></div>
+      <div class="set"><div class="say">Reviews a finished milestone</div><select aria-label="Reviews"><option>claude-opus</option><option>claude-sonnet</option></select></div>
+      <div class="set"><div class="say">Plans with you and answers your messages</div><select aria-label="Plans"><option>claude-opus</option><option>claude-sonnet</option></select></div>
+    </div>
+  </section>
+  <p class="mark">↑ changed: one question and one list per row; no second list, no small headline</p>
+
+  <section class="card-plate new">
+    <header><h3>Claude</h3><span class="stripe"></span></header>
+    <div class="body">
+      <div class="set"><div class="say">Share of Claude's week to spread over its seven days</div><select id="week" aria-label="Share of the week"><option>70%</option><option>60%</option><option>65%</option><option>75%</option><option>80%</option><option>90%</option><option>100%</option></select>
+        <p class="then" id="week-says"></p></div>
+      <div class="set"><div class="say">Share of Claude's 5 hours before the local model's tickets go first</div><select id="five" aria-label="Share of the 5 hours"><option>75%</option><option>65%</option><option>70%</option><option>80%</option><option>90%</option><option>100%</option></select>
+        <p class="then" id="five-says"></p></div>
+      <div class="set"><div class="say">Thinking effort · Opus<small>as /effort in Claude Code; auto is Claude Code's own choice</small></div><select aria-label="Opus"><option>auto</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></div>
+      <div class="set"><div class="say">Thinking effort · Sonnet</div><select aria-label="Sonnet"><option>auto</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></div>
+      <div class="set"><div class="say">Update Claude Code once a day</div><select aria-label="Update"><option>on</option><option>off</option></select></div>
+    </div>
+  </section>
+  <p class="mark">↑ changed: the two shares say what they do, with an example that follows the list</p>
+
+  <section class="card-plate new">
+    <header><h3>Local model, folders, notifications</h3><span class="stripe"></span></header>
+    <div class="body">
+      <div class="set"><div class="say">Local model's address</div><input class="pc" aria-label="Address" value="http://127.0.0.1:1234"><div class="val ph">http://127.0.0.1:1234<small>Changes only on this computer</small></div></div>
+      <div class="set"><div class="say">Local model<small>its name in LM Studio</small></div><input class="pc" aria-label="Model" value="qwen/qwen3.6-35b-a3b"><div class="val ph">qwen/qwen3.6-35b-a3b<small>Changes only on this computer</small></div></div>
+      <div class="set"><div class="say">Database<small>Move the file there first, then restart the dashboard</small></div><input class="pc" aria-label="Database" value="~/.local/share/software-factory/factory-metrics.sqlite"><div class="val ph">~/.local/share/software-factory/factory-metrics.sqlite<small>Changes only on this computer</small></div></div>
+      <div class="set"><div class="say">Its copies go to</div><input class="pc" aria-label="Copies" value="~/Dropbox/software-factory-backups"><div class="val ph">~/Dropbox/software-factory-backups<small>Changes only on this computer</small></div></div>
+      <div class="set"><div class="say">Copies kept<small>with fewer, the oldest are deleted</small></div><input class="pc" aria-label="Copies kept" inputmode="numeric" value="14"><div class="val ph">14<small>Changes only on this computer</small></div></div>
+      <div class="set"><div class="say">Hours between copies</div><input class="pc" aria-label="Hours" inputmode="numeric" value="24"><div class="val ph">24<small>Changes only on this computer</small></div></div>
+      <div class="set"><div class="say">Projects started from the dashboard go to</div><input class="pc" aria-label="Projects" value="~/projects/epayet"><div class="val ph">~/projects/epayet<small>Changes only on this computer</small></div></div>
+      <div class="set"><div class="say">Notifications on your phone<small>the ntfy app asks for the part after ntfy.sh/</small></div>
+        <select class="pc" aria-label="Notifications"><option>on</option><option>off</option></select>
+        <input class="pc wide" aria-label="Notification address" value="https://ntfy.sh/softfield-example-topic">
+        <div class="val ph">on<br>https://ntfy.sh/softfield-example-topic<small>Changes only on this computer</small></div></div>
+    </div>
+  </section>
+  <p class="mark">↑ changed: the notification address is shown, to copy, from a phone too</p>
+
+  <div class="send none" id="send"><b id="count"></b><button type="button" class="btn plain" id="undo">Undo</button><button type="button" class="btn go" id="go">Send</button></div>
+
+  <div class="whole new pc">
+    <button type="button" class="btn plain" data-open>Edit the whole file</button>
+    <div hidden>
+      <textarea aria-label="factory.toml" spellcheck="false">[agents.claude-opus]
+harness = "claude"
+model = "opus"
+rating = 9
+
+# Who does each kind of job. Developer jobs are routed (runner/router.py, ADR 15 items 6–7)
+[roles]
+developer = ["local-qwen3.6-35b-a3b"]
+checkpoint = ["claude-sonnet", "claude-opus"]  # Opus when Sonnet wrote the code
+
+[claude]
+reserve = 0.3                           # of the week
+usage_limit_backoff_min = 900           # 15 min
+
+[notify]
+ntfy = "https://ntfy.sh/softfield-example-topic"
+…</textarea>
+      <div class="acts"><button type="button" class="btn go" disabled>Save</button><button type="button" class="btn plain" data-close>Cancel</button><span>If the file wouldn't load, nothing changes and the page says why.</span></div>
+    </div>
+  </div>
+  <p class="mark pc">↑ new: everything else in the file, the agents and their ratings included, with its comments</p>
+  <p class="intro ph">The file as a whole changes only on this computer.</p>
+
+  <div class="file-head new"><h2>softfield only</h2><code>.softfield/project.toml, in softfield's own folder</code>
+    <p>Another file: how softfield is checked, its limits and its timeouts. The settings above aren't in it. Where both files set the same thing, this one wins. It follows the project you pick.</p></div>
+  <section class="card-plate new">
+    <header><h3>Its settings</h3><span class="stripe"></span></header>
+    <div class="body" style="padding-top:10px">
+<pre>[checks]
+test_dirs = ["tests/runner", "tests/factory_dashboard"]
+test_workers = 16      # 2026-10-21 (F71): 19.5 min alone, 6.5 on 8, 5 on 16
+max_lines = 2000       # ADR 55 item 3: code files, and test files below
+
+[caps]
+max_attempts = 3       # per task: 1, 2 (+ gate output), 3 (fresh branch + direction)
+review_rounds = 3
+…</pre>
+    </div>
+  </section>
+  <div class="whole new pc">
+    <button type="button" class="btn plain" data-open>Edit the whole file</button>
+    <div hidden>
+      <textarea aria-label="project.toml" spellcheck="false">[checks]
+test_dirs = ["tests/runner", "tests/factory_dashboard"]
+test_workers = 16      # 2026-10-21 (F71): 19.5 min alone, 6.5 on 8, 5 on 16
+
+[caps]
+max_attempts = 3       # per task: 1, 2 (+ gate output), 3 (fresh branch + direction)
+review_rounds = 3
+…</textarea>
+      <div class="acts"><button type="button" class="btn go" disabled>Save</button><button type="button" class="btn plain" data-close>Cancel</button><span>Saved on softfield's main.</span></div>
+    </div>
+  </div>
+  <p class="intro ph">This file changes only on this computer: it holds the commands the runner runs.</p>
+
+  <p class="state">After Send, until the runner's next pick</p>
+  <section class="card-plate"><div class="body" style="padding-top:10px">
+    <div class="set way"><div class="say">Share of Claude's week to spread over its seven days<small>At the runner's next pick</small></div><div class="val">80% (was 70%)</div></div>
+  </div></section>
+
+  <p class="state">A change that was refused</p>
+  <p class="refused">Not saved: there is no database at ~/factory.sqlite. Nothing was changed.</p>
+</div>
+</div>
+
+<script>
+(function () {
+  function press(buttons, button) {
+    buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+  }
+  var shows = document.querySelectorAll("[data-show]");
+  shows.forEach(function (button) {
+    button.addEventListener("click", function () {
+      press(shows, button);
+      document.querySelectorAll("[data-version]").forEach(function (v) {
+        v.classList.toggle("off", v.dataset.version !== button.dataset.show);
+      });
+    });
+  });
+  var froms = document.querySelectorAll("[data-from]");
+  froms.forEach(function (button) {
+    button.addEventListener("click", function () {
+      press(froms, button);
+      document.getElementById("proposed").classList.toggle("phone", button.dataset.from === "phone");
+    });
+  });
+  var fields = Array.from(document.querySelectorAll(".set select, .set input"));
+  var bar = document.getElementById("send");
+  function differs(field) {
+    return field.tagName === "SELECT" ? field.selectedIndex !== 0 : field.value !== field.defaultValue;
+  }
+  function pick(id) { return document.getElementById(id).value; }
+  function say(id, text) { document.getElementById(id + "-says").textContent = text; }
+  function sentences() {
+    var writes = pick("writes").indexOf("claude") === 0, after = pick("failed-twice").indexOf("claude") === 0;
+    say("writes", "It tries each ticket twice, then the agent below takes over." + (writes
+      ? " Tickets wait while Claude is past either share set under Claude."
+      : after ? " When Claude is far behind its pace for the week, the agent below writes the code from the first try, so the allowance isn't lost." : ""));
+    say("failed-twice", !after ? "It gets the third and last try."
+      : "It gets the third and last try. When Claude's allowance has run out, the ticket waits" + (writes
+        ? "." : "; the local model takes it only if nothing else can run."));
+    var week = parseInt(pick("week"), 10);
+    say("week", "About " + Math.round(week / 7) + "% a day: three days after the reset, up to " + Math.round(week * 4 / 7)
+      + "%. When Claude has used more than that, the local model's tickets go before lead tickets until the days catch up."
+      + " Higher: Claude does more, and may run out before the reset.");
+    say("five", "Past " + pick("five") + ", lead tickets wait for the local model's until the 5 hours reset, which leaves some for your own use of Claude. With nothing else to run, Claude goes on.");
+  }
+  function draw() {
+    sentences();
+    var changed = Array.from(document.querySelectorAll(".set")).filter(function (row) {
+      var second = row.querySelector("[data-second]");
+      if (second) {
+        row.querySelector(".then").textContent = second.value === "nobody" ? row.dataset.none : row.dataset.some;
+      }
+      var is = Array.from(row.querySelectorAll("select, input")).some(differs);
+      row.classList.toggle("changed", is);
+      return is;
+    });
+    bar.classList.toggle("none", changed.length === 0);
+    document.getElementById("count").textContent = changed.length + (changed.length === 1 ? " change" : " changes");
+  }
+  fields.forEach(function (f) { f.addEventListener("input", draw); });
+  document.getElementById("undo").addEventListener("click", function () {
+    fields.forEach(function (f) {
+      if (f.tagName === "SELECT") { f.selectedIndex = 0; } else { f.value = f.defaultValue; }
+    });
+    draw();
+  });
+  document.getElementById("go").addEventListener("click", function () {
+    document.getElementById("count").textContent = "Sent: at the runner's next pick";
+  });
+  document.querySelectorAll(".whole").forEach(function (whole) {
+    var open = whole.querySelector("[data-open]"), box = open.nextElementSibling;
+    var text = box.querySelector("textarea"), save = box.querySelector(".go");
+    open.addEventListener("click", function () { box.hidden = false; open.hidden = true; });
+    text.addEventListener("input", function () { save.disabled = text.value === text.defaultValue; });
+    save.addEventListener("click", function () { save.textContent = "Sent"; save.disabled = true; });
+    box.querySelector("[data-close]").addEventListener("click", function () {
+      text.value = text.defaultValue; save.textContent = "Save"; save.disabled = true;
+      box.hidden = true; open.hidden = false;
+    });
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
