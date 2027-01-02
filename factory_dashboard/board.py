@@ -10,6 +10,10 @@ its growth stage. ``board`` returns plain data; ``/board`` (``board_page.py``) d
   once a ticket has (F154 D1). Set-aside and removed tickets count for none of these.
 - **A bug ticket's stage** is its ticket's state (ADR 19 item 2): set aside → seed, ready →
   planted, running or stopped → planted and started, done → harvested.
+- **A set-aside ticket's card on its way** (F231 D4): an open ``queue`` or ``drop_ticket``
+  request gives the seed card its dashed edge and the request's words — "removing" or
+  "queuing · on its way · at the runner's next pick" — in place of the "Set aside, won't run
+  until you queue it" action; a Remove's words win over a reorder's.
 - **Left out:** a removed card, a removed ticket, and the ``bugs`` row (a standing key).
 - **Order:** by the queue's place (``queries.board_places``, F222 D5), then key; harvested,
   the latest first, and only the latest ``HARVESTED``. A card in a stage of ``PLACED`` shows
@@ -47,7 +51,7 @@ from runner.card_docs import card as milestone_header
 from runner.config import read_protected
 from runner.planner import RUNNER
 from runner.planner_job import ticket_minutes
-from runner.requests import REORDER, RESERVE
+from runner.requests import DROP_TICKET, QUEUE, REORDER, RESERVE
 from runner.tasks import BUGS, milestone_file, short_key
 
 STAGES = ("seed", "sprouting", "planted", "ripe", "harvested")
@@ -117,6 +121,8 @@ class Card:
     developers: DevWork | None = None  # its developer work; None outside the developers' view
     thread: str = ""  # its conversation's short key, lower case; "" for a bug or none (f15-06)
     setting_aside: bool = False  # an open request sets its thread aside
+    # a seed bug's open queue or drop_ticket request's words, in place of its action (F231 D4)
+    way: str = ""
     # a milestone whose thread, archived or not, has the runner's ``BUILT`` line: its plan was
     # approved on its own, planted to build (F350 D1); never a bug
     built: bool = False
@@ -385,6 +391,21 @@ def _cards(
             (project,),
         )
     }
+    # the owner's open queue and drop_ticket requests, by subject: a set-aside ticket's id
+    # (F231 D4). A Remove's words win over a Queue's, as they do over a reorder's.
+    way: dict[str, str] = {}
+    for r in conn.execute(
+        "SELECT r.kind, r.subject FROM owner_requests r JOIN projects p ON p.id = r.project_id"
+        " WHERE p.name = ? AND r.kind IN (?, ?) AND r.done IS NULL ORDER BY r.id",
+        (project, QUEUE, DROP_TICKET),
+    ):
+        subject = str(r["subject"] or "")
+        if subject and (r["kind"] == DROP_TICKET or subject not in way):
+            way[subject] = (
+                "removing · on its way · at the runner's next pick"
+                if r["kind"] == DROP_TICKET
+                else "queuing · on its way · at the runner's next pick"
+            )
     # the open reserve requests, latest per subject first (F192 D1)
     lane_requests: dict[str, str] = {}
     for r in conn.execute(
@@ -490,13 +511,15 @@ def _cards(
             for t in own:
                 stage = _bug_stage(t["state"])
                 started = _bug_started(t["state"], t["id"] in at_work)
+                words = way.get(t["ticket"], "") if stage == "seed" else ""
                 card = Card(
                     key=t["ticket"],
                     full_key=t["ticket"],
                     title=t["title"],
                     bug=True,
                     stage=stage,
-                    note=SET_ASIDE if stage == "seed" else "",
+                    note=SET_ASIDE if stage == "seed" and not words else "",
+                    way=words,
                     started=started,
                     at_work=live_work([t], None),
                     developers=dev_work(stage, [t]),

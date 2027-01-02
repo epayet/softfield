@@ -358,6 +358,60 @@ def test_a_set_aside_bug_card_shows_set_aside_action_on_the_board(board_db, boar
     assert "card-action" in raw
 
 
+def _asked(kind: str, subject: str) -> Callable[[sqlite3.Connection, int], None]:
+    """An open owner request of ``kind`` for ``subject`` (F231 D4)."""
+
+    def change(conn: sqlite3.Connection, p: int) -> None:
+        metrics.add_request(conn, p, kind, subject, None, NOW.isoformat())
+
+    return change
+
+
+def test_a_seed_bug_with_an_open_drop_ticket_is_on_its_way(board_db, board_client):
+    """F231 D4: a Remove waiting gives the seed card its dashed edge and the request's words,
+    in place of the "Set aside, won't run until you queue it" action."""
+    bug = card(read(board_db), "bug-01-duck-count")
+    assert bug.stage == "seed"
+    assert bug.note == "Set aside, won't run until you queue it ›"
+    assert bug.way == ""
+
+    write(board_db, _asked("drop_ticket", "bug-01-duck-count"))
+    bug = card(read(board_db), "bug-01-duck-count")
+    assert bug.note == ""
+    assert bug.way == "removing · on its way · at the runner's next pick"
+    classes, words, _ = _card(_page(board_client), "/tickets/bug-01-duck-count")
+    assert "on-its-way" in classes
+    assert "removing · on its way · at the runner's next pick" in words
+    assert "Set aside, won't run until you queue it" not in words
+
+
+def test_a_seed_bug_with_an_open_queue_request_is_on_its_way(board_db, board_client):
+    """F231 D4: a Queue it waiting gives the seed card its dashed edge and the request's
+    words."""
+    write(board_db, _asked("queue", "bug-01-duck-count"))
+    bug = card(read(board_db), "bug-01-duck-count")
+    assert bug.note == ""
+    assert bug.way == "queuing · on its way · at the runner's next pick"
+    classes, words, _ = _card(_page(board_client), "/tickets/bug-01-duck-count")
+    assert "on-its-way" in classes
+    assert "queuing · on its way · at the runner's next pick" in words
+    assert "Set aside, won't run until you queue it" not in words
+
+
+def test_a_remove_and_a_reorder_both_waiting_lets_the_remove_win(board_db, board_client):
+    """F231 D4: a reorder moves the seed bug out of place and a Remove waits: the card's way
+    line says the Remove's words, not the reorder's."""
+    write(board_db, _asked("drop_ticket", "bug-01-duck-count"))
+    write(board_db, _reorder('["bug-01-duck-count", "f20"]'))
+    bug = card(read(board_db), "bug-01-duck-count")
+    assert bug.on_its_way  # the reorder puts it out of place
+    assert bug.way == "removing · on its way · at the runner's next pick"
+    classes, words, _ = _card(_page(board_client), "/tickets/bug-01-duck-count")
+    assert "on-its-way" in classes
+    assert "removing · on its way · at the runner's next pick" in words
+    assert "was #2" not in words
+
+
 def test_a_bug_grows_while_it_runs_or_is_stuck_and_is_harvested_once_done(board_db):
     found = read(board_db)
     assert (card(found, "bug-02-stale").stage, card(found, "bug-02-stale").started) == (

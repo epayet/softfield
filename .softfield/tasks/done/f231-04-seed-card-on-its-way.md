@@ -25,3 +25,12 @@ The picture to build: `.softfield/cards/f231-mockup/remove-a-set-aside-ticket.ht
 - with neither, the card is as today
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2445
+gate_failures: []
+tokens: 2809087
+```
