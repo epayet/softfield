@@ -28,3 +28,12 @@ f431-clean-ups-from-reviews-6-C4869-2: Copilot unread-run test only checks that 
 - each finding above no longer holds: the tests it names check content, and would fail if the code were wrong
 - the listed `tests:` pass, with only tests changed
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 1056
+gate_failures: []
+tokens: 648041
+```

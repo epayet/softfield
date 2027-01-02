@@ -2952,14 +2952,15 @@ def test_ready_count_with_running_ticketless_job(db_path):
 
 
 def test_copilot_runs_with_and_without_reading(db_path):
-    """With no reading, a Copilot job still running isn't counted; with a reading, a
-    finished job started after it is."""
+    """With no reading, a Copilot job still running isn't counted; with a reading, only
+    finished jobs started after it are, each counted exactly."""
     from factory_dashboard.meters import _ran_unread
 
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
         m1 = metrics.upsert_milestone(conn, project, "m1")
+        one_run = "Copilot ran 1 time since, but its usage couldn't be read"
 
         # Copilot job that started but hasn't ended (still running)
         run_no_end = metrics.upsert_run(conn, project, "20261002-130000")
@@ -2974,10 +2975,10 @@ def test_copilot_runs_with_and_without_reading(db_path):
             started=NOW.isoformat(),
         )
 
-        # With no reading and no ended jobs, _ran_unread returns None
+        # Zero: with no reading and no ended jobs, there is nothing to say
         assert _ran_unread(conn, None) is None
 
-        # End that job and count should now be 1
+        # End that job: with no reading, every finished job counts, exactly one
         metrics.finish_job(
             conn,
             job,
@@ -2986,7 +2987,7 @@ def test_copilot_runs_with_and_without_reading(db_path):
             tokens_in=100,
             steps=1,
         )
-        assert _ran_unread(conn, None) is not None
+        assert _ran_unread(conn, None) == one_run
 
         # Add a reading and a new job that started after it
         read_at = (NOW + timedelta(hours=2)).isoformat()
@@ -3016,6 +3017,22 @@ def test_copilot_runs_with_and_without_reading(db_path):
             tokens_in=100,
             steps=1,
         )
-        assert _ran_unread(conn, read_at) is not None
+        # With the reading, only the job started after it counts: the finished job
+        # from before it is not, and neither is one still running
+        assert _ran_unread(conn, read_at) == one_run
+
+        # A job started after the reading but still running isn't counted either
+        run_running = metrics.upsert_run(conn, project, "20261002-170000")
+        metrics.start_job(
+            conn,
+            run_running,
+            ticket_id=None,
+            milestone_id=m1,
+            role="developer",
+            agent="copilot-test",
+            attempt=1,
+            started=(NOW + timedelta(hours=5)).isoformat(),
+        )
+        assert _ran_unread(conn, read_at) == one_run
     finally:
         conn.close()
