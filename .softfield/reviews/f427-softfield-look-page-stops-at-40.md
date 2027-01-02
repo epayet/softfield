@@ -1,6 +1,6 @@
 # Review: F427, softfield look page starts a long page from a heading or a position
 
-- **Status:** reviewed on 2027-01-02, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 

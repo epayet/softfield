@@ -1,6 +1,7 @@
 # Milestone F427: softfield look page starts a long page from a heading or a position
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** no
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F121 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f427-softfield-look-page-stops-at-40-start`. Report: [`.softfield/reviews/f427-softfield-look-page-stops-at-40.md`](../reviews/f427-softfield-look-page-stops-at-40.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes
