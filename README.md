@@ -81,9 +81,10 @@ tickets.
   **[uv](https://docs.astral.sh/uv/)**, which fetches Python by itself.
 - **[Claude Code](https://code.claude.com/docs)**, logged in to a Claude subscription. Today the
   lead runs on it.
-- Optional: a **local model**, served by [LM Studio](https://lmstudio.ai) and run by
-  [OpenCode](https://opencode.ai), to write the code first. Without one, Claude writes it all, and
-  at a usage limit the factory waits for the reset.
+- Optional: a **local model**, served by [LM Studio](https://lmstudio.ai), to write the code first.
+  The program it works in, [OpenCode](https://opencode.ai) or [pi](https://pi.dev), comes with
+  Softfield. Without one, Claude writes it all, and at a usage limit the factory waits for the
+  reset.
 - Optional: **[Docker](https://docs.docker.com)** with Compose, to run your projects from the
   dashboard.
 

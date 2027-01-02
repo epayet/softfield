@@ -17,7 +17,7 @@ You plant an idea on the dashboard, from a phone if you like. A lead (which mode
 7. **It builds itself.** Softfield is built by its own factory, and merging into main releases it.
 
 ## What it is not
-Not an agent: it runs Claude Code, OpenCode with local models, and GitHub Copilot. Not a team product: one owner, one machine. Not hosted: it runs on your machine, and your code goes only where your agents' models and your own git remote take it.
+Not an agent: it runs Claude Code, OpenCode or pi with local models, and GitHub Copilot. Not a team product: one owner, one machine. Not hosted: it runs on your machine, and your code goes only where your agents' models and your own git remote take it.
 
 ## Compared with, as of December 2026
 These change monthly; the links are where to check.
@@ -26,6 +26,6 @@ These change monthly; the links are where to check.
 - **[OpenHands Agent Canvas](https://www.openhands.dev/product/canvas)**: an open-source, self-hosted console that runs Claude Code, Codex, Gemini, OpenCode and its own agent side by side. No planning or governance layer.
 - **[GitHub Agent HQ](https://github.blog/news-insights/company-news/welcome-home-agents/)**: one place to run Claude, Codex and Copilot on GitHub, with policies for an enterprise's admins.
 
-What they share with Softfield: several agents at once, cheaper models with escalation, isolated branches. The industry is converging on this shape; what stays different is above.
+What they share with Softfield: several agents at once, cheaper models with escalation, isolated branches. The industry is converging on this shape.
 
 More: [how it works](how-it-works.md), [the workflow](workflow.md), [why a factory](../.softfield/adr/02-software-factory.md).

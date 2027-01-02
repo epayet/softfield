@@ -34,7 +34,6 @@ had changed that it didn't keep.
 | Who leads (plans, reviews, does the hardest tickets): Claude Opus (the default) or Claude Sonnet | `softfield setup --again`, or `[roles]` in `~/.config/softfield/factory.toml` |
 | How hard the lead thinks: Claude Code's own choice (the default), or low to max; more effort uses more of your allowance | `softfield setup --again`, or `effort` under the lead's `[agents.…]` in `~/.config/softfield/factory.toml`; it applies to all that agent does |
 | Who writes the code: Claude Sonnet (the default), Claude Opus, or a local model found on this computer, then Claude | `softfield setup --again`, or `[roles]`, `[agents]` and `[local_model]` in `~/.config/softfield/factory.toml` |
-| Which program runs a local model, OpenCode (the default) or pi, and how hard the model thinks | `harness` (`opencode` or `pi`) and `effort` (`off`, `low`, `medium`, `high` or `xhigh`, as far as the model has them) under the model's `[agents.…]` in `~/.config/softfield/factory.toml` |
 | Whose opinions on working with you the lead starts from: a short page of your own (the default), or the author's | `~/.config/softfield/owner.md`: edit it, or delete it to get the author's |
 | Which folder gets the copies of the factory's database | `softfield setup --again`, or `[backup] dir` in `~/.config/softfield/factory.toml` |
 | Which folder gets the projects started from the dashboard's Projects page (`~/projects` by default); `softfield init` uses the folder you run it in instead | `softfield setup --again`, or `[projects] root` in `~/.config/softfield/factory.toml` |
@@ -44,7 +43,10 @@ first, and Claude takes over when it fails, which saves your allowance. Without 
 all the code: that uses more of your allowance, and at a usage limit the factory waits for the
 reset. The program it works in, **[OpenCode](https://opencode.ai)** or **[pi](https://pi.dev)**,
 comes with Softfield: `softfield setup` installs both, with a Node of their own, in
-`~/.local/share/softfield/tools` (about 1 GB). Copies of your own are never touched.
+`~/.local/share/softfield/tools` (about 1 GB). Copies of your own are never touched. Setup picks
+OpenCode and doesn't ask how hard the model thinks. To change either, edit the model's `[agents.…]`
+in `~/.config/softfield/factory.toml`: `harness` is `opencode` or `pi`, and `effort` is `off`,
+`low`, `medium`, `high` or `xhigh`, as far as the model has them.
 
 **Pictures for reviews** need Playwright and its browser, which the install doesn't include. A
 project with pages gets its reviews without them.

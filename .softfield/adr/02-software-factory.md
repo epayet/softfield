@@ -1681,6 +1681,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the project page took four tickets and three checkpoints, and still had a dead link, the oldest cards on top and no running run. Its tests used cards named `f1` with a start time; 486 of the 494 real cards have a long key and 491 no start. Same cause as F481, the same day.
 - **Decisions affected:** none.
 
+### F335 (2027-01-02): a short README with Highlights, a guide page, and the README's pictures on the Memory page ([review](../reviews/f335-improve-what-the-what-makes-softfield.md))
+
+- **Q1:** sign-off round 2, three lead tickets (difficulties 2, 4 and 4) by Sonnet, all at the first attempt ($1.59, 13 minutes of work). No developer ticket and no checkpoint. Review round 1: the code was right; two should-fix points and one nit on the words, all fixed by the review. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the README's text was drafted on 27 December and built on 2 January. ADR 70 and ADR 71 came between, so it still told a newcomer that OpenCode was theirs to get. As with F277, F299 and F301, nothing checks a waiting ticket against what changed.
+- **Decisions affected:** F424 D7: a picture that is a file of the project, named by its README, is drawn and no longer its words.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
