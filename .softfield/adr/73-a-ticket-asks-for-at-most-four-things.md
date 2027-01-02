@@ -1,9 +1,9 @@
-# ADR 73: a developer's ticket holds at most four things to do
+# ADR 73: a ticket asks for at most four things
 
 - **Status:** Proposed
 - **Date:** 2027-01-01
 - **Deciders:** project owner (accepts), Claude (drafts)
-- **Changes:** how tickets are written and routed (`runner/instructions/task-writing.md` and the planner's brief). No new gate.
+- **Changes:** how tickets are written (`runner/instructions/task-writing.md` and the planner's brief). No new gate.
 - **Evidence:** the 645 developer tickets since 1 November 2026 that Qwen3.6 tried, in seven projects, and the benchmark runs of Qwen4 from 30 December to 1 January.
 
 ## Context
@@ -20,8 +20,8 @@
 - **Others see it too:** the chance of meeting every requirement falls much faster than that of meeting each one ([constraint saturation](https://arxiv.org/pdf/2608.12426), [many instructions at once](https://arxiv.org/html/2509.21051v1)).
 
 ## Decisions (⚑ = deviates from an earlier decision)
-1. ⚑ **A developer's ticket has at most four Done when lines of its own.** The planner splits a longer one, so that each part works and can be merged alone.
-2. **What can't be split stays with the developer up to six lines,** and goes to the lead from seven, which means Sonnet up to difficulty 4, as today.
+1. ⚑ **A ticket has at most four Done when lines of its own,** whoever does it. The planner splits a longer one, so that each part works and can be merged alone.
+2. **Length says nothing about who does a ticket.** One that can't be split stays as long as it is, and goes to whoever would have had it anyway.
 3. **One line is one thing to check.** Joining two with "and" to stay under four doesn't count as splitting.
 4. **It is guidance, not a gate:** the planner and the lead follow it, and nothing refuses a longer ticket. Tickets already queued stay as they are, unless the owner asks.
 
@@ -30,8 +30,8 @@
 - **Keeping less in memory after a summary** (pi's `keepRecentTokens` at 0): both tries were cut off, and one reread far more.
 - **A pre-flight check that refuses a longer ticket:** it would stop work over a count.
 - **Everything with five lines or more straight to Sonnet, unsplit:** Qwen passed 96 of those 180 for nothing.
-- **Everything that can't be split to the lead,** this ADR's first draft: Qwen passed 12 of the 17 read.
+- **Long tickets that can't be split to the lead,** in this ADR's first drafts: the lead's share of new tickets already went from 33% in November to 46% in December, and "it can't be split" would be one more reason to grow it (owner, 2 January). Qwen also passed 12 of the 17 such tickets read.
 
 ## Consequences
-- More, smaller tickets in a plan, and more merges to check.
+- More, smaller tickets in a plan, and more merges to check. The lead's own are split too (190 of its 481 since November had 5 lines or more), which costs some Claude: Sonnet passed them at that size.
 - After about 30 real tickets on Qwen4, count again: if it passes 5 or 6 lines well, raise the number.
