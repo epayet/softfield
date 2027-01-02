@@ -1,6 +1,6 @@
 # Review: F346, look sql --app finds the app's database from the app's own code
 
-- **Status:** reviewed on 2027-01-02, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 
