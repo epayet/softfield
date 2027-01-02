@@ -1,4 +1,4 @@
-# Milestone F490: On Planning, a starred card says "Starred" three times: in…
+# Milestone F490: A starred card says it once on Planning: the heading and its star button
 
 > **State:** idea · **Origin:** review · **From:** F440 · **Edited:** no
 > Planted by the owner on 2027-01-02.
