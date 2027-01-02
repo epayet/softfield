@@ -268,7 +268,7 @@ def test_both_planner_prompts_look_for_duplicates_and_propose_a_merge(text):
     assert "{threads}" in text and "repeats another" in text
     assert "`merge`" in text and '"into"' in text.split("```json", 1)[1]
     assert "applies the merge on its own" in text and "once the owner approves" not in text
-    assert "ready over planning over idea" in text
+    assert "building over ready over planning over idea" in text
     assert text.index("Before answering") < text.index("```json")
 
 
@@ -276,10 +276,15 @@ def test_both_planner_prompts_look_for_duplicates_and_propose_a_merge(text):
     "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
 )
 def test_the_planner_checks_a_seed_is_still_needed_before_answering(text):
-    """F25 D1-D3: against the code and `git log`; done is dropped, a building card merged into."""
+    """F25 D1-D3: against the code and `git log`; done is dropped, a building card merged into.
+    Before approval only: a message on a built card is no seed to drop. A done one gets no
+    draft, which "Plant and build" would approve on its own."""
     rendered = text.format(thread="F1", card="f1", comments="", text="x", threads="none")
     [check] = [part for part in rendered.split("\n") if part.startswith("Before answering")]
-    assert "check the seed is still needed" in check
+    when = check.split("check the seed is still needed")[0]
+    assert "while the card is an idea or being planned" in when
+    assert "on the general thread, when their message brings an idea" in when
+    assert "(never a `merge` into a done card), and draft nothing" in check
     assert "read the code it is about and `git log`, not only the plan" in check
     assert "done already, made moot by later work, or open" in check
     assert "your first point, naming the commit or card" in check

@@ -1709,6 +1709,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the two tickets didn't depend on each other, so the pages merged on 10 November and the prompt that fills them on 2 January. The plan named the planning prompt only, and the setup of a new project, which writes the same kind of reply, was left out.
 - **Decisions affected:** F41 D2: a text of up to 400 characters is open above the points, no longer folded.
 
+### F25 (2027-01-02): the lead checks a planted idea is still needed before it answers ([review](../reviews/f25-whenever-i-plant-something-does-it.md))
+
+- **Q1:** one lead ticket (difficulty 2, a prompt) by Sonnet at the first attempt. No checkpoint. Review round 1: two should-fix points and a nit on the prompt's wording, all fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the ticket left out the plan's "before approval", so the check also ran on messages about built cards. The prompt is shared by every planning reply: a rule added to it has to say when it applies.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
