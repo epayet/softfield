@@ -535,7 +535,8 @@ def test_from_words_prefers_the_exact_line_whatever_its_case(db, monkeypatch):
 
 def test_from_words_falls_back_to_the_first_line_that_begins_with_them(db, monkeypatch):
     _serve(monkeypatch, _SECTIONS)
-    assert _look(db, start="known range of") == _from_line("Known range of things")
+    # four lines begin with these words, and none is exactly them
+    assert _look(db, start="known ran") == _from_line("Known range of things")
 
 
 @pytest.mark.parametrize(

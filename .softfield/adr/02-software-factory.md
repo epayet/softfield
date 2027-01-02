@@ -1723,6 +1723,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the lead ticket reused F152's entry for a mock-up "drawn without listing it" for one that had been listed and then forgotten, so it lost its key points. Text reused for a second case has to be true of that case too.
 - **Decisions affected:** F152: a mock-up whose id is taken gets one without slashes, so its page opens.
 
+### F427 (2027-01-02): a look starts a long page at words, a position or a section ([review](../reviews/f427-softfield-look-page-stops-at-40.md))
+
+- **Q1:** one lead ticket (difficulty 3) by Sonnet at the first attempt (under 6 minutes). No checkpoint. Review round 1: the command was right on the live Memory page; one should-fix point on a test, fixed by the review. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the test of "the first line that begins with these words" used words only one line began with, so taking the last one passed too. A test of "the first" needs at least two to choose from.
+- **Decisions affected:** ADR 28 item 1: `look page` takes `--from` and a section in the address; the limit stays at 40,000 characters a look.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
