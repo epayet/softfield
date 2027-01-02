@@ -25,3 +25,12 @@ tests:
 - `docs/workflow.md` differs from main in that one step only
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 704
+gate_failures: []
+tokens: 340962
+```

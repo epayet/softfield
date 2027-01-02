@@ -39,7 +39,7 @@ All coordination goes through files in the repo. Run logs go to `.softfield/var/
 
 ## Per-task loop
 
-1. Pick the next `.softfield/tasks/ready/*.md` whose `depends_on` are all in `done/`.
+1. Pick the first ticket of `.softfield/tasks/ready/`, in the board's order (`.softfield/order.txt`), whose `depends_on` are all in `done/`.
 2. Create the branch `task/<id>` from `main`.
 3. **Pre-flight:** every backticked file in the task's Context and `Pattern to follow` exists or is listed in `files:`, and every quoted symbol is found (`def`/`class` grep). If not, escalate at once. `runner run --dry-run` prints the same problems before a session.
 4. **Local model:**
