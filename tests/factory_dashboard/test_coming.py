@@ -2087,11 +2087,17 @@ def test_a_row_not_started_never_says_writing(planning, db_path, serve):
         assert "writing" not in _text(_thread(client, thread))
 
 
+def _waiting_line(client: TestClient, thread: str) -> str:
+    """All the words of the line on top of ``thread``'s conversation."""
+    [line] = re.findall(r'<p id="waiting"[^>]*>(.*?)</p>', _thread(client, thread), re.S)
+    return _text(line)
+
+
 def test_a_look_at_a_blocked_ticket_says_so(planning, db_path, serve):
     client = _line(serve, db_path, planning, reason="a ticket blocked on F84")
-    first = _boxes(_page(client))[0][1]
-    assert first.startswith("Working now f84 the lead is looking at the blocked ticket · 2 min in")
-    assert "writing this reply" not in first
+    looking = "the lead is looking at the blocked ticket · 2 min in"
+    assert _boxes(_page(client))[0][1] == f"Working now f84 {looking}"
+    assert _waiting_line(client, "f84") == f"Working now {looking}"
 
 
 def test_with_a_ticket_job_running_the_first_reply_comes_after_it(planning, db_path, serve):
@@ -2106,14 +2112,11 @@ def test_with_a_ticket_job_running_the_first_reply_comes_after_it(planning, db_p
 
 def test_each_thread_page_says_its_place_or_that_it_is_being_written(planning, db_path, serve):
     client = _line(serve, db_path, planning)
-    f86 = _thread(client, "f86")
-    assert "Next for the lead · 3rd in line" in _text(f86)
-    assert '<p id="waiting" class="at-work lead"' not in f86
-    assert "Working now" not in _text(f86)
-    f84 = _thread(client, "f84")
-    assert '<p id="waiting" class="at-work lead"' in f84
-    [line] = re.findall(r'<p id="waiting"[^>]*>(.*?)</p>', f84, re.S)
-    assert _text(line) == "Working now the lead is writing this reply · 2 min in"
+    assert _waiting_line(client, "f86") == "Next for the lead · 3rd in line"
+    assert '<p id="waiting" class="at-work lead"' not in _thread(client, "f86")
+    writing = "the lead is writing this reply · 2 min in"
+    assert _waiting_line(client, "f84") == f"Working now {writing}"
+    assert '<p id="waiting" class="at-work lead"' in _thread(client, "f84")
 
 
 def test_the_tile_names_the_reply_being_written_and_the_line_after_it(planning, db_path, serve):
@@ -2133,9 +2136,8 @@ def test_no_guessing_phrases_with_earlier_replies_and_one_being_written(planning
     row being written has no bar."""
     client = _line(serve, db_path, planning)
     html = _page(client)
-    [waiting] = re.findall(r'<p id="waiting"[^>]*>(.*?)</p>', _thread(client, "f84"), re.S)
     tile = _tile(html, "factory-now")
-    for words in (tile, _text(_groups(html)["answers"]), _text(waiting)):
+    for words in (tile, _text(_groups(html)["answers"]), _waiting_line(client, "f84")):
         assert not re.search(r"about \d|any minute now|\bleft\b", words), words
     assert "writing-bar" not in html
     assert "usual length" not in html
@@ -2205,6 +2207,18 @@ def test_the_row_being_written_is_framed_as_the_queues_work(
     assert waiting.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"
     assert page.locator("#desk .now-tag").count() == 1
     assert page.locator("#factory-now .now-tag").is_visible()
+
+
+def test_the_tile_says_the_reply_being_written_in_one_line(page, planning, db_path, serve):
+    """The tag, the card's link and the words after it, side by side as the mock-up draws them."""
+    open_page(page, _line(serve, db_path, planning), "/planning")
+    boxes = page.locator("#factory-now .writing-now").evaluate(
+        "e => { const words = document.createRange(); words.selectNode(e.lastChild);"
+        " return [e.querySelector('.now-tag'), e.querySelector('.key'), words]"
+        ".map((part) => part.getBoundingClientRect().toJSON()); }"
+    )
+    assert max(b["top"] for b in boxes) < min(b["bottom"] for b in boxes)
+    assert [b["left"] for b in boxes] == sorted(b["left"] for b in boxes)
 
 
 def test_the_conversation_being_answered_is_framed_as_the_queues_work(

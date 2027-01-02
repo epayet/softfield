@@ -1660,6 +1660,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the test of "exactly 15 points" measured 25, and its "14" measured 5, with comments that said otherwise. The ticket gave a worked reading for two pages and none for the History, where the model guessed dates.
 - **Decisions affected:** F437 D6: the green stripes start at 15 points under the pace, no longer at any distance.
 
+### F480 (2027-01-02): no guessed times on Planning, and a broken reply is asked for again ([review](../reviews/f480-the-planning-timing-slider-when-lead.md))
+
+- **Q1:** two developer tickets (difficulty 3, page) and two lead tickets. Local Qwen failed f480-02 in 2 hours (cut off at 77 minutes, then `all-tests`), and Sonnet passed it in 16 minutes for $0.41; Sonnet passed f480-03 and both lead tickets first time. One checkpoint, one nit, confirmed. Review round 1: one should-fix point, fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the tile's line was drawn on three lines since F84, because its link shares the class of the charts' legends; every test read its words and passed. The card's own pictures couldn't show it: the state lasts only while the lead writes. Pictures of the test's sample data did.
+- **Decisions affected:** F84 D2 (the estimate) and the look of its D5 are gone; F33 no longer estimates.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
