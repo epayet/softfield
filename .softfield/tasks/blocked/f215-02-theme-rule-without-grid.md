@@ -23,3 +23,10 @@ The owner, 2026-11-04, on `.softfield/cards/f215-i-m-not-a-fan-of.md`: "I'm not 
 - neither file presents a grid as part of the theme for new work
 - no test is added: this is wording, and `tests/factory_dashboard/test_dashboard.py` (from f215-01) already holds the page; it still passes
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: blocked
+reason: the lead ticket changed nothing
+said: I changed nothing: the ticket can't be done as written. It tells me to edit the "Factory theme" preference in runner/instructions/author/owner.md, but that rule now lives in .softfield/project.md (line 16, and "Ornament never looks like a status" on line 18). The author's file has no mention of a grid, and project.md is not among this ticket's files. This is already planned:…
+```
