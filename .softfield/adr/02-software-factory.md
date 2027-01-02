@@ -1737,6 +1737,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan was ten weeks old when its last ticket ran. It put the rule in the author's `owner.md`, which the owner's own file has replaced since, so no lead job here reads it. And every test used F-numbers, while most other projects number their cards M: two gaps no test on the sample data could show, and one look at another project's page did.
 - **Decisions affected:** ADR 59: a rule for this owner goes in through a memory line, not the author's default file.
 
+### F163 (2027-01-02): the checkpoint and the tickets ask about the second request to an htmx part ([review](../reviews/f163-give-developers-a-browser-level-check.md))
+
+- **Q1:** one lead ticket (difficulty 2, two briefs) by Sonnet at the first attempt (under 5 minutes). No checkpoint. Review round 1: one should-fix point on the checkpoint's wording, fixed by the review. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** the browser check itself belongs to Travel companion, and the plan left it to the owner to paste there. Nothing on the dashboard kept track of that, so it was never planted, and blocking swap bugs kept coming on that project. A plan whose main part lives on another board needs something that remembers it.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

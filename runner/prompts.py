@@ -340,9 +340,10 @@ is anything masked instead of fixed? Don't read the developer's thinking unless 
 explaining.
 
 For each `hx-target`/`hx-swap` a diff adds, read what its view answers: with `outerHTML` the
-answer's outer element carries the target's id, and the part gets the same context as when the
-page draws it. Look for a test that makes the request twice (undo two chips, retry then reply);
-a part with none is a finding.
+answer's outer element keeps the id the next request targets, an `hx-swap-oob` element carries an
+id the page has, and the part gets the same context as when the page draws it. When the part can
+make a request again after the swap, look for a test that makes the request twice (undo two
+chips, retry then reply): none is a finding.
 """
     + EACH_LINE
     + """Then do what helps the next tickets most, any of:

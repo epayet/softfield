@@ -1752,10 +1752,12 @@ def test_the_leads_checkpoint_asks_about_the_second_request_to_an_htmx_part():
     assert brief.count(line) == 1
     assert brief.index("does the screen show") < brief.index(line) < brief.index(prompts.EACH_LINE)
     said = " ".join(brief.split())
-    assert "with `outerHTML` the answer's outer element carries the target's id" in said
+    assert "the answer's outer element keeps the id the next request targets" in said
+    assert "an `hx-swap-oob` element carries an id the page has" in said
     assert "the same context as when the page draws it" in said
-    assert "makes the request twice" in said
-    assert "a part with none is a finding" in said
+    # a button that works once (Queue on the tickets page) is no finding
+    assert "When the part can make a request again after the swap, look for a test" in said
+    assert "makes the request twice (undo two chips, retry then reply): none is a finding" in said
     for other in (prompts.CHECKPOINT_SHADOW, prompts.CHECKPOINT_STAND_IN):
         assert "hx-target" not in other
 
