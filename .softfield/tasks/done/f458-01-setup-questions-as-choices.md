@@ -30,3 +30,10 @@ Read D1 to D4 in `.softfield/cards/f458-when-a-new-project-is-being.md`.
 - "Both" step 10, the terminal's review in the chat, is unchanged
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

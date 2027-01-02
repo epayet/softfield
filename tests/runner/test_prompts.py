@@ -828,6 +828,50 @@ def test_a_later_setup_round_carries_the_owners_message_or_the_runners(tmp_path:
     assert "owner's message" not in failed
 
 
+def test_the_setup_and_the_planner_paste_the_one_rule_on_key_points_kinds(tmp_path: Path):
+    """F458 D1: written once, a bullet of both planner prompts, and above the guide in the
+    setup's, on a first round and on a later one."""
+    rule = prompts.KIND_RULE
+    assert rule.startswith("Give each key point its `kind`") and rule.endswith("what changes.")
+    assert inspect.getsource(prompts).count("Give each key point its `kind`") == 1
+    for text in (prompts.PLANNER, prompts.PLANNER_GENERAL):
+        rendered = text.format(thread="F1", card="f1", comments="", text="x", threads="none")
+        assert f"\n- {rule}\n- Give each proposal a `tldr`" in rendered
+    _guide(tmp_path)
+    first = prompts.setup_prompt(tmp_path, "B", "i", "uv", True)
+    later = prompts.setup_prompt(tmp_path, "B", "i", "uv", True, "Use SQLite.", {2: "Why?"})
+    for text in (first, later):
+        assert text.count(rule) == 1
+        assert text.index(rule) < text.index("\n---\n\n# Setting up")
+
+
+def test_bootstrap_asks_for_adr_00s_kinds_and_its_open_questions_as_choices():
+    """F458 D2, D3: item 6 points at the rule, item 7 makes a question the setup went ahead on a
+    choice, and the example's choice is one the runner reads."""
+    guide = (ROOT / prompts.BOOTSTRAP_DOC).read_text(encoding="utf-8")
+    section = prompts.sections(guide)["From the Projects page"]
+    items = {
+        part.split(".", 1)[0]: " ".join(part.split()) for part in re.split(r"\n(?=\d\. )", section)
+    }
+    assert "each has a `kind`, following the rule above this guide" in items["6"]
+    assert "number the `info` points first" not in guide  # pointed at, not repeated
+    assert "An open question you went ahead on is a `choice` key point of ADR 00" in items["7"]
+    assert "write ADR 00 and the skeleton with your pick" in items["7"]
+    assert "don't ask it again as a point" in items["7"]
+    assert "A `question` point is only for what stops the setup" in items["7"]
+
+    example = section.split("```json", 1)[1].split("```", 1)[0]
+    points = example[example.index('"key_points"') :]
+    assert '"kind": "info" | "attention" | "choice"' in points
+    at = points.rindex('{"n":')
+    choice, _ = json.JSONDecoder().raw_decode(points[at:])
+    assert choice["kind"] == "choice" and len(choice["options"]) == 2 and "pick" in choice
+    proposal = {"id": "adr-00", "kind": "adr", "title": "ADR 00", "key_points": [choice]}
+    block = json.dumps({"points": [], "proposals": [proposal]})
+    reply = planner.parse_reply(f"Set up.\n\n```json\n{block}\n```")
+    assert reply.note is None and reply.proposals[0]["key_points"] == [choice]
+
+
 def test_bootstrap_has_the_projects_page_section_and_the_stack_step():
     """F122 D3 and D5: the headless setup's section, and the stack in "Both" for both paths."""
     guide = (ROOT / prompts.BOOTSTRAP_DOC).read_text(encoding="utf-8")

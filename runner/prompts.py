@@ -473,6 +473,16 @@ MEMORY_SCOPES = (
     "name) or this project's name (a rule that holds there only)"
 )
 
+# F458 D1: what each key point asks of the owner, for the planner's prompts and the setup's
+KIND_RULE = """\
+Give each key point its `kind`, what it asks of them: `info` (nothing to do), `attention` \
+(it needs a look) or `choice` (they pick between options); a flagged point is never `info`. \
+Within a proposal, number the `info` points first, then `attention`, then `choice`. So an open \
+question between options is a `choice`, with 2 to 4 `options`, each a short `label` and its \
+`text`, and your recommendation as `pick`, its index in that list counted from 0; no other \
+kind has `options` or `pick`. In plain words: never put a decision or ticket number ("D2", \
+"f31-03") in a key point, as its title or in place of words; say what changes."""
+
 # F85 D1, D13: how a card's `## Before and after` lists a page, the same for planner and review
 PAGE_ENTRIES = """\
 addresses of the app's pages the card changes, one backticked bullet each (on Softfield, a \
@@ -775,13 +785,9 @@ _PLANNER_TAIL = (
 - A memory line you suggest (a `remember` point): """
     + PLAIN_MEMORY
     + """
-- Give each key point its `kind`, what it asks of them: `info` (nothing to do), `attention` \
-(it needs a look) or `choice` (they pick between options); a flagged point is never `info`. \
-Within a proposal, number the `info` points first, then `attention`, then `choice`. So an open \
-question between options is a `choice`, with 2 to 4 `options`, each a short `label` and its \
-`text`, and your recommendation as `pick`, its index in that list counted from 0; no other \
-kind has `options` or `pick`. In plain words: never put a decision or ticket number ("D2", \
-"f31-03") in a key point, as its title or in place of words; say what changes.
+- """
+    + KIND_RULE
+    + """
 - Give each proposal a `tldr`, which they read first on its review: one or two short sentences \
 on what approving it does and its main cost or risk; on a `mockup`, what the picture shows.
 - A `question` point that asks them to pick between options carries `options`, 2 to 4, each a \
@@ -967,11 +973,17 @@ Never write to .softfield/tasks/: a card's own thread redirects its tickets.
 # F122 D3, ADR 48 items 4 and 5: a project started from the Projects page, set up headless in one
 # round from the owner's form; its guide is bootstrap.md, pasted in, not a file it may skip.
 BOOTSTRAP_DOC = "runner/instructions/bootstrap.md"
-SETUP = """\
+SETUP = (
+    """\
 You are the lead, setting up {name}, a new project the owner started from the Projects page. \
 You are headless, on main in its folder, and your reply lands on its first card's thread. \
 Follow the guide below, its section "From the Projects page" first. The Softfield files it \
 names (runner/instructions/…) are under {home}.
+
+The rule on the key points of ADR 00 in your reply:
+- """
+    + KIND_RULE
+    + """
 
 The owner's form:
 - Name: {name}
@@ -984,6 +996,7 @@ The owner's form:
 ---
 
 {guide}"""
+)
 SETUP_SAID = """
 {who} on the first card's thread, this round:
 
