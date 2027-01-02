@@ -1,6 +1,7 @@
 # Milestone F440: Say it once on every page, and give the plain table pages the factory look
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f440-let-s-find-opportunities-to-reduce-start`. Report: [`.softfield/reviews/f440-let-s-find-opportunities-to-reduce.md`](../reviews/f440-let-s-find-opportunities-to-reduce.md).
 > Planted by the owner on 2026-12-26.
 
 ## Expected outcome
