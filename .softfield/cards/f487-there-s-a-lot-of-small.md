@@ -32,5 +32,10 @@ Ruled out:
 - **D2.** The number is written once: `GATHERED_WORDS` takes it from `GATHER`, and the comments no longer name it.
 - **Builds on** F398's gathering. It adds no mechanism, so nothing becomes removable.
 
+## Before and after
+- `/milestones/f481-signing-a-card-off-also-closes`
+
+The first idea under What next is a `Simpler:` line: the sentence under its buttons says how many lines fill a clean-up card.
+
 ## Tickets
 - f487-01-clean-up-cards-gather-five (lead, difficulty 1): D1, D2. The lead's because `runner/` is protected.

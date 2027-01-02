@@ -94,6 +94,7 @@ def idea_plate(idea: Idea) -> str:
         vals_plant=idea_vals(idea, False),
         vals_ask=idea_vals(idea, True),
         vals_build=idea_vals(idea, True, build=True),
+        gather=planner.GATHER,
     )
 
 

@@ -1758,6 +1758,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the lead saw that `docs/workflow.md` was out of date and left it, because the ticket's `files:` didn't list it. A ticket that changes a command lists the doc that describes it.
 - **Decisions affected:** ADR 56 item 1, as ADR 60 amends it: `--app <project>` names another project's app.
 
+### F487 (2027-01-02): clean-up cards gather five lines instead of three ([review](../reviews/f487-there-s-a-lot-of-small.md))
+
+- **Q1:** one lead ticket (difficulty 1) by Sonnet at the first attempt (under 3 minutes, $0.26). No checkpoint. Review round 1: one should-fix point, a review's page that still said "3 lines", fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan said no page named the number. One did, in digits, and its test pinned the old words, so nothing turned red. The page now reads the number from the runner.
+- **Decisions affected:** F398 D4: five lines send a clean-up card to the lead, not three.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

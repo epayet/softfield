@@ -1,5 +1,6 @@
 {# F164 D4, D5: one idea of a review, a plate; the thread's review and the milestone page's
-   sheet both draw it. Needs `idea` (an Idea) and `vals_plant`, `vals_ask` (the request's JSON).
+   sheet both draw it. Needs `idea` (an Idea) and `vals_plant`, `vals_ask` (the request's JSON);
+   `gather` is how many lines fill a clean-up card (F487).
    F302: Edit first opens a box holding the `text` the plant sends (read from the button's own
    `hx-vals`), and each Plant button sends the box's words while it is open (D3, D4).
    F327: a plant sent with the owner's own words (`idea.sent`) shows them, tagged "your words",
@@ -71,7 +72,7 @@
     {% endif %}
   </div>
   {% if idea.is_simpler %}
-  <span class="hint">The card goes to the lead to plan and build when it holds 3 lines.</span>
+  <span class="hint">The card goes to the lead to plan and build when it holds {{ gather }} lines.</span>
   {% endif %}
   {% if declined %}
   </details>

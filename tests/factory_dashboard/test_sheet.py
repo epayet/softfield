@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from factory_dashboard import plates, sheet
-from runner import metrics
+from runner import metrics, planner
 from tests.factory_dashboard.conftest import LOCAL, NOW, OPUS, PROJECT, SONNET, _job, open_page
 from tests.factory_dashboard.test_planning import _finished, _group, _posts, _text, _thread, _write
 from tests.runner.conftest import git
@@ -1894,7 +1894,9 @@ def test_a_simpler_idea_plate_shows_add_to_cleanups_and_edit_first(planning, db_
     assert "Plant and ask the lead" not in _text(review)
     assert "Plant and build" not in _text(review)
     assert "Plant" not in _text(review)
-    assert "The card goes to the lead to plan and build when it holds 3 lines." in _text(review)
+    # F487: the runner's own number, never one written on the page
+    hint = f"The card goes to the lead to plan and build when it holds {planner.GATHER} lines."
+    assert hint in _text(review)
 
 
 def test_add_to_cleanups_sends_a_plant_with_text_area_and_from(page, planning, db_path, serve):
